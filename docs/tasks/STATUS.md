@@ -35,7 +35,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | [M0-T07](M0-T07-auth.md) | Authenticated invitation and membership flow | todo | `task/M0-T07-auth` | 0 | Depends on T01, T03, T05 |
 | [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | todo | `task/M0-T08-shell` | 0 | Depends on T01, T05, T06, T07 |
 | [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | todo | `task/M0-T09-seed` | 0 | Depends on T03, T07 |
-| [M0-T10](M0-T10-ci.md) | Continuous verification | todo | `task/M0-T10-ci` | 0 | Depends on T01, T02, T03 |
+| [M0-T10](M0-T10-ci.md) | Continuous verification | in_progress | `task/M0-T10-ci` | 0 | Executor can implement workflow against committed T01, T02 and T03 contracts. |
 
 ## Owner decisions (2026-12-01)
 
