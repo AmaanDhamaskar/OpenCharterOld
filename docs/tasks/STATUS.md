@@ -27,7 +27,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
 | [M0-T01](M0-T01-workspace.md) | Workspace toolchain and runnable web and worker | in_progress | `task/M0-T01-workspace` | 0 | Executor dispatched |
-| [M0-T02](M0-T02-licences.md) | Distribute the accepted licence texts | todo | `task/M0-T02-licences` | 0 | Depends on none |
+| [M0-T02](M0-T02-licences.md) | Distribute the accepted licence texts | in_progress | `task/M0-T02-licences` | 0 | Executor dispatched |
 | [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | todo | `task/M0-T03-tenancy` | 0 | Depends on none |
 | [M0-T04](M0-T04-keys.md) | Company data key wrapping | todo | `task/M0-T04-keys` | 0 | Depends on none |
 | [M0-T05](M0-T05-roles.md) | Role and workspace domain model | todo | `task/M0-T05-roles` | 0 | Depends on T01 |
