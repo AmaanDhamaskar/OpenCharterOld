@@ -70,7 +70,10 @@ For database features, start the local Supabase project with `pnpm supabase star
 migrations with `pnpm db:migrate`. Configuration keys are listed in [`.env.example`](.env.example).
 The worker reads `.env.local` in the repository root. Next.js reads `apps/web/.env.local`. Put the
 public Supabase URL and client key in the web file and keep worker credentials in the root file.
-Both services also accept environment variables from their respective launch environments.
+Root `pnpm dev` runs Turbo in strict mode. Its application environment allowlist is `APP_URL`,
+`NEXT_PUBLIC_*`, `PORT` and `WORKER_HEALTH_PORT`. For other settings, use the `.env.local` files or
+launch a service directly with `pnpm --filter @opencharter/web dev` or
+`pnpm --filter @opencharter/worker dev` to use its shell environment.
 
 | Command | What it runs |
 | --- | --- |

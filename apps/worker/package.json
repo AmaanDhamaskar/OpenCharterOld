@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "dev": "node --watch --env-file-if-exists=../../.env.local src/index.ts",
+    "dev": "sh scripts/dev.sh",
     "start": "node --env-file-if-exists=../../.env.local src/index.ts",
     "typecheck": "tsc --noEmit"
   },
