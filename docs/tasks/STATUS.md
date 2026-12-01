@@ -12,7 +12,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | owner-review milestones | M0, M3, M4 |
 | max parallel executors | 4 |
 | evaluation spend limit per milestone (USD) | 10 |
-| local Supabase available | Docker 29.9.2 responds; local Supabase startup probe in progress |
+| local Supabase available | Yes for database tests. Docker 29.9.2, Supabase CLI 3.5.0, official Postgres 17.12.0.006. T03 migration and role suite passed on local Supabase; fixtures rolled back. Auth and gateway startup still in progress. |
 
 ## Current state
 
@@ -36,6 +36,10 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | todo | `task/M0-T08-shell` | 0 | Depends on T01, T05, T06, T07 |
 | [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | todo | `task/M0-T09-seed` | 0 | Depends on T03, T07 |
 | [M0-T10](M0-T10-ci.md) | Continuous verification | in_progress | `task/M0-T10-ci` | 0 | Executor can implement workflow against committed T01, T02 and T03 contracts. |
+
+## Local verification environment
+
+The full stack reached 44 GB during image pulls on Docker's vfs driver. The M0 probe uses a disposable local project named `stack` with database, auth, gateway, PostgREST and Mailpit selected. Use `OPENCHARTER_LOCAL_PROJECT_ID=stack` for the test runner on this machine. Never print the CLI's connection summary. No remote database changes or live model evaluations have been made.
 
 ## Owner decisions (2026-12-01)
 
