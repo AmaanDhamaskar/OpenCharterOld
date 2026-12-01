@@ -1,0 +1,74 @@
+# Database development
+
+OpenCharter's SQL migrations are in `supabase/migrations`. Each migration that adds or changes a
+table ships with RLS tests. The workspace pins the Supabase CLI.
+
+## Local setup and checks
+
+Install Docker and the workspace dependencies, then start the local Supabase stack. This command
+starts PostgreSQL, Auth, the API gateway, PostgREST and the local email inbox. The CLI can print
+development keys on startup, so these commands suppress its output.
+
+```sh
+pnpm install
+DO_NOT_TRACK=1 SUPABASE_TELEMETRY_DISABLED=1 pnpm exec supabase start --agent=no \
+  -x imgproxy,storage-api,realtime,postgres-meta,studio,edge-runtime,logflare,vector,supavisor \
+  >/dev/null 2>&1
+pnpm db:migrate
+pnpm test:db
+```
+
+The test runner applies pending local migrations and rolls back all test fixtures. It connects to
+the `supabase_db_opencharter` Docker container. Set `OPENCHARTER_LOCAL_PROJECT_ID` if you assigned a
+different project ID to the local stack.
+
+## Hosted integration checks
+
+Use a dedicated Supabase test project with an empty application schema, a direct connection or
+session pooler URL with DDL permission, Python 3 and PostgreSQL's `psql` client. Supply
+`OPENCHARTER_TEST_DB_URL` through the environment. The connection requires TLS and also accepts
+`sslmode=verify-ca` or `sslmode=verify-full` in the URL. Set `PGSSLROOTCERT` if you use a custom CA.
+
+```sh
+pnpm test:db --remote
+```
+
+The runner aborts if the public schema already contains application tables. It applies the
+migrations and fixtures in one transaction and rolls back on completion or disconnection. The
+runner suppresses connection diagnostics that may contain credentials.
+
+For a deployment, supply `SUPABASE_DB_URL` in the environment and run `pnpm db:migrate --remote`.
+This command records applied migrations in Supabase's migration history.
+
+## Tenancy contract
+
+- The `companies` primary key is `id`. Its generated `company_id` equals `id`. Child tables
+  reference `companies.id` and use their own `company_id` for access control.
+- Memberships bind one Supabase Auth user to one company and one role. A company member can see the
+  company name and their own membership. Admins can also rename their company and see its
+  memberships, invitation metadata and audit log. Read invitations with an explicit column
+  projection. Only the backend can query `token_hash`.
+- Use `opencharter_private.is_member(company_id)`, `has_role(company_id, roles)`,
+  `has_scope(company_id, scope)` and `can_see_privileged(company_id)` in RLS policies. The schema
+  stays outside the Data API's exposed schemas. The helpers resolve the caller with `auth.uid()`.
+- Normal Auth sessions can read events in the caller's assigned scopes. Privileged events also
+  require the admin or counsel role. The backend appends events and audit entries. Both tables
+  reject updates and deletion, including operations by the table owner.
+- A trusted bootstrap or a narrowly scoped database function manages membership and invitation
+  writes. Triggers record the tenant, actor and before/after permission state in the audit log,
+  excluding invitation emails and hashes. A system operation without a user session records a
+  null actor.
+- Invitation emails are trimmed and lowercased. Store the lowercase hexadecimal SHA-256 digest of
+  the random invitation token in `token_hash`. Invitations expire after seven days by default.
+  `accepted_at` and `revoked_at` are nullable and mutually exclusive. Either transition is
+  permanent. The guest role is available for invitations and uses a dedicated access flow as
+  described in [architecture](ARCHITECTURE.md#4-access-control).
+
+| Role    | Eligible workspace scopes                                                          |
+| ------- | ---------------------------------------------------------------------------------- |
+| Admin   | All six, regardless of assignments                                                 |
+| Member  | Assigned scopes from record, equity, legal, compliance, governance and fundraising |
+| Counsel | Assigned legal, governance, equity and fundraising                                 |
+| Finance | Assigned compliance and equity                                                     |
+| Advisor | Assigned fundraising                                                               |
+| Guest   | None. Resource access uses single-purpose tokens.                                  |
