@@ -12,7 +12,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | owner-review milestones | M0, M3, M4 |
 | max parallel executors | 4 |
 | evaluation spend limit per milestone (USD) | 10 |
-| local Supabase available | Yes for database tests. Docker 29.9.2, Supabase CLI 3.5.0, official Postgres 17.12.0.006. T03 migration and role suite passed on local Supabase; fixtures rolled back. Auth and gateway startup still in progress. |
+| local Supabase available | Yes for database tests. Docker 29.9.2, Supabase CLI 3.5.0, official Postgres 17.12.0.006. T03 migration and role suite passed on local Supabase; fixtures rolled back. Auth, REST and Mailpit each returned HTTP 200 through their local endpoints. |
 
 ## Current state
 
@@ -39,7 +39,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 ## Local verification environment
 
-The full stack reached 44 GB during image pulls on Docker's vfs driver. The M0 probe uses a disposable local project named `stack` with database, auth, gateway, PostgREST and Mailpit selected. Use `OPENCHARTER_LOCAL_PROJECT_ID=stack` for the test runner on this machine. Never print the CLI's connection summary. No remote database changes or live model evaluations have been made.
+The full stack reached 44 GB during image pulls on Docker's vfs driver. The M0 probe uses a disposable local project named `stack` with database, auth, gateway, PostgREST and Mailpit selected. Use `OPENCHARTER_LOCAL_PROJECT_ID=stack` for the test runner on this machine. The cloud proxy caused the Auth container's internal health probe to return 403. Its direct loopback probe succeeded with wget proxying disabled. The scratch project uses disabled optional services, repeated exclusion flags and `--ignore-health-check`, followed by explicit HTTP and DB checks. Never print the CLI's connection summary. No remote database changes or live model evaluations have been made.
 
 ## Owner decisions (2026-12-01)
 
