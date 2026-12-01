@@ -6,13 +6,13 @@
 | State | todo |
 | Branch | task/M0-T09-seed |
 | Base | milestone/M0 |
-| Depends on | T03, T07 |
+| Depends on | T03 for database integration, T07 for final auth walkthrough |
 | Requirements | ADM-6, ROLE-1, ROLE-2, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
 ## Goal and acceptance criteria
 
-Create repeatable opt-in local Lumen Labs seed with role-appropriate identities and guest resource fixture. Do not create a Supabase user for the guest. Never commit reusable passwords or keys. Test repeatability and role scoping with real DB. Document use and demonstrate pnpm db:seed.
+The T03 tenant schema and Supabase Auth contract are available on the tenancy branch. Seed implementation can proceed independently of the T07 UI. Create repeatable opt-in local Lumen Labs seed with role-appropriate identities and guest resource fixture. Do not create a Supabase user for the guest. Never commit reusable passwords or keys. Test repeatability and role scoping with real DB. Document use and demonstrate pnpm db:seed.
 
 ## Scope and permitted files
 
