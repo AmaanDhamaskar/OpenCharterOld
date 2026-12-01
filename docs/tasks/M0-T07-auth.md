@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M0-T07-auth |
 | Base | milestone/M0 |
 | Depends on | T01 and T05; T03 schema for integration |
@@ -25,3 +25,5 @@ Run lint, typecheck and unit tests. Run database or browser tests for affected p
 ## Log
 
 See [build status](STATUS.md) and the task review for lifecycle evidence.
+
+- in_progress — T01 and T05 merged. T03 schema frozen; executor owns next migration and authentication UI.
