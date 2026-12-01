@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M0-T10-ci |
 | Base | milestone/M0 |
-| Depends on | T01, T02, T03 |
+| Depends on | T01, T02, T03 for integrated verification |
 | Requirements | ADM-2, ADM-5, ROLE-3, INV-3 |
 | Security-sensitive | yes |
 
