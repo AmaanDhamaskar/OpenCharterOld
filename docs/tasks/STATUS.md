@@ -12,7 +12,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | owner-review milestones | M0, M3, M4 |
 | max parallel executors | 4 |
 | evaluation spend limit per milestone (USD) | 10 |
-| local Supabase available | Docker 29.9.2 responds; local Supabase startup probe in progress |
+| local Supabase available | Yes for database tests. Docker 29.9.2, Supabase CLI 3.5.0, official Postgres 17.12.0.006. T03 migration and role suite passed on local Supabase; fixtures rolled back. Auth, REST and Mailpit each returned HTTP 200 through their local endpoints. |
 
 ## Current state
 
@@ -26,16 +26,20 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
-| [M0-T01](M0-T01-workspace.md) | Workspace toolchain and runnable web and worker | in_progress | `task/M0-T01-workspace` | 0 | Executor dispatched |
-| [M0-T02](M0-T02-licences.md) | Distribute the accepted licence texts | in_review | `task/M0-T02-licences` | 0 | PR opened. Fresh reviewer assigned; integrated pnpm verification depends on T01. |
-| [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | in_progress | `task/M0-T03-tenancy` | 0 | Executor dispatched |
+| [M0-T01](M0-T01-workspace.md) | Workspace toolchain and runnable web and worker | done | `task/M0-T01-workspace` | 2 | PR #4 squash-merged after round 2 approval. |
+| [M0-T02](M0-T02-licences.md) | Distribute the accepted licence texts | done | `task/M0-T02-licences` | 1 | PR #1 squash-merged after publisher checks and integrated scaffold checks. |
+| [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | in_review | `task/M0-T03-tenancy` | 1 | Fix 962493b. Fresh round 2 reviewer assigned, including alternate-port tests. |
 | [M0-T04](M0-T04-keys.md) | Company data key wrapping | in_review | `task/M0-T04-keys` | 0 | PR opened. Review includes generated lock importer after T01. |
-| [M0-T05](M0-T05-roles.md) | Role and workspace domain model | in_progress | `task/M0-T05-roles` | 0 | Independent domain code can proceed. T01 required for integrated checks. |
-| [M0-T06](M0-T06-ui.md) | Accessible foundation components | in_progress | `task/M0-T06-ui` | 0 | Executor dispatched on independent UI package; T01 needed for integration. |
+| [M0-T05](M0-T05-roles.md) | Role and workspace domain model | in_review | `task/M0-T05-roles` | 0 | PR opened. Review includes frozen lockfile after T01. |
+| [M0-T06](M0-T06-ui.md) | Accessible foundation components | in_review | `task/M0-T06-ui` | 0 | PR opened. 11 component browser tests passed in executor overlay; fresh review assigned. |
 | [M0-T07](M0-T07-auth.md) | Authenticated invitation and membership flow | todo | `task/M0-T07-auth` | 0 | Depends on T01, T03, T05 |
 | [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | todo | `task/M0-T08-shell` | 0 | Depends on T01, T05, T06, T07 |
 | [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | todo | `task/M0-T09-seed` | 0 | Depends on T03, T07 |
-| [M0-T10](M0-T10-ci.md) | Continuous verification | todo | `task/M0-T10-ci` | 0 | Depends on T01, T02, T03 |
+| [M0-T10](M0-T10-ci.md) | Continuous verification | in_review | `task/M0-T10-ci` | 0 | CI implementation committed at 3893e8d. Fresh reviewer assigned; hosted gate needs integrated foundation. |
+
+## Local verification environment
+
+The full stack reached 44 GB during image pulls on Docker's vfs driver. The M0 probe uses a disposable local project named `stack` with database, auth, gateway, PostgREST and Mailpit selected. Use `OPENCHARTER_LOCAL_PROJECT_ID=stack` for the test runner on this machine. The cloud proxy caused the Auth container's internal health probe to return 403. Its direct loopback probe succeeded with wget proxying disabled. The scratch project uses disabled optional services, repeated exclusion flags and `--ignore-health-check`, followed by explicit HTTP and DB checks. Never print the CLI's connection summary. No remote database changes or live model evaluations have been made.
 
 ## Owner decisions (2026-12-01)
 

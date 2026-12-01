@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_progress |
+| State | done |
 | Branch | task/M0-T01-workspace |
 | Base | milestone/M0 |
 | Depends on | none |
@@ -27,3 +27,11 @@ Run lint, typecheck and unit tests. Run database or browser tests for affected p
 See [build status](STATUS.md) and the task review for lifecycle evidence.
 
 - in_progress — Executor dispatched
+
+- in_review — PR opened. Bootstrap checks, browser smoke and fresh install passed at executor.
+
+- changes_requested — Round 1: clean-clone worker shutdown aborts. Fix executor assigned on PR #4.
+
+- in_review — Fix 1108912. Fresh round 2 reviewer assigned on PR #4.
+
+- done — PR #4 squash-merged after round 2 approval.
