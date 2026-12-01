@@ -28,7 +28,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | --- | --- | --- | --- | --- | --- |
 | [M0-T01](M0-T01-workspace.md) | Workspace toolchain and runnable web and worker | in_review | `task/M0-T01-workspace` | 1 | Fix 1108912. Fresh round 2 reviewer assigned on PR #4. |
 | [M0-T02](M0-T02-licences.md) | Distribute the accepted licence texts | in_review | `task/M0-T02-licences` | 1 | APPROVE, PR #1. Integrated checks passed on T01 8cfd14f; merge after scaffold. |
-| [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | changes_requested | `task/M0-T03-tenancy` | 1 | Round 1: use one local DB target and a credential-safe migration invocation. Fix executor assigned. |
+| [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | in_review | `task/M0-T03-tenancy` | 1 | Fix 962493b. Fresh round 2 reviewer assigned, including alternate-port tests. |
 | [M0-T04](M0-T04-keys.md) | Company data key wrapping | in_review | `task/M0-T04-keys` | 0 | PR opened. Review includes generated lock importer after T01. |
 | [M0-T05](M0-T05-roles.md) | Role and workspace domain model | in_review | `task/M0-T05-roles` | 0 | PR opened. Review includes frozen lockfile after T01. |
 | [M0-T06](M0-T06-ui.md) | Accessible foundation components | in_review | `task/M0-T06-ui` | 0 | PR opened. 11 component browser tests passed in executor overlay; fresh review assigned. |

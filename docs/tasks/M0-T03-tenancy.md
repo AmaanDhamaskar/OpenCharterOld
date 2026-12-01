@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M0-T03-tenancy |
 | Base | milestone/M0 |
 | Depends on | none |
@@ -31,3 +31,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — PR opened. Role suite passed on official local Supabase; review assigned.
 
 - changes_requested — Round 1: use one local DB target and a credential-safe migration invocation. Fix executor assigned.
+
+- in_review — Fix 962493b. Fresh round 2 reviewer assigned, including alternate-port tests.
