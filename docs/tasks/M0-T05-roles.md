@@ -6,13 +6,13 @@
 | State | todo |
 | Branch | task/M0-T05-roles |
 | Base | milestone/M0 |
-| Depends on | T01 |
+| Depends on | T01 for integrated checks |
 | Requirements | ROLE-1, ROLE-2, ROLE-3, ROLE-4, ADM-2 |
 | Security-sensitive | yes |
 
 ## Goal and acceptance criteria
 
-Strict Zod boundary schemas for roles, workspace scopes, invitation lifecycle and validated role views. Test all six roles including guests, privilege exclusions, expiry and revocation. Keep database policies authoritative. Cover valid and invalid inputs, paired workspace defaults and narrowing.
+Match the T03 scope vocabulary: record, equity, legal, compliance, governance, fundraising. Reserve privileged content for counsel and admin. Strict Zod boundary schemas for roles, workspace scopes, invitation lifecycle and validated role views. Test all six roles including guests, privilege exclusions, expiry and revocation. Keep database policies authoritative. Cover valid and invalid inputs, paired workspace defaults and narrowing.
 
 ## Scope and permitted files
 
