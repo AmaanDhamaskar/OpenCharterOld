@@ -31,7 +31,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | in_progress | `task/M0-T03-tenancy` | 0 | Executor dispatched |
 | [M0-T04](M0-T04-keys.md) | Company data key wrapping | in_review | `task/M0-T04-keys` | 0 | PR opened. Review includes generated lock importer after T01. |
 | [M0-T05](M0-T05-roles.md) | Role and workspace domain model | in_progress | `task/M0-T05-roles` | 0 | Independent domain code can proceed. T01 required for integrated checks. |
-| [M0-T06](M0-T06-ui.md) | Accessible foundation components | todo | `task/M0-T06-ui` | 0 | Depends on T01 |
+| [M0-T06](M0-T06-ui.md) | Accessible foundation components | in_progress | `task/M0-T06-ui` | 0 | Executor dispatched on independent UI package; T01 needed for integration. |
 | [M0-T07](M0-T07-auth.md) | Authenticated invitation and membership flow | todo | `task/M0-T07-auth` | 0 | Depends on T01, T03, T05 |
 | [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | todo | `task/M0-T08-shell` | 0 | Depends on T01, T05, T06, T07 |
 | [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | todo | `task/M0-T09-seed` | 0 | Depends on T03, T07 |
