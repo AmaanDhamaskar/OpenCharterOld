@@ -35,7 +35,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | [M0-T07](M0-T07-auth.md) | Authenticated invitation and membership flow | in_progress | `task/M0-T07-auth` | 0 | T01 and T05 merged. T03 schema frozen; executor owns next migration and authentication UI. |
 | [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | todo | `task/M0-T08-shell` | 0 | Depends on T01, T05, T06, T07 |
 | [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | in_progress | `task/M0-T09-seed` | 0 | Executor dispatched for local-only seed using T03 schema. Verify auth walkthrough with T07. |
-| [M0-T10](M0-T10-ci.md) | Continuous verification | in_review | `task/M0-T10-ci` | 0 | CI implementation committed at 3893e8d. Fresh reviewer assigned; hosted gate needs integrated foundation. |
+| [M0-T10](M0-T10-ci.md) | Continuous verification | in_review | `task/M0-T10-ci` | 1 | APPROVE. PR #6 investor and secret jobs green; rerun workspace job with T03 integrated. |
 
 ## Local verification environment
 
