@@ -1,0 +1,16 @@
+{
+  "name": "@opencharter/worker",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "sh scripts/dev.sh",
+    "start": "node --env-file-if-exists=../../.env.local src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "6.0.3"
+  }
+}
