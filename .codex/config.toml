@@ -1,0 +1,11 @@
+# Project-scoped Codex configuration for the OpenCharter build.
+# Main session = orchestrator. Subagents are defined in .codex/agents/.
+
+model = "gpt-6.2-astra"
+model_reasoning_effort = "high"
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 4
+default_subagent_model = "gpt-6.2-sol"
+default_subagent_reasoning_effort = "high"

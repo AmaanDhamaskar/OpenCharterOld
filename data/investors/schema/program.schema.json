@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opencharter.invalid/schemas/investors/program.schema.json",
+  "title": "Program",
+  "description": "An accelerator, incubator, fellowship, studio program or competition that supports founders, with or without investment.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "entity_type", "id", "name", "program_type", "record_status", "last_verified", "sources", "provenance"],
+  "properties": {
+    "schema_version": { "$ref": "common.schema.json#/$defs/schemaVersion" },
+    "entity_type": { "const": "program" },
+    "id": { "$ref": "common.schema.json#/$defs/id" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "program_type": {
+      "enum": ["accelerator", "incubator", "fellowship", "venture_studio", "university_program", "competition", "other"]
+    },
+    "operator_name": { "type": "string", "maxLength": 160 },
+    "operator_firm_id": {
+      "description": "Id of the firm record that runs the program, if one exists.",
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "website": { "$ref": "common.schema.json#/$defs/httpsUrl" },
+    "description": { "type": "string", "maxLength": 600 },
+    "activity_status": { "$ref": "common.schema.json#/$defs/activityStatus" },
+    "eligibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "focus": { "$ref": "common.schema.json#/$defs/focus" },
+        "founder_criteria": { "type": "string", "maxLength": 600 }
+      }
+    },
+    "terms": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "funding": { "$ref": "common.schema.json#/$defs/moneyRange" },
+        "equity_percent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "instrument": { "enum": ["safe", "convertible_note", "equity", "grant", "none", "other"] },
+        "notes": { "type": "string", "maxLength": 400 }
+      }
+    },
+    "duration_weeks": { "type": "integer", "minimum": 1, "maximum": 260 },
+    "format": { "enum": ["in_person", "remote", "hybrid", "unknown"] },
+    "location": { "$ref": "common.schema.json#/$defs/location" },
+    "application": { "$ref": "common.schema.json#/$defs/application" },
+    "contact_preference": { "$ref": "common.schema.json#/$defs/contactPreference" },
+    "record_status": { "$ref": "common.schema.json#/$defs/recordStatus" },
+    "last_verified": { "$ref": "common.schema.json#/$defs/date" },
+    "sources": { "$ref": "common.schema.json#/$defs/sources" },
+    "provenance": { "$ref": "common.schema.json#/$defs/provenance" }
+  }
+}

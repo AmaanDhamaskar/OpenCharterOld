@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "entity_type": "fund",
+  "id": "example-northlight-fund-ii",
+  "name": "Northlight Fund II (fictional example)",
+  "firm_id": "example-northlight-ventures",
+  "vintage_year": 2024,
+  "size": { "currency": "USD", "amount": 60000000, "as_of": "2024-06-30" },
+  "fund_status": "investing",
+  "focus": { "stages": ["pre_seed", "seed"] },
+  "record_status": "draft",
+  "last_verified": "2026-12-01",
+  "sources": [
+    {
+      "id": "s1",
+      "url": "https://example.com/northlight/news/fund-ii",
+      "title": "Northlight closes Fund II",
+      "publisher": "Northlight Ventures",
+      "type": "press_release",
+      "retrieved_at": "2026-12-01"
+    }
+  ],
+  "provenance": {
+    "name": ["s1"],
+    "firm_id": ["s1"],
+    "vintage_year": ["s1"],
+    "size": ["s1"],
+    "fund_status": ["s1"],
+    "focus": ["s1"]
+  }
+}

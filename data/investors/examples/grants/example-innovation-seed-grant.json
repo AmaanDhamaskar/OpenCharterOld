@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "entity_type": "grant",
+  "id": "example-innovation-seed-grant",
+  "name": "Innovation Seed Grant (fictional example)",
+  "grant_type": "government",
+  "grantor": { "name": "Example Department of Innovation", "country": "US" },
+  "website": "https://example.org/innovation-seed-grant",
+  "description": "Fictional non-dilutive award for early research and development, used to illustrate the record format.",
+  "activity_status": "active",
+  "amount": { "currency": "USD", "min": 50000, "max": 275000 },
+  "eligibility": {
+    "focus": { "stages": ["pre_seed", "seed"], "sectors": ["deep_tech"], "geographies": ["US"] },
+    "entity_requirements": "For-profit small business organized in the country, majority owned by residents."
+  },
+  "application": {
+    "url": "https://example.org/innovation-seed-grant/apply",
+    "cycle": "annual"
+  },
+  "record_status": "draft",
+  "last_verified": "2026-12-01",
+  "sources": [
+    {
+      "id": "s1",
+      "url": "https://example.org/innovation-seed-grant",
+      "title": "Innovation Seed Grant: program overview",
+      "publisher": "Example Department of Innovation",
+      "type": "government_site",
+      "retrieved_at": "2026-12-01"
+    }
+  ],
+  "provenance": {
+    "name": ["s1"],
+    "grant_type": ["s1"],
+    "grantor": ["s1"],
+    "website": ["s1"],
+    "description": ["s1"],
+    "activity_status": ["s1"],
+    "amount": ["s1"],
+    "eligibility": ["s1"],
+    "application": ["s1"]
+  }
+}

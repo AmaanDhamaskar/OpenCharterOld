@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0",
+  "entity_type": "firm",
+  "id": "example-northlight-ventures",
+  "name": "Northlight Ventures (fictional example)",
+  "firm_type": "venture_capital",
+  "website": "https://example.com/northlight",
+  "description": "Fictional seed-stage firm used to illustrate the record format. Not a real investor.",
+  "headquarters": { "city": "Springfield", "region": "Example State", "country": "US" },
+  "founded_year": 2018,
+  "activity_status": "active",
+  "focus": {
+    "stages": ["pre_seed", "seed"],
+    "sectors": ["developer_tools", "ai_ml"],
+    "geographies": ["US", "europe"]
+  },
+  "check_size": { "currency": "USD", "min": 250000, "max": 1500000 },
+  "lead_preference": "both",
+  "contact_preference": {
+    "method": "role_email",
+    "url": "https://example.com/northlight/pitch",
+    "role_email": "pitch@example.com"
+  },
+  "links": { "portfolio": "https://example.com/northlight/portfolio" },
+  "record_status": "draft",
+  "last_verified": "2026-12-01",
+  "sources": [
+    {
+      "id": "s1",
+      "url": "https://example.com/northlight/about",
+      "title": "About Northlight Ventures",
+      "publisher": "Northlight Ventures",
+      "type": "official_website",
+      "retrieved_at": "2026-12-01"
+    },
+    {
+      "id": "s2",
+      "url": "https://example.com/northlight/pitch",
+      "title": "How to pitch us",
+      "publisher": "Northlight Ventures",
+      "type": "official_website",
+      "retrieved_at": "2026-12-01"
+    }
+  ],
+  "provenance": {
+    "name": ["s1"],
+    "firm_type": ["s1"],
+    "website": ["s1"],
+    "description": ["s1"],
+    "headquarters": ["s1"],
+    "founded_year": ["s1"],
+    "activity_status": ["s1"],
+    "focus": ["s1"],
+    "check_size": ["s2"],
+    "lead_preference": ["s2"],
+    "contact_preference": ["s2"],
+    "links": ["s1"]
+  }
+}

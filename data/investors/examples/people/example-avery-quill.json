@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "entity_type": "person",
+  "id": "example-avery-quill",
+  "name": "Avery Quill (fictional example)",
+  "investor_type": "partner",
+  "affiliations": [
+    {
+      "organization_id": "example-northlight-ventures",
+      "title": "General Partner",
+      "current": true,
+      "start_year": 2018
+    }
+  ],
+  "bio": "Fictional partner used to illustrate the record format. Not a real person.",
+  "location": { "city": "Springfield", "country": "US" },
+  "focus": { "stages": ["seed"], "sectors": ["developer_tools"] },
+  "contact_preference": { "method": "warm_intro" },
+  "public_profiles": { "firm_profile": "https://example.com/northlight/team/avery-quill" },
+  "record_status": "draft",
+  "last_verified": "2026-12-01",
+  "sources": [
+    {
+      "id": "s1",
+      "url": "https://example.com/northlight/team/avery-quill",
+      "title": "Team: Avery Quill",
+      "publisher": "Northlight Ventures",
+      "type": "official_website",
+      "retrieved_at": "2026-12-01"
+    }
+  ],
+  "provenance": {
+    "name": ["s1"],
+    "investor_type": ["s1"],
+    "affiliations": ["s1"],
+    "bio": ["s1"],
+    "location": ["s1"],
+    "focus": ["s1"],
+    "contact_preference": ["s1"],
+    "public_profiles": ["s1"]
+  }
+}

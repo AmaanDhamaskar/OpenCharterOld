@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opencharter.invalid/schemas/investors/grant.schema.json",
+  "title": "Grant",
+  "description": "A non-dilutive funding opportunity open to startups.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "entity_type", "id", "name", "grant_type", "grantor", "record_status", "last_verified", "sources", "provenance"],
+  "properties": {
+    "schema_version": { "$ref": "common.schema.json#/$defs/schemaVersion" },
+    "entity_type": { "const": "grant" },
+    "id": { "$ref": "common.schema.json#/$defs/id" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "grant_type": { "enum": ["government", "foundation", "corporate", "university", "international", "other"] },
+    "grantor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 200 },
+        "agency": { "type": "string", "maxLength": 200 },
+        "country": { "$ref": "common.schema.json#/$defs/countryCode" }
+      }
+    },
+    "website": { "$ref": "common.schema.json#/$defs/httpsUrl" },
+    "description": { "type": "string", "maxLength": 600 },
+    "activity_status": { "$ref": "common.schema.json#/$defs/activityStatus" },
+    "amount": { "$ref": "common.schema.json#/$defs/moneyRange" },
+    "eligibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "focus": { "$ref": "common.schema.json#/$defs/focus" },
+        "entity_requirements": { "type": "string", "maxLength": 600 }
+      }
+    },
+    "application": { "$ref": "common.schema.json#/$defs/application" },
+    "record_status": { "$ref": "common.schema.json#/$defs/recordStatus" },
+    "last_verified": { "$ref": "common.schema.json#/$defs/date" },
+    "sources": { "$ref": "common.schema.json#/$defs/sources" },
+    "provenance": { "$ref": "common.schema.json#/$defs/provenance" }
+  }
+}

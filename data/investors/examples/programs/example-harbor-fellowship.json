@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "entity_type": "program",
+  "id": "example-harbor-fellowship",
+  "name": "Harbor Founders Fellowship (fictional example)",
+  "program_type": "fellowship",
+  "operator_name": "Harbor Institute",
+  "website": "https://example.org/harbor-fellowship",
+  "description": "Fictional twelve-week fellowship for first-time technical founders, used to illustrate the record format.",
+  "activity_status": "active",
+  "eligibility": {
+    "focus": { "stages": ["pre_seed"], "sectors": ["generalist"], "geographies": ["global"] },
+    "founder_criteria": "First-time founders working full time on the company."
+  },
+  "terms": {
+    "funding": { "currency": "USD", "min": 50000, "max": 50000 },
+    "equity_percent": 0,
+    "instrument": "grant"
+  },
+  "duration_weeks": 12,
+  "format": "hybrid",
+  "application": {
+    "url": "https://example.org/harbor-fellowship/apply",
+    "cycle": "cohort",
+    "deadlines": [{ "date": "2027-03-15", "label": "Spring cohort" }]
+  },
+  "contact_preference": { "method": "application", "url": "https://example.org/harbor-fellowship/apply" },
+  "record_status": "draft",
+  "last_verified": "2026-12-01",
+  "sources": [
+    {
+      "id": "s1",
+      "url": "https://example.org/harbor-fellowship",
+      "title": "Harbor Founders Fellowship",
+      "publisher": "Harbor Institute",
+      "type": "official_website",
+      "retrieved_at": "2026-12-01"
+    }
+  ],
+  "provenance": {
+    "name": ["s1"],
+    "program_type": ["s1"],
+    "operator_name": ["s1"],
+    "website": ["s1"],
+    "description": ["s1"],
+    "activity_status": ["s1"],
+    "eligibility": ["s1"],
+    "terms": ["s1"],
+    "duration_weeks": ["s1"],
+    "format": ["s1"],
+    "application": ["s1"],
+    "contact_preference": ["s1"]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "version": "1.0",
+  "description": "Region slugs allowed wherever a geography is expected, in addition to ISO 3166-1 alpha-2 country codes.",
+  "regions": [
+    "global",
+    "north_america",
+    "latin_america",
+    "europe",
+    "middle_east",
+    "africa",
+    "south_asia",
+    "southeast_asia",
+    "east_asia",
+    "oceania"
+  ]
+}

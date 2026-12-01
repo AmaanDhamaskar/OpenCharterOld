@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opencharter.invalid/schemas/investors/common.schema.json",
+  "title": "OpenCharter investor database: shared definitions",
+  "$defs": {
+    "id": {
+      "description": "Stable slug, unique across the whole database. Lowercase letters, digits and hyphens.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "minLength": 2,
+      "maxLength": 80
+    },
+    "schemaVersion": { "const": "1.0" },
+    "date": { "type": "string", "format": "date" },
+    "year": { "type": "integer", "minimum": 1900, "maximum": 2100 },
+    "httpsUrl": { "type": "string", "format": "uri", "pattern": "^https://" },
+    "countryCode": {
+      "description": "ISO 3166-1 alpha-2 country code.",
+      "type": "string",
+      "pattern": "^[A-Z]{2}$"
+    },
+    "currencyCode": {
+      "description": "ISO 4217 currency code.",
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "recordStatus": {
+      "description": "Editorial state of the record.",
+      "enum": ["draft", "verified", "stale"]
+    },
+    "activityStatus": { "enum": ["active", "inactive", "unknown"] },
+    "stage": {
+      "enum": ["pre_seed", "seed", "series_a", "series_b", "series_c_plus", "growth", "any"]
+    },
+    "sectorSlug": {
+      "description": "A slug listed in taxonomy/sectors.json.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$"
+    },
+    "geography": {
+      "description": "An ISO 3166-1 alpha-2 country code or a region slug listed in taxonomy/regions.json.",
+      "type": "string",
+      "pattern": "^([A-Z]{2}|[a-z]+(_[a-z]+)*)$"
+    },
+    "location": {
+      "description": "City-level location at most. Never a street address.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["country"],
+      "properties": {
+        "city": { "type": "string", "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 80 },
+        "country": { "$ref": "#/$defs/countryCode" }
+      }
+    },
+    "moneyRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["currency"],
+      "anyOf": [{ "required": ["min"] }, { "required": ["max"] }],
+      "properties": {
+        "currency": { "$ref": "#/$defs/currencyCode" },
+        "min": { "type": "number", "minimum": 0 },
+        "max": { "type": "number", "minimum": 0 }
+      }
+    },
+    "moneyAmount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["currency", "amount"],
+      "properties": {
+        "currency": { "$ref": "#/$defs/currencyCode" },
+        "amount": { "type": "number", "minimum": 0 },
+        "as_of": { "$ref": "#/$defs/date" }
+      }
+    },
+    "focus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "stages": { "type": "array", "items": { "$ref": "#/$defs/stage" }, "uniqueItems": true },
+        "sectors": { "type": "array", "items": { "$ref": "#/$defs/sectorSlug" }, "uniqueItems": true },
+        "geographies": { "type": "array", "items": { "$ref": "#/$defs/geography" }, "uniqueItems": true },
+        "notes": { "type": "string", "maxLength": 400 }
+      }
+    },
+    "contactPreference": {
+      "description": "How this investor or program asks to be approached. Never a personal address.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method"],
+      "properties": {
+        "method": {
+          "enum": ["warm_intro", "website_form", "role_email", "application", "platform", "unknown"]
+        },
+        "url": { "$ref": "#/$defs/httpsUrl" },
+        "role_email": {
+          "description": "A shared role address published by the organization, such as pitch@ or hello@. Personal addresses are rejected by the validator.",
+          "type": "string",
+          "format": "email"
+        }
+      }
+    },
+    "application": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": { "$ref": "#/$defs/httpsUrl" },
+        "cycle": { "enum": ["rolling", "cohort", "annual", "one_time", "unknown"] },
+        "deadlines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["date"],
+            "properties": {
+              "date": { "$ref": "#/$defs/date" },
+              "label": { "type": "string", "maxLength": 120 }
+            }
+          }
+        }
+      }
+    },
+    "source": {
+      "description": "A public page or filing that supports one or more fields of the record.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "url", "type", "retrieved_at"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^s[0-9]+$" },
+        "url": { "$ref": "#/$defs/httpsUrl" },
+        "title": { "type": "string", "maxLength": 200 },
+        "publisher": { "type": "string", "maxLength": 120 },
+        "type": {
+          "enum": [
+            "official_website",
+            "public_filing",
+            "press_release",
+            "public_announcement",
+            "government_site",
+            "self_submitted"
+          ]
+        },
+        "retrieved_at": { "$ref": "#/$defs/date" }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/source" }
+    },
+    "provenance": {
+      "description": "Maps each substantive top-level field to the ids of the sources that support it.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z_]+$" },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": { "type": "string", "pattern": "^s[0-9]+$" },
+        "uniqueItems": true
+      }
+    }
+  }
+}

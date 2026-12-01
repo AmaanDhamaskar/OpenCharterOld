@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opencharter.invalid/schemas/investors/firm.schema.json",
+  "title": "Investment firm",
+  "description": "An organization that invests in startups: a venture firm, angel group, corporate venture arm, family office or similar.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "entity_type", "id", "name", "firm_type", "record_status", "last_verified", "sources", "provenance"],
+  "properties": {
+    "schema_version": { "$ref": "common.schema.json#/$defs/schemaVersion" },
+    "entity_type": { "const": "firm" },
+    "id": { "$ref": "common.schema.json#/$defs/id" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "legal_name": { "type": "string", "maxLength": 200 },
+    "aliases": { "type": "array", "items": { "type": "string", "maxLength": 160 }, "uniqueItems": true },
+    "firm_type": {
+      "enum": [
+        "venture_capital",
+        "micro_vc",
+        "corporate_venture",
+        "angel_group",
+        "syndicate",
+        "family_office",
+        "venture_studio",
+        "growth_equity",
+        "government_fund",
+        "university_fund",
+        "other"
+      ]
+    },
+    "website": { "$ref": "common.schema.json#/$defs/httpsUrl" },
+    "description": {
+      "description": "Neutral summary written in our own words. Do not copy marketing text.",
+      "type": "string",
+      "maxLength": 600
+    },
+    "headquarters": { "$ref": "common.schema.json#/$defs/location" },
+    "offices": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/location" } },
+    "founded_year": { "$ref": "common.schema.json#/$defs/year" },
+    "activity_status": { "$ref": "common.schema.json#/$defs/activityStatus" },
+    "focus": { "$ref": "common.schema.json#/$defs/focus" },
+    "check_size": { "$ref": "common.schema.json#/$defs/moneyRange" },
+    "lead_preference": { "enum": ["leads", "co_invests", "both", "unknown"] },
+    "assets_under_management": { "$ref": "common.schema.json#/$defs/moneyAmount" },
+    "contact_preference": { "$ref": "common.schema.json#/$defs/contactPreference" },
+    "identifiers": {
+      "description": "Public registry identifiers.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sec_cik": { "type": "string", "pattern": "^[0-9]{1,10}$" },
+        "sec_crd": { "type": "string", "pattern": "^[0-9]{1,10}$" },
+        "lei": { "type": "string", "pattern": "^[A-Z0-9]{20}$" }
+      }
+    },
+    "links": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "portfolio": { "$ref": "common.schema.json#/$defs/httpsUrl" },
+        "blog": { "$ref": "common.schema.json#/$defs/httpsUrl" },
+        "linkedin": { "$ref": "common.schema.json#/$defs/httpsUrl" },
+        "x": { "$ref": "common.schema.json#/$defs/httpsUrl" }
+      }
+    },
+    "portfolio_examples": {
+      "description": "A few publicly announced investments, for orientation only.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["company"],
+        "properties": {
+          "company": { "type": "string", "maxLength": 160 },
+          "year": { "$ref": "common.schema.json#/$defs/year" },
+          "stage": { "$ref": "common.schema.json#/$defs/stage" }
+        }
+      }
+    },
+    "record_status": { "$ref": "common.schema.json#/$defs/recordStatus" },
+    "last_verified": { "$ref": "common.schema.json#/$defs/date" },
+    "sources": { "$ref": "common.schema.json#/$defs/sources" },
+    "provenance": { "$ref": "common.schema.json#/$defs/provenance" }
+  }
+}

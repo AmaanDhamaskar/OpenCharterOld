@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opencharter.invalid/schemas/investors/person.schema.json",
+  "title": "Investor (person)",
+  "description": "A person who invests or decides on investments in a professional capacity: a partner, principal, angel or program lead. Professional information only. This schema has no fields for personal email, phone number or home address, and the validator rejects them anywhere in the record.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "entity_type", "id", "name", "investor_type", "record_status", "last_verified", "sources", "provenance"],
+  "properties": {
+    "schema_version": { "$ref": "common.schema.json#/$defs/schemaVersion" },
+    "entity_type": { "const": "person" },
+    "id": { "$ref": "common.schema.json#/$defs/id" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "investor_type": {
+      "enum": ["partner", "principal", "associate", "venture_partner", "scout", "solo_gp", "angel", "program_lead", "other"]
+    },
+    "affiliations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["organization_id", "current"],
+        "properties": {
+          "organization_id": {
+            "description": "Id of a firm or program record in this database.",
+            "$ref": "common.schema.json#/$defs/id"
+          },
+          "title": { "type": "string", "maxLength": 120 },
+          "current": { "type": "boolean" },
+          "start_year": { "$ref": "common.schema.json#/$defs/year" },
+          "end_year": { "$ref": "common.schema.json#/$defs/year" }
+        }
+      }
+    },
+    "bio": {
+      "description": "Short professional summary in our own words.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "location": { "$ref": "common.schema.json#/$defs/location" },
+    "focus": { "$ref": "common.schema.json#/$defs/focus" },
+    "check_size": { "$ref": "common.schema.json#/$defs/moneyRange" },
+    "contact_preference": { "$ref": "common.schema.json#/$defs/contactPreference" },
+    "public_profiles": {
+      "description": "Public professional profile pages only.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "website": { "$ref": "common.schema.json#/$defs/httpsUrl" },
+        "firm_profile": { "$ref": "common.schema.json#/$defs/httpsUrl" },
+        "linkedin": { "$ref": "common.schema.json#/$defs/httpsUrl" },
+        "x": { "$ref": "common.schema.json#/$defs/httpsUrl" },
+        "blog": { "$ref": "common.schema.json#/$defs/httpsUrl" }
+      }
+    },
+    "record_status": { "$ref": "common.schema.json#/$defs/recordStatus" },
+    "last_verified": { "$ref": "common.schema.json#/$defs/date" },
+    "sources": { "$ref": "common.schema.json#/$defs/sources" },
+    "provenance": { "$ref": "common.schema.json#/$defs/provenance" }
+  }
+}

@@ -1,0 +1,27 @@
+name: investor-db
+
+on:
+  pull_request:
+    paths:
+      - "data/investors/**"
+  push:
+    branches: [main]
+    paths:
+      - "data/investors/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r data/investors/tools/requirements.txt
+      - name: Validate records and examples
+        run: python data/investors/tools/validate.py --include-examples
+      - name: Validator self-test
+        run: python data/investors/tools/test_validate.py

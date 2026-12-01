@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Builds
+.next/
+out/
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Supabase local
+supabase/.branches/
+supabase/.temp/
+
+# Tests
+coverage/
+playwright-report/
+test-results/
+
+# Python (investor database tools)
+__pycache__/
+*.pyc
+.venv/
+
+# Agent and editor state
+.claude/settings.local.json
+.claude/worktrees/
+.codex/sessions/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+
+# Uploaded or generated company data must never be committed
+/storage/
+/uploads/
+*.local.json
