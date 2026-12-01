@@ -91,6 +91,8 @@ empty evaluation suite exits with a failure status.
 
 ## Licence
 
-Proposed: AGPL-3.0-or-later for code and CC BY 4.0 for the investor dataset. Both are pending the
-owner's confirmation; see [`docs/decisions/0001-licences.md`](docs/decisions/0001-licences.md). The
-licence files are added in M0 once confirmed. Until then, all rights are reserved.
+OpenCharter code and documentation, including the investor database schemas and tools, are licensed
+under [AGPL-3.0-or-later](LICENSE).
+
+The [investor dataset](data/investors/README.md) is licensed under
+[Creative Commons Attribution 4.0 International (CC BY 4.0)](data/investors/LICENSE).
