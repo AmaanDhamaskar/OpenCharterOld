@@ -29,3 +29,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_progress — Executor dispatched
 
 - in_review — PR opened. Fresh reviewer assigned; integrated pnpm verification depends on T01.
+
+- in_review — APPROVE, PR #1. Integrated checks passed on T01 8cfd14f; merge after scaffold.
