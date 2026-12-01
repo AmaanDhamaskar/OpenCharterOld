@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M0-T06-ui |
 | Base | milestone/M0 |
-| Depends on | T01 |
+| Depends on | T01 for integrated checks |
 | Requirements | ROLE-2, ADM-6 |
 | Security-sensitive | no |
 
