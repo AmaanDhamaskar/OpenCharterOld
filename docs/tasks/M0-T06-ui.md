@@ -1,0 +1,27 @@
+# M0-T06 Accessible foundation components
+
+| Field | Value |
+| --- | --- |
+| Milestone | M0 |
+| State | todo |
+| Branch | task/M0-T06-ui |
+| Base | milestone/M0 |
+| Depends on | T01 |
+| Requirements | ROLE-2, ADM-6 |
+| Security-sensitive | no |
+
+## Goal and acceptance criteria
+
+Implement DESIGN 2–5 component set, theme tokens, focus and reduced-motion behavior on accessible primitives. Test keyboard dialogs, command palette, form controls and structured cards. Document accent choice. Design approval cards without preset approval. Include component tests and contrast checks.
+
+## Scope and permitted files
+
+packages/ui, design decision and only relevant manifest/lockfile integration. Stay within this scope. Follow AGENTS.md and the cited product requirements.
+
+## Verification
+
+Run lint, typecheck and unit tests. Run database or browser tests for affected paths. Record any bootstrap dependency explicitly and repeat all checks with the integrated workspace before merge. Follow docs/SECURITY.md section 5 on sensitive tasks.
+
+## Log
+
+See [build status](STATUS.md) and the task review for lifecycle evidence.

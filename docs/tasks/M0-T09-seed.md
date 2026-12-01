@@ -1,0 +1,27 @@
+# M0-T09 Fictional demo company and role fixtures
+
+| Field | Value |
+| --- | --- |
+| Milestone | M0 |
+| State | todo |
+| Branch | task/M0-T09-seed |
+| Base | milestone/M0 |
+| Depends on | T03, T07 |
+| Requirements | ADM-6, ROLE-1, ROLE-2, ROLE-3, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal and acceptance criteria
+
+Create repeatable opt-in local Lumen Labs seed with role-appropriate identities and guest resource fixture. Do not create a Supabase user for the guest. Never commit reusable passwords or keys. Test repeatability and role scoping with real DB. Document use and demonstrate pnpm db:seed.
+
+## Scope and permitted files
+
+supabase/seed*, scripts/db/seed*, seed tests and demo setup docs. Stay within this scope. Follow AGENTS.md and the cited product requirements.
+
+## Verification
+
+Run lint, typecheck and unit tests. Run database or browser tests for affected paths. Record any bootstrap dependency explicitly and repeat all checks with the integrated workspace before merge. Follow docs/SECURITY.md section 5 on sensitive tasks.
+
+## Log
+
+See [build status](STATUS.md) and the task review for lifecycle evidence.

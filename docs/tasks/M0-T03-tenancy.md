@@ -1,0 +1,27 @@
+# M0-T03 Tenant tables, audited role policies and database role tests
+
+| Field | Value |
+| --- | --- |
+| Milestone | M0 |
+| State | todo |
+| Branch | task/M0-T03-tenancy |
+| Base | milestone/M0 |
+| Depends on | none |
+| Requirements | ROLE-1, ROLE-3, ROLE-4, ROLE-5, ADM-2 |
+| Security-sensitive | yes |
+
+## Goal and acceptance criteria
+
+Implement the five foundation tables and shared scope/role helpers per ARCHITECTURE 3–4. Exercise every table, operation and role with expected allow/deny, foreign company, anonymous and append-only checks on a real Postgres engine. Ensure no direct privilege escalation or invitation leakage. Keep new policies and tests in the same task as each table. Provide local Supabase and rollback-isolated remote test paths. Never execute reset/drop/truncate remotely. Keep SQL grants minimal, index helpers, audit changes and expose no secrets. Coordinate runner command with T01.
+
+## Scope and permitted files
+
+supabase/config.toml, supabase/migrations and supabase/tests, database test and migration runner under scripts/db/, database setup instructions in docs/. Stay within this scope. Follow AGENTS.md and the cited product requirements.
+
+## Verification
+
+Run lint, typecheck and unit tests. Run database or browser tests for affected paths. Record any bootstrap dependency explicitly and repeat all checks with the integrated workspace before merge. Follow docs/SECURITY.md section 5 on sensitive tasks.
+
+## Log
+
+See [build status](STATUS.md) and the task review for lifecycle evidence.

@@ -1,0 +1,27 @@
+# M0-T07 Authenticated invitation and membership flow
+
+| Field | Value |
+| --- | --- |
+| Milestone | M0 |
+| State | todo |
+| Branch | task/M0-T07-auth |
+| Base | milestone/M0 |
+| Depends on | T01, T03, T05 |
+| Requirements | ROLE-1, ROLE-3, ROLE-4, ROLE-5, ADM-2 |
+| Security-sensitive | yes |
+
+## Goal and acceptance criteria
+
+Support Supabase magic-link/password sessions, admin invitation by email with scopes and revocation, replay/expiry rejection and audited role changes. Verify authority and recorded user approval at effect time, validate untrusted inputs, scope by company, use narrowly scoped RPCs. Test cross-company and unauthenticated denial, audit integrity and normal invitation flow.
+
+## Scope and permitted files
+
+apps/web authentication, auth routes, package integration, supabase migrations/tests for auth RPCs and targeted browser tests. Stay within this scope. Follow AGENTS.md and the cited product requirements.
+
+## Verification
+
+Run lint, typecheck and unit tests. Run database or browser tests for affected paths. Record any bootstrap dependency explicitly and repeat all checks with the integrated workspace before merge. Follow docs/SECURITY.md section 5 on sensitive tasks.
+
+## Log
+
+See [build status](STATUS.md) and the task review for lifecycle evidence.

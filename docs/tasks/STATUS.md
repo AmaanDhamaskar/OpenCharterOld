@@ -12,21 +12,30 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | owner-review milestones | M0, M3, M4 |
 | max parallel executors | 4 |
 | evaluation spend limit per milestone (USD) | 10 |
-| local Supabase available | unknown (check in M0) |
+| local Supabase available | Docker 29.9.2 responds; local Supabase startup probe in progress |
 
 ## Current state
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M0 (not started) |
-| Milestone branch | n/a |
+| Current milestone | M0 Foundation (opened) |
+| Milestone branch | `milestone/M0` |
 | Last milestone review | none |
 
 ## Tasks
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
-| | | | | | |
+| [M0-T01](M0-T01-workspace.md) | Workspace toolchain and runnable web and worker | todo | `task/M0-T01-workspace` | 0 | Depends on none |
+| [M0-T02](M0-T02-licences.md) | Distribute the accepted licence texts | todo | `task/M0-T02-licences` | 0 | Depends on none |
+| [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | todo | `task/M0-T03-tenancy` | 0 | Depends on none |
+| [M0-T04](M0-T04-keys.md) | Company data key wrapping | todo | `task/M0-T04-keys` | 0 | Depends on none |
+| [M0-T05](M0-T05-roles.md) | Role and workspace domain model | todo | `task/M0-T05-roles` | 0 | Depends on T01 |
+| [M0-T06](M0-T06-ui.md) | Accessible foundation components | todo | `task/M0-T06-ui` | 0 | Depends on T01 |
+| [M0-T07](M0-T07-auth.md) | Authenticated invitation and membership flow | todo | `task/M0-T07-auth` | 0 | Depends on T01, T03, T05 |
+| [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | todo | `task/M0-T08-shell` | 0 | Depends on T01, T05, T06, T07 |
+| [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | todo | `task/M0-T09-seed` | 0 | Depends on T03, T07 |
+| [M0-T10](M0-T10-ci.md) | Continuous verification | todo | `task/M0-T10-ci` | 0 | Depends on T01, T02, T03 |
 
 ## Owner decisions (2026-12-01)
 

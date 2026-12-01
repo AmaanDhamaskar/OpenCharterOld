@@ -1,0 +1,27 @@
+# M0-T10 Continuous verification
+
+| Field | Value |
+| --- | --- |
+| Milestone | M0 |
+| State | todo |
+| Branch | task/M0-T10-ci |
+| Base | milestone/M0 |
+| Depends on | T01, T02, T03 |
+| Requirements | ADM-2, ADM-5, ROLE-3, INV-3 |
+| Security-sensitive | yes |
+
+## Goal and acceptance criteria
+
+Run frozen install, lint, typecheck, unit, real database/RLS tests with local Supabase, e2e, investor validator/self-tests, secret scanning and dependency licence checks. Exercise failure detection, version pins and least-privilege CI permissions. Work with existing investor CI. No live keys or model calls.
+
+## Scope and permitted files
+
+.github/workflows and CI helper scripts, dependency/license policies and verification documentation. Stay within this scope. Follow AGENTS.md and the cited product requirements.
+
+## Verification
+
+Run lint, typecheck and unit tests. Run database or browser tests for affected paths. Record any bootstrap dependency explicitly and repeat all checks with the integrated workspace before merge. Follow docs/SECURITY.md section 5 on sensitive tasks.
+
+## Log
+
+See [build status](STATUS.md) and the task review for lifecycle evidence.
