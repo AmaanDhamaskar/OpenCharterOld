@@ -13,7 +13,9 @@ fi
 
 case "${1:-}" in
   "")
-    bash scripts/db/migrate.sh
+    source scripts/db/local_database.sh
+    resolve_local_database
+    migrate_local_database
     {
       echo 'begin;'
       for source in "${tests[@]}"; do
@@ -21,8 +23,8 @@ case "${1:-}" in
         echo
       done
       echo 'rollback;'
-    } | docker exec -i "supabase_db_${OPENCHARTER_LOCAL_PROJECT_ID:-opencharter}" \
-        psql -Xq -v ON_ERROR_STOP=1 -U postgres -d postgres
+    } | docker exec -i "$local_db_container" \
+        psql -Xq -v ON_ERROR_STOP=1 -h /var/run/postgresql -U postgres -d postgres
     ;;
   --remote)
     if [[ $# -ne 1 || -z "${OPENCHARTER_TEST_DB_URL:-}" ]]; then

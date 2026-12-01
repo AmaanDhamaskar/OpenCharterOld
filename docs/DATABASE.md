@@ -18,9 +18,9 @@ pnpm db:migrate
 pnpm test:db
 ```
 
-The test runner applies pending local migrations and rolls back all test fixtures. It connects to
-the `supabase_db_opencharter` Docker container. Set `OPENCHARTER_LOCAL_PROJECT_ID` if you assigned a
-different project ID to the local stack.
+The test runner applies pending local migrations and rolls back all test fixtures. Both commands use
+the `supabase_db_opencharter` Docker container and discover its published PostgreSQL port. Set
+`OPENCHARTER_LOCAL_PROJECT_ID` for both commands if your stack has a different project ID.
 
 ## Hosted integration checks
 
@@ -38,7 +38,10 @@ migrations and fixtures in one transaction and rolls back on completion or disco
 runner suppresses connection diagnostics that may contain credentials.
 
 For a deployment, supply `SUPABASE_DB_URL` in the environment and run `pnpm db:migrate --remote`.
-This command records applied migrations in Supabase's migration history.
+Use a direct PostgreSQL or session pooler URL. The runner passes connection fields through the
+Supabase CLI's PostgreSQL environment settings and records applied migrations in Supabase's
+migration history. Supported URL query parameters are `sslmode`, `sslrootcert`, `sslcert`, `sslkey`,
+`sslpassword`, `connect_timeout`, `application_name`, and `passfile`.
 
 ## Tenancy contract
 
