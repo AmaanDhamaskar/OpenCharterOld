@@ -114,5 +114,7 @@ instance database. Nothing flows from an instance back to this folder.
 
 ## Licence
 
-Proposed: CC BY 4.0 for the dataset (see `docs/decisions/0001-licences.md`). Schemas and tools follow
-the code licence.
+The investor dataset is licensed under
+[Creative Commons Attribution 4.0 International (CC BY 4.0)](LICENSE).
+
+The schemas, tools and documentation are licensed under [AGPL-3.0-or-later](../../LICENSE).
