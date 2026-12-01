@@ -26,7 +26,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
-| [M0-T01](M0-T01-workspace.md) | Workspace toolchain and runnable web and worker | in_progress | `task/M0-T01-workspace` | 0 | Executor dispatched |
+| [M0-T01](M0-T01-workspace.md) | Workspace toolchain and runnable web and worker | in_review | `task/M0-T01-workspace` | 0 | PR opened. Bootstrap checks, browser smoke and fresh install passed at executor. |
 | [M0-T02](M0-T02-licences.md) | Distribute the accepted licence texts | in_review | `task/M0-T02-licences` | 0 | PR opened. Fresh reviewer assigned; integrated pnpm verification depends on T01. |
 | [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | in_progress | `task/M0-T03-tenancy` | 0 | Executor dispatched |
 | [M0-T04](M0-T04-keys.md) | Company data key wrapping | in_review | `task/M0-T04-keys` | 0 | PR opened. Review includes generated lock importer after T01. |
