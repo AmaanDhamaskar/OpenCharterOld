@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | proposed (awaiting owner confirmation) |
+| Status | accepted |
 | Date | 2026-12-01 |
 | Decided by | owner |
 
@@ -13,7 +13,7 @@ the investor dataset in `data/investors/`. The closest open-source projects in t
 Documenso, DocuSeal, Captable, Mike) use AGPL-3.0, so studying or adapting their code is only possible
 under a compatible licence. Relicensing after outside contributions arrive is hard.
 
-## Decision (proposed)
+## Decision
 
 - Code: **AGPL-3.0-or-later**.
 - Investor dataset: **CC BY 4.0**.
@@ -31,7 +31,7 @@ under a compatible licence. Relicensing after outside contributions arrive is ha
   from the AGPL projects above.
 - CDLA-Permissive-2.0 or ODbL for data: both are designed for data; ODbL adds share-alike.
 
-## Action when confirmed
+## Implementation in M0
 
 M0 adds the verbatim licence texts (`LICENSE` at the root, `data/investors/LICENSE`) from the
 official sources, adds SPDX identifiers to package manifests, and updates the README.
