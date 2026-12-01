@@ -53,8 +53,41 @@ Next.js, Supabase, LangChain and LangGraph, TypeScript. See
 
 ## Running it
 
-Not yet runnable. Setup instructions land with milestone M0. Configuration is listed in
-[`.env.example`](.env.example).
+Use Node.js 24 LTS, pnpm 12.25.1, Bash and Docker for local development. Install the pinned pnpm
+with `npm install --global pnpm@12.25.1` or use a Corepack installation.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open <http://127.0.0.1:3000>. The web liveness endpoint is
+<http://127.0.0.1:3000/api/health>. The worker liveness endpoint is
+<http://127.0.0.1:3001/health>. Change the worker's port with `WORKER_HEALTH_PORT`. The health
+checks can run with no credentials. They verify that each process is serving HTTP requests.
+
+For database features, start the local Supabase project with `pnpm supabase start` and apply the
+migrations with `pnpm db:migrate`. Configuration keys are listed in [`.env.example`](.env.example).
+The worker reads `.env.local` in the repository root. Next.js reads `apps/web/.env.local`. Put the
+public Supabase URL and client key in the web file and keep worker credentials in the root file.
+Root `pnpm dev` runs Turbo in strict mode. Its application environment allowlist is `APP_URL`,
+`NEXT_PUBLIC_*`, `PORT` and `WORKER_HEALTH_PORT`. For other settings, use the `.env.local` files or
+launch a service directly with `pnpm --filter @opencharter/web dev` or
+`pnpm --filter @opencharter/worker dev` to use its shell environment.
+
+| Command | What it runs |
+| --- | --- |
+| `pnpm lint` | Workspace ESLint and Prettier checks |
+| `pnpm typecheck` | TypeScript checks across the workspace |
+| `pnpm test` | Vitest unit tests |
+| `pnpm test:e2e` | Playwright in Chromium. Install the browser first with `pnpm exec playwright install chromium`. |
+| `pnpm test:db` | Database and RLS tests against the local Supabase stack |
+| `pnpm db:seed` | Opt-in seed for the fictional demo company |
+| `pnpm test:evals` | Agent evaluation suite, when present and explicitly run |
+| `python3 data/investors/tools/validate.py` | Investor dataset validation. Install the [Python requirements](data/investors/tools/requirements.txt) first. |
+
+The database commands expect scripts under `scripts/db/`. An unavailable database script or an
+empty evaluation suite exits with a failure status.
 
 ## Licence
 
