@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M0-T01-workspace |
 | Base | milestone/M0 |
 | Depends on | none |
@@ -31,3 +31,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — PR opened. Bootstrap checks, browser smoke and fresh install passed at executor.
 
 - changes_requested — Round 1: clean-clone worker shutdown aborts. Fix executor assigned on PR #4.
+
+- in_review — Fix 1108912. Fresh round 2 reviewer assigned on PR #4.
