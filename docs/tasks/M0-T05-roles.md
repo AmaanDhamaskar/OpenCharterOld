@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M0-T05-roles |
 | Base | milestone/M0 |
 | Depends on | T01 for integrated checks |
@@ -27,3 +27,5 @@ Run lint, typecheck and unit tests. Run database or browser tests for affected p
 See [build status](STATUS.md) and the task review for lifecycle evidence.
 
 - in_progress — Independent domain code can proceed. T01 required for integrated checks.
+
+- in_review — PR opened. Review includes frozen lockfile after T01.
