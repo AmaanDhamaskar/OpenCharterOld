@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | todo |
+| State | in_review |
 | Branch | task/M0-T06-ui |
 | Base | milestone/M0 |
-| Depends on | T01 |
+| Depends on | T01 for integrated checks |
 | Requirements | ROLE-2, ADM-6 |
 | Security-sensitive | no |
 
@@ -25,3 +25,7 @@ Run lint, typecheck and unit tests. Run database or browser tests for affected p
 ## Log
 
 See [build status](STATUS.md) and the task review for lifecycle evidence.
+
+- in_progress — Executor dispatched on independent UI package; T01 needed for integration.
+
+- in_review — PR opened. 11 component browser tests passed in executor overlay; fresh review assigned.

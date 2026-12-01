@@ -3,11 +3,11 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T02-licences |
 | Base | milestone/M0 |
 | Depends on | none |
-| Requirements | INV-1, ADM-5 |
+| Requirements | INV-1 |
 | Security-sensitive | no |
 
 ## Goal and acceptance criteria
@@ -29,3 +29,7 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_progress — Executor dispatched
 
 - in_review — PR opened. Fresh reviewer assigned; integrated pnpm verification depends on T01.
+
+- in_review — APPROVE, PR #1. Integrated checks passed on T01 8cfd14f; merge after scaffold.
+
+- done — PR #1 squash-merged after publisher checks and integrated scaffold checks.

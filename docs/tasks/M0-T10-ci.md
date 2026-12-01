@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | todo |
+| State | in_review |
 | Branch | task/M0-T10-ci |
 | Base | milestone/M0 |
-| Depends on | T01, T02, T03 |
+| Depends on | T01, T02, T03 for integrated verification |
 | Requirements | ADM-2, ADM-5, ROLE-3, INV-3 |
 | Security-sensitive | yes |
 
@@ -25,3 +25,7 @@ Run lint, typecheck and unit tests. Run database or browser tests for affected p
 ## Log
 
 See [build status](STATUS.md) and the task review for lifecycle evidence.
+
+- in_progress — Executor can implement workflow against committed T01, T02 and T03 contracts.
+
+- in_review — CI implementation committed at 3893e8d. Fresh reviewer assigned; hosted gate needs integrated foundation.
