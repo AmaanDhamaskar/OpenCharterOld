@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T04-keys |
 | Base | milestone/M0 |
 | Depends on | none |
@@ -29,3 +29,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_progress — Executor dispatched
 
 - in_review — PR opened. Review includes generated lock importer after T01.
+
+- done — PR #2 squash-merged. Combined 86 unit tests passed after resolving generated lockfile.

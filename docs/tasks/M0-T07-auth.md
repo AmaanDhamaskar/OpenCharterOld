@@ -3,16 +3,16 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M0-T07-auth |
 | Base | milestone/M0 |
-| Depends on | T01, T03, T05 |
+| Depends on | T01 and T05; T03 schema for integration |
 | Requirements | ROLE-1, ROLE-3, ROLE-4, ROLE-5, ADM-2 |
 | Security-sensitive | yes |
 
 ## Goal and acceptance criteria
 
-Support Supabase magic-link/password sessions, admin invitation by email with scopes and revocation, replay/expiry rejection and audited role changes. Verify authority and recorded user approval at effect time, validate untrusted inputs, scope by company, use narrowly scoped RPCs. Test cross-company and unauthenticated denial, audit integrity and normal invitation flow.
+T03's tenancy migration is frozen at 962493b and under independent review. Use a new migration for auth RPCs. Support Supabase magic-link/password sessions, admin invitation by email with scopes and revocation, replay/expiry rejection and audited role changes. Verify authority and recorded user approval at effect time, validate untrusted inputs, scope by company, use narrowly scoped RPCs. Test cross-company and unauthenticated denial, audit integrity and normal invitation flow.
 
 ## Scope and permitted files
 
@@ -25,3 +25,5 @@ Run lint, typecheck and unit tests. Run database or browser tests for affected p
 ## Log
 
 See [build status](STATUS.md) and the task review for lifecycle evidence.
+
+- in_progress — T01 and T05 merged. T03 schema frozen; executor owns next migration and authentication UI.
