@@ -2,9 +2,9 @@
 
 import { ChevronRight, FileUp } from "lucide-react";
 import { Avatar as AvatarPrimitive } from "radix-ui";
-import { useId, useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
-import { Button, Input } from "./controls";
+import { useId, useRef, useState } from "react";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
+import { Button } from "./controls";
 import { ConfirmationDialog, Sheet } from "./overlays";
 
 export function Badge({ children }: { children: ReactNode }) {
@@ -107,10 +107,25 @@ export type SidebarGroup = { label: string; items: readonly LinkItem[] };
 export function Sidebar({
   label = "Workspace navigation",
   groups,
+  onNavigate,
 }: {
   label?: string;
   groups: readonly SidebarGroup[];
+  onNavigate?: (link: HTMLAnchorElement) => void;
 }) {
+  function navigate(event: MouseEvent<HTMLAnchorElement>) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
+    onNavigate?.(event.currentTarget);
+  }
+
   return (
     <nav aria-label={label} className="oc-sidebar">
       {groups.map((group) => (
@@ -122,6 +137,7 @@ export function Sidebar({
                 <a
                   href={item.href}
                   aria-current={item.current ? "page" : undefined}
+                  onClick={onNavigate ? navigate : undefined}
                 >
                   {item.label}
                 </a>
@@ -150,6 +166,9 @@ export function WorkspaceLayout({
   agent?: ReactNode;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [compactOpen, setCompactOpen] = useState(false);
+  const destination = useRef<URL | null>(null);
+
   return (
     <div className="oc-workspace" data-sidebar-open={sidebarOpen}>
       <a href="#workspace-content" className="oc-skip">
@@ -158,11 +177,31 @@ export function WorkspaceLayout({
       <header className="oc-toolbar">
         <div className="oc-compact-nav">
           <Sheet
+            open={compactOpen}
+            onOpenChange={setCompactOpen}
             title={company}
             description="Open a workspace or company record."
             trigger={<Button>Navigation</Button>}
+            onCloseAutoFocus={(event) => {
+              const target = destination.current;
+              destination.current = null;
+              // Let the browser resolve the fragment, including escaped IDs.
+              if (target?.hash && target.href === window.location.href) {
+                const element = document.querySelector<HTMLElement>(":target");
+                element?.focus();
+                if (element && document.activeElement === element) {
+                  event.preventDefault();
+                }
+              }
+            }}
           >
-            <Sidebar groups={groups} />
+            <Sidebar
+              groups={groups}
+              onNavigate={(link) => {
+                destination.current = new URL(link.href);
+                setCompactOpen(false);
+              }}
+            />
           </Sheet>
         </div>
         <Button
@@ -267,10 +306,9 @@ export function FileDropzone({
       }}
     >
       <FileUp aria-hidden="true" />
-      <label htmlFor={id}>{label}</label>
-      {description && <p id={`${id}-description`}>{description}</p>}
-      <Input
+      <input
         id={id}
+        className="sr-only"
         type="file"
         aria-describedby={description ? `${id}-description` : undefined}
         accept={accept}
@@ -281,6 +319,14 @@ export function FileDropzone({
           event.currentTarget.value = "";
         }}
       />
+      <label
+        htmlFor={id}
+        className="oc-button"
+        data-disabled={disabled || undefined}
+      >
+        {label}
+      </label>
+      {description && <p id={`${id}-description`}>{description}</p>}
       {error && <p role="alert">{error}</p>}
     </div>
   );
@@ -389,7 +435,8 @@ export function ApprovalCard({
 }) {
   const id = useId();
   return (
-    <article className="oc-card" aria-labelledby={id}>
+    <article className="oc-card oc-draft" aria-labelledby={id}>
+      <Badge>Draft</Badge>
       <h3 id={id}>{title}</h3>
       <dl className="oc-facts">
         <dt>Effect</dt>

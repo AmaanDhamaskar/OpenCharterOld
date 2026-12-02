@@ -115,6 +115,40 @@ test("command palette searches and restores shortcut focus", async ({
   await expect(target).toBeFocused();
 });
 
+for (const { colorScheme, accent } of [
+  { colorScheme: "light", accent: "rgb(32, 62, 117)" },
+  { colorScheme: "dark", accent: "rgb(171, 200, 255)" },
+] as const) {
+  test(`keyboard-active results have a visible outline in ${colorScheme} mode`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/?fixture=controls");
+    await page
+      .getByRole("combobox", { name: "Review role" })
+      .press("ArrowDown");
+    await expect(page.getByRole("option", { name: "Counsel" })).toHaveCSS(
+      "outline-style",
+      "none",
+    );
+    const option = page.getByRole("option", {
+      name: "Founder",
+      selected: true,
+    });
+    await expect(option).toHaveCSS("outline", `2px solid ${accent}`);
+
+    await page.goto("/?fixture=overlays");
+    await page
+      .getByRole("button", { name: "Return target" })
+      .press("Control+k");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await palette.getByRole("combobox").press("ArrowDown");
+    await expect(
+      palette.getByRole("option", { name: "Open vault", selected: true }),
+    ).toHaveCSS("outline", `2px solid ${accent}`);
+  });
+}
+
 test("menu, tooltip, popover and toast are available to keyboard users", async ({
   page,
 }) => {
@@ -152,9 +186,8 @@ test("approval requires a deliberate confirmation and waits for the server", asy
   await page.goto("/?fixture=records");
   const card = page.getByRole("article", { name: "Send consent" });
   await expect(card).toContainText("Board secretary");
-  await expect(
-    card.getByRole("link", { name: "Draft consent · Page 2" }),
-  ).toHaveAttribute("href", "#page-2");
+  await expect(card.getByText("Draft", { exact: true })).toBeVisible();
+  await expect(card).toHaveCSS("border-top-style", "dashed");
   const approve = card.getByRole("button", { name: "Approve" });
   await approve.press("Enter");
   const dialog = page.getByRole("alertdialog", { name: "Confirm approval" });
@@ -182,9 +215,18 @@ test("approval requires a deliberate confirmation and waits for the server", asy
     dialog.getByRole("button", { name: "Approve action" }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(
-    dialog.getByRole("button", { name: "Approve action" }),
-  ).toBeDisabled();
+  const submit = dialog.getByRole("button", { name: "Approve action" });
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+  await expect(submit).toBeDisabled();
+  await expect(cancel).toBeDisabled();
+  await expect(submit).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Shift+Tab");
+  await expect(submit).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
   await expect(page.getByLabel("Last result", { exact: true })).toHaveText(
@@ -198,6 +240,7 @@ test("approval requires a deliberate confirmation and waits for the server", asy
     "Approved after server response",
   );
   await expect(card).toBeVisible();
+  await expect(approve).toBeFocused();
 });
 
 test("dismissing a finding requires a reason and preserves it after an error", async ({
@@ -269,11 +312,75 @@ test("table sorts, selects, sizes columns and presents grouped ownership", async
   ).not.toBeChecked();
 });
 
+test("resizing the frozen column keeps other columns reachable at compact sizes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await page.goto("/?fixture=records");
+  const region = page.getByRole("region", { name: "Ownership table" });
+  const frozen = region.getByRole("slider", { name: "Width of Name" });
+  await frozen.press("End");
+  const maximum = await frozen.getAttribute("max");
+  expect(Number(maximum)).toBeLessThan(180);
+  await expect(frozen).toHaveValue(maximum!);
+
+  await page.keyboard.press("Tab");
+  const shares = region.getByRole("button", { name: "Shares" });
+  await expect(shares).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(shares.locator("..")).toHaveAttribute("aria-sort", "ascending");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const last = region.getByRole("slider", { name: "Width of Ownership" });
+  await expect(last).toBeFocused();
+  await region.evaluate(
+    (element) => (element.scrollLeft = element.scrollWidth),
+  );
+  await expect(last).toBeInViewport();
+  await expect(
+    last.evaluate((element) => {
+      const { top, left, width, height } = element.getBoundingClientRect();
+      return (
+        document.elementFromPoint(left + width / 2, top + height / 2) ===
+        element
+      );
+    }),
+  ).resolves.toBe(true);
+});
+
+test("records reflow at 320px with 200% text size", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/?fixture=records");
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBe(320);
+  const table = page.getByRole("region", { name: "Ownership table" });
+  expect(
+    await table.evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    ),
+  ).toBe(true);
+  for (const control of [
+    page.getByRole("link", { name: "Draft consent · Page 2" }).first(),
+    page.getByText("Choose a PDF", { exact: true }),
+    page.getByLabel("As of"),
+    page.getByRole("region", { name: "Consent", exact: true }),
+  ]) {
+    const box = await control.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+  }
+  await page.getByLabel("As of").fill("2026-12-01");
+  await expect(page.getByLabel("As of")).toHaveValue("2026-12-01");
+});
+
 test("records expose file selection, sources, thumbnails and search", async ({
   page,
 }) => {
   await page.goto("/?fixture=records");
-  await expect(page.getByText("Suggested")).toBeVisible();
+  await expect(page.getByText("Check the approval date.")).toBeVisible();
   await expect(page.getByRole("img", { name: "Test Signer" })).toHaveText("TS");
   await expect(page.getByRole("list", { name: "Timeline" })).toContainText(
     "Draft created",
@@ -288,7 +395,15 @@ test("records expose file selection, sources, thumbnails and search", async ({
   await expect(page.getByRole("alert")).toHaveText(
     "Choose a supported file type.",
   );
-  await fileInput.setInputFiles({
+  const chooser = page.waitForEvent("filechooser");
+  await fileInput.press("Enter");
+  await expect(page.getByText("Choose a PDF", { exact: true })).toHaveCSS(
+    "outline-style",
+    "solid",
+  );
+  await (
+    await chooser
+  ).setFiles({
     name: "consent.pdf",
     mimeType: "application/pdf",
     buffer: Buffer.from("test"),
@@ -312,7 +427,7 @@ test("records expose file selection, sources, thumbnails and search", async ({
       .getByRole("button", { name: "Page 1" }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Effective date December 31" })
+    .getByRole("button", { name: "Effective date December 31 Suggested" })
     .press("Enter");
   await expect(
     page.getByRole("region", { name: "Page 2", exact: true }).locator("mark"),
@@ -326,17 +441,44 @@ test("records expose file selection, sources, thumbnails and search", async ({
   ).toHaveText("board");
 });
 
-test("a viewer opened from a citation can start at the cited source", async ({
+test("the viewer distinguishes suggested fields from confirmed fields", async ({
   page,
 }) => {
-  await page.goto("/?fixture=records&field=date");
-  await expect(
-    page.getByRole("region", { name: "Page 2", exact: true }).locator("mark"),
-  ).toHaveText("December 31");
-  await expect(
-    page.getByRole("button", { name: "Effective date December 31" }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/?fixture=records");
+  const fields = page.getByRole("complementary", { name: "Extracted fields" });
+  const suggested = fields.getByRole("button", {
+    name: "Effective date December 31 Suggested",
+  });
+  await expect(suggested).toHaveCSS("border-top-style", "dashed");
+  await expect(suggested).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  const confirmed = fields.getByRole("button", {
+    name: "Record type Consent of the board",
+    exact: true,
+  });
+  await expect(confirmed).toHaveCSS("border-top-style", "solid");
 });
+
+for (const cardName of ["Send consent", "Missing signature"]) {
+  test(`keyboard citation from ${cardName} opens the cited document field`, async ({
+    page,
+  }) => {
+    await page.goto("/?fixture=records");
+    const card = page.getByRole("article", { name: cardName });
+    await card
+      .getByRole("link", { name: "Draft consent · Page 2" })
+      .press("Enter");
+    await expect(page).toHaveURL(/field=date#consent-source$/);
+    const source = page.getByRole("region", { name: "Page 2", exact: true });
+    await expect(source.locator("mark")).toHaveText("December 31");
+    await expect(source).toBeInViewport();
+    await expect(source).toBeFocused();
+    await expect(
+      page.getByRole("button", {
+        name: "Effective date December 31 Suggested",
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+}
 
 test("layout adapts and honors color and motion preferences", async ({
   page,
@@ -367,7 +509,21 @@ test("layout adapts and honors color and motion preferences", async ({
     "aria-current",
     "page",
   );
+  await page.keyboard.press("Tab");
+  await expect(drawer.getByRole("link", { name: "Counsel" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL(/#counsel$/);
+  await expect(
+    page.getByRole("region", { name: "Counsel workspace" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("textbox", { name: "Filter requests" }),
+  ).toBeFocused();
+  await compactToggle.press("Enter");
   await page.keyboard.press("Escape");
+  await expect(compactToggle).toBeFocused();
 
   await page.locator("html").evaluate((element) => {
     element.dataset.theme = "light";

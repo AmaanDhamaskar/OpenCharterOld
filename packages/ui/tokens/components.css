@@ -72,7 +72,7 @@
     .oc-switch,
     .oc-radio,
     .oc-option
-  ):is(:disabled, [data-disabled]) {
+  ):is(:disabled, [aria-disabled="true"], [data-disabled]) {
     opacity: 0.55;
     cursor: not-allowed;
   }
@@ -80,6 +80,7 @@
   .oc-button {
     @apply inline-flex min-h-9 min-w-9 items-center justify-center gap-2 rounded-control border border-outline bg-surface-raised px-3 text-center font-semibold;
     cursor: pointer;
+    overflow-wrap: anywhere;
   }
 
   .oc-button[data-variant="primary"] {
@@ -98,6 +99,7 @@
   .oc-field {
     @apply min-h-9 w-full rounded-control border border-outline bg-surface-raised px-3 py-1.5;
     color: var(--oc-text);
+    min-width: 0;
   }
 
   .oc-field::placeholder {
@@ -116,6 +118,7 @@
   .oc-field-label,
   .oc-stack {
     @apply grid gap-2;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .oc-field-label {
@@ -242,6 +245,11 @@
   .oc-option[data-highlighted] {
     outline: 1px solid var(--oc-outline);
     outline-offset: -1px;
+  }
+
+  .oc-combobox .oc-option[aria-selected="true"] {
+    outline: 2px solid var(--oc-accent);
+    outline-offset: -2px;
   }
 
   .oc-scrim {
@@ -399,6 +407,16 @@
     overflow-wrap: anywhere;
   }
 
+  .oc-evidence,
+  .oc-evidence > li {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .oc-citation {
+    display: inline-block;
+  }
+
   .oc-breadcrumb a {
     display: inline-flex;
     align-items: center;
@@ -486,14 +504,16 @@
 
   .oc-dropzone {
     @apply grid justify-items-start gap-2 rounded-card border border-dashed border-outline p-4;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .oc-dropzone:focus-within {
     @apply border-accent;
   }
 
-  .oc-dropzone input::file-selector-button {
-    @apply me-2 rounded-control bg-surface-sunken px-2 py-1 font-semibold text-text;
+  .oc-dropzone input:focus-visible + label {
+    outline: 2px solid var(--oc-accent);
+    outline-offset: 2px;
   }
 
   .oc-timeline {
@@ -513,6 +533,8 @@
 
   .oc-card {
     @apply grid min-w-0 justify-items-start gap-3 rounded-card border border-outline-subtle bg-surface-raised p-4;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
   }
 
   .oc-stat dd {
@@ -525,12 +547,15 @@
 
   .oc-facts {
     @apply grid gap-x-3 gap-y-2;
-    grid-template-columns: minmax(5rem, max-content) 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
 
   .oc-table-scroll {
     @apply max-h-144 overflow-auto rounded-card border border-outline-subtle;
     scroll-padding: 5.5rem 0.5rem 0.5rem;
+    scroll-padding-inline-start: calc(
+      var(--oc-selection-width) + var(--oc-frozen-width) + 0.5rem
+    );
   }
 
   .oc-table {
@@ -563,8 +588,8 @@
     z-index: 1;
   }
 
-  [data-selectable="true"] .oc-table [data-frozen="true"] {
-    inset-inline-start: 2.75rem;
+  .oc-table [data-frozen="true"] {
+    inset-inline-start: var(--oc-selection-width);
   }
 
   .oc-table [data-numeric="true"] {
@@ -602,6 +627,7 @@
 
   .oc-document {
     @apply grid gap-4;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .oc-document header {
@@ -630,6 +656,10 @@
 
   .oc-document-fields button {
     @apply flex w-full flex-wrap justify-between text-start;
+  }
+
+  .oc-document-fields .oc-draft {
+    border-color: var(--oc-outline);
   }
 
   @media (width >= theme(--breakpoint-md)) {
@@ -679,6 +709,7 @@
 @layer components {
   .oc-simulator {
     @apply grid items-start gap-4;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .oc-simulator h2 {
@@ -690,7 +721,9 @@
   }
 
   .oc-simulator :is(th, td) {
-    @apply border-b border-outline-subtle p-2 text-end;
+    @apply border-b border-outline-subtle py-2 text-end;
+    padding-inline: min(0.5rem, 1vw);
+    overflow-wrap: anywhere;
   }
 
   .oc-simulator th:first-child {

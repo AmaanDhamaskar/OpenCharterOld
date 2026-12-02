@@ -149,7 +149,7 @@ export function ConfirmationDialog(props: ConfirmationProps) {
                 <Textarea
                   required
                   value={reason}
-                  disabled={pending}
+                  readOnly={pending}
                   onChange={(event) => setReason(event.target.value)}
                 />
               </label>
@@ -157,13 +157,14 @@ export function ConfirmationDialog(props: ConfirmationProps) {
             {failed && <p role="alert">The action failed. Try again.</p>}
             <div className="oc-actions">
               <AlertDialog.Cancel asChild>
-                <Button disabled={pending}>Cancel</Button>
+                <Button aria-disabled={pending || undefined}>Cancel</Button>
               </AlertDialog.Cancel>
               <Button
                 ref={submitButton}
                 type="submit"
                 variant="primary"
-                disabled={!ready}
+                disabled={!pending && !ready}
+                aria-disabled={pending || undefined}
               >
                 {props.action}
               </Button>

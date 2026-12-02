@@ -14,7 +14,9 @@ M0 needs a common visual language for the founder and operator workspaces. Contr
 
 Use ink blue for primary actions, links, selection and keyboard focus. Light mode uses `#203e75` against cool neutral surfaces. Dark mode uses `#abc8ff` against layered greys. Each theme has its own on-accent and accent-container colors. Use the success, warning, danger and info roles to convey status alongside text.
 
-The shared package uses Tailwind CSS 4.3.5 (MIT) and Radix UI 1.8.1 (MIT). Lucide React 1.85.0 (ISC) supplies the icons at a 1.5 pixel stroke. The system font stack keeps self-hosted deployments free of font downloads.
+The shared package uses Tailwind CSS 4.3.5 (MIT) and Radix UI 1.8.1 (MIT). Lucide React 1.85.0 supplies the icons at a 1.5 pixel stroke. Lucide uses the ISC license and retains the MIT attribution for Feather-derived icons. [Lucide license and attribution](https://lucide.dev/license)
+
+The system font stack keeps self-hosted deployments free of font downloads.
 
 ## Consequences
 

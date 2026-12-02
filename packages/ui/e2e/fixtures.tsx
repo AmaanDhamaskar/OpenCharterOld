@@ -47,7 +47,11 @@ const items = [
   { value: "counsel", label: "Counsel" },
 ];
 const evidence = [
-  { label: "Draft consent", location: "Page 2", href: "#page-2" },
+  {
+    label: "Draft consent",
+    location: "Page 2",
+    href: "?fixture=records&field=date#consent-source",
+  },
 ];
 
 function Controls() {
@@ -299,6 +303,7 @@ function Records() {
         ]}
       />
       <DocumentViewer
+        id="consent-source"
         title="Consent"
         initialFieldId={
           new URLSearchParams(location.search).get("field") ?? undefined
@@ -314,6 +319,14 @@ function Records() {
             value: "December 31",
             pageId: "second",
             source: "December 31",
+          },
+          {
+            id: "record-type",
+            label: "Record type",
+            value: "Consent of the board",
+            pageId: "first",
+            source: "Consent of the board",
+            status: "confirmed",
           },
         ]}
       />
@@ -349,15 +362,17 @@ function Layout() {
       inspector={<div>Record details</div>}
       agent={<div>Agent activity</div>}
     >
-      <PageHeader
-        title="Counsel"
-        filters={<Input aria-label="Filter requests" />}
-      />
-      <EmptyState
-        title="No requests"
-        description="Requests for counsel will appear here."
-        action={<Button>New request</Button>}
-      />
+      <section id="counsel" tabIndex={-1} aria-label="Counsel workspace">
+        <PageHeader
+          title="Counsel"
+          filters={<Input aria-label="Filter requests" />}
+        />
+        <EmptyState
+          title="No requests"
+          description="Requests for counsel will appear here."
+          action={<Button>New request</Button>}
+        />
+      </section>
     </WorkspaceLayout>
   );
 }

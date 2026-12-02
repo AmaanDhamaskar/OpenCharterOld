@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Button, Input } from "./controls";
 
@@ -11,9 +11,11 @@ export type ExtractedField = {
   value: string;
   pageId: string;
   source: string;
+  status?: "suggested" | "confirmed";
 };
 
 export function DocumentViewer({
+  id,
   title,
   pages,
   fields = [],
@@ -21,6 +23,7 @@ export function DocumentViewer({
   initialFieldId,
   renderPage,
 }: {
+  id?: string;
   title: string;
   pages: readonly DocumentPage[];
   fields?: readonly ExtractedField[];
@@ -39,7 +42,17 @@ export function DocumentViewer({
   );
   const [fieldId, setFieldId] = useState(initialFieldId);
   const [search, setSearch] = useState("");
-  const id = useId();
+  const titleId = useId();
+  const pageRegion = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const region = pageRegion.current;
+    // A client-rendered viewer may mount after the browser resolves its target.
+    if (region && id && window.location.hash === `#${encodeURIComponent(id)}`) {
+      region.focus({ preventScroll: true });
+      const target = region.querySelector("mark") ?? region;
+      target.scrollIntoView({ block: "center" });
+    }
+  }, [id]);
   const query = search.trim();
   const page = pages.find((item) => item.id === pageId) ?? pages[0];
   const field = fields.find(
@@ -60,10 +73,10 @@ export function DocumentViewer({
     <section
       className="oc-document"
       data-fields={fields.length > 0}
-      aria-labelledby={id}
+      aria-labelledby={titleId}
     >
       <header>
-        <h2 id={id}>{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <label className="oc-field-label">
           Search document
           <Input
@@ -102,6 +115,8 @@ export function DocumentViewer({
         </nav>
       </div>
       <div
+        id={id}
+        ref={pageRegion}
         className="oc-document-page"
         aria-label={page ? `Page ${pages.indexOf(page) + 1}` : undefined}
         role="region"
@@ -123,6 +138,9 @@ export function DocumentViewer({
               <li key={item.id}>
                 <Button
                   variant="quiet"
+                  className={
+                    item.status === "confirmed" ? undefined : "oc-draft"
+                  }
                   aria-pressed={field?.id === item.id}
                   disabled={
                     !pages.some((itemPage) => itemPage.id === item.pageId)
@@ -131,6 +149,9 @@ export function DocumentViewer({
                 >
                   {item.label}
                   <span>{item.value}</span>
+                  {item.status !== "confirmed" && (
+                    <span className="oc-badge">Suggested</span>
+                  )}
                 </Button>
               </li>
             ))}

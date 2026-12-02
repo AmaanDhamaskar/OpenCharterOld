@@ -1,8 +1,8 @@
 "use client";
 
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Button, Checkbox, DatePicker } from "./controls";
 
 export type TableColumn<Row> = {
@@ -40,10 +40,44 @@ export function Table<Row>({
 }: TableProps<Row>) {
   const [sort, setSort] = useState<{ id: string; descending: boolean }>();
   const [widths, setWidths] = useState(() => new Map<string, number>());
-  const displayColumns = columns.map((column) => ({
-    ...column,
-    size: widths.get(column.id) ?? column.width ?? 168,
-  }));
+  const scrollRegion = useRef<HTMLDivElement>(null);
+  const selectionHeader = useRef<HTMLTableCellElement>(null);
+  const [availableWidth, setAvailableWidth] = useState(Infinity);
+  const selectable = Boolean(selection);
+
+  useEffect(() => {
+    const region = scrollRegion.current;
+    if (!region || !freezeFirstColumn) return;
+
+    const check = selectionHeader.current;
+    const measure = () =>
+      setAvailableWidth(region.clientWidth - (check?.offsetWidth ?? 0));
+    const observer = new ResizeObserver(measure);
+    observer.observe(region);
+    if (check) observer.observe(check);
+    measure();
+    return () => observer.disconnect();
+  }, [freezeFirstColumn, selectable]);
+
+  // Reserve at least half of the space after the selection column for scrolling.
+  const frozenLimit = Math.floor(availableWidth / 2);
+  const frozen =
+    Boolean(freezeFirstColumn && columns.length > 1) &&
+    frozenLimit >= Math.min(80, columns[0]?.width ?? 168);
+  const displayColumns = columns.map((column, index) => {
+    const preferred = column.width ?? 168;
+    const min = Math.min(80, preferred);
+    const max = Math.min(
+      Math.max(600, preferred),
+      frozen && index === 0 ? frozenLimit : Infinity,
+    );
+    return {
+      ...column,
+      min,
+      max,
+      size: Math.min(widths.get(column.id) ?? preferred, max),
+    };
+  });
   const sortColumn = columns.find((column) => column.id === sort?.id);
   const compare = sortColumn?.compare;
   const rowKeys = rows.map(getRowKey);
@@ -70,8 +104,14 @@ export function Table<Row>({
 
   return (
     <div
+      ref={scrollRegion}
       className="oc-table-scroll"
-      data-selectable={Boolean(selection)}
+      style={
+        {
+          "--oc-selection-width": selection ? "2.75rem" : "0px",
+          "--oc-frozen-width": `${frozen ? displayColumns[0].size : 0}px`,
+        } as CSSProperties
+      }
       role="region"
       aria-label={`${label} table`}
       tabIndex={0}
@@ -80,14 +120,11 @@ export function Table<Row>({
         aria-label={label}
         className="oc-table"
         style={{
-          width: displayColumns.reduce(
-            (sum, column) => sum + column.size,
-            selection ? 44 : 0,
-          ),
+          width: `calc(${displayColumns.reduce((sum, column) => sum + column.size, 0)}px + var(--oc-selection-width))`,
         }}
       >
         <colgroup>
-          {selection && <col style={{ width: 44 }} />}
+          {selection && <col style={{ width: "var(--oc-selection-width)" }} />}
           {displayColumns.map((column) => (
             <col key={column.id} style={{ width: column.size }} />
           ))}
@@ -95,7 +132,7 @@ export function Table<Row>({
         <thead>
           <tr>
             {selection && (
-              <th scope="col" className="oc-table-check">
+              <th ref={selectionHeader} scope="col" className="oc-table-check">
                 <Checkbox
                   aria-label="Select all rows"
                   checked={
@@ -126,7 +163,7 @@ export function Table<Row>({
                   scope="col"
                   aria-sort={sortDirection}
                   data-numeric={column.numeric}
-                  data-frozen={freezeFirstColumn && index === 0}
+                  data-frozen={frozen && index === 0}
                 >
                   {column.compare ? (
                     <Button
@@ -150,8 +187,8 @@ export function Table<Row>({
                     className="oc-column-size"
                     aria-label={`Width of ${column.label}`}
                     aria-valuetext={`${column.size} pixels`}
-                    min={Math.min(80, column.width ?? 168)}
-                    max={Math.max(600, column.width ?? 168)}
+                    min={column.min}
+                    max={column.max}
                     step={1}
                     value={column.size}
                     onChange={(event) => {
@@ -206,7 +243,7 @@ export function Table<Row>({
                         key={column.id}
                         scope={index === 0 ? "row" : undefined}
                         data-numeric={column.numeric}
-                        data-frozen={freezeFirstColumn && index === 0}
+                        data-frozen={frozen && index === 0}
                       >
                         {column.render(row)}
                       </Cell>
@@ -228,7 +265,7 @@ export function Table<Row>({
                     key={column.id}
                     scope={index === 0 ? "row" : undefined}
                     data-numeric={column.numeric}
-                    data-frozen={freezeFirstColumn && index === 0}
+                    data-frozen={frozen && index === 0}
                   >
                     {column.total ?? (index === 0 ? "Total" : null)}
                   </Cell>
