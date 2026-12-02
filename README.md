@@ -82,7 +82,7 @@ launch a service directly with `pnpm --filter @opencharter/web dev` or
 | `pnpm test` | Vitest unit tests |
 | `pnpm test:e2e` | Playwright in Chromium. Install the browser first with `pnpm exec playwright install chromium`. |
 | `pnpm test:db` | Database and RLS tests against the local Supabase stack |
-| `pnpm db:seed` | Opt-in seed for the fictional demo company |
+| `pnpm db:seed` | Opt-in seed for [the local Lumen Labs demo](docs/DEMO.md) |
 | `pnpm test:evals` | Agent evaluation suite, when present and explicitly run |
 | `python3 data/investors/tools/validate.py` | Investor dataset validation. Install the [Python requirements](data/investors/tools/requirements.txt) first. |
 
