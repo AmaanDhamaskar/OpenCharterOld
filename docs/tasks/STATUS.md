@@ -38,7 +38,7 @@ Repository and open PR heads reconciled with GitHub at 3005313. An account usage
 | [M0-T06](M0-T06-ui.md) | Accessible foundation components | changes_requested | `task/M0-T06-ui` | 1 | Round 1 found seven keyboard, citation, reflow and draft-state defects. Fix executor assigned on PR #7. |
 | [M0-T07](M0-T07-auth.md) | Authenticated invitation and membership flow | in_progress | `task/M0-T07-auth` | 0 | T01 and T05 merged. T03 schema frozen; executor owns next migration and authentication UI. |
 | [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | in_progress | `task/M0-T08-shell` | 0 | Executor assigned. Shell implementation uses T06/T07 contracts, full integration required before merge. |
-| [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | in_progress | `task/M0-T09-seed` | 0 | Executor dispatched for local-only seed using T03 schema. Verify auth walkthrough with T07. |
+| [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | in_review | `task/M0-T09-seed` | 0 | PR opened for local-only Lumen Labs seed. Fresh reviewer assigned. |
 | [M0-T10](M0-T10-ci.md) | Continuous verification | in_review | `task/M0-T10-ci` | 1 | APPROVE. Hosted run 46888131914 passed install, licence, lint, typecheck, unit, investor and secrets. Supabase startup succeeded. DB step awaits T03 runner on base. |
 
 ## Local verification environment
