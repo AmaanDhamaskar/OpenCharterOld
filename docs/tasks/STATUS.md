@@ -35,7 +35,7 @@ Repository and open PR heads reconciled with GitHub at 3005313. An account usage
 | [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | changes_requested | `task/M0-T03-tenancy` | 2 | Final fix round dispatched to a fresh executor for the two credential-handling findings. |
 | [M0-T04](M0-T04-keys.md) | Company data key wrapping | done | `task/M0-T04-keys` | 1 | PR #2 squash-merged. Combined 86 unit tests passed after resolving generated lockfile. |
 | [M0-T05](M0-T05-roles.md) | Role and workspace domain model | done | `task/M0-T05-roles` | 1 | PR #3 squash-merged after approval and frozen integration checks. |
-| [M0-T06](M0-T06-ui.md) | Accessible foundation components | changes_requested | `task/M0-T06-ui` | 1 | Round 1 found seven keyboard, citation, reflow and draft-state defects. Fix executor assigned on PR #7. |
+| [M0-T06](M0-T06-ui.md) | Accessible foundation components | in_review | `task/M0-T06-ui` | 1 | Round 2 assigned on integrated branch 82f33b6, including all seven accessibility fixes. |
 | [M0-T07](M0-T07-auth.md) | Authenticated invitation and membership flow | in_progress | `task/M0-T07-auth` | 0 | T01 and T05 merged. T03 schema frozen; executor owns next migration and authentication UI. |
 | [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | in_progress | `task/M0-T08-shell` | 0 | Executor assigned. Shell implementation uses T06/T07 contracts, full integration required before merge. |
 | [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | in_review | `task/M0-T09-seed` | 0 | PR opened for local-only Lumen Labs seed. Fresh reviewer assigned. |

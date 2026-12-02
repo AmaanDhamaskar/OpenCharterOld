@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M0-T06-ui |
 | Base | milestone/M0 |
 | Depends on | T01 for integrated checks |
@@ -31,3 +31,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — PR opened. 11 component browser tests passed in executor overlay; fresh review assigned.
 
 - changes_requested — Round 1 found seven keyboard, citation, reflow and draft-state defects. Fix executor assigned on PR #7.
+
+- in_review — Round 2 assigned on integrated branch 82f33b6, including all seven accessibility fixes.
