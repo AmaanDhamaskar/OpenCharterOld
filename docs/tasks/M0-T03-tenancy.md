@@ -35,3 +35,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — Fix 962493b. Fresh round 2 reviewer assigned, including alternate-port tests.
 
 - changes_requested — Round 2 requested a fix for ambiguous TLS options and file-based credential fallback. Fix round 2 queued.
+
+- changes_requested — Final fix round dispatched to a fresh executor for the two credential-handling findings.

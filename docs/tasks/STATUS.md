@@ -32,7 +32,7 @@ Repository and open PR heads reconciled with GitHub at 3005313. An account usage
 | --- | --- | --- | --- | --- | --- |
 | [M0-T01](M0-T01-workspace.md) | Workspace toolchain and runnable web and worker | done | `task/M0-T01-workspace` | 2 | PR #4 squash-merged after round 2 approval. |
 | [M0-T02](M0-T02-licences.md) | Distribute the accepted licence texts | done | `task/M0-T02-licences` | 1 | PR #1 squash-merged after publisher checks and integrated scaffold checks. |
-| [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | changes_requested | `task/M0-T03-tenancy` | 2 | Round 2 requested a fix for ambiguous TLS options and file-based credential fallback. Fix round 2 queued. |
+| [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | changes_requested | `task/M0-T03-tenancy` | 2 | Final fix round dispatched to a fresh executor for the two credential-handling findings. |
 | [M0-T04](M0-T04-keys.md) | Company data key wrapping | done | `task/M0-T04-keys` | 1 | PR #2 squash-merged. Combined 86 unit tests passed after resolving generated lockfile. |
 | [M0-T05](M0-T05-roles.md) | Role and workspace domain model | done | `task/M0-T05-roles` | 1 | PR #3 squash-merged after approval and frozen integration checks. |
 | [M0-T06](M0-T06-ui.md) | Accessible foundation components | changes_requested | `task/M0-T06-ui` | 1 | Round 1 found seven keyboard, citation, reflow and draft-state defects. Fix executor assigned on PR #7. |
