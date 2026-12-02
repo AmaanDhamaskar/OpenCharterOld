@@ -50,7 +50,7 @@ const evidence = [
   {
     label: "Draft consent",
     location: "Page 2",
-    href: "?fixture=records&field=date#consent-source",
+    href: "?fixture=consent&field=date#consent-source",
   },
 ];
 
@@ -190,6 +190,47 @@ function Overlays() {
   );
 }
 
+function ConsentViewer() {
+  return (
+    <DocumentViewer
+      id="consent-source"
+      title="Consent"
+      initialFieldId={
+        new URLSearchParams(location.search).get("field") ?? undefined
+      }
+      pages={[
+        { id: "first", text: "Consent of the board", thumbnail: "I" },
+        { id: "second", text: "Effective December 31", thumbnail: "II" },
+      ]}
+      fields={[
+        {
+          id: "date",
+          label: "Effective date",
+          value: "December 31",
+          pageId: "second",
+          source: "December 31",
+        },
+        {
+          id: "record-type",
+          label: "Record type",
+          value: "Consent of the board",
+          pageId: "first",
+          source: "Consent of the board",
+          status: "confirmed",
+        },
+      ]}
+    />
+  );
+}
+
+function Consent() {
+  return (
+    <main className="p-4">
+      <ConsentViewer />
+    </main>
+  );
+}
+
 function Records() {
   const [result, setResult] = useState("");
   const [pending, setPending] = useState(false);
@@ -302,34 +343,7 @@ function Records() {
           },
         ]}
       />
-      <DocumentViewer
-        id="consent-source"
-        title="Consent"
-        initialFieldId={
-          new URLSearchParams(location.search).get("field") ?? undefined
-        }
-        pages={[
-          { id: "first", text: "Consent of the board", thumbnail: "I" },
-          { id: "second", text: "Effective December 31", thumbnail: "II" },
-        ]}
-        fields={[
-          {
-            id: "date",
-            label: "Effective date",
-            value: "December 31",
-            pageId: "second",
-            source: "December 31",
-          },
-          {
-            id: "record-type",
-            label: "Record type",
-            value: "Consent of the board",
-            pageId: "first",
-            source: "Consent of the board",
-            status: "confirmed",
-          },
-        ]}
-      />
+      <ConsentViewer />
       <SimulatorLayout
         inputs={
           <Button onClick={() => setAfter("26.00%")}>Apply scenario</Button>
@@ -379,6 +393,7 @@ function Layout() {
 
 const fixtures = {
   controls: Controls,
+  consent: Consent,
   overlays: Overlays,
   records: Records,
   layout: Layout,

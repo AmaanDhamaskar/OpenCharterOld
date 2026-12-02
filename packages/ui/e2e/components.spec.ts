@@ -467,7 +467,7 @@ for (const cardName of ["Send consent", "Missing signature"]) {
     await card
       .getByRole("link", { name: "Draft consent · Page 2" })
       .press("Enter");
-    await expect(page).toHaveURL(/field=date#consent-source$/);
+    await expect(page).toHaveURL(/fixture=consent&field=date#consent-source$/);
     const source = page.getByRole("region", { name: "Page 2", exact: true });
     await expect(source.locator("mark")).toHaveText("December 31");
     await expect(source).toBeInViewport();
@@ -477,6 +477,12 @@ for (const cardName of ["Send consent", "Missing signature"]) {
         name: "Effective date December 31 Suggested",
       }),
     ).toHaveAttribute("aria-pressed", "true");
+    await page.goBack();
+    await card
+      .getByRole("link", { name: "Draft consent · Page 2" })
+      .press("Enter");
+    await expect(source.locator("mark")).toHaveText("December 31");
+    await expect(source).toBeFocused();
   });
 }
 
