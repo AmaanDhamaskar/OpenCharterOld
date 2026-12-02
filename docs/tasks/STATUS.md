@@ -14,6 +14,10 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | evaluation spend limit per milestone (USD) | 10 |
 | local Supabase available | Yes for database tests. Docker 29.9.2, Supabase CLI 3.5.0, official Postgres 17.12.0.006. T03 migration and role suite passed on local Supabase; fixtures rolled back. Auth, REST and Mailpit each returned HTTP 200 through their local endpoints. |
 
+## Resume checkpoint
+
+Repository and open PR heads reconciled with GitHub at 3005313. An account usage limit interrupted the T03 reviewer and the T06, T07 and T09 executors. They were redispatched to their original worktrees, preserving the partial T06 edits. T08 begins on the agreed UI and session interfaces.
+
 ## Current state
 
 | Field | Value |
@@ -33,7 +37,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | [M0-T05](M0-T05-roles.md) | Role and workspace domain model | done | `task/M0-T05-roles` | 1 | PR #3 squash-merged after approval and frozen integration checks. |
 | [M0-T06](M0-T06-ui.md) | Accessible foundation components | changes_requested | `task/M0-T06-ui` | 1 | Round 1 found seven keyboard, citation, reflow and draft-state defects. Fix executor assigned on PR #7. |
 | [M0-T07](M0-T07-auth.md) | Authenticated invitation and membership flow | in_progress | `task/M0-T07-auth` | 0 | T01 and T05 merged. T03 schema frozen; executor owns next migration and authentication UI. |
-| [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | todo | `task/M0-T08-shell` | 0 | Depends on T01, T05, T06, T07 |
+| [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | in_progress | `task/M0-T08-shell` | 0 | Executor assigned. Shell implementation uses T06/T07 contracts, full integration required before merge. |
 | [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | in_progress | `task/M0-T09-seed` | 0 | Executor dispatched for local-only seed using T03 schema. Verify auth walkthrough with T07. |
 | [M0-T10](M0-T10-ci.md) | Continuous verification | in_review | `task/M0-T10-ci` | 1 | APPROVE. PR #6 investor and secret jobs green; rerun workspace job with T03 integrated. |
 
