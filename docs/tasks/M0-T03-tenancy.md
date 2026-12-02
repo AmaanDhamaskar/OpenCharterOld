@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M0-T03-tenancy |
 | Base | milestone/M0 |
 | Depends on | none |
@@ -33,3 +33,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - changes_requested — Round 1: use one local DB target and a credential-safe migration invocation. Fix executor assigned.
 
 - in_review — Fix 962493b. Fresh round 2 reviewer assigned, including alternate-port tests.
+
+- changes_requested — Round 2 requested a fix for ambiguous TLS options and file-based credential fallback. Fix round 2 queued.
