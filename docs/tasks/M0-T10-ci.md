@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M0-T10-ci |
 | Base | milestone/M0 |
 | Depends on | T01, T02, T03 for integrated verification |
@@ -27,3 +27,7 @@ Run lint, typecheck and unit tests. Run database or browser tests for affected p
 See [build status](STATUS.md) and the task review for lifecycle evidence.
 
 - in_progress — Executor can implement workflow against committed T01, T02 and T03 contracts.
+
+- in_review — CI implementation committed at 3893e8d. Fresh reviewer assigned; hosted gate needs integrated foundation.
+
+- in_review — APPROVE. PR #6 investor and secret jobs green; rerun workspace job with T03 integrated.

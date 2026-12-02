@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T05-roles |
 | Base | milestone/M0 |
 | Depends on | T01 for integrated checks |
@@ -29,3 +29,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_progress — Independent domain code can proceed. T01 required for integrated checks.
 
 - in_review — PR opened. Review includes frozen lockfile after T01.
+
+- done — PR #3 squash-merged after approval and frozen integration checks.

@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_progress |
+| State | changes_requested |
 | Branch | task/M0-T06-ui |
 | Base | milestone/M0 |
 | Depends on | T01 for integrated checks |
@@ -27,3 +27,7 @@ Run lint, typecheck and unit tests. Run database or browser tests for affected p
 See [build status](STATUS.md) and the task review for lifecycle evidence.
 
 - in_progress — Executor dispatched on independent UI package; T01 needed for integration.
+
+- in_review — PR opened. 11 component browser tests passed in executor overlay; fresh review assigned.
+
+- changes_requested — Round 1 found seven keyboard, citation, reflow and draft-state defects. Fix executor assigned on PR #7.
