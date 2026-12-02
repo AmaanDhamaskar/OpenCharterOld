@@ -31,3 +31,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — CI implementation committed at 3893e8d. Fresh reviewer assigned; hosted gate needs integrated foundation.
 
 - in_review — APPROVE. PR #6 investor and secret jobs green; rerun workspace job with T03 integrated.
+
+- in_review — APPROVE. Hosted run 46888131914 passed install, licence, lint, typecheck, unit, investor and secrets. Supabase startup succeeded. DB step awaits T03 runner on base.
