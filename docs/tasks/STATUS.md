@@ -49,7 +49,7 @@ The old scratch project named `stack` contains both M0 migrations and a Lumen La
 | [M0-T13](M0-T13-select-keyboard.md) | Reliable keyboard selection in the form controls suite | done | `task/M0-T13-select-keyboard` | 1 | PR #13 squash-merged. Rerun hosted CI with the keyboard focus assertions. |
 | [M0-T14](M0-T14-toast-focus.md) | Keyboard focus through popover and toast dismissal | done | `task/M0-T14-toast-focus` | 1 | PR #14 squash-merged. The reviewed keyboard paths now wait for focus without sleeps or retries. |
 | [M0-T15](M0-T15-confirmation.md) | Require verified invitation recipients | done | `task/M0-T15-confirmation` | 1 | PR #15 squash-merged into the authentication branch. T07 must pass combined independent review before integration. |
-| [M0-T16](M0-T16-loopback.md) | Restrict development Supabase services to loopback | changes_requested | `task/M0-T16-loopback` | 1 | Round 1. Require checkout ownership or explicit adoption for retained database volumes and stop only newly created containers after unsafe startup. First fix executor assigned. |
+| [M0-T16](M0-T16-loopback.md) | Restrict development Supabase services to loopback | in_review | `task/M0-T16-loopback` | 1 | PR #16 at cf84af2. Fresh round 2 review assigned after checkout ownership, explicit legacy adoption, failed launch cleanup and concurrency tests. |
 
 ## Local verification environment
 

@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M0-T16-loopback |
 | Base | milestone/M0 |
 | Depends on | T07 including T15 |
@@ -33,3 +33,5 @@ May change scripts for local Supabase launch, their tests and local setup docume
 - in_review — PR #16 verifies loopback bindings and resource ownership. Fresh reviewer assigned after the executor checked initial startup, repeat launch and retained volume restart.
 
 - changes_requested — Round 1. Require checkout ownership or explicit adoption for retained database volumes and stop only newly created containers after unsafe startup. First fix executor assigned.
+
+- in_review — PR #16 at cf84af2. Fresh round 2 review assigned after checkout ownership, explicit legacy adoption, failed launch cleanup and concurrency tests.
