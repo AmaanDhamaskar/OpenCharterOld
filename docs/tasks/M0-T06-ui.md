@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M0-T06-ui |
 | Base | milestone/M0 |
 | Depends on | T01 for integrated checks |
@@ -33,3 +33,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - changes_requested — Round 1 found seven keyboard, citation, reflow and draft-state defects. Fix executor assigned on PR #7.
 
 - in_review — Round 2 assigned on integrated branch 82f33b6, including all seven accessibility fixes.
+
+- changes_requested — Round 2 confirmed the seven fixes. Final fix executor assigned for composed viewer reflow, Escape order and table focus visibility.
