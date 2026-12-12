@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M0-T18-drawer-tab |
 | Base | milestone/M0 |
 | Depends on | T06 and T12 |
@@ -27,3 +27,5 @@ Limit to the shared WorkspaceLayout in packages/ui/src/records.tsx and its targe
 ## Log
 
 - in_progress — Executor assigned after the milestone browser run failed at the first Tab following fragment navigation. Isolate the cause and protect existing focus restoration.
+
+- in_review — PR #17. Fresh reviewer assigned after the executor reproduced the deferred focus issue and passed 20 repetitions each of the original and new tests.
