@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M0-T15-confirmation |
 | Base | task/M0-T07-auth |
 | Depends on | T07 authentication |
@@ -28,3 +28,5 @@ Limit work to the app-local Supabase configuration, disposable browser setup and
 ## Log
 
 - in_progress — Executor assigned on the authentication branch to require mailbox verification on both local Auth configurations and document hosted deployment.
+
+- in_review — PR #15 on #10. Fresh reviewer assigned after the executor verified the confirmation gate and production and development invitation paths. The old scratch project failed the new guard as expected.
