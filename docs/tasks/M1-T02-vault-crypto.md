@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T02-vault-crypto |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Ready for assignment.
 
 - in_progress — Executor assigned the signing package API for document encryption and its decision record.
+
+- in_review — PR #22 at c7daebb. Fresh security reviewer assigned after the serialized 270-test run passed. Verify envelope and context binding with the T01 format.
