@@ -55,6 +55,7 @@ export async function requireLocalDocker() {
     ).stdout.trim();
   if (!socket.startsWith("unix://"))
     throw new Error("Local Supabase requires a local Docker socket.");
+  return socket;
 }
 
 async function assertProjectOwner(projectId, workdir) {

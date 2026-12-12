@@ -1,23 +1,34 @@
 import { realpath } from "node:fs/promises";
 import { URL } from "node:url";
 import console from "node:console";
+import process from "node:process";
 import {
-  publishedPort,
+  startDevelopmentSupabase,
+  withDevelopmentStartupLock,
+} from "./development-supabase.mjs";
+import {
   reportFailure,
   requireEmailConfirmation,
   secureLocalGateway,
-  startLocalSupabase,
 } from "./local-supabase.mjs";
 
 async function start() {
+  const args = process.argv.slice(2);
+  const adoptRetainedVolume =
+    args.length === 1 && args[0] === "--adopt-retained-volume";
+  if (args.length && !adoptRetainedVolume)
+    throw new Error("Usage: pnpm db:start [--adopt-retained-volume].");
   const projectId = "opencharter";
   const workdir = await realpath(new URL("../", import.meta.url));
-  await startLocalSupabase(workdir, projectId);
-  const apiPort = await publishedPort(`supabase_kong_${projectId}`, 8000);
-  await secureLocalGateway(projectId, apiPort);
-  await requireEmailConfirmation(projectId);
+  await withDevelopmentStartupLock(workdir, async () => {
+    const apiPort = await startDevelopmentSupabase(workdir, projectId, {
+      adoptRetainedVolume,
+    });
+    await secureLocalGateway(projectId, apiPort);
+    await requireEmailConfirmation(projectId);
+  });
   console.log(
-    "Local Supabase started with email confirmation required and gateway request logging disabled.",
+    "Local Supabase started on loopback with email confirmation required and gateway request logging disabled.",
   );
 }
 
