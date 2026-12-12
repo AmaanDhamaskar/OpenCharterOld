@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T10-ci |
 | Base | milestone/M0 |
 | Depends on | T01, T02, T03 for integrated verification |
@@ -47,3 +47,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — APPROVE. PR #6 updated to ac62cf1 with both keyboard corrections (T13 and T14) and the T03/T11 database runners. Waiting for hosted verification.
 
 - in_review — APPROVE. Hosted run 49024566266 passed workspace, investor validation and secrets with both keyboard fixes, real migrations, role checks and browser tests.
+
+- done — PR #6 squash-merged after hosted run 49024566266 passed all jobs. Keep the auth MIT-0 integration and inspect CI again on the combined milestone.
