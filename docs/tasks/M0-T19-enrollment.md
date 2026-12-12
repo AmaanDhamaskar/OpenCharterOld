@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T19-enrollment |
 | Base | milestone/M0 |
 | Depends on | T07, T15 and T16 |
@@ -33,3 +33,5 @@ Auth enrollment configuration, associated launcher checks, sign-in flow, invitat
 - in_review — PR #19 includes the merged T18 dependency. The old drawer check failed in the executor's initial run. Fresh reviewer assigned to rerun the full suite and verify PKCE credential ownership. T20 owns other first confirmations.
 
 - in_review — APPROVE. Hosted run 49035735731 and all 41 independent development and 14 production browser checks passed with the T18 fix.
+
+- done — PR #19 squash-merged after independent verification of PKCE invitation enrollment. T20 remains required for ordinary signup.
