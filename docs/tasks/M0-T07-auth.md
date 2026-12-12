@@ -37,3 +37,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — PR #10 at b3a34b5. Fresh round 2 review assigned. Auth, smoke, role and gateway log checks passed. Two unrelated UI failures in the combined run require T13 and a toast focus check.
 
 - changes_requested — Round 2 verified all prior fixes, 222 unit tests and all 38 browser scenarios. The sign-in and invitation pages lack the strict Content Security Policy required by SECURITY.md. Final fix executor assigned to add and test it.
+
+- changes_requested — Final CSP fix under test. Building without Supabase settings and supplying them at server startup exposed a production sign-in failure. Keep PR #10 open for runtime verification in a disposable project. The seeded stack remains separate.
