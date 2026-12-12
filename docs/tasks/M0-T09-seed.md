@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M0-T09-seed |
 | Base | milestone/M0 |
 | Depends on | T03 for database integration, T07 for final auth walkthrough |
@@ -29,3 +29,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_progress — Executor dispatched for local-only seed using T03 schema. Verify auth walkthrough with T07.
 
 - in_review — PR opened for local-only Lumen Labs seed. Fresh reviewer assigned.
+
+- changes_requested — PR #8 round 1 found false success when the check SQL is missing. Fix executor assigned.
