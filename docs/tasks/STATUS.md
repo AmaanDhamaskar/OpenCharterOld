@@ -43,6 +43,7 @@ On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld 
 | [M0-T11](M0-T11-test-connection.md) | Environment-only test database connection | done | `task/M0-T11-test-connection` | 1 | PR #11 squash-merged. Preserve this client and its 42 regressions when reconciling PR #5. |
 | [M0-T12](M0-T12-drawer-focus.md) | Focus recovery across navigation breakpoints | done | `task/M0-T12-drawer-focus` | 1 | PR #12 squash-merged into the T06 UI branch after independent approval. Its final integration into M0 goes through PR #7. |
 | [M0-T13](M0-T13-select-keyboard.md) | Reliable keyboard selection in the form controls suite | in_review | `task/M0-T13-select-keyboard` | 0 | PR #13 at e9526fb. Reproduced delayed option focus using the browser clock. Thirty consecutive runs passed with retries off. Fresh review assigned. |
+| [M0-T14](M0-T14-toast-focus.md) | Keyboard focus through popover and toast dismissal | in_progress | `task/M0-T14-toast-focus` | 0 | Executor assigned after two integrated runs independently failed on toast focus. T13 owns the unrelated select test at the top of the file. |
 
 ## Local verification environment
 
