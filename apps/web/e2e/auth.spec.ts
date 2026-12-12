@@ -3,6 +3,76 @@ import { expect, fixtureEmail, signIn, test } from "./auth.fixture";
 
 test.describe.configure({ timeout: 60_000 });
 
+test("auth documents enforce a fresh nonce and block unauthorized inline scripts", async ({
+  page,
+}, testInfo) => {
+  const nonces = new Set<string>();
+  const paths = [
+    "/sign-in",
+    "/auth/invitation/open",
+    "/auth/invitation",
+    "/sign-in",
+  ];
+  for (const path of paths) {
+    const response = await page.goto(path);
+    if (!response) throw new Error("The auth document did not load");
+    expect(response.status()).toBe(200);
+    const policy = response.headers()["content-security-policy"] ?? "";
+    const nonce = policy.match(/script-src 'nonce-([A-Za-z0-9+/=]+)'/u)?.[1];
+    if (!nonce) throw new Error("The document has no script nonce policy");
+    expect(policy).toContain("'strict-dynamic'");
+    expect(policy).toContain("object-src 'none'");
+    expect(policy).toContain("base-uri 'none'");
+    expect(policy).toContain("form-action 'self'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    if (testInfo.config.metadata.production) {
+      expect(policy).toContain(`style-src 'self' 'nonce-${nonce}'`);
+      expect(policy).not.toMatch(/'unsafe-(?:inline|eval)'/u);
+    }
+    expect(
+      await page.evaluate(
+        ({ html, nonce }) => {
+          const initial = new DOMParser().parseFromString(html, "text/html");
+          return (
+            initial.scripts.length > 0 &&
+            Array.from(initial.scripts).every(
+              (script) => script.nonce === nonce,
+            )
+          );
+        },
+        { html: await response.text(), nonce },
+      ),
+    ).toBe(true);
+    await expect(page.getByRole("main")).toHaveCSS("display", "grid");
+    nonces.add(nonce);
+  }
+  expect(nonces.size).toBe(paths.length);
+
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      if (
+        event.blockedURI === "inline" &&
+        event.effectiveDirective === "script-src-elem"
+      ) {
+        document.documentElement.dataset.scriptViolation = event.disposition;
+      }
+    });
+  });
+  // Keep the server's headers and let the browser parse a script without a nonce.
+  await page.route("**/sign-in?csp-probe=1", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      "</body>",
+      '<script>document.documentElement.dataset.unapprovedScript = "executed"</script></body>',
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.goto("/sign-in?csp-probe=1");
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-script-violation", "enforce");
+  await expect(html).not.toHaveAttribute("data-unapproved-script", "executed");
+});
+
 async function mailLink(mail: string, email: string, origin: string) {
   let link: URL | null = null;
   await expect

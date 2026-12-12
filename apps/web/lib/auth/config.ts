@@ -1,4 +1,5 @@
 import "server-only";
+import { env } from "node:process";
 import { z } from "zod";
 
 const loopbackHosts = new Set(["127.0.0.1", "[::1]", "localhost"]);
@@ -22,11 +23,12 @@ export function appOrigin(): URL | null {
 }
 
 export function supabaseConfig() {
-  const url = webOrigin.safeParse(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  // Keep server-only auth configuration at runtime, including during browser tests.
+  const url = webOrigin.safeParse(Reflect.get(env, "NEXT_PUBLIC_SUPABASE_URL"));
   const key = z
     .string()
     .min(1)
-    .safeParse(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+    .safeParse(Reflect.get(env, "NEXT_PUBLIC_SUPABASE_ANON_KEY"));
   if (!url.success || !key.success) return null;
   return { url: url.data.origin, key: key.data };
 }

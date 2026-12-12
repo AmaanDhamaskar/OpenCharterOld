@@ -3,10 +3,12 @@ import { authBrowserSettings } from "./apps/web/e2e/auth-environment";
 
 const webUrl = "http://127.0.0.1:3400";
 const { api, anonKey, smtpPort } = authBrowserSettings();
+const production = process.env.OPENCHARTER_AUTH_BROWSER_PRODUCTION === "1";
 
 export default defineConfig({
   testDir: "./apps/web/e2e",
   testMatch: ["**/auth.spec.ts", "**/workspace.spec.ts"],
+  metadata: { production },
   use: {
     baseURL: webUrl,
     trace: "off",
@@ -14,7 +16,11 @@ export default defineConfig({
     video: "off",
   },
   webServer: {
-    command: "pnpm dev --filter @opencharter/web",
+    // Build without any Supabase settings and use the disposable project at runtime.
+    command: production
+      ? "NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= pnpm --filter @opencharter/web build && pnpm --filter @opencharter/web start --hostname 127.0.0.1"
+      : "pnpm dev --filter @opencharter/web",
+    timeout: production ? 120_000 : 60_000,
     env: {
       APP_URL: webUrl,
       PORT: "3400",
