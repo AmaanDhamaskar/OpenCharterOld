@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T04-term-proposals |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Ready for assignment.
+
+- in_progress — Executor assigned the worker proposal module. Scope clarification for SECURITY.md section 5: may add the existing pinned Zod dependency to apps/worker/package.json and regenerate pnpm-lock.yaml. No provider calls.

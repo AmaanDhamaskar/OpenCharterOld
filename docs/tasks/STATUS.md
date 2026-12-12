@@ -62,7 +62,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T01](M1-T01-vault-schema.md) | Vault metadata, versions and wrapped company key storage | in_progress | `task/M1-T01-vault-schema` | 0 | Executor assigned the only active migration for tenant and version storage. Publish schema contracts for later tasks. |
 | [M1-T02](M1-T02-vault-crypto.md) | Authenticated encryption for document versions and derivatives | in_progress | `task/M1-T02-vault-crypto` | 0 | Executor assigned the signing package API for document encryption and its decision record. |
 | [M1-T03](M1-T03-record-domain.md) | Company profile and shared directory schemas | in_progress | `task/M1-T03-record-domain` | 0 | Executor assigned the core public API for company profile and directory validation. |
-| [M1-T04](M1-T04-term-proposals.md) | Source-bound extraction suggestions and model validation | todo | `task/M1-T04-term-proposals` | 0 | Ready for assignment. |
+| [M1-T04](M1-T04-term-proposals.md) | Source-bound extraction suggestions and model validation | in_progress | `task/M1-T04-term-proposals` | 0 | Executor assigned the worker proposal module. Scope clarification for SECURITY.md section 5: may add the existing pinned Zod dependency to apps/worker/package.json and regenerate pnpm-lock.yaml. No provider calls. |
 
 ## Local verification environment
 
