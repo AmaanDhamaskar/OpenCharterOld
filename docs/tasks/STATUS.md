@@ -32,7 +32,7 @@ On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld 
 | --- | --- | --- | --- | --- | --- |
 | [M0-T01](M0-T01-workspace.md) | Workspace toolchain and runnable web and worker | done | `task/M0-T01-workspace` | 2 | PR #4 squash-merged after round 2 approval. |
 | [M0-T02](M0-T02-licences.md) | Distribute the accepted licence texts | done | `task/M0-T02-licences` | 1 | PR #1 squash-merged after publisher checks and integrated scaffold checks. |
-| [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | in_review | `task/M0-T03-tenancy` | 2 | PR #5 final fix 0d5c840 published. Round 3 assigned for independent verification. |
+| [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | changes_requested | `task/M0-T03-tenancy` | 3 | Two fix rounds exhausted. I reviewed the independent Python client and split it into T11. T03 retains the schema, role runner and deployment. Hold PR #5 for T11 integration and fresh verification. |
 | [M0-T04](M0-T04-keys.md) | Company data key wrapping | done | `task/M0-T04-keys` | 1 | PR #2 squash-merged. Combined 86 unit tests passed after resolving generated lockfile. |
 | [M0-T05](M0-T05-roles.md) | Role and workspace domain model | done | `task/M0-T05-roles` | 1 | PR #3 squash-merged after approval and frozen integration checks. |
 | [M0-T06](M0-T06-ui.md) | Accessible foundation components | in_review | `task/M0-T06-ui` | 2 | Final UI fixes on PR #7 at 338d0fc. Review round 3 assigned. |

@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M0-T03-tenancy |
 | Base | milestone/M0 |
 | Depends on | none |
@@ -39,3 +39,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - changes_requested — Final fix round dispatched to a fresh executor for the two credential-handling findings.
 
 - in_review — PR #5 final fix 0d5c840 published. Round 3 assigned for independent verification.
+
+- changes_requested — Two fix rounds exhausted. I reviewed the independent Python client and split it into T11. T03 retains the schema, role runner and deployment. Hold PR #5 for T11 integration and fresh verification.
