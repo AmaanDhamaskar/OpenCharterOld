@@ -16,7 +16,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 ## Resume checkpoint
 
-On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld at b3cb6b4. The GitHub connector confirmed milestone/M0 at a0471e4, with the same history, task specifications and open PRs #5–#8. Git over HTTPS and gh returned authentication errors. Recovered the milestone and four PR diffs into isolated local worktrees via the GitHub connector, verifying blob hashes. Local snapshot commits differ from remote commits. Use the connector for publication with head checks. T07 and T08 had no pushed work, so their executors must recover from the task specifications. Replacement local Supabase passed database, Auth and Mailpit checks. Lumen Labs is seeded. The current scratch stack exposes SMTP on port 54325.
+On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld at b3cb6b4. The GitHub connector confirmed milestone/M0 at a0471e4, with the same history, task specifications and open PRs #5–#8. Git over HTTPS and gh returned authentication errors. Recovered the milestone and four PR diffs into isolated local worktrees via the GitHub connector, verifying blob hashes. Local snapshot commits differ from remote commits. Use the connector for publication with head checks. T07 and T08 were rebuilt and published as #10 and #9. Their first fixes are in separate local worktrees. Replacement local Supabase passed database, Auth and Mailpit checks. Lumen Labs is seeded. The current scratch stack exposes SMTP on port 54325. It contains both the T03 and T07 migrations. Use both when checking against its migration history. Never print Supabase connection summaries.
 
 ## Current state
 
@@ -46,6 +46,12 @@ On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld 
 ## Local verification environment
 
 The full stack reached 44 GB during image pulls on Docker's vfs driver. The M0 probe uses a disposable local project named `stack` with database, auth, gateway, PostgREST and Mailpit selected. Use `OPENCHARTER_LOCAL_PROJECT_ID=stack` for the test runner on this machine. The cloud proxy caused the Auth container's internal health probe to return 403. Its direct loopback probe succeeded with wget proxying disabled. The scratch project uses disabled optional services, repeated exclusion flags and `--ignore-health-check`, followed by explicit HTTP and DB checks. Never print the CLI's connection summary. No remote database changes or live model evaluations have been made.
+
+### Local authentication checks
+
+The first integrated app sign-in walkthrough verified five fictional users and their exact sets of 10, 4, 5, 3 and 2 navigation links for admin, member, counsel, finance and advisor respectively. The local Supabase gateway recorded one-time verification query parameters in its default access log. Seven such requests were counted on this disposable stack. Do not share those logs. Access logging for the proxy was disabled in the running scratch container and a harmless probe confirmed the change. A repeat sign-in added no verification log entry. Recreating the gateway loses that change. T07 must provide a reproducible safeguard and a disposable browser-test database and mailbox. Do not run fixture-creating browser checks against the seeded development project.
+
+The T06 drawer fix in #12 was reviewed separately and merged into #7. The T11 client in #11 was merged into M0 and retained in the #5 conflict resolution. Across the integrated branches, lint, type checks, 221 unit tests, database tests and the rollback-only seed check passed. Additional fixes and a clean milestone run are still required. No live model spend.
 
 ## Owner decisions (2026-12-01)
 

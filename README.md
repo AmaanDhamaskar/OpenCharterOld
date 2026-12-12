@@ -2,9 +2,9 @@
 
 Open-source, AI-native legal and corporate governance workspace for startups.
 
-**Status: pre-alpha.** This repository currently holds the specification, the build protocol and the
-open investor database structure. The application is built milestone by milestone from
-[`docs/ROADMAP.md`](docs/ROADMAP.md).
+**Pre-alpha.** The foundation includes a web app, worker, shared packages and a fictional demo.
+See the [build status](docs/tasks/STATUS.md) for verified work and the [roadmap](docs/ROADMAP.md)
+for planned features.
 
 ## What it is
 
