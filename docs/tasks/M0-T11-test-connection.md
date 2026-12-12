@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T11-test-connection |
 | Base | milestone/M0 |
 | Depends on | T03's test runner contract for integrated verification |
@@ -32,3 +32,5 @@ Own scripts/db/test_connection.py and focused tests under scripts/db/. Take the 
 - in_review — PR #11 at 752f00f. Fresh security reviewer assigned after 42 focused tests and disposable local TLS verification.
 
 - in_review — APPROVE. Independent TLS and SCRAM checks passed for all three allowed modes. The invalid hostname was rejected and both local test targets preserved their state.
+
+- done — PR #11 squash-merged. Preserve this client and its 42 regressions when reconciling PR #5.
