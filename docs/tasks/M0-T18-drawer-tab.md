@@ -29,3 +29,5 @@ Limit to the shared WorkspaceLayout in packages/ui/src/records.tsx and its targe
 - in_progress — Executor assigned after the milestone browser run failed at the first Tab following fragment navigation. Isolate the cause and protect existing focus restoration.
 
 - in_review — PR #17. Fresh reviewer assigned after the executor reproduced the deferred focus issue and passed 20 repetitions each of the original and new tests.
+
+- in_review — APPROVE. Baseline failed the new regression. The original layout and new case each passed 20 times on the fix. Hosted run 49034679342 passed.
