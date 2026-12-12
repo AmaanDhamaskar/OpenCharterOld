@@ -30,3 +30,5 @@ Limit work to the app-local Supabase configuration, disposable browser setup and
 - in_progress — Executor assigned on the authentication branch to require mailbox verification on both local Auth configurations and document hosted deployment.
 
 - in_review — PR #15 on #10. Fresh reviewer assigned after the executor verified the confirmation gate and production and development invitation paths. The old scratch project failed the new guard as expected.
+
+- in_review — APPROVE. The reviewer verified both Auth configurations, denied the old auto-confirming stack and passed all 30 browser tests plus four production checks. Hosted run 49028202274 passed.
