@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M0-T07-auth |
 | Base | milestone/M0 |
 | Depends on | T01 and T05; T03 schema for integration |
@@ -43,3 +43,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — PR #10 at c705523. Final independent review assigned after integrating the verified CSP, runtime configuration, MIT-0 declaration, merged browser command and T03 migration. Scoped Chromium checks passed in both modes.
 
 - in_review — Hosted run 49026572814 passed all jobs on c705523. The integrated T07/T08 checkout passed 223 tests, RLS and seed verification. Independent development and production browser verification is in progress.
+
+- changes_requested — Two fixes exhausted. I verified that Auth automatically confirms addresses and the RPC trusts that timestamp. Split mailbox verification into T15 on PR #10. Require independent approval on T15 and the combined T07 before merge.
