@@ -27,3 +27,5 @@ Auth enrollment configuration, associated launcher checks, sign-in flow, invitat
 ## Log
 
 - in_progress — Executor assigned to M0 security audit finding 2. Verify the provider's enrollment guarantees and enforce verified credential ownership. No unauthorized access was observed.
+
+- in_progress — Scope decision after inspecting the pinned provider. T19 owns the verified invitation PKCE flow and its lifecycle regression only. T20 owns the separate provider-wide first-confirmation guard, including ordinary signup. Both must pass before closing M0.
