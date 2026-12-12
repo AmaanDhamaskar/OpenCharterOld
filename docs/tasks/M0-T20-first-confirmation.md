@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M0-T20-first-confirmation |
 | Base | milestone/M0 |
 | Depends on | T17 migration and T19 enrollment checks |
@@ -29,3 +29,5 @@ Own the next new migration after T17, its database tests, narrowly related enrol
 - todo — The pinned provider's ordinary signup confirmation differs from its PKCE magic-link path. T19 verifies the application flow. T20 owns the provider-wide control after T17 releases the migration sequence.
 
 - in_progress — Executor assigned after T17 and T19. Own the new migration and first-confirmation controls for enrollment paths outside the invitation flow.
+
+- in_review — PR #20. Fresh reviewer assigned to verify the first-confirmation migration, existing identity preservation, and local Auth behavior after all 43 browser checks and 16 production checks passed.
