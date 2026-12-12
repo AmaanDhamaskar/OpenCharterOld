@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M0-T07-auth |
 | Base | milestone/M0 |
 | Depends on | T01 and T05; T03 schema for integration |
@@ -39,3 +39,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - changes_requested — Round 2 verified all prior fixes, 222 unit tests and all 38 browser scenarios. The sign-in and invitation pages lack the strict Content Security Policy required by SECURITY.md. Final fix executor assigned to add and test it.
 
 - changes_requested — Final CSP fix under test. Building without Supabase settings and supplying them at server startup exposed a production sign-in failure. Keep PR #10 open for runtime verification in a disposable project. The seeded stack remains separate.
+
+- in_review — PR #10 at c705523. Final independent review assigned after integrating the verified CSP, runtime configuration, MIT-0 declaration, merged browser command and T03 migration. Scoped Chromium checks passed in both modes.
