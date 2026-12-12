@@ -27,3 +27,5 @@ Run lint, typecheck and unit tests. Run database or browser tests for affected p
 See [build status](STATUS.md) and the task review for lifecycle evidence.
 
 - in_progress — Implement scoped shell against the T06 component API and T07 server session contract. T07 owns sign-in, callback, access administration and the session helper. T08 owns the authenticated shell, normal workspace routes and navigation. Integrate and run real browser checks before review.
+
+- in_progress — Reassigned after the 12 December Cloud replacement. Recover from the task contract and verify the real browser entry points against local Supabase.

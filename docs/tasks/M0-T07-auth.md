@@ -27,3 +27,5 @@ Run lint, typecheck and unit tests. Run database or browser tests for affected p
 See [build status](STATUS.md) and the task review for lifecycle evidence.
 
 - in_progress — T01 and T05 merged. T03 schema frozen; executor owns next migration and authentication UI.
+
+- in_progress — Reassigned after the 12 December Cloud replacement. Recover from the task contract and verify the real browser entry points against local Supabase.
