@@ -1,0 +1,29 @@
+# M0-T16 Restrict development Supabase services to loopback
+
+| Field | Value |
+| --- | --- |
+| Milestone | M0 |
+| State | todo |
+| Branch | task/M0-T16-loopback |
+| Base | milestone/M0 |
+| Depends on | T07 including T15 |
+| Requirements | ROLE-1, ADM-2, ADM-6 |
+| Security-sensitive | yes |
+
+## Goal
+
+Protect one-time invitation and sign-in messages on developer machines. Docker on this host published the default local gateway, PostgreSQL, Mailpit UI and SMTP on all interfaces. The disposable browser launcher already selects a loopback network.
+
+## Scope
+
+May change scripts for local Supabase launch, their tests and local setup documentation. Preserve the existing browser isolation, migration, auth confirmation and gateway logging checks. No application changes, CI changes, new services, remote targets or changes to the data or lifecycle of other projects.
+
+## Acceptance criteria
+
+- A fresh pnpm db:start exposes the selected project's ports on loopback only. Verify all published bindings before reporting readiness. Running the command again is safe. Reject unsafe or unrelated existing resources with a clear diagnostic and recovery guidance.
+- Test the negative guard with synthetic fixtures. Verify real local startup in an isolated checkout with alternate ports and preserve the existing development database and mailbox. Document any platform restrictions.
+- Run frozen install, lint, typecheck, unit, database and browser suites. Never print CLI connection details, keys or links.
+
+## Log
+
+- todo — Wait for the reviewed T07 launcher. The default development network published the API, PostgreSQL and both mailbox ports on all interfaces. Browser projects already select a loopback network.
