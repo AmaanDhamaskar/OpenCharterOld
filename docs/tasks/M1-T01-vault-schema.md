@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T01-vault-schema |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #25 at fb893c0. Fresh reviewer assigned. Disposable startup stalled. The executor ran all SQL suites with the new migration in one local rollback-only transaction and verified that no vault tables remained. CI must exercise the full migration chain.
 
 - in_review — APPROVE. Hosted run 49041841654 passed. The reviewer passed 254 unit tests and five SQL suites, and verified rollback. Hosted CI checked the migrations from an empty database.
+
+- done — PR #25 squash-merged. All three tables passed independent RLS review and the full hosted migration sequence.
