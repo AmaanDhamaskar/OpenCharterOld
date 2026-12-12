@@ -1,5 +1,14 @@
+import { randomBytes } from "node:crypto";
 import { type Page } from "@playwright/test";
-import { expect, fixtureEmail, signIn, test } from "./auth.fixture";
+import { createClient } from "@supabase/supabase-js";
+import { authBrowserSettings } from "./auth-environment";
+import {
+  expect,
+  fixtureEmail,
+  signIn,
+  submitPassword,
+  test,
+} from "./auth.fixture";
 
 test.describe.configure({ timeout: 60_000 });
 
@@ -91,8 +100,8 @@ async function mailLink(mail: string, email: string, origin: string) {
           if (!item.ok) continue;
           const body: { Text?: string } = await item.json();
           for (const raw of body.Text?.match(/https?:\/\/[^\s<>]+/gu) ?? []) {
-            const candidate = new URL(raw);
-            if (candidate.origin === origin) link = candidate;
+            const candidate = URL.parse(raw);
+            if (candidate?.origin === origin) link = candidate;
           }
         }
         return link !== null;
@@ -126,6 +135,83 @@ async function issueInvite(page: Page, email: string) {
   await form.getByRole("button", { name: "Send invitation" }).click();
   await expect(page.getByRole("status")).toHaveText("Invitation sent.");
 }
+
+test("an unconfirmed password signup cannot redeem its matching invitation", async ({
+  page,
+  browser,
+  baseURL,
+  authEnvironment,
+  createCompany,
+  createUser,
+}) => {
+  const company = await createCompany(
+    "Fictional unconfirmed invitation company",
+  );
+  const admin = await createUser({
+    companyId: company,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  const credentials = {
+    email: fixtureEmail(),
+    password: randomBytes(32).toString("base64url"),
+  };
+  const { api, anonKey } = authBrowserSettings();
+  const client = createClient(api, anonKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data, error } = await client.auth.signUp(credentials);
+  expect(
+    !error &&
+      !!data.user &&
+      !data.user.email_confirmed_at &&
+      data.session === null,
+    "Password signup must leave the recipient unconfirmed and signed out",
+  ).toBe(true);
+  await mailLink(authEnvironment.mail, credentials.email, api);
+
+  const accessPath = `/settings/access/${company}`;
+  await signIn(page, admin);
+  await page.goto(accessPath);
+  await issueInvite(page, credentials.email);
+  const invitation = await mailLink(
+    authEnvironment.mail,
+    credentials.email,
+    baseURL ?? "",
+  );
+
+  const invitee = await browser.newPage({ baseURL });
+  try {
+    await openLocalLink(invitee, invitation);
+    await invitee
+      .getByRole("button", { name: "Continue with invitation" })
+      .click();
+    await expect(
+      invitee.getByRole("heading", { name: "Sign in" }),
+    ).toBeVisible();
+    await submitPassword(invitee, credentials);
+    await expect(invitee.getByRole("status")).toHaveText(
+      "Could not sign in. Check your email address and password.",
+    );
+    await invitee.goto("/auth/invitation");
+    await expect(
+      invitee.getByRole("heading", { name: "Sign in" }),
+    ).toBeVisible();
+  } finally {
+    await invitee.close();
+  }
+
+  await page.goto(accessPath);
+  const pending = page
+    .getByRole("listitem")
+    .filter({ hasText: credentials.email });
+  await expect(
+    pending.getByRole("button", { name: "Revoke invitation" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(`Manage access for ${credentials.email}`, { exact: true }),
+  ).toHaveCount(0);
+});
 
 test("password admin issues an invitation and a new user signs in and accepts it", async ({
   page,

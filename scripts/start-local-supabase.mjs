@@ -4,6 +4,7 @@ import console from "node:console";
 import {
   publishedPort,
   reportFailure,
+  requireEmailConfirmation,
   secureLocalGateway,
   startLocalSupabase,
 } from "./local-supabase.mjs";
@@ -14,7 +15,10 @@ async function start() {
   await startLocalSupabase(workdir, projectId);
   const apiPort = await publishedPort(`supabase_kong_${projectId}`, 8000);
   await secureLocalGateway(projectId, apiPort);
-  console.log("Local Supabase started with gateway request logging disabled.");
+  await requireEmailConfirmation(projectId);
+  console.log(
+    "Local Supabase started with email confirmation required and gateway request logging disabled.",
+  );
 }
 
 await start().catch(reportFailure);
