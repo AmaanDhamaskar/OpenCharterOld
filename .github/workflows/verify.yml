@@ -1,0 +1,62 @@
+name: verify
+
+on:
+  pull_request:
+  push:
+    branches: [main, "milestone/**"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: "true"
+      DO_NOT_TRACK: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      SUPABASE_TELEMETRY_DISABLED: "1"
+      TURBO_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.23.0"
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install frozen workspace dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check workspace dependency licences
+        run: |
+          pnpm licenses list --recursive --include-workspace-root --json |
+            python3 .github/ci/check_licenses.py npm
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Verify local Supabase runner failure handling
+        run: python3 .github/ci/test_local_supabase.py
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Test migrations, row-level security and browser flows
+        run: bash .github/ci/test-local-supabase.sh
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history and verify the scanner
+        run: bash .github/ci/scan-secrets.sh
+
+  investors:
+    uses: ./.github/workflows/investor-db.yml
