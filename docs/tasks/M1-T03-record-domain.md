@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T03-record-domain |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Ready for assignment.
 
 - in_progress — Executor assigned the core public API for company profile and directory validation.
+
+- in_review — PR #23 at 2694a98. Fresh independent review assigned.
