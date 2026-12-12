@@ -6,6 +6,7 @@
     "plugins": [{ "name": "next" }],
     "types": ["node", "react", "react-dom"],
     "allowJs": true,
+    "allowImportingTsExtensions": true,
     "incremental": true,
     "resolveJsonModule": true
   },

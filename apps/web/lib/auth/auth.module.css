@@ -1,0 +1,148 @@
+.viewport {
+  color-scheme: light dark;
+  min-height: 100svh;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  padding: 24px;
+  background: light-dark(#f4f6fa, #141923);
+  color: light-dark(#202a3a, #e9edf5);
+  font:
+    15px/1.55 system-ui,
+    sans-serif;
+}
+
+.panel,
+.access {
+  color-scheme: light dark;
+  --auth-surface: var(--surface, light-dark(#fff, #1c2431));
+  --auth-text: var(--text, light-dark(#202a3a, #e9edf5));
+  --auth-muted: var(--text-secondary, light-dark(#526174, #bcc6d6));
+  --auth-border: var(--outline, light-dark(#8593a7, #76869c));
+  --auth-accent: var(--accent, light-dark(#244b8b, #a9c8ff));
+  --auth-on-accent: var(--on-accent, light-dark(#fff, #13284a));
+  color: var(--auth-text);
+  overflow-wrap: anywhere;
+}
+
+.panel {
+  width: min(100%, 420px);
+  box-sizing: border-box;
+  background: var(--auth-surface);
+  padding: clamp(20px, 5vw, 36px);
+  border: 1px solid var(--auth-border);
+  border-radius: 10px;
+}
+
+.panel h1,
+.access h1 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  margin: 0 0 12px;
+}
+
+.panel a,
+.access a {
+  color: var(--auth-accent);
+}
+
+.panel form,
+.access form {
+  display: grid;
+  gap: 12px;
+  margin-block: 12px;
+}
+
+.panel :is(input, button),
+.access :is(input, select, button) {
+  color: inherit;
+  font: inherit;
+  padding: 7px 10px;
+  min-height: 36px;
+  box-sizing: border-box;
+  background: var(--auth-surface);
+  border: 1px solid var(--auth-border);
+  border-radius: 6px;
+}
+
+.panel :is(button, a),
+.access :is(button, summary) {
+  cursor: pointer;
+}
+
+.panel :focus-visible,
+.access :focus-visible {
+  outline: 2px solid var(--auth-accent);
+  outline-offset: 3px;
+}
+
+.panel .primary,
+.access .primary {
+  background: var(--auth-accent);
+  color: var(--auth-on-accent);
+  border-color: var(--auth-accent);
+  font-weight: 600;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+}
+
+.note {
+  color: var(--auth-muted);
+}
+
+.access {
+  display: grid;
+  gap: 24px;
+  max-width: 780px;
+  margin-inline: auto;
+  padding: 24px;
+  font:
+    15px/1.55 system-ui,
+    sans-serif;
+}
+
+.access h2 {
+  font-size: 1.2rem;
+  margin: 0 0 8px;
+}
+
+.access ul {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.access li {
+  border: 1px solid var(--auth-border);
+  border-radius: 6px;
+  padding: 12px;
+}
+
+.scopes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 0 12px;
+  border: 1px solid var(--auth-border);
+  border-radius: 6px;
+  min-inline-size: 0;
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 36px;
+}
+
+.access input[type="checkbox"] {
+  margin: 0;
+  min-height: auto;
+  min-width: 16px;
+  min-block-size: 16px;
+  accent-color: var(--auth-accent);
+}
