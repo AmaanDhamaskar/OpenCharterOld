@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T18-drawer-tab |
 | Base | milestone/M0 |
 | Depends on | T06 and T12 |
@@ -31,3 +31,5 @@ Limit to the shared WorkspaceLayout in packages/ui/src/records.tsx and its targe
 - in_review — PR #17. Fresh reviewer assigned after the executor reproduced the deferred focus issue and passed 20 repetitions each of the original and new tests.
 
 - in_review — APPROVE. Baseline failed the new regression. The original layout and new case each passed 20 times on the fix. Hosted run 49034679342 passed.
+
+- done — PR #17 squash-merged after independent review. Repeat the complete integrated suite after the access changes.
