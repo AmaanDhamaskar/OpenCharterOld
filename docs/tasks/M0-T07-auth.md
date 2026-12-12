@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M0-T07-auth |
 | Base | milestone/M0 |
 | Depends on | T01 and T05; T03 schema for integration |
@@ -45,3 +45,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — Hosted run 49026572814 passed all jobs on c705523. The integrated T07/T08 checkout passed 223 tests, RLS and seed verification. Independent development and production browser verification is in progress.
 
 - changes_requested — Two fixes exhausted. I verified that Auth automatically confirms addresses and the RPC trusts that timestamp. Split mailbox verification into T15 on PR #10. Require independent approval on T15 and the combined T07 before merge.
+
+- in_review — PR #10 now includes independently approved T15. A fresh reviewer is verifying the combined authentication diff, including the mailbox confirmation gate.
