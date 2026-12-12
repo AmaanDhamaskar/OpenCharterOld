@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M0-T07-auth |
 | Base | milestone/M0 |
 | Depends on | T01 and T05; T03 schema for integration |
@@ -33,3 +33,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — PR #10 at 7c50ba4. Both invitation and sign-in scenarios passed locally. Fresh reviewer assigned for access controls, audits and browser verification. Integrate the MIT-0 licence declaration with T10.
 
 - changes_requested — PR #10 round 1. Fix root SMTP forwarding, protect local verification links from gateway logs and isolate the browser database and mailbox. Scope includes Turbo, local stack helpers, Playwright and setup docs. First fix executor assigned.
+
+- in_review — PR #10 at b3a34b5. Fresh round 2 review assigned. Auth, smoke, role and gateway log checks passed. Two unrelated UI failures in the combined run require T13 and a toast focus check.
