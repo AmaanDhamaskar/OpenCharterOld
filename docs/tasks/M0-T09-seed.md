@@ -37,3 +37,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - changes_requested — Round 2 found that valid but truncated check SQL can still pass. Final fix executor assigned to verify completion.
 
 - in_review — PR #8 at 6b3e6da checks that the last assertion ran and the transaction rolled back. Fresh reviewer assigned for round 3.
+
+- in_review — APPROVE round 3. All five seeded users reached exactly the expected navigation through local magic links. Local gateway query logging identified during T07 review, so suspend further magic-link runs pending isolation. T08 fixtures need a distinct company name.
