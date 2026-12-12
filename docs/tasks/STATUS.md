@@ -60,7 +60,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
 | [M1-T01](M1-T01-vault-schema.md) | Vault metadata, versions and wrapped company key storage | in_progress | `task/M1-T01-vault-schema` | 0 | Executor assigned the only active migration for tenant and version storage. Publish schema contracts for later tasks. |
-| [M1-T02](M1-T02-vault-crypto.md) | Authenticated encryption for document versions and derivatives | todo | `task/M1-T02-vault-crypto` | 0 | Ready for assignment. |
+| [M1-T02](M1-T02-vault-crypto.md) | Authenticated encryption for document versions and derivatives | in_progress | `task/M1-T02-vault-crypto` | 0 | Executor assigned the signing package API for document encryption and its decision record. |
 | [M1-T03](M1-T03-record-domain.md) | Company profile and shared directory schemas | todo | `task/M1-T03-record-domain` | 0 | Ready for assignment. |
 | [M1-T04](M1-T04-term-proposals.md) | Source-bound extraction suggestions and model validation | todo | `task/M1-T04-term-proposals` | 0 | Ready for assignment. |
 
