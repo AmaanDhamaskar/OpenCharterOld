@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T08-safe-conversion |
 | Base | milestone/M1 |
-| Depends on | T04 |
+| Depends on | T04, T25 |
 | Requirements | REC-3, REC-4, REC-5 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Convert supported office files and PDFs to bounded, ordered source pages within 
 
 ## Scope
 
-apps/worker/src/documents/conversion*, its sandbox and synthetic tests, conversion setup docs. No bootstrap, transport or provider code. Coordinate dependencies before changing manifests.
+apps/worker/src/documents/conversion*, its conversion.py entry script and synthetic tests, conversion setup docs. No bootstrap, transport or provider code. Coordinate dependencies before changing manifests.
 
 Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
 
@@ -29,4 +29,4 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 ## Log
 
-- todo — Wait for T04.
+- todo — Wait for T04 and T25. Use T25’s reviewed process isolation and exercise it with real converters. Supply separate inspect and convert operations. The former checks input safety for T09 without performing the slow conversion.
