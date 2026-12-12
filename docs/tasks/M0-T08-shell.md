@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M0-T08-shell |
 | Base | milestone/M0 |
 | Depends on | T01 and T05, plus T06 and T07 for final integration |
@@ -31,3 +31,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_progress — Reassigned after the 12 December Cloud replacement. Recover from the task contract and verify the real browser entry points against local Supabase.
 
 - in_review — PR #9 at 089f39a. Fresh review on the T03/T06/T07 integration with the generated lockfile. Nine workspace scenarios passed against a production build.
+
+- changes_requested — PR #9 round 1. Avoid the reserved demo company name and keep the panel open across sidebar and breadcrumb navigation. Fix executor assigned.
