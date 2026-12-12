@@ -37,3 +37,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — PR #9 at 560add9. Independent round 2 assigned. Isolated checks covered the desktop sidebar, mobile drawer, breadcrumb links and reserved name.
 
 - in_review — APPROVE. Twelve browser checks passed and first-time seeding succeeded after the suite. Hold PR #9 for T07, combined manifest and frozen lockfile checks.
+
+- in_review — Approved shell integrated with the merged T07 branch. All 14 authentication and workspace scenarios passed in the combined production rehearsal. Hosted and local checks on the final merge are running.
