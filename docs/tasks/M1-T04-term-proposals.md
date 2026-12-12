@@ -1,0 +1,33 @@
+# M1-T04 Source-bound extraction suggestions and model validation
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T04-term-proposals |
+| Base | milestone/M1 |
+| Depends on | none |
+| Requirements | REC-5, REC-6 |
+| Security-sensitive | yes |
+
+## Goal
+
+Create an offline extraction module that can draft terms or validate the output of an injected model without giving it any authority.
+
+## Scope
+
+apps/worker/src/documents/proposals*.ts and directly related tests and docs. No index, manifests, imports from provider SDKs, network, SQL or routing. Use existing workspace validation or explicit runtime validation if dependencies are absent. Coordinate any necessary worker validation dependency with the orchestrator.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use numbered pages of text as input. Extract candidate parties, dates, money strings and key terms from representative fictional signed documents. Return typed suggestions anchored to the exact quote, page and half-open UTF-16 range. Keep amounts exact and dates unambiguous. Handle missing, duplicate and malformed matches.
+- [ ] Validate all injected outputs against source pages and an allowed field set. Reject fabricated spans, unexpected keys or unsupported fields. Never let a model choose a tenant, permission, identifier or action. No automatic confirmation or storage.
+- [ ] Mock all model interactions. Include adversarial instructions embedded in text, repeated values, Unicode, ambiguous terms, empty documents and resource bounds. Document the worker contract for integration.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Ready for assignment.
