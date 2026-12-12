@@ -66,19 +66,23 @@ if [[ ! "$container_id" =~ ^[0-9a-f]{64}$ || "$running" != true || "$container_p
   exit 1
 fi
 
-if ! printf '%s\n' \
+if ! output=$(printf '%s\n' \
   'begin isolation level read committed;' \
   "set local lock_timeout = '5s';" \
   "set local statement_timeout = '30s';" \
   "set local opencharter.local_demo_seed = 'on';" \
   "$seed_sql" "$run_sql" "$end_sql" |
   local_docker exec -i "$container_id" \
-    psql -Xq -v ON_ERROR_STOP=1 -h /var/run/postgresql -U postgres -d postgres >/dev/null 2>&1; then
+    psql -Xq -v ON_ERROR_STOP=1 -h /var/run/postgresql -U postgres -d postgres 2>/dev/null); then
   echo "Demo seed failed. Start local Supabase with Auth, apply migrations, and check for a demo company or email collision." >&2
   exit 1
 fi
 
 if [[ ${1:-} == --check ]]; then
+  if [[ "$output" != opencharter_demo_checks_completed ]]; then
+    echo "Demo checks did not complete. Restore the full supabase/seed-lumen-labs-check.sql file and try again." >&2
+    exit 1
+  fi
   echo "Lumen Labs demo checks passed. Changes were rolled back."
 else
   echo "Lumen Labs demo is ready."

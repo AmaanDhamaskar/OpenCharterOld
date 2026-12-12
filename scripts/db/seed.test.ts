@@ -53,6 +53,7 @@ describe("local demo seed runner", () => {
         '      inspect) printf "%s\\n" "$DEMO_TEST_CONTAINER" ;;',
         "      exec)",
         '        cat > "$DEMO_TEST_SQL"',
+        String.raw`        sed -n 's/^\\echo //p' "$DEMO_TEST_SQL"`,
         '        if [[ "$DEMO_TEST_FAIL_EXEC" = 1 ]]; then',
         '          echo "unredacted database diagnostic" >&2',
         "          exit 1",
@@ -192,15 +193,42 @@ describe("local demo seed runner", () => {
   });
 
   it("rolls back in check mode and suppresses database diagnostics on failure", () => {
-    expect(run(["--check"]).status).toBe(0);
+    const check = run(["--check"]);
+    expect(check.status).toBe(0);
+    expect(check.stdout).toBe(
+      "Lumen Labs demo checks passed. Changes were rolled back.\n",
+    );
     const transaction = readFileSync(sql, "utf8");
     expect(transaction).toContain("create function pg_temp.seed_lumen_labs()");
     expect(transaction).toContain("create function pg_temp.require_demo(");
-    expect(transaction).toMatch(/rollback;\s*$/);
+    expect(transaction).toMatch(
+      /\\echo opencharter_demo_checks_completed\nrollback;\s*$/,
+    );
 
     const result = run(["--check"], { DEMO_TEST_FAIL_EXEC: "1" });
     expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
     expect(result.stderr).toContain("Demo seed failed");
     expect(result.stderr).not.toContain("unredacted database diagnostic");
+  });
+
+  function expectIncompleteChecks(contents: string) {
+    writeFileSync(inputPath(checkFile), contents);
+    const result = run(["--check"]);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("Demo checks did not complete");
+    expect(readFileSync(sql, "utf8")).toMatch(/rollback;\s*$/);
+  }
+
+  it("fails when check SQL contains only a comment", () => {
+    expectIncompleteChecks("-- Demo checks missing.\n");
+  });
+
+  it("fails when check SQL ends after the helper definition", () => {
+    const contents = readFileSync(inputPath(checkFile), "utf8");
+    const [helperDefinition] = contents.split("\n\n", 1);
+    expect(helperDefinition).toMatch(/\n\$\$;$/);
+    expectIncompleteChecks(`${helperDefinition}\n`);
   });
 });

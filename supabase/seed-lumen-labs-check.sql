@@ -212,3 +212,6 @@ begin
 end;
 $$;
 rollback to changed_fixture;
+
+-- Keep this completion marker after every assertion.
+\echo opencharter_demo_checks_completed
