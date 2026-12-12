@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T01-vault-schema |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Ready for assignment.
+
+- in_progress — Executor assigned the only active migration for tenant and version storage. Publish schema contracts for later tasks.
