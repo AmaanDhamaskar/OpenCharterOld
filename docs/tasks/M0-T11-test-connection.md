@@ -30,3 +30,5 @@ Own scripts/db/test_connection.py and focused tests under scripts/db/. Take the 
 - in_progress — Assigned as the independent test-client scope after T03's two deployment fix rounds. Resolve the shared file in favor of the reviewed T11 client when integrating T03.
 
 - in_review — PR #11 at 752f00f. Fresh security reviewer assigned after 42 focused tests and disposable local TLS verification.
+
+- in_review — APPROVE. Independent TLS and SCRAM checks passed for all three allowed modes. The invalid hostname was rejected and both local test targets preserved their state.
