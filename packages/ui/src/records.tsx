@@ -167,6 +167,7 @@ export function WorkspaceLayout({
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [compactOpen, setCompactOpen] = useState(false);
+  const sidebarToggle = useRef<HTMLButtonElement>(null);
   const destination = useRef<URL | null>(null);
 
   return (
@@ -191,7 +192,15 @@ export function WorkspaceLayout({
                 element?.focus();
                 if (element && document.activeElement === element) {
                   event.preventDefault();
+                  return;
                 }
+              }
+
+              // At desktop widths CSS shows this toggle in place of the drawer trigger.
+              const toggle = sidebarToggle.current;
+              if (toggle?.getClientRects().length) {
+                toggle.focus();
+                event.preventDefault();
               }
             }}
           >
@@ -205,6 +214,7 @@ export function WorkspaceLayout({
           </Sheet>
         </div>
         <Button
+          ref={sidebarToggle}
           className="oc-sidebar-toggle"
           aria-label={`${company} workspace sidebar`}
           aria-expanded={sidebarOpen}

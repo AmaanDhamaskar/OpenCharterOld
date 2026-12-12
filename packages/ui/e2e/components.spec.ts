@@ -634,6 +634,69 @@ test("layout adapts and honors color and motion preferences", async ({
   expect(panelBox?.x).toBeGreaterThan(mainBox?.x ?? 0);
 });
 
+for (const dismissal of ["Escape", "Close", "outside click"]) {
+  test(`workspace drawer restores focus after resizing and dismissing with ${dismissal}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    if (dismissal === "Escape")
+      await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/?fixture=layout");
+    const navigation = page.getByRole("button", {
+      name: "Navigation",
+      exact: true,
+    });
+    await navigation.press("Enter");
+    const drawer = page.getByRole("dialog", { name: "Lumen Labs, Inc." });
+    const close = drawer.getByRole("button", { name: "Close" });
+    await expect(close).toBeFocused();
+
+    await page.setViewportSize({ width: 768, height: 720 });
+    await expect(drawer).toBeVisible();
+    if (dismissal === "Escape") {
+      await expect(drawer).toHaveCSS("animation-duration", "0s");
+      await page.keyboard.press("Escape");
+    } else if (dismissal === "Close") {
+      await page.keyboard.press("Enter");
+    } else {
+      await page.locator(".oc-scrim").click({ position: { x: 700, y: 600 } });
+    }
+
+    await expect(drawer).toHaveCount(0);
+    await expect(navigation).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Lumen Labs, Inc. workspace sidebar" }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("link", { name: "Workspace", exact: true }),
+    ).toBeFocused();
+  });
+}
+
+test("workspace drawer navigation focuses its destination after resizing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/?fixture=layout");
+  await page
+    .getByRole("button", { name: "Navigation", exact: true })
+    .press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Lumen Labs, Inc." });
+  await expect(drawer.getByRole("button", { name: "Close" })).toBeFocused();
+
+  await page.setViewportSize({ width: 768, height: 720 });
+  await page.keyboard.press("Tab");
+  await expect(drawer.getByRole("link", { name: "Counsel" })).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL(/#counsel$/);
+  await expect(
+    page.getByRole("region", { name: "Counsel workspace" }),
+  ).toBeFocused();
+});
+
 test("the document viewer reflows inside the workspace at 200% text size", async ({
   page,
 }) => {
