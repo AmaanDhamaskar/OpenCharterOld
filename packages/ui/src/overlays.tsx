@@ -51,6 +51,15 @@ function Window({
           className={sheet ? "oc-dialog oc-sheet" : "oc-dialog"}
           onOpenAutoFocus={onOpenAutoFocus}
           onCloseAutoFocus={onCloseAutoFocus}
+          onEscapeKeyDown={(event) => {
+            // Radix sees Escape in capture, before the popup's input does.
+            if (
+              event.target instanceof Element &&
+              event.target.matches("[data-oc-escape-popup]")
+            ) {
+              event.preventDefault();
+            }
+          }}
         >
           <header className="oc-dialog-header">
             <DialogPrimitive.Title>{title}</DialogPrimitive.Title>

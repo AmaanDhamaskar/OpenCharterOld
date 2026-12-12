@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 test("form controls work by keyboard and submit actual values", async ({
   page,
@@ -89,6 +89,31 @@ test("dialogs trap focus, dismiss on Escape and return focus", async ({
   await expect(
     page.getByRole("button", { name: "Open navigation" }),
   ).toBeFocused();
+});
+
+test("Escape dismisses a combobox before its containing dialog", async ({
+  page,
+}) => {
+  await page.goto("/?fixture=overlays");
+  const trigger = page.getByRole("button", { name: "Open record" });
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Record detail" });
+  const combobox = dialog.getByRole("combobox", { name: "Review role" });
+  await page.keyboard.press("Tab");
+  await expect(combobox).toBeFocused();
+  await combobox.fill("coun");
+  await expect(dialog.getByRole("option", { name: "Counsel" })).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("listbox")).toHaveCount(0);
+  await expect(combobox).toHaveAttribute("aria-expanded", "false");
+  await expect(combobox).toHaveValue("Founder");
+  await expect(combobox).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
 });
 
 test("command palette searches and restores shortcut focus", async ({
@@ -348,6 +373,55 @@ test("resizing the frozen column keeps other columns reachable at compact sizes"
   ).resolves.toBe(true);
 });
 
+test("focused sort controls and slider endpoints stay visible when widening a column", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await page.goto("/?fixture=records");
+  const region = page.getByRole("region", { name: "Ownership table" });
+  const shares = region.getByRole("button", { name: "Shares" });
+  const width = region.getByRole("slider", { name: "Width of Shares" });
+
+  async function expectVisibleControl(control: Locator) {
+    await expect(control).toBeFocused();
+    await expect
+      .poll(() =>
+        control.evaluate((element) => {
+          const { left, right, top, height } = element.getBoundingClientRect();
+          // Both ends must be visible past the frozen cells and scrollport.
+          return [left + 1, right - 1].every((x) =>
+            element.contains(document.elementFromPoint(x, top + height / 2)),
+          );
+        }),
+      )
+      .toBe(true);
+  }
+
+  await region.getByRole("slider", { name: "Width of Name" }).press("End");
+  await page.keyboard.press("Tab");
+  await expectVisibleControl(shares);
+  await page.keyboard.press("Tab");
+  await expect(width).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(width).toHaveValue("600");
+  await expectVisibleControl(width);
+  await page.keyboard.press("Shift+Tab");
+  await expectVisibleControl(shares);
+  await page.keyboard.press("Enter");
+  await expect(shares.locator("..")).toHaveAttribute("aria-sort", "ascending");
+
+  await page.keyboard.press("Tab");
+  await expectVisibleControl(width);
+  await page.keyboard.press("Tab");
+  await expectVisibleControl(
+    region.getByRole("slider", { name: "Width of Ownership" }),
+  );
+  await page.keyboard.press("Shift+Tab");
+  await expectVisibleControl(width);
+  await page.keyboard.press("Shift+Tab");
+  await expectVisibleControl(shares);
+});
+
 test("records reflow at 320px with 200% text size", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("/?fixture=records");
@@ -558,6 +632,44 @@ test("layout adapts and honors color and motion preferences", async ({
     .getByRole("complementary", { name: "Workspace panels" })
     .boundingBox();
   expect(panelBox?.x).toBeGreaterThan(mainBox?.x ?? 0);
+});
+
+test("the document viewer reflows inside the workspace at 200% text size", async ({
+  page,
+}) => {
+  await page.goto("/?fixture=layout");
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  const main = page.getByRole("main");
+  const viewer = main.getByRole("region", { name: "Consent", exact: true });
+  const fields = viewer.getByRole("complementary", {
+    name: "Extracted fields",
+  });
+  const documentPage = viewer.getByRole("region", { name: /^Page \d+$/ });
+  const panels = page.getByRole("complementary", { name: "Workspace panels" });
+
+  for (const width of [768, 1280, 2400]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBe(width);
+    const mainBox = (await main.boundingBox())!;
+    const pageBox = (await documentPage.boundingBox())!;
+    const fieldsBox = (await fields.boundingBox())!;
+    const panelsBox = (await panels.boundingBox())!;
+    expect(fieldsBox.x + fieldsBox.width).toBeLessThanOrEqual(
+      mainBox.x + mainBox.width,
+    );
+    if (width >= 1280) {
+      expect(fieldsBox.x + fieldsBox.width).toBeLessThanOrEqual(panelsBox.x);
+    }
+    if (width === 2400) {
+      expect(fieldsBox.y).toBe(pageBox.y);
+      expect(fieldsBox.x).toBeGreaterThan(pageBox.x + pageBox.width);
+    } else {
+      expect(fieldsBox.x).toBe(pageBox.x);
+      expect(fieldsBox.y).toBeGreaterThan(pageBox.y + pageBox.height);
+    }
+  }
 });
 
 test("simulator displays before and after ownership and rolls changed digits only", async ({

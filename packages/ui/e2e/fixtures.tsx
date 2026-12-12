@@ -123,6 +123,7 @@ function Controls() {
 function Overlays() {
   const [message, setMessage] = useState("");
   const [toast, setToast] = useState(false);
+  const [role, setRole] = useState("founder");
   return (
     <TooltipProvider delayDuration={0}>
       <ToastProvider>
@@ -133,6 +134,12 @@ function Overlays() {
             description="Read the source."
             trigger={<Button>Open record</Button>}
           >
+            <Combobox
+              label="Review role"
+              value={role}
+              onValueChange={setRole}
+              options={items}
+            />
             <Button onClick={() => setMessage("Read")}>Read</Button>
           </Dialog>
           <Sheet
@@ -386,6 +393,7 @@ function Layout() {
           description="Requests for counsel will appear here."
           action={<Button>New request</Button>}
         />
+        <ConsentViewer />
       </section>
     </WorkspaceLayout>
   );

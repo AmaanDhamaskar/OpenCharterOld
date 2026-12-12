@@ -75,89 +75,91 @@ export function DocumentViewer({
       data-fields={fields.length > 0}
       aria-labelledby={titleId}
     >
-      <header>
-        <h2 id={titleId}>{title}</h2>
-        <label className="oc-field-label">
-          Search document
-          <Input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </label>
-      </header>
-      <div className="oc-document-pages">
-        {query && (
-          <p role="status">
-            {matching.length} matching{" "}
-            {matching.length === 1 ? "page" : "pages"}
-          </p>
-        )}
-        <nav aria-label={query ? "Matching pages" : "Document pages"}>
-          <ol>
-            {(query ? matching : pages).map((item) => {
-              const number = pages.indexOf(item) + 1;
-              return (
+      <div className="oc-document-layout">
+        <header>
+          <h2 id={titleId}>{title}</h2>
+          <label className="oc-field-label">
+            Search document
+            <Input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+        </header>
+        <div className="oc-document-pages">
+          {query && (
+            <p role="status">
+              {matching.length} matching{" "}
+              {matching.length === 1 ? "page" : "pages"}
+            </p>
+          )}
+          <nav aria-label={query ? "Matching pages" : "Document pages"}>
+            <ol>
+              {(query ? matching : pages).map((item) => {
+                const number = pages.indexOf(item) + 1;
+                return (
+                  <li key={item.id}>
+                    <Button
+                      aria-current={item.id === page?.id ? "page" : undefined}
+                      onClick={() => navigate(item.id)}
+                    >
+                      {item.thumbnail && (
+                        <span aria-hidden="true">{item.thumbnail}</span>
+                      )}{" "}
+                      Page {number}
+                    </Button>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+        </div>
+        <div
+          id={id}
+          ref={pageRegion}
+          className="oc-document-page"
+          aria-label={page ? `Page ${pages.indexOf(page) + 1}` : undefined}
+          role="region"
+          tabIndex={0}
+        >
+          {page ? (
+            (renderPage?.(page, { field, query }) ?? (
+              <p>{highlight(page.text, field?.source ?? query)}</p>
+            ))
+          ) : (
+            <p>No pages are available.</p>
+          )}
+        </div>
+        {fields.length > 0 && (
+          <aside className="oc-document-fields" aria-label="Extracted fields">
+            <h3>Extracted fields</h3>
+            <ul>
+              {fields.map((item) => (
                 <li key={item.id}>
                   <Button
-                    aria-current={item.id === page?.id ? "page" : undefined}
-                    onClick={() => navigate(item.id)}
+                    variant="quiet"
+                    className={
+                      item.status === "confirmed" ? undefined : "oc-draft"
+                    }
+                    aria-pressed={field?.id === item.id}
+                    disabled={
+                      !pages.some((itemPage) => itemPage.id === item.pageId)
+                    }
+                    onClick={() => navigate(item.pageId, item.id)}
                   >
-                    {item.thumbnail && (
-                      <span aria-hidden="true">{item.thumbnail}</span>
-                    )}{" "}
-                    Page {number}
+                    {item.label}
+                    <span>{item.value}</span>
+                    {item.status !== "confirmed" && (
+                      <span className="oc-badge">Suggested</span>
+                    )}
                   </Button>
                 </li>
-              );
-            })}
-          </ol>
-        </nav>
-      </div>
-      <div
-        id={id}
-        ref={pageRegion}
-        className="oc-document-page"
-        aria-label={page ? `Page ${pages.indexOf(page) + 1}` : undefined}
-        role="region"
-        tabIndex={0}
-      >
-        {page ? (
-          (renderPage?.(page, { field, query }) ?? (
-            <p>{highlight(page.text, field?.source ?? query)}</p>
-          ))
-        ) : (
-          <p>No pages are available.</p>
+              ))}
+            </ul>
+          </aside>
         )}
       </div>
-      {fields.length > 0 && (
-        <aside className="oc-document-fields" aria-label="Extracted fields">
-          <h3>Extracted fields</h3>
-          <ul>
-            {fields.map((item) => (
-              <li key={item.id}>
-                <Button
-                  variant="quiet"
-                  className={
-                    item.status === "confirmed" ? undefined : "oc-draft"
-                  }
-                  aria-pressed={field?.id === item.id}
-                  disabled={
-                    !pages.some((itemPage) => itemPage.id === item.pageId)
-                  }
-                  onClick={() => navigate(item.pageId, item.id)}
-                >
-                  {item.label}
-                  <span>{item.value}</span>
-                  {item.status !== "confirmed" && (
-                    <span className="oc-badge">Suggested</span>
-                  )}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </aside>
-      )}
     </section>
   );
 }

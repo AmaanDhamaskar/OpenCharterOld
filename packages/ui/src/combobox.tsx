@@ -117,6 +117,7 @@ export function Combobox({
         autoComplete="off"
         aria-label={label}
         aria-expanded={displayed}
+        data-oc-escape-popup={displayed && !searchOnly ? "" : undefined}
         aria-controls={displayed ? id : undefined}
         aria-autocomplete="list"
         aria-activedescendant={

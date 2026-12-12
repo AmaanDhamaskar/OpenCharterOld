@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Button, Checkbox, DatePicker } from "./controls";
 
@@ -29,6 +29,15 @@ type TableProps<Row> = {
   };
 };
 
+function revealHeaderControl(control: Element | null) {
+  if (
+    control?.matches(":is(.oc-sort, .oc-column-size):focus-visible") &&
+    !control.closest('[data-frozen="true"]')
+  ) {
+    control.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+}
+
 export function Table<Row>({
   label,
   rows,
@@ -44,6 +53,12 @@ export function Table<Row>({
   const selectionHeader = useRef<HTMLTableCellElement>(null);
   const [availableWidth, setAvailableWidth] = useState(Infinity);
   const selectable = Boolean(selection);
+
+  useLayoutEffect(() => {
+    // Resizing can extend the focused slider past the scrollport.
+    const focused = document.activeElement;
+    if (scrollRegion.current?.contains(focused)) revealHeaderControl(focused);
+  }, [availableWidth, widths]);
 
   useEffect(() => {
     const region = scrollRegion.current;
@@ -129,7 +144,7 @@ export function Table<Row>({
             <col key={column.id} style={{ width: column.size }} />
           ))}
         </colgroup>
-        <thead>
+        <thead onFocus={(event) => revealHeaderControl(event.target)}>
           <tr>
             {selection && (
               <th ref={selectionHeader} scope="col" className="oc-table-check">

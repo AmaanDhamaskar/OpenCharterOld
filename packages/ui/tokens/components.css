@@ -552,6 +552,7 @@
 
   .oc-table-scroll {
     @apply max-h-144 overflow-auto rounded-card border border-outline-subtle;
+    container-type: inline-size;
     scroll-padding: 5.5rem 0.5rem 0.5rem;
     scroll-padding-inline-start: calc(
       var(--oc-selection-width) + var(--oc-frozen-width) + 0.5rem
@@ -608,7 +609,17 @@
 
   .oc-sort {
     justify-content: flex-start;
+    flex-wrap: wrap;
+    min-inline-size: 0;
     padding-inline: 0.25rem;
+  }
+
+  /* Fit header controls in the exposed strip even when their columns are wider. */
+  .oc-table thead th:not([data-frozen="true"]) :is(.oc-sort, .oc-column-size) {
+    max-inline-size: max(
+      0px,
+      calc(100cqi - var(--oc-selection-width) - var(--oc-frozen-width) - 1rem)
+    );
   }
 
   .oc-column-size {
@@ -626,13 +637,18 @@
   }
 
   .oc-document {
+    container: oc-document / inline-size;
+  }
+
+  .oc-document-layout {
     @apply grid gap-4;
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .oc-document header {
+  .oc-document-layout > header {
     @apply grid gap-2;
     grid-column: 1 / -1;
+    overflow-wrap: anywhere;
   }
 
   .oc-document-page,
@@ -662,8 +678,11 @@
     border-color: var(--oc-outline);
   }
 
-  @media (width >= theme(--breakpoint-md)) {
-    .oc-document {
+  @container oc-document (width >= 40rem) {
+    .oc-document-layout {
+      grid-template-columns: minmax(6rem, 0.5fr) minmax(0, 2fr);
+    }
+    .oc-document[data-fields="true"] > .oc-document-layout {
       grid-template-columns: minmax(6rem, 0.5fr) minmax(0, 2fr) minmax(
           10rem,
           1fr
