@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M0-T06-ui |
 | Base | milestone/M0 |
 | Depends on | T01 for integrated checks |
@@ -37,3 +37,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - changes_requested — Round 2 confirmed the seven fixes. Final fix executor assigned for composed viewer reflow, Escape order and table focus visibility.
 
 - in_review — Final UI fixes on PR #7 at 338d0fc. Review round 3 assigned.
+
+- changes_requested — Two fix rounds resolved the earlier findings. I checked the drawer and CSS. Resizing hides the focus target. Split that interaction into T12 on PR #7 and hold T06 until the combined diff is approved.
