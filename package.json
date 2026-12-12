@@ -1,0 +1,39 @@
+{
+  "name": "opencharter",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": "^24.0.0"
+  },
+  "scripts": {
+    "dev": "env DO_NOT_TRACK=1 TURBO_TELEMETRY_DISABLED=1 turbo run dev",
+    "lint": "eslint . --max-warnings=0 && prettier --check --ignore-unknown .",
+    "typecheck": "tsc --noEmit && env DO_NOT_TRACK=1 TURBO_TELEMETRY_DISABLED=1 turbo run typecheck",
+    "test": "vitest run",
+    "test:db": "node scripts/run-db.mjs test",
+    "test:e2e": "playwright test && pnpm test:e2e:auth && pnpm --filter @opencharter/ui test:e2e",
+    "test:evals": "vitest run --config vitest.evals.config.ts",
+    "db:migrate": "node scripts/run-db.mjs migrate",
+    "db:seed": "node scripts/run-db.mjs seed",
+    "supabase": "env DO_NOT_TRACK=1 SUPABASE_TELEMETRY_DISABLED=1 supabase",
+    "test:e2e:auth": "node scripts/test-browser-auth.mjs",
+    "db:start": "node scripts/start-local-supabase.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@next/eslint-plugin-next": "16.4.6",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "prettier": "3.10.1",
+    "supabase": "3.5.0",
+    "turbo": "2.11.13",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}
