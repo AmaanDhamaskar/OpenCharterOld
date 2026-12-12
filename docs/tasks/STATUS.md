@@ -53,7 +53,7 @@ The old local Supabase project named `stack` auto-confirms addresses and publish
 | [M0-T17](M0-T17-session-company.md) | Scope session membership queries to one company | done | `task/M0-T17-session-company` | 1 | PR #18 squash-merged. Audit finding 1 is addressed. Recheck the anonymous EXECUTE privilege in the integrated milestone. |
 | [M0-T18](M0-T18-drawer-tab.md) | Preserve keyboard progress after compact drawer navigation | done | `task/M0-T18-drawer-tab` | 1 | PR #17 squash-merged after independent review. Repeat the complete integrated suite after the access changes. |
 | [M0-T19](M0-T19-enrollment.md) | Verify credential ownership across invitation enrollment | done | `task/M0-T19-enrollment` | 1 | PR #19 squash-merged after independent verification of PKCE invitation enrollment. T20 remains required for ordinary signup. |
-| [M0-T20](M0-T20-first-confirmation.md) | Protect credential ownership at first email confirmation | todo | `task/M0-T20-first-confirmation` | 0 | The pinned provider's ordinary signup confirmation differs from its PKCE magic-link path. T19 verifies the application flow. T20 owns the provider-wide control after T17 releases the migration sequence. |
+| [M0-T20](M0-T20-first-confirmation.md) | Protect credential ownership at first email confirmation | in_progress | `task/M0-T20-first-confirmation` | 0 | Executor assigned after T17 and T19. Own the new migration and first-confirmation controls for enrollment paths outside the invitation flow. |
 
 ## Local verification environment
 
