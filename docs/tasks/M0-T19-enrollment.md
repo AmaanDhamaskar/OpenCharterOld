@@ -31,3 +31,5 @@ Auth enrollment configuration, associated launcher checks, sign-in flow, invitat
 - in_progress — Scope decision after inspecting the pinned provider. T19 owns the verified invitation PKCE flow and its lifecycle regression only. T20 owns the separate provider-wide first-confirmation guard, including ordinary signup. Both must pass before closing M0.
 
 - in_review — PR #19 includes the merged T18 dependency. The old drawer check failed in the executor's initial run. Fresh reviewer assigned to rerun the full suite and verify PKCE credential ownership. T20 owns other first confirmations.
+
+- in_review — APPROVE. Hosted run 49035735731 and all 41 independent development and 14 production browser checks passed with the T18 fix.
