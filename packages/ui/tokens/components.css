@@ -1,0 +1,777 @@
+@property --oc-state {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@layer base {
+  body {
+    @apply bg-surface font-sans text-sm text-text;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--oc-accent);
+    outline-offset: 2px;
+  }
+
+  kbd {
+    @apply font-mono text-xs;
+  }
+
+  [class^="oc-"] svg,
+  [class*=" oc-"] svg {
+    width: 1rem;
+    height: 1rem;
+    stroke-width: 1.5px;
+    flex: none;
+  }
+}
+
+@layer components {
+  .oc-button,
+  .oc-field,
+  .oc-choice,
+  .oc-switch,
+  .oc-radio,
+  .oc-option,
+  .oc-sidebar a,
+  .oc-citation {
+    --oc-state: transparent;
+    background-image: linear-gradient(var(--oc-state), var(--oc-state));
+    transition: --oc-state var(--oc-duration-state) var(--ease-standard);
+  }
+
+  :where(
+    .oc-button,
+    .oc-field,
+    .oc-choice,
+    .oc-switch,
+    .oc-radio,
+    .oc-option,
+    .oc-sidebar a,
+    .oc-citation
+  ):is(:hover, :focus-visible, [data-highlighted]) {
+    --oc-state: color-mix(in srgb, currentColor 8%, transparent);
+  }
+
+  :where(
+    .oc-button,
+    .oc-choice,
+    .oc-switch,
+    .oc-radio,
+    .oc-option,
+    .oc-sidebar a
+  ):active {
+    --oc-state: color-mix(in srgb, currentColor 14%, transparent);
+  }
+
+  :where(
+    .oc-button,
+    .oc-field,
+    .oc-choice,
+    .oc-switch,
+    .oc-radio,
+    .oc-option
+  ):is(:disabled, [aria-disabled="true"], [data-disabled]) {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .oc-button {
+    @apply inline-flex min-h-9 min-w-9 items-center justify-center gap-2 rounded-control border border-outline bg-surface-raised px-3 text-center font-semibold;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+
+  .oc-button[data-variant="primary"] {
+    @apply border-accent bg-accent text-on-accent;
+  }
+
+  .oc-button[data-variant="quiet"] {
+    border-color: transparent;
+    background-color: transparent;
+  }
+
+  .oc-button[data-icon-button] {
+    padding: 0;
+  }
+
+  .oc-field {
+    @apply min-h-9 w-full rounded-control border border-outline bg-surface-raised px-3 py-1.5;
+    color: var(--oc-text);
+    min-width: 0;
+  }
+
+  .oc-field::placeholder {
+    color: var(--oc-text-tertiary);
+  }
+
+  textarea.oc-field {
+    min-height: 5rem;
+    resize: vertical;
+  }
+
+  .oc-field[aria-invalid="true"] {
+    border-color: var(--oc-danger);
+  }
+
+  .oc-field-label,
+  .oc-stack {
+    @apply grid gap-2;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-field-label {
+    max-width: 28rem;
+  }
+
+  .oc-select,
+  .oc-option,
+  .oc-percentage {
+    @apply flex items-center justify-between gap-3;
+  }
+
+  .oc-choice {
+    @apply inline-grid size-6 place-items-center rounded-control border border-outline bg-surface-raised;
+    vertical-align: middle;
+  }
+
+  .oc-choice:is([data-state="checked"], [data-state="indeterminate"]),
+  .oc-switch[data-state="checked"] {
+    @apply border-accent bg-accent text-on-accent;
+  }
+
+  .oc-choice [data-state="checked"] > .oc-mixed-icon,
+  .oc-choice [data-state="indeterminate"] > .oc-check-icon {
+    display: none;
+  }
+
+  .oc-switch {
+    @apply inline-flex h-6 w-11 items-center rounded-pill border border-outline bg-surface-sunken p-0.5;
+    vertical-align: middle;
+  }
+
+  .oc-switch > span {
+    @apply size-4 rounded-pill;
+    background-color: currentColor;
+    transition: transform var(--oc-duration-state) var(--ease-standard);
+  }
+
+  .oc-switch[data-state="checked"] > span {
+    transform: translateX(1.25rem);
+  }
+
+  .oc-switch[data-state="checked"]:dir(rtl) > span {
+    transform: translateX(-1.25rem);
+  }
+
+  .oc-radios,
+  .oc-sidebar,
+  .oc-document-fields {
+    @apply grid gap-3;
+  }
+
+  .oc-radio {
+    @apply flex min-h-9 items-center gap-2 rounded-control px-2 text-start;
+  }
+
+  .oc-radio .oc-choice,
+  .oc-radio .oc-choice > span {
+    border-radius: 50%;
+  }
+
+  .oc-radio .oc-choice > span {
+    @apply size-3 bg-accent;
+  }
+
+  .oc-tabs,
+  .oc-segments,
+  .oc-evidence,
+  .oc-breadcrumb {
+    @apply flex flex-wrap items-center gap-1;
+  }
+
+  .oc-segments {
+    @apply w-fit rounded-card border border-outline p-1;
+  }
+
+  .oc-tab,
+  .oc-segment {
+    border-color: transparent;
+  }
+
+  .oc-tab[data-state="active"],
+  .oc-segment[data-state="checked"],
+  .oc-button[aria-current="page"],
+  .oc-button[aria-pressed="true"],
+  .oc-option[aria-selected="true"],
+  .oc-option[data-state="checked"],
+  .oc-sidebar a[aria-current="page"] {
+    @apply bg-accent-container text-accent;
+  }
+
+  .oc-tab[data-state="active"],
+  .oc-segment[data-state="checked"] {
+    box-shadow: inset 0 -2px var(--oc-accent);
+  }
+
+  .oc-tab-panel {
+    @apply pt-4;
+  }
+
+  .oc-popover,
+  .oc-tooltip,
+  .oc-toast {
+    @apply rounded-card border border-outline bg-surface-raised text-text shadow-raised;
+    z-index: 30;
+    padding: 0.5rem;
+    max-width: min(22rem, calc(100vw - 2rem));
+  }
+
+  .oc-popover {
+    max-height: min(18rem, var(--radix-select-content-available-height, 50vh));
+    overflow: auto;
+  }
+
+  .oc-tooltip {
+    @apply text-caption;
+  }
+
+  .oc-option {
+    @apply min-h-9 rounded-control px-2 py-1;
+    cursor: default;
+  }
+
+  .oc-option[data-highlighted] {
+    outline: 1px solid var(--oc-outline);
+    outline-offset: -1px;
+  }
+
+  .oc-combobox .oc-option[aria-selected="true"] {
+    outline: 2px solid var(--oc-accent);
+    outline-offset: -2px;
+  }
+
+  .oc-scrim {
+    position: fixed;
+    z-index: 20;
+    inset: 0;
+    background-color: var(--oc-scrim);
+    animation: oc-fade var(--oc-duration-enter) var(--ease-standard) backwards;
+  }
+
+  @supports (backdrop-filter: blur(5px)) {
+    @media (prefers-reduced-transparency: no-preference) {
+      .oc-scrim {
+        background-color: color-mix(in srgb, var(--oc-scrim) 72%, transparent);
+        backdrop-filter: blur(5px);
+      }
+    }
+  }
+
+  .oc-dialog {
+    @apply fixed grid gap-4 rounded-dialog border border-outline-subtle bg-surface-raised p-6 text-text shadow-overlay;
+    z-index: 21;
+    width: min(34rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    top: 50%;
+    inset-inline-start: 50%;
+    translate: -50% -50%;
+    overflow: auto;
+    animation: oc-fade var(--oc-duration-enter) var(--ease-standard) backwards;
+  }
+
+  .oc-dialog:dir(rtl) {
+    translate: 50% -50%;
+  }
+
+  .oc-sheet {
+    inset-block: 0;
+    inset-inline: 0 auto;
+    translate: none !important;
+    max-height: none;
+    width: min(26rem, 100%);
+    border-radius: 0;
+    align-content: start;
+  }
+
+  .oc-dialog h2,
+  .oc-empty h2,
+  .oc-document h2 {
+    @apply text-xl font-semibold;
+  }
+
+  .oc-dialog p,
+  .oc-empty p {
+    @apply text-text-secondary;
+  }
+
+  .oc-dialog-header,
+  .oc-page-header > div:first-child {
+    @apply flex flex-wrap items-center justify-between gap-3;
+  }
+
+  .oc-actions {
+    @apply mt-3 flex flex-wrap gap-2;
+  }
+
+  .oc-toast-viewport {
+    @apply fixed flex max-w-full flex-col gap-2 p-4;
+    inset-inline-end: 0;
+    inset-block-end: 0;
+    z-index: 40;
+  }
+
+  .oc-toast {
+    @apply grid gap-1;
+    grid-template-columns: 1fr auto;
+  }
+
+  .oc-toast button {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .oc-combobox {
+    position: relative;
+  }
+
+  .oc-combobox:has(.oc-combobox-toggle) > input {
+    padding-inline-end: 2.5rem;
+  }
+
+  .oc-combobox-toggle {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+  }
+
+  .oc-combobox-options,
+  .oc-command-options {
+    @apply mt-2;
+  }
+
+  .oc-combobox-options {
+    position: absolute;
+    inset-inline: 0;
+    max-width: none;
+  }
+
+  .oc-command-options {
+    max-height: min(18rem, 40dvh);
+    overflow: auto;
+  }
+
+  .oc-no-options {
+    @apply px-2 py-3 text-text-secondary;
+  }
+
+  .oc-badge {
+    @apply inline-flex min-h-6 max-w-full items-center rounded-pill bg-surface-sunken px-2 py-0.5 text-xs font-semibold;
+  }
+
+  .oc-status[data-tone="success"] {
+    @apply bg-success-container text-success;
+  }
+  .oc-status[data-tone="warning"] {
+    @apply bg-warning-container text-warning;
+  }
+  .oc-status[data-tone="danger"] {
+    @apply bg-danger-container text-danger;
+  }
+  .oc-status[data-tone="info"] {
+    @apply bg-info-container text-info;
+  }
+
+  .oc-avatar {
+    @apply inline-grid size-9 place-items-center rounded-pill bg-accent-container text-caption font-semibold text-accent;
+    object-fit: cover;
+    overflow: hidden;
+  }
+
+  .oc-empty {
+    @apply grid max-w-lg justify-items-start gap-3 p-6;
+  }
+
+  .oc-skeleton {
+    @apply h-4 rounded-control bg-surface-sunken;
+  }
+
+  .oc-breadcrumb li {
+    @apply inline-flex items-center gap-1;
+  }
+
+  .oc-breadcrumb a,
+  .oc-citation {
+    @apply min-h-6 text-accent underline underline-offset-2;
+    overflow-wrap: anywhere;
+  }
+
+  .oc-evidence,
+  .oc-evidence > li {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .oc-citation {
+    display: inline-block;
+  }
+
+  .oc-breadcrumb a {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .oc-sidebar p {
+    @apply px-2 text-caption font-semibold text-text-secondary;
+  }
+
+  .oc-sidebar a {
+    @apply block min-h-9 rounded-control px-2 py-2;
+  }
+
+  .oc-workspace {
+    @apply grid min-h-dvh;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+  }
+
+  .oc-workspace > main,
+  .oc-workspace-panels {
+    @apply p-4;
+  }
+
+  .oc-workspace > main {
+    outline-offset: -2px;
+  }
+
+  .oc-skip {
+    @apply fixed left-2 top-2 z-50 rounded-control bg-surface-raised p-2 text-accent;
+  }
+
+  .oc-skip:not(:focus-visible) {
+    @apply sr-only;
+  }
+
+  .oc-toolbar {
+    @apply flex flex-wrap items-center gap-3 border-b border-outline-subtle bg-surface-raised p-3;
+    grid-column: 1 / -1;
+  }
+
+  .oc-workspace-nav,
+  .oc-sidebar-toggle.oc-button {
+    display: none;
+  }
+
+  @media (width >= theme(--breakpoint-md)) {
+    .oc-sidebar-toggle.oc-button {
+      display: inline-flex;
+    }
+    .oc-compact-nav {
+      display: none;
+    }
+    .oc-workspace[data-sidebar-open="true"] {
+      grid-template-columns: 14rem minmax(0, 1fr);
+    }
+    .oc-workspace-nav:not([hidden]) {
+      @apply block border-e border-outline-subtle p-3;
+    }
+    .oc-workspace-panels {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (width >= theme(--breakpoint-xl)) {
+    .oc-workspace:has(.oc-workspace-panels) {
+      grid-template-columns: minmax(0, 1fr) 18rem;
+    }
+    .oc-workspace[data-sidebar-open="true"]:has(.oc-workspace-panels) {
+      grid-template-columns: 14rem minmax(0, 1fr) 18rem;
+    }
+    .oc-workspace-panels {
+      @apply border-s border-outline-subtle;
+      grid-column: auto;
+    }
+  }
+
+  .oc-page-header {
+    @apply mb-4 grid gap-3;
+  }
+
+  .oc-page-header h1 {
+    @apply text-3xl font-semibold;
+  }
+
+  .oc-dropzone {
+    @apply grid justify-items-start gap-2 rounded-card border border-dashed border-outline p-4;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-dropzone:focus-within {
+    @apply border-accent;
+  }
+
+  .oc-dropzone input:focus-visible + label {
+    outline: 2px solid var(--oc-accent);
+    outline-offset: 2px;
+  }
+
+  .oc-timeline {
+    @apply grid gap-4 border-s border-outline-subtle ps-4;
+  }
+
+  .oc-timeline h3,
+  .oc-card h3 {
+    @apply text-base font-semibold;
+  }
+
+  .oc-timeline time,
+  .oc-facts dt,
+  .oc-stat dt {
+    @apply text-caption text-text-secondary;
+  }
+
+  .oc-card {
+    @apply grid min-w-0 justify-items-start gap-3 rounded-card border border-outline-subtle bg-surface-raised p-4;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+  }
+
+  .oc-stat dd {
+    @apply text-2xl font-semibold tabular-nums;
+  }
+
+  .oc-draft {
+    @apply border-dashed border-outline;
+  }
+
+  .oc-facts {
+    @apply grid gap-x-3 gap-y-2;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+
+  .oc-table-scroll {
+    @apply max-h-144 overflow-auto rounded-card border border-outline-subtle;
+    container-type: inline-size;
+    scroll-padding: 5.5rem 0.5rem 0.5rem;
+    scroll-padding-inline-start: calc(
+      var(--oc-selection-width) + var(--oc-frozen-width) + 0.5rem
+    );
+  }
+
+  .oc-table {
+    @apply table-fixed border-separate border-spacing-0;
+  }
+
+  .oc-table thead {
+    @apply sticky top-0;
+    z-index: 2;
+  }
+
+  .oc-table th,
+  .oc-table td {
+    @apply border-b border-outline-subtle bg-surface px-2 py-1 text-start;
+    overflow-wrap: anywhere;
+  }
+
+  .oc-table :is(thead, tfoot, .oc-table-group) :is(th, td) {
+    @apply bg-surface-sunken;
+  }
+
+  .oc-table tr[data-selected="true"] :is(th, td) {
+    @apply bg-accent-container;
+  }
+
+  .oc-table [data-frozen="true"],
+  .oc-table-check {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+  }
+
+  .oc-table [data-frozen="true"] {
+    inset-inline-start: var(--oc-selection-width);
+  }
+
+  .oc-table [data-numeric="true"] {
+    @apply text-end tabular-nums;
+  }
+
+  .oc-table [data-numeric="true"] .oc-sort,
+  .oc-percentage {
+    justify-content: flex-end;
+  }
+
+  .oc-sort,
+  .oc-column-size {
+    width: 100%;
+  }
+
+  .oc-sort {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    padding-inline: 0.25rem;
+  }
+
+  /* Fit header controls in the exposed strip even when their columns are wider. */
+  .oc-table thead th:not([data-frozen="true"]) :is(.oc-sort, .oc-column-size) {
+    max-inline-size: max(
+      0px,
+      calc(100cqi - var(--oc-selection-width) - var(--oc-frozen-width) - 1rem)
+    );
+  }
+
+  .oc-column-size {
+    display: block;
+    min-height: 1.5rem;
+    accent-color: var(--oc-accent);
+  }
+
+  .oc-percentage > span {
+    @apply h-1 w-12 rounded-pill bg-surface-sunken;
+  }
+
+  .oc-percentage > span > span {
+    @apply block h-full rounded-pill bg-accent;
+  }
+
+  .oc-document {
+    container: oc-document / inline-size;
+  }
+
+  .oc-document-layout {
+    @apply grid gap-4;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-document-layout > header {
+    @apply grid gap-2;
+    grid-column: 1 / -1;
+    overflow-wrap: anywhere;
+  }
+
+  .oc-document-page,
+  .oc-document-fields {
+    @apply min-w-0 rounded-card border border-outline-subtle p-4;
+    align-content: start;
+    overflow-wrap: anywhere;
+  }
+
+  .oc-document-page p {
+    white-space: pre-wrap;
+  }
+
+  .oc-document mark {
+    @apply rounded-control bg-warning-container px-0.5 text-warning;
+  }
+
+  .oc-document nav ol {
+    @apply flex flex-wrap gap-2;
+  }
+
+  .oc-document-fields button {
+    @apply flex w-full flex-wrap justify-between text-start;
+  }
+
+  .oc-document-fields .oc-draft {
+    border-color: var(--oc-outline);
+  }
+
+  @container oc-document (width >= 40rem) {
+    .oc-document-layout {
+      grid-template-columns: minmax(6rem, 0.5fr) minmax(0, 2fr);
+    }
+    .oc-document[data-fields="true"] > .oc-document-layout {
+      grid-template-columns: minmax(6rem, 0.5fr) minmax(0, 2fr) minmax(
+          10rem,
+          1fr
+        );
+    }
+    .oc-document nav ol {
+      @apply grid;
+    }
+  }
+
+  @media (forced-colors: active) {
+    :is(
+      .oc-button,
+      .oc-choice,
+      .oc-switch,
+      .oc-radio,
+      .oc-option
+    )[data-state="checked"],
+    :is(.oc-tab, .oc-option, .oc-sidebar a, .oc-button):is(
+      [data-state="active"],
+      [aria-selected="true"],
+      [aria-current="page"],
+      [aria-pressed="true"]
+    ) {
+      outline: 1px solid Highlight;
+      outline-offset: -1px;
+    }
+    :focus-visible {
+      outline-color: Highlight;
+    }
+  }
+}
+
+@keyframes oc-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@layer components {
+  .oc-simulator {
+    @apply grid items-start gap-4;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-simulator h2 {
+    @apply mb-2 text-xl font-semibold;
+  }
+
+  .oc-simulator table {
+    @apply w-full tabular-nums;
+  }
+
+  .oc-simulator :is(th, td) {
+    @apply border-b border-outline-subtle py-2 text-end;
+    padding-inline: min(0.5rem, 1vw);
+    overflow-wrap: anywhere;
+  }
+
+  .oc-simulator th:first-child {
+    @apply text-start;
+  }
+
+  .oc-digits {
+    display: inline-flex;
+    overflow: hidden;
+    white-space: pre;
+  }
+
+  .oc-digits [data-rolling="true"] {
+    animation: oc-roll-digit var(--oc-duration-layout) var(--oc-spring)
+      backwards;
+  }
+
+  @media (width >= theme(--breakpoint-md)) {
+    .oc-simulator {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
+  }
+}
+
+@keyframes oc-roll-digit {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}

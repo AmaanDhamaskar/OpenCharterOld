@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | changes_requested |
+| State | done |
 | Branch | task/M0-T03-tenancy |
 | Base | milestone/M0 |
 | Depends on | none |
@@ -35,3 +35,15 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — Fix 962493b. Fresh round 2 reviewer assigned, including alternate-port tests.
 
 - changes_requested — Round 2 requested a fix for ambiguous TLS options and file-based credential fallback. Fix round 2 queued.
+
+- changes_requested — Final fix round dispatched to a fresh executor for the two credential-handling findings.
+
+- in_review — PR #5 final fix 0d5c840 published. Round 3 assigned for independent verification.
+
+- changes_requested — Two fix rounds exhausted. I reviewed the independent Python client and split it into T11. T03 retains the schema, role runner and deployment. Hold PR #5 for T11 integration and fresh verification.
+
+- in_review — PR #5 at 4250161 now excludes the independently merged T11 client. Fresh security review of the narrowed nine-file diff and integrated database runner assigned.
+
+- in_review — APPROVE. All five tables and four operations verified. The local deployment and test clients passed their TLS and rollback checks.
+
+- done — PR #5 squash-merged with the reviewed T11 client preserved. Four rounds include the split and final verification.
