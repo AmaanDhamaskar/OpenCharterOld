@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | todo |
+| State | changes_requested |
 | Branch | task/M0-T06-ui |
 | Base | milestone/M0 |
-| Depends on | T01 |
+| Depends on | T01 for integrated checks |
 | Requirements | ROLE-2, ADM-6 |
 | Security-sensitive | no |
 
@@ -25,3 +25,17 @@ Run lint, typecheck and unit tests. Run database or browser tests for affected p
 ## Log
 
 See [build status](STATUS.md) and the task review for lifecycle evidence.
+
+- in_progress — Executor dispatched on independent UI package; T01 needed for integration.
+
+- in_review — PR opened. 11 component browser tests passed in executor overlay; fresh review assigned.
+
+- changes_requested — Round 1 found seven keyboard, citation, reflow and draft-state defects. Fix executor assigned on PR #7.
+
+- in_review — Round 2 assigned on integrated branch 82f33b6, including all seven accessibility fixes.
+
+- changes_requested — Round 2 confirmed the seven fixes. Final fix executor assigned for composed viewer reflow, Escape order and table focus visibility.
+
+- in_review — Final UI fixes on PR #7 at 338d0fc. Review round 3 assigned.
+
+- changes_requested — Two fix rounds resolved the earlier findings. I checked the drawer and CSS. Resizing hides the focus target. Split that interaction into T12 on PR #7 and hold T06 until the combined diff is approved.

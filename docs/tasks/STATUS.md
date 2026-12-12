@@ -12,7 +12,11 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 | owner-review milestones | M0, M3, M4 |
 | max parallel executors | 4 |
 | evaluation spend limit per milestone (USD) | 10 |
-| local Supabase available | Docker 29.9.2 responds; local Supabase startup probe in progress |
+| local Supabase available | Yes for database tests. Docker 29.9.2, Supabase CLI 3.5.0, official Postgres 17.12.0.006. T03 migration and role suite passed on local Supabase; fixtures rolled back. Auth, REST and Mailpit each returned HTTP 200 through their local endpoints. |
+
+## Resume checkpoint
+
+On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld at b3cb6b4. The GitHub connector confirmed milestone/M0 at a0471e4, with the same history, task specifications and open PRs #5–#8. Git over HTTPS and gh returned authentication errors. Recovered the milestone and four PR diffs into isolated local worktrees via the GitHub connector, verifying blob hashes. Local snapshot commits differ from remote commits. Use the connector for publication with head checks. T07 and T08 had no pushed work, so their executors must recover from the task specifications. Replacement local Supabase passed database, Auth and Mailpit checks. Lumen Labs is seeded. The current scratch stack exposes SMTP on port 54325.
 
 ## Current state
 
@@ -26,16 +30,22 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
-| [M0-T01](M0-T01-workspace.md) | Workspace toolchain and runnable web and worker | in_progress | `task/M0-T01-workspace` | 0 | Executor dispatched |
-| [M0-T02](M0-T02-licences.md) | Distribute the accepted licence texts | in_progress | `task/M0-T02-licences` | 0 | Executor dispatched |
-| [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | in_progress | `task/M0-T03-tenancy` | 0 | Executor dispatched |
-| [M0-T04](M0-T04-keys.md) | Company data key wrapping | todo | `task/M0-T04-keys` | 0 | Depends on none |
-| [M0-T05](M0-T05-roles.md) | Role and workspace domain model | todo | `task/M0-T05-roles` | 0 | Depends on T01 |
-| [M0-T06](M0-T06-ui.md) | Accessible foundation components | todo | `task/M0-T06-ui` | 0 | Depends on T01 |
-| [M0-T07](M0-T07-auth.md) | Authenticated invitation and membership flow | todo | `task/M0-T07-auth` | 0 | Depends on T01, T03, T05 |
-| [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | todo | `task/M0-T08-shell` | 0 | Depends on T01, T05, T06, T07 |
-| [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | todo | `task/M0-T09-seed` | 0 | Depends on T03, T07 |
-| [M0-T10](M0-T10-ci.md) | Continuous verification | todo | `task/M0-T10-ci` | 0 | Depends on T01, T02, T03 |
+| [M0-T01](M0-T01-workspace.md) | Workspace toolchain and runnable web and worker | done | `task/M0-T01-workspace` | 2 | PR #4 squash-merged after round 2 approval. |
+| [M0-T02](M0-T02-licences.md) | Distribute the accepted licence texts | done | `task/M0-T02-licences` | 1 | PR #1 squash-merged after publisher checks and integrated scaffold checks. |
+| [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | changes_requested | `task/M0-T03-tenancy` | 3 | Two fix rounds exhausted. I reviewed the independent Python client and split it into T11. T03 retains the schema, role runner and deployment. Hold PR #5 for T11 integration and fresh verification. |
+| [M0-T04](M0-T04-keys.md) | Company data key wrapping | done | `task/M0-T04-keys` | 1 | PR #2 squash-merged. Combined 86 unit tests passed after resolving generated lockfile. |
+| [M0-T05](M0-T05-roles.md) | Role and workspace domain model | done | `task/M0-T05-roles` | 1 | PR #3 squash-merged after approval and frozen integration checks. |
+| [M0-T06](M0-T06-ui.md) | Accessible foundation components | changes_requested | `task/M0-T06-ui` | 3 | Two fix rounds resolved the earlier findings. I checked the drawer and CSS. Resizing hides the focus target. Split that interaction into T12 on PR #7 and hold T06 until the combined diff is approved. |
+| [M0-T07](M0-T07-auth.md) | Authenticated invitation and membership flow | in_review | `task/M0-T07-auth` | 0 | PR #10 at 7c50ba4. Both invitation and sign-in scenarios passed locally. Fresh reviewer assigned for access controls, audits and browser verification. Integrate the MIT-0 licence declaration with T10. |
+| [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | changes_requested | `task/M0-T08-shell` | 1 | PR #9 round 1. Avoid the reserved demo company name and keep the panel open across sidebar and breadcrumb navigation. Fix executor assigned. |
+| [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | done | `task/M0-T09-seed` | 3 | PR #8 squash-merged after round 3 approval. All five demo roles verified against the integrated local app. T08 owns the separate browser fixture name collision. |
+| [M0-T10](M0-T10-ci.md) | Continuous verification | in_review | `task/M0-T10-ci` | 1 | APPROVE. Hosted run 46888131914 passed install, licence, lint, typecheck, unit, investor and secrets. Supabase startup succeeded. DB step awaits T03 runner on base. |
+| [M0-T11](M0-T11-test-connection.md) | Environment-only test database connection | done | `task/M0-T11-test-connection` | 1 | PR #11 squash-merged. Preserve this client and its 42 regressions when reconciling PR #5. |
+| [M0-T12](M0-T12-drawer-focus.md) | Focus recovery across navigation breakpoints | in_review | `task/M0-T12-drawer-focus` | 0 | PR #12 at e6b97d0 targets the UI branch. Independent review assigned for focus recovery and regression coverage. |
+
+## Local verification environment
+
+The full stack reached 44 GB during image pulls on Docker's vfs driver. The M0 probe uses a disposable local project named `stack` with database, auth, gateway, PostgREST and Mailpit selected. Use `OPENCHARTER_LOCAL_PROJECT_ID=stack` for the test runner on this machine. The cloud proxy caused the Auth container's internal health probe to return 403. Its direct loopback probe succeeded with wget proxying disabled. The scratch project uses disabled optional services, repeated exclusion flags and `--ignore-health-check`, followed by explicit HTTP and DB checks. Never print the CLI's connection summary. No remote database changes or live model evaluations have been made.
 
 ## Owner decisions (2026-12-01)
 
@@ -49,4 +59,4 @@ None.
 
 ## Model substitutions
 
-None.
+The 2026-12-12 resume uses GPT-6.3 Astra as the orchestrator in place of GPT-6.2 Astra. Executors and reviewers use GPT-6.2 Sol at high and xhigh respectively.

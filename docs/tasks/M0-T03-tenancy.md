@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_progress |
+| State | changes_requested |
 | Branch | task/M0-T03-tenancy |
 | Base | milestone/M0 |
 | Depends on | none |
@@ -27,3 +27,17 @@ Run lint, typecheck and unit tests. Run database or browser tests for affected p
 See [build status](STATUS.md) and the task review for lifecycle evidence.
 
 - in_progress — Executor dispatched
+
+- in_review — PR opened. Role suite passed on official local Supabase; review assigned.
+
+- changes_requested — Round 1: use one local DB target and a credential-safe migration invocation. Fix executor assigned.
+
+- in_review — Fix 962493b. Fresh round 2 reviewer assigned, including alternate-port tests.
+
+- changes_requested — Round 2 requested a fix for ambiguous TLS options and file-based credential fallback. Fix round 2 queued.
+
+- changes_requested — Final fix round dispatched to a fresh executor for the two credential-handling findings.
+
+- in_review — PR #5 final fix 0d5c840 published. Round 3 assigned for independent verification.
+
+- changes_requested — Two fix rounds exhausted. I reviewed the independent Python client and split it into T11. T03 retains the schema, role runner and deployment. Hold PR #5 for T11 integration and fresh verification.
