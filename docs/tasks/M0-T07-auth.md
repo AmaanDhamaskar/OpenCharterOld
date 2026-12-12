@@ -41,3 +41,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - changes_requested — Final CSP fix under test. Building without Supabase settings and supplying them at server startup exposed a production sign-in failure. Keep PR #10 open for runtime verification in a disposable project. The seeded stack remains separate.
 
 - in_review — PR #10 at c705523. Final independent review assigned after integrating the verified CSP, runtime configuration, MIT-0 declaration, merged browser command and T03 migration. Scoped Chromium checks passed in both modes.
+
+- in_review — Hosted run 49026572814 passed all jobs on c705523. The integrated T07/T08 checkout passed 223 tests, RLS and seed verification. Independent development and production browser verification is in progress.
