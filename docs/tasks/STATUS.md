@@ -59,7 +59,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
-| [M1-T01](M1-T01-vault-schema.md) | Vault metadata, versions and wrapped company key storage | in_review | `task/M1-T01-vault-schema` | 0 | PR #25 at fb893c0. Fresh reviewer assigned. Disposable startup stalled. The executor ran all SQL suites with the new migration in one local rollback-only transaction and verified that no vault tables remained. CI must exercise the full migration chain. |
+| [M1-T01](M1-T01-vault-schema.md) | Vault metadata, versions and wrapped company key storage | in_review | `task/M1-T01-vault-schema` | 1 | APPROVE. Hosted run 49041841654 passed. The reviewer passed 254 unit tests and five SQL suites, and verified rollback. Hosted CI checked the migrations from an empty database. |
 | [M1-T02](M1-T02-vault-crypto.md) | Authenticated encryption for document versions and derivatives | changes_requested | `task/M1-T02-vault-crypto` | 1 | Round 1. Native byte-span validation needs a fixed-length view for key and payload checks. First fix executor assigned. Keep the T01 wire format. |
 | [M1-T03](M1-T03-record-domain.md) | Company profile and shared directory schemas | in_review | `task/M1-T03-record-domain` | 0 | PR #23 at 2694a98. Fresh independent review assigned. |
 | [M1-T04](M1-T04-term-proposals.md) | Source-bound extraction suggestions and model validation | changes_requested | `task/M1-T04-term-proposals` | 1 | Round 1. Reject incomplete monetary expressions including signs, scaled amounts and ranges. First fix executor assigned. |
