@@ -53,7 +53,7 @@ The old local Supabase project named `stack` auto-confirms addresses and publish
 | [M0-T17](M0-T17-session-company.md) | Scope session membership queries to one company | done | `task/M0-T17-session-company` | 1 | PR #18 squash-merged. Audit finding 1 is addressed. Recheck the anonymous EXECUTE privilege in the integrated milestone. |
 | [M0-T18](M0-T18-drawer-tab.md) | Preserve keyboard progress after compact drawer navigation | done | `task/M0-T18-drawer-tab` | 1 | PR #17 squash-merged after independent review. Repeat the complete integrated suite after the access changes. |
 | [M0-T19](M0-T19-enrollment.md) | Verify credential ownership across invitation enrollment | done | `task/M0-T19-enrollment` | 1 | PR #19 squash-merged after independent verification of PKCE invitation enrollment. T20 remains required for ordinary signup. |
-| [M0-T20](M0-T20-first-confirmation.md) | Protect credential ownership at first email confirmation | in_review | `task/M0-T20-first-confirmation` | 0 | Hosted run 49037483242 stopped on the synthetic gateway logging check after 254 units, RLS and smoke tests passed. Rerunning the failed job once with the guard intact. Independent verification continues. |
+| [M0-T20](M0-T20-first-confirmation.md) | Protect credential ownership at first email confirmation | in_review | `task/M0-T20-first-confirmation` | 1 | APPROVE. The independent reviewer passed the upgrade, 43 development browser checks and 16 production checks. Hosted run 49037483242 passed on the second attempt. |
 
 ## Local verification environment
 
