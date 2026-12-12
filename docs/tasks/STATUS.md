@@ -63,12 +63,12 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T02](M1-T02-vault-crypto.md) | Authenticated encryption for document versions and derivatives | changes_requested | `task/M1-T02-vault-crypto` | 1 | Round 1. Native byte-span validation needs a fixed-length view for key and payload checks. First fix executor assigned. Keep the T01 wire format. |
 | [M1-T03](M1-T03-record-domain.md) | Company profile and shared directory schemas | done | `task/M1-T03-record-domain` | 1 | PR #23 squash-merged. Use the approved schemas and event conventions for T10. |
 | [M1-T04](M1-T04-term-proposals.md) | Source-bound extraction suggestions and model validation | changes_requested | `task/M1-T04-term-proposals` | 1 | Round 1. Reject incomplete monetary expressions including signs, scaled amounts and ranges. First fix executor assigned. |
-| [M1-T05](M1-T05-vault-writes.md) | Atomic document and version writes | todo | `task/M1-T05-vault-writes` | 0 | Wait for T01, T02. |
+| [M1-T05](M1-T05-vault-writes.md) | Atomic document and version writes | todo | `task/M1-T05-vault-writes` | 0 | Wait for T02 and the T26 migration. T01 merged. |
 | [M1-T06](M1-T06-vault-reads.md) | Authorize and audit sensitive content reads | todo | `task/M1-T06-vault-reads` | 0 | Wait for T05. |
 | [M1-T07](M1-T07-worker-boundary.md) | Authenticated web-to-worker vault transport | todo | `task/M1-T07-worker-boundary` | 0 | Wait for T04. |
 | [M1-T08](M1-T08-safe-conversion.md) | Isolated file inspection, text extraction and conversion | todo | `task/M1-T08-safe-conversion` | 0 | Wait for T04 and T25. |
 | [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T05, T06, T07, T08 and T24. |
-| [M1-T10](M1-T10-record-tables.md) | Company profiles, directory and role history persistence | todo | `task/M1-T10-record-tables` | 0 | Wait for T03 and T24. |
+| [M1-T10](M1-T10-record-tables.md) | Company profiles and role history persistence | todo | `task/M1-T10-record-tables` | 0 | Wait for T03, T24 and T26. |
 | [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | todo | `task/M1-T11-analysis-jobs` | 0 | Wait for T09, T10. |
 | [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Wait for T02, T04, T08, T09, T11. |
 | [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | todo | `task/M1-T13-confirmed-terms` | 0 | Wait for T11. |
@@ -84,6 +84,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T23](M1-T23-vault-exit.md) | Reproducible Lumen Labs record and vault walkthrough | todo | `task/M1-T23-vault-exit` | 0 | Wait for T17, T18, T21, T22. |
 | [M1-T24](M1-T24-document-tags.md) | Scoped document tags and metadata editing | todo | `task/M1-T24-document-tags` | 0 | Wait for T06. |
 | [M1-T25](M1-T25-converter-sandbox.md) | Isolated process for document conversion | in_progress | `task/M1-T25-converter-sandbox` | 0 | Executor assigned the process isolation boundary. T08 owns the trusted parser and converter entry point. |
+| [M1-T26](M1-T26-directory-storage.md) | People and organizations in the shared directory | todo | `task/M1-T26-directory-storage` | 0 | Split from T10 for an independent migration and role review. T03 merged. |
 
 ## Local verification environment
 

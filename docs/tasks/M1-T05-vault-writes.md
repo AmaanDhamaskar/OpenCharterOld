@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T05-vault-writes |
 | Base | milestone/M1 |
-| Depends on | T01, T02 |
+| Depends on | T01, T02, T26 |
 | Requirements | REC-3, REC-4, REC-6, ROLE-3, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -30,4 +30,4 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 ## Log
 
-- todo — Wait for T01, T02.
+- todo — T01 merged. Wait for T02 and T26 to keep one migration owner. T05 can adapt T01 tests to tightened worker grants while retaining all constraint and role coverage. Keep the existing company lock order for concurrent membership changes.
