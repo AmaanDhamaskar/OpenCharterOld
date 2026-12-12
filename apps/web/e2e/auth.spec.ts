@@ -82,7 +82,12 @@ test("auth documents enforce a fresh nonce and block unauthorized inline scripts
   await expect(html).not.toHaveAttribute("data-unapproved-script", "executed");
 });
 
-async function mailLink(mail: string, email: string, origin: string) {
+async function mailLink(
+  mail: string,
+  email: string,
+  origin: string,
+  previousLink?: URL,
+) {
   let link: URL | null = null;
   await expect
     .poll(
@@ -101,7 +106,11 @@ async function mailLink(mail: string, email: string, origin: string) {
           const body: { Text?: string } = await item.json();
           for (const raw of body.Text?.match(/https?:\/\/[^\s<>]+/gu) ?? []) {
             const candidate = URL.parse(raw);
-            if (candidate?.origin === origin) link = candidate;
+            if (
+              candidate?.origin === origin &&
+              candidate.href !== previousLink?.href
+            )
+              link = candidate;
           }
         }
         return link !== null;
@@ -136,7 +145,15 @@ async function issueInvite(page: Page, email: string) {
   await expect(page.getByRole("status")).toHaveText("Invitation sent.");
 }
 
-test("an unconfirmed password signup cannot redeem its matching invitation", async ({
+async function requestSignInLink(page: Page, email: string) {
+  await page.getByLabel("Email address for a sign-in link").fill(email);
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "Open it in this browser",
+  );
+}
+
+test("invitation email verification discards the password from an unconfirmed signup", async ({
   page,
   browser,
   baseURL,
@@ -168,7 +185,11 @@ test("an unconfirmed password signup cannot redeem its matching invitation", asy
       data.session === null,
     "Password signup must leave the recipient unconfirmed and signed out",
   ).toBe(true);
-  await mailLink(authEnvironment.mail, credentials.email, api);
+  const signupLink = await mailLink(
+    authEnvironment.mail,
+    credentials.email,
+    api,
+  );
 
   const accessPath = `/settings/access/${company}`;
   await signIn(page, admin);
@@ -197,20 +218,42 @@ test("an unconfirmed password signup cannot redeem its matching invitation", asy
     await expect(
       invitee.getByRole("heading", { name: "Sign in" }),
     ).toBeVisible();
+
+    await page.goto(accessPath);
+    const pending = page
+      .getByRole("listitem")
+      .filter({ hasText: credentials.email });
+    await expect(
+      pending.getByRole("button", { name: "Revoke invitation" }),
+    ).toBeVisible();
+    const manageRecipient = page.getByText(
+      `Manage access for ${credentials.email}`,
+      { exact: true },
+    );
+    await expect(manageRecipient).toHaveCount(0);
+
+    await requestSignInLink(invitee, credentials.email);
+    await openLocalLink(
+      invitee,
+      await mailLink(authEnvironment.mail, credentials.email, api, signupLink),
+    );
+    await expect(
+      invitee.getByRole("heading", { name: "Company invitation" }),
+    ).toBeVisible();
+    await invitee.getByRole("button", { name: "Accept invitation" }).click();
+    await invitee.waitForURL((url) => url.pathname === "/inbox");
+
+    await page.goto(accessPath);
+    await expect(manageRecipient).toBeVisible();
+    const passwordResult = await client.auth.signInWithPassword(credentials);
+    expect(
+      passwordResult.data.session === null &&
+        passwordResult.error?.code === "invalid_credentials",
+      "A password set before mailbox verification must not start a session after admission",
+    ).toBe(true);
   } finally {
     await invitee.close();
   }
-
-  await page.goto(accessPath);
-  const pending = page
-    .getByRole("listitem")
-    .filter({ hasText: credentials.email });
-  await expect(
-    pending.getByRole("button", { name: "Revoke invitation" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(`Manage access for ${credentials.email}`, { exact: true }),
-  ).toHaveCount(0);
 });
 
 test("password admin issues an invitation and a new user signs in and accepts it", async ({
@@ -250,15 +293,7 @@ test("password admin issues an invitation and a new user signs in and accepts it
     await expect(
       invitee.getByRole("heading", { name: "Sign in" }),
     ).toBeVisible();
-    await invitee
-      .getByLabel("Email address for a sign-in link")
-      .fill(recipient);
-    await invitee
-      .getByRole("button", { name: "Email me a sign-in link" })
-      .click();
-    await expect(invitee.getByRole("status")).toContainText(
-      "Open it in this browser",
-    );
+    await requestSignInLink(invitee, recipient);
     await openLocalLink(
       invitee,
       await mailLink(authEnvironment.mail, recipient, authEnvironment.api),
