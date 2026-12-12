@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M0-T14-toast-focus |
 | Base | milestone/M0 |
 | Depends on | T06 |
@@ -28,3 +28,5 @@ Only packages/ui/e2e/components.spec.ts and if required the relevant toast or po
 ## Log
 
 - in_progress — Executor assigned after two integrated runs independently failed on toast focus. T13 owns the unrelated select test at the top of the file.
+
+- in_review — PR #14 at 8b66a72. Reproduced late popover focus restoration, then 30 targeted runs and a combined T13 suite passed. Fresh review assigned.
