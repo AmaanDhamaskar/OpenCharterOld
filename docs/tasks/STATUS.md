@@ -52,6 +52,7 @@ The old local Supabase project named `stack` auto-confirms addresses and publish
 | [M0-T16](M0-T16-loopback.md) | Restrict development Supabase services to loopback | done | `task/M0-T16-loopback` | 2 | PR #16 squash-merged after round 2 approval. The local launcher protects all four published ports and retained volumes. |
 | [M0-T17](M0-T17-session-company.md) | Scope session membership queries to one company | in_progress | `task/M0-T17-session-company` | 0 | Executor assigned to the first M0 audit finding. Separate session company discovery from all membership detail queries. Own the next migration. |
 | [M0-T18](M0-T18-drawer-tab.md) | Preserve keyboard progress after compact drawer navigation | in_progress | `task/M0-T18-drawer-tab` | 0 | Executor assigned after the milestone browser run failed at the first Tab following fragment navigation. Isolate the cause and protect existing focus restoration. |
+| [M0-T19](M0-T19-enrollment.md) | Verify credential ownership across invitation enrollment | in_progress | `task/M0-T19-enrollment` | 0 | Executor assigned to M0 security audit finding 2. Verify the provider's enrollment guarantees and enforce verified credential ownership. No unauthorized access was observed. |
 
 ## Local verification environment
 
