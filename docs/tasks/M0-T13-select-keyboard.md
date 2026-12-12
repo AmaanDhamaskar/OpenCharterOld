@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T13-select-keyboard |
 | Base | milestone/M0 |
 | Depends on | T06 |
@@ -32,3 +32,5 @@ Inspect the Radix select focus behavior, test actions and submitted values. Limi
 - in_review — PR #13 at e9526fb. Reproduced delayed option focus using the browser clock. Thirty consecutive runs passed with retries off. Fresh review assigned.
 
 - in_review — APPROVE. Independent controlled focus delays confirmed the race. Twenty consecutive cases passed without retries. T14 tracks the separate toast failure.
+
+- done — PR #13 squash-merged. Rerun hosted CI with the keyboard focus assertions.
