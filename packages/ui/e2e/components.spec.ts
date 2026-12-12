@@ -662,6 +662,37 @@ test("layout adapts and honors color and motion preferences", async ({
   expect(panelBox?.x).toBeGreaterThan(mainBox?.x ?? 0);
 });
 
+test("workspace drawer preserves Tab focus when close autofocus is delayed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install({ time: new Date("2026-12-01T10:00:00Z") });
+  await page.goto("/?fixture=layout");
+  await page
+    .getByRole("button", { name: "Navigation", exact: true })
+    .press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Lumen Labs, Inc." });
+  await expect(drawer.getByRole("button", { name: "Close" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(drawer.getByRole("link", { name: "Counsel" })).toBeFocused();
+
+  // Hold Radix's deferred close autofocus while the browser handles the fragment and Tab.
+  await page.clock.pauseAt(new Date("2026-12-01T11:00:00Z"));
+  await page.keyboard.press("Enter");
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL(/#counsel$/);
+  await expect(
+    page.getByRole("region", { name: "Counsel workspace" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  const filter = page.getByRole("textbox", { name: "Filter requests" });
+  await expect(filter).toBeFocused();
+
+  await page.clock.runFor(1);
+  await expect(filter).toBeFocused();
+});
+
 for (const dismissal of ["Escape", "Close", "outside click"]) {
   test(`workspace drawer restores focus after resizing and dismissing with ${dismissal}`, async ({
     page,

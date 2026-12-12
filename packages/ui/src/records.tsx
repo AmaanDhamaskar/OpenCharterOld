@@ -189,10 +189,13 @@ export function WorkspaceLayout({
               // Let the browser resolve the fragment, including escaped IDs.
               if (target?.hash && target.href === window.location.href) {
                 const element = document.querySelector<HTMLElement>(":target");
-                element?.focus();
-                if (element && document.activeElement === element) {
-                  event.preventDefault();
-                  return;
+                if (element) {
+                  // Tab may have moved focus past the fragment before close autofocus runs.
+                  if (document.activeElement === document.body) element.focus();
+                  if (document.activeElement !== document.body) {
+                    event.preventDefault();
+                    return;
+                  }
                 }
               }
 
