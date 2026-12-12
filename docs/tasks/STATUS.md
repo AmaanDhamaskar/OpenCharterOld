@@ -51,6 +51,7 @@ The old local Supabase project named `stack` auto-confirms addresses and publish
 | [M0-T15](M0-T15-confirmation.md) | Require verified invitation recipients | done | `task/M0-T15-confirmation` | 1 | PR #15 squash-merged into the authentication branch. T07 must pass combined independent review before integration. |
 | [M0-T16](M0-T16-loopback.md) | Restrict development Supabase services to loopback | done | `task/M0-T16-loopback` | 2 | PR #16 squash-merged after round 2 approval. The local launcher protects all four published ports and retained volumes. |
 | [M0-T17](M0-T17-session-company.md) | Scope session membership queries to one company | in_progress | `task/M0-T17-session-company` | 0 | Executor assigned to the first M0 audit finding. Separate session company discovery from all membership detail queries. Own the next migration. |
+| [M0-T18](M0-T18-drawer-tab.md) | Preserve keyboard progress after compact drawer navigation | in_progress | `task/M0-T18-drawer-tab` | 0 | Executor assigned after the milestone browser run failed at the first Tab following fragment navigation. Isolate the cause and protect existing focus restoration. |
 
 ## Local verification environment
 
