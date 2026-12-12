@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T10-record-tables |
 | Base | milestone/M1 |
-| Depends on | T03, T06 |
+| Depends on | T03, T24 |
 | Requirements | REC-1, REC-2, REC-6, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -29,4 +29,4 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 ## Log
 
-- todo — Wait for T03, T06.
+- todo — Wait for T03, T24.

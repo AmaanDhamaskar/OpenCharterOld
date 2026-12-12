@@ -67,8 +67,8 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T06](M1-T06-vault-reads.md) | Authorize and audit sensitive content reads | todo | `task/M1-T06-vault-reads` | 0 | Wait for T05. |
 | [M1-T07](M1-T07-worker-boundary.md) | Authenticated web-to-worker vault transport | todo | `task/M1-T07-worker-boundary` | 0 | Wait for T04. |
 | [M1-T08](M1-T08-safe-conversion.md) | Isolated file inspection, text extraction and conversion | todo | `task/M1-T08-safe-conversion` | 0 | Wait for T04. |
-| [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T05, T06, T07, T08. |
-| [M1-T10](M1-T10-record-tables.md) | Company profiles, directory and role history persistence | todo | `task/M1-T10-record-tables` | 0 | Wait for T03, T06. |
+| [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T05, T06, T07, T08 and T24. |
+| [M1-T10](M1-T10-record-tables.md) | Company profiles, directory and role history persistence | todo | `task/M1-T10-record-tables` | 0 | Wait for T03 and T24. |
 | [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | todo | `task/M1-T11-analysis-jobs` | 0 | Wait for T09, T10. |
 | [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Wait for T02, T04, T08, T09, T11. |
 | [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | todo | `task/M1-T13-confirmed-terms` | 0 | Wait for T11. |
@@ -82,6 +82,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T21](M1-T21-obligation-ui.md) | Scoped obligations and evidence navigation | todo | `task/M1-T21-obligation-ui` | 0 | Wait for T19, T20. |
 | [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | Wait for T13, T19, T21. |
 | [M1-T23](M1-T23-vault-exit.md) | Reproducible Lumen Labs record and vault walkthrough | todo | `task/M1-T23-vault-exit` | 0 | Wait for T17, T18, T21, T22. |
+| [M1-T24](M1-T24-document-tags.md) | Scoped document tags and metadata editing | todo | `task/M1-T24-document-tags` | 0 | Wait for T06. |
 
 ## Local verification environment
 

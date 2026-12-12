@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T09-vault-service |
 | Base | milestone/M1 |
-| Depends on | T05, T06, T07, T08 |
+| Depends on | T05, T06, T07, T08, T24 |
 | Requirements | REC-3, REC-4, ROLE-3, ROLE-4, ROLE-5, ADM-2 |
 | Security-sensitive | yes |
 
@@ -23,10 +23,10 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Acceptance criteria
 
 - [ ] Validate upload content against T08 restrictions. Derive tenant and actor from T07. Initialize or unwrap exactly one company key through T05, encrypt and persist the original with a digest and authenticated identity, support a new document or version. Prevent forged metadata, key substitution and stale concurrent writes.
-- [ ] Use T06 for authorized audited retrieval, verify digest and authentication before exposing data. Never send plaintext or keys to unrelated callers or logs. Test with synthetic bytes, changed authorization, data corruption, version ordering and idempotent retries. Keep slow conversion work out of the request.
+- [ ] Use T24 for scoped metadata and tag edits. Use T06 for authorized audited retrieval, verify digest and authentication before exposing data. Never send plaintext or keys to unrelated callers or logs. Test with synthetic bytes, changed authorization, data corruption, version ordering and idempotent retries. Keep slow conversion work out of the request.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
 ## Log
 
-- todo — Wait for T05, T06, T07, T08.
+- todo — Wait for T05, T06, T07, T08, T24.
