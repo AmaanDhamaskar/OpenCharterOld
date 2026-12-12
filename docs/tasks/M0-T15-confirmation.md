@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T15-confirmation |
 | Base | task/M0-T07-auth |
 | Depends on | T07 authentication |
@@ -32,3 +32,5 @@ Limit work to the app-local Supabase configuration, disposable browser setup and
 - in_review — PR #15 on #10. Fresh reviewer assigned after the executor verified the confirmation gate and production and development invitation paths. The old scratch project failed the new guard as expected.
 
 - in_review — APPROVE. The reviewer verified both Auth configurations, denied the old auto-confirming stack and passed all 30 browser tests plus four production checks. Hosted run 49028202274 passed.
+
+- done — PR #15 squash-merged into the authentication branch. T07 must pass combined independent review before integration.
