@@ -43,3 +43,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — Run 49023799045 passed 214 unit tests, licence, investor and secret checks. Supabase startup failed before DB or browser tests. The prior run on the same configuration started successfully. Requested a retry of the failed workspace job only.
 
 - in_review — Run 49023799045 retry started Supabase and passed RLS, smoke and keyboard selection. The remaining failure was Dismiss notification focus at line 210. PR #14 is already in independent review for this reproduction.
+
+- in_review — APPROVE. PR #6 updated to ac62cf1 with both keyboard corrections (T13 and T14) and the T03/T11 database runners. Waiting for hosted verification.
