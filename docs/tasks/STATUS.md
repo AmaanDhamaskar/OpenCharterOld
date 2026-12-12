@@ -53,6 +53,7 @@ The old local Supabase project named `stack` auto-confirms addresses and publish
 | [M0-T17](M0-T17-session-company.md) | Scope session membership queries to one company | in_progress | `task/M0-T17-session-company` | 0 | Executor assigned to the first M0 audit finding. Separate session company discovery from all membership detail queries. Own the next migration. |
 | [M0-T18](M0-T18-drawer-tab.md) | Preserve keyboard progress after compact drawer navigation | in_review | `task/M0-T18-drawer-tab` | 0 | PR #17. Fresh reviewer assigned after the executor reproduced the deferred focus issue and passed 20 repetitions each of the original and new tests. |
 | [M0-T19](M0-T19-enrollment.md) | Verify credential ownership across invitation enrollment | in_progress | `task/M0-T19-enrollment` | 0 | Executor assigned to M0 security audit finding 2. Verify the provider's enrollment guarantees and enforce verified credential ownership. No unauthorized access was observed. |
+| [M0-T20](M0-T20-first-confirmation.md) | Protect credential ownership at first email confirmation | todo | `task/M0-T20-first-confirmation` | 0 | The pinned provider's ordinary signup confirmation differs from its PKCE magic-link path. T19 verifies the application flow. T20 owns the provider-wide control after T17 releases the migration sequence. |
 
 ## Local verification environment
 
