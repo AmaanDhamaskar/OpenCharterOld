@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T25-converter-sandbox |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -28,3 +28,5 @@ Only apps/worker/src/documents/sandbox* modules, synthetic isolation tests, matc
 ## Log
 
 - todo — Split from T08 to review isolation independently. Ready for assignment.
+
+- in_progress — Executor assigned the process isolation boundary. T08 owns the trusted parser and converter entry point.

@@ -83,7 +83,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | Wait for T13, T19, T21. |
 | [M1-T23](M1-T23-vault-exit.md) | Reproducible Lumen Labs record and vault walkthrough | todo | `task/M1-T23-vault-exit` | 0 | Wait for T17, T18, T21, T22. |
 | [M1-T24](M1-T24-document-tags.md) | Scoped document tags and metadata editing | todo | `task/M1-T24-document-tags` | 0 | Wait for T06. |
-| [M1-T25](M1-T25-converter-sandbox.md) | Isolated process for document conversion | todo | `task/M1-T25-converter-sandbox` | 0 | Split from T08 to review isolation independently. Ready for assignment. |
+| [M1-T25](M1-T25-converter-sandbox.md) | Isolated process for document conversion | in_progress | `task/M1-T25-converter-sandbox` | 0 | Executor assigned the process isolation boundary. T08 owns the trusted parser and converter entry point. |
 
 ## Local verification environment
 
