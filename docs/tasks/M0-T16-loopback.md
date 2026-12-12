@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T16-loopback |
 | Base | milestone/M0 |
 | Depends on | T07 including T15 |
@@ -37,3 +37,5 @@ May change scripts for local Supabase launch, their tests and local setup docume
 - in_review — PR #16 at cf84af2. Fresh round 2 review assigned after checkout ownership, explicit legacy adoption, failed launch cleanup and concurrency tests.
 
 - in_review — APPROVE. Reviewer verified all four bindings, checkout ownership, legacy adoption, restart, failed-start cleanup and preservation of existing resources. Hosted run 49032710454 passed.
+
+- done — PR #16 squash-merged after round 2 approval. The local launcher protects all four published ports and retained volumes.
