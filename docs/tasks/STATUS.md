@@ -32,7 +32,7 @@ On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld 
 | --- | --- | --- | --- | --- | --- |
 | [M0-T01](M0-T01-workspace.md) | Workspace toolchain and runnable web and worker | done | `task/M0-T01-workspace` | 2 | PR #4 squash-merged after round 2 approval. |
 | [M0-T02](M0-T02-licences.md) | Distribute the accepted licence texts | done | `task/M0-T02-licences` | 1 | PR #1 squash-merged after publisher checks and integrated scaffold checks. |
-| [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | in_review | `task/M0-T03-tenancy` | 3 | PR #5 at 4250161 now excludes the independently merged T11 client. Fresh security review of the narrowed nine-file diff and integrated database runner assigned. |
+| [M0-T03](M0-T03-tenancy.md) | Tenant tables, audited role policies and database role tests | in_review | `task/M0-T03-tenancy` | 4 | APPROVE. All five tables and four operations verified. The local deployment and test clients passed their TLS and rollback checks. |
 | [M0-T04](M0-T04-keys.md) | Company data key wrapping | done | `task/M0-T04-keys` | 1 | PR #2 squash-merged. Combined 86 unit tests passed after resolving generated lockfile. |
 | [M0-T05](M0-T05-roles.md) | Role and workspace domain model | done | `task/M0-T05-roles` | 1 | PR #3 squash-merged after approval and frozen integration checks. |
 | [M0-T06](M0-T06-ui.md) | Accessible foundation components | done | `task/M0-T06-ui` | 4 | PR #7 squash-merged with the separately approved T12 drawer fix. T08 owns integration into the application. |
