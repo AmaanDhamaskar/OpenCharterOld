@@ -43,7 +43,7 @@ On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld 
 | [M0-T11](M0-T11-test-connection.md) | Environment-only test database connection | done | `task/M0-T11-test-connection` | 1 | PR #11 squash-merged. Preserve this client and its 42 regressions when reconciling PR #5. |
 | [M0-T12](M0-T12-drawer-focus.md) | Focus recovery across navigation breakpoints | done | `task/M0-T12-drawer-focus` | 1 | PR #12 squash-merged into the T06 UI branch after independent approval. Its final integration into M0 goes through PR #7. |
 | [M0-T13](M0-T13-select-keyboard.md) | Reliable keyboard selection in the form controls suite | done | `task/M0-T13-select-keyboard` | 1 | PR #13 squash-merged. Rerun hosted CI with the keyboard focus assertions. |
-| [M0-T14](M0-T14-toast-focus.md) | Keyboard focus through popover and toast dismissal | in_review | `task/M0-T14-toast-focus` | 1 | APPROVE. The reviewer reproduced the delayed popover callback and verified 30 repetitions with retries disabled, plus both smoke checks and all 24 UI tests. |
+| [M0-T14](M0-T14-toast-focus.md) | Keyboard focus through popover and toast dismissal | done | `task/M0-T14-toast-focus` | 1 | PR #14 squash-merged. The reviewed keyboard paths now wait for focus without sleeps or retries. |
 
 ## Local verification environment
 
