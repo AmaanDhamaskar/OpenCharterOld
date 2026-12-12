@@ -178,31 +178,52 @@ test("menu, tooltip, popover and toast are available to keyboard users", async (
   page,
 }) => {
   await page.goto("/?fixture=overlays");
-  await page.getByRole("button", { name: "Actions" }).press("Enter");
+  const actions = page.getByRole("button", { name: "Actions" });
+  await actions.press("Enter");
   await expect(
     page.getByRole("menuitem", { name: "Save draft Ctrl S" }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Result")).toHaveText("Draft saved");
-  await page.getByRole("button", { name: "Add", exact: true }).focus();
-  await expect(page.getByRole("tooltip")).toHaveText("Add record A");
-  await page
-    .getByRole("button", { name: "Source", exact: true })
-    .press("Enter");
-  await expect(
-    page.getByRole("dialog", { name: "Source information" }),
-  ).toContainText("Draft consent");
-  await page.keyboard.press("Escape");
+  await expect(actions).toBeFocused();
 
-  await page.getByRole("button", { name: "Show notification" }).press("Enter");
-  await expect(page.getByText("Record saved", { exact: true })).toBeVisible();
+  const source = page.getByRole("button", { name: "Source", exact: true });
+  const popover = page.getByRole("dialog", { name: "Source information" });
+  await page.keyboard.press("Tab");
+  await expect(source).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(popover).toContainText("Draft consent");
+  await expect(popover).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
+  await expect(source).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Add", exact: true }),
+  ).toBeFocused();
+  await expect(page.getByRole("tooltip")).toHaveText("Add record A");
+  const showNotification = page.getByRole("button", {
+    name: "Show notification",
+  });
+  await page.keyboard.press("Tab");
+  await expect(showNotification).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  const viewport = page
+    .getByRole("region", { name: "Notifications (F8)" })
+    .getByRole("list");
+  const toast = viewport.getByRole("listitem");
+  await expect(toast.getByText("Record saved", { exact: true })).toBeVisible();
   await page.keyboard.press("F8");
+  await expect(viewport).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(toast).toBeFocused();
   await page.keyboard.press("Tab");
-  const close = page.getByRole("button", { name: "Dismiss notification" });
+  const close = toast.getByRole("button", { name: "Dismiss notification" });
   await expect(close).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Record saved", { exact: true })).toHaveCount(0);
+  await expect(toast).toHaveCount(0);
 });
 
 test("approval requires a deliberate confirmation and waits for the server", async ({
