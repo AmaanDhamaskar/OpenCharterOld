@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T04-term-proposals |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the worker proposal module. Scope clarification for SECURITY.md section 5: may add the existing pinned Zod dependency to apps/worker/package.json and regenerate pnpm-lock.yaml. No provider calls.
 
 - in_review — PR #24 at cb2d84c. Fresh security reviewer assigned for trusted source validation and model boundary. The task includes 47 isolated test cases.
+
+- changes_requested — Round 1. Reject incomplete monetary expressions including signs, scaled amounts and ranges. First fix executor assigned.
