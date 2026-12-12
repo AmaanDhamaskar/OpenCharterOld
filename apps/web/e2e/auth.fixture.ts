@@ -14,7 +14,7 @@ type MembershipFixture = {
   workspaceScopes: WorkspaceScope[];
 };
 type WorkerFixtures = {
-  authEnvironment: NonNullable<ReturnType<typeof localAuthEnvironment>>;
+  authEnvironment: ReturnType<typeof localAuthEnvironment>;
 };
 
 function sqlText(value: string) {
@@ -36,12 +36,7 @@ export const test = base.extend<
     // Playwright uses object destructuring to discover a fixture’s dependencies.
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
-      const environment = localAuthEnvironment();
-      base.skip(
-        !environment,
-        "Start a local Supabase project to run auth browser tests",
-      );
-      if (environment) await use(environment);
+      await use(localAuthEnvironment());
     },
     { scope: "worker" },
   ],

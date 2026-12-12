@@ -14,8 +14,10 @@
     "typecheck": "tsc --noEmit && env DO_NOT_TRACK=1 TURBO_TELEMETRY_DISABLED=1 turbo run typecheck",
     "test": "vitest run",
     "test:db": "node scripts/run-db.mjs test",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test && pnpm test:e2e:auth",
+    "test:e2e:auth": "node scripts/test-browser-auth.mjs",
     "test:evals": "vitest run --config vitest.evals.config.ts",
+    "db:start": "node scripts/start-local-supabase.mjs",
     "db:migrate": "node scripts/run-db.mjs migrate",
     "db:seed": "node scripts/run-db.mjs seed",
     "supabase": "env DO_NOT_TRACK=1 SUPABASE_TELEMETRY_DISABLED=1 supabase"

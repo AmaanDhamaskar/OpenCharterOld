@@ -1,12 +1,11 @@
 import { defineConfig } from "@playwright/test";
-import { localAuthEnvironment } from "./apps/web/e2e/auth-environment";
 
 const webUrl = "http://127.0.0.1:3400";
 const workerUrl = "http://127.0.0.1:3401";
-const auth = localAuthEnvironment();
 
 export default defineConfig({
   testDir: "./apps/web/e2e",
+  testMatch: "**/health.spec.ts",
   use: {
     baseURL: webUrl,
     trace: "off",
@@ -15,15 +14,16 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "pnpm --filter @opencharter/web dev --port 3400",
+      command: "pnpm dev --filter @opencharter/web",
       env: {
         APP_URL: webUrl,
-        NEXT_PUBLIC_SUPABASE_URL: auth?.api ?? "",
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: auth?.anonKey ?? "",
+        PORT: "3400",
+        NEXT_PUBLIC_SUPABASE_URL: "",
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: "",
         SUPABASE_SERVICE_ROLE_KEY: "",
-        SMTP_HOST: auth ? "127.0.0.1" : "",
-        SMTP_PORT: auth ? String(auth.smtpPort) : "",
-        SMTP_FROM: auth ? "opencharter@example.test" : "",
+        SMTP_HOST: "",
+        SMTP_PORT: "",
+        SMTP_FROM: "",
         SMTP_USER: "",
         SMTP_PASSWORD: "",
       },

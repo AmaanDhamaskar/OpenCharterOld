@@ -1,11 +1,43 @@
 import { spawnSync } from "node:child_process";
+import { z } from "zod";
 
-function readLocal(
-  command: string,
-  args: string[],
-  input?: string,
-): string | null {
-  const result = spawnSync(command, args, {
+const portSchema = z.number().int().min(1).max(65535);
+const environmentSchema = z.object({
+  projectId: z.string().regex(/^opencharter-auth-[a-f0-9]{20}$/u),
+  workdir: z.string().min(1),
+  apiPort: portSchema,
+  mailPort: portSchema,
+  smtpPort: portSchema,
+  anonKey: z.string().min(1),
+});
+
+function readSettings(): unknown {
+  try {
+    return JSON.parse(process.env.OPENCHARTER_AUTH_BROWSER ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+export function authBrowserSettings() {
+  const settings = environmentSchema.safeParse(readSettings());
+  if (!settings.success)
+    throw new Error("Run pnpm test:e2e:auth to provision browser fixtures");
+
+  const { projectId, workdir, apiPort, mailPort, smtpPort, anonKey } =
+    settings.data;
+  return {
+    projectId,
+    workdir,
+    api: `http://127.0.0.1:${apiPort}`,
+    mail: `http://127.0.0.1:${mailPort}`,
+    smtpPort: String(smtpPort),
+    anonKey,
+  };
+}
+
+function readDocker(args: string[], input?: string): string | null {
+  const result = spawnSync("docker", args, {
     input,
     encoding: "utf8",
     stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
@@ -14,79 +46,33 @@ function readLocal(
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
-function publishedPort(container: string, internal: number): number | null {
-  const bindings = readLocal("docker", ["port", container, `${internal}/tcp`]);
-  const match = bindings?.match(/^(?:0\.0\.0\.0|127\.0\.0\.1):([0-9]+)$/mu);
-  return match ? Number(match[1]) : null;
-}
-
 export function localAuthEnvironment() {
-  const explicit = process.env.OPENCHARTER_LOCAL_PROJECT_ID;
-  const project = explicit ?? "opencharter";
-  if (!/^[a-zA-Z0-9_-]+$/u.test(project))
-    throw new Error("Invalid local Supabase project ID");
-  const socket =
-    (!process.env.DOCKER_CONTEXT && process.env.DOCKER_HOST) ||
-    readLocal("docker", [
-      "context",
-      "inspect",
-      "--format",
-      "{{.Endpoints.docker.Host}}",
-    ]);
-  if (!socket?.startsWith("unix://")) {
-    if (explicit)
-      throw new Error("Auth fixtures require a local Docker socket");
-    return null;
-  }
-  const dbContainer = `supabase_db_${project}`;
-  if (!publishedPort(dbContainer, 5432)) {
-    if (explicit)
-      throw new Error(
-        "Start the selected local Supabase project for auth tests",
-      );
-    return null;
-  }
-
-  const apiPort = publishedPort(`supabase_kong_${project}`, 8000);
-  const mailPort = publishedPort(`supabase_inbucket_${project}`, 8025);
-  const smtpPort = publishedPort(`supabase_inbucket_${project}`, 1025);
-  if (!apiPort || !mailPort || !smtpPort)
-    throw new Error("Auth tests require local Supabase Auth and Mailpit SMTP");
-  const api = `http://127.0.0.1:${apiPort}`;
-  const status = readLocal("pnpm", [
-    "exec",
-    "supabase",
-    "status",
-    "--workdir",
-    process.env.OPENCHARTER_LOCAL_PROJECT_DIR ?? ".",
-    "--output",
-    "json",
-    "--agent=no",
+  const { api, mail, projectId, workdir } = authBrowserSettings();
+  const dbContainer = readDocker([
+    "inspect",
+    "--type=container",
+    "--format",
+    '{{if .State.Running}}{{.Id}} {{index .Config.Labels "com.supabase.cli.project"}} {{index .Config.Labels "com.supabase.cli.workdir"}}{{end}}',
+    `supabase_db_${projectId}`,
   ]);
-  let anonKey: unknown;
-  try {
-    const parsed = JSON.parse(status ?? "null");
-    if (parsed?.API_URL === api) anonKey = parsed.ANON_KEY;
-  } catch {
-    // Suppress the CLI output because it also contains privileged local credentials.
+  const containerId = dbContainer?.slice(0, 64);
+  if (
+    !containerId ||
+    !/^[a-f0-9]{64}$/u.test(containerId) ||
+    dbContainer !== `${containerId} ${projectId} ${workdir}`
+  ) {
+    throw new Error("The disposable browser database is unavailable");
   }
-  if (typeof anonKey !== "string" || !anonKey)
-    throw new Error(
-      "Could not read the selected local Supabase public API key",
-    );
 
   return {
     api,
-    anonKey,
-    smtpPort,
-    mail: `http://127.0.0.1:${mailPort}`,
+    mail,
     query(sql: string) {
-      const data = readLocal(
-        "docker",
+      const data = readDocker(
         [
           "exec",
           "-i",
-          dbContainer,
+          containerId,
           "psql",
           "-XqAt",
           "-v",
@@ -101,7 +87,7 @@ export function localAuthEnvironment() {
         sql,
       );
       if (data === null)
-        throw new Error("Could not create a local auth fixture");
+        throw new Error("Could not create a disposable auth fixture");
       return data;
     },
   };
