@@ -1,9 +1,11 @@
 # Local Lumen Labs demo
 
-Lumen Labs, Inc. is a fictional company for local development. Start local Supabase with Auth and
-Mailpit, install workspace dependencies, and apply the migrations from the repository root.
+Lumen Labs, Inc. is a fictional company for local development. Follow the [local setup instructions](DATABASE.md#local-setup-and-checks) from the repository root.
+The launcher verifies the Auth confirmation setting and prevents one-time links from appearing in gateway logs.
 
 ```sh
+pnpm install
+pnpm db:start
 pnpm db:migrate
 pnpm db:seed
 ```
@@ -18,7 +20,7 @@ preserves edits and revocations.
 ## Sign in to a demo workspace
 
 Use the app's magic-link sign-in with one of these fictional addresses. Open the message in the
-local Supabase Mailpit inbox, usually at `http://localhost:54324`, and follow its link. The seed
+local Supabase Mailpit inbox, usually at `http://127.0.0.1:54324`, and follow its link. The seed
 creates passwordless email identities and stores no initial sign-in credentials.
 
 | Email | Workspace access |

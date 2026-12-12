@@ -2,8 +2,8 @@
 
 | Field      | Value        |
 | ---------- | ------------ |
-| Status     | proposed     |
-| Date       | 2026-12-01   |
+| Status     | accepted     |
+| Date       | 2026-12-12   |
 | Decided by | orchestrator |
 
 ## Context
