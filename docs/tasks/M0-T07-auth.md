@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_progress |
+| State | changes_requested |
 | Branch | task/M0-T07-auth |
 | Base | milestone/M0 |
 | Depends on | T01 and T05; T03 schema for integration |
@@ -29,3 +29,13 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_progress — T01 and T05 merged. T03 schema frozen; executor owns next migration and authentication UI.
 
 - in_progress — Reassigned after the 12 December Cloud replacement. Recover from the task contract and verify the real browser entry points against local Supabase.
+
+- in_review — PR #10 at 7c50ba4. Both invitation and sign-in scenarios passed locally. Fresh reviewer assigned for access controls, audits and browser verification. Integrate the MIT-0 licence declaration with T10.
+
+- changes_requested — PR #10 round 1. Fix root SMTP forwarding, protect local verification links from gateway logs and isolate the browser database and mailbox. Scope includes Turbo, local stack helpers, Playwright and setup docs. First fix executor assigned.
+
+- in_review — PR #10 at b3a34b5. Fresh round 2 review assigned. Auth, smoke, role and gateway log checks passed. Two unrelated UI failures in the combined run require T13 and a toast focus check.
+
+- changes_requested — Round 2 verified all prior fixes, 222 unit tests and all 38 browser scenarios. The sign-in and invitation pages lack the strict Content Security Policy required by SECURITY.md. Final fix executor assigned to add and test it.
+
+- changes_requested — Final CSP fix under test. Building without Supabase settings and supplying them at server startup exposed a production sign-in failure. Keep PR #10 open for runtime verification in a disposable project. The seeded stack remains separate.
