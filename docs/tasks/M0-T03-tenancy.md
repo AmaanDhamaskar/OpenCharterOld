@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T03-tenancy |
 | Base | milestone/M0 |
 | Depends on | none |
@@ -45,3 +45,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — PR #5 at 4250161 now excludes the independently merged T11 client. Fresh security review of the narrowed nine-file diff and integrated database runner assigned.
 
 - in_review — APPROVE. All five tables and four operations verified. The local deployment and test clients passed their TLS and rollback checks.
+
+- done — PR #5 squash-merged with the reviewed T11 client preserved. Four rounds include the split and final verification.
