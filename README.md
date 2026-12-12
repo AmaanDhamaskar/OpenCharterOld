@@ -78,9 +78,10 @@ the `.env.local` files or launch a service directly with `pnpm --filter @opencha
 
 Run `pnpm db:start` before requesting or opening a local sign-in link and after restarting the
 local Kong container. The command starts Postgres, Kong, Auth, PostgREST and Mailpit, disables
-Kong request logging, checks the verification endpoint with a synthetic token and verifies that
-Auth requires mailbox confirmation. See the [Auth setup instructions](docs/DATABASE.md) for existing
-local projects and hosted deployments. The app can send invitations through this Mailpit using
+Kong request logging, verifies that published ports bind only to loopback, checks the verification
+endpoint with a synthetic token and verifies that Auth requires mailbox confirmation. See the
+[database setup instructions](docs/DATABASE.md) for Docker requirements, existing local projects
+and hosted deployments. The app can send invitations through this Mailpit using
 `SMTP_HOST=127.0.0.1`, `SMTP_PORT=54325` and `SMTP_FROM=opencharter@example.test`. Supabase Auth
 sends its own email to Mailpit.
 Open the local inbox at <http://127.0.0.1:54324>.

@@ -5,9 +5,12 @@ table ships with RLS tests. The workspace pins the Supabase CLI.
 
 ## Local setup and checks
 
-Install Docker and the workspace dependencies, then start the local Supabase stack. This command
-starts PostgreSQL, Auth, the API gateway, PostgREST and the local email inbox. It checks that the
-running Auth service requires email confirmation and that verification URLs stay out of gateway logs.
+Install Docker and the workspace dependencies, then start the local Supabase stack. `pnpm db:start`
+requires Linux Docker Engine 28 or later, including Docker Desktop with a Linux engine and a local
+Unix socket. The loopback check assumes Docker's default bridge routing. The launcher starts
+PostgreSQL, Auth, the API gateway, PostgREST and Mailpit on a dedicated bridge. It checks that every
+published host port binds to `127.0.0.1`, that Auth requires email confirmation and that verification
+URLs stay out of gateway logs.
 
 ```sh
 pnpm install
@@ -20,13 +23,22 @@ The test runner applies pending local migrations and rolls back all test fixture
 the `supabase_db_opencharter` Docker container and discover its published PostgreSQL port. Set
 `OPENCHARTER_LOCAL_PROJECT_ID` for both commands if your stack has a different project ID.
 
-### Existing local Auth projects
+### Existing local projects
 
-Changing `supabase/config.toml` leaves an existing Auth container's settings in place. While you
-need the current Mailpit inbox, keep that stack running and use `pnpm test:e2e:auth` to test
-invitations against a disposable project. When you are ready to retire the old development inbox,
-run `pnpm supabase stop --agent=no` in that project's checkout, then `pnpm db:start` with the
-updated configuration. This retains the database volume and starts a fresh Mailpit inbox.
+Use `pnpm db:start` again to reuse an existing stack that passes these checks. The launcher uses
+the `opencharter` project in `supabase/config.toml`. It refuses unsafe containers and network or
+volume conflicts before starting. For a project owned by a different checkout, run the command
+from its owning checkout or ask its owner to resolve the conflict. Use `pnpm test:e2e:auth` for
+invitation tests against a disposable project while you still need the existing inbox.
+
+To move your own older `opencharter` stack to loopback, verify that its containers and database
+volume belong to your local project. When you are ready to replace its Mailpit inbox, run
+`pnpm supabase stop --project-id opencharter --agent=no` in its checkout, then `pnpm db:start`.
+This keeps the database volume and starts a fresh inbox. If the stop leaves an unused network
+named `supabase_network_opencharter`, inspect it and remove it with
+`docker network rm supabase_network_opencharter` only after confirming it belongs to that project
+and has no attached containers. Keep the database volume. The same stop and start procedure
+applies when changing local Auth settings, which take effect on container creation.
 
 Enabling confirmation leaves existing confirmation timestamps in place. Review accounts created
 while auto-confirmation was enabled before allowing those accounts to redeem invitations.
