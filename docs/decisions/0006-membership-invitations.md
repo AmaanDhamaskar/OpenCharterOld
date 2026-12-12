@@ -13,6 +13,41 @@ PKCE email links. Allowlist the app's `/auth/confirm` callback in Supabase Auth 
 its own email transport. An invitee requesting a sign-in link authorizes new account creation
 through the app when the pending invitation and recipient address match.
 
+## Credential ownership at enrollment
+
+Keep the email provider and **Confirm email** enabled. In the local configuration this is
+`auth.email.enable_confirmations = true`. For self-hosted Auth, set
+`GOTRUE_MAILER_AUTOCONFIRM=false`. The invitation flow needs `signInWithOtp` to create an account
+when there is a matching pending invitation. Existing confirmed users can use their password or
+request a sign-in link. [Supabase email sign-in](https://supabase.com/docs/guides/auth/auth-email-passwordless)
+
+Supabase CLI 3.5.0 runs Supabase Auth v2.199.0 locally. Use the sign-in link requested from
+OpenCharter and open it in the requesting browser to complete PKCE. When the email address has
+an unconfirmed Auth identity, the provider's magic-link handler removes the password before
+issuing the new verification email. For a new identity, the provider generates a temporary
+password internally. The disposable browser regression checks that a pre-verification password
+fails both before verification and after the recipient completes admission using a new link.
+Require equivalent password invalidation behavior from the hosted Auth release.
+[Pinned magic-link handler](https://github.com/supabase/auth/blob/v2.199.0/internal/api/magic_link.go)
+
+A separate provider signup email confirms the mailbox when the recipient opens its link. The
+ordinary signup verification handler can retain the password supplied at signup. Invitation
+acceptance currently trusts a matching confirmed Auth address regardless of the confirmation
+method. Project-wide assurance therefore also requires a control that removes unverified
+credentials on the first confirmation, including ordinary signup confirmation.
+[Pinned verification handler](https://github.com/supabase/auth/blob/v2.199.0/internal/api/verify.go)
+
+For an existing Auth project, pause admissions while reviewing identities created with public
+signup, auto-confirmation, or unverified imports. Turning on email confirmation preserves
+existing confirmation timestamps and credentials. Establish mailbox ownership and credential
+provenance before restoring access. For identities whose credentials cannot be verified, remove
+untrusted credentials and linked identities, invalidate pending Auth flows, revoke sessions and
+let outstanding access tokens expire. Reissue company invitations after remediation. Use a fresh
+project when prior identity or credential provenance cannot be established.
+[Supabase session behavior](https://supabase.com/docs/guides/auth/sessions)
+
+## Invitation and session safeguards
+
 The Supabase `/auth/v1/verify` query carries a one-time token, and the app's `/auth/confirm`
 query carries a one-time authorization code. Configure deployed gateways, load balancers and
 other request logging to omit or redact query values on both routes. Apply the same rule to
