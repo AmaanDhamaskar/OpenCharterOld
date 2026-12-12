@@ -2,9 +2,9 @@
 
 Open-source, AI-native legal and corporate governance workspace for startups.
 
-**Status: pre-alpha.** This repository currently holds the specification, the build protocol and the
-open investor database structure. The application is built milestone by milestone from
-[`docs/ROADMAP.md`](docs/ROADMAP.md).
+**Pre-alpha.** The foundation includes a web app, worker, shared packages and a fictional demo.
+See the [build status](docs/tasks/STATUS.md) for verified work and the [roadmap](docs/ROADMAP.md)
+for planned features.
 
 ## What it is
 
@@ -66,28 +66,46 @@ Open <http://127.0.0.1:3000>. The web liveness endpoint is
 <http://127.0.0.1:3001/health>. Change the worker's port with `WORKER_HEALTH_PORT`. The health
 checks can run with no credentials. They verify that each process is serving HTTP requests.
 
-For database features, start the local Supabase project with `pnpm supabase start` and apply the
+For database features, start the local Supabase project with `pnpm db:start` and apply the
 migrations with `pnpm db:migrate`. Configuration keys are listed in [`.env.example`](.env.example).
 The worker reads `.env.local` in the repository root. Next.js reads `apps/web/.env.local`. Put the
 public Supabase URL and client key in the web file and keep worker credentials in the root file.
 Root `pnpm dev` runs Turbo in strict mode. Its application environment allowlist is `APP_URL`,
-`NEXT_PUBLIC_*`, `PORT` and `WORKER_HEALTH_PORT`. For other settings, use the `.env.local` files or
-launch a service directly with `pnpm --filter @opencharter/web dev` or
+`NEXT_PUBLIC_*`, `PORT` and `WORKER_HEALTH_PORT`. The web process also receives `SMTP_HOST`,
+`SMTP_PORT`, `SMTP_FROM`, `SMTP_USER` and `SMTP_PASSWORD` from the shell. For other settings, use
+the `.env.local` files or launch a service directly with `pnpm --filter @opencharter/web dev` or
 `pnpm --filter @opencharter/worker dev` to use its shell environment.
+
+Run `pnpm db:start` before requesting or opening a local sign-in link and after restarting the
+local Kong container. The command starts Postgres, Kong, Auth, PostgREST and Mailpit, disables
+Kong request logging, checks the verification endpoint with a synthetic token and verifies that
+Auth requires mailbox confirmation. See the [Auth setup instructions](docs/DATABASE.md) for existing
+local projects and hosted deployments. The app can send invitations through this Mailpit using
+`SMTP_HOST=127.0.0.1`, `SMTP_PORT=54325` and `SMTP_FROM=opencharter@example.test`. Supabase Auth
+sends its own email to Mailpit.
+Open the local inbox at <http://127.0.0.1:54324>.
 
 | Command | What it runs |
 | --- | --- |
 | `pnpm lint` | Workspace ESLint and Prettier checks |
 | `pnpm typecheck` | TypeScript checks across the workspace |
 | `pnpm test` | Vitest unit tests |
-| `pnpm test:e2e` | Playwright in Chromium. Install the browser first with `pnpm exec playwright install chromium`. |
+| `pnpm test:e2e` | All Playwright checks in Chromium. Install the browser first with `pnpm exec playwright install chromium`. Docker is required by the authenticated checks. |
+| `pnpm exec playwright test` | Web and worker smoke checks. No Supabase stack is required. |
+| `pnpm test:e2e:auth` | Authenticated browser tests with a disposable local Supabase database and Mailpit. |
 | `pnpm test:db` | Database and RLS tests against the local Supabase stack |
-| `pnpm db:seed` | Opt-in seed for the fictional demo company |
+| `pnpm db:seed` | Opt-in seed for [the local Lumen Labs demo](docs/DEMO.md) |
 | `pnpm test:evals` | Agent evaluation suite, when present and explicitly run |
 | `python3 data/investors/tools/validate.py` | Investor dataset validation. Install the [Python requirements](data/investors/tools/requirements.txt) first. |
 
 The database commands expect scripts under `scripts/db/`. An unavailable database script or an
 empty evaluation suite exits with a failure status.
+
+The authenticated browser runner applies the checkout's migrations to a new project on free
+loopback ports and removes that project's database, mailbox and network when the run ends. It
+uses the same setup in CI. Stop any processes on the Playwright web and worker ports, 3400 and
+3401, before a run. See the [authentication decision](docs/decisions/0006-membership-invitations.md)
+for deployment logging requirements.
 
 ## Licence
 

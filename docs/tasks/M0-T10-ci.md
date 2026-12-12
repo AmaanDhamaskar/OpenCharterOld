@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T10-ci |
 | Base | milestone/M0 |
 | Depends on | T01, T02, T03 for integrated verification |
@@ -33,3 +33,19 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — APPROVE. PR #6 investor and secret jobs green; rerun workspace job with T03 integrated.
 
 - in_review — APPROVE. Hosted run 46888131914 passed install, licence, lint, typecheck, unit, investor and secrets. Supabase startup succeeded. DB step awaits T03 runner on base.
+
+- in_review — APPROVE. PR #6 updated to dce8cd4 with the integrated T03 and T11 database runners. Waiting for hosted verification.
+
+- in_review — Hosted run 49022316429 passed the Supabase and role suites, both smoke checks, investor and secrets jobs. One of 24 UI scenarios failed in the keyboard select. T13 owns the fix. Rerun PR #6 after T13 merges.
+
+- in_review — APPROVE. PR #6 updated to 923c901 with the approved T13 keyboard test plus T03 and T11 database runners. Waiting for hosted verification.
+
+- in_review — Run 49023799045 passed 214 unit tests, licence, investor and secret checks. Supabase startup failed before DB or browser tests. The prior run on the same configuration started successfully. Requested a retry of the failed workspace job only.
+
+- in_review — Run 49023799045 retry started Supabase and passed RLS, smoke and keyboard selection. The remaining failure was Dismiss notification focus at line 210. PR #14 is already in independent review for this reproduction.
+
+- in_review — APPROVE. PR #6 updated to ac62cf1 with both keyboard corrections (T13 and T14) and the T03/T11 database runners. Waiting for hosted verification.
+
+- in_review — APPROVE. Hosted run 49024566266 passed workspace, investor validation and secrets with both keyboard fixes, real migrations, role checks and browser tests.
+
+- done — PR #6 squash-merged after hosted run 49024566266 passed all jobs. Keep the auth MIT-0 integration and inspect CI again on the combined milestone.
