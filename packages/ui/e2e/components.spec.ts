@@ -9,10 +9,17 @@ test("form controls work by keyboard and submit actual values", async ({
   await page.getByLabel("Date", { exact: true }).fill("2026-12-01");
 
   const select = page.getByRole("combobox", { name: "Workspace role" });
+  const listbox = page.getByRole("listbox");
   await select.press("Enter");
-  await expect(page.getByRole("listbox")).toBeVisible();
+  await expect(listbox).toBeVisible();
+  await expect(listbox.getByRole("option", { name: "Founder" })).toBeFocused();
   await page.keyboard.press("End");
+  await expect(
+    listbox.getByRole("option", { name: "Counsel", selected: false }),
+  ).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(listbox).toBeHidden();
+  await expect(select).toBeFocused();
   await expect(select).toHaveText("Counsel");
 
   const combobox = page.getByRole("combobox", { name: "Review role" });
