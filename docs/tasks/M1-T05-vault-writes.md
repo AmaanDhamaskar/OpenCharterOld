@@ -1,0 +1,33 @@
+# M1-T05 Atomic document and version writes
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T05-vault-writes |
+| Base | milestone/M1 |
+| Depends on | T01, T02 |
+| Requirements | REC-3, REC-4, REC-6, ROLE-3, ROLE-4 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give the worker narrow SQL functions for company-key initialization, encrypted ingestion and appending versions.
+
+## Scope
+
+Next SQL migration, SQL tests and docs/vault-storage.md. Coordinate column and envelope types with T01 and T02.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Resolve concurrent key initialization to one stored wrapped key per company. Do not return key material to users. Require a worker-only grant and explicit company, actor and version on writes. Check current role/scope in the transaction. Only admin and counsel with Legal access can create privileged items. Handle idempotent retries, immutable scope and safe version conflicts.
+- [ ] Validate metadata, version parentage, sizes and folder. Record append-only actor, time, source, before and after metadata events without ciphertext or document body. No direct mutations or disclosure through table grants.
+- [ ] Test all callable roles, wrong tenant, invalid input, key races, duplicate or stale requests, history, privileges and transactional rollback.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T01, T02.

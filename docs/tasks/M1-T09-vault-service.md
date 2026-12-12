@@ -1,0 +1,32 @@
+# M1-T09 Worker encryption, storage and audited version retrieval
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T09-vault-service |
+| Base | milestone/M1 |
+| Depends on | T05, T06, T07, T08 |
+| Requirements | REC-3, REC-4, ROLE-3, ROLE-4, ROLE-5, ADM-2 |
+| Security-sensitive | yes |
+
+## Goal
+
+Wire the worker document handler to the shared crypto and verified SQL APIs.
+
+## Scope
+
+apps/worker vault handlers, registration, relevant package dependencies and generated lockfile. No database migrations or web UI.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Validate upload content against T08 restrictions. Derive tenant and actor from T07. Initialize or unwrap exactly one company key through T05, encrypt and persist the original with a digest and authenticated identity, support a new document or version. Prevent forged metadata, key substitution and stale concurrent writes.
+- [ ] Use T06 for authorized audited retrieval, verify digest and authentication before exposing data. Never send plaintext or keys to unrelated callers or logs. Test with synthetic bytes, changed authorization, data corruption, version ordering and idempotent retries. Keep slow conversion work out of the request.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T05, T06, T07, T08.

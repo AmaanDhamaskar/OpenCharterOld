@@ -1,0 +1,32 @@
+# M1-T14 Audited page retrieval and term review operations
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T14-term-service |
+| Base | milestone/M1 |
+| Depends on | T12, T13 |
+| Requirements | REC-4, REC-5, REC-6, ROLE-3, ROLE-4, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Expose typed worker endpoints for authenticated users to inspect source pages and confirm or dismiss suggestions.
+
+## Scope
+
+Worker document review handlers, registration and tests. Shared client interface through T07. No UI changes.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Recheck authorization and audit every sensitive read. Decrypt only the requested current version, validate stored proposal ranges against exact text and reject user-supplied source claims. Process explicit confirmation, correction or dismissal via T13 without overwriting original evidence.
+- [ ] Return safe structured states including queued, unavailable, empty and failed. Test altered IDs, stale versions, malformed spans, revoked membership, duplicate submission and correct historical version access.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T12, T13.

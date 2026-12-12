@@ -1,0 +1,32 @@
+# M1-T07 Authenticated web-to-worker vault transport
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T07-worker-boundary |
+| Base | milestone/M1 |
+| Depends on | T04 |
+| Requirements | REC-3, ADM-2, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give vault operations a typed, bounded server-only transport with authenticated identity and company. Keep the existing health contract.
+
+## Scope
+
+apps/worker transport, bootstrap, worker dependencies, apps/web/lib/vault transport, Turbo environment allowlists, .env.example and deployment docs. Coordinate dependency lock changes. Leave actual storage and parsing to other tasks.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Verify the caller using Supabase Auth and check the trusted matching membership for the requested company before invoking an injected handler. Reject anonymous and mismatched users, redirects, oversized or malformed inputs and unsupported methods. The worker alone holds long-lived master and service credentials. Enforce loopback default and private, explicitly configured secure transport. No secrets in client bundles, errors or logs.
+- [ ] Support bounded binary and structured responses. On web use the verified session for identity, target and token. Document request, response, error, startup and worker environment contracts. Preserve health and startup when optional vault configuration is absent. Test with mocks and local HTTP fixtures.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T04.

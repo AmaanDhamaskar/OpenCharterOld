@@ -1,0 +1,32 @@
+# M1-T13 Verified term decisions and immutable provenance
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T13-confirmed-terms |
+| Base | milestone/M1 |
+| Depends on | T11 |
+| Requirements | REC-5, REC-6, ROLE-3, ROLE-4, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Require an explicit user decision to record a proposed document value.
+
+## Scope
+
+Next SQL migration and tests, confirmation contract docs. No UI or provider code.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Enforce scoped authority, explicit actor, original version, proposal identity, source locator, review status and concurrency. Preserve exact source, suggested value and approved or corrected value with encrypted sensitive material. Reject stale, replayed and cross-company decisions. No model write, automatic promotion or ledger updates.
+- [ ] Keep the change and event atomic. Protect history and citations from less privileged roles. Cover all RLS operations and role cases, denial, audit and idempotency.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T11.

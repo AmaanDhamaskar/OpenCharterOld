@@ -1,0 +1,32 @@
+# M1-T21 Scoped obligations and evidence navigation
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T21-obligation-ui |
+| Base | milestone/M1 |
+| Depends on | T19, T20 |
+| Requirements | REC-7, REC-10, ROLE-2, ROLE-3, ROLE-4 |
+| Security-sensitive | yes |
+
+## Goal
+
+Provide a shared list for authorized users to track obligations and related evidence.
+
+## Scope
+
+apps/web compliance and record views, relevant server actions, validation schemas and browser tests. Avoid unrelated UI and database changes.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Support creation, filtering, owner, deadline or recurrence, status, rule reference, completion with evidence and accessible links with scoped server checks. Show precise record facts without advice. Omit inaccessible links and metadata.
+- [ ] Test authorized and denied cases including direct URLs, stale changes, keyboard operation and responsive navigation. Use fictional examples only.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T19, T20.

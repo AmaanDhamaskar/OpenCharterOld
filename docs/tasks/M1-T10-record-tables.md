@@ -1,0 +1,32 @@
+# M1-T10 Company profiles, directory and role history persistence
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T10-record-tables |
+| Base | milestone/M1 |
+| Depends on | T03, T06 |
+| Requirements | REC-1, REC-2, REC-6, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Store a current tenant profile, directory entities and dated leadership appointments with tenant-safe references.
+
+## Scope
+
+Next SQL migration and SQL tests, record schema documentation. Align with T03 and the M0 events model. Split by table group if tests and schema exceed reviewable scope.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Enforce directory uniqueness within tenant, valid civil dates and role ranges, profile references to only allowed versions and registered agents. Do not store equity data. Use existing M0 identity and scope helpers and protected grants. No cross-company joins or links that disclose privileged metadata.
+- [ ] Require four-operation policies and positive and negative role tests per table. Record actor, source, timestamp and before/after snapshots transactionally. Guard actor and company, reject forged changes and cover denial and historical reconstruction. Document the event format.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T03, T06.

@@ -63,6 +63,25 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T02](M1-T02-vault-crypto.md) | Authenticated encryption for document versions and derivatives | in_progress | `task/M1-T02-vault-crypto` | 0 | Executor assigned the signing package API for document encryption and its decision record. |
 | [M1-T03](M1-T03-record-domain.md) | Company profile and shared directory schemas | in_progress | `task/M1-T03-record-domain` | 0 | Executor assigned the core public API for company profile and directory validation. |
 | [M1-T04](M1-T04-term-proposals.md) | Source-bound extraction suggestions and model validation | in_progress | `task/M1-T04-term-proposals` | 0 | Executor assigned the worker proposal module. Scope clarification for SECURITY.md section 5: may add the existing pinned Zod dependency to apps/worker/package.json and regenerate pnpm-lock.yaml. No provider calls. |
+| [M1-T05](M1-T05-vault-writes.md) | Atomic document and version writes | todo | `task/M1-T05-vault-writes` | 0 | Wait for T01, T02. |
+| [M1-T06](M1-T06-vault-reads.md) | Authorize and audit sensitive content reads | todo | `task/M1-T06-vault-reads` | 0 | Wait for T05. |
+| [M1-T07](M1-T07-worker-boundary.md) | Authenticated web-to-worker vault transport | todo | `task/M1-T07-worker-boundary` | 0 | Wait for T04. |
+| [M1-T08](M1-T08-safe-conversion.md) | Isolated file inspection, text extraction and conversion | todo | `task/M1-T08-safe-conversion` | 0 | Wait for T04. |
+| [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T05, T06, T07, T08. |
+| [M1-T10](M1-T10-record-tables.md) | Company profiles, directory and role history persistence | todo | `task/M1-T10-record-tables` | 0 | Wait for T03, T06. |
+| [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | todo | `task/M1-T11-analysis-jobs` | 0 | Wait for T09, T10. |
+| [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Wait for T02, T04, T08, T09, T11. |
+| [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | todo | `task/M1-T13-confirmed-terms` | 0 | Wait for T11. |
+| [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Wait for T12, T13. |
+| [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Wait for T12, T14. |
+| [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Wait for T07, T09. |
+| [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
+| [M1-T18](M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
+| [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Wait for T03, T10, T16. |
+| [M1-T20](M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | todo | `task/M1-T20-obligations-links` | 0 | Wait for T10, T13. |
+| [M1-T21](M1-T21-obligation-ui.md) | Scoped obligations and evidence navigation | todo | `task/M1-T21-obligation-ui` | 0 | Wait for T19, T20. |
+| [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | Wait for T13, T19, T21. |
+| [M1-T23](M1-T23-vault-exit.md) | Reproducible Lumen Labs record and vault walkthrough | todo | `task/M1-T23-vault-exit` | 0 | Wait for T17, T18, T21, T22. |
 
 ## Local verification environment
 

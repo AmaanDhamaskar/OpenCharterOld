@@ -1,0 +1,32 @@
+# M1-T19 Company profile, directory and leadership history
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T19-record-ui |
+| Base | milestone/M1 |
+| Depends on | T03, T10, T16 |
+| Requirements | REC-1, REC-2, REC-6, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Deliver a real scoped company record and shared directory.
+
+## Scope
+
+apps/web company record routes and server-side APIs, related tests. Use T03 core domain boundaries. Split UI subsections if needed.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Enable view and edit of company facts, people, organizations, registered agent and role history. Link to authorized charter and bylaws versions, display authoritative equity references only, and provide a precise pending state until M2. Do not invent classes or share totals.
+- [ ] Check permission and input boundaries, validation, tenant isolation and stale edits. Test complete keyboard and mobile flows against fictional company fixtures.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T03, T10, T16.
