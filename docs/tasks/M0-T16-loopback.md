@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M0-T16-loopback |
 | Base | milestone/M0 |
 | Depends on | T07 including T15 |
@@ -27,3 +27,5 @@ May change scripts for local Supabase launch, their tests and local setup docume
 ## Log
 
 - todo — Wait for the reviewed T07 launcher. The default development network published the API, PostgreSQL and both mailbox ports on all interfaces. Browser projects already select a loopback network.
+
+- in_progress — Executor assigned after T07. Verify loopback bindings, repeat startup and safe handling of existing development projects.
