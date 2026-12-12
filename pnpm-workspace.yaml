@@ -11,3 +11,4 @@ minimumReleaseAgeExclude:
   - "@supabase/cli-windows-arm64@3.5.0"
   - "@supabase/cli-windows-x64@3.5.0"
   - supabase@3.5.0
+  - lucide-react@1.85.0
