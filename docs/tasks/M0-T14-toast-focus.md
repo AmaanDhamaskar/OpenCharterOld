@@ -30,3 +30,5 @@ Only packages/ui/e2e/components.spec.ts and if required the relevant toast or po
 - in_progress — Executor assigned after two integrated runs independently failed on toast focus. T13 owns the unrelated select test at the top of the file.
 
 - in_review — PR #14 at 8b66a72. Reproduced late popover focus restoration, then 30 targeted runs and a combined T13 suite passed. Fresh review assigned.
+
+- in_review — APPROVE. The reviewer reproduced the delayed popover callback and verified 30 repetitions with retries disabled, plus both smoke checks and all 24 UI tests.
