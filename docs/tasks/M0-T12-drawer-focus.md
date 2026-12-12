@@ -31,3 +31,5 @@ Only packages/ui/src/records.tsx and focused packages/ui/e2e regression tests. N
 - in_progress — Executor assigned to restore focus when resizing a workspace with the drawer open.
 
 - in_review — PR #12 at e6b97d0 targets the UI branch. Independent review assigned for focus recovery and regression coverage.
+
+- in_review — APPROVE. The regression failed as expected before the fix. All 24 UI and two smoke scenarios now pass.

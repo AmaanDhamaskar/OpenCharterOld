@@ -41,7 +41,7 @@ On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld 
 | [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | done | `task/M0-T09-seed` | 3 | PR #8 squash-merged after round 3 approval. All five demo roles verified against the integrated local app. T08 owns the separate browser fixture name collision. |
 | [M0-T10](M0-T10-ci.md) | Continuous verification | in_review | `task/M0-T10-ci` | 1 | APPROVE. Hosted run 46888131914 passed install, licence, lint, typecheck, unit, investor and secrets. Supabase startup succeeded. DB step awaits T03 runner on base. |
 | [M0-T11](M0-T11-test-connection.md) | Environment-only test database connection | done | `task/M0-T11-test-connection` | 1 | PR #11 squash-merged. Preserve this client and its 42 regressions when reconciling PR #5. |
-| [M0-T12](M0-T12-drawer-focus.md) | Focus recovery across navigation breakpoints | in_review | `task/M0-T12-drawer-focus` | 0 | PR #12 at e6b97d0 targets the UI branch. Independent review assigned for focus recovery and regression coverage. |
+| [M0-T12](M0-T12-drawer-focus.md) | Focus recovery across navigation breakpoints | in_review | `task/M0-T12-drawer-focus` | 1 | APPROVE. The regression failed as expected before the fix. All 24 UI and two smoke scenarios now pass. |
 
 ## Local verification environment
 
