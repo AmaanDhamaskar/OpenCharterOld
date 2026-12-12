@@ -11,7 +11,7 @@ import {
 } from "../../../../../lib/auth/access-inputs";
 import { invitationMailer } from "../../../../../lib/auth/invitation-mail";
 import { createInvitationToken } from "../../../../../lib/auth/invitation-token";
-import { listMyMemberships } from "../../../../../lib/auth/session";
+import { getSessionMembership } from "../../../../../lib/auth/session";
 import { createSessionClient } from "../../../../../lib/auth/supabase";
 
 function accessResult(companyId: string, notice: string): never {
@@ -42,10 +42,8 @@ export async function issueInvitation(companyId: string, form: FormData) {
   const client = await accessRequest(companyId, form);
   const result = parseInvitationForm(form);
   if (!result.success) accessResult(companyId, "invalid");
-  const company = (await listMyMemberships()).find(
-    (entry) => entry.company_id === companyId && entry.role === "admin",
-  );
-  if (!company) accessResult(companyId, "failed");
+  const company = await getSessionMembership(companyId);
+  if (company?.role !== "admin") accessResult(companyId, "failed");
   const send = invitationMailer();
   if (!send) accessResult(companyId, "mail-config");
 

@@ -139,6 +139,60 @@ test("signed-out visitors cannot open company routes", async ({ page }) => {
   }
 });
 
+test("workspace and access administration use the role in their selected company", async ({
+  page,
+  createCompany,
+  createUser,
+}) => {
+  const companies = await Promise.all(
+    ["Fictional Cedar Company", "Fictional Elm Company"].map(async (name) => ({
+      id: await createCompany(name),
+      name,
+    })),
+  );
+  const [defaultCompany, adminCompany] = companies.sort((a, b) =>
+    a.id.localeCompare(b.id),
+  );
+  const user = await createUser(
+    { companyId: adminCompany.id, role: "admin", workspaceScopes: [] },
+    {
+      companyId: defaultCompany.id,
+      role: "member",
+      workspaceScopes: ["record"],
+    },
+  );
+  await signIn(page, user);
+  await expect(page).toHaveURL("/inbox");
+  await expect(
+    page.getByRole("button", {
+      name: `${defaultCompany.name} workspace sidebar`,
+    }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Workspace navigation" })
+      .getByRole("link", { name: "Settings" }),
+  ).toHaveCount(0);
+
+  await page.goto(`/settings/access/${defaultCompany.id}`);
+  await expect(
+    page.getByRole("heading", { name: "Page unavailable" }),
+  ).toBeVisible();
+  const invitationForm = page.getByRole("form", {
+    name: "Send a company invitation",
+  });
+  await expect(invitationForm).toHaveCount(0);
+
+  await page.goto(`/settings/access/${adminCompany.id}`);
+  await expect(
+    page.getByRole("heading", { name: "Company access" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(adminCompany.name, { exact: true }),
+  ).toBeVisible();
+  await expect(invitationForm).toBeVisible();
+});
+
 test("a user without a membership has no private workspace", async ({
   page,
   createUser,

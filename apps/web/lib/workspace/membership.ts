@@ -4,15 +4,20 @@ import { roleViewSchema } from "@opencharter/core";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
-import { getSessionUser, listMyMemberships } from "../auth/session";
+import {
+  getDefaultCompanyId,
+  getSessionMembership,
+  getSessionUser,
+} from "../auth/session";
 
 export const getWorkspaceMembership = cache(async () => {
   // Keep route decisions request-bound when Supabase is configured at runtime.
   await connection();
   if (!(await getSessionUser())) redirect("/sign-in");
 
-  // M0 serves one company. The session helper orders memberships by company ID.
-  const [membership] = await listMyMemberships();
+  const companyId = await getDefaultCompanyId();
+  if (!companyId) return null;
+  const membership = await getSessionMembership(companyId);
   if (!membership) return null;
 
   const view = roleViewSchema.safeParse({

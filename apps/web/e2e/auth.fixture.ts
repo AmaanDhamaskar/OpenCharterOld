@@ -28,7 +28,9 @@ export function fixtureEmail() {
 export const test = base.extend<
   {
     createCompany: (name: string) => Promise<string>;
-    createUser: (membership?: MembershipFixture) => Promise<AuthFixtureUser>;
+    createUser: (
+      ...memberships: MembershipFixture[]
+    ) => Promise<AuthFixtureUser>;
   },
   WorkerFixtures
 >({
@@ -50,23 +52,22 @@ export const test = base.extend<
     });
   },
   createUser: async ({ authEnvironment }, use) => {
-    await use(async (membership) => {
+    await use(async (...memberships) => {
       const user = {
         id: randomUUID(),
         email: fixtureEmail(),
         password: randomBytes(32).toString("base64url"),
       };
       const { id, email, password } = user;
-      let assignment = "";
-      if (membership) {
+      const assignments = memberships.map((membership) => {
         const { role, workspace_scopes } = workspaceAssignmentSchema.parse({
           role: membership.role,
           workspace_scopes: membership.workspaceScopes,
         });
         const scopes = `array[${workspace_scopes.map(sqlText).join(",")}]::text[]`;
-        assignment = `insert into public.memberships (company_id, user_id, role, workspace_scopes)
+        return `insert into public.memberships (company_id, user_id, role, workspace_scopes)
           values (${sqlText(membership.companyId)}, '${id}', ${sqlText(role)}, ${scopes});`;
-      }
+      });
       authEnvironment.query(`
         begin;
         set local log_statement = 'none';
@@ -82,7 +83,7 @@ export const test = base.extend<
         );
         insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
         values ('${id}', '${id}', jsonb_build_object('sub', '${id}', 'email', '${email}'), 'email', now(), now());
-        ${assignment}
+        ${assignments.join("\n")}
         commit;
       `);
       return user;
