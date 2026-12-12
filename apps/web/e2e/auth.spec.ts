@@ -256,6 +256,126 @@ test("invitation email verification discards the password from an unconfirmed si
   }
 });
 
+test("ordinary email confirmation clears the signup password before allowing password sign-in", async ({
+  page,
+  browser,
+  baseURL,
+  authEnvironment,
+  createCompany,
+  createUser,
+}) => {
+  const company = await createCompany("Fictional verified signup company");
+  const otherCompany = await createCompany("Fictional separate signup company");
+  const admin = await createUser({
+    companyId: company,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  const email = fixtureEmail();
+  const signupPassword = randomBytes(32).toString("base64url");
+  const verifiedPassword = randomBytes(32).toString("base64url");
+  const { api, anonKey } = authBrowserSettings();
+  const clientOptions = {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+      flowType: "implicit" as const,
+    },
+  };
+  const signupClient = createClient(api, anonKey, clientOptions);
+  const signup = await signupClient.auth.signUp({
+    email,
+    password: signupPassword,
+  });
+  expect(
+    !signup.error &&
+      !!signup.data.user &&
+      !signup.data.user.email_confirmed_at &&
+      signup.data.session === null,
+    "Ordinary signup must wait for email confirmation",
+  ).toBe(true);
+
+  const confirmation = await mailLink(authEnvironment.mail, email, api);
+  const verified = createClient(api, anonKey, clientOptions);
+  // The provider's ordinary confirmation returns a session in its redirect.
+  // Keep the redirect and session values in memory and out of assertion output.
+  try {
+    const response = await fetch(confirmation, { redirect: "manual" });
+    const destination = URL.parse(response.headers.get("location") ?? "");
+    await response.body?.cancel();
+    if (
+      response.status !== 303 ||
+      !destination ||
+      destination.origin !== baseURL
+    )
+      throw new Error();
+    const values = new URLSearchParams(destination.hash.slice(1));
+    const session = await verified.auth.setSession({
+      access_token: values.get("access_token") ?? "",
+      refresh_token: values.get("refresh_token") ?? "",
+    });
+    if (session.error || !session.data.user?.email_confirmed_at)
+      throw new Error();
+  } catch {
+    throw new Error("Ordinary email confirmation did not verify the mailbox");
+  }
+
+  const beforeAdmission = await verified
+    .from("companies")
+    .select("id")
+    .in("id", [company, otherCompany]);
+  expect(
+    !beforeAdmission.error && beforeAdmission.data?.length === 0,
+    "A verified user without a membership must have no company access",
+  ).toBe(true);
+  const previousPassword = await signupClient.auth.signInWithPassword({
+    email,
+    password: signupPassword,
+  });
+  expect(
+    previousPassword.error?.code === "invalid_credentials" &&
+      previousPassword.data.session === null,
+    "A password supplied at signup must be unavailable after confirmation",
+  ).toBe(true);
+  const passwordUpdate = await verified.auth.updateUser({
+    password: verifiedPassword,
+  });
+  expect(!passwordUpdate.error, "The verified user can set a password").toBe(
+    true,
+  );
+
+  await signIn(page, admin);
+  await page.goto(`/settings/access/${company}`);
+  await issueInvite(page, email);
+  const invitation = await mailLink(authEnvironment.mail, email, baseURL ?? "");
+  const invitee = await browser.newPage({ baseURL });
+  try {
+    await openLocalLink(invitee, invitation);
+    await invitee
+      .getByRole("button", { name: "Continue with invitation" })
+      .click();
+    await expect(
+      invitee.getByRole("heading", { name: "Sign in" }),
+    ).toBeVisible();
+    await submitPassword(invitee, { email, password: verifiedPassword });
+    await invitee.getByRole("button", { name: "Accept invitation" }).click();
+    await invitee.waitForURL((url) => url.pathname === "/inbox");
+
+    const afterAdmission = await verified
+      .from("companies")
+      .select("id")
+      .in("id", [company, otherCompany]);
+    expect(
+      !afterAdmission.error &&
+        afterAdmission.data?.length === 1 &&
+        afterAdmission.data[0]?.id === company,
+      "The verified membership must grant access only to the invited company",
+    ).toBe(true);
+  } finally {
+    await invitee.close();
+  }
+});
+
 test("password admin issues an invitation and a new user signs in and accepts it", async ({
   page,
   browser,
