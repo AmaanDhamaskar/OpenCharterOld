@@ -30,3 +30,5 @@ Inspect the Radix select focus behavior, test actions and submitted values. Limi
 - in_progress — Executor assigned to diagnose and remove the keyboard timing failure before PR #6 can merge.
 
 - in_review — PR #13 at e9526fb. Reproduced delayed option focus using the browser clock. Thirty consecutive runs passed with retries off. Fresh review assigned.
+
+- in_review — APPROVE. Independent controlled focus delays confirmed the race. Twenty consecutive cases passed without retries. T14 tracks the separate toast failure.
