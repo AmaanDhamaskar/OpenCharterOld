@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T17-session-company |
 | Base | milestone/M0 |
 | Depends on | T07 and T08 |
@@ -32,3 +32,5 @@ May touch apps/web/lib/auth/session.ts, apps/web/lib/workspace/membership.ts, th
 - in_review — PR #18. Fresh reviewer assigned after the executor passed 41 browser tests and isolated database checks including two-company authority separation.
 
 - in_review — APPROVE. A fresh reviewer verified the authenticated-only discovery RPC and both filters on company reads. Hosted run 49035299559 passed.
+
+- done — PR #18 squash-merged. Audit finding 1 is addressed. Recheck the anonymous EXECUTE privilege in the integrated milestone.
