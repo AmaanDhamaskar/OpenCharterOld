@@ -61,7 +61,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | --- | --- | --- | --- | --- | --- |
 | [M1-T01](M1-T01-vault-schema.md) | Vault metadata, versions and wrapped company key storage | done | `task/M1-T01-vault-schema` | 1 | PR #25 squash-merged. All three tables passed independent RLS review and the full hosted migration sequence. |
 | [M1-T02](M1-T02-vault-crypto.md) | Authenticated encryption for document versions and derivatives | changes_requested | `task/M1-T02-vault-crypto` | 1 | Round 1. Native byte-span validation needs a fixed-length view for key and payload checks. First fix executor assigned. Keep the T01 wire format. |
-| [M1-T03](M1-T03-record-domain.md) | Company profile and shared directory schemas | in_review | `task/M1-T03-record-domain` | 1 | APPROVE. Hosted run 49041707381 passed. The reviewer passed 332 unit tests and verified the strict record schemas. |
+| [M1-T03](M1-T03-record-domain.md) | Company profile and shared directory schemas | done | `task/M1-T03-record-domain` | 1 | PR #23 squash-merged. Use the approved schemas and event conventions for T10. |
 | [M1-T04](M1-T04-term-proposals.md) | Source-bound extraction suggestions and model validation | changes_requested | `task/M1-T04-term-proposals` | 1 | Round 1. Reject incomplete monetary expressions including signs, scaled amounts and ranges. First fix executor assigned. |
 | [M1-T05](M1-T05-vault-writes.md) | Atomic document and version writes | todo | `task/M1-T05-vault-writes` | 0 | Wait for T01, T02. |
 | [M1-T06](M1-T06-vault-reads.md) | Authorize and audit sensitive content reads | todo | `task/M1-T06-vault-reads` | 0 | Wait for T05. |

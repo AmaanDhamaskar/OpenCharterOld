@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T03-record-domain |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #23 at 2694a98. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49041707381 passed. The reviewer passed 332 unit tests and verified the strict record schemas.
+
+- done — PR #23 squash-merged. Use the approved schemas and event conventions for T10.
