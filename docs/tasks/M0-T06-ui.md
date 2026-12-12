@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M0-T06-ui |
 | Base | milestone/M0 |
 | Depends on | T01 for integrated checks |
@@ -39,3 +39,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — Final UI fixes on PR #7 at 338d0fc. Review round 3 assigned.
 
 - changes_requested — Two fix rounds resolved the earlier findings. I checked the drawer and CSS. Resizing hides the focus target. Split that interaction into T12 on PR #7 and hold T06 until the combined diff is approved.
+
+- in_review — PR #7 includes the approved T12 interaction fix. Fresh review of the combined UI diff assigned.
