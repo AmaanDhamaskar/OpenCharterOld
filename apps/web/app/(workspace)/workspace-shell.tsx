@@ -9,7 +9,7 @@ import {
 } from "@opencharter/ui";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { signOut } from "../sign-in/actions";
 
 function getBreadcrumb(pathname: string, groups: readonly SidebarGroup[]) {
@@ -48,7 +48,41 @@ export function WorkspaceShell({
     })),
   }));
 
-  return (
+  function navigateWorkspaceLink(event: MouseEvent<HTMLDivElement>) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      !(event.target instanceof Element)
+    )
+      return;
+
+    const link = event.target.closest<HTMLAnchorElement>(
+      ".oc-sidebar a[href], .oc-breadcrumb a[href]",
+    );
+    if (
+      !link ||
+      (link.target && link.target !== "_self") ||
+      link.hasAttribute("download")
+    )
+      return;
+
+    const href = link.getAttribute("href");
+    if (
+      !href ||
+      !groups.some(({ items }) => items.some((item) => item.href === href))
+    )
+      return;
+
+    // Handle the navigation after the compact sidebar has closed its drawer.
+    event.preventDefault();
+    router.push(href);
+  }
+
+  const layout = (
     <WorkspaceLayout
       company={company}
       groups={activeGroups}
@@ -101,5 +135,11 @@ export function WorkspaceShell({
     >
       {children}
     </WorkspaceLayout>
+  );
+
+  return (
+    <div className="contents" onClick={navigateWorkspaceLink}>
+      {layout}
+    </div>
   );
 }

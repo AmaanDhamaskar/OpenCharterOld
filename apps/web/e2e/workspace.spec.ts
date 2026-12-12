@@ -1,7 +1,7 @@
 import type { MembershipRole, WorkspaceScope } from "@opencharter/core";
 import { expect, signIn, test } from "./auth.fixture";
 
-const companyName = "Lumen Labs, Inc.";
+const companyName = "OpenCharter Workspace Test Company";
 
 const protectedPages = {
   "/inbox": "Inbox",
@@ -219,10 +219,49 @@ test("desktop navigation, inbox tabs and keyboard palette work within the assign
   ).toBeVisible();
   await expect(agent).toHaveAttribute("aria-expanded", "true");
 
+  await navigation.getByRole("link", { name: "Company record" }).click();
+  await expect(page).toHaveURL("/record");
+  await expect(
+    page.getByRole("heading", { name: "Company record", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Agent activity" }),
+  ).toBeVisible();
+
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/sign-in");
   await page.goto("/vault");
   await expect(page).toHaveURL("/sign-in");
+});
+
+test("the agent panel stays open when following a breadcrumb", async ({
+  page,
+  createCompany,
+  createUser,
+}) => {
+  const companyId = await createCompany(companyName);
+  await signIn(
+    page,
+    await createUser({
+      companyId,
+      role: "counsel",
+      workspaceScopes: ["legal"],
+    }),
+  );
+  await page.goto("/legal/privileged");
+  await page.getByRole("button", { name: "Agent", exact: true }).click();
+  const agentPanel = page.getByRole("heading", { name: "Agent activity" });
+  await expect(agentPanel).toBeVisible();
+
+  const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
+  await breadcrumb
+    .getByRole("link", { name: "Legal", exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL("/legal");
+  await expect(
+    page.getByRole("heading", { name: "Legal", exact: true }),
+  ).toBeVisible();
+  await expect(agentPanel).toBeVisible();
 });
 
 test("mobile drawer exposes scoped navigation without horizontal overflow", async ({
@@ -240,6 +279,10 @@ test("mobile drawer exposes scoped navigation without horizontal overflow", asyn
   });
   await signIn(page, user);
   await expect(page).toHaveURL("/inbox", { timeout: 20_000 });
+
+  await page.getByRole("button", { name: "Agent", exact: true }).click();
+  const agentPanel = page.getByRole("heading", { name: "Agent activity" });
+  await expect(agentPanel).toBeVisible();
 
   const trigger = page.getByRole("button", { name: "Navigation", exact: true });
   const navigation = page.getByRole("navigation", {
@@ -261,6 +304,7 @@ test("mobile drawer exposes scoped navigation without horizontal overflow", asyn
   await expect(page).toHaveURL("/fundraising");
   await expect(drawer).toBeHidden();
   await expect(page.getByRole("tab", { name: "Investor CRM" })).toBeVisible();
+  await expect(agentPanel).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
