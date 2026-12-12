@@ -6,14 +6,12 @@ table ships with RLS tests. The workspace pins the Supabase CLI.
 ## Local setup and checks
 
 Install Docker and the workspace dependencies, then start the local Supabase stack. This command
-starts PostgreSQL, Auth, the API gateway, PostgREST and the local email inbox. The CLI can print
-development keys on startup, so these commands suppress its output.
+starts PostgreSQL, Auth, the API gateway, PostgREST and the local email inbox. It checks that the
+running Auth service requires email confirmation and that verification URLs stay out of gateway logs.
 
 ```sh
 pnpm install
-DO_NOT_TRACK=1 SUPABASE_TELEMETRY_DISABLED=1 pnpm exec supabase start --agent=no \
-  -x imgproxy,storage-api,realtime,postgres-meta,studio,edge-runtime,logflare,vector,supavisor \
-  >/dev/null 2>&1
+pnpm db:start
 pnpm db:migrate
 pnpm test:db
 ```
@@ -21,6 +19,26 @@ pnpm test:db
 The test runner applies pending local migrations and rolls back all test fixtures. Both commands use
 the `supabase_db_opencharter` Docker container and discover its published PostgreSQL port. Set
 `OPENCHARTER_LOCAL_PROJECT_ID` for both commands if your stack has a different project ID.
+
+### Existing local Auth projects
+
+Changing `supabase/config.toml` leaves an existing Auth container's settings in place. While you
+need the current Mailpit inbox, keep that stack running and use `pnpm test:e2e:auth` to test
+invitations against a disposable project. When you are ready to retire the old development inbox,
+run `pnpm supabase stop --agent=no` in that project's checkout, then `pnpm db:start` with the
+updated configuration. This retains the database volume and starts a fresh Mailpit inbox.
+
+Enabling confirmation leaves existing confirmation timestamps in place. Review accounts created
+while auto-confirmation was enabled before allowing those accounts to redeem invitations.
+
+### Hosted Auth configuration
+
+In the Supabase dashboard, open Authentication → Sign In / Providers → Email and enable
+**Confirm email** before enabling membership invitations. For self-hosted GoTrue, set
+`GOTRUE_MAILER_AUTOCONFIRM=false`. Supply working Auth email delivery and allow the application's
+`/auth/confirm` URL in Supabase's redirect settings so invitees can complete PKCE sign-in.
+Review any accounts created during an earlier period of auto-confirmation before they redeem
+invitations. [Supabase password authentication](https://supabase.com/docs/guides/auth/passwords)
 
 ## Hosted integration checks
 

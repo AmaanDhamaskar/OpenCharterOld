@@ -90,13 +90,24 @@ export const test = base.extend<
   },
 });
 
-export async function signIn(page: Page, user: AuthFixtureUser) {
-  await page.goto("/sign-in");
+export async function submitPassword(
+  page: Page,
+  user: Pick<AuthFixtureUser, "email" | "password">,
+) {
   const form = page.getByRole("form", { name: "Password sign-in" });
   try {
     await form.getByLabel("Email address").fill(user.email);
     await form.getByLabel("Password").fill(user.password);
     await form.getByRole("button", { name: "Sign in with password" }).click();
+  } catch {
+    throw new Error("Could not submit fictional password credentials");
+  }
+}
+
+export async function signIn(page: Page, user: AuthFixtureUser) {
+  await page.goto("/sign-in");
+  await submitPassword(page, user);
+  try {
     await page.waitForURL((url) => url.pathname !== "/sign-in", {
       timeout: 20_000,
     });

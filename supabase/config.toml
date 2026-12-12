@@ -24,5 +24,8 @@ additional_redirect_urls = ["http://127.0.0.1:3000/auth/confirm"]
 # Local development uses a synchronous mail catcher.
 email_sent = 100
 
+[auth.email]
+enable_confirmations = true
+
 [local_smtp]
 smtp_port = 54325

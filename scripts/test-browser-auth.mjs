@@ -13,6 +13,7 @@ import {
   localUrl,
   publishedPort,
   reportFailure,
+  requireEmailConfirmation,
   requireLocalDocker,
   secureLocalGateway,
   startLocalSupabase,
@@ -65,6 +66,9 @@ enabled = false
 [auth]
 site_url = "http://127.0.0.1:3400"
 additional_redirect_urls = ["http://127.0.0.1:3400/auth/confirm"]
+
+[auth.email]
+enable_confirmations = true
 
 [local_smtp]
 port = ${mailPort}
@@ -180,6 +184,7 @@ async function run() {
       );
     }
     await secureLocalGateway(projectId, apiPort);
+    await requireEmailConfirmation(projectId);
     const anonKey = await readAnonKey(workdir, apiPort);
     await waitForHttp(
       localUrl(apiPort, "/rest/v1/"),

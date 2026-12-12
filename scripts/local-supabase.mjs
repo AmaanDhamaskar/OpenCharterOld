@@ -206,6 +206,39 @@ nginx -s reload -p /usr/local/kong -c nginx.conf`,
   );
 }
 
+export async function requireEmailConfirmation(projectId) {
+  const failure = "Could not verify the running Supabase Auth settings.";
+  // Query GoTrue on its container loopback without sending an API key.
+  const { stdout } = await docker(
+    [
+      "exec",
+      `supabase_auth_${projectId}`,
+      "wget",
+      "-qO-",
+      "-T",
+      "2",
+      "-Y",
+      "off",
+      "http://127.0.0.1:9999/settings",
+    ],
+    failure,
+  );
+  let settings;
+  try {
+    settings = JSON.parse(stdout);
+  } catch {
+    throw new Error(failure);
+  }
+  if (
+    settings?.external?.email !== true ||
+    settings?.mailer_autoconfirm !== false
+  ) {
+    throw new Error(
+      "Supabase Auth must require email confirmation. See docs/DATABASE.md for local project instructions.",
+    );
+  }
+}
+
 export function reportFailure(error) {
   console.error(error.message);
   process.exitCode = 1;
