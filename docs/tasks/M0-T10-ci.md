@@ -37,3 +37,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — APPROVE. PR #6 updated to dce8cd4 with the integrated T03 and T11 database runners. Waiting for hosted verification.
 
 - in_review — Hosted run 49022316429 passed the Supabase and role suites, both smoke checks, investor and secrets jobs. One of 24 UI scenarios failed in the keyboard select. T13 owns the fix. Rerun PR #6 after T13 merges.
+
+- in_review — APPROVE. PR #6 updated to 923c901 with the approved T13 keyboard test plus T03 and T11 database runners. Waiting for hosted verification.
