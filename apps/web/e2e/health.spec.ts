@@ -1,10 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-test("renders the OpenCharter home page", async ({ page }) => {
+test("redirects a signed-out visitor to sign-in", async ({ page }) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "OpenCharter" }),
-  ).toBeVisible();
+  await expect(page).toHaveURL("/sign-in");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
 
 test("both processes report liveness", async ({ request }) => {
