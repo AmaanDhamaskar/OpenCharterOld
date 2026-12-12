@@ -16,7 +16,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 ## Resume checkpoint
 
-On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld at b3cb6b4. The GitHub connector confirmed milestone/M0 at a0471e4, with the same history, task specifications and open PRs #5–#8. Git over HTTPS and gh returned authentication errors. Recovered the milestone and four PR diffs into isolated local worktrees via the GitHub connector, verifying blob hashes. Local snapshot commits differ from remote commits. Use the connector for publication with head checks. T07 and T08 had no pushed work, so their executors must recover from the task specifications. Supabase startup is being repeated in the replacement environment.
+On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld at b3cb6b4. The GitHub connector confirmed milestone/M0 at a0471e4, with the same history, task specifications and open PRs #5–#8. Git over HTTPS and gh returned authentication errors. Recovered the milestone and four PR diffs into isolated local worktrees via the GitHub connector, verifying blob hashes. Local snapshot commits differ from remote commits. Use the connector for publication with head checks. T07 and T08 had no pushed work, so their executors must recover from the task specifications. Replacement local Supabase passed database, Auth and Mailpit checks. Lumen Labs is seeded. The current scratch stack exposes SMTP on port 54325.
 
 ## Current state
 
@@ -40,6 +40,7 @@ On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld 
 | [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | in_progress | `task/M0-T08-shell` | 0 | Executor assigned. Shell implementation uses T06/T07 contracts, full integration required before merge. |
 | [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | in_review | `task/M0-T09-seed` | 1 | PR #8 fix 329e564 rejects missing or incomplete SQL. Fresh review round 2 assigned. |
 | [M0-T10](M0-T10-ci.md) | Continuous verification | in_review | `task/M0-T10-ci` | 1 | APPROVE. Hosted run 46888131914 passed install, licence, lint, typecheck, unit, investor and secrets. Supabase startup succeeded. DB step awaits T03 runner on base. |
+| [M0-T11](M0-T11-test-connection.md) | Environment-only test database connection | in_progress | `task/M0-T11-test-connection` | 0 | Dedicated fix for password-file fallback reproduced in T03 review. |
 
 ## Local verification environment
 
