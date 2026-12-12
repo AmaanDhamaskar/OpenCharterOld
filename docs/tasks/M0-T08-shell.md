@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T08-shell |
 | Base | milestone/M0 |
 | Depends on | T01 and T05, plus T06 and T07 for final integration |
@@ -39,3 +39,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — APPROVE. Twelve browser checks passed and first-time seeding succeeded after the suite. Hold PR #9 for T07, combined manifest and frozen lockfile checks.
 
 - in_review — Approved shell integrated with the merged T07 branch. All 14 authentication and workspace scenarios passed in the combined production rehearsal. Hosted and local checks on the final merge are running.
+
+- done — PR #9 squash-merged with T07. Hosted run 49029760560 passed, as did 40 local browser checks and 14 production browser scenarios.
