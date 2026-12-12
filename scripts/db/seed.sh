@@ -14,6 +14,27 @@ if [[ ! "$project_id" =~ ^[[:alnum:]][[:alnum:]_-]*$ ]]; then
   exit 2
 fi
 
+read_sql() {
+  local file=$1 contents
+  if [[ ! -f "$file" || ! -r "$file" ]] ||
+    ! contents=$(cat -- "$file" 2>/dev/null) ||
+    [[ "$contents" != *[![:space:]]* ]]; then
+    printf 'Demo seed failed to load %s. Restore a readable, nonempty copy.\n' "$file" >&2
+    return 1
+  fi
+  printf '%s\n' "$contents"
+}
+
+# Read all required SQL before opening the database connection.
+seed_sql=$(read_sql supabase/seed-lumen-labs.sql) || exit 1
+if [[ ${1:-} == --check ]]; then
+  run_sql=$(read_sql supabase/seed-lumen-labs-check.sql) || exit 1
+  end_sql='rollback;'
+else
+  run_sql='do $$ begin perform pg_temp.seed_lumen_labs(); end $$;'
+  end_sql='commit;'
+fi
+
 # Pin the resolved socket for both inspect and exec. Docker contexts can point
 # at remote engines even when no database URL was provided.
 if [[ -n "${DOCKER_HOST:-}" && -z "${DOCKER_CONTEXT:-}" ]]; then
@@ -45,23 +66,14 @@ if [[ ! "$container_id" =~ ^[0-9a-f]{64}$ || "$running" != true || "$container_p
   exit 1
 fi
 
-if ! {
-  cat <<'SQL'
-begin isolation level read committed;
-set local lock_timeout = '5s';
-set local statement_timeout = '30s';
-set local opencharter.local_demo_seed = 'on';
-SQL
-  cat supabase/seed-lumen-labs.sql
-  if [[ ${1:-} == --check ]]; then
-    cat supabase/seed-lumen-labs-check.sql
-    echo 'rollback;'
-  else
-    echo 'do $$ begin perform pg_temp.seed_lumen_labs(); end $$;'
-    echo 'commit;'
-  fi
-} | local_docker exec -i "$container_id" \
-  psql -Xq -v ON_ERROR_STOP=1 -h /var/run/postgresql -U postgres -d postgres >/dev/null 2>&1; then
+if ! printf '%s\n' \
+  'begin isolation level read committed;' \
+  "set local lock_timeout = '5s';" \
+  "set local statement_timeout = '30s';" \
+  "set local opencharter.local_demo_seed = 'on';" \
+  "$seed_sql" "$run_sql" "$end_sql" |
+  local_docker exec -i "$container_id" \
+    psql -Xq -v ON_ERROR_STOP=1 -h /var/run/postgresql -U postgres -d postgres >/dev/null 2>&1; then
   echo "Demo seed failed. Start local Supabase with Auth, apply migrations, and check for a demo company or email collision." >&2
   exit 1
 fi

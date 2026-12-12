@@ -1,21 +1,43 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const runner = fileURLToPath(new URL("seed.sh", import.meta.url));
+const seedFile = "seed-lumen-labs.sql";
+const checkFile = "seed-lumen-labs-check.sql";
 
 describe("local demo seed runner", () => {
   let directory: string;
+  let runnerCopy: string;
   let trace: string;
   let sql: string;
 
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), "opencharter-demo-test-"));
+    runnerCopy = join(directory, "scripts", "db", "seed.sh");
     trace = join(directory, "docker-trace");
     sql = join(directory, "seed-sql");
+    mkdirSync(join(directory, "scripts", "db"), { recursive: true });
+    mkdirSync(join(directory, "supabase"));
+    copyFileSync(runner, runnerCopy);
+    for (const file of [seedFile, checkFile]) {
+      copyFileSync(
+        new URL(`../../supabase/${file}`, import.meta.url),
+        inputPath(file),
+      );
+    }
     writeFileSync(trace, "");
     writeFileSync(
       join(directory, "docker"),
@@ -50,8 +72,12 @@ describe("local demo seed runner", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
+  function inputPath(file: string) {
+    return join(directory, "supabase", file);
+  }
+
   function run(args: string[], env: NodeJS.ProcessEnv = {}) {
-    return spawnSync("bash", [runner, ...args], {
+    return spawnSync("bash", [runnerCopy, ...args], {
       encoding: "utf8",
       env: {
         ...process.env,
@@ -59,6 +85,7 @@ describe("local demo seed runner", () => {
         DOCKER_HOST: "",
         DOCKER_CONTEXT: "",
         OPENCHARTER_LOCAL_PROJECT_ID: "",
+        DEMO_TEST_ORIGINAL_PATH: process.env.PATH,
         DEMO_TEST_TRACE: trace,
         DEMO_TEST_SQL: sql,
         DEMO_TEST_SOCKET: "unix:///test/docker.sock",
@@ -68,6 +95,58 @@ describe("local demo seed runner", () => {
       },
     });
   }
+
+  describe.each([
+    { file: seedFile, mode: "seed", args: [] },
+    { file: seedFile, mode: "check", args: ["--check"] },
+    { file: checkFile, mode: "check", args: ["--check"] },
+  ])("required $file in $mode mode", ({ file, args }) => {
+    function expectInputFailure() {
+      const result = run(args);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`supabase/${file}`);
+      expect(result.stdout).toBe("");
+      expect(readFileSync(trace, "utf8")).toBe("");
+      expect(existsSync(sql)).toBe(false);
+    }
+
+    it("fails before opening a database connection when missing", () => {
+      rmSync(inputPath(file));
+      expectInputFailure();
+    });
+
+    it.each(["", " \t\n"])(
+      "fails before connecting for empty SQL %j",
+      (contents) => {
+        writeFileSync(inputPath(file), contents);
+        expectInputFailure();
+      },
+    );
+
+    it.skipIf(process.getuid?.() === 0)(
+      "fails before connecting when unreadable",
+      () => {
+        chmodSync(inputPath(file), 0o000);
+        expectInputFailure();
+      },
+    );
+
+    it("fails before connecting when the read returns partial SQL and an error", () => {
+      writeFileSync(
+        join(directory, "cat"),
+        [
+          "#!/usr/bin/env bash",
+          `if [[ "\${!#}" == supabase/${file} ]]; then`,
+          '  printf "%s\\n" "select 1;"',
+          "  exit 1",
+          "fi",
+          'PATH="$DEMO_TEST_ORIGINAL_PATH" exec cat "$@"',
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+      expectInputFailure();
+    });
+  });
 
   it("rejects remote arguments and socket endpoints before container access", () => {
     expect(run(["--remote"]).status).toBe(2);
@@ -93,6 +172,7 @@ describe("local demo seed runner", () => {
   });
 
   it("commits the seed through the selected container's Unix socket", () => {
+    rmSync(inputPath(checkFile));
     const result = run([], {
       OPENCHARTER_LOCAL_PROJECT_ID: "another-project",
       DEMO_TEST_CONTAINER: `${"a".repeat(64)} true another-project`,
@@ -113,7 +193,10 @@ describe("local demo seed runner", () => {
 
   it("rolls back in check mode and suppresses database diagnostics on failure", () => {
     expect(run(["--check"]).status).toBe(0);
-    expect(readFileSync(sql, "utf8")).toMatch(/rollback;\s*$/);
+    const transaction = readFileSync(sql, "utf8");
+    expect(transaction).toContain("create function pg_temp.seed_lumen_labs()");
+    expect(transaction).toContain("create function pg_temp.require_demo(");
+    expect(transaction).toMatch(/rollback;\s*$/);
 
     const result = run(["--check"], { DEMO_TEST_FAIL_EXEC: "1" });
     expect(result.status).toBe(1);
