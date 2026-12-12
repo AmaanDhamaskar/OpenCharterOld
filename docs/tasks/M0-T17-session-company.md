@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M0-T17-session-company |
 | Base | milestone/M0 |
 | Depends on | T07 and T08 |
@@ -28,3 +28,5 @@ May touch apps/web/lib/auth/session.ts, apps/web/lib/workspace/membership.ts, th
 ## Log
 
 - in_progress — Executor assigned to the first M0 audit finding. Separate session company discovery from all membership detail queries. Own the next migration.
+
+- in_review — PR #18. Fresh reviewer assigned after the executor passed 41 browser tests and isolated database checks including two-company authority separation.
