@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M0-T11-test-connection |
 | Base | milestone/M0 |
 | Depends on | T03's test runner contract for integrated verification |
@@ -28,3 +28,5 @@ Own scripts/db/test_connection.py and focused tests under scripts/db/. Take the 
 ## Log
 
 - in_progress — Assigned as the independent test-client scope after T03's two deployment fix rounds. Resolve the shared file in favor of the reviewed T11 client when integrating T03.
+
+- in_review — PR #11 at 752f00f. Fresh security reviewer assigned after 42 focused tests and disposable local TLS verification.
