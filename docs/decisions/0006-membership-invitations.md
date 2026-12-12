@@ -18,32 +18,41 @@ through the app when the pending invitation and recipient address match.
 Keep the email provider and **Confirm email** enabled. In the local configuration this is
 `auth.email.enable_confirmations = true`. For self-hosted Auth, set
 `GOTRUE_MAILER_AUTOCONFIRM=false`. The invitation flow needs `signInWithOtp` to create an account
-when there is a matching pending invitation. Existing confirmed users can use their password or
-request a sign-in link. [Supabase email sign-in](https://supabase.com/docs/guides/auth/auth-email-passwordless)
+when there is a matching pending invitation. Use a dedicated project with email as the enrollment
+provider and keep anonymous sign-ins, phone sign-ins, and external identity providers disabled.
+Existing confirmed users can use their password or request a sign-in link.
+[Supabase email sign-in](https://supabase.com/docs/guides/auth/auth-email-passwordless)
 
 Supabase CLI 3.5.0 runs Supabase Auth v2.199.0 locally. Use the sign-in link requested from
 OpenCharter and open it in the requesting browser to complete PKCE. When the email address has
 an unconfirmed Auth identity, the provider's magic-link handler removes the password before
 issuing the new verification email. For a new identity, the provider generates a temporary
-password internally. The disposable browser regression checks that a pre-verification password
-fails both before verification and after the recipient completes admission using a new link.
-Require equivalent password invalidation behavior from the hosted Auth release.
+password internally. Disposable browser tests cover both invitation enrollment paths.
 [Pinned magic-link handler](https://github.com/supabase/auth/blob/v2.199.0/internal/api/magic_link.go)
 
-A separate provider signup email confirms the mailbox when the recipient opens its link. The
-ordinary signup verification handler can retain the password supplied at signup. Invitation
-acceptance currently trusts a matching confirmed Auth address regardless of the confirmation
-method. Project-wide assurance therefore also requires a control that removes unverified
-credentials on the first confirmation, including ordinary signup confirmation.
+Migration `20261201000400_first_email_confirmation.sql` installs a PostgreSQL trigger on
+`auth.users` that clears `encrypted_password` in the same row update that first sets
+`email_confirmed_at`. This applies to ordinary signup confirmation and invitation enrollment.
+The trigger runs with the caller's rights and modifies only the row Auth is already writing.
+A trigger error aborts the confirmation write.
+After verification, the recipient can use an authenticated Auth session to establish a password.
+The disposable tests cover ordinary confirmation, new password sign-in and company access.
 [Pinned verification handler](https://github.com/supabase/auth/blob/v2.199.0/internal/api/verify.go)
 
-For an existing Auth project, pause admissions while reviewing identities created with public
-signup, auto-confirmation, or unverified imports. Turning on email confirmation preserves
-existing confirmation timestamps and credentials. Establish mailbox ownership and credential
-provenance before restoring access. For identities whose credentials cannot be verified, remove
-untrusted credentials and linked identities, invalidate pending Auth flows, revoke sessions and
-let outstanding access tokens expire. Reissue company invitations after remediation. Use a fresh
-project when prior identity or credential provenance cannot be established.
+Apply all migrations before enabling admissions. The migration role needs permission to create
+the trigger on `auth.users`. The policy relies on Supabase Auth updating `email_confirmed_at`
+from null when email enrollment is verified and accepting a null `encrypted_password` for
+passwordless users. Use the pinned self-hosted release or verify the same behavior on the deployed
+Auth version before enabling admissions and after upgrades. Use the standard Auth schema with
+the OpenCharter trigger in place. Reserve operations that insert already-confirmed users for
+trusted administration with independent mailbox and credential verification.
+[Supabase guidance on Auth user triggers](https://supabase.com/docs/guides/auth/managing-user-data)
+
+The migration creates the trigger without rewriting existing rows. For an existing Auth project,
+pause admissions and review mailbox ownership and credential provenance for previously confirmed
+identities before restoring access. Include identities created with public signup, auto-confirmation
+or privileged imports, and account for existing sessions. Use a fresh dedicated project and reissue
+invitations when prior identity or credential provenance cannot be established.
 [Supabase session behavior](https://supabase.com/docs/guides/auth/sessions)
 
 ## Invitation and session safeguards
