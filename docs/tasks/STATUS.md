@@ -16,17 +16,17 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 ## Resume checkpoint
 
-On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld. Main is at b3cb6b4. Git over HTTPS and gh returned authentication errors. The GitHub connector supports publication with expected-head checks. The local recovery used verified snapshots, so local commit IDs differ from GitHub. Compare tree IDs. The M0 tree matched GitHub at 34f9a4c after the shell merge.
+On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld. Main is at b3cb6b4. Use the GitHub connector with expected-head checks for publication. Git over HTTPS and gh returned authentication errors. Local snapshot commit IDs differ from GitHub. Compare tree IDs.
 
-PRs #1 through #15 are merged into the foundation, including the stacked drawer and confirmation fixes. The integrated shell passed 223 unit tests, 40 development browser scenarios, 14 production scenarios, RLS, demo verification and hosted run 49029760560. T16 is in progress on its own branch. After integration, run the independent milestone security review and the full clean checkout and demo exit test. There has been no live model spend.
+PRs #1 through #16 have been merged into M0. The verified milestone tree at 1c57c84 is f57f2a3a72334506aa22d461613783025b7f9299. The clean-clone checks, five-role demo walkthrough and extra independent security review are in progress. Review any new findings through separate tasks before opening the milestone PR. No live model spend.
 
-The old scratch project named `stack` contains both M0 migrations and a Lumen Labs seed. Use it only for rollback-only database checks. It auto-confirms email and publishes its ports on all interfaces. Never use it for authentication or mailbox tests, restart it or print connection summaries. Use fresh isolated local projects with the guarded launcher for sign-ins. Standard browser ports are 3400, 3401 and 3416. Run type generation and browser checks sequentially within a checkout.
+The old local Supabase project named `stack` auto-confirms addresses and publishes ports on all interfaces. Use it only for rollback-only database checks. Never restart it or use it for sign-in. The replacement demo uses an isolated loopback project with alternate ports 54821, 54822, 54824 and 54825. Use pnpm db:start in its own checkout. Avoid CLI connection output and run type generation and browser checks sequentially for each checkout.
 
 ## Current state
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M0 Foundation (opened) |
+| Current milestone | M0 Foundation (in review) |
 | Milestone branch | `milestone/M0` |
 | Last milestone review | none |
 
