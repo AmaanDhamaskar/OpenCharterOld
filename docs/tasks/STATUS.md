@@ -16,7 +16,11 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 ## Resume checkpoint
 
-On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld at b3cb6b4. The GitHub connector confirmed milestone/M0 at a0471e4, with the same history, task specifications and open PRs #5–#8. Git over HTTPS and gh returned authentication errors. Recovered the milestone and four PR diffs into isolated local worktrees via the GitHub connector, verifying blob hashes. Local snapshot commits differ from remote commits. Use the connector for publication with head checks. T07 and T08 were rebuilt and published as #10 and #9. Their first fixes are in separate local worktrees. Replacement local Supabase passed database, Auth and Mailpit checks. Lumen Labs is seeded. The current scratch stack exposes SMTP on port 54325. It contains both the T03 and T07 migrations. Use both when checking against its migration history. Never print Supabase connection summaries.
+On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld. Main is at b3cb6b4. Git over HTTPS and gh returned authentication errors. The GitHub connector supports publication with expected-head checks. The local recovery used verified snapshots, so local commit IDs differ from GitHub. Compare tree IDs. The M0 tree matched GitHub at 34f9a4c after the shell merge.
+
+PRs #1 through #15 are merged into the foundation, including the stacked drawer and confirmation fixes. The integrated shell passed 223 unit tests, 40 development browser scenarios, 14 production scenarios, RLS, demo verification and hosted run 49029760560. T16 is in progress on its own branch. After integration, run the independent milestone security review and the full clean checkout and demo exit test. There has been no live model spend.
+
+The old scratch project named `stack` contains both M0 migrations and a Lumen Labs seed. Use it only for rollback-only database checks. It auto-confirms email and publishes its ports on all interfaces. Never use it for authentication or mailbox tests, restart it or print connection summaries. Use fresh isolated local projects with the guarded launcher for sign-ins. Standard browser ports are 3400, 3401 and 3416. Run type generation and browser checks sequentially within a checkout.
 
 ## Current state
 
@@ -53,9 +57,9 @@ The full stack reached 44 GB during image pulls on Docker's vfs driver. The M0 p
 
 ### Local authentication checks
 
-The first integrated app sign-in walkthrough verified five fictional users and their exact sets of 10, 4, 5, 3 and 2 navigation links for admin, member, counsel, finance and advisor respectively. The local Supabase gateway recorded one-time verification query parameters in its default access log. Seven such requests were counted on this disposable stack. Do not share those logs. Access logging for the proxy was disabled in the running scratch container and a harmless probe confirmed the change. A repeat sign-in added no verification log entry. Recreating the gateway loses that change. T07 must provide a reproducible safeguard and a disposable browser-test database and mailbox. Do not run fixture-creating browser checks against the seeded development project.
+The first integrated app sign-in walkthrough verified five fictional users and their exact sets of 10, 4, 5, 3 and 2 navigation links for admin, member, counsel, finance and advisor respectively. The local Supabase gateway recorded one-time verification query parameters in its default access log. Seven such requests were counted on this disposable stack. Do not share those logs. Access logging for the proxy was disabled in the running scratch container and a harmless probe confirmed the change. A repeat sign-in added no verification log entry. Recreating the gateway loses that change. T07 now checks the running gateway configuration with a synthetic probe and runs browser tests against a disposable database and mailbox. Do not run fixture-creating browser checks against the seeded development project.
 
-The T06 drawer fix in #12 was reviewed separately and merged into #7. The T11 client in #11 was merged into M0 and retained in the #5 conflict resolution. Across the integrated branches, lint, type checks, 221 unit tests, database tests and the rollback-only seed check passed. Additional fixes and a clean milestone run are still required. No live model spend.
+The T06 drawer fix in #12 was reviewed separately and merged into #7. The T11 client in #11 was merged into M0 and retained in the #5 conflict resolution. The T15 launcher check rejects existing auto-confirming projects. Existing confirmation timestamps need separate verification before using a hosted project.
 
 ## Owner decisions (2026-12-01)
 
