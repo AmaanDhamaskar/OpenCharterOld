@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M0-T09-seed |
 | Base | milestone/M0 |
 | Depends on | T03 for database integration, T07 for final auth walkthrough |
@@ -31,3 +31,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — PR opened for local-only Lumen Labs seed. Fresh reviewer assigned.
 
 - changes_requested — PR #8 round 1 found false success when the check SQL is missing. Fix executor assigned.
+
+- in_review — PR #8 fix 329e564 rejects missing or incomplete SQL. Fresh review round 2 assigned.
