@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T07-auth |
 | Base | milestone/M0 |
 | Depends on | T01 and T05; T03 schema for integration |
@@ -49,3 +49,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — PR #10 now includes independently approved T15. A fresh reviewer is verifying the combined authentication diff, including the mailbox confirmation gate.
 
 - in_review — APPROVE. Combined review verified the T15 fix, all 30 development browser checks and four production checks. Hosted run 49028822174 passed.
+
+- done — PR #10 squash-merged after independent verification of the separately reviewed T15 fix. T16 will restrict local development ports.
