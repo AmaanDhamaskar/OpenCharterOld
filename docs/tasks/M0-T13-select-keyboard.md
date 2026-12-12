@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M0-T13-select-keyboard |
 | Base | milestone/M0 |
 | Depends on | T06 |
@@ -28,3 +28,5 @@ Inspect the Radix select focus behavior, test actions and submitted values. Limi
 ## Log
 
 - in_progress — Executor assigned to diagnose and remove the keyboard timing failure before PR #6 can merge.
+
+- in_review — PR #13 at e9526fb. Reproduced delayed option focus using the browser clock. Thirty consecutive runs passed with retries off. Fresh review assigned.
