@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { mkdir, rmdir } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import ts from "typescript";
@@ -27,6 +28,24 @@ function refuse(reason) {
   throw new Error(`${reason} See docs/DATABASE.md for local project recovery.`);
 }
 
+export async function withDevelopmentStartupLock(workdir, start) {
+  const tempDir = join(workdir, "supabase", ".temp");
+  const lock = join(tempDir, "opencharter-start.lock");
+  try {
+    await mkdir(tempDir, { recursive: true });
+    await mkdir(lock);
+  } catch (error) {
+    if (error.code === "EEXIST")
+      refuse("Another local Supabase startup holds this checkout's lock.");
+    refuse("Could not lock this checkout for local Supabase startup.");
+  }
+  try {
+    return await start();
+  } finally {
+    await rmdir(lock);
+  }
+}
+
 async function inspect(type, ids, fields) {
   if (!ids.length) return [];
   const failure = `Could not inspect local Docker ${type} resources.`;
@@ -44,15 +63,14 @@ async function inspect(type, ids, fields) {
   }
 }
 
-async function list(type, filter, field = "ID") {
+async function list(type, filters, field = "ID") {
   const { stdout } = await docker(
     [
       type,
       "ls",
       ...(type === "container" ? ["--all"] : []),
       ...(type === "volume" ? [] : ["--no-trunc"]),
-      "--filter",
-      filter,
+      ...filters.flatMap((filter) => ["--filter", filter]),
       "--format",
       `{{.${field}}}`,
     ],
@@ -95,20 +113,33 @@ async function requireSupportedDocker() {
     throw new Error("pnpm db:start requires Linux Docker Engine 28 or later.");
 }
 
-async function requireProjectVolumes(projectId, workdir) {
-  const names = await list("volume", `name=^supabase_db_${projectId}$`, "Name");
-  const volumes = await inspect("volume", names, { labels: "Labels" });
-  // Supabase marks retained database volumes with its project ID. If a
-  // volume also records its checkout, require that to match.
-  for (const { labels } of volumes) {
-    if (
-      labels?.[projectLabel] !== projectId ||
-      (labels[workdirLabel] && labels[workdirLabel] !== workdir)
-    )
-      refuse(
-        "An unrelated Docker volume conflicts with this Supabase project.",
-      );
+async function hasProjectVolume(name, projectId, workdir, adoptRetainedVolume) {
+  const names = await list("volume", [`name=^${name}$`], "Name");
+  if (!names.length) return false;
+
+  const [{ labels, driver, scope, options }] = await inspect("volume", names, {
+    labels: "Labels",
+    driver: "Driver",
+    scope: "Scope",
+    options: "Options",
+  });
+  const owners = [labels?.[ownerLabel], labels?.[workdirLabel]].filter(
+    (owner) => owner !== undefined,
+  );
+  if (
+    labels?.[projectLabel] !== projectId ||
+    driver !== "local" ||
+    scope !== "local" ||
+    Object.keys(options ?? {}).length > 0 ||
+    owners.some((owner) => owner !== workdir)
+  ) {
+    refuse("An unrelated Docker volume conflicts with this Supabase project.");
   }
+  if (!owners.length && !adoptRetainedVolume)
+    refuse(
+      "The retained database volume has no checkout owner. Verify its origin before running pnpm db:start --adopt-retained-volume.",
+    );
+  return true;
 }
 
 async function readNetwork(id, name, workdir) {
@@ -138,14 +169,22 @@ async function readNetwork(id, name, workdir) {
   return network;
 }
 
-async function verifyProject(projectId, workdir, network, requireAll = false) {
-  const ids = new Set([
-    ...(await list("container", `label=${projectLabel}=${projectId}`)),
-    ...(await list(
-      "container",
+async function projectContainerIds(projectId) {
+  return new Set([
+    ...(await list("container", [`label=${projectLabel}=${projectId}`])),
+    ...(await list("container", [
       `name=^/supabase_(${services.join("|")})_${projectId}$`,
-    )),
+    ])),
   ]);
+}
+
+async function verifyProject(
+  projectId,
+  workdir,
+  network,
+  ids,
+  requireAll = false,
+) {
   const containers = await inspect("container", [...ids], {
     name: "Name",
     labels: "Config.Labels",
@@ -208,18 +247,59 @@ async function verifyProject(projectId, workdir, network, requireAll = false) {
   return Number(checked.get("kong")?.ports["8000/tcp"][0].HostPort);
 }
 
-export async function startDevelopmentSupabase(workdir, projectId) {
+async function stopNewProjectContainers(projectId, workdir, existingIds) {
+  const ownedIds = await list("container", [
+    `label=${projectLabel}=${projectId}`,
+    `label=${workdirLabel}=${workdir}`,
+  ]);
+  const newIds = ownedIds.filter((id) => !existingIds.has(id));
+  if (newIds.length)
+    await docker(
+      ["container", "stop", ...newIds],
+      "Could not stop containers from the failed startup.",
+    );
+}
+
+export async function startDevelopmentSupabase(
+  workdir,
+  projectId,
+  { adoptRetainedVolume = false } = {},
+) {
   await requireSupportedDocker();
   await requireDevelopmentConfig(workdir, projectId);
-  await requireProjectVolumes(projectId, workdir);
+  const volumeName = `supabase_db_${projectId}`;
+  const existingVolume = await hasProjectVolume(
+    volumeName,
+    projectId,
+    workdir,
+    adoptRetainedVolume,
+  );
   const networkName = `supabase_network_${projectId}`;
-  const ids = await list("network", `name=^${networkName}$`);
+  const ids = await list("network", [`name=^${networkName}$`]);
   if (ids.length > 1)
     refuse("Multiple Docker networks match this local Supabase project.");
   const existing = ids.length
     ? await readNetwork(ids[0], networkName, workdir)
     : undefined;
-  await verifyProject(projectId, workdir, existing);
+  const existingIds = await projectContainerIds(projectId);
+  await verifyProject(projectId, workdir, existing, existingIds);
+
+  if (!existingVolume) {
+    await docker(
+      [
+        "volume",
+        "create",
+        "--driver=local",
+        `--label=${projectLabel}=${projectId}`,
+        `--label=${ownerLabel}=${workdir}`,
+        volumeName,
+      ],
+      "Could not create the local Supabase database volume.",
+    );
+    // Creating a Docker volume can return an existing volume of the same name.
+    if (!(await hasProjectVolume(volumeName, projectId, workdir, false)))
+      refuse("Could not verify the local Supabase database volume.");
+  }
 
   let id = existing?.id;
   if (!id) {
@@ -239,11 +319,23 @@ export async function startDevelopmentSupabase(workdir, projectId) {
     await readNetwork(id, networkName, workdir);
   }
 
-  await startLocalSupabase(workdir, projectId, ["--network-id", id]);
-  return verifyProject(
-    projectId,
-    workdir,
-    await readNetwork(id, networkName, workdir),
-    true,
-  );
+  try {
+    await startLocalSupabase(workdir, projectId, ["--network-id", id]);
+    return await verifyProject(
+      projectId,
+      workdir,
+      await readNetwork(id, networkName, workdir),
+      await projectContainerIds(projectId),
+      true,
+    );
+  } catch (error) {
+    try {
+      await stopNewProjectContainers(projectId, workdir, existingIds);
+    } catch {
+      refuse(
+        `${error.message} Could not verify that containers from the failed startup were stopped.`,
+      );
+    }
+    throw error;
+  }
 }

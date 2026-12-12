@@ -1,4 +1,6 @@
-import { resolve } from "node:path";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { docker, requireLocalDocker, startLocalSupabase, supabase } = vi.hoisted(
@@ -18,11 +20,18 @@ vi.mock("./local-supabase.mjs", () => ({
 }));
 
 const launcher = "./development-supabase.mjs";
-const { startDevelopmentSupabase } = (await import(launcher)) as {
+const { startDevelopmentSupabase, withDevelopmentStartupLock } = (await import(
+  launcher
+)) as {
   startDevelopmentSupabase: (
     workdir: string,
     projectId: string,
+    options?: { adoptRetainedVolume?: boolean },
   ) => Promise<number>;
+  withDevelopmentStartupLock: <T>(
+    workdir: string,
+    start: () => Promise<T>,
+  ) => Promise<T>;
 };
 const workdir = resolve("fictional-checkout");
 const project = "opencharter";
@@ -51,7 +60,10 @@ function projectContainers() {
       service,
       {
         name: `/supabase_${service}_${project}`,
-        labels: { [projectLabel]: project, [workdirLabel]: workdir },
+        labels: { [projectLabel]: project, [workdirLabel]: workdir } as Record<
+          string,
+          string
+        >,
         running: true,
         mode: "network-id",
         networks: { supabase_network_opencharter: { NetworkID: "network-id" } },
@@ -61,9 +73,15 @@ function projectContainers() {
   );
 }
 
-function simulateProject(running = false) {
+function simulateProject({
+  running = false,
+  retainedVolume = false,
+  stopFails = false,
+} = {}) {
   let networkPresent = running;
+  let volumePresent = running || retainedVolume;
   const containers = projectContainers();
+  const present = new Set(running ? Object.keys(containers) : []);
   const network = {
     id: "network-id",
     name: "supabase_network_opencharter",
@@ -75,16 +93,32 @@ function simulateProject(running = false) {
     endpoints: {} as Record<string, object>,
   };
   const volume = {
-    labels: { [projectLabel]: project } as Record<string, string>,
+    driver: "local",
+    scope: "local",
+    options: null as Record<string, string> | null,
+    labels: {
+      [projectLabel]: project,
+      ...(running ? { [ownerLabel]: workdir } : {}),
+    } as Record<string, string>,
   };
-  startLocalSupabase.mockImplementation(async () => {
-    running = true;
-  });
+  function createContainers() {
+    Object.keys(containers).forEach((id) => present.add(id));
+  }
+  startLocalSupabase.mockImplementation(async () => createContainers());
   docker.mockImplementation(async ([type, action, ...args]) => {
     const response = (stdout: string) => ({ stdout: `${stdout}\n` });
     if (type === "version") return response("linux 29.0.0");
     switch (`${type} ${action}`) {
       case "volume ls":
+        return response(volumePresent ? "supabase_db_opencharter" : "");
+      case "volume create":
+        if (!volumePresent) {
+          volumePresent = true;
+          const labels = args
+            .filter((arg) => arg.startsWith("--label="))
+            .map((arg) => arg.slice("--label=".length).split("="));
+          volume.labels = Object.fromEntries(labels);
+        }
         return response("supabase_db_opencharter");
       case "volume inspect":
         return response(JSON.stringify(volume));
@@ -96,16 +130,20 @@ function simulateProject(running = false) {
       case "network inspect":
         return response(JSON.stringify(network));
       case "container ls": {
-        const filter = args[args.indexOf("--filter") + 1];
-        const matches = Object.entries(containers).filter(([, container]) =>
-          filter.startsWith("label=")
-            ? filter ===
-              `label=${projectLabel}=${container.labels[projectLabel]}`
-            : new RegExp(filter.slice("name=".length), "u").test(
-                container.name,
-              ),
+        const filters = args.flatMap((arg, index) =>
+          arg === "--filter" ? [args[index + 1]] : [],
         );
-        return response(running ? matches.map(([id]) => id).join("\n") : "");
+        const matches = [...present].filter((id) =>
+          filters.every((filter) => {
+            if (filter.startsWith("name="))
+              return new RegExp(filter.slice("name=".length), "u").test(
+                containers[id].name,
+              );
+            const [, label, value] = filter.split("=");
+            return containers[id].labels[label] === value;
+          }),
+        );
+        return response(matches.join("\n"));
       }
       case "container inspect":
         return response(
@@ -114,11 +152,17 @@ function simulateProject(running = false) {
             .map((id) => JSON.stringify(containers[id]))
             .join("\n"),
         );
+      case "container stop":
+        if (stopFails) throw new Error("Synthetic Docker stop failure");
+        args.forEach((id) => {
+          containers[id].running = false;
+        });
+        return response(args.join("\n"));
       default:
         throw new Error("Unexpected Docker command");
     }
   });
-  return { containers, network, volume };
+  return { containers, createContainers, network, present, volume };
 }
 
 describe("development Supabase loopback startup", () => {
@@ -135,15 +179,48 @@ describe("development Supabase loopback startup", () => {
 
   const start = () => startDevelopmentSupabase(workdir, project);
 
-  it("creates an owned loopback bridge and reuses it on repeat startup", async () => {
-    simulateProject();
+  it("blocks overlapping startup in a checkout and releases the lock after failure", async () => {
+    const checkout = await mkdtemp(join(tmpdir(), "opencharter-start-"));
+    const secondStart = vi.fn().mockResolvedValue(54321);
+    try {
+      await expect(
+        withDevelopmentStartupLock(checkout, async () => {
+          await expect(
+            withDevelopmentStartupLock(checkout, secondStart),
+          ).rejects.toThrow(/holds this checkout's lock/);
+          expect(secondStart).not.toHaveBeenCalled();
+          throw new Error("Synthetic startup failure");
+        }),
+      ).rejects.toThrow("Synthetic startup failure");
+      await expect(
+        withDevelopmentStartupLock(checkout, secondStart),
+      ).resolves.toBe(54321);
+    } finally {
+      await rm(checkout, { recursive: true, force: true });
+    }
+  });
+
+  it("creates an owned volume and loopback bridge and reuses them on repeat startup", async () => {
+    const { volume } = simulateProject();
     await expect(start()).resolves.toBe(54321);
     await expect(start()).resolves.toBe(54321);
+    expect(volume.labels).toEqual({
+      [projectLabel]: project,
+      [ownerLabel]: workdir,
+    });
     expect(
       docker.mock.calls
         .map(([args]) => args)
         .filter((args) => args[1] === "create"),
     ).toEqual([
+      [
+        "volume",
+        "create",
+        "--driver=local",
+        `--label=${projectLabel}=${project}`,
+        `--label=${ownerLabel}=${workdir}`,
+        "supabase_db_opencharter",
+      ],
       [
         "network",
         "create",
@@ -185,20 +262,77 @@ describe("development Supabase loopback startup", () => {
   ])(
     "refuses %s before invoking Supabase",
     async (_name, service, port, addresses) => {
-      const { containers } = simulateProject(true);
+      const { containers } = simulateProject({ running: true });
       containers[service].ports[port] = addresses;
       await expect(start()).rejects.toThrow(
         /port bindings.*docs\/DATABASE\.md/,
       );
       expect(startLocalSupabase).not.toHaveBeenCalled();
+      expect(docker.mock.calls.some(([args]) => args[1] === "stop")).toBe(
+        false,
+      );
     },
   );
 
-  it("rejects a new stack if the effective bindings are unsafe", async () => {
+  it("stops all new containers if their effective bindings are unsafe", async () => {
     const { containers } = simulateProject();
     containers.inbucket.ports["8025/tcp"] = [publication(54324, "0.0.0.0")];
     await expect(start()).rejects.toThrow(/port bindings/);
     expect(startLocalSupabase).toHaveBeenCalledOnce();
+    expect(
+      docker.mock.calls
+        .map(([args]) => args)
+        .filter((args) => args[1] === "stop"),
+    ).toEqual([["container", "stop", ...Object.keys(containers)]]);
+    expect(Object.values(containers).every(({ running }) => !running)).toBe(
+      true,
+    );
+    expect(docker.mock.calls.some(([args]) => args[1] === "rm")).toBe(false);
+  });
+
+  it("preserves pre-existing containers and containers from other checkouts", async () => {
+    const { containers, present } = simulateProject({ running: true });
+    present.delete("inbucket");
+    containers.inbucket.ports["8025/tcp"] = [publication(54324, "0.0.0.0")];
+    containers.foreign = {
+      ...containers.auth,
+      name: "/supabase_unrelated_opencharter",
+      labels: {
+        [projectLabel]: project,
+        [workdirLabel]: "/other/checkouts/opencharter",
+      },
+    };
+    await expect(start()).rejects.toThrow(/port bindings/);
+    expect(
+      docker.mock.calls
+        .map(([args]) => args)
+        .filter((args) => args[1] === "stop"),
+    ).toEqual([["container", "stop", "inbucket"]]);
+    expect(containers.inbucket.running).toBe(false);
+    expect(containers.auth.running).toBe(true);
+    expect(containers.db.running).toBe(true);
+    expect(containers.foreign.running).toBe(true);
+  });
+
+  it("stops project containers a failed Supabase CLI command already created", async () => {
+    const { createContainers } = simulateProject();
+    startLocalSupabase.mockImplementation(async () => {
+      createContainers();
+      throw new Error("Could not start local Supabase.");
+    });
+    await expect(start()).rejects.toThrow("Could not start local Supabase.");
+    expect(docker).toHaveBeenCalledWith(
+      ["container", "stop", "auth", "db", "inbucket", "kong", "rest"],
+      expect.any(String),
+    );
+  });
+
+  it("reports both the unsafe binding and an unverified cleanup", async () => {
+    const { containers } = simulateProject({ stopFails: true });
+    containers.inbucket.ports["8025/tcp"] = [publication(54324, "0.0.0.0")];
+    await expect(start()).rejects.toThrow(
+      /non-loopback port bindings.*Could not verify that containers.*were stopped/,
+    );
   });
 
   it("rejects a new stack with a missing service", async () => {
@@ -210,7 +344,7 @@ describe("development Supabase loopback startup", () => {
   });
 
   it("rejects a network with another checkout's ownership label", async () => {
-    const { network } = simulateProject(true);
+    const { network } = simulateProject({ running: true });
     network.labels[ownerLabel] = "/other/checkouts/opencharter";
     await expect(start()).rejects.toThrow(
       /network is unsafe or belongs to another checkout/,
@@ -219,21 +353,21 @@ describe("development Supabase loopback startup", () => {
   });
 
   it("rejects a bridge configured for direct routing", async () => {
-    const { network } = simulateProject(true);
+    const { network } = simulateProject({ running: true });
     network.options["com.docker.network.bridge.gateway_mode_ipv4"] = "routed";
     await expect(start()).rejects.toThrow(/network is unsafe/);
     expect(startLocalSupabase).not.toHaveBeenCalled();
   });
 
   it("rejects a network attached to an unrelated container", async () => {
-    const { network } = simulateProject(true);
+    const { network } = simulateProject({ running: true });
     network.endpoints.unrelated = {};
     await expect(start()).rejects.toThrow(/unrelated container/);
     expect(startLocalSupabase).not.toHaveBeenCalled();
   });
 
   it("rejects another checkout's containers", async () => {
-    const { containers } = simulateProject(true);
+    const { containers } = simulateProject({ running: true });
     containers.db.labels[workdirLabel] = "/other/checkouts/opencharter";
     await expect(start()).rejects.toThrow(
       /container is unsafe or belongs to another checkout/,
@@ -242,16 +376,67 @@ describe("development Supabase loopback startup", () => {
   });
 
   it("rejects an unlabeled container using a required service's name", async () => {
-    const { containers } = simulateProject(true);
+    const { containers } = simulateProject({ running: true });
     Reflect.deleteProperty(containers.kong.labels, projectLabel);
     await expect(start()).rejects.toThrow(/container is unsafe/);
     expect(startLocalSupabase).not.toHaveBeenCalled();
   });
 
   it("rejects an unrelated same-name volume", async () => {
-    const { volume } = simulateProject();
+    const { volume } = simulateProject({ retainedVolume: true });
     delete volume.labels[projectLabel];
     await expect(start()).rejects.toThrow(/unrelated Docker volume/);
+    expect(startLocalSupabase).not.toHaveBeenCalled();
+  });
+
+  it("reuses an owned database volume after its network and containers are removed", async () => {
+    const { volume } = simulateProject({ retainedVolume: true });
+    volume.labels[ownerLabel] = workdir;
+    await expect(start()).resolves.toBe(54321);
+    expect(
+      docker.mock.calls.some(
+        ([args]) => args[0] === "volume" && args[1] === "create",
+      ),
+    ).toBe(false);
+  });
+
+  it("requires an explicit opt-in for a project-only legacy volume", async () => {
+    const { volume } = simulateProject({ retainedVolume: true });
+    await expect(start()).rejects.toThrow(
+      /no checkout owner.*--adopt-retained-volume/,
+    );
+    expect(startLocalSupabase).not.toHaveBeenCalled();
+    expect(docker.mock.calls.some(([args]) => args[1] === "create")).toBe(
+      false,
+    );
+
+    await expect(
+      startDevelopmentSupabase(workdir, project, { adoptRetainedVolume: true }),
+    ).resolves.toBe(54321);
+    expect(volume.labels).toEqual({ [projectLabel]: project });
+    await expect(start()).rejects.toThrow(/no checkout owner/);
+  });
+
+  it.each([ownerLabel, workdirLabel])(
+    "refuses to adopt a volume owned by another checkout according to %s",
+    async (label) => {
+      const { volume } = simulateProject({ retainedVolume: true });
+      volume.labels[label] = "/other/checkouts/opencharter";
+      await expect(
+        startDevelopmentSupabase(workdir, project, {
+          adoptRetainedVolume: true,
+        }),
+      ).rejects.toThrow(/unrelated Docker volume/);
+      expect(startLocalSupabase).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses to adopt a project-only volume with custom driver options", async () => {
+    const { volume } = simulateProject({ retainedVolume: true });
+    volume.options = { type: "none", device: "/other/checkout", o: "bind" };
+    await expect(
+      startDevelopmentSupabase(workdir, project, { adoptRetainedVolume: true }),
+    ).rejects.toThrow(/unrelated Docker volume/);
     expect(startLocalSupabase).not.toHaveBeenCalled();
   });
 
