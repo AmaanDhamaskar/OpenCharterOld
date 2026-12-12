@@ -33,3 +33,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — APPROVE. PR #6 investor and secret jobs green; rerun workspace job with T03 integrated.
 
 - in_review — APPROVE. Hosted run 46888131914 passed install, licence, lint, typecheck, unit, investor and secrets. Supabase startup succeeded. DB step awaits T03 runner on base.
+
+- in_review — APPROVE. PR #6 updated to dce8cd4 with the integrated T03 and T11 database runners. Waiting for hosted verification.
