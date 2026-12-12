@@ -1,0 +1,10 @@
+project_id = "opencharter"
+
+[api]
+schemas = ["public", "storage", "graphql_public"]
+
+[db]
+major_version = 17
+
+[db.seed]
+enabled = false
