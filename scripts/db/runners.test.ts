@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { devNull, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -25,6 +25,7 @@ appendFileSync(env.CALL_LOG, JSON.stringify({
   port: env.PGPORT,
   user: env.PGUSER,
   password: env.PGPASSWORD,
+  passfile: env.PGPASSFILE,
   database: env.PGDATABASE,
   sslMode: env.PGSSLMODE,
   tlsPassword: env.PGSSLPASSWORD,
@@ -88,6 +89,7 @@ describe("database runners", () => {
       SUPABASE_DB_URL:
         "postgresql://fixture%40user:fixture%3Acredential@database.invalid:6543/test%2Ddb?sslmode=verify-full&sslpassword=fixture%2Ftls",
       PGSERVICE: "other-database",
+      PGSSLMODE: "disable",
       FAIL_PUSH: "1",
     });
     expect(calls()).toEqual([
@@ -104,6 +106,7 @@ describe("database runners", () => {
         port: "6543",
         user: "fixture@user",
         password: "fixture:credential",
+        passfile: devNull,
         database: "test-db",
         sslMode: "verify-full",
         tlsPassword: "fixture/tls",
@@ -114,6 +117,67 @@ describe("database runners", () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toMatch(/^Deployment migrations failed\.[^\n]*\n$/);
+  });
+
+  it.each([
+    "sslmode=require&sslmode=disable",
+    "sslmode=verify-full&%73slmode=require",
+    "application_name=first&application_name=second",
+    "passfile=fixture.pgpass",
+    "sslmode=prefer",
+  ])(
+    "rejects the deployment URL option %s before invoking the CLI",
+    (query) => {
+      const result = run("migrate.sh", ["--remote"], {
+        SUPABASE_DB_URL: `postgresql://fixture:fixture@database.invalid/test?${query}`,
+      });
+      expect(result.status).toBe(1);
+      expect(calls()).toEqual([]);
+    },
+  );
+
+  it("requires the deployment password from the URL environment variable", () => {
+    const passfile = join(temporary, ".pgpass");
+    writeFileSync(
+      passfile,
+      "database.invalid:5432:test:fixture:file-fixture\n",
+      {
+        mode: 0o600,
+      },
+    );
+    const env = {
+      HOME: temporary,
+      PGPASSFILE: passfile,
+      PGPASSWORD: "ambient-fixture",
+    };
+    const missingPassword = run("migrate.sh", ["--remote"], {
+      ...env,
+      SUPABASE_DB_URL: "postgresql://fixture@database.invalid/test",
+    });
+    expect(missingPassword.status).toBe(1);
+    expect(calls()).toEqual([]);
+
+    const explicitPassword = run("migrate.sh", ["--remote"], {
+      ...env,
+      SUPABASE_DB_URL: "postgresql://fixture:url-fixture@database.invalid/test",
+    });
+    expect(explicitPassword.status).toBe(0);
+    expect(calls()).toEqual([
+      expect.objectContaining({
+        password: "url-fixture",
+        passfile: devNull,
+        sslMode: "require",
+      }),
+    ]);
+  });
+
+  it("rejects an inherited TLS mode that allows a plaintext connection", () => {
+    const result = run("migrate.sh", ["--remote"], {
+      SUPABASE_DB_URL: "postgresql://fixture:fixture@database.invalid/test",
+      PGSSLMODE: "disable",
+    });
+    expect(result.status).toBe(1);
+    expect(calls()).toEqual([]);
   });
 
   it("migrates and tests the selected container on its non-default port", () => {

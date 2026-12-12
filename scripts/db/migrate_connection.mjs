@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { devNull } from "node:os";
 import process from "node:process";
 import { URL } from "node:url";
 
@@ -10,8 +11,9 @@ const parameterEnv = new Map([
   ["sslkey", "PGSSLKEY"],
   ["sslpassword", "PGSSLPASSWORD"],
   ["sslrootcert", "PGSSLROOTCERT"],
-  ["passfile", "PGPASSFILE"],
 ]);
+
+const requiredTlsModes = new Set(["require", "verify-ca", "verify-full"]);
 
 function connectionEnv(rawUrl) {
   const url = new URL(rawUrl);
@@ -19,6 +21,7 @@ function connectionEnv(rawUrl) {
     !["postgres:", "postgresql:"].includes(url.protocol) ||
     !url.hostname ||
     !url.username ||
+    !url.password ||
     !url.pathname.slice(1) ||
     url.hash
   ) {
@@ -29,6 +32,8 @@ function connectionEnv(rawUrl) {
     ...process.env,
     // An ambient service can override PGHOST, PGUSER and the other URL fields.
     PGSERVICE: "",
+    // Disable both the ambient password file and the client's default file.
+    PGPASSFILE: devNull,
     PGHOST: url.hostname.replace(/^\[|\]$/g, ""),
     PGPORT: url.port || "5432",
     PGUSER: decodeURIComponent(url.username),
@@ -37,12 +42,19 @@ function connectionEnv(rawUrl) {
   };
   delete env.SUPABASE_DB_URL;
 
+  const options = new Set();
   for (const [key, value] of url.searchParams) {
     const variable = parameterEnv.get(key);
     if (!variable)
       throw new Error("Unsupported deployment database URL option");
+    if (options.has(key))
+      throw new Error("Duplicate deployment database URL option");
+    options.add(key);
     env[variable] = value;
   }
+  env.PGSSLMODE ??= "require";
+  if (!requiredTlsModes.has(env.PGSSLMODE))
+    throw new Error("Deployment database connections require TLS");
   return env;
 }
 

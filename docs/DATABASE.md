@@ -38,10 +38,14 @@ migrations and fixtures in one transaction and rolls back on completion or disco
 runner suppresses connection diagnostics that may contain credentials.
 
 For a deployment, supply `SUPABASE_DB_URL` in the environment and run `pnpm db:migrate --remote`.
-Use a direct PostgreSQL or session pooler URL. The runner passes connection fields through the
-Supabase CLI's PostgreSQL environment settings and records applied migrations in Supabase's
-migration history. Supported URL query parameters are `sslmode`, `sslrootcert`, `sslcert`, `sslkey`,
-`sslpassword`, `connect_timeout`, `application_name`, and `passfile`.
+Use a direct PostgreSQL or session pooler URL with a nonempty, URL-encoded password. The runner
+passes connection fields through the Supabase CLI's PostgreSQL environment settings and records
+applied migrations in Supabase's migration history. It requires TLS and defaults to
+`sslmode=require`. Use `sslmode=verify-full` for server identity verification or
+`sslmode=verify-ca` for certificate-chain verification. Supported URL query parameters are
+`sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `sslpassword`, `connect_timeout`, and
+`application_name`. Each parameter may appear once. The runner uses only the password from
+`SUPABASE_DB_URL`.
 
 ## Tenancy contract
 
