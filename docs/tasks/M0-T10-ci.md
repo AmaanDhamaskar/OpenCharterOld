@@ -41,3 +41,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — APPROVE. PR #6 updated to 923c901 with the approved T13 keyboard test plus T03 and T11 database runners. Waiting for hosted verification.
 
 - in_review — Run 49023799045 passed 214 unit tests, licence, investor and secret checks. Supabase startup failed before DB or browser tests. The prior run on the same configuration started successfully. Requested a retry of the failed workspace job only.
+
+- in_review — Run 49023799045 retry started Supabase and passed RLS, smoke and keyboard selection. The remaining failure was Dismiss notification focus at line 210. PR #14 is already in independent review for this reproduction.
