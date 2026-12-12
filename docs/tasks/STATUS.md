@@ -18,7 +18,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld. Main is at b3cb6b4. Use the GitHub connector with expected-head checks for publication. Git over HTTPS and gh returned authentication errors. Local snapshot commit IDs differ from GitHub. Compare tree IDs.
 
-PRs #1 through #16 have been merged into M0. The verified milestone tree at 1c57c84 is f57f2a3a72334506aa22d461613783025b7f9299. The clean-clone checks, five-role demo walkthrough and extra independent security review are in progress. Review any new findings through separate tasks before opening the milestone PR. No live model spend.
+PRs #1 through #16 have been merged into M0. The verified milestone tree at 1c57c84 is f57f2a3a72334506aa22d461613783025b7f9299. Initial clean-clone checks passed for both services, all five demo identities and 248 unit tests. The independent audit requested changes. See docs/reviews/M0.md. T17 owns company scoping, T18 owns navigation focus and T19 owns enrollment assurance. Complete each through independent review and repeat milestone verification before merging. No live model spend.
 
 The old local Supabase project named `stack` auto-confirms addresses and publishes ports on all interfaces. Use it only for rollback-only database checks. Never restart it or use it for sign-in. The replacement demo uses an isolated loopback project with alternate ports 54821, 54822, 54824 and 54825. Use pnpm db:start in its own checkout. Avoid CLI connection output and run type generation and browser checks sequentially for each checkout.
 
@@ -26,7 +26,7 @@ The old local Supabase project named `stack` auto-confirms addresses and publish
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M0 Foundation (in review) |
+| Current milestone | M0 Foundation (audit fixes) |
 | Milestone branch | `milestone/M0` |
 | Last milestone review | none |
 
