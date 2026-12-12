@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T01-vault-schema |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Ready for assignment.
 
 - in_progress — Executor assigned the only active migration for tenant and version storage. Publish schema contracts for later tasks.
+
+- in_review — PR #25 at fb893c0. Fresh reviewer assigned. Disposable startup stalled. The executor ran all SQL suites with the new migration in one local rollback-only transaction and verified that no vault tables remained. CI must exercise the full migration chain.
