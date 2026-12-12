@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M0-T12-drawer-focus |
 | Base | task/M0-T06-ui |
 | Depends on | T06 workspace layout |
@@ -27,3 +27,5 @@ Only packages/ui/src/records.tsx and focused packages/ui/e2e regression tests. N
 ## Log
 
 - todo — Narrow follow-up to T06 review round 3. Stack on the UI branch and include both approvals in the milestone.
+
+- in_progress — Executor assigned to restore focus when resizing a workspace with the drawer open.
