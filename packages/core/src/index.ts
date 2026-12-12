@@ -22,3 +22,33 @@ export type {
   InvitationAssignment,
   InvitationStatus,
 } from "./invitations.ts";
+
+export {
+  civilDateSchema,
+  companyProfileInputSchema,
+  companyProfileSchema,
+  documentVersionReferenceSchema,
+  jurisdictionSchema,
+  organizationInputSchema,
+  organizationSchema,
+  personInputSchema,
+  personSchema,
+  registeredAgentReferenceSchema,
+  roleHeldInputSchema,
+  roleHeldSchema,
+  stockClassReferenceSchema,
+} from "./company-record.ts";
+export type {
+  CompanyProfile,
+  CompanyProfileInput,
+  Organization,
+  OrganizationInput,
+  Person,
+  PersonInput,
+  RoleHeld,
+  RoleHeldInput,
+  StockClassReference,
+} from "./company-record.ts";
+
+export { recordEventPayloadSchema } from "./record-events.ts";
+export type { RecordEventPayload } from "./record-events.ts";
