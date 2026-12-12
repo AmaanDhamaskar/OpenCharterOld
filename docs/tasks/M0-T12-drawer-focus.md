@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T12-drawer-focus |
 | Base | task/M0-T06-ui |
 | Depends on | T06 workspace layout |
@@ -33,3 +33,5 @@ Only packages/ui/src/records.tsx and focused packages/ui/e2e regression tests. N
 - in_review — PR #12 at e6b97d0 targets the UI branch. Independent review assigned for focus recovery and regression coverage.
 
 - in_review — APPROVE. The regression failed as expected before the fix. All 24 UI and two smoke scenarios now pass.
+
+- done — PR #12 squash-merged into the T06 UI branch after independent approval. Its final integration into M0 goes through PR #7.
