@@ -18,7 +18,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld. Main is at b3cb6b4. Use the GitHub connector with expected-head checks for publication. Git over HTTPS and gh returned authentication errors. Local snapshot commit IDs differ from GitHub. Compare tree IDs.
 
-All 20 tasks are done on milestone/M0 at 0e43fc2 with verified tree ae38ce1dd9e30ee118034d798854ddefe4974cba. The repeat clean-clone checks passed with 254 unit tests and 43 browser checks. The independent audit follow-up approved the branch after the fixes to company scoping, enrollment checks and drawer focus. See docs/reviews/M0.md for the initial audit. Hosted run 49037483242 passed on its second attempt without a code change. No live evaluations.
+All 20 tasks are done on milestone/M0 at 0e43fc2 with verified tree ae38ce1dd9e30ee118034d798854ddefe4974cba. The repeat clean-clone checks passed with 254 unit tests and 43 browser checks. The independent audit follow-up approved the branch after the fixes to company scoping, enrollment checks and drawer focus. [Milestone PR #21](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/21) is open against main. Wait for its hosted checks, then merge with a merge commit and start M1. Hosted run 49037483242 passed on its second attempt without a code change. No live evaluations.
 
 The old local Supabase project named `stack` auto-confirms addresses and publishes ports on all interfaces. Use it only for rollback-only database checks. Never restart it or use it for sign-in. The replacement demo uses an isolated loopback project with alternate ports 54821, 54822, 54824 and 54825. Use pnpm db:start in its own checkout. Avoid CLI connection output and run type generation and browser checks sequentially for each checkout.
 
@@ -26,9 +26,9 @@ The old local Supabase project named `stack` auto-confirms addresses and publish
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M0 Foundation (reviewed) |
+| Current milestone | M0 Foundation (PR #21 open) |
 | Milestone branch | `milestone/M0` |
-| Last milestone review | none |
+| Last milestone review | [M0](../reviews/M0.md) · [PR #21](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/21) |
 
 ## Tasks
 
