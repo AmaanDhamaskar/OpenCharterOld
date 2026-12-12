@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | done |
 | Branch | task/M0-T06-ui |
 | Base | milestone/M0 |
 | Depends on | T01 for integrated checks |
@@ -43,3 +43,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - in_review — PR #7 includes the approved T12 interaction fix. Fresh review of the combined UI diff assigned.
 
 - in_review — APPROVE after T12 integration. All earlier reproductions passed, including keyboard recovery after resizing. Independent review confirmed 24 component scenarios and both smoke tests.
+
+- done — PR #7 squash-merged with the separately approved T12 drawer fix. T08 owns integration into the application.
