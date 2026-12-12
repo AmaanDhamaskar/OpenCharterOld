@@ -16,8 +16,8 @@ import {
 } from "../../../../../lib/auth/access-inputs";
 import styles from "../../../../../lib/auth/auth.module.css";
 import {
+  getSessionMembership,
   getSessionUser,
-  listMyMemberships,
 } from "../../../../../lib/auth/session";
 import { createSessionClient } from "../../../../../lib/auth/supabase";
 import {
@@ -129,10 +129,8 @@ export default async function AccessPage({
   const { companyId } = await params;
   if (!companyIdSchema.safeParse(companyId).success) notFound();
   if (!(await getSessionUser())) redirect("/sign-in");
-  const company = (await listMyMemberships()).find(
-    (entry) => entry.company_id === companyId && entry.role === "admin",
-  );
-  if (!company) notFound();
+  const company = await getSessionMembership(companyId);
+  if (company?.role !== "admin") notFound();
   const client = await createSessionClient();
   if (!client) notFound();
 

@@ -107,6 +107,12 @@ applied migrations in Supabase's migration history. It requires TLS and defaults
   company name and their own membership. Admins can also rename their company and see its
   memberships, invitation metadata and audit log. Read invitations with an explicit column
   projection. Only the backend can query `token_hash`.
+- After verifying the signed-in user, the workspace calls `get_default_company_id()` to discover
+  its company. This authenticated-only function takes no arguments, runs under the caller's RLS
+  policies and returns the first company ID in ascending UUID order for `auth.uid()`, or `null`.
+  Membership details and company names are queried by both the verified user ID and the chosen
+  company ID. Access administration and invitation issuance use the requested company ID and
+  require an admin membership there.
 - Use `opencharter_private.is_member(company_id)`, `has_role(company_id, roles)`,
   `has_scope(company_id, scope)` and `can_see_privileged(company_id)` in RLS policies. The schema
   stays outside the Data API's exposed schemas. The helpers resolve the caller with `auth.uid()`.
