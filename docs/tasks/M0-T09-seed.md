@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M0 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M0-T09-seed |
 | Base | milestone/M0 |
 | Depends on | T03 for database integration, T07 for final auth walkthrough |
@@ -33,3 +33,5 @@ See [build status](STATUS.md) and the task review for lifecycle evidence.
 - changes_requested — PR #8 round 1 found false success when the check SQL is missing. Fix executor assigned.
 
 - in_review — PR #8 fix 329e564 rejects missing or incomplete SQL. Fresh review round 2 assigned.
+
+- changes_requested — Round 2 found that valid but truncated check SQL can still pass. Final fix executor assigned to verify completion.

@@ -38,7 +38,7 @@ On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld 
 | [M0-T06](M0-T06-ui.md) | Accessible foundation components | in_review | `task/M0-T06-ui` | 2 | Final UI fixes on PR #7 at 338d0fc. Review round 3 assigned. |
 | [M0-T07](M0-T07-auth.md) | Authenticated invitation and membership flow | in_progress | `task/M0-T07-auth` | 0 | T01 and T05 merged. T03 schema frozen; executor owns next migration and authentication UI. |
 | [M0-T08](M0-T08-shell.md) | Application shell and scoped workspaces | in_progress | `task/M0-T08-shell` | 0 | Executor assigned. Shell implementation uses T06/T07 contracts, full integration required before merge. |
-| [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | in_review | `task/M0-T09-seed` | 1 | PR #8 fix 329e564 rejects missing or incomplete SQL. Fresh review round 2 assigned. |
+| [M0-T09](M0-T09-seed.md) | Fictional demo company and role fixtures | changes_requested | `task/M0-T09-seed` | 2 | Round 2 found that valid but truncated check SQL can still pass. Final fix executor assigned to verify completion. |
 | [M0-T10](M0-T10-ci.md) | Continuous verification | in_review | `task/M0-T10-ci` | 1 | APPROVE. Hosted run 46888131914 passed install, licence, lint, typecheck, unit, investor and secrets. Supabase startup succeeded. DB step awaits T03 runner on base. |
 | [M0-T11](M0-T11-test-connection.md) | Environment-only test database connection | in_progress | `task/M0-T11-test-connection` | 0 | Dedicated fix for password-file fallback reproduced in T03 review. |
 
