@@ -16,21 +16,21 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 ## Resume checkpoint
 
-On 2026-12-12 the replacement checkout pointed to AmaanDhamaskar/OpenCharterOld. The original main was b3cb6b4. Use the GitHub connector with expected-head checks for publication. Git over HTTPS and gh returned authentication errors. Local snapshot commit IDs differ from GitHub. Compare tree IDs.
+M1 Record and vault starts from main at bf29be6 after M0 merged via [PR #21](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/21). The GitHub repository for this build is AmaanDhamaskar/OpenCharterOld. The replacement cloud checkout uses verified local snapshots. Compare Git trees, since local commit IDs differ. Publish with the GitHub connector and expected branch heads. Git HTTPS and gh authentication failed on this machine.
 
-M0 merged into main with [PR #21](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/21) at 60cebfc after [hosted run 49039404700](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/49039404700) passed. All 20 tasks and 34 review rounds are recorded. The independent audit approved the integrated fixes. The final clean clone passed 254 unit tests, 43 browser checks and all five role walkthroughs. No live model spend. Next milestone is M1 Record and vault.
-
-The old local Supabase project named `stack` auto-confirms addresses and publishes ports on all interfaces. Use it only for rollback-only database checks. Never restart it or use it for sign-in. The replacement demo uses an isolated loopback project with alternate ports 54821, 54822, 54824 and 54825. Use pnpm db:start in its own checkout. Avoid CLI connection output and run type generation and browser checks sequentially for each checkout.
+Only one task owns new migrations at a time. Use dedicated disposable Supabase projects with alternate ports for migration tests. Do not change the original project named stack. A loopback-only development project named opencharter uses ports 54821/54822/54824/54825 and has the four approved M0 migrations. Apply only reviewed changes there. The built-in browser runner creates isolated projects. Avoid simultaneous browser builds on the two-CPU host. No live evaluations or real company data.
 
 ## Current state
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M0 Foundation (merged) |
-| Milestone branch | `milestone/M0` |
+| Current milestone | M1 Record and vault (opened) |
+| Milestone branch | `milestone/M1` |
 | Last milestone review | [M0](../reviews/M0.md) · [PR #21](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/21) |
 
 ## Tasks
+
+### M0 Foundation (merged)
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -54,6 +54,11 @@ The old local Supabase project named `stack` auto-confirms addresses and publish
 | [M0-T18](M0-T18-drawer-tab.md) | Preserve keyboard progress after compact drawer navigation | done | `task/M0-T18-drawer-tab` | 1 | PR #17 squash-merged after independent review. Repeat the complete integrated suite after the access changes. |
 | [M0-T19](M0-T19-enrollment.md) | Verify credential ownership across invitation enrollment | done | `task/M0-T19-enrollment` | 1 | PR #19 squash-merged after independent verification of PKCE invitation enrollment. T20 remains required for ordinary signup. |
 | [M0-T20](M0-T20-first-confirmation.md) | Protect credential ownership at first email confirmation | done | `task/M0-T20-first-confirmation` | 1 | PR #20 squash-merged. First confirmation now clears the pre-verification password. Check the deployed Auth version and existing identities before admitting users. |
+
+### M1 Record and vault
+
+| Task | Title | State | Branch | Review rounds | Notes |
+| --- | --- | --- | --- | --- | --- |
 
 ## Local verification environment
 
