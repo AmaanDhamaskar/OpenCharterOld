@@ -30,3 +30,5 @@ May touch apps/web/lib/auth/session.ts, apps/web/lib/workspace/membership.ts, th
 - in_progress — Executor assigned to the first M0 audit finding. Separate session company discovery from all membership detail queries. Own the next migration.
 
 - in_review — PR #18. Fresh reviewer assigned after the executor passed 41 browser tests and isolated database checks including two-company authority separation.
+
+- in_review — APPROVE. A fresh reviewer verified the authenticated-only discovery RPC and both filters on company reads. Hosted run 49035299559 passed.
