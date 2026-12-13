@@ -329,6 +329,14 @@ describe("complete monetary expressions", () => {
     ["USD 125.00\n-million", "USD 125.00"],
     ["USD 125.00 \u2060–\u2028 \u200Bm\u2060illion", "USD 125.00"],
     ["USD 125.00\u0085−\r\n\u2060MLN", "USD 125.00"],
+    ["USD 125.00\n- M", "USD 125.00"],
+    ["USD 125.00\r\n- t, payable on demand", "USD 125.00"],
+    ["USD 125.00\u2028\u200B– M\u2060‑EUR", "USD 125.00"],
+    ["USD 125.00\n- K-US$250", "USD 125.00"],
+    ["USD 125.00\n- MUSD", "USD 125.00"],
+    ["USD 125.00\n- million-dollar adjustment", "USD 125.00"],
+    ["USD 125.00\n- 250 M-USD", "USD 125.00"],
+    ["USD 125.00\n- 250 quintillion", "USD 125.00"],
     ["USD 125.00\n–250.00", "USD 125.00"],
     ["USD 1\n,250.50", "USD 1"],
     ["USD 1.\r\n 250", "USD 1"],
@@ -586,6 +594,7 @@ describe("scalar ranges and standalone values", () => {
       last: ["USD 500,000,000.00", "USD 500000000.00"],
       counterparts: [
         "250-million",
+        "250 MUSD",
         "$ .\n250",
         "(− US$ 250)",
         "250 USD",
@@ -652,6 +661,10 @@ describe("scalar ranges and standalone values", () => {
     ["\r\n-", "Renewal requires written consent."],
     ["\u2028\u200B–", "Renewal requires written consent."],
     ["\u2028\u200B–", "Milestones require written consent."],
+    ["\n-", "M&A transactions require board approval."],
+    ["\n-", "T-shirts may not be expensed."],
+    ["\u2028\u200B–", "M\u2060&\u200BA transactions require board approval."],
+    ["\r\n  −", "B‑CORPORATION status is under review."],
   ])("keeps exact standalone citations before %j %s", async (bullet, prose) => {
     const page = {
       page: 1,
@@ -716,6 +729,9 @@ describe("scalar ranges and standalone values", () => {
     "\n– 2.\r\n\u200B(May be renewed after signing.)",
     "\n- 30 (May be renewed after signing.)",
     "\n- 30 “USD” is the reporting currency.",
+    "\n- 30 T-shirts are excluded from reimbursement.",
+    "\n- 30 M&A transactions require board approval.",
+    "\n- 30 MLN-labelled forms are out of date.",
   ])(
     "preserves a precise amount and date before a numbered bullet %j",
     async (bullet) => {

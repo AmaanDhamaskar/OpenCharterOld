@@ -56,23 +56,29 @@ For monetary citations, the boundary check also rejects external signs, accounti
 and known scale suffixes. A scale can follow the number directly, across whitespace, or after a
 single dash (including Unicode dashes and the minus sign). Whitespace and line breaks are allowed
 on either side of the dash, so `USD 125.00` followed by `-million` on the next line is incomplete.
+A supported currency code or a currency symbol can also be attached to a scale, as in `MUSD`.
 
 A separate line starting with `1.` or `1)` and a prose word can be a numbered bullet. The prose
 may wrap to the next line after the marker and may start with opening quotes or brackets. A dash
 followed by prose like `- Including USD 250.00 in the travel budget requires written approval.` can
-start a separate bullet. A line-leading dash followed by an integer and prose on the same line can
-also be a bullet, including `- 30-day notice`, `- 30 (May be renewed.)` and
-`- 30 “USD” is the reporting currency.`
-An unquoted monetary scale or currency code after the integer can signal a monetary endpoint,
-and a month name can signal a date endpoint. A dash with a bare number, full date, or currency
-amount can continue a range across a line break.
+start a separate bullet. A scale prefix joined directly to a letter by a dash or ampersand can
+begin prose after a line-leading dash, as in `- T-shirts` and `- M&A transactions`. The checker
+keeps the scale when the joined token is a supported currency code, three uppercase ASCII letters,
+a currency symbol with an optional prefix, or a dollar, euro, pound, or yen. For example,
+`- M-EUR` and `- million-dollar` can continue a wrapped amount. A line-leading dash followed by
+an integer and prose on the same line can also be a bullet, including `- 30-day notice`,
+`- 30 (May be renewed.)`, and `- 30 “USD” is the reporting currency.` An unquoted monetary scale
+or currency code after the integer can signal a monetary endpoint. The same compound rule applies
+there. A month name after the integer can signal a date endpoint. A dash with a bare number,
+full date, or currency amount can continue a range across a line break.
 
 An ordinary `and` between values needs an opening `between` to signal a range when the first
 endpoint fits in the inspection window. A clipped numeric endpoint can still trigger the range
 check when `between` could be outside the window. Prose such as `to settle the invoice` does not
 provide a numeric counterpart. The checker uses adjacent text and cannot infer sentence meaning.
-A line that begins with a dash and an exact scale token can look like a suffix, and a range-like
-connector next to two endpoint-like expressions can look like a range in independent clauses.
+A line that begins with a dash and a standalone scale token or a currency-like compound can look
+like a suffix. A range-like connector next to two endpoint-like expressions can look like a range
+in independent clauses.
 
 The boundary checker scans each relevant page once to ignore Unicode default-ignorable characters
 and fold whitespace runs to a space or a line break. Each candidate then inspects up to 256 UTF-16
