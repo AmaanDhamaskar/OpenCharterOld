@@ -413,7 +413,9 @@ begin
     where company_id = pg_temp.result_id(''home'') and document_version_id = pg_temp.result_id(''v1'')', '55000', 'owner cannot mutate results');
   perform pg_temp.result_denied('delete from public.document_extraction_results
     where company_id = pg_temp.result_id(''home'') and document_version_id = pg_temp.result_id(''v1'')', '55000', 'owner cannot delete results');
-  perform pg_temp.result_denied('truncate public.document_extraction_results', '55000', 'owner cannot truncate results');
+  -- Include the referencing decision table so PostgreSQL reaches the history trigger.
+  perform pg_temp.result_denied('truncate public.document_extraction_results, public.document_term_decisions',
+    '55000', 'owner cannot truncate results');
 end;
 $$;
 
