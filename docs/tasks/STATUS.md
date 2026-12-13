@@ -117,7 +117,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T54](M1-T54-obligation-operations.md) | Authorized obligation reads, saves and evidence checks | done | `task/M1-T54-obligation-operations` | 2 | PR #59 squash-merged. Admin checks are independent of owner paging. T21 must use render-time action targets and verify live reads and writes. |
 | [M1-T55](M1-T55-vault-browsing.md) | Workspace document browsing and version links | in_review | `task/M1-T55-vault-browsing` | 0 | PR #62 at 4af94f3. Fresh independent review assigned. |
 | [M1-T56](M1-T56-access-pagination.md) | Reach every invitation and membership in access settings | todo | `task/M1-T56-access-pagination` | 0 | Queue after the current vault browser work. Fix truncation in the admin view found while checking the T54 owner selection issue. |
-| [M1-T57](M1-T57-obligation-history.md) | Replay manual obligations and their closing evidence | todo | `task/M1-T57-obligation-history` | 0 | Wait for T20, T51, T54. |
+| [M1-T57](M1-T57-obligation-history.md) | Replay manual obligations and their closing evidence | in_progress | `task/M1-T57-obligation-history` | 0 | Executor assigned obligation replay using the approved T54 schemas where appropriate. Keep exact evidence and the owner and actor IDs. |
 | [M1-T58](M1-T58-history-reads.md) | Authorized event reads for workspace history | todo | `task/M1-T58-history-reads` | 0 | Wait for T51, T52, T57. |
 
 ## Local verification environment

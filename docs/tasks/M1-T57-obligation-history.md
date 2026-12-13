@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T57-obligation-history |
 | Base | milestone/M1 |
 | Depends on | T20, T51, T54 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T20, T51, T54.
+
+- in_progress — Executor assigned obligation replay using the approved T54 schemas where appropriate. Keep exact evidence and the owner and actor IDs.
