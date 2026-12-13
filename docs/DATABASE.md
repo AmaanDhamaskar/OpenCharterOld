@@ -23,6 +23,23 @@ The test runner applies pending local migrations and rolls back all test fixture
 the `supabase_db_opencharter` Docker container and discover its published PostgreSQL port. Set
 `OPENCHARTER_LOCAL_PROJECT_ID` for both commands if your stack has a different project ID.
 
+### Verification logging preflight
+
+After reloading Kong, the launcher waits for Auth health and allows up to ten synthetic verification
+requests within 30 seconds. Each request uses a fresh invalid marker and a two-second timeout. It
+requires HTTP 303 without following the redirect, then checks that Docker can read the gateway logs
+and that the marker is absent. Connection failures, unexpected response statuses and logged probes
+have distinct fixed diagnostics and can recover on a later attempt. Unavailable logs fail the
+preflight immediately. The Auth browser runner checks again for logged verification requests after
+the tests complete or are interrupted.
+
+A disposable loopback run injected a connection failure and HTTP 503 after Auth passed its health
+check. The preflight recovered when the running gateway returned a clean redirect. Unit tests also
+reproduce a probe appearing in the log during reload. The earlier hosted runs reported a single
+error for these cases, so their specific cause is unknown. The failure did not recur during two
+consecutive production Auth runs on fresh disposable projects. The preflight uses the workspace's
+Supabase CLI 3.5.0 and Node 24 APIs and introduces no new configuration, dependencies or licences.
+
 ### Existing local projects
 
 Use `pnpm db:start` again to reuse an existing stack that passes these checks. The launcher uses

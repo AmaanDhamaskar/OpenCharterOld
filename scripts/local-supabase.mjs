@@ -312,37 +312,50 @@ nginx -s reload -p /usr/local/kong -c nginx.conf`,
     { signal: options?.signal },
   );
 
+  const deadline = AbortSignal.timeout(30_000);
+  const signal = options?.signal
+    ? AbortSignal.any([options.signal, deadline])
+    : deadline;
   const since = new Date().toISOString();
-  for (let attempt = 0; attempt < 10; attempt++) {
-    if (options?.signal?.aborted) break;
+  const interrupted = "The local gateway verification check was interrupted.";
+  let failure = interrupted;
+  for (let attempt = 0; attempt < 10 && !signal.aborted; attempt++) {
+    if (attempt > 0) {
+      await setTimeout(250, undefined, { signal }).catch(() => {});
+      if (signal.aborted) break;
+    }
     const marker = `logging-probe-${randomUUID()}`;
     const probe = localUrl(apiPort, "/auth/v1/verify");
     probe.searchParams.set("token", marker);
     probe.searchParams.set("type", "magiclink");
+    let status;
     try {
-      const timeout = AbortSignal.timeout(2_000);
       const response = await fetch(probe, {
         headers: { Connection: "close" },
         redirect: "manual",
-        signal: options?.signal
-          ? AbortSignal.any([options.signal, timeout])
-          : timeout,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(2_000)]),
       });
       await response.body?.cancel();
-      if (response.status !== 303) break;
+      status = response.status;
     } catch {
-      break;
+      failure = "Could not connect for the local gateway verification check.";
+      continue;
     }
-    if (!(await gatewayLogs(projectId, since, options)).includes(marker))
-      return;
-    // A worker from before the reload may still have handled the first probe.
-    await setTimeout(250, undefined, { signal: options?.signal }).catch(
-      () => {},
-    );
+    if (status !== 303) {
+      failure =
+        "The local gateway verification check received an unexpected response status.";
+      continue;
+    }
+    // Give Docker time to collect the request log before checking for the marker.
+    await setTimeout(250, undefined, { signal }).catch(() => {});
+    if (signal.aborted) throw new Error(interrupted);
+    const logs = await gatewayLogs(projectId, since, { ...options, signal });
+    if (signal.aborted) throw new Error(interrupted);
+    if (!logs.includes(marker)) return;
+    // A worker from before the reload may still have handled this probe.
+    failure = "The local gateway verification check found a logged probe.";
   }
-  throw new Error(
-    "The local gateway failed the verification URL logging check.",
-  );
+  throw new Error(failure);
 }
 
 export async function requireEmailConfirmation(projectId, options) {
