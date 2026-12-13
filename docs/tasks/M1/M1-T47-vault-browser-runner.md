@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T47-vault-browser-runner |
 | Base | milestone/M1 |
 | Depends on | T09, T32 |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T09, T32.
 
 - in_progress — Executor assigned isolated worker-backed browser option with T09 and T55. Preserve default browser modes, disclose no credentials and keep real converter tests opt-in. Coordinate no changes to T56’s access spec.
+
+- in_review — PR #71 at 6297846. Fresh independent review assigned.
