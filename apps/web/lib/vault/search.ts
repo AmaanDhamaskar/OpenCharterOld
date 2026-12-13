@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   matchesVaultSearchResponse,
+  vaultSearchLimits,
   vaultSearchRequestSchema,
   vaultSearchResponseSchema,
   workspaceScopeSchema,
@@ -69,12 +70,25 @@ export async function searchVault(
     throw new VaultError("invalid_response");
 
   const { nextAfterDocumentId, results } = response;
+  const versionByDocument = new Map<string, string>();
+  const documentByVersion = new Map<string, string>();
+  for (const {
+    source: { documentId, versionId },
+  } of results) {
+    const owner = documentByVersion.get(versionId);
+    if (owner !== undefined && owner !== documentId)
+      throw new VaultError("invalid_response");
+    versionByDocument.set(documentId, versionId);
+    documentByVersion.set(versionId, documentId);
+  }
+
+  // The continuation is the final candidate even when it has no matches.
+  const candidates = new Set(versionByDocument.keys());
+  if (nextAfterDocumentId !== null) candidates.add(nextAfterDocumentId);
+  if (candidates.size > vaultSearchLimits.documents)
+    throw new VaultError("invalid_response");
   if (results.length === 0) return { nextAfterDocumentId, results: [] };
 
-  // The shared response schema bounds the distinct documents and agrees on one version per ID.
-  const versionByDocument = new Map(
-    results.map(({ source }) => [source.documentId, source.versionId]),
-  );
   const { data } = await readVaultMetadata(
     (verifiedCompanyId) =>
       new URLSearchParams({
@@ -105,15 +119,18 @@ export async function searchVault(
     head: [head],
   } of rows.data) {
     const versionId = versionByDocument.get(id);
+    const headOwner = documentByVersion.get(head.id);
     if (
       !versionId ||
       checked.has(id) ||
       company_id !== companyId ||
       head.company_id !== companyId ||
-      head.document_id !== id
+      head.document_id !== id ||
+      (headOwner !== undefined && headOwner !== id)
     )
       throw new VaultError("invalid_response");
     checked.add(id);
+    documentByVersion.set(head.id, id);
     if (!privileged && head.id === versionId) {
       hrefs.set(id, vaultPath(workspace_scope, { documentId: id, versionId }));
     }

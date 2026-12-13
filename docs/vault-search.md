@@ -66,13 +66,16 @@ traversal out of URLs, logs and telemetry. The client transport uses only deploy
 configuration and freshly verified session credentials.
 
 The helper binds the worker response to the verified company, actor and cursor. It
-checks the matched documents in one uncached RLS metadata request with the same
-identity, then keeps only visible nonprivileged documents whose heads still match the
-cited versions. It returns `{ nextAfterDocumentId, results }`, with an `href` on each
-result. `href` is the exact workspace version path. Use the validated `source.page`
-as the one-based page selector on T17's version review route, preserving the exact
-version ID. The destination reauthorizes the version and page independently. Disable
-prefetch for these links and render titles and snippets as escaped text.
+counts the continuation and matched document IDs together against the two-document
+limit. It checks the matched documents in one uncached RLS metadata request with the
+same identity and rejects any version ID attributed to different documents across the
+worker results and metadata heads. It keeps only visible nonprivileged documents
+whose heads still match the cited versions. It returns `{ nextAfterDocumentId, results }`,
+with an `href` on each result. `href` is the exact workspace version path. Use the
+validated `source.page` as the one-based page selector on T17's version review route,
+preserving the exact version ID. The destination reauthorizes the version and page
+independently. Disable prefetch for these links and render titles and snippets as
+escaped text.
 
 Keep the continuation even when all results were filtered out. Load the next window
 with the same query, use `compareVaultSearchResults` across loaded windows, and

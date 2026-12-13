@@ -218,6 +218,19 @@ it("keeps visible passages when RLS hides another document", async () => {
   });
 });
 
+it("counts a continuation without matches and only reads metadata for matched documents", async () => {
+  respond = (response) => send(response, { ...window, results: [hit] });
+  metadata.mockResolvedValueOnce(Response.json([row]));
+  await expect(searchVault(identity, input)).resolves.toEqual({
+    nextAfterDocumentId: legalDocumentId,
+    results: [{ ...hit, href: `/vault/${documentId}/versions/${versionId}` }],
+  });
+  const [[resource]] = metadata.mock.calls;
+  expect(new URL(String(resource)).searchParams.get("id")).toBe(
+    `in.(${documentId})`,
+  );
+});
+
 it.each([null, legalDocumentId])(
   "preserves an empty worker window with continuation %s",
   async (nextAfterDocumentId) => {
@@ -314,6 +327,29 @@ it.each([
 );
 
 it.each([
+  ["a continuation for a third document", { nextAfterDocumentId: otherId }],
+  [
+    "the same version for two documents",
+    {
+      results: [
+        hit,
+        { ...legalHit, source: { ...legalHit.source, versionId } },
+        laterHit,
+      ],
+    },
+  ],
+])(
+  "rejects a worker receipt with %s before RLS lookup",
+  async (_case, fields) => {
+    respond = (response) => send(response, { ...window, ...fields });
+    await expect(searchVault(identity, input)).rejects.toMatchObject({
+      code: "invalid_response",
+    });
+    expect(metadata).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
   ["wrong tenant", { ...row, company_id: otherId }],
   ["unrequested document", { ...row, id: otherId }],
   ["invalid workspace", { ...row, workspace_scope: "../other" }],
@@ -330,6 +366,29 @@ it.each([
   ["duplicate document", legalRow],
 ])("rejects the whole window for metadata with %s", async (_case, badRow) => {
   metadata.mockResolvedValueOnce(Response.json([legalRow, badRow]));
+  await expect(searchVault(identity, input)).rejects.toMatchObject({
+    code: "invalid_response",
+  });
+});
+
+it("rejects metadata heads sharing the same uncited version across documents", async () => {
+  metadata.mockResolvedValueOnce(
+    Response.json(
+      [legalRow, row].map((document) => ({
+        ...document,
+        head: [{ ...document.head[0], id: otherId, version_number: 2 }],
+      })),
+    ),
+  );
+  await expect(searchVault(identity, input)).rejects.toMatchObject({
+    code: "invalid_response",
+  });
+});
+
+it("rejects a metadata head owned by another document in the worker receipt", async () => {
+  metadata.mockResolvedValueOnce(
+    Response.json([{ ...row, head: [{ ...row.head[0], id: legalVersionId }] }]),
+  );
   await expect(searchVault(identity, input)).rejects.toMatchObject({
     code: "invalid_response",
   });
