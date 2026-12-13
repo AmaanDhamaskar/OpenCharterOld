@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T32-directory-ui |
 | Base | milestone/M1 |
 | Depends on | T03, T26 |
@@ -41,3 +41,5 @@ apps/web/app/(workspace)/record/directory, a link from [workspace]/workspace-con
 - in_review — PR #45 at 96d7da9. Stale draft fix passed all four production directory scenarios. Review round 2 queued after integrating T44 to verify both blockers on one branch.
 
 - in_review — PR #45 at ee6a7e2. Integrated the approved T44 diagnostic fix. Fresh second review assigned to verify the original version binding, duplicate errors and all browser stages.
+
+- changes_requested — Round 2. Stale revisions and T44 duplicate handling verified. All 47 browser checks and hosted run 49076899537 passed. Second fix queued to request UTC for all directory queries and saves, preserving microseconds.
