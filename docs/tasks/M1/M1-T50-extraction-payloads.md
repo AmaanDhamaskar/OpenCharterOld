@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T50-extraction-payloads |
 | Base | milestone/M1 |
 | Depends on | T04, T38 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #69 at 57a717b. Round 2 assigned to verify numeric locators in both model and stored proposal paths, including exact values and underflow.
 
 - in_review — APPROVE. Hosted run 49138634837 passed. Round 2 passed 1,686 tests. The reviewer checked 11,700 numeric tokens against an independent integer reference.
+
+- done — PR #69 squash-merged. Use the bounded readers for T12, T14 and T15. Verify authenticated decryption before opening stored values.
