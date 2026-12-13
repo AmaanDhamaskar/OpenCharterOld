@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T42-extraction-rpc |
 | Base | milestone/M1 |
 | Depends on | T11, T31, T34, T35, T38 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #53 at 0f34c3e. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49083780278 passed. Both local runs passed 670 tests. Additional loopback checks covered scanned Office publication, cancellation and serialization compatibility.
+
+- done — PR #53 squash-merged. T49 owns polling and cancellation. Add a successful scanned Office fixture during T12 integration.
