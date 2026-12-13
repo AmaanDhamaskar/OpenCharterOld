@@ -1,0 +1,30 @@
+# M1-T33 Consistent punctuation in monetary scales and range connectors
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T33-scalar-punctuation |
+| Base | task/M1-T29-scalar-citations |
+| Depends on | T29 candidate f5c8b56 |
+| Requirements | REC-5, REC-6 |
+| Security-sensitive | yes |
+
+## Goal
+
+Resolve the two outstanding [T29 findings](../reviews/tasks/M1-T29.md) without extending the allowed values or guessing at arbitrary prose. Remove the asymmetry in the treatment of adjacent punctuation in the documented scalar grammar.
+
+## Scope
+
+Only apps/worker/src/documents/proposals-scalars.ts, its proposal tests and docs/document-term-proposals.md on the T29 branch. No changes to public APIs, model or authorization boundaries. Preserve all earlier regressions.
+
+## Acceptance criteria
+
+- [ ] Treat the same optional dash and whitespace between a number and a known monetary scale as part of the amount everywhere, including across a line break, Unicode dashes and invisible formatting. No citation for the unscaled part. Preserve separate prose bullets.
+- [ ] Use consistent optional comma and whitespace handling between endpoints and the supported word connectors, including between … and and inclusive variants. Check both directions for dates and money without classifying independent prose as a range. Retain bounded inspection, exact half-open UTF-16 offsets and decimal strings.
+- [ ] Exercise both findings in all three entry points. Supply a table or generated test matrix covering the punctuation boundaries, both endpoint positions, wrapped forms, and positive controls. State precisely what the grammar can and cannot disambiguate. Suggestions always need human review. No new endpoint formats or language support required.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Apply SECURITY.md section 5. No live models, credentials or real data.
+
+## Log
+
+- todo — Separate punctuation checks after T29 reached its direct fix limit. Target PR #30 before combined verification.
