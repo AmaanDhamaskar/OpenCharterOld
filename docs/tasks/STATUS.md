@@ -85,7 +85,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T24](M1-T24-document-tags.md) | Scoped document tags and metadata editing | todo | `task/M1-T24-document-tags` | 0 | Wait for T06. |
 | [M1-T25](M1-T25-converter-sandbox.md) | Isolated process for document conversion | in_progress | `task/M1-T25-converter-sandbox` | 0 | Executor assigned the process isolation boundary. T08 owns the trusted parser and converter entry point. |
 | [M1-T26](M1-T26-directory-storage.md) | People and organizations in the shared directory | in_review | `task/M1-T26-directory-storage` | 0 | PR #26 at 1eccb82. Fresh reviewer assigned. The directory migration and all six suites passed the local rollback-only check. |
-| [M1-T27](M1-T27-key-input.md) | Validate company-key input lengths consistently | todo | `task/M1-T27-key-input` | 0 | Wait for T02. Follow-up from PR #22 on the M0 company-key wrapper. |
+| [M1-T27](M1-T27-key-input.md) | Validate company-key input lengths consistently | in_progress | `task/M1-T27-key-input` | 0 | Executor assigned the wrapper follow-up using T02’s reviewed byte validation. Preserve the M0 key format. |
 | [M1-T28](M1-T28-vault-client.md) | Server-side vault client for the web app | in_progress | `task/M1-T28-vault-client` | 0 | Executor assigned the web caller only. T07 owns the worker and environment allowlists. |
 
 ## Local verification environment

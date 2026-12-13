@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T27-key-input |
 | Base | milestone/M1 |
 | Depends on | T02 |
@@ -27,3 +27,5 @@ Only packages/signing, tests and relevant encryption documentation. Reuse T02’
 ## Log
 
 - todo — Wait for T02. Follow-up from PR #22 on the M0 company-key wrapper.
+
+- in_progress — Executor assigned the wrapper follow-up using T02’s reviewed byte validation. Preserve the M0 key format.
