@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T04-term-proposals |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #24 at cb2d84c. Fresh security reviewer assigned for trusted source validation and model boundary. The task includes 47 isolated test cases.
 
 - changes_requested — Round 1. Reject incomplete monetary expressions including signs, scaled amounts and ranges. First fix executor assigned.
+
+- in_review — PR #24 at 13cdc8c. Fresh reviewer assigned to recheck monetary context for both suggestion paths.
