@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -107,3 +107,5 @@ I previously read the full task at 2b7eb03 and have now read the intervening dif
 - in_review — PR #30 at 1ae4bfd. Round 12 assigned after range counterpart and currency punctuation changes. The executor passed 660 tests.
 
 - in_review — APPROVE. Hosted run 49111615482 passed. All 660 tests passed. Independent checks covered exact decimal strings, Unicode dash characters, original UTF-16 offsets and wrapped counterparts on maximum-size pages.
+
+- done — PR #30 squash-merged into PR #24. Combined verification remains on M1-T04.
