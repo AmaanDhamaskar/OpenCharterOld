@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T62-review-contract |
 | Base | milestone/M1 |
 | Depends on | T04, T07, T13, T28, T39, T53 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #72 at d771e90. Fresh independent review assigned.
 
 - changes_requested — First fix assigned. Test strict schema composition through both existing transports, correlate each explicit submission and reject contradictory overlapping quotations on all cited pages. Keep actor, decision ID and source authority with the worker.
+
+- in_review — Round 2 assigned locally at f4a17e3. Web and worker transport regression tests are included in scope. Queue the PR update behind T47 or T67 to protect Auth callbacks in hosted checks.
