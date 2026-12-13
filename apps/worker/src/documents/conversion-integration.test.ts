@@ -55,6 +55,16 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
       expect(source.equals(original)).toBe(true);
     }, 45_000);
 
+    it("cancels a pending real sandbox launch through the converter API", async () => {
+      const controller = new AbortController();
+      const result = convertDocument(
+        pdf(["Fictional agreement"]),
+        controller.signal,
+      );
+      controller.abort(new Error("fictional abort reason"));
+      await expect(result).rejects.toEqual(new DocumentConversionError());
+    }, 10_000);
+
     it("marks the real image-only PDF scanned and keeps its page number", async () => {
       await expect(
         convertDocument(pdf([""], { image: true })),

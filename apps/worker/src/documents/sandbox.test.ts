@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { getEventListeners } from "node:events";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
@@ -30,8 +31,10 @@ function listen(server: Server, path: string): Promise<void> {
 
 async function fixtureProcessId(marker: string): Promise<string | undefined> {
   // Check recent PIDs first on hosts with many old processes.
-  for (const pid of (await readdir("/proc")).reverse()) {
-    if (!/^\d+$/.test(pid)) continue;
+  const pids = (await readdir("/proc"))
+    .filter((pid) => /^\d+$/.test(pid))
+    .sort((a, b) => Number(b) - Number(a));
+  for (const pid of pids) {
     const cmdline = await readFile(`/proc/${pid}/cmdline`, "utf8").catch(
       () => "",
     );
@@ -123,6 +126,48 @@ describe.skipIf(process.env.OPENCHARTER_SANDBOX_INTEGRATION !== "1")(
         )
         .not.toContain(marker);
     }, 15_000);
+
+    it("terminates an active job and its descendant on cancellation", async () => {
+      const marker = `opencharter-sandbox-${randomUUID()}`;
+      const controller = new AbortController();
+      let descendant: string | undefined;
+      const result = runSandboxedPython(
+        "inspect",
+        Buffer.from(`timeout\0${marker}`),
+        { ...options, signal: controller.signal },
+      ).catch((error: unknown) => error);
+      try {
+        await expect
+          .poll(async () => (descendant = await fixtureProcessId(marker)), {
+            timeout: 5000,
+          })
+          .toBeDefined();
+      } finally {
+        controller.abort(new Error("fictional abort reason"));
+      }
+      expect(await result).toEqual(failure);
+      expect(getEventListeners(controller.signal, "abort")).toEqual([]);
+      await expect
+        .poll(() =>
+          readFile(`/proc/${descendant}/cmdline`, "utf8").catch(() => ""),
+        )
+        .not.toContain(marker);
+    }, 10_000);
+
+    it("removes the cancellation listener after successful and failed exits", async () => {
+      const { signal } = new AbortController();
+      const runWithSignal = (input: string) =>
+        runSandboxedPython("inspect", Buffer.from(input), {
+          ...options,
+          signal,
+        });
+      await expect(runWithSignal("echo\0fictional data")).resolves.toEqual(
+        Buffer.from("inspect\0fictional data"),
+      );
+      expect(getEventListeners(signal, "abort")).toEqual([]);
+      await expect(runWithSignal("failure")).rejects.toEqual(failure);
+      expect(getEventListeners(signal, "abort")).toEqual([]);
+    }, 25_000);
 
     it("bounds stdout and discards output from a failed job", async () => {
       expect((await run("output-limit")).length).toBe(MAX_SANDBOX_OUTPUT_BYTES);

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { createServer, type RequestListener, type Server } from "node:http";
 import {
   loadMasterKey,
@@ -781,4 +782,35 @@ describe("worker vault startup and handlers", () => {
     await requestClosed;
     expect(calls).toEqual([]);
   });
+
+  it.each([
+    { mode: "create", payload: createPayload, source: original },
+    { mode: "append", payload: appendPayload, source: revision },
+  ])(
+    "cancels $mode inspection and clears the decoded upload before persistence",
+    async ({ payload, source }) => {
+      const { calls, send } = await setup();
+      let inspected: Uint8Array | undefined;
+      vi.spyOn(sandbox, "runDocumentSandbox").mockImplementation(
+        async (_mode, input, signal) => {
+          if (!signal) throw new Error("Expected inspection signal");
+          inspected = input;
+          await once(signal, "abort");
+          throw new sandbox.DocumentSandboxError();
+        },
+      );
+      const controller = new AbortController();
+      const result = send("upload", payload, controller.signal).catch(
+        (error: unknown) => error,
+      );
+      try {
+        await expect.poll(() => inspected).toEqual(source);
+      } finally {
+        controller.abort();
+      }
+      expect(await result).toMatchObject({ name: "AbortError" });
+      await expect.poll(() => inspected).toEqual(Buffer.alloc(source.length));
+      expect(calls).toEqual([]);
+    },
+  );
 });

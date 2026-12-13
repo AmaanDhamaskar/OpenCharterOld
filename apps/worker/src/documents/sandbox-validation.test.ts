@@ -33,6 +33,14 @@ describe("document sandbox validation before launch", () => {
     expect(spawn).toHaveBeenCalledOnce();
   });
 
+  it("rejects an already cancelled operation without reaching the launcher", async () => {
+    const signal = AbortSignal.abort(new Error("fictional abort reason"));
+    await expect(
+      runDocumentSandbox("inspect", new Uint8Array(), signal),
+    ).rejects.toEqual(failure);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
   it("rejects inputs over 8 MiB even with a shadowed byteLength", async () => {
     const input = new Uint8Array(MAX_SANDBOX_INPUT_BYTES + 1);
     Object.defineProperty(input, "byteLength", { value: 0 });

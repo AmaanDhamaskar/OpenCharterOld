@@ -1,7 +1,7 @@
 # Document converter sandbox
 
 `apps/worker/src/documents/sandbox.ts` is the worker-only entry point. Call
-`runDocumentSandbox("inspect" | "convert", input)` with a `Uint8Array` of at most 8 MiB. The
+`runDocumentSandbox("inspect" | "convert", input, signal?)` with a `Uint8Array` of at most 8 MiB. The
 helper passes only the selected bytes on stdin and the mode in argv. It runs the trusted
 `conversion.py` beside the helper as `/app/conversion.py`. Ship that script with the worker.
 
@@ -9,8 +9,11 @@ The script should consume stdin through EOF and put its response on stdout. A cl
 up to 24 MiB as a `Buffer`. The conversion layer owns the response format, validates those
 bytes and decides which typed results to expose. For a supported parser rejection, the script
 can return a typed result on stdout with exit code zero. A startup error, unsuccessful exit, I/O
-failure, timeout or overflow rejects with `DocumentSandboxError` and a fixed message. The
-helper discards stderr and discards partial stdout on failure.
+failure, timeout, cancellation or overflow rejects with `DocumentSandboxError` and a fixed
+message. An already aborted signal prevents launch. An abort during execution uses the same
+termination path as the wall clock deadline. The helper waits for the child to close, releases
+the timer and abort listener, and clears its input copy. It discards stderr and partial stdout
+on failure.
 
 Python runs with `-I -B`. It can use the packaged `pdfinfo`, `pdftoppm` and `pdftotext` on PATH.
 Use fixed names under `/tmp` for any files the script or its subprocesses need. The LibreOffice

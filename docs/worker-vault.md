@@ -94,7 +94,8 @@ inspects the bytes for the supported PDF, DOCX and PPTX formats, then computes t
 byte count and SHA-256 digest from the original. It seals those bytes using the stored company
 key and the exact company, document and version IDs. Invalid encodings or structurally invalid
 files return 400. Unsupported or unsafe formats return 415. File size and inspection limits
-return 413. [Document inspection](document-conversion.md)
+return 413. A disconnect or deadline during inspection stops the sandbox. The worker clears
+the decoded upload and skips key initialization and version writes. [Document inspection](document-conversion.md)
 
 The 200 JSON response has exactly `company_id`, `document_id`, `document_version_id`,
 `version_number`, `media_type`, `size_bytes`, `created_at` and `created_by`. UUIDs are lowercase

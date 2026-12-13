@@ -132,7 +132,7 @@ export function createVaultUploadHandler(
         access = payload;
       }
 
-      const inspection = await inspectDocument(original);
+      const inspection = await inspectDocument(original, signal);
       signal.throwIfAborted();
       if (inspection.status !== "supported")
         return { status: rejectedDocumentStatus[inspection.status] };
