@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T43-decision-encryption |
 | Base | milestone/M1 |
 | Depends on | T02, T40 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T40. T14 will seal and read human decisions with this context.
 
 - in_progress — Executor assigned the decision encryption context under decision 0011. Preserve the existing document format and all four purpose bindings.
+
+- in_review — PR #47 at 606c3c7. Fresh independent review assigned to verify decision field binding, key cleanup and compatibility with all four existing purposes.

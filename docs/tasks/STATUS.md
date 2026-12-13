@@ -103,7 +103,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T40](M1-T40-unwrap-cleanup.md) | Clear provisional company key material | done | `task/M1-T40-unwrap-cleanup` | 1 | PR #46 squash-merged. Provisional company keys are cleared before returning control to the caller. T43 can proceed. |
 | [M1-T41](M1-T41-vault-listing.md) | User-scoped vault and version queries | in_progress | `task/M1-T41-vault-listing` | 0 | Executor assigned bounded server metadata reads for T16. Use the T28 verified session without introducing service credentials or shared cache. |
 | [M1-T42](M1-T42-extraction-rpc.md) | Company-bound background extraction transport | todo | `task/M1-T42-extraction-rpc` | 0 | Split background transport from T12. Wait for T38 and the reviewed T34 and T35 interfaces. |
-| [M1-T43](M1-T43-decision-encryption.md) | Authenticate each term decision independently | in_progress | `task/M1-T43-decision-encryption` | 0 | Executor assigned the decision encryption context under decision 0011. Preserve the existing document format and all four purpose bindings. |
+| [M1-T43](M1-T43-decision-encryption.md) | Authenticate each term decision independently | in_review | `task/M1-T43-decision-encryption` | 0 | PR #47 at 606c3c7. Fresh independent review assigned to verify decision field binding, key cleanup and compatibility with all four existing purposes. |
 | [M1-T44](M1-T44-directory-conflicts.md) | Keep directory names out of conflict diagnostics | in_progress | `task/M1-T44-directory-conflicts` | 0 | Executor assigned the next migration after T11 and a disposable local log regression. Coordinate T32 integration only after independent approval and CI. |
 
 ## Local verification environment
