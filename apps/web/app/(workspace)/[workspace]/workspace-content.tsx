@@ -1,6 +1,7 @@
 import type { RoleView, WorkspaceScope } from "@opencharter/core";
 import { EmptyState, PageHeader, Tabs } from "@opencharter/ui";
 import Link from "next/link";
+import { vaultPath } from "../../../lib/vault/paths";
 import {
   canOpenCompanyPage,
   companyPages,
@@ -82,7 +83,14 @@ export function WorkspaceContent({
 
   return (
     <>
-      <PageHeader title={copy.label} />
+      <PageHeader
+        title={copy.label}
+        action={
+          workspace.scope !== "record" ? (
+            <WorkspaceVaultLink scope={workspace.scope} />
+          ) : undefined
+        }
+      />
       {tools.length ? (
         <Tabs
           label={`${copy.label} tools`}
@@ -95,9 +103,7 @@ export function WorkspaceContent({
                 title={operatorTools[tool].emptyTitle}
                 description={operatorTools[tool].description}
                 action={
-                  tool === "privileged_notes" ? (
-                    <WorkspaceLink href="privileged" />
-                  ) : undefined
+                  tool === "privileged_notes" ? <PrivilegedLink /> : undefined
                 }
               />
             ),
@@ -116,7 +122,7 @@ export function WorkspaceContent({
 
 function getWorkspaceAction(scope: WorkspaceScope, showPrivileged: boolean) {
   if (scope === "legal" && showPrivileged) {
-    return <WorkspaceLink href="privileged" />;
+    return <PrivilegedLink />;
   }
   if (scope === "record") {
     return (
@@ -128,20 +134,28 @@ function getWorkspaceAction(scope: WorkspaceScope, showPrivileged: boolean) {
         >
           Open directory
         </Link>
-        <WorkspaceLink href="vault" />
+        <WorkspaceVaultLink scope={scope} />
       </div>
     );
   }
 }
 
-function WorkspaceLink({ href }: { href: "privileged" | "vault" }) {
+function PrivilegedLink() {
   return (
     <Link
-      href={companyPages[href].href}
+      href={companyPages.privileged.href}
       className="oc-button"
-      data-variant={href === "privileged" ? "primary" : "secondary"}
+      data-variant="primary"
     >
-      Open {href === "privileged" ? "privileged legal" : "vault"}
+      Open privileged legal
+    </Link>
+  );
+}
+
+function WorkspaceVaultLink({ scope }: { scope: WorkspaceScope }) {
+  return (
+    <Link href={vaultPath(scope)} prefetch={false} className="oc-button">
+      Open vault
     </Link>
   );
 }
