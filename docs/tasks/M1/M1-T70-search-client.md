@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #79 at e439ffe. Fresh independent review assigned.
 
 - changes_requested — First fix queued. Include the continuation in the window’s distinct ID limit and reject a version shared across document IDs at both the worker response and metadata boundaries.
+
+- changes_requested — First fix assigned for the distinct ID count including the continuation, and the unique parent for each immutable version throughout the result and metadata checks.
