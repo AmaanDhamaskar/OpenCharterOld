@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T49-extraction-polling |
 | Base | milestone/M1 |
 | Depends on | T11, T38, T42 |
@@ -16,7 +16,7 @@ Separate worker lifecycle and retry logic from T12’s cryptographic processing 
 
 ## Scope
 
-New internal polling module and tests under apps/worker/src/documents plus related docs. No worker startup, existing transport edits, database migrations or UI.
+New internal polling module and tests under apps/worker/src/documents plus related docs. Round 1 scope amendment permits the minimum necessary T42 internal transport and extraction client changes to recheck the attempt deadline after synchronous preparation and before dispatch. Preserve the synchronous vault API and default timeouts. No worker startup, database migration or UI changes.
 
 Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
 
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned lease-aware polling, shutdown and settlement using the reviewed T42 client. Keep the T12 processing callback independent from worker startup and synchronous vault handlers.
 
 - in_review — PR #56 at cdecfc2. Fresh independent review assigned.
+
+- changes_requested — Round 1. First fix assigned to check the lease immediately before dispatch, after validation and serialization. Narrow T42 transport edits permitted. Hosted run 49088967399 passed.
