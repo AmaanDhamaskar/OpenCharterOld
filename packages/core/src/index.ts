@@ -62,3 +62,11 @@ export type {
   CompanyRecordHistory,
   CompanyRecordHistoryEvent,
 } from "./company-history.ts";
+
+export { replayVaultHistory, vaultHistoryEventKinds } from "./vault-history.ts";
+export type {
+  VaultDocumentHistoryState,
+  VaultHistory,
+  VaultHistoryEvent,
+  VaultVersionHistory,
+} from "./vault-history.ts";
