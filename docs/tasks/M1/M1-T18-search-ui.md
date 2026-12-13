@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T18-search-ui |
 | Base | milestone/M1 |
-| Depends on | T15, T17 |
+| Depends on | T15, T17, T70 |
 | Requirements | REC-4, ROLE-3, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T15, T17.
+
+- todo — Use T70 to resolve exact version links with live authority. Merge loaded windows by the T15 comparator and distinguish no matches so far from a completed search, including a continuation on an empty window.
