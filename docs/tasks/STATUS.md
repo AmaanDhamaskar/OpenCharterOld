@@ -104,7 +104,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T41](M1-T41-vault-listing.md) | User-scoped vault and version queries | todo | `task/M1-T41-vault-listing` | 0 | Split read-only server queries from T16. Independent of T32 UI and T09 worker registration. |
 | [M1-T42](M1-T42-extraction-rpc.md) | Company-bound background extraction transport | todo | `task/M1-T42-extraction-rpc` | 0 | Split background transport from T12. Wait for T38 and the reviewed T34 and T35 interfaces. |
 | [M1-T43](M1-T43-decision-encryption.md) | Authenticate each term decision independently | todo | `task/M1-T43-decision-encryption` | 0 | Wait for T40. T14 will seal and read human decisions with this context. |
-| [M1-T44](M1-T44-directory-conflicts.md) | Keep directory names out of conflict diagnostics | todo | `task/M1-T44-directory-conflicts` | 0 | T32 review exposed a native duplicate-name error path. Queue the next migration after T11. Require this fix before integrating T32. |
+| [M1-T44](M1-T44-directory-conflicts.md) | Keep directory names out of conflict diagnostics | todo | `task/M1-T44-directory-conflicts` | 0 | T32 review confirmed that the existing T26 save RPC included a synthetic duplicate name in the disposable PostgreSQL error detail. The web response already discards the raw error. Queue after T11 and require the diagnostic fix before T32 merges. |
 
 ## Local verification environment
 
