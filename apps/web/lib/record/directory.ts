@@ -13,6 +13,7 @@ import { getWorkspaceMembership } from "../workspace/membership";
 import { getWorkspace } from "../workspace/routes";
 
 const projection = "id, company_id, name, created_at, updated_at, created_by";
+const utcPreference = "timezone=UTC";
 const pageSize = 25;
 const kinds = {
   person: {
@@ -70,7 +71,8 @@ function selectEntries(access: DirectoryAccess, kind: DirectoryKind) {
   return access.client
     .from(kinds[kind].table)
     .select(projection)
-    .eq("company_id", access.companyId);
+    .eq("company_id", access.companyId)
+    .setHeader("Prefer", utcPreference);
 }
 
 async function readEntry(
@@ -144,11 +146,13 @@ export async function saveDirectoryEntry(
     return { status: "invalid" };
 
   const edit = request.data.target;
-  const { data, error } = await access.client.rpc(definition.rpc, {
-    p_company_id: access.companyId,
-    p_name: input.data.name,
-    ...(edit && { p_id: edit.id, p_expected_updated_at: edit.updatedAt }),
-  });
+  const { data, error } = await access.client
+    .rpc(definition.rpc, {
+      p_company_id: access.companyId,
+      p_name: input.data.name,
+      ...(edit && { p_id: edit.id, p_expected_updated_at: edit.updatedAt }),
+    })
+    .setHeader("Prefer", utcPreference);
   if (error) {
     if (error.code === "23505") return { status: "duplicate" };
     if (error.code === "22023") return { status: "invalid" };

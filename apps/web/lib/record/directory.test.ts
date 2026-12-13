@@ -1,4 +1,5 @@
 import { roleViewSchema } from "@opencharter/core";
+import { createClient } from "@supabase/supabase-js";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   directoryQuerySchema,
@@ -38,8 +39,15 @@ function formFor(name: string) {
   return form;
 }
 
-function queryFor(data: unknown, error?: object) {
+function requestFor(data: unknown, error?: object) {
   const response = Promise.resolve({ data, error });
+  return Object.assign(response, {
+    setHeader: vi.fn().mockReturnValue(response),
+  });
+}
+
+function queryFor(data: unknown, error?: object) {
+  const response = requestFor(data, error);
   const query = Object.assign(response, {
     select: vi.fn(),
     eq: vi.fn(),
@@ -144,7 +152,7 @@ it("reports unavailable reads without returning invalid or out-of-company data",
 });
 
 it("passes only canonical fields and the session company on creates, and includes the exact version on renames", async () => {
-  rpc.mockResolvedValue({ data: row(1) });
+  rpc.mockReturnValue(requestFor(row(1)));
   const form = formFor("  Fictional   entry 1 ");
   await expect(
     saveDirectoryEntry(companyId, "person", null, form),
@@ -165,6 +173,75 @@ it("passes only canonical fields and the session company on creates, and include
     ],
   ]);
 });
+
+it.each([
+  ["person", "people", "save_person"],
+  ["organization", "organizations", "save_organization"],
+] as const)(
+  "requests UTC on %s reads and saves and submits the exact microsecond revision",
+  async (kind, table, procedure) => {
+    const localTimestamp = "2026-12-12T02:20:30.123456-08:00";
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      const request = new Request(input, init);
+      const utc = request.headers.get("Prefer") === "timezone=UTC";
+      const timestamp = utc ? updatedAt : localTimestamp;
+      const data = { ...row(1), created_at: timestamp, updated_at: timestamp };
+      return Response.json(request.method === "GET" ? [data] : data);
+    });
+    const client = createClient(
+      "http://supabase.example.test",
+      "synthetic-key",
+      {
+        auth: { autoRefreshToken: false, persistSession: false },
+        global: { fetch },
+      },
+    );
+    getVerifiedSession.mockResolvedValue({ client });
+
+    const result = await readDirectory({ kind, edit: edit.id });
+    expect(result).toMatchObject({
+      status: "ready",
+      rows: [row(1)],
+      entry: row(1),
+    });
+    if (result.status !== "ready" || !result.entry)
+      throw new Error("Expected a directory entry");
+    await expect(
+      saveDirectoryEntry(companyId, kind, null, formFor(row(1).name)),
+    ).resolves.toEqual({ status: "saved", name: row(1).name });
+    await expect(
+      saveDirectoryEntry(
+        companyId,
+        kind,
+        {
+          id: result.entry.id,
+          updatedAt: result.entry.updated_at,
+        },
+        formFor(row(1).name),
+      ),
+    ).resolves.toEqual({ status: "saved", name: row(1).name });
+
+    const requests = fetch.mock.calls.map(
+      ([input, init]) => new Request(input, init),
+    );
+    expect(
+      requests.map((request) => [
+        request.method,
+        new URL(request.url).pathname,
+        request.headers.get("Prefer"),
+      ]),
+    ).toEqual([
+      ["GET", `/rest/v1/${table}`, "timezone=UTC"],
+      ["GET", `/rest/v1/${table}`, "timezone=UTC"],
+      ["POST", `/rest/v1/rpc/${procedure}`, "timezone=UTC"],
+      ["POST", `/rest/v1/rpc/${procedure}`, "timezone=UTC"],
+    ]);
+    expect(await requests[3]?.json()).toMatchObject({
+      p_id: edit.id,
+      p_expected_updated_at: updatedAt,
+    });
+  },
+);
 
 it("rejects a mismatched company, malformed version and invalid name before the RPC", async () => {
   await expect(
@@ -197,14 +274,16 @@ it.each([
   ["22023", "invalid"],
   ["42501", "unavailable"],
 ])("maps %s to %s without exposing database messages", async (code, status) => {
-  rpc.mockResolvedValue({ error: { code, message: "Fictional raw error" } });
+  rpc.mockReturnValue(
+    requestFor(undefined, { code, message: "Fictional raw error" }),
+  );
   await expect(
     saveDirectoryEntry(companyId, "person", edit, formFor("Fictional")),
   ).resolves.toEqual({ status });
 });
 
 it("distinguishes a stale edit from an unavailable or foreign ID with a scoped read", async () => {
-  rpc.mockResolvedValue({ error: { code: "P0002" } });
+  rpc.mockReturnValue(requestFor(undefined, { code: "P0002" }));
   const current = queryFor({
     ...row(1),
     updated_at: "2026-12-12T10:20:30.123457+00:00",
