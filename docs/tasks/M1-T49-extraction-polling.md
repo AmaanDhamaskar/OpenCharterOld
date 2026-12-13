@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T49-extraction-polling |
 | Base | milestone/M1 |
 | Depends on | T11, T38, T42 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #56 at cdecfc2. Fresh independent review assigned.
 
 - changes_requested — Round 1. First fix assigned to check the lease immediately before dispatch, after validation and serialization. Narrow T42 transport edits permitted. Hosted run 49088967399 passed.
+
+- in_review — PR #56 at e83ebb2. Fresh second review assigned to verify pre-dispatch checks after serialization against both clocks. The executor recorded zero late requests and 817 passing tests.
