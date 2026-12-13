@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T04-term-proposals |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -62,3 +62,5 @@ The prior fix limit led to the T29 split and independent approval. I reviewed th
 - in_review — Hosted run 49113897745 passed on retry at 855ac5d, including the disposable gateway logging guard and browser flows. Fresh combined review in progress.
 
 - changes_requested — After independent T29 approval, combined review found duplicate JSON keys and wrapped periods. I reviewed the integrated changes. Rewrite the response reader and fix the dotted date boundary on PR #24. Executor assigned. Hosted run 49113897745 passed on retry.
+
+- in_review — PR #24 at dc4b3d1. Fifth review assigned for combined validation, including duplicate JSON member names and folded dotted dates. The executor passed 1,498 tests.
