@@ -119,7 +119,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T56](M1-T56-access-pagination.md) | Reach every invitation and membership in access settings | in_review | `task/M1-T56-access-pagination` | 0 | PR #66 at 0185f5b. Fresh independent review assigned. |
 | [M1-T57](M1-T57-obligation-history.md) | Replay manual obligations and their closing evidence | done | `task/M1-T57-obligation-history` | 1 | PR #64 squash-merged. T58 will load authorized history and T22 will verify exact evidence links. |
 | [M1-T58](M1-T58-history-reads.md) | Authorized event reads for workspace history | in_review | `task/M1-T58-history-reads` | 0 | PR #67 at b2f69d6. Fresh independent review assigned. |
-| [M1-T59](M1-T59-lumen-agreement.md) | Fictional Lumen Labs agreement and source expectations | in_review | `task/M1-T59-lumen-agreement` | 0 | PR #65 at 5143459. Fresh independent review assigned. |
+| [M1-T59](M1-T59-lumen-agreement.md) | Fictional Lumen Labs agreement and source expectations | in_review | `task/M1-T59-lumen-agreement` | 1 | APPROVE. Hosted run 49122039498 passed. 1,095 unit tests and seven fixture tests passed. I separately verified eight exact proposals per PDF using sandboxed conversion and T04. See the integration note in docs/reviews/tasks/M1-T04.md. |
 
 ## Local verification environment
 
