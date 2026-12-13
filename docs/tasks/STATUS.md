@@ -74,7 +74,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | done | `task/M1-T11-analysis-jobs` | 2 | PR #44 squash-merged. The durable queue excludes privileged versions. T44 owns the next migration, then T38 completes encrypted publication. |
 | [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Use the public T59 agreement for source checks. Include the positive scanned Office publication case and active cancellation. |
 | [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | done | `task/M1-T13-confirmed-terms` | 1 | PR #52 squash-merged. T39 owns authorized historical reads. T14 verifies and seals each proposal with its decision and original citation. |
-| [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Use the verified T53 client for T13 and T39. Read and decrypt relevant evidence under current authority before accepting a review decision. |
+| [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Use T60 for each encrypted decision and T50 to verify the immutable source material first. Keep all RPC and authority checks in T14. |
 | [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Use the T53 search candidate and audited text RPCs, and T50 for authenticated page validation. |
 | [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | T55 supplies catalog browsing and historical version navigation. T16 adds the upload, new version, tags, metadata edit and download controls plus end-to-end worker integration. |
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Use the signed fictional T59 example and check exact occurrence selection across pages. |
@@ -120,6 +120,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T57](M1-T57-obligation-history.md) | Replay manual obligations and their closing evidence | done | `task/M1-T57-obligation-history` | 1 | PR #64 squash-merged. T58 will load authorized history and T22 will verify exact evidence links. |
 | [M1-T58](M1-T58-history-reads.md) | Authorized event reads for workspace history | in_review | `task/M1-T58-history-reads` | 0 | PR #67 at b2f69d6. Fresh independent review assigned. |
 | [M1-T59](M1-T59-lumen-agreement.md) | Fictional Lumen Labs agreement and source expectations | done | `task/M1-T59-lumen-agreement` | 1 | PR #65 squash-merged. Two synthetic agreement versions and one separate privilege fixture available for T12, T17 and T23. |
+| [M1-T60](M1-T60-decision-payloads.md) | Seal and verify source-bound human review values | todo | `task/M1-T60-decision-payloads` | 0 | Wait for T04, T13, T43, T53. |
 
 ## Local verification environment
 
