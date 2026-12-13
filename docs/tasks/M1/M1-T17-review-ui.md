@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T17-review-ui |
 | Base | milestone/M1 |
-| Depends on | T14, T16, T59, T62, T63 |
+| Depends on | T14, T16, T59, T62, T63, T66 |
 | Requirements | REC-4, REC-5, REC-6, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use the signed fictional T59 example and check exact occurrence selection across pages.
 
 - todo — Use the T63 server client and T62 wire types for review. Keep the workspace, user, company and exact document version bound at render and submit.
+
+- todo — Run the end-to-end review on T66’s disposable company and worker. Do not pass deployment credentials to any test.

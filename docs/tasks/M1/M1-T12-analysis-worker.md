@@ -12,11 +12,11 @@
 
 ## Goal
 
-Integrate durable claims with conversion, offline term proposals and encrypted result persistence in the running worker.
+Integrate durable claims with conversion, offline term proposals and encrypted result persistence through T49. T65 owns process startup once T61 isolates smoke tests.
 
 ## Scope
 
-Worker document processor, scheduler/bootstrap and worker tests. Only worker configuration touched. No live model calls or provider SDKs.
+Worker document processor, internal integration with T49 and worker tests. No startup, environment or browser harness changes. No live model calls or provider SDKs.
 
 Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
 
@@ -35,6 +35,8 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 - todo — Use T42 for background transport. Check page and proposal counts and keep immutable order. See [decision 0011](../../decisions/0011-term-decisions.md).
 
-- todo — Wire the T49 loop to the T12 processor and configure it in worker startup. Use T50 before sealing immutable arrays and preserve byte-identical retries.
+- todo — Wire the T49 loop to the T12 processor through a callable internal function. T65 will configure it in worker startup. Use T50 before sealing immutable arrays and preserve byte-identical retries.
 
 - todo — Use the public T59 agreement for source checks. Include the positive scanned Office publication case and active cancellation.
+
+- todo — T65 owns configuration, activation and shutdown in the running process. T66 owns the browser fixture. T12 provides the callable extraction loop with explicit trusted dependencies and cancellation.

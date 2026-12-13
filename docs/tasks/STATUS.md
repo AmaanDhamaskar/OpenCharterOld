@@ -79,7 +79,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T14](M1/M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Use T62 shared schemas for the review and decide handlers. Keep the browser response limited to one requested page of text and the bounded review list. |
 | [M1-T15](M1/M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Use the T53 search candidate and audited text RPCs, and T50 for authenticated page validation. |
 | [M1-T16](M1/M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | T55 supplies catalog browsing and historical version navigation. T16 adds the upload, new version, tags, metadata edit and download controls plus end-to-end worker integration. |
-| [M1-T17](M1/M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Use the T63 server client and T62 wire types for review. Keep the workspace, user, company and exact document version bound at render and submit. |
+| [M1-T17](M1/M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Run the end-to-end review on T66’s disposable company and worker. Do not pass deployment credentials to any test. |
 | [M1-T18](M1/M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
 | [M1-T19](M1/M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Use T46 for profile and appointment reads and saves. T19 owns the accessible forms, exact vault and directory links and browser tests. |
 | [M1-T20](M1/M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | done | `task/M1-T20-obligations-links` | 1 | PR #58 squash-merged. T54 implements authenticated server operations for T21. T22 uses the audited evidence and event contract. |
@@ -127,6 +127,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T62](M1/M1-T62-review-contract.md) | Shared request and response validation for term review | in_progress | `task/M1-T62-review-contract` | 0 | Executor assigned the shared core schemas and worker workspace dependency. Keep decision semantics with T60 and authenticate source material in T14. Include an explicit exact-page request and decision binding for T63. |
 | [M1-T63](M1/M1-T63-review-client.md) | Authenticated web caller for term review and decisions | todo | `task/M1-T63-review-client` | 0 | Wait for T28, T41, T48, T62. |
 | [M1-T64](M1/M1-T64-gateway-readiness.md) | Diagnose disposable verification logging checks without exposing links | todo | `task/M1-T64-gateway-readiness` | 0 | Wait for T47. |
+| [M1-T65](M1/M1-T65-extraction-startup.md) | Start extraction for one configured company after worker readiness | todo | `task/M1-T65-extraction-startup` | 0 | Wait for T12, T61. |
+| [M1-T66](M1/M1-T66-extraction-browser.md) | Exercise company-scoped extraction on the disposable browser stack | todo | `task/M1-T66-extraction-browser` | 0 | Wait for T47, T59, T64, T65. |
 
 ## Local verification environment
 
