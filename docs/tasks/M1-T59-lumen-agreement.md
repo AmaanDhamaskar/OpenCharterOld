@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T59-lumen-agreement |
 | Base | milestone/M1 |
 | Depends on | T08 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #65 at 5143459. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49122039498 passed. 1,095 unit tests and seven fixture tests passed. I separately verified eight exact proposals per PDF using sandboxed conversion and T04. See the integration note in docs/reviews/tasks/M1-T04.md.
+
+- done — PR #65 squash-merged. Two synthetic agreement versions and one separate privilege fixture available for T12, T17 and T23.
