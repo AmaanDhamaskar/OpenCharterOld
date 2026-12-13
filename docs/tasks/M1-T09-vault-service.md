@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T09-vault-service |
 | Base | milestone/M1 |
 | Depends on | T05, T06, T07, T08, T24, T31, T34, T35 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #57 at 74cb582. Fresh independent review assigned.
 
 - changes_requested — First fix assigned. Authorize append before classifying a predecessor conflict and preserve the locked write recheck. Review verified all three handlers against disposable PostgREST and T42. Hosted run 49090024601 passed.
+
+- in_review — PR #57 at ba7042b. Second review assigned for the complete handlers including identical 404 responses to read-only Equity actors across predecessor cases. The executor passed 786 tests.
