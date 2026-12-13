@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Bind each decision to its exact zero-based proposal index and verified reviewer. See [decision 0011](../decisions/0011-term-decisions.md).
 
 - in_progress — Executor assigned the next migration after T38 for explicit human decisions. Bind the immutable T38 proposal index and T43 context under decision 0011. T39 owns the read path.
+
+- in_progress — Limit individual encrypted decision payloads to 16 KiB for the T39 review read. Include exact-boundary tests. See decision 0011.

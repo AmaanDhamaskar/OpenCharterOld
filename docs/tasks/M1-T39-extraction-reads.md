@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T13.
 
 - todo — Use separately bounded reads for large results, including historical decisions. See [decision 0011](../decisions/0011-term-decisions.md).
+
+- todo — Read up to 128 decisions for the exact version together, separately from large derivatives. T13 applies a 16 KiB limit per decision.

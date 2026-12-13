@@ -19,3 +19,7 @@ opencharter:document-payload:1:<companyId>:<documentId>:<versionId>:decision:<de
 ```
 
 Preserve historical read access under current authorization. Recheck source authorization on every read and at decision time. Never treat extraction as a user decision or as authority to change an equity ledger.
+
+### Bound for reading a version’s decisions
+
+Limit a single decision ciphertext to 16 KiB in T13 and T14. Use at most 512 UTF-16 code units for each quote, suggested value and reviewed value. Even at six UTF-8 bytes per unit after JSON escaping, those three strings need at most 9,216 bytes, leaving room for the fixed proposal fields and source locators. T43 still supports the general envelope limit. This narrower storage contract lets T39 return all 128 decisions for one version within one 12 MiB response, with no more than 2 MiB of ciphertext before encoding. Read the decision envelopes separately from page text, proposals and any generated PDF.

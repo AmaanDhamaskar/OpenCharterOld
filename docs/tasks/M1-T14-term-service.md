@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T39 for audited derivative reads and status.
 
 - todo — Use T43 to encrypt and authenticate each decision independently. See [decision 0011](../decisions/0011-term-decisions.md).
+
+- todo — Enforce the T13 decision contract, including a 512 UTF-16 unit limit per reviewed value and 16 KiB of ciphertext per decision. See decision 0011.
