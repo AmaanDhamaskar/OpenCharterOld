@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T38-extraction-results |
 | Base | milestone/M1 |
 | Depends on | T11, T44 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Store bounded page and proposal counts for T13 and T14 and publish the exact ordered derivatives together. See [decision 0011](../decisions/0011-term-decisions.md).
 
 - todo — T44 precedes T38 in the migration sequence so the directory UI can land with safe duplicate errors.
+
+- in_progress — Executor assigned the sole migration after T44, for audited job reads and publication of immutable encrypted results. Apply decisions 0010 and 0011.
