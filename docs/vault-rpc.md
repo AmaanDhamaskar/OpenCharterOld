@@ -44,7 +44,7 @@ const read = await rpc(
 );
 ```
 
-T09 owns `readResultSchema` and the other operation schemas. Use `z.strictObject` for each object in
+T34 supplies `readResultSchema` as `vaultVersionReadReceiptSchema`. Use `z.strictObject` for each object in
 an operation schema, including nested receipts and envelopes. Validate operation payloads before
 calling the client, bind returned resources to the requested identifiers, and keep key unwrapping,
 authenticated decryption, and digest verification within the handler. [Vault storage](vault-storage.md)
