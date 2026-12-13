@@ -79,7 +79,5 @@ The client adds `p_company_id` and `p_actor_id` from the verified identity as fo
 T35 validates the metadata receipt and uses the existing failure mapping. A serialization failure
 (`40001`) maps to unavailable. T09 registers the handler. [Vault metadata edits](vault-catalog.md)
 
-Background work needs a reviewed procedure and a trusted, company-scoped job context that
-identifies the authorized actor or uses an authority model defined for that job. Recheck authority
-at execution, preserve any required approval and audit, and keep background procedures explicitly
-listed and scoped. [M1 integration decisions](decisions/0007-record-vault.md)
+The worker uses a separate company-bound client for extraction jobs. The synchronous vault allowlist
+and request limits apply to all user operations. [Worker extraction RPC contract](extraction-jobs.md#worker-client-for-t12)
