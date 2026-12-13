@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T30-passage-ranking |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -32,3 +32,5 @@ Internal apps/worker/src/documents/ranking*.ts modules and unit tests plus docs/
 - in_progress — Executor assigned the pure ranking module and relevance checks. T15 must still authorize each candidate and audit content access.
 
 - in_review — PR #33 at 4f08a62. Fresh reviewer assigned for ranking, source ranges and privilege exclusion. The offline adapter covers four English concepts.
+
+- changes_requested — Round 1. Queue a fix for the inclusive cosine threshold and a regression with the default embedding adapter.
