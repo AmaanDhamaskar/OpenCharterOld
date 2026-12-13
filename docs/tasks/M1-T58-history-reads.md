@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T58-history-reads |
 | Base | milestone/M1 |
 | Depends on | T51, T52, T57 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T51, T52, T57.
+
+- in_progress — Executor assigned scoped timeline reads with exact count, explicit UTC and current authorization. Apply T51, T52 and T57. An incomplete selection is unavailable.
