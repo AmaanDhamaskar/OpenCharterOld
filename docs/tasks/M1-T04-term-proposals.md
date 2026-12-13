@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T04-term-proposals |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #24 at 13cdc8c. Fresh reviewer assigned to recheck monetary context for both suggestion paths.
 
 - changes_requested — Round 2. Second fix executor assigned to distinguish wrapped ranges, invisible separators and unrelated bullets in amounts and dates. CI run 49043314735 passed on the prior fix.
+
+- in_review — PR #24 at a40df84. Fresh reviewer assigned after the second fix. Review range endpoints and the original offsets in all three entry points.
