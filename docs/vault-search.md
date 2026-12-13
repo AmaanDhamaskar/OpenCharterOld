@@ -53,3 +53,30 @@ semantic-only paraphrase and merged ordering across batches of authenticated pag
 Search uses the existing vault configuration and Node.js 24 runtime. The existing
 `@opencharter/core` and `@opencharter/signing` 0.0.0 packages are AGPL-3.0-or-later, and
 Zod 4.6.7 is MIT. Search adds no settings, dependencies or provider calls.
+
+## Calling search from the web server
+
+T18 calls `searchVault(expectedIdentity, input, signal?)` from
+`apps/web/lib/vault/search.ts`. Capture `expectedIdentity` (`companyId` and `userId`)
+from the authenticated server context. Use a same-origin POST or a protected Server
+Action. A route should verify the origin against the configured app URL, send
+`Cache-Control: no-store`, and pass the request's abort signal. Send the query and
+optional cursor in the request body. Keep query text, titles, snippets and cursor
+traversal out of URLs, logs and telemetry. The client transport uses only deployment
+configuration and freshly verified session credentials.
+
+The helper binds the worker response to the verified company, actor and cursor. It
+checks the matched documents in one uncached RLS metadata request with the same
+identity, then keeps only visible nonprivileged documents whose heads still match the
+cited versions. It returns `{ nextAfterDocumentId, results }`, with an `href` on each
+result. `href` is the exact workspace version path. Use the validated `source.page`
+as the one-based page selector on T17's version review route, preserving the exact
+version ID. The destination reauthorizes the version and page independently. Disable
+prefetch for these links and render titles and snippets as escaped text.
+
+Keep the continuation even when all results were filtered out. Load the next window
+with the same query, use `compareVaultSearchResults` across loaded windows, and
+distinguish a partial search from a completed search. The helper rejects a denied,
+invalid or unavailable request with a fixed `VaultError` code. Show failure separately
+from a successful empty window and omit upstream diagnostics from the browser response.
+The helper reuses the existing web and worker configuration and dependency pins.
