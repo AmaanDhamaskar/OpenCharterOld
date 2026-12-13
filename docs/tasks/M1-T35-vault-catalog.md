@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T35-vault-catalog |
 | Base | milestone/M1 |
 | Depends on | T07, T24, T31 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #42 at 16cd00e. Fresh independent review of T24 worker contract, allowlist and normalized metadata assigned.
 
 - changes_requested — Round 1. First fix executor assigned to preserve database-valid titles during edits. Keep encoding and size limits and cover the collation difference. Hosted run 49063427568 passed.
+
+- in_review — PR #42 at 4fcfed2. Fresh second review assigned to check database-compatible title preservation and rejection handling.
