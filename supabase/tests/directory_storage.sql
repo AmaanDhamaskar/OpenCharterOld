@@ -79,8 +79,8 @@ begin
         else pg_temp.directory_id(subject.who)::text end, true);
       execute format('set local role %I', subject.db_role);
       visible := tenant is not distinct from subject.visible_company;
-      for target in select * from (values ('people', 'save_person'), ('organizations', 'save_organization'))
-        as targets(table_name, rpc) loop
+      for target in select * from (values ('people', 'save_person', 'person'), ('organizations', 'save_organization', 'organization'))
+        as targets(table_name, rpc, kind) loop
         if subject.db_role = 'authenticated' then
           execute format('select count(*) from public.%I where company_id = $1', target.table_name) into actual using tenant;
           perform pg_temp.directory_assert(actual = visible::integer, subject.who || ' directory visibility');
@@ -97,11 +97,19 @@ begin
           perform pg_temp.directory_reject(format('select public.%I(%L, %L, %L, now())', target.rpc,
             tenant, 'Fictional Denied', pg_temp.directory_id('unknown')), '42501', 'RPC update access');
         end if;
+        perform pg_temp.directory_reject(format(
+          'insert into public.events (company_id, kind, workspace_scope, created_by, payload) values (%L, %L, %L, %L, %L)',
+          tenant, 'record.' || target.kind || '.created', 'record', pg_temp.directory_id('admin'),
+          jsonb_build_object('record_type', target.kind, 'record_id', pg_temp.directory_id('unknown'),
+            'source', null, 'before', null, 'after', jsonb_build_object('name', 'Fictional Forgery'))),
+          '42501', subject.db_role || ' cannot forge a direct directory event');
       end loop;
       if subject.db_role = 'authenticated' then
         select count(*) into actual from public.events where company_id = tenant and workspace_scope = 'record';
         perform pg_temp.directory_assert(actual = 2 * visible::integer, subject.who || ' event visibility');
-        perform pg_temp.directory_reject('insert into public.events default values', '42501', 'direct event insert');
+      else
+        perform pg_temp.directory_reject(format('select payload from public.events where company_id = %L and workspace_scope = %L',
+          tenant, 'record'), '42501', subject.db_role || ' cannot read directory history');
       end if;
       reset role;
     end loop;
@@ -149,13 +157,22 @@ begin
     execute format('select * from public.%I($1, $2)', target.rpc) into strict initial using home, U&'\FEFFFictional\0009\00A0Cafe\0301\202F';
     perform pg_temp.directory_assert(initial.name = 'Fictional Café' and initial.company_id = home
       and initial.created_by = admin and initial.created_at = initial.updated_at, 'canonical create and server audit fields');
-    perform pg_temp.directory_reject(format('select public.%I(%L, %L)', target.rpc, home, U&' Fictional\3000Cafe\0301 '),
-      '23505', 'duplicate normalized spelling in same tenant and kind');
+    foreach invalid in array array[U&' Fictional\3000Cafe\0301 ', 'Fictional Café'] loop
+      perform pg_temp.directory_reject(format('select public.%I(%L, %L)', target.rpc, home, invalid),
+        '23505', 'canonical-equivalent duplicate in same tenant and kind');
+    end loop;
     execute format('select * from public.%I($1, $2)', target.rpc) into strict result using home, 'Fictional café';
     perform pg_temp.directory_assert(result.id <> initial.id, 'canonical spelling retains case');
     foreach invalid in array array[null, U&'\FEFF\2029', U&'Fictional\0085Name', repeat('x', 201), repeat(' ', 1024) || 'x',
       repeat(U&'\+01F680', 200) || repeat(' ', 625)] loop
       perform pg_temp.directory_reject(format('select public.%I(%L, %L)', target.rpc, home, invalid), '22023', 'invalid T03 name');
+    end loop;
+    -- Unicode 16 introduced the equivalent spellings U+105D2 U+0307 and U+105C9.
+    foreach invalid in array array[U&'Fictional \+0105D2\0307', U&'Fictional \+0105C9'] loop
+      perform pg_temp.directory_reject(format('select public.%I(%L, %L)', target.rpc, home, invalid),
+        '22023', 'create rejects unsupported Unicode before normalization');
+      perform pg_temp.directory_reject(format('select public.%I(%L, %L, %L, %L)', target.rpc,
+        home, invalid, initial.id, initial.updated_at), '22023', 'edit rejects unsupported Unicode before normalization');
     end loop;
     execute format('select * from public.%I($1, $2)', target.rpc) into strict result
       using home, repeat(U&'\+01F680', 200) || repeat(' ', 624);

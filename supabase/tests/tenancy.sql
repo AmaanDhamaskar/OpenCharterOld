@@ -84,13 +84,6 @@ values (pg_temp.fixture_id('invite'), pg_temp.fixture_id('company'),
        (pg_temp.fixture_id('foreign-invite'), pg_temp.fixture_id('foreign'),
           'foreign@example.test', 'member', '{record}', repeat(md5(pg_temp.fixture_id('foreign-invite-hash')::text), 2));
 
-insert into public.events (id, company_id, workspace_scope, privileged, kind)
-select pg_temp.fixture_id('event-' || scope), pg_temp.fixture_id('company'), scope, false, 'test'
-from unnest(array['record', 'equity', 'legal', 'compliance', 'governance', 'fundraising']) as scope;
-insert into public.events (id, company_id, workspace_scope, privileged, kind)
-values (pg_temp.fixture_id('event-privileged'), pg_temp.fixture_id('company'), 'legal', true, 'test'),
-       (pg_temp.fixture_id('foreign-event'), pg_temp.fixture_id('foreign'), 'record', false, 'test');
-
 insert into public.audit_log (id, company_id, action, resource_type, resource_id)
 values (pg_temp.fixture_id('audit'), pg_temp.fixture_id('company'), 'sensitive-read', 'document',
           pg_temp.fixture_id('document')),
@@ -98,6 +91,14 @@ values (pg_temp.fixture_id('audit'), pg_temp.fixture_id('company'), 'sensitive-r
           pg_temp.fixture_id('foreign-document'));
 
 reset role;
+
+-- Load event fixtures as the database owner after the service-role event grants are revoked.
+insert into public.events (id, company_id, workspace_scope, privileged, kind)
+select pg_temp.fixture_id('event-' || scope), pg_temp.fixture_id('company'), scope, false, 'test'
+from unnest(array['record', 'equity', 'legal', 'compliance', 'governance', 'fundraising']) as scope;
+insert into public.events (id, company_id, workspace_scope, privileged, kind)
+values (pg_temp.fixture_id('event-privileged'), pg_temp.fixture_id('company'), 'legal', true, 'test'),
+       (pg_temp.fixture_id('foreign-event'), pg_temp.fixture_id('foreign'), 'record', false, 'test');
 
 -- Every application role and Auth boundary sees exactly its rows. Exercise each CRUD
 -- operation, including foreign company reads and attempts to rename another company.

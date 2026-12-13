@@ -75,6 +75,10 @@ SQLSTATE `23505` means there is already an entry with the exact canonical name. 
 it represents the same identity. For separate identities with identical names, use accurate,
 distinguishable names when available. The name alone cannot establish identity.
 
+Before normalization, the directory RPCs reject characters unassigned in PostgreSQL 17's Unicode
+15.1 repertoire with SQLSTATE `22023`. This keeps stored names and event payloads compatible with
+the domain schemas when Node uses a newer Unicode version.
+
 ## Audit payload
 
 `recordEventPayloadSchema` and `RecordEventPayload` describe the domain value stored in
@@ -88,6 +92,10 @@ Write the event in the same transaction as the record change. Supply the actor, 
 and privilege through the existing event columns. Verify the source version belongs to the source
 document and company. Apply the access rules of both the record and linked source when reading the
 event. Use a stable tie-breaker such as event ID when ordering equal timestamps for historical views.
+
+The directory RPCs append history through row triggers. Read history using the caller's
+authenticated session. The directory migration revokes the service role's direct read and insert
+grants on `public.events`.
 
 T22 reads directory events with explicit `company_id` and `workspace_scope = 'record'`, filters
 `kind` to `record.person.created`, `record.person.updated`, `record.organization.created` and
