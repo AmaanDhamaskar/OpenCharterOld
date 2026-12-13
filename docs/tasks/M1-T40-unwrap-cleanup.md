@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T40-unwrap-cleanup |
 | Base | milestone/M1 |
 | Depends on | T02, T27 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #46 at b1ff5fa. Fresh independent review assigned to verify cleanup on both authentication paths and returned key usability.
 
 - in_review — APPROVE. Hosted run 49069255954 passed. The reviewer passed 562 unit tests and independently verified cleanup after success, failed authentication and a copy exception.
+
+- done — PR #46 squash-merged. Provisional company keys are cleared before returning control to the caller. T43 can proceed.
