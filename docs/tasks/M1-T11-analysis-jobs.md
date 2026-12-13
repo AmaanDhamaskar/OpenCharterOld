@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T11-analysis-jobs |
 | Base | milestone/M1 |
 | Depends on | T05, T06, T10, T24, T37 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use decision 0010. T05 is the stable SQL write contract. T09 does not touch the schema. This task delivers the durable queue, status, worker claim, failure and retry lifecycle. The original read and encrypted result publication move to T38 and user reads to T39.
 
 - in_progress — Executor assigned durable job scheduling and claims under decision 0010. T38 and T39 own results and authorized reads.
+
+- in_review — PR #44 at 477ea0c. Independent review assigned for queue migration, lease fencing and current uploader authority. All eleven SQL suites passed in local rollback.
