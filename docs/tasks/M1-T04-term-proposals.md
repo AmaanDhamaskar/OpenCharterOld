@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T04-term-proposals |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -27,6 +27,13 @@ Work only in these areas, their tests and directly related documentation. Follow
 - [ ] Mock all model interactions. Include adversarial instructions embedded in text, repeated values, Unicode, ambiguous terms, empty documents and resource bounds. Document the worker contract for integration.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Rewritten scope after round 4
+
+The prior fix limit led to the T29 split and independent approval. I reviewed the integrated proposal reader and intervening changes to the scalar module, tests and documentation. The response reader still lets the native JSON decoder collapse duplicate keys before the strict schema sees them. The day and month patterns also treat a wrapped period differently from a wrapped number. Keep the integrated branch and address both findings without reopening unrelated formats.
+
+- [ ] Accept only an unambiguous bounded JSON proposal array. Reject duplicate decoded member names at every object level, including escaped aliases. Preserve legal whitespace, string escapes, arbitrary property order, repeated keys across different objects, and documented deduplication of separate proposals. Keep work bounded and safe on malformed or deeply nested input. Omit raw response values and parser errors. Apply existing strict schemas and source checks. Test all cases with both response entry points.
+- [ ] Recognize existing dotted day and month tokens when the period is separated by any supported folded separator in a range counterpart. Test both directions, mirror cases, ordinal prose, exact spans and maximum-size pages. Keep all approved T29 controls and document the limits.
 
 ## Log
 
@@ -53,3 +60,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — Hosted run 49113897745 passed units and database checks, then stopped on the disposable gateway logging check before authenticated tests. Retrying the failed job with the guard intact.
 
 - in_review — Hosted run 49113897745 passed on retry at 855ac5d, including the disposable gateway logging guard and browser flows. Fresh combined review in progress.
+
+- changes_requested — After independent T29 approval, combined review found duplicate JSON keys and wrapped periods. I reviewed the integrated changes. Rewrite the response reader and fix the dotted date boundary on PR #24. Executor assigned. Hosted run 49113897745 passed on retry.
