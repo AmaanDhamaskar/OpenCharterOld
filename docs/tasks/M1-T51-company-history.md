@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T51-company-history |
 | Base | milestone/M1 |
 | Depends on | T03, T10, T26, T36, T37, T44 |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #54 at 6a70b43. Fresh second review assigned for the full company replay diff. The executor passed 793 tests on retry after an initial worker vault timeout and assertion failure.
 
 - in_review — APPROVE. Hosted run 49093119531 passed. The independent suite passed 793 tests and verified all four writers, inclusive dates and UTC day boundaries.
+
+- done — PR #54 squash-merged. T52 follows the replay conventions for document metadata. T22 loads scoped events and rechecks permissions.
