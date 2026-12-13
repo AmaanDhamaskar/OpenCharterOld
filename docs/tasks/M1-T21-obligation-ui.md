@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T19, T20.
+
+- todo — Follow [decision 0012](../decisions/0012-manual-obligations.md) for manual tracking, owner authority and evidence scope.

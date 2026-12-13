@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T13, T19, T21.
 
 - todo — Use T51 for the company record and T52 for document history. Filter by current permissions in the database, enforce complete bounded histories and reauthorize all source links.
+
+- todo — Follow [decision 0012](../decisions/0012-manual-obligations.md) for manual tracking, owner authority and evidence scope.

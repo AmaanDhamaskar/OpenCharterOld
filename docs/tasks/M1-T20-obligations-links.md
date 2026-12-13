@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T10, T13.
 
 - todo — T39 precedes this migration.
+
+- todo — Follow [decision 0012](../decisions/0012-manual-obligations.md) for manual tracking, owner authority and evidence scope.
