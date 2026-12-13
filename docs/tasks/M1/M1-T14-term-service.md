@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T14-term-service |
 | Base | milestone/M1 |
 | Depends on | T12, T13, T39, T43, T50, T53, T60, T62 |
@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #76 at 020c1b1. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49152733677 passed. The independent review passed 1,975 unit tests, checked every exact-version read and verified the current-head guard on decisions.
+
+- done — PR #76 squash-merged. T17 will exercise the review flow, including exact version and submission binding, in the browser.
