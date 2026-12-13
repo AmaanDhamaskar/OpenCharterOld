@@ -16,7 +16,7 @@ export default async function WorkspacePage({
   const { workspace: segment } = await params;
   const { membership, view } = await requireWorkspaceMembership();
 
-  if (segment === "inbox" || segment === "vault" || segment === "settings") {
+  if (segment === "inbox" || segment === "settings") {
     if (!canOpenCompanyPage(view, segment)) notFound();
     return (
       <CompanyContent

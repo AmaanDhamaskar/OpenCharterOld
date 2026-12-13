@@ -1,5 +1,7 @@
 # M<n>-T<nn> <title>
 
+<!-- Save as docs/tasks/M<n>/M<n>-T<nn>-<slug>.md and link from docs/tasks/STATUS.md. Remove this comment. -->
+
 | Field | Value |
 | --- | --- |
 | Milestone | M<n> |

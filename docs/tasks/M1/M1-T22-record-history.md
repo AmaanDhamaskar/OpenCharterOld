@@ -1,0 +1,38 @@
+# M1-T22 Point-in-time record reconstruction and event timeline
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T22-record-history |
+| Base | milestone/M1 |
+| Depends on | T13, T19, T21, T51, T52, T57, T58 |
+| Requirements | REC-6, REC-10, ROLE-3, ROLE-4 |
+| Security-sensitive | yes |
+
+## Goal
+
+Make historical record changes traceable to actor and source and allow reconstruction at a selected date.
+
+## Scope
+
+Record history domain helpers in packages/core, authorized event reads, timeline UI and tests. Coordinate any new migration separately.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Provide deterministic, timezone-explicit reconstructions for M1 record types and immutable version references. Show actor, time, before and after and a source link when accessible. Restrict historical reads using current authorization. No ledger arithmetic or plaintext vault contents in history.
+- [ ] Test multiple edits, same-time ordering, date boundaries, correction, deletion where supported, missing history, inaccessible sources and privilege exclusion. Include browser coverage for navigating history and citations.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T13, T19, T21.
+
+- todo — Use T51 for the company record and T52 for document history. Filter by current permissions in the database, enforce complete bounded histories and reauthorize all source links.
+
+- todo — Follow [decision 0012](../../decisions/0012-manual-obligations.md) for manual tracking, owner authority and evidence scope.
+
+- todo — T57 adds manual obligation replay. Use T58 for complete server-side workspace history. T22 owns display, navigation and checks on exact source links.

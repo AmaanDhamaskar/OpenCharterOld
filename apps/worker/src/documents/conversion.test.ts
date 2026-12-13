@@ -32,25 +32,52 @@ beforeEach(() => {
 
 describe("document conversion protocol", () => {
   it("inspects only the supplied bytes and derives the media type", async () => {
+    const { signal } = new AbortController();
     run.mockResolvedValue(frame({ status: "supported", format: "docx" }));
-    await expect(inspectDocument(input)).resolves.toEqual({
+    await expect(inspectDocument(input, signal)).resolves.toEqual({
       status: "supported",
       format: "docx",
       mediaType:
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     });
-    expect(run).toHaveBeenCalledWith("inspect", input);
+    expect(run).toHaveBeenCalledWith("inspect", input, signal);
   });
 
   it("returns source pages without modifying or emitting the original PDF", async () => {
+    const { signal } = new AbortController();
     run.mockResolvedValue(frame({ status: "converted", format: "pdf", pages }));
-    await expect(convertDocument(input)).resolves.toEqual({
+    await expect(convertDocument(input, signal)).resolves.toEqual({
       status: "text",
       format: "pdf",
       pages,
       canonicalPdf: undefined,
     });
-    expect(run).toHaveBeenCalledWith("convert", input);
+    expect(run).toHaveBeenCalledWith("convert", input, signal);
+  });
+
+  it.each([
+    ["inspection", inspectDocument],
+    ["conversion", convertDocument],
+  ] as const)(
+    "rejects cancelled %s before starting the sandbox",
+    async (_, operation) => {
+      const signal = AbortSignal.abort(new Error("fictional abort reason"));
+      await expect(operation(input, signal)).rejects.toEqual(
+        new DocumentConversionError(),
+      );
+      expect(run).not.toHaveBeenCalled();
+    },
+  );
+
+  it("discards an inspection result when cancellation precedes receipt", async () => {
+    const controller = new AbortController();
+    run.mockImplementation(async () => {
+      controller.abort(new Error("fictional abort reason"));
+      return frame({ status: "supported", format: "pdf" });
+    });
+    await expect(inspectDocument(input, controller.signal)).rejects.toEqual(
+      new DocumentConversionError(),
+    );
   });
 
   it("returns a copy of the Office PDF derivative separately from blank source pages", async () => {

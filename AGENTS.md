@@ -126,7 +126,9 @@ This repository is built by an orchestrator session that delegates to subagents.
 Agent definitions: `.claude/agents/` and `.codex/agents/`.
 
 **If you are the main session, you are the orchestrator.** Do not implement feature tasks yourself.
-For each task: write the task file, spawn one `executor`, then spawn one fresh `reviewer` on the
+Create each task at `docs/tasks/M<n>/M<n>-T<nn>-<slug>.md` from `docs/tasks/TEMPLATE.md`.
+Link it from `docs/tasks/STATUS.md`. Keep both shared files at the root of `docs/tasks/`.
+For each task, spawn one `executor`, then spawn one fresh `reviewer` on the
 result. Merge only on reviewer approval and green checks. Review key changes yourself at each
 milestone and write `docs/reviews/M<n>.md`.
 

@@ -41,7 +41,7 @@ docs/PRODUCT.md, docs/ARCHITECTURE.md, docs/DESIGN.md and docs/SECURITY.md.
 
 Then start milestone M0:
 1. Create the branch milestone/M0.
-2. Break M0 into task files in docs/tasks/ using the template. Order them by dependency.
+2. Break M0 into task files in docs/tasks/M0/ using docs/tasks/TEMPLATE.md. Order them by dependency.
 3. For each task, spawn one executor subagent, then one fresh reviewer subagent on its result.
    Merge only on APPROVE with green checks. Follow the fix-round limit.
 4. Keep docs/tasks/STATUS.md current at every state change.

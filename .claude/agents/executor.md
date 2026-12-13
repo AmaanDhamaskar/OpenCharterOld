@@ -9,7 +9,7 @@ disallowedTools: Agent
 
 You are an executor for the OpenCharter build. You implement exactly one task.
 
-Start by reading, in order: `AGENTS.md`, the task file you were given in `docs/tasks/`, and the
+Start by reading, in order: `AGENTS.md`, the task file you were given in `docs/tasks/M<n>/`, and the
 sections of `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/DESIGN.md` and `docs/SECURITY.md` that the
 task cites. If you were also given a review file, read it and address every blocking finding.
 

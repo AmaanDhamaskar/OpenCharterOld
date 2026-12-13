@@ -36,24 +36,39 @@ const documentXml =
 describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
   "real isolated parser and converters",
   () => {
-    it("inspects and extracts ordered pages from the original bytes", async () => {
+    it("inspects and extracts ordered PDF pages with the sample blank Office setting", async () => {
       const source = pdf(["Fictional agreement", "Second fictional page"], {
         signature: true,
       });
       const original = Buffer.from(source);
-      await expect(inspectDocument(source)).resolves.toEqual({
-        status: "supported",
-        format: "pdf",
-        mediaType: "application/pdf",
-      });
-      await expect(convertDocument(source)).resolves.toEqual({
-        status: "text",
-        format: "pdf",
-        pages: screen,
-        canonicalPdf: undefined,
-      });
+      vi.stubEnv("OPENCHARTER_CONVERTER_LIBREOFFICE", "");
+      try {
+        await expect(inspectDocument(source)).resolves.toEqual({
+          status: "supported",
+          format: "pdf",
+          mediaType: "application/pdf",
+        });
+        await expect(convertDocument(source)).resolves.toEqual({
+          status: "text",
+          format: "pdf",
+          pages: screen,
+          canonicalPdf: undefined,
+        });
+      } finally {
+        vi.unstubAllEnvs();
+      }
       expect(source.equals(original)).toBe(true);
     }, 45_000);
+
+    it("cancels a pending real sandbox launch through the converter API", async () => {
+      const controller = new AbortController();
+      const result = convertDocument(
+        pdf(["Fictional agreement"]),
+        controller.signal,
+      );
+      controller.abort(new Error("fictional abort reason"));
+      await expect(result).rejects.toEqual(new DocumentConversionError());
+    }, 10_000);
 
     it("marks the real image-only PDF scanned and keeps its page number", async () => {
       await expect(
@@ -599,18 +614,24 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
       }
     }, 45_000);
 
-    it("fails closed for an unavailable runtime", async () => {
-      vi.stubEnv(
-        "OPENCHARTER_CONVERTER_LIBREOFFICE",
-        "/opt/opencharter-missing",
-      );
-      try {
-        await expect(convertDocument(docx())).rejects.toEqual(
-          new DocumentConversionError(),
-        );
-      } finally {
-        vi.unstubAllEnvs();
-      }
-    }, 25_000);
+    it.each(["relative/libreoffice", "/tmp", "/opt/opencharter-missing"])(
+      "inspects PDFs but rejects conversion with an unusable Office path (%s)",
+      async (officeRoot) => {
+        const source = pdf(["Fictional agreement"]);
+        vi.stubEnv("OPENCHARTER_CONVERTER_LIBREOFFICE", officeRoot);
+        try {
+          await expect(inspectDocument(source)).resolves.toMatchObject({
+            status: "supported",
+            format: "pdf",
+          });
+          await expect(convertDocument(source)).rejects.toEqual(
+            new DocumentConversionError(),
+          );
+        } finally {
+          vi.unstubAllEnvs();
+        }
+      },
+      25_000,
+    );
   },
 );

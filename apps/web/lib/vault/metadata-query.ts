@@ -48,6 +48,7 @@ async function readJson(
 
 export async function readVaultMetadata(
   makeParams: (companyId: string) => URLSearchParams,
+  expectedCompanyId?: string,
 ) {
   const controller = new AbortController();
   const { signal } = controller;
@@ -61,6 +62,9 @@ export async function readVaultMetadata(
     if (session.status !== "authorized") throw new VaultError(session.status);
 
     const { bearer, companyId, expiry } = session;
+    if (expectedCompanyId !== undefined && companyId !== expectedCompanyId) {
+      throw new VaultError("forbidden");
+    }
     const url = new URL("/rest/v1/documents", config.url);
     url.search = makeParams(companyId).toString();
     if (expiry <= Date.now()) throw new VaultError("unauthenticated");

@@ -5,11 +5,11 @@ only the selected source bytes as a `Uint8Array`. The caller should keep those b
 inspecting and storing an upload. No filename, extension, or declared media type is used to
 classify the source.
 
-- `inspectDocument(bytes)` identifies a supported source and returns `{status: "supported",
+- `inspectDocument(bytes, signal?)` identifies a supported source and returns `{status: "supported",
   format, mediaType}`. T09 should use the returned type before sealing the same original bytes.
   Inspection validates container records, PDF object structure and the restrictions below. It
   invokes neither LibreOffice nor text extraction.
-- `convertDocument(bytes)` repeats inspection inside a new sandbox and returns
+- `convertDocument(bytes, signal?)` repeats inspection inside a new sandbox and returns
   `{status: "text" | "scanned", format, pages, canonicalPdf}`. Pages are ordered
   `{page, text}` records, numbered from one, with the untouched UTF-8 Poppler text decoded to
   strings for T04's UTF-16 offsets. `scanned` means every page has blank extracted text,
@@ -23,9 +23,12 @@ Either operation can return a fixed status of `unsupported`, `invalid`, `unsafe`
 structural, integrity or parser errors. Unsafe covers features excluded by the document policy.
 Limit exceeded covers a source, container, page count or output beyond the document bounds.
 Setup failures, sandbox failures, unsuccessful child exits outside documented parser rejections
-and invalid sandbox replies throw a fixed `DocumentConversionError`. Callers should treat all
-denials and errors as closed. Keep parsing and conversion on the worker. For T12, store the
-pages and generated PDFs as separate encrypted derivatives and keep the immutable source
+and invalid sandbox replies throw a fixed `DocumentConversionError`. An already aborted signal
+skips startup. Aborting an active operation stops its sandbox and rejects with the same fixed
+error after cleanup. Callers should treat all denials and errors as closed. Keep parsing and
+conversion on the worker. The T12 processor can pass its job's `AbortSignal` to
+`convertDocument` and use the signal to identify cancellation when handling the fixed error.
+Store pages and generated PDFs as separate encrypted derivatives and keep the immutable source
 version as the anchor for page citations.
 
 ## Supported sources and limits
@@ -90,7 +93,8 @@ distribution Python, Poppler and Bubblewrap. Add the distribution's pikepdf pack
 library to the mounted Python and system library paths. Add distribution Pillow (`python3-pil`
 on Debian) to inspect and convert Office packages containing supported images. Set
 `OPENCHARTER_CONVERTER_LIBREOFFICE` to a trusted, patched local LibreOffice installation for
-Office conversion. Office inspection uses Python and can run without LibreOffice installed.
+Office conversion. The sample blank setting supports inspection of all accepted formats and
+PDF text extraction. Inspection uses Python independently of the Office setting.
 Run the following under the unprivileged worker account, on the service's Linux isolation policy.
 
 ```sh

@@ -599,3 +599,23 @@ it("applies the deadline and aborts I/O", async () => {
   await assertion;
   expect(upstream.mock.calls[0][1]?.signal?.aborted).toBe(true);
 });
+
+it("refuses to query when the fresh session switched away from the route company", async () => {
+  const expected = { ...selection, expectedCompanyId: otherCompany };
+  await expect(getVaultDocument(expected)).rejects.toMatchObject({
+    code: "forbidden",
+  });
+  await expect(
+    getVaultVersion({ ...expected, versionId: id("25") }),
+  ).rejects.toMatchObject({ code: "forbidden" });
+  await expect(listVaultVersions(expected)).rejects.toMatchObject({
+    code: "forbidden",
+  });
+  await expect(
+    listVaultDocuments({
+      workspaceScope: expected.workspaceScope,
+      expectedCompanyId: expected.expectedCompanyId,
+    }),
+  ).rejects.toMatchObject({ code: "forbidden" });
+  expect(upstream).not.toHaveBeenCalled();
+});

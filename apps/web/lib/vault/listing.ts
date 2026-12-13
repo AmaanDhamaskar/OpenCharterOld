@@ -2,68 +2,44 @@ import "server-only";
 
 import { workspaceScopeSchema } from "@opencharter/core";
 import { z } from "zod";
+import {
+  vaultCatalogCursorSchema,
+  vaultFolderSchema,
+  vaultIdSchema,
+  vaultTimestampSchema,
+  vaultVersionNumberSchema,
+} from "./browse-inputs";
 import { VaultError } from "./index";
 import { readVaultMetadata } from "./metadata-query";
 
 const pageSize = z.int().min(1).max(50).default(20);
-const positiveInteger = z.int().min(1).max(2_147_483_647);
-const inputId = z.guid().toLowerCase();
 const rowId = z.guid().refine((id) => id === id.toLowerCase());
-const folder = z.enum([
-  "formation",
-  "equity",
-  "financings",
-  "governance",
-  "contracts",
-  "ip",
-  "compliance",
-  "tax",
-  "audit",
-  "fundraising",
-]);
-const utcTimestamp = z.iso
-  .datetime({ offset: true })
-  .transform((value, ctx) => {
-    // Keep all six PostgreSQL fractional digits for comparisons and cursor filters.
-    const match =
-      /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,6}))?(?:Z|\+00:00)$/u.exec(
-        value,
-      );
-    // PostgreSQL has no year zero.
-    if (!match || value.startsWith("0000-")) {
-      ctx.issues.push({
-        code: "custom",
-        input: value,
-        message: "Expected a UTC timestamp",
-      });
-      return z.NEVER;
-    }
-    return `${match[1]}.${(match[2] ?? "").padEnd(6, "0")}Z`;
-  });
-const catalogCursor = z.strictObject({ createdAt: utcTimestamp, id: inputId });
-const scope = { workspaceScope: workspaceScopeSchema };
+const scope = {
+  workspaceScope: workspaceScopeSchema,
+  expectedCompanyId: vaultIdSchema.optional(),
+};
 const listInput = z.strictObject({
   ...scope,
-  folder: folder.optional(),
+  folder: vaultFolderSchema.optional(),
   limit: pageSize,
-  cursor: catalogCursor.optional(),
+  cursor: vaultCatalogCursorSchema.optional(),
 });
-const documentInput = z.strictObject({ ...scope, documentId: inputId });
+const documentInput = z.strictObject({ ...scope, documentId: vaultIdSchema });
 const historyInput = documentInput.extend({
   limit: pageSize,
-  cursor: positiveInteger.optional(),
+  cursor: vaultVersionNumberSchema.optional(),
 });
 const versionInput = z.strictObject({
   ...scope,
-  documentId: inputId.optional(),
-  versionId: inputId,
+  documentId: vaultIdSchema.optional(),
+  versionId: vaultIdSchema,
 });
 
 const versionIdentity = z.strictObject({
   id: rowId,
   company_id: rowId,
   document_id: rowId,
-  version_number: positiveInteger,
+  version_number: vaultVersionNumberSchema,
 });
 const versionRow = versionIdentity.extend({
   media_type: z
@@ -74,7 +50,7 @@ const versionRow = versionIdentity.extend({
     .int()
     .min(0)
     .max(8 * 1024 * 1024),
-  created_at: utcTimestamp,
+  created_at: vaultTimestampSchema,
   created_by: rowId,
 });
 const tagRow = z.strictObject({
@@ -100,12 +76,12 @@ const documentRow = z.strictObject({
         !/[\uD800-\uDFFF]/u.test(title) &&
         /[^ \t\n\r\v\f]/u.test(title),
     ),
-  folder,
+  folder: vaultFolderSchema,
   workspace_scope: workspaceScopeSchema,
   privileged: z.boolean(),
-  metadata_revision: positiveInteger,
-  created_at: utcTimestamp,
-  updated_at: utcTimestamp,
+  metadata_revision: vaultVersionNumberSchema,
+  created_at: vaultTimestampSchema,
+  updated_at: vaultTimestampSchema,
   tags: z.array(tagRow).max(20),
   head: z.tuple([versionIdentity]),
 });
@@ -122,9 +98,9 @@ const catalogProjection = `${documentColumns},tags:${tagRelation}(company_id,doc
 type DocumentInput = z.input<typeof documentInput>;
 type DocumentSelection = Pick<
   z.output<typeof versionInput>,
-  "workspaceScope" | "documentId"
+  "workspaceScope" | "documentId" | "expectedCompanyId"
 >;
-type CatalogPosition = z.output<typeof catalogCursor>;
+type CatalogPosition = z.output<typeof vaultCatalogCursorSchema>;
 
 function parse<S extends z.ZodType>(
   schema: S,
@@ -200,7 +176,7 @@ function isBefore(left: CatalogPosition, right: CatalogPosition) {
 }
 
 export async function listVaultDocuments(input: z.input<typeof listInput>) {
-  const { cursor, folder, limit, workspaceScope } = parse(
+  const { cursor, folder, limit, workspaceScope, expectedCompanyId } = parse(
     listInput,
     input,
     "invalid_request",
@@ -218,7 +194,7 @@ export async function listVaultDocuments(input: z.input<typeof listInput>) {
       );
     }
     return params;
-  });
+  }, expectedCompanyId);
   const rows = parse(
     z.array(documentRow).max(limit + 1),
     data,
@@ -247,8 +223,9 @@ export async function listVaultDocuments(input: z.input<typeof listInput>) {
 
 export async function getVaultDocument(input: DocumentInput) {
   const selection = parse(documentInput, input, "invalid_request");
-  const { companyId, data } = await readVaultMetadata((companyId) =>
-    documentParams(companyId, selection),
+  const { companyId, data } = await readVaultMetadata(
+    (companyId) => documentParams(companyId, selection),
+    selection.expectedCompanyId,
   );
   const [row] = parse(z.array(documentRow).max(1), data, "invalid_response");
   if (!row) return null;
@@ -280,7 +257,7 @@ async function readVersions(
     if (before !== undefined)
       params.set("versions.version_number", `lt.${before}`);
     return params;
-  });
+  }, selection.expectedCompanyId);
   const [row] = parse(
     z
       .array(documentRow.extend({ versions: z.array(versionRow).max(limit) }))

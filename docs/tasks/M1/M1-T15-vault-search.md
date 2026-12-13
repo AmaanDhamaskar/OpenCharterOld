@@ -1,0 +1,38 @@
+# M1-T15 Authorized full-text and semantic document search
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T15-vault-search |
+| Base | milestone/M1 |
+| Depends on | T12, T14, T30, T39, T50, T53 |
+| Requirements | REC-4, ROLE-3, ROLE-4, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Search authorized documents by text and meaning and return ranked, source-linked snippets.
+
+## Scope
+
+Worker document search and T30 ranking integration, tests and handler registration. No external providers, browser code or new database migration without coordination.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Limit the candidate set by tenant, live authority, scope and nonprivileged status before processing. Never include privileged text, titles, embeddings, counts or snippets. Audit access before decryption. Bound work and paginate results without silently truncating eligible documents.
+- [ ] Provide lexical and semantic retrieval with measurable offline evaluation including related concepts with no shared surface terms. Use T30’s offline ranking and tested adapter. Recheck exclusions and ranking across real batches. Document limitations and practical bounds. Return stable ordering, precise locators and safe snippets. Test no results, invalid queries, different roles, revocation and cross-tenant data.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T12, T14 and T30.
+
+- todo — Use T39 for authorized keyset paging and audited reads.
+
+- todo — Use T50 for authenticated text after decryption. Do not read proposal or decision values for search.
+
+- todo — Use the T53 search candidate and audited text RPCs, and T50 for authenticated page validation.

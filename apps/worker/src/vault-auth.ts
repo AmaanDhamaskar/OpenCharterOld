@@ -70,9 +70,10 @@ async function fetchSupabase(
   }
 }
 
-export function createSupabaseVaultAuthorizer(
-  env: NodeJS.ProcessEnv,
-): VaultAuthorizer | null {
+type VaultSessionPath =
+  "/auth/v1/user" | "/rest/v1/memberships" | "/rest/v1/documents";
+
+export function createVaultSessionRequest(env: NodeJS.ProcessEnv) {
   const configuredOrigin = env.NEXT_PUBLIC_SUPABASE_URL;
   const publicKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const match = originPattern.exec(configuredOrigin ?? "");
@@ -92,30 +93,42 @@ export function createSupabaseVaultAuthorizer(
   const origin = URL.parse(configuredOrigin);
   if (!origin) return null;
 
+  return (
+    path: VaultSessionPath,
+    accessToken: string,
+    signal: AbortSignal,
+    params?: URLSearchParams,
+  ) => {
+    const url = new URL(path, origin);
+    if (params) url.search = params.toString();
+    return fetchSupabase(url, publicKey, accessToken, signal);
+  };
+}
+
+export function createSupabaseVaultAuthorizer(
+  env: NodeJS.ProcessEnv,
+): VaultAuthorizer | null {
+  const request = createVaultSessionRequest(env);
+  if (!request) return null;
+
   return async ({ userId, companyId, accessToken }, signal) => {
-    const userResponse = await fetchSupabase(
-      new URL("/auth/v1/user", origin),
-      publicKey,
-      accessToken,
-      signal,
-    );
+    const userResponse = await request("/auth/v1/user", accessToken, signal);
     if ([400, 401, 403].includes(userResponse.status)) return { status: 401 };
     const user = authUser.safeParse(userResponse.data);
     if (userResponse.status !== 200 || !user.success) return { status: 503 };
     if (user.data.id !== userId) return { status: 403 };
 
-    const url = new URL("/rest/v1/memberships", origin);
-    url.search = new URLSearchParams({
+    const params = new URLSearchParams({
       select: "company_id,user_id",
       company_id: `eq.${companyId}`,
       user_id: `eq.${user.data.id}`,
       limit: "2",
-    }).toString();
-    const membershipResponse = await fetchSupabase(
-      url,
-      publicKey,
+    });
+    const membershipResponse = await request(
+      "/rest/v1/memberships",
       accessToken,
       signal,
+      params,
     );
     if (membershipResponse.status === 401 || membershipResponse.status === 403)
       return { status: membershipResponse.status };

@@ -11,6 +11,7 @@ export default defineConfig({
     "**/auth.spec.ts",
     "**/workspace.spec.ts",
     "**/directory.spec.ts",
+    "**/vault.spec.ts",
   ],
   metadata: { production },
   use: {

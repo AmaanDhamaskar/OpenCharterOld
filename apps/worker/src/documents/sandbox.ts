@@ -12,10 +12,15 @@ export {
 export function runDocumentSandbox(
   mode: SandboxMode,
   input: Uint8Array,
+  signal?: AbortSignal,
 ): Promise<Buffer> {
   return runSandboxedPython(mode, input, {
     entryPath,
-    officeRoot: process.env.OPENCHARTER_CONVERTER_LIBREOFFICE,
+    officeRoot:
+      mode === "convert"
+        ? process.env.OPENCHARTER_CONVERTER_LIBREOFFICE || undefined
+        : undefined,
     timeoutMs: 20_000,
+    signal,
   });
 }
