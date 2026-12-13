@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T28-vault-client |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -27,3 +27,5 @@ Only apps/web/lib/vault and its tests, a small server-only helper in apps/web/li
 ## Log
 
 - todo — Split from T07 to review the web caller separately. M0 Auth and decision 0009 are available.
+
+- in_progress — Executor assigned the web caller only. T07 owns the worker and environment allowlists.
