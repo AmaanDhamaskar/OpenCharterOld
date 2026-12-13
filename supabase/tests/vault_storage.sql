@@ -510,7 +510,7 @@ begin
     'before', first_event.payload -> 'after',
     'after', jsonb_build_object(
       'title', 'Fictional vault upload', 'folder', 'contracts', 'workspace_scope', 'record',
-      'privileged', false, 'latest_version', receipt
+      'privileged', false, 'metadata_revision', 1, 'tags', '[]'::jsonb, 'latest_version', receipt
     )
   ), 'event contains source and allowlisted metadata only');
   perform pg_temp.vault_require((select encrypted_payload = pg_temp.vault_payload(1) from public.document_versions
