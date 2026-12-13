@@ -28,6 +28,24 @@ Work only in these areas, their tests and directly related documentation. Follow
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
+## Access page navigation
+
+Members are ordered by membership ID. Invitations are ordered newest first by creation time and then
+invitation ID. Each section displays 20 rows and can advance or go back independently. The server
+fills a page with bounded cursor queries if the Data API returns fewer rows than requested. Links
+carry only the route's company ID and validated positions made from row IDs, direction and, for
+invitations, a UTC creation timestamp with microsecond precision. Invalid or empty later pages link
+back to the first page. Page results reflect current data, so a membership revoked between requests
+can leave an older page link empty.
+
+Access edits and revocations return to the current lists. Sending an invitation returns to the first
+invitation page so it can show the new invitation. Every page requires a verified session and company
+admin membership. The database enforces authorization on the roster, invitations and existing
+approval procedures. The page checks the actor's current role again after reading the lists.
+
+The `members` and `invitations` query parameters are navigation state. The database API, configuration,
+dependency versions and licensing are unchanged.
+
 ## Log
 
 - todo — Queue after the current vault browser work. Fix truncation in the admin view found while checking the T54 owner selection issue.
