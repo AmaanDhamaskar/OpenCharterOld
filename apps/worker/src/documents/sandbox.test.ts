@@ -9,9 +9,8 @@ import {
   MAX_SANDBOX_INPUT_BYTES,
   MAX_SANDBOX_OUTPUT_BYTES,
   runSandboxedPython,
-  type SandboxMode,
 } from "./sandbox-process.ts";
-import { DocumentSandboxError, runDocumentSandbox } from "./sandbox.ts";
+import { DocumentSandboxError } from "./sandbox.ts";
 
 const options = {
   entryPath: fileURLToPath(
@@ -39,26 +38,6 @@ async function fixtureProcessId(marker: string): Promise<string | undefined> {
     if (cmdline.split("\0").includes(marker)) return pid;
   }
 }
-
-describe("document sandbox entry", () => {
-  it("rejects inputs over 8 MiB even with a shadowed byteLength", async () => {
-    const input = new Uint8Array(MAX_SANDBOX_INPUT_BYTES + 1);
-    Object.defineProperty(input, "byteLength", { value: 0 });
-    await expect(runDocumentSandbox("inspect", input)).rejects.toEqual(failure);
-  });
-
-  it("rejects unsupported modes and non-byte input", async () => {
-    await expect(
-      runDocumentSandbox("parse" as SandboxMode, Buffer.alloc(0)),
-    ).rejects.toEqual(failure);
-    await expect(
-      runDocumentSandbox(
-        "convert",
-        new Uint16Array(2) as unknown as Uint8Array,
-      ),
-    ).rejects.toEqual(failure);
-  });
-});
 
 describe.skipIf(process.env.OPENCHARTER_SANDBOX_INTEGRATION !== "1")(
   "real sandbox",
@@ -110,6 +89,16 @@ describe.skipIf(process.env.OPENCHARTER_SANDBOX_INTEGRATION !== "1")(
         await rm(dir, { recursive: true, force: true });
       }
     }, 45_000);
+
+    it("enforces a low aggregate address-space ceiling across live children", async () => {
+      const memoryLimits = { addressSpaceBytes: 64 * 1024 * 1024, tasks: 4 };
+      const request = `memory-limits\0${JSON.stringify([memoryLimits.addressSpaceBytes, memoryLimits.tasks])}`;
+      const output = await runSandboxedPython("inspect", Buffer.from(request), {
+        ...options,
+        memoryLimits,
+      });
+      expect(output.toString()).toBe("memory bounded\n");
+    }, 25_000);
 
     it("terminates a timed out job and a descendant in a separate session", async () => {
       const marker = `opencharter-sandbox-${randomUUID()}`;

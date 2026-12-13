@@ -50,17 +50,24 @@ retain their distribution notices if shipping them in an image.
 Each run gets fresh Linux namespaces, a read-only root, no capabilities and no nested user
 namespaces. The read-only mounts supply the entry script and system dependencies. The sandbox
 has no host home, worktree, `/proc`, `/sys`, `/run` or general host `/etc` mount. The launcher
-starts with an empty environment. The child receives only `PATH`, `HOME`, `TMPDIR`, `PWD` and `LC_ALL`
-with fixed values. Seccomp limits socket creation to Unix sockets within the isolated mount and
-network namespaces, and denies kernel keyring and io_uring syscalls.
+starts with an empty environment. The child receives only `PATH`, `HOME`, `TMPDIR`, `PWD`, `LC_ALL`
+and `MALLOC_ARENA_MAX` with fixed values. The allocator setting limits glibc arena reservations so
+the converter has more usable space under its address-space limit. Seccomp limits socket creation to
+Unix sockets within the isolated mount and network namespaces. It also restricts allocations outside
+process mappings and scratch storage, including anonymous shared mappings, memfds, System V IPC,
+POSIX message queues, keyrings and io_uring.
 
-The writable `/tmp` holds up to 64 MiB of file data and disappears with the namespace. Four
-fixed character devices provide null, zero and randomness. Hard limits per job cover the
-number of processes and threads (64 for the sandbox UID). Hard limits per process cover virtual
-address space (1 GiB), CPU (12 seconds), regular file size (32 MiB), file descriptors (64) and
-core files (zero). The worker enforces a 20-second wall clock deadline. Bubblewrap's parent-death
-handling and PID namespace teardown terminate descendants when the sandbox supervisor dies.
-Use the worker service's aggregate memory and concurrency limits for concurrent jobs.
+Before launching Python, the sandbox sets hard limits of five tasks (processes and threads) for its
+private user namespace and 768 MiB of virtual address space per process. Descendants inherit these
+limits and lack the privileges to raise them. Even with a separate address space per task, one job
+can map at most 3,840 MiB of memory. The writable `/tmp` holds up to 64 MiB of file data and disappears
+with the namespace. The only character devices provide null and randomness. Size the worker service
+for its concurrent jobs, the worker itself, and Linux kernel bookkeeping and caches.
+
+Other hard limits cover CPU (12 seconds), regular file size (32 MiB), file descriptors (64), pending
+signals (64), and core files and memory locking (zero). The worker enforces a 20-second wall clock
+deadline. Bubblewrap's parent-death handling and PID namespace teardown terminate descendants when
+the sandbox supervisor dies.
 
 ## Local verification
 
@@ -71,3 +78,6 @@ include a synthetic headless Office-to-PDF conversion.
 ```sh
 OPENCHARTER_SANDBOX_INTEGRATION=1 pnpm test apps/worker/src/documents/sandbox.test.ts
 ```
+
+The low-budget probe keeps child processes live while it checks that their address-space allocations
+and further forks stop at the configured limits.

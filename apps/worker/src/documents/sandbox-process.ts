@@ -2,9 +2,10 @@ import { spawn } from "node:child_process";
 import { accessSync, constants, realpathSync } from "node:fs";
 import { endianness } from "node:os";
 import { isAbsolute, join } from "node:path";
+import process from "node:process";
 import type { Writable } from "node:stream";
 import { types } from "node:util";
-import { networkFilter } from "./sandbox-seccomp.ts";
+import { sandboxFilter } from "./sandbox-seccomp.ts";
 
 export type SandboxMode = "inspect" | "convert";
 
@@ -24,8 +25,12 @@ type SandboxOptions = {
   entryPath: string;
   officeRoot?: string | undefined;
   timeoutMs: number;
+  // Lower budgets for the synthetic integration probe.
+  memoryLimits?: typeof defaultMemoryLimits;
 };
 
+// RLIMIT_NPROC counts both processes and threads in the job's user namespace.
+const defaultMemoryLimits = { addressSpaceBytes: 768 * 1024 * 1024, tasks: 5 };
 const entry = "/app/conversion.py";
 const python = "/usr/bin/python3";
 const prlimit = "/usr/bin/prlimit";
@@ -44,11 +49,14 @@ const backingBuffer = Object.getOwnPropertyDescriptor(
 )!.get!;
 
 function sandboxArgs(mode: SandboxMode, options: SandboxOptions): string[] {
+  const { addressSpaceBytes, tasks } =
+    options.memoryLimits ?? defaultMemoryLimits;
   const environment = {
     PATH: "/usr/bin",
     HOME: "/tmp",
     TMPDIR: "/tmp",
     LC_ALL: "C.UTF-8",
+    MALLOC_ARENA_MAX: "1",
   };
   const optionalRuntime = ["/usr/share/poppler", "/usr/lib64"];
   const runtime = [
@@ -110,7 +118,7 @@ function sandboxArgs(mode: SandboxMode, options: SandboxOptions): string[] {
     "--ro-bind",
     options.entryPath,
     entry,
-    ...["null", "zero", "random", "urandom"].flatMap((name) => [
+    ...["null", "random", "urandom"].flatMap((name) => [
       "--dev-bind",
       `/dev/${name}`,
       `/dev/${name}`,
@@ -132,11 +140,13 @@ function sandboxArgs(mode: SandboxMode, options: SandboxOptions): string[] {
     // Set limits inside the user namespace so the process ceiling applies to this job.
     prlimit,
     "--core=0",
-    "--as=1073741824",
+    `--as=${addressSpaceBytes}`,
     "--cpu=12",
     "--fsize=33554432",
+    "--memlock=0",
     "--nofile=64",
-    "--nproc=64",
+    `--nproc=${tasks}`,
+    "--sigpending=64",
     "--",
     python,
     "-I",
@@ -171,7 +181,7 @@ export async function runSandboxedPython(
       length,
     );
     const bytes = Buffer.from(view);
-    const filter = networkFilter(process.arch);
+    const filter = sandboxFilter(process.arch);
     const child = spawn("/usr/bin/bwrap", sandboxArgs(mode, options), {
       cwd: "/",
       env: {},
