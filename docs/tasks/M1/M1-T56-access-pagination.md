@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #66 at 0185f5b. Fresh independent review assigned.
 
 - changes_requested — Round 1 found that paging did not reliably move keyboard focus to the new list. Queue heading focus and Tab-order tests for both lists at the next executor opening.
+
+- changes_requested — First fix assigned for focus after forward and backward paging. Verify keyboard traversal into newly displayed controls in both lists.
