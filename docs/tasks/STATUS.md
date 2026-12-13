@@ -118,7 +118,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T55](M1-T55-vault-browsing.md) | Workspace document browsing and version links | done | `task/M1-T55-vault-browsing` | 2 | PR #62 squash-merged. Scoped vault browsing and exact version links verified at desktop and compact widths. T16 will add writes and downloads. |
 | [M1-T56](M1-T56-access-pagination.md) | Reach every invitation and membership in access settings | in_review | `task/M1-T56-access-pagination` | 0 | PR #66 at 0185f5b. Fresh independent review assigned. |
 | [M1-T57](M1-T57-obligation-history.md) | Replay manual obligations and their closing evidence | done | `task/M1-T57-obligation-history` | 1 | PR #64 squash-merged. T58 will load authorized history and T22 will verify exact evidence links. |
-| [M1-T58](M1-T58-history-reads.md) | Authorized event reads for workspace history | in_progress | `task/M1-T58-history-reads` | 0 | Executor assigned scoped timeline reads with exact count, explicit UTC and current authorization. Apply T51, T52 and T57. An incomplete selection is unavailable. |
+| [M1-T58](M1-T58-history-reads.md) | Authorized event reads for workspace history | in_review | `task/M1-T58-history-reads` | 0 | PR #67 at b2f69d6. Fresh independent review assigned. |
 | [M1-T59](M1-T59-lumen-agreement.md) | Fictional Lumen Labs agreement and source expectations | in_review | `task/M1-T59-lumen-agreement` | 0 | PR #65 at 5143459. Fresh independent review assigned. |
 
 ## Local verification environment
