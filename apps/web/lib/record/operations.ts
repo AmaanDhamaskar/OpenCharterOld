@@ -261,6 +261,7 @@ function checkSave(
   row: { created_by: string | null; created_at: string; updated_at: string },
   access: RecordAccess,
   updatedAt: string | null,
+  requiresNewRevision = false,
 ) {
   if (updatedAt === null) {
     if (
@@ -270,7 +271,13 @@ function checkSave(
       throw new RecordOperationError("unavailable");
     return;
   }
-  if (comparableRevision(row.updated_at) < comparableRevision(updatedAt))
+  const displayedRevision = comparableRevision(updatedAt);
+  const savedRevision = comparableRevision(row.updated_at);
+  if (
+    comparableRevision(row.created_at) > displayedRevision ||
+    savedRevision < displayedRevision ||
+    (requiresNewRevision && savedRevision === displayedRevision)
+  )
     throw new RecordOperationError("unavailable");
 }
 
@@ -367,7 +374,7 @@ export async function saveAppointment(
       row.ends_on !== fields.ends_on
     )
       throw new RecordOperationError("unavailable");
-    checkSave(row, access, edit?.updatedAt ?? null);
+    checkSave(row, access, edit?.updatedAt ?? null, evidence !== undefined);
     return row;
   });
 }

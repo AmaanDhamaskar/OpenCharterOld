@@ -184,7 +184,9 @@ Use `period: "all"` to include every appointment, including scheduled terms. Use
 `"historical"` with an explicit civil date in `asOf`. A term is current through its inclusive end
 date and historical on later days. Pages are ordered by `starts_on` and ID, both descending.
 The page size defaults to 25 and accepts 1 to 50. Continue with the returned `{ startsOn, id }`
-cursor and the same period and date. A `null` cursor marks the last page.
+cursor and the same period and date. A `null` cursor marks the last page. A 50-item page uses one
+extra row to determine whether another page exists. Configure PostgREST to allow at least 51 rows
+per response. [PostgREST row limit](vault-listing.md)
 
 Resolve appointment people and registered agents by ID in the corresponding directory kind. For
 charter and bylaws, supply the profile's version ID. When evidence includes both IDs, supply both
@@ -192,12 +194,17 @@ to the source helper. Build the vault link from the returned document and versio
 when the version predates the current head. Use titles only as display text. Recheck availability
 when a user follows a link.
 
-Bind the save target in the render-time server action. To create a profile, set `updatedAt: null`.
-To create an appointment, set `appointment: null`. For edits, retain the displayed profile's
-`updated_at` or the displayed appointment's `{ id, updatedAt }`, including fractional digits.
-Pass only the corresponding editable schema fields in `submitted` and optionally pass the exact
-evidence version UUID as the third argument. The RPC checks references and the displayed revision
-in the write transaction. A conflict requires reloading the record for review before a new save.
+Define an inline `"use server"` action in the Server Component that renders the editor. Capture
+the save target from the authorized render. For a profile edit, capture `{ companyId, updatedAt }`.
+For an appointment edit, capture `{ companyId, appointment: { id, updatedAt } }`. Use the exact
+displayed `updated_at` string for `updatedAt`, including fractional digits. To create a profile,
+capture `updatedAt: null`. To create an appointment, capture `appointment: null`. The action uses
+the captured target throughout submission and reads `FormData` only for the editable schema fields
+and optional evidence version UUID. Pass these as `submitted` and `evidenceVersionId`,
+respectively. [Server action closure pattern](vault-actions.md#save-metadata-from-a-server-action)
+
+The RPC checks references and the displayed revision in the write transaction. A conflict requires
+reloading the record for review before a new save.
 
 `RecordOperationError.code` is one of `invalid_request`, `unauthenticated`, `forbidden`,
 `conflict`, `directory_reference_unavailable`, `source_unavailable` or `unavailable`. The messages

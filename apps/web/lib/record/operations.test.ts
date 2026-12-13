@@ -247,6 +247,26 @@ it("pages appointments by start day and ID and treats their end date as inclusiv
   expect(params(7).has("ends_on")).toBe(false);
 });
 
+it("requests a lookahead row for a full 50-appointment page", async () => {
+  const rows = Array.from({ length: 51 }, (_, index) => ({
+    ...role,
+    id: id(51 - index),
+  }));
+  const page = { companyId, period: "all", limit: 50 } as const;
+  grant();
+  reply(rows);
+  const { items, nextCursor } = await listAppointments(page);
+  expect(params(1).get("limit")).toBe("51");
+  expect(items).toEqual(rows.slice(0, 50));
+  expect(nextCursor).toEqual({ startsOn: role.starts_on, id: id(2) });
+
+  grant();
+  reply(rows.slice(50));
+  await expect(
+    listAppointments({ ...page, cursor: nextCursor! }),
+  ).resolves.toEqual({ items: rows.slice(50), nextCursor: null });
+});
+
 it("rejects oversized, duplicate, misordered, foreign, out-of-period and out-of-cursor appointment results", async () => {
   for (const data of [
     [role, { ...role, id: id(8) }, { ...role, id: id(7) }],
@@ -524,6 +544,48 @@ it("sends the exact revisions returned by reads and lets the RPC reject stale ch
     p_id: appointmentId,
     p_expected_updated_at: updatedAt,
   });
+});
+
+it("rejects edits whose receipt was created after the displayed revision", async () => {
+  grant();
+  reply({ ...profile, created_at: later, updated_at: later });
+  await expect(
+    saveCompanyProfile(profileTarget, profileFields),
+  ).rejects.toMatchObject({ code: "unavailable" });
+
+  grant();
+  reply({ ...role, created_at: later, updated_at: later });
+  await expect(saveAppointment(roleTarget, roleFields)).rejects.toMatchObject({
+    code: "unavailable",
+  });
+});
+
+it("requires a newer revision for an evidence-only appointment edit and accepts canonical no-ops", async () => {
+  const echoedRole = { ...role, updated_at: "2026-12-12T10:20:30.123456Z" };
+  grant();
+  reply(echoedRole);
+  await expect(
+    saveAppointment(roleTarget, roleFields, evidenceId),
+  ).rejects.toMatchObject({ code: "unavailable" });
+
+  const savedRole = { ...role, updated_at: later };
+  grant();
+  reply(savedRole);
+  await expect(
+    saveAppointment(roleTarget, roleFields, evidenceId),
+  ).resolves.toEqual(savedRole);
+
+  grant();
+  reply(echoedRole);
+  await expect(saveAppointment(roleTarget, roleFields)).resolves.toEqual(
+    echoedRole,
+  );
+
+  grant();
+  reply(profile);
+  await expect(
+    saveCompanyProfile(profileTarget, profileFields, evidenceId),
+  ).resolves.toEqual(profile);
 });
 
 it("rejects invalid dates, targets, URLs and additional editable fields before using Supabase", async () => {
