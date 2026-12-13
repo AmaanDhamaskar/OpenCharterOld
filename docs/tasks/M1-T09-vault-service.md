@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T09-vault-service |
 | Base | milestone/M1 |
 | Depends on | T05, T06, T07, T08, T24, T31, T34, T35 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — The T34 download and T35 metadata handlers have separate security reviews. Reuse both and their schemas. T09 owns upload, safe startup with optional configuration and registration of all three handlers. T35 adds the T24 allowlist entry. Exercise all three on the integrated worker.
 
 - in_progress — Executor assigned upload and worker registration. Reuse T31, T34 and T35 without changing their interfaces, and T08 inspection without conversion. Include edit_vault_document_metadata in the docs/vault-rpc.md procedure list.
+
+- in_review — PR #57 at 74cb582. Fresh independent review assigned.
