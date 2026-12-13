@@ -47,3 +47,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — After two fixes I reviewed the full proposal diff. The grammar can still truncate money across lines and mistake a numbered paragraph for a range. Split out scalar interpretation into T29 on this task branch. Keep PR #24 unmerged until independent combined approval.
 
 - in_review — PR #24 at da16c2c. Fresh independent review of the full integration after M1-T29.
+
+- in_review — PR #24 at 855ac5d. Integrated reviewed milestone dependencies, retaining the T34 signing pin alongside Zod. Fresh fourth review assigned for the combined proposal and citation diff.
