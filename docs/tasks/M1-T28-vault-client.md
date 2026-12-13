@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T28-vault-client |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -37,3 +37,5 @@ Only apps/web/lib/vault and its tests, a small server-only helper in apps/web/li
 - in_review — PR #27 at 8d7f926. Fresh reviewer assigned to verify expiry from the authenticated token and cancellation of oversized responses on the Node transport. Recovered the status write after verifying both branch heads.
 
 - changes_requested — Second fix executor assigned. Keep vault authorization reads fresh in development, check expiry immediately before sending, and reject compressed transfer coding. May adjust the server client configuration and relevant tests.
+
+- in_review — PR #27 at 2c6d956. Fresh reviewer assigned after the second fix. Verify uncached authorization, the final expiry check and transfer framing.
