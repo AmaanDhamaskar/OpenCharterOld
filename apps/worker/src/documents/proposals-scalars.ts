@@ -196,7 +196,10 @@ const scaledMoney = new RegExp(
   "u",
 );
 const numericPart = String.raw`\p{Nd}+(?:${gap}[.,'’]${gap}\p{Nd}+|${space}\p{Nd}+)*`;
-const moneyEndpoint = String.raw`${moneyPrefix}${numericPart}(?:${scaleSuffix})?(?:${dashGap}${currencySuffix})?(?:${gap}\))?`;
+const accountingSign = `${gap}${sign}`;
+const closeAccounting = String.raw`${gap}\)`;
+const moneyEnding = `(?:${accountingSign}(?:${closeAccounting})?|${closeAccounting}(?:${accountingSign})?)?`;
+const moneyEndpoint = `${moneyPrefix}${numericPart}(?:${scaleSuffix})?(?:${dashGap}${currencySuffix})?${moneyEnding}`;
 const digitRun = String.raw`\p{Nd}+(?:${zeroWidthSpace}\p{Nd}+)*`;
 const wrappedDigit = String.raw`${gap}\p{Nd}`;
 // Each repetition consumes one digit with its optional separator and punctuation.
@@ -257,7 +260,7 @@ const bulletMoneyQualifier = new RegExp(
 );
 const sentencePunctuation = "[.,;:!?)]";
 const standaloneBulletCode = new RegExp(
-  String.raw`^${genericCode}${sentencePunctuation}*${inlineSpace}?(?:\n|$)`,
+  String.raw`^${genericCode}(?:${inlineSpace}?${sign})?(?:${inlineSpace}?${sentencePunctuation})*${inlineSpace}?(?:\n|$)`,
   "u",
 );
 
@@ -271,8 +274,8 @@ function startsNumberedBullet(after: string, kind: ScalarKind): boolean {
   if (opening) return true;
   const nextWord = after.slice(prosePrefix.length);
   if (kind === "date") return !monthToken.test(nextWord);
-  // A generic uppercase token needs a space and the end of the line. This
-  // keeps prose compounds such as 30-DAY and clauses such as 30 DAY NOTICE.
+  // A generic uppercase token needs a space and a currency-like line ending.
+  // This keeps prose compounds such as 30-DAY and clauses such as 30 DAY NOTICE.
   return !(
     bulletMoneyQualifier.test(nextWord) ||
     ((join === " " || join === zeroWidthSpace) &&

@@ -64,7 +64,10 @@ dash punctuation and the sign symbols `−`, `+`, `±`, `∓`, `⁺`, `⁻`, `�
 counterparts. An em dash (`—`) or horizontal bar (`―`) can still mark prose before a standalone
 amount. The four word signs can precede a currency marker or number, or follow a currency marker
 with a separator on each side. For example, `minus USD 250.00` and `＋250` can complete either
-side of a range.
+side of a range. A symbol sign can follow the quantity, scale, or currency marker at the end of a
+counterpart, including on either side of a closing accounting parenthesis. The sign can be attached
+or separated by whitespace, a line break, or invisible formatting. For example, both quantities in
+`between USD 250.00 −, and USD 125.00` are range endpoints.
 The six quote codes and CHF are
 case-insensitive in boundary checks. The quantity can end with a complete
 currency name (`dollar`, `euro`, `pound`, their plurals, or `yen`, case-insensitively), with or
@@ -116,8 +119,9 @@ after the dash. The prose starts after a space or dash on the integer's line, as
 `- 30-day notice`, `- 30-DAY NOTICE`, `- 30 (May be renewed.)`, and `- 30 “USD” is the reporting currency.`
 An unquoted currency marker, currency name, or complete scale after that integer signals a monetary
 endpoint. The same scale compound rule applies there. Another three-letter uppercase ASCII token
-counts as a code here when spaces separate it from the integer and only sentence punctuation or whitespace
-follows on the same line. Thus `- 30 CHF` and `- 30‑million` look like endpoints, and
+counts as a code here when spaces separate it from the integer and the line ends after optional
+sign, sentence punctuation, and inline whitespace. Inline separators can appear before or between
+punctuation marks. Thus `- 30 CHF`, `- 30 NOK .`, and `- 30‑million` look like endpoints, and
 `- 30 DAY NOTICE` looks like prose. Unquoted month names after the integer can signal a date
 endpoint. A dash with a bare number, full date, or currency amount can continue a range across a
 line break.

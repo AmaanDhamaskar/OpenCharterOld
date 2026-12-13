@@ -1114,6 +1114,55 @@ describe("scalar ranges and standalone values", () => {
     },
   );
 
+  it.each(["", " ", "\t", "\u202F", "\u200B", "\u2060", "\u200B \u2060"])(
+    "distinguishes a dash-led currency code from prose with %j before punctuation",
+    async (separator) => {
+      const prefix = "🧾\u{E0100} Signed agreement\r\nAmount: ";
+      const quote = "USD -9,007,199,254,740,993.0500";
+      const cases = [
+        [`NOK${separator}.`, false],
+        [`N\u200BO\u200BK${separator}.${separator})${separator}`, false],
+        [`NOK${separator}−${separator},`, false],
+        [`NOK${separator}.${separator}Renewal requires written consent.`, true],
+        [`NOK${separator} — Renewal requires written consent.`, true],
+        [`DAY${separator} NOTICE IS REQUIRED.`, true],
+      ] as const;
+      for (const [afterInteger, standalone] of cases) {
+        for (const ending of ["", "\r\nRenewal requires written consent."]) {
+          const page = {
+            page: 1,
+            text: `${prefix}${quote}\n- 30 ${afterInteger}${ending}`,
+          };
+          const proposal = cited(
+            "amount",
+            quote,
+            page,
+            "USD -9007199254740993.0500",
+          );
+          expect(proposal.source.start).toBe(prefix.length);
+          expect(proposal.source.end).toBe(prefix.length + quote.length);
+          const response = JSON.stringify([proposal]);
+          expect(extractTermProposals([page]), afterInteger).toEqual(
+            standalone ? [proposal] : [],
+          );
+          if (standalone) {
+            expect(validateTermProposals([page], response)).toEqual([proposal]);
+            await expect(
+              proposeTermsWithModel([page], () => response),
+            ).resolves.toEqual([proposal]);
+          } else {
+            expect(() => validateTermProposals([page], response)).toThrow(
+              /^Invalid term proposal response$/,
+            );
+            await expect(
+              proposeTermsWithModel([page], () => response),
+            ).rejects.toThrow(/^Invalid term proposal response$/);
+          }
+        }
+      }
+    },
+  );
+
   it.each([" ", "\n"])(
     "preserves a standalone amount and date after a numbered marker and %j",
     async (gap) => {
@@ -1341,6 +1390,53 @@ describe("zero-width formatting inside boundary tokens", () => {
       );
     },
   );
+
+  it.each([..."-−‑–—―+±∓⁺⁻₊₋﹢＋"])(
+    "recognizes a trailing %j on either side of a monetary range",
+    async (sign) => {
+      for (const gap of ["", " ", "\r\n", "\u200B", "\u2060"]) {
+        for (const counterpart of [
+          `${lastAmount}${gap}${sign}`,
+          `250 million${gap}${sign}`,
+          `250 million-dollar${gap}${sign}`,
+          `250 M US $${gap}${sign}`,
+          `(CHF 250.00${gap}${sign})`,
+          `(€ 250.00)${gap}${sign}`,
+        ]) {
+          await rejectsCitations(
+            "amount",
+            `between ${counterpart}${gap}, and ${firstAmount}`,
+            firstAmount,
+          );
+          await rejectsCitations(
+            "amount",
+            `${firstAmount}\nthrough, and including, ${counterpart}`,
+            firstAmount,
+          );
+        }
+      }
+
+      await rejectsCitations(
+        "amount",
+        `${lastAmount}\u200B${sign}\n– ${firstAmount}`,
+        firstAmount,
+        lastAmount,
+      );
+    },
+  );
+
+  it("preserves a standalone amount after an ordinary conjunction", async () => {
+    const page = {
+      page: 1,
+      text: `The adjustments are ${lastAmount} −, and ${firstAmount}.`,
+    };
+    const proposal = cited("amount", firstAmount, page);
+    const response = JSON.stringify([proposal]);
+    expect(validateTermProposals([page], response)).toEqual([proposal]);
+    await expect(
+      proposeTermsWithModel([page], () => response),
+    ).resolves.toEqual([proposal]);
+  });
 
   it.each([..."+±∓⁺⁻₊₋﹢＋"])(
     "rejects %j as an external sign or as part of an exact amount quote",
