@@ -23,10 +23,9 @@ purpose for `encrypted_payload`. The JSONB object has exactly four fields. `form
 16 bytes and the decoded ciphertext length equals `size_bytes`. The constraints validate envelope
 shape and size. The worker authenticates the envelope when opening it.
 
-Fetch the latest version by filtering on both `company_id` and `document_id` and ordering by
-`version_number DESC`. The later upload transaction can lock the parent document before allocating
-the next number. Downstream foreign keys use `(company_id, id)` for a document or version, with the
-version's UUID identifying an immutable source.
+Fetch the latest version metadata by filtering on both `company_id` and `document_id` and ordering
+by `version_number DESC`. Downstream foreign keys use `(company_id, id)` for a document or version,
+with the version's UUID identifying an immutable source.
 
 ## Access
 
@@ -34,11 +33,11 @@ version's UUID identifying an immutable source.
 | --- | --- |
 | `anon` | No vault access. |
 | `authenticated` | Read `documents` and the explicitly granted version metadata columns below. Denied access to `company_keys` and all direct vault mutations. |
-| `service_role` | Select and insert vault rows. Update only `company_keys.wrapped_key` and `documents.title` or `documents.folder`. The update triggers set `updated_at`. |
+| `service_role` | Execute the vault write RPCs. The vault tables grant this role no direct access. |
 
 Select version metadata by naming `id`, `company_id`, `document_id`, `version_number`, `media_type`,
-`size_bytes`, `content_sha256`, `created_at`, `updated_at` and `created_by`. A wildcard projection
-also requests `encrypted_payload`, which is available only to the worker service role.
+`size_bytes`, `content_sha256`, `created_at`, `updated_at` and `created_by`. A wildcard projection is
+denied because it includes `encrypted_payload`.
 
 The user's Supabase session reads documents in its authorized workspace scopes. Privileged items
 require both effective Legal scope and the `admin` or `counsel` role. Each version inherits the
@@ -48,9 +47,67 @@ explicit tenant and scope. `can_read_document(company_id, document_id)` checks t
 and returns false for missing or inaccessible documents.
 
 Normal workspace routes obtain the explicit company ID from the verified session's default company.
-Supabase's `service_role` bypasses RLS. Worker queries must always filter on the trusted `company_id`,
-perform the caller's authority checks and authorize and audit content reads before decryption. T05
-and T06 supply the atomic write and audited read operations. Keep privileged material and metadata
-out of search, extraction and external calls in M1. [M1 integration decisions](decisions/0007-record-vault.md)
+The worker always uses the trusted company ID and verifies the caller's identity. T06 supplies
+scoped, audited content reads for the worker. Keep privileged material and metadata out of search,
+extraction and external calls in M1. [M1 integration decisions](decisions/0007-record-vault.md)
+
+## Worker writes
+
+The worker calls these RPCs with its service credential. It takes `p_company_id` and `p_actor_id`
+from the verified request context. Each RPC locks the company and the actor's current membership in
+that order. This serializes with membership changes. The requested scope must be effective for the
+actor. Counsel and finance have read access in Equity. Privileged documents require the Legal scope
+and an admin or counsel role. The company, scope and privilege of an existing document are
+immutable.
+
+| RPC | Arguments after `p_company_id` and `p_actor_id` | Result |
+| --- | --- | --- |
+| `ensure_vault_company_key` | `p_workspace_scope`, `p_privileged`, `p_wrapped_key` | The stored wrapped envelope. Concurrent initializers use the first committed candidate. |
+| `create_vault_document` | `p_document_id`, `p_version_id`, `p_title`, `p_folder`, `p_workspace_scope`, `p_privileged`, then the version fields below | A receipt for version 1, persisted atomically with the document and creation event. |
+| `append_vault_document_version` | `p_document_id`, `p_version_id`, `p_expected_version_id`, then the version fields below | A receipt for the next version, persisted atomically with its event. The expected version must be the document's head when the RPC holds its lock. |
+
+The version fields are `p_media_type` (text), `p_size_bytes` (integer), `p_content_sha256` (text)
+and `p_encrypted_payload` (the T02 JSONB envelope). The receipt fields are `company_id`,
+`document_id`, `document_version_id`, `version_number`, `media_type`, `size_bytes`, `created_at`
+and `created_by`. Allocate the document and version UUIDs before encryption. Use the winning wrapped
+key returned by the key RPC to seal the version, since another initializer can win. Keep wrapped
+and unwrapped keys inside the worker.
+
+Reuse the same IDs and logical request for a retry. Creation compares the original title, folder,
+scope and privilege. Both writes compare the actor, file size, media type and digest with the
+committed version. A retried append must name the same predecessor even after the head advances.
+The worker may reseal the same bytes and the RPC returns the committed receipt. A stale head or
+reused ID with different inputs yields SQLSTATE `23505`. Malformed input for a new write yields
+`22023`. The append RPC checks the document's scope and privilege before taking the document lock.
+A missing or inaccessible document yields `P0002` without waiting on a document row lock. Missing
+actor authority yields `42501`. At stricter isolation PostgreSQL can return a serialization failure
+(`40001`), which requires a new transaction. Map database errors to safe responses in the worker.
+
+Key initialization uses the unique company key constraint and commits independently of the
+upload. A company key can remain ready for a later attempt if its upload fails. Key rotation is a
+separate maintenance operation.
+
+## Write history
+
+The event kinds `vault.document.created` and `vault.document.version_appended` store the document's
+company, scope, privilege, actor and write time in the append-only event columns. The event payload
+has `record_type: "document"`, `record_id` and `source` with the exact `document_id` and
+`document_version_id`. The `before` and `after` snapshots contain the title, folder,
+`workspace_scope`, `privileged` and a `latest_version` receipt. Creation has a null `before`.
+Reconstruct document history in `(created_at, id)` order. Snapshot fields are explicitly selected so
+that bodies, envelopes, keys and content digests stay out of events. Read the history with the
+caller's session under the same tenant, scope and privilege rules as the document.
 
 The schema uses PostgreSQL 17 and adds no dependencies, licences or deployment configuration.
+
+## Local concurrency checks
+
+With the local Supabase PostgreSQL container running, run `bash scripts/db/vault_write_races.sh`
+from the repository root. The script uses the `opencharter` project by default. Set
+`OPENCHARTER_LOCAL_PROJECT_ID` to select a different local project's container. It runs the
+migrations and synthetic fixtures in a disposable PostgreSQL cluster reachable only through a
+private Unix socket and removes the cluster on exit.
+
+The check verifies that two concurrent key initializers receive the same stored envelope, two
+appends against the same head produce one new version and event, and an unauthorized append
+returns the missing-document error while another session still holds the restricted row lock.
