@@ -4,7 +4,7 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "scripts": {
-    "dev": "env DO_NOT_TRACK=1 NEXT_TELEMETRY_DISABLED=1 next dev --hostname 127.0.0.1",
+    "dev": "env DO_NOT_TRACK=1 NEXT_TELEMETRY_DISABLED=1 NEXT_TRACE_SPAN_THRESHOLD_MS=9007199254740991 NEXT_TRACE_UPLOAD_DISABLED=1 next dev --hostname 127.0.0.1",
     "build": "env DO_NOT_TRACK=1 NEXT_TELEMETRY_DISABLED=1 next build",
     "start": "env DO_NOT_TRACK=1 NEXT_TELEMETRY_DISABLED=1 next start",
     "typecheck": "env DO_NOT_TRACK=1 NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit"
