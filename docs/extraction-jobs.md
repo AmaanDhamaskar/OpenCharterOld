@@ -23,6 +23,37 @@ table access is denied to all application roles, including the service role.
 | `read_document_extraction_source` | `p_company_id`, `p_document_id`, `p_version_id` (UUIDs), `p_attempt` (integer) | Exact private original receipt described below. |
 | `complete_document_extraction_job` | `p_company_id`, `p_document_id`, `p_version_id` (UUIDs), `p_attempt` (integer), `p_text_status` (text), `p_page_count`, `p_proposal_count` (integers), `p_text_envelope`, `p_suggestions_envelope`, `p_pdf_envelope` (JSON) | `company_id`, `document_id`, `document_version_id` (UUIDs), `attempt` (integer), `status` (`succeeded`), `finished_at` (UTC timestamp), `text_status` (text), `page_count`, `proposal_count` (integers), `has_pdf` (boolean). |
 
+### Worker client for T12
+
+Create one `createExtractionRpc(configuredCompanyId)` instance from
+`apps/worker/src/documents/extraction-rpc.ts` at worker setup. Use the company UUID from trusted
+worker configuration. The factory returns `null` for invalid configuration. It uses
+`NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the worker environment, with the
+same origin, TLS and credential rules as the vault client. [Worker vault RPC configuration](vault-rpc.md)
+
+- `claim(signal)` polls the configured company and returns a claim or `null` on success.
+- `readOriginal(claim, signal)` returns the audited T34 receipt for the claim.
+- `fail(claim, code, signal)` reports one of the four processing failure codes below.
+- `complete(claim, publication, signal)` sends the six publication fields from the RPC table
+  (`p_text_status`, counts and envelopes) and returns the matching completion receipt.
+
+Pass the frozen claim from this client instance to each follow-up call. The client derives the
+company, document, version and attempt from that claim. SQL verifies the attempt's lease and
+source authority. The source receipt must also match the claim's original uploader. Each operation
+returns `{ ok: true, data }` or `{ ok: false, error }`. `inaccessible` signals loss of the exact
+attempt or its source authority. `serialization` signals a database serialization failure.
+The remaining categories are `denied`, `conflict`, `malformed` and `unavailable`.
+
+Use one abort signal for shutdown and a signal with a deadline before lease expiry for work on
+each claim. Each transport call has its own 10-second deadline, covers uploads and response
+reads, and closes pending connections on cancellation. T12 bounds concurrent jobs and decides
+when to retry. Use identical encrypted envelopes for completion retries. Cancellation alone
+leaves the database transaction outcome unknown. The client makes one direct, uncached JSON
+POST per call and does not follow redirects. No additional environment variables or dependencies
+are introduced. The transport uses the existing Node.js 24 runtime and Zod 4.6.7 (MIT).
+
+### Claim and failure lifecycle
+
 Each poll locks one ready row at a time and skips jobs already locked by other transactions. It
 orders ready rows by their available time or expired lease time, then by version UUID. It issues
 at most one claim and can settle up to 16 unusable jobs along the way. Continue periodic polling
