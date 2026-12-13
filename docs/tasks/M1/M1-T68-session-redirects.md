@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T68-session-redirects |
 | Base | milestone/M1 |
 | Depends on | T28, T67 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #78 at c04513a. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49160236792 passed. The reviewer passed 1,959 unit and 50 browser tests, including the production sign-in flow and synthetic redirect rejection.
+
+- done — PR #78 squash-merged. Configure the canonical Supabase origin to serve Auth and PostgREST directly. Server requests reject same-origin and cross-origin redirects.
