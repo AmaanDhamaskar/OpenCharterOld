@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix assigned to reject membership lookup redirects before any worker dispatch. Verify the destination receives no request with synthetic fixtures.
 
 - in_review — PR #75 at 2e58c8f. Round 2 assigned to verify same-origin membership checks, denied redirects and no dispatch on an unavailable preflight.
+
+- in_review — APPROVE. Hosted run 49154661736 passed. Independent verification passed 1,976 unit tests, including redirect rejection without contacting another origin or dispatching a worker request.
