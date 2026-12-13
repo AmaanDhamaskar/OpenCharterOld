@@ -1,0 +1,33 @@
+# M1-T56 Reach every invitation and membership in access settings
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T56-access-pagination |
+| Base | milestone/M1 |
+| Depends on | M0-T07, T32 |
+| Requirements | ROLE-1, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+The T54 roster review led me to check the M0 access page. Both its membership RPC and invitations query request an unpaged list. At the Data API cap, an admin can lose the UI path to revoke older invitations and members outside the first page.
+
+## Scope
+
+The existing settings/access/[companyId] page and its local helpers, unit tests and existing authenticated access browser spec. No new auth flows, schema, role changes, shell edits, shared fixture or Playwright config changes. Preserve all existing approval checks.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Provide bounded and navigable server-side pages for members and invitations. Use explicit stable ordering and a deterministic tie breaker. Do not assume an unbounded Data API response. Keep company, session and admin authorization on every request, including direct paged links. Do not place emails, names or secrets in URLs. Preserve exact timestamps with UTC preference.
+- [ ] Preserve all existing invitation, access and revocation flows and allow each actionable row to be reached on later pages. Use accessible keyboard navigation, empty and error states. Do not weaken the existing confirmation, approval or actor checks.
+- [ ] Test data beyond one page, including ties, the last page, invalid cursors, a current admin outside the visible membership page, wrong company and loss of authority. Cover actual paged navigation and revocation on the disposable browser stack with synthetic fixtures only.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Queue after the current vault browser work. Fix truncation in the admin view found while checking the T54 owner selection issue.
