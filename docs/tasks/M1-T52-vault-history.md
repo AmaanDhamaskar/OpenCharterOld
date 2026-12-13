@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T52-vault-history |
 | Base | milestone/M1 |
 | Depends on | T05, T24, T38, T13, T51 |
@@ -28,6 +28,13 @@ Work only in these areas, their tests and directly related documentation. Follow
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
+## Rewritten scope after round 3
+
+I read all four files at fec3531 and compared the replay to the catalog writers. The T24 trigger keeps the document update time synchronized with catalog edits. In a complete M1 stream its append uses the later of the new receipt and one microsecond after the preceding catalog event. The implementation currently accepts arbitrary later instants, which can change the historical head. Retain the existing source checks and rewrite this validation before independent review.
+
+- [ ] For current-format appends require the exact T24 instant, including on the first append after the migration and after a metadata edit. Preserve T05 receipt equality, true wall-clock independence for extraction and decision events, and stable inter-document tie ordering.
+- [ ] Test both branches of the maximum, shifted timestamps, cutoffs, microsecond precision and rollover into the next second or day. Document the timing rule. Do not recompute timestamps for display or round to milliseconds.
+
 ## Log
 
 - todo — Wait for T05, T24, T38, T13, T51.
@@ -43,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Second fix assigned. Enforce cutoff dependencies for full streams and SQL catalog timestamp invariants. Hosted run 49104324180 passed.
 
 - in_review — PR #60 at 800ed26. Round 3 assigned after cutoff and catalog time corrections. The executor passed 924 tests.
+
+- changes_requested — I read the complete diff and T05 and T24 timing rules after the fix limit. Rewrite the T24 append check to match the exact catalog clock. Queued for the next executor slot. Hosted run 49109490248 passed.
