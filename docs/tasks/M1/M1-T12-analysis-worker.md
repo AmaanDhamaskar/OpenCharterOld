@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T12-analysis-worker |
 | Base | milestone/M1 |
 | Depends on | T02, T04, T08, T09, T11, T38, T42, T49, T50, T59 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use the public T59 agreement for source checks. Include the positive scanned Office publication case and active cancellation.
 
 - todo — T65 owns configuration, activation and shutdown in the running process. T66 owns the browser fixture. T12 provides the callable extraction loop with explicit trusted dependencies and cancellation.
+
+- in_progress — Executor assigned the internal processor and callable T49 integration. Include real synthetic agreement and scanned Office cases. Keep startup disabled until T61 and T65.
