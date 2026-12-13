@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T55-vault-browsing |
 | Base | milestone/M1 |
 | Depends on | T32, T41, T45 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned scoped browsing, folder and version navigation, preserving T32. T16 will connect upload, editing and download. Reserve changes to authenticated browser discovery for this task until integrated.
 
 - in_review — PR #62 at 4af94f3. Fresh independent review assigned.
+
+- changes_requested — First fix assigned for exact cursor grammar and maximum-length tags at 360px. All 49 browser checks and hosted run 49101564976 passed.
