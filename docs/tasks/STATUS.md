@@ -74,8 +74,8 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | done | `task/M1-T11-analysis-jobs` | 2 | PR #44 squash-merged. The durable queue excludes privileged versions. T44 owns the next migration, then T38 completes encrypted publication. |
 | [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Wire the T49 loop to the T12 processor and configure it in worker startup. Use T50 before sealing immutable arrays and preserve byte-identical retries. |
 | [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | done | `task/M1-T13-confirmed-terms` | 1 | PR #52 squash-merged. T39 owns authorized historical reads. T14 verifies and seals each proposal with its decision and original citation. |
-| [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Use T50 to validate decrypted pages and ordered proposals before display and before each decision. |
-| [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Use T50 for authenticated text after decryption. Do not read proposal or decision values for search. |
+| [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Use the verified T53 client for T13 and T39. Read and decrypt relevant evidence under current authority before accepting a review decision. |
+| [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Use the T53 search candidate and audited text RPCs, and T50 for authenticated page validation. |
 | [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Use the T48 upload route, T45 edits and downloads and T41 catalog reads. Exercise the real integration on T47 and keep UI-only browser checks runnable in CI. |
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
 | [M1-T18](M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
@@ -113,6 +113,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T50](M1-T50-extraction-payloads.md) | Canonical page and proposal validation for storage and review | todo | `task/M1-T50-extraction-payloads` | 0 | Wait for T04, T38. |
 | [M1-T51](M1-T51-company-history.md) | Point-in-time company and directory history | in_review | `task/M1-T51-company-history` | 0 | PR #54 at d7dac4b. Fresh independent review assigned. |
 | [M1-T52](M1-T52-vault-history.md) | Point-in-time document metadata and version history | todo | `task/M1-T52-vault-history` | 0 | Wait for T05, T24, T38, T13, T51. |
+| [M1-T53](M1-T53-review-rpc.md) | Worker transport for authorized review, decisions and search | todo | `task/M1-T53-review-rpc` | 0 | Wait for T13, T31, T34, T39, T42. |
 
 ## Local verification environment
 

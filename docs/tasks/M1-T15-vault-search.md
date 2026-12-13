@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T15-vault-search |
 | Base | milestone/M1 |
-| Depends on | T12, T14, T30, T39, T50 |
+| Depends on | T12, T14, T30, T39, T50, T53 |
 | Requirements | REC-4, ROLE-3, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T39 for authorized keyset paging and audited reads.
 
 - todo — Use T50 for authenticated text after decryption. Do not read proposal or decision values for search.
+
+- todo — Use the T53 search candidate and audited text RPCs, and T50 for authenticated page validation.

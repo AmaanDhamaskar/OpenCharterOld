@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T14-term-service |
 | Base | milestone/M1 |
-| Depends on | T12, T13, T39, T43, T50 |
+| Depends on | T12, T13, T39, T43, T50, T53 |
 | Requirements | REC-4, REC-5, REC-6, ROLE-3, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Enforce the T13 decision contract, including a 512 UTF-16 unit limit per reviewed value and 16 KiB of ciphertext per decision. See decision 0011.
 
 - todo — Use T50 to validate decrypted pages and ordered proposals before display and before each decision.
+
+- todo — Use the verified T53 client for T13 and T39. Read and decrypt relevant evidence under current authority before accepting a review decision.
