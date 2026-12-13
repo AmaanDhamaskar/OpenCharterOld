@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the sole migration after T10. Link appointments to tenant directory people and preserve role history.
 
 - in_review — PR #41 at b4049af. Fresh review assigned for the appointment migration, the role matrix, historical sources and stale edit checks.
+
+- in_review — APPROVE. Hosted run 49060546929 passed. Seven pending migrations and ten SQL suites passed locally with rollback. All 483 enabled unit tests passed.

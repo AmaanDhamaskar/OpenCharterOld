@@ -97,7 +97,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T34](M1-T34-vault-download.md) | Authenticated original version download handler | todo | `task/M1-T34-vault-download` | 0 | Wait for T02, T06, T07, T31. |
 | [M1-T35](M1-T35-vault-catalog.md) | Document metadata worker handler | todo | `task/M1-T35-vault-catalog` | 0 | Wait for T07, T24, T31. |
 | [M1-T36](M1-T36-directory-length.md) | Align directory input length with SQL and documentation | in_review | `task/M1-T36-directory-length` | 0 | PR #40 at faa0113. Fresh reviewer assigned to verify agreement with SQL and the stored name limit. |
-| [M1-T37](M1-T37-leadership-history.md) | Dated officer and director appointments | in_review | `task/M1-T37-leadership-history` | 0 | PR #41 at b4049af. Fresh review assigned for the appointment migration, the role matrix, historical sources and stale edit checks. |
+| [M1-T37](M1-T37-leadership-history.md) | Dated officer and director appointments | in_review | `task/M1-T37-leadership-history` | 1 | APPROVE. Hosted run 49060546929 passed. Seven pending migrations and ten SQL suites passed locally with rollback. All 483 enabled unit tests passed. |
 | [M1-T38](M1-T38-extraction-results.md) | Authorize processing and seal immutable extraction results | todo | `task/M1-T38-extraction-results` | 0 | Wait for T11. |
 | [M1-T39](M1-T39-extraction-reads.md) | Audited extraction reads and authorized search candidates | todo | `task/M1-T39-extraction-reads` | 0 | Wait for T13. |
 
