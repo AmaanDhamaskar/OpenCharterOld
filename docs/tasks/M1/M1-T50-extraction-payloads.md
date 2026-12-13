@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T50-extraction-payloads |
 | Base | milestone/M1 |
 | Depends on | T04, T38 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T04, T38.
 
 - in_progress — Executor assigned strict encrypted payload serialization and opening checks. Reuse the approved T04 response and citation rules without silently changing order or indices.
+
+- in_review — PR #69 at 85e7c5d. Fresh independent review assigned.
