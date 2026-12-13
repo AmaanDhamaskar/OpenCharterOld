@@ -596,26 +596,52 @@ test("admins can navigate and revoke access on later company access pages", asyn
   const nextInvitations = invitations.getByRole("link", {
     name: "Next invitations page",
   });
-  await nextInvitations.focus();
   await nextInvitations.press("Enter");
   await expect(invitation).toBeVisible();
   await expect(invitations.getByRole("listitem")).toHaveCount(2);
   await expect(nextInvitations).toHaveCount(0);
+  const invitationsHeading = invitations.getByRole("heading", {
+    name: "Invitations",
+  });
+  await expect(invitationsHeading).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    invitations.getByLabel(
+      `Approve revoking the invitation for fictional-access-invitation-2-${company}@example.test`,
+    ),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    invitations.getByRole("button", { name: "Revoke invitation" }).first(),
+  ).toBeFocused();
   await invitations
     .getByRole("link", { name: "Previous invitations page" })
-    .click();
+    .press("Enter");
   await expect(invitation).toHaveCount(0);
   await expect(invitations.getByRole("listitem")).toHaveCount(20);
+  await expect(invitationsHeading).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    invitations.getByLabel(
+      `Approve revoking the invitation for fictional-access-invitation-22-${company}@example.test`,
+    ),
+  ).toBeFocused();
   await nextInvitations.click();
   await expect(invitation).toBeVisible();
 
   const nextMembers = members.getByRole("link", { name: "Next members page" });
-  await nextMembers.focus();
   await nextMembers.press("Enter");
   await expect(member).toBeVisible();
   await expect(members.getByText(admin.email, { exact: true })).toBeVisible();
   await expect(nextMembers).toHaveCount(0);
   await expect(invitation).toBeVisible();
+  const membersHeading = members.getByRole("heading", { name: "Members" });
+  const manage = member.getByText(`Manage access for ${memberEmail}`, {
+    exact: true,
+  });
+  await expect(membersHeading).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(manage).toBeFocused();
   const later = new URL(page.url());
   expect([...later.searchParams.keys()].sort()).toEqual([
     "invitations",
@@ -633,8 +659,11 @@ test("admins can navigate and revoke access on later company access pages", asyn
   await expect(invitations.getByRole("alert")).toHaveText(
     "This invitation page link is invalid.",
   );
-  await members.getByRole("link", { name: "First members page" }).click();
+  await members
+    .getByRole("link", { name: "First members page" })
+    .press("Enter");
   await expect(members.getByRole("listitem")).toHaveCount(20);
+  await expect(membersHeading).toBeFocused();
   await page.goto(
     `${accessPath}?members=next~ffffffff-ffff-ffff-ffff-ffffffffffff`,
   );
@@ -654,9 +683,6 @@ test("admins can navigate and revoke access on later company access pages", asyn
     invitation.getByRole("button", { name: "Revoke invitation" }),
   ).toHaveCount(0);
 
-  const manage = member.getByText(`Manage access for ${memberEmail}`, {
-    exact: true,
-  });
   await manage.click();
   const revoke = member.getByRole("button", {
     name: "Revoke access",
@@ -682,9 +708,19 @@ test("admins can navigate and revoke access on later company access pages", asyn
   await expect(member).toHaveCount(0);
   await expect(members.getByText(admin.email, { exact: true })).toBeVisible();
   await expect(invitation).toBeVisible();
-  await members.getByRole("link", { name: "Previous members page" }).click();
+  await members
+    .getByRole("link", { name: "Previous members page" })
+    .press("Enter");
   await expect(members.getByRole("listitem")).toHaveCount(20);
   await expect(invitation).toBeVisible();
+  await expect(membersHeading).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    members.getByText(
+      `Manage access for fictional-access-member-1-${company}@example.test`,
+      { exact: true },
+    ),
+  ).toBeFocused();
 
   const unavailable = page.getByRole("heading", { name: "Page unavailable" });
   await page.goto(`/settings/access/${otherCompany}${later.search}`);

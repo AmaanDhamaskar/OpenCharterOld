@@ -15,6 +15,7 @@ import {
   getSessionUser,
 } from "../../../../../lib/auth/session";
 import { createSessionClient } from "../../../../../lib/auth/supabase";
+import { AccessListHeading } from "./access-list-heading";
 import {
   listInvitations,
   listMembers,
@@ -193,6 +194,7 @@ export default async function AccessPage({
   const search = await searchParams;
   const { members, invitations } = parseAccessView(search);
   const view = { members: members.data, invitations: invitations.data };
+  const viewParams = accessViewParams(view);
   const [people, invites] = await Promise.allSettled([
     members.success ? listMembers(client, companyId, members.data) : undefined,
     invitations.success
@@ -240,9 +242,16 @@ export default async function AccessPage({
         </form>
       </section>
       <section aria-labelledby="invitations-heading">
-        <h2 id="invitations-heading" tabIndex={-1}>
+        <AccessListHeading
+          key={
+            invitations.success
+              ? (viewParams.get("invitations") ?? "first")
+              : "invalid"
+          }
+          id="invitations-heading"
+        >
           Invitations
-        </h2>
+        </AccessListHeading>
         {!invitations.success ? (
           <p role="alert">This invitation page link is invalid.</p>
         ) : !invitationPage ? (
@@ -296,9 +305,14 @@ export default async function AccessPage({
         />
       </section>
       <section aria-labelledby="members-heading">
-        <h2 id="members-heading" tabIndex={-1}>
+        <AccessListHeading
+          key={
+            members.success ? (viewParams.get("members") ?? "first") : "invalid"
+          }
+          id="members-heading"
+        >
           Members
-        </h2>
+        </AccessListHeading>
         {!members.success ? (
           <p role="alert">This member page link is invalid.</p>
         ) : !membershipPage ? (
