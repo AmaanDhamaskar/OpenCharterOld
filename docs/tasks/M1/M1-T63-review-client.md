@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T63-review-client |
 | Base | milestone/M1 |
 | Depends on | T28, T41, T48, T62 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #75 at 2e58c8f. Round 2 assigned to verify same-origin membership checks, denied redirects and no dispatch on an unavailable preflight.
 
 - in_review — APPROVE. Hosted run 49154661736 passed. Independent verification passed 1,976 unit tests, including redirect rejection without contacting another origin or dispatching a worker request.
+
+- done — PR #75 squash-merged. Use the render-bound server target and explicit decision controls in T17. T68 covers the shared session client and proxy.
