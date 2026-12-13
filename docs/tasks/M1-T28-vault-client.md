@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T28-vault-client |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -41,3 +41,5 @@ Only apps/web/lib/vault and its tests, a small server-only helper in apps/web/li
 - in_review — PR #27 at 2c6d956. Fresh reviewer assigned after the second fix. Verify uncached authorization, the final expiry check and transfer framing.
 
 - in_review — APPROVE. Hosted run 49051444299 passed. The reviewer passed all 402 tests. Development HMR caching is disabled to avoid replaying authorization reads.
+
+- done — PR #27 squash-merged. Round 3 verified fresh membership and expiry checks, uncached transport and rejection of compressed responses.
