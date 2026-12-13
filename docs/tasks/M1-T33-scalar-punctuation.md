@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T33-scalar-punctuation |
 | Base | task/M1-T29-scalar-citations |
 | Depends on | T29 candidate f5c8b56 |
@@ -57,3 +57,5 @@ I reviewed the complete diff from f5c8b56 through 9a8832b. The page bounds, conn
 - in_review — PR #38 at 3316dc6. Fresh third review assigned for compact prose bullets, ambiguity handling and exact citation limits.
 
 - changes_requested — Round 3. I read the full diff and rewrote the remaining work around a single bounded scale-token rule. Fresh executor assigned to the rewrite on PR #38. Preserve all prior regressions and require independent approval.
+
+- in_review — PR #38 at 54a0923. Fresh fourth review of the complete rewritten branch assigned. The executor passed 458 unit tests.
