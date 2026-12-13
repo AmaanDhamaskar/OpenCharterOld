@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Scope includes shared pure search schemas, response binding, comparator, types and tests in packages/core for T18. Keep them compatible with both strict vault transports. No changes to the T62 contract or existing ranking weights.
 
 - in_review — PR #77 at 9ed31ad. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49160006255 passed. The independent run passed 1,988 unit tests, checked exclusion before decryption and verified bounded continuation, exact locators and offline semantic scoring.
