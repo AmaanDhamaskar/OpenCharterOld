@@ -118,7 +118,20 @@ function getWorkspaceAction(scope: WorkspaceScope, showPrivileged: boolean) {
   if (scope === "legal" && showPrivileged) {
     return <WorkspaceLink href="privileged" />;
   }
-  if (scope === "record") return <WorkspaceLink href="vault" />;
+  if (scope === "record") {
+    return (
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/record/directory"
+          className="oc-button"
+          data-variant="primary"
+        >
+          Open directory
+        </Link>
+        <WorkspaceLink href="vault" />
+      </div>
+    );
+  }
 }
 
 function WorkspaceLink({ href }: { href: "privileged" | "vault" }) {
@@ -126,7 +139,7 @@ function WorkspaceLink({ href }: { href: "privileged" | "vault" }) {
     <Link
       href={companyPages[href].href}
       className="oc-button"
-      data-variant="primary"
+      data-variant={href === "privileged" ? "primary" : "secondary"}
     >
       Open {href === "privileged" ? "privileged legal" : "vault"}
     </Link>

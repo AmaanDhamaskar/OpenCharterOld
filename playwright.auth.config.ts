@@ -7,7 +7,11 @@ const production = process.env.OPENCHARTER_AUTH_BROWSER_PRODUCTION === "1";
 
 export default defineConfig({
   testDir: "./apps/web/e2e",
-  testMatch: ["**/auth.spec.ts", "**/workspace.spec.ts"],
+  testMatch: [
+    "**/auth.spec.ts",
+    "**/workspace.spec.ts",
+    "**/directory.spec.ts",
+  ],
   metadata: { production },
   use: {
     baseURL: webUrl,

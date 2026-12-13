@@ -19,7 +19,7 @@ async function verifySession(signal?: AbortSignal) {
   return error || !data.user ? null : { client, user: data.user };
 }
 
-const getVerifiedSession = cache(() => verifySession());
+export const getVerifiedSession = cache(() => verifySession());
 
 export async function getSessionUser() {
   return (await getVerifiedSession())?.user ?? null;
