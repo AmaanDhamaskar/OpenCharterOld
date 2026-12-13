@@ -51,3 +51,5 @@ The T28 and T41 helpers may receive optional cancellation and expected-identity 
 - in_review — Hosted run 49136245614 stopped on the synthetic verification logging probe before Auth fixtures. Database, unit and health checks passed. Retrying the same revision with the guard intact. Round 2 review continues.
 
 - in_review — Both initial attempts of run 49136245614 stopped before Auth fixtures at the gateway preflight. T64 will distinguish startup failures and probe logging safely. Keep the review running and require green checks before integration.
+
+- in_review — Hosted run 49136245614 passed on attempt 3 with no code changes. The preflight scripts and Supabase configuration matched the passing T58 revision. T64 remains queued for clearer diagnostics. Await independent approval.
