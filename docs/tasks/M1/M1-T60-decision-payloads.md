@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T60-decision-payloads |
 | Base | milestone/M1 |
 | Depends on | T04, T13, T43, T53 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #70 at 464a3e2. Round 2 assigned for decision round trips with signed zero and exact numeric locators in authenticated evidence.
 
 - in_review — APPROVE. Hosted run 49141652238 passed. Round 2 confirmed the signed-zero round trip with T50 and exact locator rejection. Queue the merge behind T47 or T67 for protected callback handling.
+
+- done — PR #70 squash-merged. T14 must authenticate the source, enforce authority and clear its company key after use.
