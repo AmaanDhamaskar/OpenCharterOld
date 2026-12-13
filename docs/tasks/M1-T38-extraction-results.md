@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T38-extraction-results |
 | Base | milestone/M1 |
 | Depends on | T11, T44 |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #50 at 276ba37. Independent review assigned to verify audited source retrieval, result identity, lease expiry, atomic publication and replay. All 12 SQL suites passed in rollback.
 
 - in_review — APPROVE. Hosted run 49078270774 passed. The reviewer passed 614 unit tests and all 12 SQL suites with rollback. Sequential completion replay passed. A parallel completion check is recommended.
+
+- done — PR #50 squash-merged. Worker-only audited reads and encrypted publication ready. T13 owns the next migration. T42 can implement background transport.
