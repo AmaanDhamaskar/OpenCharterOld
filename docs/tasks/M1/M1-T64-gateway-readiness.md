@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T64-gateway-readiness |
 | Base | milestone/M1 |
 | Depends on | T47 |
@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T47.
+
+- in_progress — Executor assigned the gateway verification preflight in scripts/local-supabase.mjs. Preserve T47 cancellation and deadline behavior. Use isolated disposable tests and omit all probe data from diagnostics. T61 owns only the independent smoke launcher.
