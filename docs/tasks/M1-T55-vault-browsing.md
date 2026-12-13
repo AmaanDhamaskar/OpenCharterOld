@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T55-vault-browsing |
 | Base | milestone/M1 |
 | Depends on | T32, T41, T45 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #62 at 4af94f3. Fresh independent review assigned.
 
 - changes_requested — First fix assigned for exact cursor grammar and maximum-length tags at 360px. All 49 browser checks and hosted run 49101564976 passed.
+
+- in_review — PR #62 at a77f2ae. Second review assigned for strict catalog cursors and mobile badge wrapping. Require an independent clean browser rerun after an unexplained outer shell exit despite three passing stages.
