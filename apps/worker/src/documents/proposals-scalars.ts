@@ -140,7 +140,8 @@ const monthName = formattedWords([
   ...months.flatMap((month) => [month, month.slice(0, 3)]),
   "sept",
 ]);
-const namedMonth = String.raw`${monthName}\.?`;
+const foldedPeriod = String.raw`${gap}\.`;
+const namedMonth = `${monthName}(?:${foldedPeriod})?`;
 
 // Counterparts need only look like an endpoint. Their format may be unsupported
 // for proposals, such as an amount written with a currency symbol or a bare day.
@@ -213,7 +214,7 @@ const monthYearSeparator = `${gap}(?:(?:,|${dash})${gap})?`;
 // Without an ordinal, dateNumber already covers a year joined by space or dash.
 // The remaining year forms have an explicit comma, apostrophe or ordinal.
 const monthFirstDay = `${dateNumber}(?:(?:${dayOrdinal}${dayYearSeparator}|${gap},${gap})${dateYear}|${dayYearSeparator}${abbreviatedYear}|${dayOrdinal})?`;
-const dottedDayDate = String.raw`\p{Nd}(?:${wrappedDigit})?\.${gap}${namedMonth}${dayYearSeparator}(?:${abbreviatedYear}|\p{Nd}(?:${wrappedDigit}){3})(?!${word}|${zeroWidthSpace}\p{Nd})`;
+const dottedDayDate = String.raw`\p{Nd}(?:${wrappedDigit})?${foldedPeriod}${gap}${namedMonth}${dayYearSeparator}(?:${abbreviatedYear}|\p{Nd}(?:${wrappedDigit}){3})(?!${word}|${zeroWidthSpace}\p{Nd})`;
 const dateEndpoint = `(?:${dottedDayDate}|${namedMonth}${dashGap}(?:${monthFirstDay}|${abbreviatedYear})|${dateDay}(?:${dashGap}${namedMonth}(?:${monthYearSeparator}${dateYear})?)?|${abbreviatedYear})`;
 const symbolConnector = `${gap}(?:${dash}|~)${gap}`;
 const connector = `(?:${symbolConnector}|${commaGap}${wordConnector}${commaGap})`;
@@ -245,10 +246,15 @@ const rangeStarting = new RegExp(`^${rangeConnectors}`, "u");
 const betweenBefore = new RegExp(`${between}$`, "u");
 const openingProsePunctuation = String.raw`[\p{Pi}\p{Ps}"']`;
 const ordinalStart = String.raw`\n(?:${dash}${gap})?`;
-const ordinalBullet = new RegExp(
-  String.raw`^(?:${gap}\.)?${ordinalStart}${digitRun}[.)](?:${space}|${openingProsePunctuation}${gap})(?:${openingProsePunctuation}${gap})*\p{L}`,
-  "u",
-);
+const ordinalPrefix = `^(?:${foldedPeriod})?${ordinalStart}${digitRun}`;
+const ordinalProse = String.raw`(?:${space}|${openingProsePunctuation}${gap})(?:${openingProsePunctuation}${gap})*\p{L}`;
+const ordinalBullet = {
+  date: new RegExp(
+    String.raw`${ordinalPrefix}(?:${foldedPeriod}|\))${ordinalProse}`,
+    "u",
+  ),
+  money: new RegExp(`${ordinalPrefix}[.)]${ordinalProse}`, "u"),
+};
 const adjacentDottedDay = new RegExp(`^${ordinalStart}${dottedDayDate}`, "u");
 const dashProse = new RegExp(
   String.raw`^${dashBullet}${gap}${digitRun}(${inlineSpace}|${inlineSpace}?${dash}${inlineSpace}?)((?:${openingProsePunctuation}${inlineSpace}?)*)(?=\p{L})`,
@@ -265,7 +271,7 @@ const standaloneBulletCode = new RegExp(
 );
 
 function startsNumberedBullet(after: string, kind: ScalarKind): boolean {
-  if (ordinalBullet.test(after)) {
+  if (ordinalBullet[kind].test(after)) {
     return kind !== "date" || !adjacentDottedDay.test(after);
   }
   const prose = dashProse.exec(after);

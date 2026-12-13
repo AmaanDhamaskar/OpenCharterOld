@@ -335,6 +335,117 @@ describe("validateTermProposals", () => {
   );
 });
 
+describe("serialized proposal responses", () => {
+  const page = { page: 1, text: 'Bramble "Comet" 🪴 \\ [field: {}] /\tLtd.' };
+  const draft = cited("party", page.text, page);
+  const entry = JSON.stringify(draft);
+  const source = JSON.stringify(draft.source);
+
+  async function rejectsResponse(response: string) {
+    expect(() => validateTermProposals([page], response)).toThrow(
+      /^Invalid term proposal response$/,
+    );
+    await expect(proposeTermsWithModel([page], () => response)).rejects.toThrow(
+      /^Invalid term proposal response$/,
+    );
+  }
+
+  it.each([
+    [
+      "a shadowed field",
+      entry.replace('"field":', '"field":"permission","field":'),
+    ],
+    [
+      "an identical repeated member",
+      entry.replace('"field":', '"field":"party","field":'),
+    ],
+    [
+      "an escaped first key",
+      entry.replace('"field":', String.raw`"fi\u0065ld":"permission","field":`),
+    ],
+    [
+      "an escaped last key",
+      entry.replace('"field":', String.raw`"field":"permission","fiel\u0064":`),
+    ],
+    [
+      "a shadowed source",
+      entry.replace(
+        '"source":',
+        '"source":{"quote":"Fabricated","company_id":"synthetic-tenant"},"source":',
+      ),
+    ],
+    [
+      "a shadowed nested quote",
+      entry.replace('"quote":', '"quote":"Fabricated","quote":'),
+    ],
+    [
+      "an escaped nested key",
+      entry.replace('"page":', `"page" \t:999,"pag\\u0065"\r\n:`),
+    ],
+  ])("rejects %s anywhere in a batch", async (_case, invalid) => {
+    await rejectsResponse(`[${entry},${invalid}]`);
+  });
+
+  it.each([
+    ["a trailing comma", `[${entry},]`],
+    ["a missing colon", `[${entry.replace('"field":', '"field"')}]`],
+    ["trailing content", `[${entry}] []`],
+    ["an unterminated string", String.raw`[{"field":"party\"}`],
+    [
+      "an invalid key escape",
+      `[${entry.replace('"field"', String.raw`"fie\x6cd"`)}]`,
+    ],
+    [
+      "an invalid value escape",
+      `[${entry.replace('"party"', String.raw`"par\q"`)}]`,
+    ],
+    ["non-JSON whitespace", `[\u00A0${entry}]`],
+    ["an unknown key", `[{"tenant":"synthetic-tenant",${entry.slice(1)}]`],
+    ["a fabricated citation", `[${entry.replace('"start":0', '"start":1')}]`],
+  ])("rejects %s with the fixed response error", async (_case, response) => {
+    await rejectsResponse(response);
+  });
+
+  it("accepts legal whitespace, escapes, member order and repeated proposals", async () => {
+    const escaped = JSON.stringify(draft.value)
+      .replace("🪴", String.raw`\uD83E\uDEB4`)
+      .replace("/", String.raw`\/`);
+    const reordered = String.raw`{"\u0073ource" :${source}, "value":${escaped}, "fi\u0065ld" :"party"}`;
+    const alternateField = { ...draft, field: "renewal" };
+    const response = `\r\n[\t${reordered},\n${JSON.stringify(alternateField)},\r${entry}] \n\t`;
+
+    expect(validateTermProposals([page], response)).toEqual([
+      draft,
+      alternateField,
+    ]);
+    await expect(
+      proposeTermsWithModel([page], () => response),
+    ).resolves.toEqual([draft, alternateField]);
+  });
+
+  it("bounds nesting, response length and entry count in both readers", async () => {
+    const { proposals, responseUnits } = TERM_PROPOSAL_LIMITS;
+    const accepted =
+      `[${Array.from({ length: proposals }, () => entry).join(",")}]`.padEnd(
+        responseUnits,
+      );
+    expect(accepted).toHaveLength(responseUnits);
+    expect(validateTermProposals([page], accepted)).toEqual([draft]);
+    await expect(
+      proposeTermsWithModel([page], () => accepted),
+    ).resolves.toEqual([draft]);
+
+    const nesting = responseUnits / 2;
+    const deep = "[".repeat(nesting) + "]".repeat(nesting);
+    await rejectsResponse(deep);
+    await rejectsResponse("[".repeat(responseUnits));
+    await rejectsResponse(accepted + " ");
+    await rejectsResponse(
+      `[${Array.from({ length: proposals + 1 }, () => entry).join(",")}]`,
+    );
+  });
+});
+
 describe("complete monetary expressions", () => {
   it.each([
     ["− USD 125.00", "USD 125.00"],
@@ -1269,6 +1380,113 @@ describe("scalar ranges and standalone values", () => {
           proposeTermsWithModel([page], () => response),
         ).resolves.toEqual(proposals);
       }
+    },
+  );
+});
+
+describe("dotted date counterparts with folded punctuation", () => {
+  const quote = "2024-03-31";
+  const prefix = "🧾\u{E0100} Signed agreement\r\nEffective Date: ";
+
+  async function rejectsDate(page: TermProposalPage) {
+    const proposal = cited("effectiveDate", quote, page);
+    expect(proposal.source.end).toBe(proposal.source.start + quote.length);
+    expect(page.text.slice(proposal.source.start, proposal.source.end)).toBe(
+      quote,
+    );
+    const response = JSON.stringify([proposal]);
+    expect(() => validateTermProposals([page], response)).toThrow(
+      /^Invalid term proposal response$/,
+    );
+    await expect(proposeTermsWithModel([page], () => response)).rejects.toThrow(
+      /^Invalid term proposal response$/,
+    );
+  }
+
+  it.each([
+    "",
+    " \t\u202F",
+    "\r\n",
+    "\u0085\u2028",
+    "\u200B",
+    "\u200B\u2060 \r\n",
+  ])(
+    "checks both endpoint positions with %j before a dot",
+    async (separator) => {
+      for (const counterpart of [
+        `1${separator}. March 2024`,
+        `1. Mar${separator}. ’24`,
+        `1${separator}. Mar${separator}. ’24`,
+        `Mar${separator}. ’24`,
+        `Mar${separator}. 1`,
+      ]) {
+        for (const expression of [
+          `between ${counterpart} and ${quote}`,
+          `between ${quote} and ${counterpart}`,
+          `${counterpart}\nthrough ${quote}`,
+          `${quote}\nthrough ${counterpart}`,
+          `${quote}\n– ${counterpart}`,
+        ]) {
+          const page = { page: 1, text: prefix + expression };
+          expect(extractTermProposals([page]), expression).toEqual([]);
+          await rejectsDate(page);
+        }
+      }
+
+      const ordinary = {
+        page: 1,
+        text: `${prefix}${quote}\n– 1${separator}. May be renewed by written consent.`,
+      };
+      const proposal = cited("effectiveDate", quote, ordinary);
+      expect(proposal.source).toEqual({
+        page: 1,
+        quote,
+        start: prefix.length,
+        end: prefix.length + quote.length,
+      });
+      const response = JSON.stringify([proposal]);
+      expect(extractTermProposals([ordinary])).toEqual([proposal]);
+      expect(validateTermProposals([ordinary], response)).toEqual([proposal]);
+      await expect(
+        proposeTermsWithModel([ordinary], () => response),
+      ).resolves.toEqual([proposal]);
+    },
+  );
+
+  it.each([
+    [`${quote}\r\n– 1`, ". Mar\u200B. ’24"],
+    ["between 1", `. Mar\u200B. ’24 and ${quote}`],
+  ])(
+    "checks a range on a maximum-size page starting with %j",
+    async (first, last) => {
+      const renewalQuote = "2024-04-01";
+      const suffix = `\r\nRenewal Date: ${renewalQuote}`;
+      const padding = "\u200B".repeat(
+        TERM_PROPOSAL_LIMITS.pageUnits -
+          prefix.length -
+          first.length -
+          last.length -
+          suffix.length -
+          2,
+      );
+      const page = {
+        page: 1,
+        text: prefix + first + "\r\n" + padding + last + suffix,
+      };
+      expect(page.text).toHaveLength(TERM_PROPOSAL_LIMITS.pageUnits);
+      await rejectsDate(page);
+
+      const renewal = cited("renewalDate", renewalQuote, page);
+      expect(renewal.source.start).toBe(
+        TERM_PROPOSAL_LIMITS.pageUnits - renewalQuote.length,
+      );
+      expect(renewal.source.end).toBe(TERM_PROPOSAL_LIMITS.pageUnits);
+      const response = JSON.stringify([renewal]);
+      expect(extractTermProposals([page])).toEqual([renewal]);
+      expect(validateTermProposals([page], response)).toEqual([renewal]);
+      await expect(
+        proposeTermsWithModel([page], () => response),
+      ).resolves.toEqual([renewal]);
     },
   );
 });

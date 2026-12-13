@@ -16,14 +16,16 @@ Unicode, when resolving highlights.
   and test adapters.
 - `validateTermProposals(pages, response)` validates an adapter's serialized JSON array using
   the same checks. Any invalid entry rejects the batch. Input and adapter failures use fixed
-  messages that omit source content.
+  messages that omit source content, response values and parser diagnostics.
 
 A proposal contains `field`, `value`, and `source`. The source contains `page`, `quote`, `start`,
 and `end`. Offsets are zero-based and half-open in UTF-16 code units within that page, so
 `text.slice(start, end) === quote`. Proposals are sorted by location. Repeated values at distinct
 locations keep their own citations. Duplicate field-and-span pairs in an adapter response collapse
-to one. The validator checks the citation and normalized value. A reviewer still decides whether
-the cited text expresses the proposed field.
+to one. Within each JSON object, decoded member names must be unique, including names written
+with Unicode escapes. Member order, standard JSON whitespace and string escapes are allowed.
+The validator checks the citation and normalized value. A reviewer still decides whether the
+cited text expresses the proposed field.
 
 Party names and clause values copy the cited text. The label scanner splits those fields on CR,
 LF, form feed, and Unicode line or paragraph separators. Vertical tab (U+000B) and next line
@@ -54,10 +56,11 @@ numeric. Date counterparts can include bare days,
 numeric dates, and full or abbreviated English month names with a day or year. This includes
 hyphenated forms such as `29-Feb` and `Mar-1` and years with a straight or curly apostrophe such as
 `Feb ’24`. A one- or two-digit dotted day can precede a month name and a four-digit or
-apostrophe-prefixed two-digit year, as in `1. March 2024` or `1. Mar. ’24`. Digits in these
-counterparts can be separated by spaces, line breaks or U+200B. For example, `2024-02-2` followed by
-`9` on the next line still counts as a counterpart. A wrapped day or year can also complete a
-dotted date before the checker considers whether the line is an ordinal bullet.
+apostrophe-prefixed two-digit year, as in `1. March 2024` or `1. Mar. ’24`. Spaces, line breaks
+or U+200B can split digits or separate the day or month from its period. For example, `2024-02-2`
+followed by `9` on the next line still counts as a counterpart. A wrapped day, month period or
+year can also complete a dotted date before the checker considers whether the line is an ordinal
+bullet.
 Monetary counterparts can include currency symbols, currency codes, signs, parentheses, and
 written or abbreviated scales, including `250-million`. The boundary checker recognizes Unicode
 dash punctuation and the sign symbols `−`, `+`, `±`, `∓`, `⁺`, `⁻`, `₊`, `₋`, `﹢`, and `＋` in
@@ -104,7 +107,8 @@ marker or after opening punctuation. A sentence period before the ordinal can fo
 on the same line or on a line of its own. Digits after the marker continue to look numeric, as in
 `2.50` or `2. 50`. After a date, an adjacent dotted
 day with a month and year counts as an endpoint, including after a line-leading dash. A month
-name can still begin ordinal prose, as in `– 2. May be renewed by written consent.` A dash
+name can still begin ordinal prose, as in `– 2. May be renewed by written consent.` The period
+may be separated from the ordinal digits after a date. A dash
 followed by prose like `- Including USD 250.00 in the travel budget requires written approval.` can
 start a separate bullet. After a line-leading dash, the same scale check applies if the bullet
 text starts on that line or wraps onto the next line. A scale prefix joined to a letter by a dash
@@ -148,7 +152,9 @@ Limits are 256 pages, 65,536 UTF-16 units per page, and 1,048,576 UTF-16 units p
 entry points check page sizes before scanning boundaries or calling an adapter. Each quote and
 value has a 512 UTF-16 unit limit. A supplementary character takes two units. The offline path
 returns up to 128 proposals, and the adapter validator rejects responses above 128 entries or
-262,144 UTF-16 units. Future adapters should enforce the response limit while reading the response.
+262,144 UTF-16 units. The validator scans for duplicate member names within the size limit and
+allows up to three nested containers, matching the batch array, proposal object and source object.
+Future adapters should enforce the response limit while reading the response.
 
 The job supplies company, access, document and version identity. Persist the original value and
 citation with that trusted version when adding the confirmation flow. Encode all returned strings

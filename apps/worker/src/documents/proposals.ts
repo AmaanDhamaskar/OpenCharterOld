@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseProposalJson } from "./proposals-json.ts";
 import {
   hasScalarBoundaries,
   normalizeScalar,
@@ -208,7 +209,7 @@ function readResponse(
   }
   let json: unknown;
   try {
-    json = JSON.parse(response);
+    json = parseProposalJson(response);
   } catch {
     throw new Error("Invalid term proposal response");
   }
