@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T32-directory-ui |
 | Base | milestone/M1 |
 | Depends on | T03, T26 |
@@ -35,3 +35,5 @@ apps/web/app/(workspace)/record/directory, a link from [workspace]/workspace-con
 - in_progress — Lint, typecheck and 440 unit tests passed. Two local runs timed out while loading the existing signed-out page within 30 seconds. Run all browser stages with a longer CLI limit and keep the committed checks unchanged.
 
 - in_review — PR #45 at d9096c2. Independent review assigned. All 47 browser checks passed locally across separate stages with a longer production startup allowance. Hosted CI runs with the repository defaults.
+
+- changes_requested — Round 1. First fix executor assigned to bind stale drafts to the original version and company and add same-link refresh coverage. T44 owns PostgreSQL duplicate-name redaction. Integrate T44 before the next full independent review.
