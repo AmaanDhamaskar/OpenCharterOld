@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T60-decision-payloads |
 | Base | milestone/M1 |
 | Depends on | T04, T13, T43, T53 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned authenticated decision payloads for T14. Keep T50 independent and preserve the actor and source binding.
 
 - in_review — PR #70 at 59f8bb3. Fresh independent review assigned.
+
+- changes_requested — First fix assigned for the signed-zero offset round trip. Treat a verified offset of minus zero as the same position as zero, without loosening other context or proposal comparisons.
