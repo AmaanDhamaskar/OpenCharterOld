@@ -1,0 +1,141 @@
+import { z } from "zod";
+import type { VaultAuthorizer } from "./vault.ts";
+
+const originPattern = /^(https?):\/\/([a-z0-9.[\]:_-]+)\/?$/i;
+const authResponseLimit = 64 * 1024;
+const authUser = z.object({ id: z.guid().toLowerCase() });
+const memberships = z
+  .array(
+    z.strictObject({
+      company_id: z.guid().toLowerCase(),
+      user_id: z.guid().toLowerCase(),
+    }),
+  )
+  .max(1);
+
+async function fetchSupabase(
+  url: URL,
+  publicKey: string,
+  accessToken: string,
+  signal: AbortSignal,
+) {
+  const response = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      apikey: publicKey,
+      Accept: "application/json",
+      "Accept-Encoding": "identity",
+      "Cache-Control": "no-store",
+    },
+    redirect: "error",
+    cache: "no-store",
+    signal,
+  });
+  if (response.status !== 200) {
+    await response.body?.cancel();
+    return { status: response.status };
+  }
+  if (
+    !response.body ||
+    !/^application\/json(?:\s*;|$)/i.test(
+      response.headers.get("content-type") ?? "",
+    ) ||
+    (response.headers.get("content-encoding") ?? "identity").toLowerCase() !==
+      "identity" ||
+    Number(response.headers.get("content-length")) > authResponseLimit
+  ) {
+    await response.body?.cancel();
+    return { status: 503 };
+  }
+
+  const reader = response.body.getReader();
+  const bytes = new Uint8Array(authResponseLimit);
+  let size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (size + value.byteLength > authResponseLimit) return { status: 503 };
+      bytes.set(value, size);
+      size += value.byteLength;
+    }
+    const data: unknown = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+        bytes.subarray(0, size),
+      ),
+    );
+    return { status: 200, data };
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+}
+
+export function createSupabaseVaultAuthorizer(
+  env: NodeJS.ProcessEnv,
+): VaultAuthorizer | null {
+  const configuredOrigin = env.NEXT_PUBLIC_SUPABASE_URL;
+  const publicKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const match = originPattern.exec(configuredOrigin ?? "");
+  if (
+    !configuredOrigin ||
+    configuredOrigin !== configuredOrigin.trim() ||
+    !publicKey ||
+    !/^[\x21-\x7e]+$/.test(publicKey) ||
+    !match
+  )
+    return null;
+  if (
+    match[1].toLowerCase() === "http" &&
+    !/^127\.0\.0\.1(?::[0-9]+)?$/.test(match[2])
+  )
+    return null;
+  const origin = URL.parse(configuredOrigin);
+  if (!origin) return null;
+
+  return async ({ userId, companyId, accessToken }, signal) => {
+    const userResponse = await fetchSupabase(
+      new URL("/auth/v1/user", origin),
+      publicKey,
+      accessToken,
+      signal,
+    );
+    if ([400, 401, 403].includes(userResponse.status)) return { status: 401 };
+    const user = authUser.safeParse(userResponse.data);
+    if (userResponse.status !== 200 || !user.success) return { status: 503 };
+    if (user.data.id !== userId) return { status: 403 };
+
+    const url = new URL("/rest/v1/memberships", origin);
+    url.search = new URLSearchParams({
+      select: "company_id,user_id",
+      company_id: `eq.${companyId}`,
+      user_id: `eq.${user.data.id}`,
+      limit: "2",
+    }).toString();
+    const membershipResponse = await fetchSupabase(
+      url,
+      publicKey,
+      accessToken,
+      signal,
+    );
+    if (membershipResponse.status === 401 || membershipResponse.status === 403)
+      return { status: membershipResponse.status };
+    const parsed = memberships.safeParse(membershipResponse.data);
+    if (membershipResponse.status !== 200 || !parsed.success)
+      return { status: 503 };
+    const membership = parsed.data[0];
+    if (
+      membership?.company_id !== companyId ||
+      membership.user_id !== user.data.id
+    )
+      return { status: 403 };
+
+    return {
+      status: 200,
+      identity: {
+        companyId: membership.company_id,
+        userId: user.data.id,
+        accessToken,
+      },
+    };
+  };
+}
