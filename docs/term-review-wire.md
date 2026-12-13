@@ -87,7 +87,9 @@ All four schemas are Zod objects. Pass request schemas directly to the worker's
 - T63 parses both directions and applies the same binding checks with the verified session and
   exact request. Recheck workspace visibility and privilege. Reject stale forms when the bound
   user, company or resource has changed. Recheck write authority and the current head before
-  submission. Treat an acknowledgement mismatch or ambiguous result as a failed confirmation.
+  submission. The write membership lookup uses the verified bearer at the configured Supabase
+  origin. A redirect returns `unavailable` before worker dispatch. Treat an acknowledgement
+  mismatch or ambiguous result as a failed confirmation.
   Recover through an authorized exact-version review read without retrying the write. Match the
   recorded decision's proposal index, actor and action to the request, and for a correction
   compare its reviewed value with the submitted replacement. The review read establishes the
@@ -97,6 +99,43 @@ All four schemas are Zod objects. Pass request schemas directly to the worker's
   checks for `ready` and an exact UTF-16 slice match before focusing the citation. Compare the
   proposal at that index with the selected citation if it came from an earlier response. Show the
   recorded outcome only after a bound acknowledgement or a validated review read.
+
+## Server helpers for T17
+
+Import these functions from `apps/web/lib/vault/term-review.ts` in server components and server
+actions. Build `VaultTermReviewTarget` with the authenticated page's `companyId` and `userId`, its
+exact `workspaceScope`, and the authorized `documentId` and `versionId`. Capture that target in the
+server action at render time. A page or action rechecks current access against the captured target.
+The action accepts page or decision fields from the browser. Keep identity, scope and source IDs
+in the server-bound target. Render text and corrections as text, and keep them out of URLs and logs.
+
+| Function | Result |
+| --- | --- |
+| `readVaultTermReview(target, page)` | `{ ok: true, review }` with a validated `ReviewResponse` for the exact page and version. Historical versions remain readable under current authorization. |
+| `decideVaultTerm(target, submitted)` | `{ ok: true, decisionId }` after a bound acknowledgement. `submitted` takes `proposalIndex` and `action`, plus `correction` for `correct`. Only the current head with write authority is eligible. |
+| `recoverVaultTermDecision(target, submitted)` | `{ ok: true, decision }` with the matching stored `ReviewDecision` or `null` when the read does not establish that outcome. It uses page 1 of the exact version because every review page carries the complete decision list. |
+
+Each helper also accepts an optional final `AbortSignal` and returns `{ ok: false, code }` on
+failure. The shared codes are `invalid_request`, `unauthenticated`, `forbidden`, `not_found`, and
+`unavailable`. A hidden or privileged source returns `not_found`. A decision can also return
+`conflict` for a stale head or a worker conflict, and `ambiguous` when the worker outcome cannot
+be verified. A correction is preserved exactly and the worker checks its field-specific format.
+[Correction formats](term-decisions.md#correction-formats-for-t17)
+
+Invoke the write helper only for an explicit, authenticated human confirm, correct or dismiss
+submission. Protect the action with same-origin POST checks. Require the configured public origin
+and an expected host, and reject a present `Sec-Fetch-Site` value other than `same-origin`, following
+T48's public-origin check. Preserve the captured target across submission and keep the response and
+review page uncached. On `conflict` or `ambiguous`, use an authorized review read to refresh the
+original version. `recoverVaultTermDecision` can additionally check the original submission's
+index, actor, action and exact correction against the stored outcome. A match establishes the
+recorded outcome. Never resend a decision automatically, including on timeout or cancellation.
+[Public-origin checks](vault-upload.md)
+
+The helpers use the existing vault configuration and Node.js 24 runtime. They add no environment
+variables or dependencies. The web app uses its existing `server-only` 0.0.1 (MIT), local
+`@opencharter/core` 0.0.0 (AGPL-3.0-or-later), Zod 4.6.7 (MIT), `@supabase/ssr` 0.12.7 (MIT)
+and `@supabase/supabase-js` 2.120.0 (MIT). The server uses Node's `randomUUID` for submission IDs.
 
 ## Dependency and runtime check
 
