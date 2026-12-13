@@ -1,0 +1,95 @@
+# Document inspection and conversion
+
+The worker module `apps/worker/src/documents/conversion.ts` exports two operations. Both receive
+only the selected source bytes as a `Uint8Array`. The caller should keep those bytes stable while
+inspecting and storing an upload. No filename, extension, or declared media type is used to
+classify the source.
+
+- `inspectDocument(bytes)` identifies a supported source and returns `{status: "supported",
+  format, mediaType}`. T09 should use the returned type before sealing the same original bytes.
+  Inspection validates container records, PDF object structure and the restrictions below. It
+  invokes neither LibreOffice nor text extraction.
+- `convertDocument(bytes)` repeats inspection inside a new sandbox and returns
+  `{status: "text" | "scanned", format, pages, canonicalPdf}`. Pages are ordered
+  `{page, text}` records, numbered from one, with the untouched UTF-8 Poppler text decoded to
+  strings for T04's UTF-16 offsets. `scanned` means every page has blank extracted text,
+  including an empty document with pages. No OCR runs. A mixed document keeps the blank pages.
+  The canonical PDF is a separate buffer for Office sources and is undefined for PDF sources.
+  For signed PDFs the original bytes remain the canonical source. This process reads PDF
+  signature fields but performs no cryptographic verification.
+
+Either operation can return a fixed status of `unsupported`, `invalid`, `unsafe` or
+`limit_exceeded`. Unsupported covers formats outside the supported set. Invalid covers
+structural, integrity or parser errors. Unsafe covers features excluded by the document policy.
+Limit exceeded covers a source, container, page count or output beyond the document bounds.
+Setup failures, sandbox failures, unsuccessful child exits outside documented parser rejections
+and invalid sandbox replies throw a fixed `DocumentConversionError`. Callers should treat all
+denials and errors as closed. Keep parsing and conversion on the worker. For T12, store the
+pages and generated PDFs as separate encrypted derivatives and keep the immutable source
+version as the anchor for page citations.
+
+## Supported sources and limits
+
+- PDF begins with a PDF header and ends at the PDF EOF record plus optional whitespace. A strict
+  pikepdf/qpdf inspection checks the page tree and walks the current PDF object graph before
+  any text extraction. Encrypted PDFs, actions, embedded and external files, XFA, rich media
+  and other active content are declined. Basic and signed PDF forms can retain their source
+  signature fields. Inspection is a file acceptance check. Text extraction and rendering can
+  fail later when their parsers encounter malformed page content.
+- Transitional DOCX and PPTX are accepted as a conservative subset of the corresponding
+  macro-free ZIP/XML formats. The package manifest, canonical main part, core relationship
+  and main XML element must agree. Every part and internal relationship must pass the allowlist,
+  and the ZIP entries must have distinct safe paths, expand to their declared lengths and pass
+  CRC checks. Plain document text, slides and supported PNG/JPEG resources are included.
+  Spreadsheet files, legacy Office, ODF, RTF, HTML, templates, macros, embedded packages and
+  objects, external relationships, hyperlinks, Word field instructions and unrecognized
+  extension parts are outside the accepted profile. Common files using excluded features need a safe
+  PDF export or a copy with those features removed. LibreOffice reads a freshly assembled
+  package from validated bytes using the selected import filter, a private profile and disabled
+  macro and active content settings. It exports a separate PDF, which undergoes the same PDF
+  inspection before text extraction. The exercised LibreOffice Calc build aborted on a small
+  XLSX fixture under the unchanged sandbox limits. Adding spreadsheet support requires a
+  converter that passes the same isolation and resource checks.
+- Source bytes and canonical PDF bytes are each capped at 8 MiB. ZIP input is capped at
+  1,024 entries, 8 MiB expanded per entry and 24 MiB expanded overall. XML parts and PDF
+  object graphs have additional depth and node bounds. The extracted document can contain
+  up to 256 pages, 65,536 UTF-16 code units per page and 1,048,576 across all pages.
+  Exceeding a limit rejects the document so a citation never points into truncated text.
+  No operation returns HTML or a browser-ready preview.
+
+The [converter sandbox](converter-sandbox.md) supplies the process, time, scratch, filesystem
+and network limits. The parser receives only the selected bytes and the operation name.
+The reply is a four-byte big-endian JSON length, the UTF-8 JSON object, and the binary Office PDF
+when present. The worker validates the frame and fields with Zod and drops partial or invalid
+output. No content or parser diagnostics are logged by the worker.
+
+## Setup and verification
+
+Install the [sandbox prerequisites](converter-sandbox.md#runtime-prerequisites), including
+distribution Python, Poppler and Bubblewrap. Add the distribution's pikepdf package and qpdf
+library to the mounted Python and system library paths. Set
+`OPENCHARTER_CONVERTER_LIBREOFFICE` to a trusted, patched local LibreOffice installation for
+Office conversion. Office inspection uses Python and can run without LibreOffice installed.
+Run the following under the unprivileged worker account, on the service's Linux isolation policy.
+
+```sh
+OPENCHARTER_CONVERTER_LIBREOFFICE=/opt/libreoffice \
+OPENCHARTER_CONVERSION_INTEGRATION=1 \
+pnpm test apps/worker/src/documents/conversion-integration.test.ts --maxWorkers=1
+```
+
+The fixtures are synthetic and exercise real PDF, DOCX and PPTX paths and denials, including XLSX.
+Run the portable protocol tests with `pnpm test`. The separate sandbox integration command
+covers the hard timeout, descendant cleanup, and enforced process and memory limits.
+
+| Dependency | Exercised version | Licence |
+| --- | --- | --- |
+| Distribution Python | 3.13.5 | Python Software Foundation License |
+| pikepdf | 9.5.2 | MPL-2.0 |
+| qpdf shared library | 12.2.0 | Apache-2.0 |
+| Poppler utilities | 25.03.0 | GPL, with file-level variants in distribution notices |
+| LibreOffice headless | 26.8.0.0.alpha0 local smoke build | MPL-2.0, with notices for bundled components |
+| Zod (existing workspace pin) | 4.6.7 | MIT |
+
+Install system dependencies from maintained, patched distributions and keep their notices if
+shipping them in a deployment image. Ship `conversion.py` beside the worker's sandbox module.

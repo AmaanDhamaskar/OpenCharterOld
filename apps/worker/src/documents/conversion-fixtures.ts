@@ -1,0 +1,215 @@
+import { crc32, deflateRawSync } from "node:zlib";
+
+type ZipFixtureValue = string | Buffer;
+type ZipFixtureEntry = [string, ZipFixtureValue, declared?: ZipFixtureValue];
+
+export function zip(entries: ZipFixtureEntry[]) {
+  const local: Buffer[] = [];
+  const directory: Buffer[] = [];
+  let offset = 0;
+  let directorySize = 0;
+  for (const [name, contents, declared] of entries) {
+    const path = Buffer.from(name);
+    const data = Buffer.from(contents);
+    const declaredData = declared === undefined ? data : Buffer.from(declared);
+    const compressed = deflateRawSync(data);
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(8, 8);
+    header.writeUInt32LE(crc32(declaredData), 14);
+    header.writeUInt32LE(compressed.length, 18);
+    header.writeUInt32LE(declaredData.length, 22);
+    header.writeUInt16LE(path.length, 26);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50);
+    entry.writeUInt16LE(20, 4);
+    header.copy(entry, 6, 4, 30);
+    entry.writeUInt32LE(offset, 42);
+    local.push(header, path, compressed);
+    directory.push(entry, path);
+    offset += header.length + path.length + compressed.length;
+    directorySize += entry.length + path.length;
+  }
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directorySize, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...local, ...directory, end]);
+}
+
+const schemas = "http://schemas.openxmlformats.org";
+const relationNamespace = `${schemas}/officeDocument/2006/relationships`;
+
+function relationship(role: string, target: string, extra = "") {
+  return `<Relationship Id="rId1" Type="${relationNamespace}/${role}" Target="${target}" ${extra}/>`;
+}
+
+export function relationships(...elements: string[]) {
+  return `<Relationships xmlns="${schemas}/package/2006/relationships">${elements.join("")}</Relationships>`;
+}
+
+type FixturePart = [
+  name: string,
+  data: ZipFixtureValue,
+  mimeSuffix: string,
+  declared?: ZipFixtureValue,
+];
+function office(
+  parts: FixturePart[],
+  rootRels = "",
+  extras: FixturePart[] = [],
+) {
+  const [main] = parts;
+  const all = [...parts, ...extras];
+  return zip([
+    [
+      "[Content_Types].xml",
+      `<Types xmlns="${schemas}/package/2006/content-types">
+      <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+      ${all
+        .filter(([name]) => !name.endsWith(".rels"))
+        .map(
+          ([name, , mime]) =>
+            `<Override PartName="/${name}" ContentType="${mime.startsWith("image/") ? mime : `application/vnd.openxmlformats-officedocument.${mime}+xml`}"/>`,
+        )
+        .join("")}</Types>`,
+    ],
+    [
+      "_rels/.rels",
+      relationships(relationship("officeDocument", main[0]), rootRels),
+    ],
+    ...all.map(([name, data, , declared]): ZipFixtureEntry => [
+      name,
+      data,
+      declared,
+    ]),
+  ]);
+}
+
+export function docx(
+  content?: string,
+  rootRels = "",
+  extras: FixturePart[] = [],
+) {
+  return office(
+    [
+      [
+        "word/document.xml",
+        content ??
+          `<w:document xmlns:w="${schemas}/wordprocessingml/2006/main"><w:body>
+        <w:p><w:r><w:t>Fictional agreement</w:t></w:r></w:p>
+        <w:p><w:r><w:br w:type="page"/><w:t>Second fictional page</w:t></w:r></w:p>
+        </w:body></w:document>`,
+        "wordprocessingml.document.main",
+      ],
+    ],
+    rootRels,
+    extras,
+  );
+}
+
+export function xlsx() {
+  return office([
+    [
+      "xl/workbook.xml",
+      `<workbook xmlns="${schemas}/spreadsheetml/2006/main" xmlns:r="${relationNamespace}">
+      <sheets><sheet name="Fictional" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      "spreadsheetml.sheet.main",
+    ],
+    [
+      "xl/_rels/workbook.xml.rels",
+      relationships(relationship("worksheet", "worksheets/sheet1.xml")),
+      "",
+    ],
+    [
+      "xl/worksheets/sheet1.xml",
+      `<worksheet xmlns="${schemas}/spreadsheetml/2006/main"><sheetData>
+      <row r="1"><c r="A1" t="inlineStr"><is><t>Fictional ledger</t></is></c></row>
+      </sheetData></worksheet>`,
+      "spreadsheetml.worksheet",
+    ],
+  ]);
+}
+
+export function pptx() {
+  return office([
+    [
+      "ppt/presentation.xml",
+      `<p:presentation xmlns:p="${schemas}/presentationml/2006/main" xmlns:r="${relationNamespace}">
+      <p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst>
+      <p:sldSz cx="9144000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/>
+      </p:presentation>`,
+      "presentationml.presentation.main",
+    ],
+    [
+      "ppt/_rels/presentation.xml.rels",
+      relationships(relationship("slide", "slides/slide1.xml")),
+      "",
+    ],
+    [
+      "ppt/slides/slide1.xml",
+      `<p:sld xmlns:p="${schemas}/presentationml/2006/main" xmlns:a="${schemas}/drawingml/2006/main">
+      <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+      <p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
+      <p:spPr><a:xfrm><a:off x="914400" y="914400"/><a:ext cx="6096000" cy="914400"/></a:xfrm>
+      <a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
+      <p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz="2400"/><a:t>Fictional slides</a:t>
+      </a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`,
+      "presentationml.slide",
+    ],
+  ]);
+}
+
+export function pdf(
+  text: string[],
+  options: { signature?: boolean; extraObject?: string; image?: boolean } = {},
+) {
+  const contents = text.map((page, index) => {
+    const lines = page.split("\n");
+    const fontSize = lines.length > 1 ? 10 : 5;
+    const lineHeight = fontSize + 2;
+    const width = lines.length > 1 ? 1200 : 612;
+    const height = Math.max(792, lines.length * lineHeight + 100);
+    const stream = options.image
+      ? "q 10 0 0 10 72 600 cm /Im0 Do Q"
+      : page
+        ? `BT /F1 ${fontSize} Tf ${lineHeight} TL 72 ${height - 72} Td (${lines.join(") Tj T* (")}) Tj ET`
+        : "";
+    return [
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources
+        << /Font << /F1 3 0 R >> ${options.image ? "/XObject << /Im0 4 0 R >>" : ""} >>
+        /Contents ${index * 2 + 6} 0 R >>`,
+      `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    ];
+  });
+  const signature = options.signature
+    ? ` /AcroForm << /SigFlags 3 /Fields [${contents.length * 2 + 5} 0 R] >>`
+    : "";
+  const objects = [
+    `<< /Type /Catalog /Pages 2 0 R${signature} >>`,
+    `<< /Type /Pages /Count ${text.length} /Kids [${text.map((_, index) => `${index * 2 + 5} 0 R`).join(" ")}] >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    options.image
+      ? "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n0\nendstream"
+      : "null",
+    ...contents.flat(),
+  ];
+  if (options.signature) {
+    objects.push(
+      "<< /FT /Sig /T (Fictional signature) /V << /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /Contents <00000000> /ByteRange [0 1 2 3] >> >>",
+    );
+  }
+  if (options.extraObject) objects.push(options.extraObject);
+
+  let data = "%PDF-1.7\n";
+  const xref = ["0000000000 65535 f \n"];
+  objects.forEach((object, index) => {
+    xref.push(`${String(data.length).padStart(10, "0")} 00000 n \n`);
+    data += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  data += `xref\n0 ${xref.length}\n${xref.join("")}trailer\n<< /Size ${xref.length} /Root 1 0 R >>\nstartxref\n${data.length}\n%%EOF\n`;
+  return Buffer.from(data);
+}
