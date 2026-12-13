@@ -17,8 +17,8 @@ import {
   type ReviewResponse,
 } from "@opencharter/core";
 import { z } from "zod";
+import { supabaseConfig } from "../auth/config";
 import { getVaultSession } from "../auth/session";
-import { createSessionClient } from "../auth/supabase";
 import { vaultIdSchema } from "./browse-inputs";
 import { VaultError, vaultJson } from "./index";
 import { getVaultVersion } from "./listing";
@@ -109,24 +109,39 @@ async function requireWriteAccess(
     throw new VaultError("forbidden");
   }
 
-  const client = await createSessionClient(signal);
-  if (!client) throw new VaultError("unavailable");
+  const config = supabaseConfig();
+  if (!config) throw new VaultError("unavailable");
+  const url = new URL("/rest/v1/memberships", config.url);
+  url.search = new URLSearchParams({
+    select: "company_id,user_id,role,workspace_scopes",
+    company_id: `eq.${session.companyId}`,
+    user_id: `eq.${session.userId}`,
+    limit: "2",
+  }).toString();
   signal.throwIfAborted();
   if (session.expiry <= Date.now()) throw new VaultError("unauthenticated");
-  const { data, error, status } = await client
-    .from("memberships")
-    .select("company_id,user_id,role,workspace_scopes")
-    .eq("company_id", session.companyId)
-    .eq("user_id", session.userId)
-    .limit(2)
-    .retry(false)
-    .setHeader("Cache-Control", "no-store")
-    .setHeader("Authorization", session.bearer);
+  const response = await fetch(url, {
+    cache: "no-store",
+    redirect: "error",
+    headers: {
+      Accept: "application/json",
+      apikey: config.key,
+      Authorization: session.bearer,
+      "Cache-Control": "no-store",
+    },
+    signal,
+  });
+  if (response.status !== 200) {
+    void response.body?.cancel().catch(() => {});
+    signal.throwIfAborted();
+    if (session.expiry <= Date.now() || response.status === 401)
+      throw new VaultError("unauthenticated");
+    if (response.status === 403) throw new VaultError("forbidden");
+    throw new VaultError("unavailable");
+  }
+  const data: unknown = await response.json();
   signal.throwIfAborted();
-  if (session.expiry <= Date.now() || status === 401)
-    throw new VaultError("unauthenticated");
-  if (status === 403) throw new VaultError("forbidden");
-  if (error) throw new VaultError("unavailable");
+  if (session.expiry <= Date.now()) throw new VaultError("unauthenticated");
   const parsed = membershipRows.safeParse(data);
   if (!parsed.success) throw new VaultError("invalid_response");
   const [membership] = parsed.data;

@@ -87,7 +87,9 @@ All four schemas are Zod objects. Pass request schemas directly to the worker's
 - T63 parses both directions and applies the same binding checks with the verified session and
   exact request. Recheck workspace visibility and privilege. Reject stale forms when the bound
   user, company or resource has changed. Recheck write authority and the current head before
-  submission. Treat an acknowledgement mismatch or ambiguous result as a failed confirmation.
+  submission. The write membership lookup uses the verified bearer at the configured Supabase
+  origin. A redirect returns `unavailable` before worker dispatch. Treat an acknowledgement
+  mismatch or ambiguous result as a failed confirmation.
   Recover through an authorized exact-version review read without retrying the write. Match the
   recorded decision's proposal index, actor and action to the request, and for a correction
   compare its reviewed value with the submitted replacement. The review read establishes the

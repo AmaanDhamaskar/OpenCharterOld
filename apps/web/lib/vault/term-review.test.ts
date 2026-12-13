@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import {
   afterAll,
   afterEach,
@@ -177,13 +177,23 @@ function session(
   } as const;
 }
 
-beforeAll(async () => {
-  worker.listen(0, "127.0.0.1");
-  await once(worker, "listening");
-  const address = worker.address();
+async function listen(server: Server) {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
   if (!address || typeof address === "string")
     throw new Error("Expected a loopback fixture");
-  workerOrigin = `http://127.0.0.1:${address.port}`;
+  return `http://127.0.0.1:${address.port}`;
+}
+
+async function close(server: Server) {
+  server.close();
+  server.closeAllConnections();
+  await once(server, "close");
+}
+
+beforeAll(async () => {
+  workerOrigin = await listen(worker);
 });
 
 beforeEach(() => {
@@ -219,11 +229,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-afterAll(async () => {
-  worker.close();
-  worker.closeAllConnections();
-  await once(worker, "close");
-});
+afterAll(() => close(worker));
 
 it("reads the exact historical version and page through the uncached scoped catalog and worker", async () => {
   catalogRows = [{ ...catalogRow, head: [v2] }];
@@ -458,6 +464,40 @@ it.each([
   },
 );
 
+it("rejects a membership redirect before contacting its destination or the worker", async () => {
+  vi.unstubAllGlobals();
+  let destinationRequests = 0;
+  const destination = createServer((_request, response) => {
+    destinationRequests++;
+    responseJson(response, [membership]);
+  });
+  const destinationOrigin = await listen(destination);
+  const lookups: string[] = [];
+  const configured = createServer((request, response) => {
+    const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+    lookups.push(path);
+    if (path === "/rest/v1/documents") {
+      responseJson(response, [catalogRow]);
+    } else if (path === "/rest/v1/memberships") {
+      response.writeHead(302, { Location: `${destinationOrigin}/memberships` });
+      response.end();
+    } else {
+      response.writeHead(404).end();
+    }
+  });
+
+  try {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", await listen(configured));
+    const result = await decideVaultTerm(target, form);
+    expect(lookups).toEqual(["/rest/v1/documents", "/rest/v1/memberships"]);
+    expect(destinationRequests).toBe(0);
+    expect(calls).toEqual([]);
+    expect(result).toEqual({ ok: false, code: "unavailable" });
+  } finally {
+    await Promise.all([close(configured), close(destination)]);
+  }
+});
+
 it("rejects a stale head locally and preserves a worker conflict from a concurrent write", async () => {
   catalogRows = [{ ...catalogRow, head: [v2] }];
   await expect(decideVaultTerm(target, form)).resolves.toEqual({
@@ -486,15 +526,17 @@ it.each(["confirm", "dismiss", "correct"] as const)(
       decisionId,
     });
     const [, [url, options]] = supabase.mock.calls;
-    const membershipUrl = new URL(url as string);
+    const membershipUrl = new URL(url instanceof Request ? url.url : url);
     expect(membershipUrl.pathname).toBe("/rest/v1/memberships");
     expect(Object.fromEntries(membershipUrl.searchParams)).toMatchObject({
       company_id: `eq.${companyId}`,
       user_id: `eq.${userId}`,
+      select: "company_id,user_id,role,workspace_scopes",
       limit: "2",
     });
     expect(options?.cache).toBe("no-store");
     const headers = new Headers(options?.headers);
+    expect(headers.get("apikey")).toBe("synthetic-public-key");
     expect(headers.get("Authorization")).toBe(bearer);
     expect(headers.get("Cache-Control")).toBe("no-store");
     expect(calls).toEqual([
