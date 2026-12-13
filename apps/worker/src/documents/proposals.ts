@@ -38,10 +38,15 @@ export const TERM_PROPOSAL_FIELDS = Object.freeze([
 const pageNumberSchema = z.int().positive();
 const pageSchema = z.strictObject({
   page: pageNumberSchema,
-  text: z.string().max(TERM_PROPOSAL_LIMITS.pageUnits),
+  text: z
+    .string()
+    .refine((text) => text.length <= TERM_PROPOSAL_LIMITS.pageUnits),
 });
 const pagesSchema = z.array(pageSchema);
-const quoteSchema = z.string().min(1).max(TERM_PROPOSAL_LIMITS.quoteUnits);
+const quoteSchema = z
+  .string()
+  .min(1)
+  .refine((text) => text.length <= TERM_PROPOSAL_LIMITS.quoteUnits);
 const sourceSchema = z.strictObject({
   page: pageNumberSchema,
   start: z.int().nonnegative(),

@@ -38,10 +38,14 @@ decimal digits while removing grouping commas.
 All three entry points require complete, standalone amounts and dates. A numeric continuation can
 cross a space or a line break, including when a grouping comma or decimal point is on either side
 of the break. Range connectors include dashes, `~`, `to`, `through`, `until`, `up to`, and
-`between … and`. Word connectors can include `including` or `and including` with optional commas,
-as in `up to, and including,` or `between … and, including,`. The checker excludes either endpoint
-when its counterpart looks numeric. Date counterparts can include bare days, numeric dates,
-and full or abbreviated English month names with a day or year. This includes hyphenated forms
+`between … and`. At each endpoint next to a word connector, the checker allows whitespace and
+one optional comma on the connector side. This includes the comma before `and` in
+`between February 29, 2024, and March 1, 2024`. The word connectors can also include
+`including` or `and including`, with optional commas around the added words. For example,
+`February 29, 2024, through, and including, March 1, 2024` is a range. These separators can wrap
+across lines. The checker excludes either endpoint when its counterpart looks numeric. Date
+counterparts can include bare days, numeric dates, and full or abbreviated English month names
+with a day or year. This includes hyphenated forms
 such as `29-Feb` and `Mar-1` and years with a straight or curly apostrophe such as `Feb ’24`.
 Monetary counterparts can include currency symbols, currency codes, signs, parentheses, and
 written or abbreviated scales, including `250-million`. A leading decimal point can be separated
@@ -49,25 +53,51 @@ from its digits by whitespace or a line break. The same counterpart forms apply 
 of a range and can fall outside the accepted quote formats.
 
 For monetary citations, the boundary check also rejects external signs, accounting parentheses,
-and scale suffixes.
+and known scale suffixes. A scale can follow the number directly, across whitespace, or after a
+single dash (including Unicode dashes and the minus sign). Whitespace and line breaks are allowed
+on either side of the dash, so `USD 125.00` followed by `-million` on the next line is incomplete.
+A scale ends before any character other than a Unicode letter, mark, number, or underscore, or at
+the end of the text. It can also end immediately before a currency marker, as in `MUSD` or
+`KUS$`. The marker is one of the six supported currency codes (case-insensitive, with the same
+word boundary after the code), or a Unicode currency symbol with zero to three ASCII letters
+attached before it. The scale and marker are contiguous. For example, `Make $250` starts with a
+prose word. In a range counterpart, whitespace may separate a currency symbol from its prefix at
+a token boundary, as in `250 M US $`.
 
 A separate line starting with `1.` or `1)` and a prose word can be a numbered bullet. The prose
-may wrap to the next line after the marker and may start with opening quotes or brackets. A
-line-leading dash followed by an integer and prose on the same line can also be a bullet,
-including `- 30-day notice`, `- 30 (May be renewed.)` and `- 30 “USD” is the reporting currency.`
-An unquoted monetary scale or currency code after the integer can signal a monetary endpoint,
-and a month name can signal a date endpoint. A dash with a bare number, full date, or currency
-amount can continue a range across a line break.
+may wrap to the next line after the marker and may start with opening quotes or brackets. A dash
+followed by prose like `- Including USD 250.00 in the travel budget requires written approval.` can
+start a separate bullet. After a line-leading dash, the same scale check applies if the bullet
+text starts on that line or wraps onto the next line. A scale prefix joined directly to a letter
+by a dash or ampersand can begin prose, as in `- T-shirts` and `- M&A transactions`. The checker
+keeps the scale when the joined text starts with the currency marker defined above, a complete
+three-letter uppercase ASCII code, or a complete currency name (`dollar`, `euro`, `pound`, their
+plurals, or `yen`, case-insensitively). Both the code and the name end at the same word boundary
+described above. For example, `- M-EUR` and `- million-dollar` can continue a wrapped amount.
+A line-leading dash followed by an integer and prose on the same line can also be a bullet,
+including `- 30-day notice`, `- 30 (May be renewed.)`, and `- 30 “USD” is the reporting currency.`
+An unquoted monetary scale or currency code after the integer can signal a monetary endpoint. The
+same compound rule applies there. A month name after the integer can signal a date endpoint. A
+dash with a bare number, full date, or currency amount can continue a range across a line break.
+
+An ordinary `and` between values needs an opening `between` to signal a range when the first
+endpoint fits in the inspection window. A clipped numeric endpoint can still trigger the range
+check when `between` could be outside the window. Prose such as `to settle the invoice` does not
+provide a numeric counterpart. The checker uses adjacent text and cannot infer sentence meaning.
+A line that begins with a dash and a standalone scale token or a currency-like compound can look
+like a suffix. A range-like connector next to two endpoint-like expressions can look like a range
+in independent clauses.
 
 The boundary checker scans each relevant page once to ignore Unicode default-ignorable characters
 and fold whitespace runs to a space or a line break. Each candidate then inspects up to 256 UTF-16
 units on each side in that view. Quote validation and citations use the original page text, with
 its original UTF-16 offsets and exact decimal digits.
 
-Limits are 256 pages, 65,536 UTF-16 units per page, and 1,048,576 per document. Each quote and
-value has a 512-unit limit. The offline path returns up to 128 proposals, and the adapter validator
-rejects responses above 128 entries or 262,144 UTF-16 units. Future adapters should enforce the
-response limit while reading the response.
+Limits are 256 pages, 65,536 UTF-16 units per page, and 1,048,576 UTF-16 units per document. All
+entry points check page sizes before scanning boundaries or calling an adapter. Each quote and
+value has a 512 UTF-16 unit limit. A supplementary character takes two units. The offline path
+returns up to 128 proposals, and the adapter validator rejects responses above 128 entries or
+262,144 UTF-16 units. Future adapters should enforce the response limit while reading the response.
 
 The job supplies company, access, document and version identity. Persist the original value and
 citation with that trusted version when adding the confirmation flow. Encode all returned strings
