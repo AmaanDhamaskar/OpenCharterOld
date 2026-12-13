@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T44-directory-conflicts |
 | Base | milestone/M1 |
 | Depends on | T11, T26, T36 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — T11 merged. First in the migration queue. T32 review confirmed native duplicate errors put a synthetic name in the database log. Require the fix and log regression before T32 integration.
 
 - in_progress — Executor assigned the next migration after T11 and a disposable local log regression. Coordinate T32 integration only after independent approval and CI.
+
+- in_review — PR #49 at 45e0392. Fresh independent review assigned to verify the four log regressions, error mapping and rollback guarantees.
