@@ -149,6 +149,40 @@ status and derivatives.
 Record human confirmation, correction or dismissal through the separate worker RPC after
 verifying the exact proposal and its source. [Term decision contract](term-decisions.md)
 
+## Worker payload validation
+
+T50 supplies internal helpers in `apps/worker/src/documents/extraction-payloads.ts`.
+
+| Caller | Helper |
+| --- | --- |
+| T12 | `serializeExtractionPayloads(pages, proposals, textStatus)` returns `textBytes`, `suggestionsBytes` and `metadata` with `page_count`, `proposal_count` and `text_status`. Pass the converter status and T04's ordered proposals. Seal the two buffers separately under their corresponding purposes. |
+| T14 | `readExtractionPayloads(textBytes, suggestionsBytes, metadata)` returns frozen pages and proposals. Use matching review receipts for the same company, document and version with identical counts and text status. Pass the three metadata fields listed above. |
+| T15 | `readExtractionText(textBytes, metadata)` returns frozen pages. Pass `page_count` and `text_status` from the search text receipt. |
+
+Authorize and authenticate each envelope under its exact context before passing plaintext to a
+reader. The readers take private `Uint8Array` views and validate their entire byte span. JSON must
+be UTF-8 without a leading BOM, with strict shapes and unique decoded object member names. Legal
+JSON whitespace, member order and string escapes are supported. Zero suggestions use the exact
+two bytes `[]` as required by publication. Invalid payloads raise `ExtractionPayloadError` with a
+fixed message.
+
+Pages are consecutive from 1 with at most 256 total, 65,536 UTF-16 units per page and 1,048,576
+units per document. Page text preserves complete Unicode characters and its original whitespace.
+Text status follows the converter's `trim()` test, so blank pages can appear within a readable
+document and a scanned document retains its blank pages. The text JSON stays within the signing
+envelope's 8 MiB ceiling.
+
+The suggestions JSON uses T04's tighter limit of 262,144 UTF-16 units, which permits at most
+786,432 UTF-8 bytes. The bound includes JSON escapes and framing. Batches beyond that limit are
+rejected intact, even when their individual proposals fit. The validator rechecks normalized
+values and complete source citations against the exact pages. It rejects duplicates and requires
+ascending page, start and end order. Proposals with identical locations and different fields keep
+their original relative order. Every valid index is the zero-based position in the supplied array.
+[Term proposal validation](document-term-proposals.md)
+
+The helpers use the existing Zod 4.6.7 (MIT) worker dependency, Node.js 24 platform encoding and
+the existing signing envelope size constant. They require no configuration or new dependencies.
+
 ## Local database checks
 
 The `pnpm test:db` suite checks direct grant denials and exercises all four queue policies with
