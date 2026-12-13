@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T07-worker-boundary |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1. The worker deadline must include unfinished socket writes. Queue the first fix for the next executor slot.
 
 - changes_requested — First fix executor assigned for response completion and cancellation at the worker deadline.
+
+- in_review — PR #32 at a0cbb4a. Fresh reviewer assigned to verify response completion and cancellation.
