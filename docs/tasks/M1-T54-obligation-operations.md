@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T54-obligation-operations |
 | Base | milestone/M1 |
 | Depends on | T20, T41 |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #59 at 22048d5. Second review assigned after the roster and admin changes. The 1,002-member regression passed. T21 will bind write targets inside server actions.
 
 - in_review — APPROVE. Hosted run 49103238700 passed. 838 unit tests passed, including the large roster. The optional local PostgREST probe stopped during container startup. T21 covers integrated browser behavior.
+
+- done — PR #59 squash-merged. Admin checks are independent of owner paging. T21 must use render-time action targets and verify live reads and writes.
