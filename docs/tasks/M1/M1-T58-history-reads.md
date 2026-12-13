@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T58-history-reads |
 | Base | milestone/M1 |
 | Depends on | T51, T52, T57 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #67 at 14db7de. Round 2 assigned to verify grant replacement, partial projections and current denial handling.
 
 - in_review — APPROVE. Hosted run 49133936863 passed. Round 2 passed 1,194 unit tests. The history reader now rejects changed membership identities and revisions across the event read.
+
+- done — PR #67 squash-merged. T22 must reauthorize each source link and handle an unavailable or incomplete history explicitly.
