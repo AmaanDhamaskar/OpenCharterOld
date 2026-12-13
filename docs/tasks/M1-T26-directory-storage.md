@@ -36,3 +36,5 @@ Only the next migration after vault storage, matching SQL tests and docs/company
 - changes_requested — First fix executor assigned. Restrict directory names to the shared Unicode repertoire and remove direct service-role reads and writes on events. May update the superseded tenancy fixture grants and docs. Keep all denials and membership checks.
 
 - in_review — PR #26 at f07b744. Fresh reviewer assigned to verify shared Unicode support and removal of direct service-role event grants.
+
+- in_review — APPROVE. Hosted run 49046753310 passed. The reviewer passed 332 unit tests, six SQL suites and the cross-check of SQL rows and events against T03.
