@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -41,3 +41,5 @@ On the T04 branch candidate, change only apps/worker/src/documents/proposals*.ts
 - in_review — PR #30 at a2a6034. Fresh reviewer assigned after the second fix to verify exact citations, counterpart handling and the documented limits.
 
 - changes_requested — I reviewed the full diff after the second fix. The scale suffix and range connector use different punctuation rules from their counterparts. A lost multiplier can misstate a payment. Split punctuation consistency into T33, then recheck the integrated branch before approval.
+
+- in_review — PR #30 at 8f2713b. Fresh independent review of the full integration after M1-T33.
