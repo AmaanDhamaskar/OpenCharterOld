@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T07-worker-boundary |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the private worker endpoint and its configuration. Decision 0009 governs both ends. Use the same Zod pin as T04.
 
 - in_review — PR #32 at 79a68c2. Fresh reviewer assigned to check the private endpoint and server-only environment settings against decision 0009.
+
+- changes_requested — Round 1. The worker deadline must include unfinished socket writes. Queue the first fix for the next executor slot.
