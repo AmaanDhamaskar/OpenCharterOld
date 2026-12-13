@@ -1,6 +1,10 @@
 import * as signing from "@opencharter/signing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { extractTermProposals, type TermProposal } from "./proposals.ts";
+import {
+  extractTermProposals,
+  validateTermProposals,
+  type TermProposal,
+} from "./proposals.ts";
 import {
   openTermDecisionPayload,
   sealTermDecisionPayload,
@@ -31,6 +35,17 @@ const proposals = Object.freeze(
 );
 const proposal = proposals[1];
 const payload = { proposal, reviewedValue: proposal.value };
+const firstPosition = { ...context, proposalIndex: 0 };
+const firstWord = "Lumen 😀 Labs";
+const firstProposal: TermProposal = {
+  field: "party",
+  value: firstWord,
+  source: { page: 1, start: 0, end: firstWord.length, quote: firstWord },
+};
+const firstPayload = JSON.stringify({
+  proposal: firstProposal,
+  reviewedValue: firstWord,
+});
 let key: Uint8Array;
 
 beforeEach(() => {
@@ -320,6 +335,65 @@ describe("term decision payloads", () => {
       openTermDecisionPayload(key, context, proposals, sealRaw(raw)),
     ).toEqual(payload);
   });
+
+  it("round-trips a verified negative-zero offset without changing the proposal", () => {
+    const original = JSON.stringify([firstProposal]).replace(
+      '"start":0',
+      '"start":-0',
+    );
+    const verified = validateTermProposals(
+      [{ page: 1, text: firstWord }],
+      original,
+    );
+    expect(verified[0].source.start).toBe(-0);
+
+    const envelope = sealTermDecisionPayload(key, firstPosition, verified, {
+      action: "confirm",
+    });
+    const opened = openTermDecisionPayload(
+      key,
+      firstPosition,
+      verified,
+      envelope,
+    );
+    expect(opened.proposal).toBe(verified[0]);
+    expect(opened.proposal.source.start).toBe(-0);
+    expect(opened.reviewedValue).toBe(firstWord);
+  });
+
+  it("accepts exact integer locators written with decimal fractions and exponents", () => {
+    const raw = firstPayload
+      .replace('"page":1', '"page":10e-1')
+      .replace('"start":0', '"start":-0.00E-400')
+      .replace(`"end":${firstWord.length}`, `"end":${firstWord.length}.00`);
+    expect(
+      openTermDecisionPayload(
+        key,
+        firstPosition,
+        [firstProposal],
+        sealRaw(raw, firstPosition),
+      ),
+    ).toEqual({ proposal: firstProposal, reviewedValue: firstWord });
+  });
+
+  it.each([
+    ["start", "1e-400"],
+    ["start", "-1e-400"],
+    ["page", "1.00000000000000001"],
+    ["page", "100000000000000001e-17"],
+    ["end", `${firstWord.length}.00000000000000001`],
+  ] as const)(
+    "rejects fractional %s token %s before comparison",
+    (locator, token) => {
+      const raw = firstPayload.replace(
+        `"${locator}":${firstProposal.source[locator]}`,
+        `"${locator}":${token}`,
+      );
+      expectOpenDenial(sealRaw(raw, firstPosition), firstPosition, [
+        firstProposal,
+      ]);
+    },
+  );
 
   it("rejects malformed UTF-8 inside an otherwise valid correction", () => {
     const raw = Buffer.from(JSON.stringify({ proposal, reviewedValue: "~" }));

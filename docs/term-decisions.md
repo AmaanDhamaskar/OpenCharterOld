@@ -32,7 +32,8 @@ has verified the immutable pages and ordered proposal array for that exact versi
   the requesting user's current authority to retrieve the receipt and exact version evidence,
   including for historical versions. Opening authenticates the envelope with T43, requires strict
   UTF-8 JSON with unique member names, and verifies the action's value and every proposal field
-  and source locator against that version's verified proposal at the context index.
+  and source locator against that version's verified proposal at the context index. Locator
+  numbers must represent exact integers. Offsets of `-0` and `0` identify the same position.
 
 T14 owns authority, auditing, source verification and the RPC calls. The helpers clear the
 plaintext buffers they allocate or receive from T43 and return fixed errors without source

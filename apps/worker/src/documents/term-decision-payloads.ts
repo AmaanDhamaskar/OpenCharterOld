@@ -103,10 +103,18 @@ function validReviewedValue(
 function parseDecisionJson(json: string): unknown {
   const parsed: unknown = JSON.parse(json);
   // A decision has at most three nested objects and no arrays. Inspect the
-  // original text for duplicate decoded names, which JSON.parse collapses.
+  // original text for duplicate decoded names and rounded numeric locators.
   const frames: Set<string>[] = [];
-  const tokens = /("(?:[^"\\]|\\[\s\S])*")([ \t\r\n]*:)?|[{}]|\[|\]/gu;
-  for (const [token, quoted, separator] of json.matchAll(tokens)) {
+  const tokens =
+    /("(?:[^"\\]|\\[\s\S])*")([ \t\r\n]*:)?|[{}]|\[|\]|-?(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?/gu;
+  for (const [
+    token,
+    quoted,
+    separator,
+    whole,
+    fraction = "",
+    exponent = "0",
+  ] of json.matchAll(tokens)) {
     if (token === "{") {
       if (frames.length === 3) throw new TermDecisionPayloadError();
       frames.push(new Set());
@@ -119,9 +127,43 @@ function parseDecisionJson(json: string): unknown {
       const key = JSON.parse(quoted) as string;
       if (!keys || keys.has(key)) throw new TermDecisionPayloadError();
       keys.add(key);
+    } else if (whole !== undefined) {
+      // Shift the decimal point before checking that all fractional digits are zero.
+      const fractionalDigits = fraction.length - Number(exponent);
+      if (
+        !Number.isSafeInteger(Number(token)) ||
+        (fractionalDigits > 0 &&
+          /[1-9]/u.test((whole + fraction).slice(-fractionalDigits)))
+      ) {
+        throw new TermDecisionPayloadError();
+      }
     }
   }
   return parsed;
+}
+
+function matchesOriginalProposal(
+  stored: unknown,
+  original: OriginalProposal,
+): boolean {
+  if (typeof stored !== "object" || stored === null || !("source" in stored))
+    return false;
+  const { source } = stored;
+  if (typeof source !== "object" || source === null) return false;
+
+  // JSON serialization writes -0 as 0. Align only zero offsets with the
+  // verified proposal before comparing every field and locator strictly.
+  const offsets = source as Partial<Record<"start" | "end", unknown>>;
+  for (const offset of ["start", "end"] as const) {
+    if (
+      Object.hasOwn(offsets, offset) &&
+      offsets[offset] === 0 &&
+      original.source[offset] === 0
+    ) {
+      offsets[offset] = original.source[offset];
+    }
+  }
+  return isDeepStrictEqual(stored, original);
 }
 
 /** Seal an explicit review of the proposal at the context index in T50's verified array. */
@@ -199,7 +241,7 @@ export function openTermDecisionPayload(
     const data = payloadSchema.parse(json);
     if (
       !isDeepStrictEqual(data, json) ||
-      !isDeepStrictEqual(data.proposal, proposal) ||
+      !matchesOriginalProposal(data.proposal, proposal) ||
       !validReviewedValue(context.action, proposal, data.reviewedValue)
     ) {
       throw new TermDecisionPayloadError();
