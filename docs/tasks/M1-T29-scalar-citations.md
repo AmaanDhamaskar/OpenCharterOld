@@ -105,3 +105,5 @@ I previously read the full task at 2b7eb03 and have now read the intervening dif
 - changes_requested — First fix after the round 10 rewrite assigned. Use the same accounting sign treatment on range counterparts and permit inline whitespace alongside sentence punctuation after a currency code. Hosted run 49107765544 passed.
 
 - in_review — PR #30 at 1ae4bfd. Round 12 assigned after range counterpart and currency punctuation changes. The executor passed 660 tests.
+
+- in_review — APPROVE. Hosted run 49111615482 passed. All 660 tests passed. Independent checks covered exact decimal strings, Unicode dash characters, original UTF-16 offsets and wrapped counterparts on maximum-size pages.
