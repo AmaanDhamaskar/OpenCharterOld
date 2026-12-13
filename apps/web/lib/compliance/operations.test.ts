@@ -102,8 +102,14 @@ function respond(data: unknown, status = 200) {
   upstream.mockResolvedValueOnce(Response.json(data, { status }));
 }
 
-function membership(role = "member", workspace_scopes = ["compliance"]) {
-  respond([{ company_id: companyId, user_id: userId, role, workspace_scopes }]);
+function membership(
+  role = "member",
+  workspace_scopes = ["compliance"],
+  actorId = userId,
+) {
+  respond([
+    { company_id: companyId, user_id: actorId, role, workspace_scopes },
+  ]);
 }
 
 function call(index: number, resource: string, method = "GET") {
@@ -361,6 +367,8 @@ it("keeps owner labels admin-scoped and lets other members only choose themselve
       workspace_scopes: ["legal"],
     },
   ]);
+  respond([]);
+  membership("admin", []);
   await expect(getObligationOwnerChoices()).resolves.toEqual([
     { userId, label: "You" },
     { userId: ownerId, label: "finance@example.invalid" },
@@ -378,7 +386,110 @@ it("keeps owner labels admin-scoped and lets other members only choose themselve
     { userId, label: "You" },
     { userId: ownerId, label: "Current owner" },
   ]);
-  expect(upstream).toHaveBeenCalledTimes(5);
+  expect(upstream).toHaveBeenCalledTimes(7);
+});
+
+it("pages past the Data API cap with the actor and an eligible owner beyond the first 1,000 rows", async () => {
+  const actorId = id("2001");
+  const finalOwnerId = id("2000");
+  const roster = [
+    ...Array.from({ length: 1000 }, (_, index) => ({
+      user_id: id((index + 0x100).toString(16)),
+      email: `counsel-${index.toString().padStart(4, "0")}@example.invalid`,
+      role: "counsel",
+      workspace_scopes: ["legal"],
+    })),
+    {
+      user_id: finalOwnerId,
+      email: "finance@example.invalid",
+      role: "finance",
+      workspace_scopes: ["compliance"],
+    },
+    {
+      user_id: actorId,
+      email: "late-admin@example.invalid",
+      role: "admin",
+      workspace_scopes: [],
+    },
+  ];
+  verified.mockResolvedValueOnce({
+    status: "authorized",
+    companyId,
+    userId: actorId,
+    bearer,
+    expiry: Date.now() + 30_000,
+  });
+  membership("admin", [], actorId);
+  const pageSize = 100;
+  for (let offset = 0; offset < roster.length; offset += pageSize) {
+    respond(roster.slice(offset, offset + pageSize));
+  }
+  respond([]);
+  membership("admin", [], actorId);
+
+  await expect(getObligationOwnerChoices()).resolves.toEqual([
+    { userId: actorId, label: "You" },
+    { userId: finalOwnerId, label: "finance@example.invalid" },
+  ]);
+  const pageCount = Math.ceil(roster.length / pageSize) + 1;
+  for (let index = 0; index < pageCount; index++) {
+    const { params, body } = call(
+      index + 1,
+      "rpc/list_company_membership_access",
+      "POST",
+    );
+    const previous = roster[Math.min(index * pageSize, roster.length) - 1];
+    expect(Object.fromEntries(params)).toEqual({
+      select: "user_id,email,role,workspace_scopes",
+      order: "user_id.asc",
+      limit: String(pageSize),
+      ...(previous && { user_id: `gt.${previous.user_id}` }),
+    });
+    expect(body).toEqual({ p_company_id: companyId });
+  }
+  for (const index of [0, pageCount + 1]) {
+    expect(Object.fromEntries(call(index, "memberships").params)).toMatchObject(
+      {
+        company_id: `eq.${companyId}`,
+        user_id: `eq.${actorId}`,
+      },
+    );
+  }
+  expect(upstream).toHaveBeenCalledTimes(pageCount + 2);
+});
+
+it("withholds the roster if the actor loses admin authority while paging", async () => {
+  membership("admin", []);
+  respond([
+    {
+      user_id: ownerId,
+      email: "finance@example.invalid",
+      role: "finance",
+      workspace_scopes: ["compliance"],
+    },
+  ]);
+  respond([]);
+  membership();
+  await expect(getObligationOwnerChoices()).rejects.toMatchObject({
+    code: "forbidden",
+  });
+  expect(upstream).toHaveBeenCalledTimes(4);
+});
+
+it("rejects a roster page that repeats the previous cursor", async () => {
+  const owner = {
+    user_id: ownerId,
+    email: null,
+    role: "admin",
+    workspace_scopes: [],
+  };
+  membership("admin", []);
+  respond([owner]);
+  respond([owner]);
+  await expect(getObligationOwnerChoices()).rejects.toMatchObject({
+    code: "unavailable",
+  });
+  expect(upstream).toHaveBeenCalledTimes(3);
 });
 
 it("creates a recurring obligation through the authorized RPC and preserves source text and precision", async () => {

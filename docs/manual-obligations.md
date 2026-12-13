@@ -13,19 +13,54 @@ and existing RLS. All table reads are scoped by `company_id`.
 
 | Operation | Inputs and behavior |
 | --- | --- |
-| `getComplianceAccess()` | Import from `apps/web/lib/compliance/access.ts`. Use its `{ companyId, userId, role }` for navigation, direct route access and binding the create action. |
+| `getComplianceAccess()` | Import from `apps/web/lib/compliance/access.ts`. Use its `{ companyId, userId, role }` for navigation, direct route access and capturing the company in the create action. |
 | `listObligations({ status?, limit?, cursor? })` | Returns `{ items, nextCursor }` ordered by ascending `due_on, id`. Omit status for both `open` and `completed`. Page size is 1–50, with a default of 20. Pass `{ dueOn, id }` from `nextCursor` unchanged with the same filters. A null cursor ends pagination. Restart from the first page when filters change. |
 | `getObligation({ obligationId })` | Returns the exact row or null for a missing or inaccessible row. |
-| `getObligationOwnerChoices(displayed?)` | Returns `{ userId, label }[]`. For an edit, supply the displayed target defined below. Admins receive eligible company users through `list_company_membership_access`. Other users receive themselves and, on an edit, the current owner if different. The save RPC checks whether an existing owner is still eligible. Use `owner_id` as an identifier and render labels as text. |
-| `saveObligation(displayed, fields)` | Bind `{ companyId }` for creation or `{ companyId, obligationId, revision }` for edits. The fields are `title`, `kind`, `cadence`, `due_on`, `owner_id`, `rule_reference`, `source_citation` and `last_reviewed_on`. A save with identical fields preserves the revision and event history. |
-| `closeObligation(displayed, { documentId, versionId })` | Bind `{ companyId, obligationId, revision }`. Submit an exact version of a nonprivileged Compliance document in the same company. Closing preserves the recorded owner, including after their membership has ended. |
+| `getObligationOwnerChoices(displayed?)` | Returns `{ userId, label }[]`. For an edit, supply the displayed target defined below. Admins receive eligible company users through `list_company_membership_access`, paged by user ID in batches of up to 100 under the operation deadline. The helper rechecks the acting admin's own membership before returning labels. Other users receive themselves and, on an edit, the current owner if different. The save RPC checks whether an existing owner is still eligible. Use `owner_id` as an identifier and render labels as text. |
+| `saveObligation(displayed, fields)` | Pass the captured `{ companyId }` for creation or `{ companyId, obligationId, revision }` for edits. The fields are `title`, `kind`, `cadence`, `due_on`, `owner_id`, `rule_reference`, `source_citation` and `last_reviewed_on`. A save with identical fields preserves the revision and event history. |
+| `closeObligation(displayed, { documentId, versionId })` | Pass the captured `{ companyId, obligationId, revision }`. Submit an exact version of a nonprivileged Compliance document in the same company. Closing preserves the recorded owner, including after their membership has ended. |
 | `resolveObligationEvidence({ obligationId })` | Reads the obligation and resolves its recorded evidence under the current user's session. Returns `{ documentId, versionId, title, versionNumber }` or null when the row or evidence is unavailable or the row is open. Use both IDs for navigation. |
 
-Bind each write target in a server action from the access context or authorized row used to render
-the form. Take the company, obligation ID and revision from that binding. Parse `FormData` into the
-accepted field object, including null cadence for a deadline. The write helper checks the exact
-displayed revision and passes it to the RPC, which locks and rechecks the row and caller in the same
-transaction as the event. When presenting a conflict, refresh the row and require a new submission.
+Define each action inside the Server Component that renders the form. For creation, capture
+`{ companyId: access.companyId }` from `getComplianceAccess()`. For editing and closing, capture
+the company, obligation ID and revision from the authorized `getObligation()` row used to render
+the form. The action's only argument is `FormData`, which supplies editable fields for saves and
+the selected document and version IDs for closure. Pass the captured target unchanged to the
+helper. [Vault server action pattern](vault-actions.md#save-metadata-from-a-server-action)
+
+```ts
+const displayed: ObligationTarget = {
+  companyId: obligation.company_id,
+  obligationId: obligation.id,
+  revision: obligation.revision,
+};
+
+async function save(formData: FormData) {
+  "use server";
+  return saveObligation(displayed, {
+    title: formData.get("title"),
+    kind: formData.get("kind"),
+    cadence: formData.get("cadence") || null,
+    due_on: formData.get("due_on"),
+    owner_id: formData.get("owner_id"),
+    rule_reference: formData.get("rule_reference"),
+    source_citation: formData.get("source_citation"),
+    last_reviewed_on: formData.get("last_reviewed_on"),
+  });
+}
+
+async function close(formData: FormData) {
+  "use server";
+  return closeObligation(displayed, {
+    documentId: formData.get("documentId"),
+    versionId: formData.get("versionId"),
+  });
+}
+```
+
+The write helper checks the exact displayed revision and passes it to the RPC, which locks and
+rechecks the row and caller in the same transaction as the event. When presenting a conflict,
+refresh the row and require a new submission.
 
 `kind` is `deadline` or `recurring`. A deadline has a null cadence. A recurring occurrence needs a
 `daily`, `weekly`, `monthly`, `quarterly` or `yearly` cadence. Enter each additional tracked

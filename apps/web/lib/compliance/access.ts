@@ -146,25 +146,31 @@ async function openComplianceSession() {
     return data;
   }
 
-  const params = new URLSearchParams({
-    select: "company_id,user_id,role,workspace_scopes",
-    company_id: `eq.${companyId}`,
-    user_id: `eq.${userId}`,
-    limit: "2",
-  });
-  const [membership] = parse(
-    z.array(membershipRow).max(1),
-    await request("memberships", params),
-  );
-  if (!membership) throw new ObligationError("forbidden");
-  if (membership.company_id !== companyId || membership.user_id !== userId)
-    throw new ObligationError("unavailable");
+  async function readActorMembership() {
+    const params = new URLSearchParams({
+      select: "company_id,user_id,role,workspace_scopes",
+      company_id: `eq.${companyId}`,
+      user_id: `eq.${userId}`,
+      limit: "2",
+    });
+    const [membership] = parse(
+      z.array(membershipRow).max(1),
+      await request("memberships", params),
+    );
+    if (!membership) throw new ObligationError("forbidden");
+    if (membership.company_id !== companyId || membership.user_id !== userId)
+      throw new ObligationError("unavailable");
+    return membership;
+  }
+
+  const membership = await readActorMembership();
   if (!grantsCompliance(membership)) throw new ObligationError("forbidden");
 
   return {
     access: { companyId, userId, role: membership.role },
     request,
     requireLiveSession,
+    readActorMembership,
   };
 }
 

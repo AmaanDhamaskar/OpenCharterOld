@@ -26,6 +26,8 @@ export type ObligationTarget = Readonly<z.input<typeof obligationTarget>>;
 
 const columns =
   "id,company_id,title,kind,cadence,due_on,owner_id,status,source_type,rule_reference,source_citation,last_reviewed_on,evidence_document_id,evidence_document_version_id,completed_at,completed_by,revision,created_at,updated_at,created_by";
+const ownerPageSize = 100;
+const ownerPage = z.array(ownerRow).max(ownerPageSize);
 
 function obligationParams(companyId: string) {
   return new URLSearchParams({
@@ -138,36 +140,36 @@ export async function getObligationOwnerChoices(displayed?: ObligationTarget) {
         : [self];
     }
 
+    const owners: (typeof self)[] = [];
     const params = new URLSearchParams({
       select: "user_id,email,role,workspace_scopes",
+      order: "user_id.asc",
+      limit: String(ownerPageSize),
     });
-    const owners = parse(
-      z.array(ownerRow),
-      await request("rpc/list_company_membership_access", params, {
-        p_company_id: access.companyId,
-      }),
-    );
-    if (
-      !owners.some(
-        (owner) => owner.user_id === access.userId && owner.role === "admin",
-      )
-    ) {
+    let cursor = "";
+    // PostgREST may cap a page below the requested size. Stop only on an empty page.
+    while (true) {
+      const page = parse(
+        ownerPage,
+        await request("rpc/list_company_membership_access", params, {
+          p_company_id: access.companyId,
+        }),
+      );
+      if (page.length === 0) break;
+      for (const owner of page) {
+        if (owner.user_id <= cursor) throw new ObligationError("unavailable");
+        cursor = owner.user_id;
+        if (cursor !== access.userId && grantsCompliance(owner)) {
+          owners.push({ userId: cursor, label: owner.email || cursor });
+        }
+      }
+      params.set("user_id", `gt.${cursor}`);
+    }
+
+    // Check the actor by company and user independently of every roster page.
+    if ((await session.readActorMembership()).role !== "admin")
       throw new ObligationError("forbidden");
-    }
-    if (new Set(owners.map(({ user_id }) => user_id)).size !== owners.length) {
-      throw new ObligationError("unavailable");
-    }
-    return [
-      self,
-      ...owners
-        .filter(
-          (owner) => owner.user_id !== access.userId && grantsCompliance(owner),
-        )
-        .map(({ user_id, email }) => ({
-          userId: user_id,
-          label: email || user_id,
-        })),
-    ];
+    return [self, ...owners.sort((a, b) => a.label.localeCompare(b.label))];
   });
 }
 
@@ -188,7 +190,7 @@ function matchesCreation(row: Obligation, original: Obligation) {
   );
 }
 
-// The server action binds the company and, for an edit, the displayed ID and revision.
+// The render-time server action closure supplies the company and displayed edit target.
 export async function saveObligation(
   displayed: ObligationCompanyTarget | ObligationTarget,
   submitted: unknown,
@@ -296,6 +298,7 @@ export async function resolveObligationEvidence(
   });
 }
 
+// The render-time server action closure supplies the displayed close target.
 export async function closeObligation(
   displayed: ObligationTarget,
   submitted: unknown,
