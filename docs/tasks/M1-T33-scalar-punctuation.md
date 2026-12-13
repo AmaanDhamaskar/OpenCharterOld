@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T33-scalar-punctuation |
 | Base | task/M1-T29-scalar-citations |
 | Depends on | T29 candidate f5c8b56 |
@@ -31,3 +31,5 @@ Only apps/worker/src/documents/proposals-scalars.ts, per-page and quote length c
 - todo — Separate punctuation checks after T29 reached its direct fix limit. Target PR #30 before combined verification.
 
 - todo — Also enforce the original code-unit limits that bound punctuation inspection. The T08 converter check exposed a difference in Zod length semantics and I independently confirmed it on this branch.
+
+- in_progress — Executor assigned against PR #30 at a2a6034. Independent review precedes integration into M1-T29.
