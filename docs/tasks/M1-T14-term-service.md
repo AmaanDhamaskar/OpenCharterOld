@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T14-term-service |
 | Base | milestone/M1 |
-| Depends on | T12, T13, T39, T43, T50, T53, T60 |
+| Depends on | T12, T13, T39, T43, T50, T53, T60, T62 |
 | Requirements | REC-4, REC-5, REC-6, ROLE-3, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use the verified T53 client for T13 and T39. Read and decrypt relevant evidence under current authority before accepting a review decision.
 
 - todo — Use T60 for each encrypted decision and T50 to verify the immutable source material first. Keep all RPC and authority checks in T14.
+
+- todo — Use T62 shared schemas for the review and decide handlers. Keep the browser response limited to one requested page of text and the bounded review list.
