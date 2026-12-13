@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T33-scalar-punctuation |
 | Base | task/M1-T29-scalar-citations |
 | Depends on | T29 candidate f5c8b56 |
@@ -45,3 +45,5 @@ Only apps/worker/src/documents/proposals-scalars.ts, per-page and quote length c
 - changes_requested — Round 2. Queue a second fix for compact prose compounds in distinct bullet lines, while retaining rejection of actual scale suffixes. Hosted run 49058778928 passed.
 
 - changes_requested — Second fix executor assigned to distinguish prose compounds after a bullet from genuine scale suffixes. Preserve exact amount and date regressions.
+
+- in_review — PR #38 at 3316dc6. Fresh third review assigned for compact prose bullets, ambiguity handling and exact citation limits.
