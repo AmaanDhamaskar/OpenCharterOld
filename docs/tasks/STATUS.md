@@ -83,7 +83,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T20](M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | done | `task/M1-T20-obligations-links` | 1 | PR #58 squash-merged. T54 implements authenticated server operations for T21. T22 uses the audited evidence and event contract. |
 | [M1-T21](M1-T21-obligation-ui.md) | Scoped obligations and evidence navigation | todo | `task/M1-T21-obligation-ui` | 0 | Use T54 for scoped manual operations. Verify the full evidence and stale-edit flows in the browser. |
 | [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | T57 adds manual obligation replay. Use T58 for complete server-side workspace history. T22 owns display, navigation and checks on exact source links. |
-| [M1-T23](M1-T23-vault-exit.md) | Reproducible Lumen Labs record and vault walkthrough | todo | `task/M1-T23-vault-exit` | 0 | Reuse the T59 fixtures and their expected quotes for final end-to-end assertions. Verify privileged exclusion separately. |
+| [M1-T23](M1-T23-vault-exit.md) | Reproducible Lumen Labs record and vault walkthrough | todo | `task/M1-T23-vault-exit` | 0 | Confirm the standard smoke and Auth stages run consecutively without leaving stale listeners before the full vault walkthrough. |
 | [M1-T24](M1-T24-document-tags.md) | Scoped document tags and metadata editing | done | `task/M1-T24-document-tags` | 1 | PR #36 squash-merged. Tags follow document visibility. Metadata edits compare both head and revision before writing an event. |
 | [M1-T25](M1-T25-converter-sandbox.md) | Isolated process for document conversion | done | `task/M1-T25-converter-sandbox` | 2 | PR #29 squash-merged. Fresh reviewer verified aggregate limits, cleanup and pre-launch guards. Consider numeric PID sorting in future test maintenance. T08 supplies the parser. |
 | [M1-T26](M1-T26-directory-storage.md) | People and organizations in the shared directory | done | `task/M1-T26-directory-storage` | 2 | PR #26 squash-merged. Round 2 verified Unicode 15.1 and RLS protections. Service-role direct reads and inserts on events are revoked. |
@@ -121,6 +121,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T58](M1-T58-history-reads.md) | Authorized event reads for workspace history | in_review | `task/M1-T58-history-reads` | 0 | PR #67 at b2f69d6. Fresh independent review assigned. |
 | [M1-T59](M1-T59-lumen-agreement.md) | Fictional Lumen Labs agreement and source expectations | done | `task/M1-T59-lumen-agreement` | 1 | PR #65 squash-merged. Two synthetic agreement versions and one separate privilege fixture available for T12, T17 and T23. |
 | [M1-T60](M1-T60-decision-payloads.md) | Seal and verify source-bound human review values | in_progress | `task/M1-T60-decision-payloads` | 0 | Executor assigned authenticated decision payloads for T14. Keep T50 independent and preserve the actor and source binding. |
+| [M1-T61](M1-T61-health-runner.md) | Release smoke-test listeners before authenticated browser runs | todo | `task/M1-T61-health-runner` | 0 | Queue after the current work. Reserve the root health Playwright config for this task. T47 owns the separate Auth configuration and runner. |
 
 ## Local verification environment
 
