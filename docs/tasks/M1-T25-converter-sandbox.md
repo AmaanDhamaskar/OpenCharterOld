@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T25-converter-sandbox |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -38,3 +38,5 @@ Only apps/worker/src/documents/sandbox* modules, synthetic isolation tests, matc
 - in_review — PR #29 at 121c4d1. Fresh reviewer assigned for the aggregate memory bound, pre-launch denials and actual Office conversion.
 
 - in_review — APPROVE. Hosted run 49049822495 passed. All seven real sandbox checks passed with LibreOffice. The separate Poppler-only smoke check passed. The unchanged unit rerun passed all 336 portable tests.
+
+- done — PR #29 squash-merged. Fresh reviewer verified aggregate limits, cleanup and pre-launch guards. Consider numeric PID sorting in future test maintenance. T08 supplies the parser.
