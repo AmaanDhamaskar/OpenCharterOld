@@ -39,7 +39,8 @@ only after authentication. Callers encode text or JSON as UTF-8 before sealing.
   0–11,184,811 ciphertext characters. Open checks the encoded length before decoding and rejects
   extra fields, alternate encodings, unsupported versions, and authentication failures.
   [Node.js Buffer API](https://nodejs.org/docs/latest-v24.x/api/buffer.html#buffers-and-character-encodings)
-- Validate boundary inputs with the existing Zod 4.6.7 dependency (MIT). Cryptography uses the
+- Validate boundary inputs with the existing Zod 4.6.7 dependency (MIT). Check the native spans of
+  company keys and plaintext, and pass fixed-length views to crypto. Cryptography uses the
   existing Node.js 24 runtime. The API adds no dependencies or environment variables. Failures
   use a fixed message per operation and omit input values and underlying causes.
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+/// <reference lib="es2024.arraybuffer" />
+
 import { Buffer } from "node:buffer";
 import { randomBytes, randomUUID, webcrypto } from "node:crypto";
 import { inspect } from "node:util";
@@ -234,6 +236,24 @@ describe("document payload encryption", () => {
     ).toThrow(sealError);
   });
 
+  it("rejects a key with a native byte span longer than 32 bytes", () => {
+    const companyKey = generateCompanyKey();
+    const bytes = new Uint8Array([0]);
+    const envelope = sealDocumentPayload(companyKey, context, bytes);
+
+    // Reuse the key material so opening exercises the length check.
+    const paddedKey = new Uint8Array(33);
+    paddedKey.set(companyKey);
+    Object.defineProperty(paddedKey, "byteLength", { value: 32 });
+
+    expect(() => sealDocumentPayload(paddedKey, context, bytes)).toThrow(
+      sealError,
+    );
+    expect(() => openDocumentPayload(paddedKey, context, envelope)).toThrow(
+      openError,
+    );
+  });
+
   it("accepts exactly 8 MiB and rejects larger plaintext and authenticated ciphertext", async () => {
     const companyKey = randomBytes(32);
     const bytes = Buffer.alloc(MAX_DOCUMENT_PAYLOAD_BYTES + 1, 0x5a);
@@ -270,6 +290,45 @@ describe("document payload encryption", () => {
         tag: sealed.subarray(-16).toString("base64url"),
       }),
     ).toThrow(openError);
+  });
+
+  it("enforces the plaintext limit against the native byte span", () => {
+    const bytes = new Uint8Array(MAX_DOCUMENT_PAYLOAD_BYTES + 1);
+    Object.defineProperty(bytes, "byteLength", {
+      value: MAX_DOCUMENT_PAYLOAD_BYTES,
+    });
+
+    expect(() =>
+      sealDocumentPayload(generateCompanyKey(), context, bytes),
+    ).toThrow(sealError);
+  });
+
+  it("validates a length-tracking plaintext after reading the context", () => {
+    const buffer = new ArrayBuffer(MAX_DOCUMENT_PAYLOAD_BYTES, {
+      maxByteLength: MAX_DOCUMENT_PAYLOAD_BYTES + 1,
+    });
+    const bytes = new Uint8Array(buffer);
+    const resizingContext = {
+      ...context,
+      get companyId() {
+        buffer.resize(MAX_DOCUMENT_PAYLOAD_BYTES + 1);
+        return context.companyId;
+      },
+    };
+
+    expect(() =>
+      sealDocumentPayload(generateCompanyKey(), resizingContext, bytes),
+    ).toThrow(sealError);
+  });
+
+  it("rejects a plaintext view whose backing buffer has shrunk out of range", () => {
+    const buffer = new ArrayBuffer(2, { maxByteLength: 2 });
+    const bytes = new Uint8Array(buffer, 1, 1);
+    buffer.resize(0);
+
+    expect(() =>
+      sealDocumentPayload(generateCompanyKey(), context, bytes),
+    ).toThrow(sealError);
   });
 
   it("agrees with the documented HKDF and GCM parameters using Web Crypto", async () => {
