@@ -52,3 +52,5 @@ I read all four files at fec3531 and compared the replay to the catalog writers.
 - in_review — PR #60 at 800ed26. Round 3 assigned after cutoff and catalog time corrections. The executor passed 924 tests.
 
 - changes_requested — I read the complete diff and T05 and T24 timing rules after the fix limit. Rewrite the T24 append check to match the exact catalog clock. Queued for the next executor slot. Hosted run 49109490248 passed.
+
+- changes_requested — Executor assigned to match T24’s exact append time. Retain cutoff and clock correction protections.
