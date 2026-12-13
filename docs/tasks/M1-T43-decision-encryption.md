@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T43-decision-encryption |
 | Base | milestone/M1 |
 | Depends on | T02, T40 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #47 at 606c3c7. Fresh independent review assigned to verify decision field binding, key cleanup and compatibility with all four existing purposes.
 
 - in_review — APPROVE. Hosted run 49073270882 passed. The reviewer passed 614 unit tests and 32 bidirectional compatibility checks with the prior format.
+
+- done — PR #47 squash-merged. The decision context binds company, document, version, proposal, actor, action and decision ID. T14 will use it.
