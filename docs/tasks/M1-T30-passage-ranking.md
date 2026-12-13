@@ -38,3 +38,5 @@ Internal apps/worker/src/documents/ranking*.ts modules and unit tests plus docs/
 - changes_requested — First fix executor assigned to preserve the inclusive cosine threshold at floating-point boundaries.
 
 - in_review — PR #33 at 75e0653. Fresh reviewer assigned to recheck the cutoff, stable ordering and privilege exclusion.
+
+- in_review — APPROVE. Hosted run 49053919153 passed. All 368 unit tests passed. The reviewer independently checked 225 comparisons including 32 exact-cutoff cases.
