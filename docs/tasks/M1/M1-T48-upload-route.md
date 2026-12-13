@@ -47,3 +47,5 @@ The T28 and T41 helpers may receive optional cancellation and expected-identity 
 - changes_requested — First fix assigned to cover both worker response limits and an aborted caller during stalled authorization on each transport.
 
 - in_review — PR #68 at 0f9750a. Round 2 assigned to verify safe ambiguous upload handling and termination during stalled authentication.
+
+- in_review — Hosted run 49136245614 stopped on the synthetic verification logging probe before Auth fixtures. Database, unit and health checks passed. Retrying the same revision with the guard intact. Round 2 review continues.
