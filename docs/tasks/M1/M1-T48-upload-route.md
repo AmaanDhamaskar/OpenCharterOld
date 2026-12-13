@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T48-upload-route |
 | Base | milestone/M1 |
 | Depends on | T09, T28, T41, T45 |
@@ -45,3 +45,5 @@ The T28 and T41 helpers may receive optional cancellation and expected-identity 
 - changes_requested — Queue a first fix for oversized worker success responses and prompt cancellation during session checks. Keep genuine request rejections distinct from unverified upload outcomes.
 
 - changes_requested — First fix assigned to cover both worker response limits and an aborted caller during stalled authorization on each transport.
+
+- in_review — PR #68 at 0f9750a. Round 2 assigned to verify safe ambiguous upload handling and termination during stalled authentication.
