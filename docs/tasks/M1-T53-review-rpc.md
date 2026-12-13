@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T53-review-rpc |
 | Base | milestone/M1 |
 | Depends on | T13, T31, T34, T39, T42 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — The T31 allowlist also requires five names in service-rpc-transport.ts. Use the existing 12 MiB limit for each. Preserve T49 dispatch checks. Update the transport owner in docs/extraction-reads.md.
 
 - in_review — PR #61 at 7e7c8d2. Fresh independent review assigned.
+
+- changes_requested — First fix assigned to separate historical and current versions in loopback tests and align verified-identity docs. Hosted run 49099788730 passed.
