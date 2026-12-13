@@ -12,7 +12,7 @@ export const jurisdictionSchema = z
   .regex(/^[A-Z]{2}(?:-[A-Z0-9]{1,3})?$/u, "Expected a jurisdiction code");
 
 const idSchema = z.guid();
-const utcTimestampSchema = z.iso
+export const utcTimestampSchema = z.iso
   .datetime({ offset: true })
   .refine((timestamp) => {
     const isUtc = timestamp.endsWith("Z") || timestamp.endsWith("+00:00");

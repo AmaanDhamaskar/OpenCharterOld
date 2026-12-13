@@ -181,27 +181,44 @@ The directory RPCs append history through row triggers. Read history using the c
 authenticated session. The directory migration revokes the service role's direct read and insert
 grants on `public.events`.
 
-T22 reads directory events with explicit `company_id` and `workspace_scope = 'record'`, filters
-`kind` to `record.person.created`, `record.person.updated`, `record.organization.created` and
-`record.organization.updated`, and parses each `payload` with `recordEventPayloadSchema`. The
-`before` and `after` snapshots contain only `name`. Creation has `before: null`, and manual edits
-have `source: null`. Use the event's `created_by` for the actor and `created_at` for the effective
-time. Group histories by `(company_id, record_type, record_id)` and sort by `(created_at, id)` in
-ascending order for replay. Successive versions of the same entry have strictly increasing
-timestamps, each equal to its event's `created_at`.
+## Point-in-time history
 
-For profiles, filter the same scoped event query to `record.company_profile.created` and
-`record.company_profile.updated`. The `before` and `after` snapshots use exactly the five editable
-profile fields. The event's `source` contains the document ID resolved by the database and the exact
-evidence version ID, or null for a change without evidence. Replay by `(created_at, id)` and use the
-last event's `after` at or before the selected time. Each mutation and its event commit together.
+T22 loads from `public.events` with the verified caller's authenticated session and current Record
+access. Select `id, company_id, kind, workspace_scope, privileged, created_at, created_by, payload`
+with explicit filters for the requested `company_id`, `workspace_scope = 'record'`,
+`privileged = false` and `kind` in `companyRecordHistoryEventKinds`. The eight kinds are the
+`record.<record_type>.created` and `record.<record_type>.updated` pairs for the four record types.
+Request UTC from PostgREST with `Prefer: timezone=UTC` and preserve the timestamp strings, including
+microseconds. Bound the query by `created_at <= cutoff` and order by `(created_at, id)` ascending.
 
-For appointments, filter the same scoped query to `record.role_held.created` and
-`record.role_held.updated`. Snapshots contain `person_id`, `kind`, `title`, `starts_on`, and
-`ends_on`. Evidence is stored in the immutable event's `source`, with a document and version UUID,
-or null for a change without evidence. Replay each appointment by `(created_at, id)` and take the
-latest `after` snapshot at or before the selected record time. Apply the inclusive term dates to
-that snapshot to determine who held a role on a civil date. The event's `created_by` records who
-made the change, and its `created_at` equals the new appointment `updated_at`.
+Call `replayCompanyRecordHistory({ companyId, cutoff, events })` with the complete authorized
+history through the cutoff. Use a consistent read and a bounded event count. Refuse a truncated
+load. Replay detects missing creates and breaks in the supplied before/after chains. It cannot
+detect a record with no supplied events, a missing final edit or an omitted edit with identical
+before and after states, such as an appointment evidence update. Source links, including charter
+and bylaws links, require current authorization to the exact linked record or version before display
+or retrieval. Resolve links within the requested tenant using the caller's session.
+
+`cutoff` and the projected `created_at` accept explicit UTC ISO timestamps with seconds, `Z` or
+`+00:00`, and up to six fractional digits. The result contains `companyId`, `cutoff`, and `timeline`
+as well as `profile`, `people`, `organizations` and `appointments`. Timeline events preserve the
+projection, including the event ID, nullable actor (`created_by`), original timestamp (`created_at`),
+before and after values and exact source IDs. They are ordered by UTC instant and then event ID.
+Each historical state is `{ id, state }` from the last event at or before the inclusive cutoff.
+Collections follow the order their create events appear in the timeline. An absent profile is
+`null`, and absent collections or timeline entries use empty arrays.
+
+Creation requires a null `before`, and both actions require a canonical `after`. Directory events
+contain only `name` in each snapshot and always have `source: null`. Profile and appointment events
+can carry evidence with its exact document and version IDs. A valid appointment edit can add
+evidence while leaving its state unchanged. Each event must match its record type, tenant and
+nonprivileged Record scope. UUID identity comparisons ignore letter case and retain the projected
+values. Invalid projections, duplicate event IDs and inconsistent chains throw a fixed error that
+omits input details. Replay validates all supplied rows, including any later than the cutoff.
+
+Choose the historical appointment snapshot using the event cutoff. Pass its `state` and an explicit
+`YYYY-MM-DD` date to `appointmentCoversDate` to test the term's inclusive civil dates. A null end
+date represents an open term. The cutoff controls which corrections are visible, and the civil
+date controls whether the selected snapshot covers that day.
 
 The API uses the existing Zod 4.6.7 dependency (MIT). It requires no runtime configuration.

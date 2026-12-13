@@ -52,3 +52,13 @@ export type {
 
 export { recordEventPayloadSchema } from "./record-events.ts";
 export type { RecordEventPayload } from "./record-events.ts";
+
+export {
+  appointmentCoversDate,
+  companyRecordHistoryEventKinds,
+  replayCompanyRecordHistory,
+} from "./company-history.ts";
+export type {
+  CompanyRecordHistory,
+  CompanyRecordHistoryEvent,
+} from "./company-history.ts";
