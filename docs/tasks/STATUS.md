@@ -82,7 +82,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Use T46 for profile and appointment reads and saves. T19 owns the accessible forms, exact vault and directory links and browser tests. |
 | [M1-T20](M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | done | `task/M1-T20-obligations-links` | 1 | PR #58 squash-merged. T54 implements authenticated server operations for T21. T22 uses the audited evidence and event contract. |
 | [M1-T21](M1-T21-obligation-ui.md) | Scoped obligations and evidence navigation | todo | `task/M1-T21-obligation-ui` | 0 | Use T54 for scoped manual operations. Verify the full evidence and stale-edit flows in the browser. |
-| [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | Use T51 for the company record and T52 for document history. Filter by current permissions in the database, enforce complete bounded histories and reauthorize all source links. See decision 0012. |
+| [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | T57 adds manual obligation replay. Use T58 for complete server-side workspace history. T22 owns display, navigation and checks on exact source links. |
 | [M1-T23](M1-T23-vault-exit.md) | Reproducible Lumen Labs record and vault walkthrough | todo | `task/M1-T23-vault-exit` | 0 | Wait for T17, T18, T21, T22. |
 | [M1-T24](M1-T24-document-tags.md) | Scoped document tags and metadata editing | done | `task/M1-T24-document-tags` | 1 | PR #36 squash-merged. Tags follow document visibility. Metadata edits compare both head and revision before writing an event. |
 | [M1-T25](M1-T25-converter-sandbox.md) | Isolated process for document conversion | done | `task/M1-T25-converter-sandbox` | 2 | PR #29 squash-merged. Fresh reviewer verified aggregate limits, cleanup and pre-launch guards. Consider numeric PID sorting in future test maintenance. T08 supplies the parser. |
@@ -117,6 +117,8 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T54](M1-T54-obligation-operations.md) | Authorized obligation reads, saves and evidence checks | changes_requested | `task/M1-T54-obligation-operations` | 1 | First fix assigned for bounded owner paging, an independent admin check and server-captured write targets. Hosted run 49097230076 passed. |
 | [M1-T55](M1-T55-vault-browsing.md) | Workspace document browsing and version links | in_review | `task/M1-T55-vault-browsing` | 0 | PR #62 at 4af94f3. Fresh independent review assigned. |
 | [M1-T56](M1-T56-access-pagination.md) | Reach every invitation and membership in access settings | todo | `task/M1-T56-access-pagination` | 0 | Queue after the current vault browser work. Fix truncation in the admin view found while checking the T54 owner selection issue. |
+| [M1-T57](M1-T57-obligation-history.md) | Replay manual obligations and their closing evidence | todo | `task/M1-T57-obligation-history` | 0 | Wait for T20, T51, T54. |
+| [M1-T58](M1-T58-history-reads.md) | Authorized event reads for workspace history | todo | `task/M1-T58-history-reads` | 0 | Wait for T51, T52, T57. |
 
 ## Local verification environment
 
