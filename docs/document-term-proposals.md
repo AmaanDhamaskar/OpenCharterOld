@@ -56,21 +56,29 @@ For monetary citations, the boundary check also rejects external signs, accounti
 and known scale suffixes. A scale can follow the number directly, across whitespace, or after a
 single dash (including Unicode dashes and the minus sign). Whitespace and line breaks are allowed
 on either side of the dash, so `USD 125.00` followed by `-million` on the next line is incomplete.
-A supported currency code or a currency symbol can also be attached to a scale, as in `MUSD`.
+A scale ends before any character other than a Unicode letter, mark, number, or underscore, or at
+the end of the text. It can also end immediately before a currency marker, as in `MUSD` or
+`KUS$`. The marker is one of the six supported currency codes (case-insensitive, with the same
+word boundary after the code), or a Unicode currency symbol with zero to three ASCII letters
+attached before it. The scale and marker are contiguous. For example, `Make $250` starts with a
+prose word. In a range counterpart, whitespace may separate a currency symbol from its prefix at
+a token boundary, as in `250 M US $`.
 
 A separate line starting with `1.` or `1)` and a prose word can be a numbered bullet. The prose
 may wrap to the next line after the marker and may start with opening quotes or brackets. A dash
 followed by prose like `- Including USD 250.00 in the travel budget requires written approval.` can
-start a separate bullet. A scale prefix joined directly to a letter by a dash or ampersand can
-begin prose after a line-leading dash, as in `- T-shirts` and `- M&A transactions`. The checker
-keeps the scale when the joined token is a supported currency code, three uppercase ASCII letters,
-a currency symbol with an optional prefix, or a dollar, euro, pound, or yen. For example,
-`- M-EUR` and `- million-dollar` can continue a wrapped amount. A line-leading dash followed by
-an integer and prose on the same line can also be a bullet, including `- 30-day notice`,
-`- 30 (May be renewed.)`, and `- 30 “USD” is the reporting currency.` An unquoted monetary scale
-or currency code after the integer can signal a monetary endpoint. The same compound rule applies
-there. A month name after the integer can signal a date endpoint. A dash with a bare number,
-full date, or currency amount can continue a range across a line break.
+start a separate bullet. After a line-leading dash, the same scale check applies if the bullet
+text starts on that line or wraps onto the next line. A scale prefix joined directly to a letter
+by a dash or ampersand can begin prose, as in `- T-shirts` and `- M&A transactions`. The checker
+keeps the scale when the joined text starts with the currency marker defined above, a complete
+three-letter uppercase ASCII code, or a complete currency name (`dollar`, `euro`, `pound`, their
+plurals, or `yen`, case-insensitively). Both the code and the name end at the same word boundary
+described above. For example, `- M-EUR` and `- million-dollar` can continue a wrapped amount.
+A line-leading dash followed by an integer and prose on the same line can also be a bullet,
+including `- 30-day notice`, `- 30 (May be renewed.)`, and `- 30 “USD” is the reporting currency.`
+An unquoted monetary scale or currency code after the integer can signal a monetary endpoint. The
+same compound rule applies there. A month name after the integer can signal a date endpoint. A
+dash with a bare number, full date, or currency amount can continue a range across a line break.
 
 An ordinary `and` between values needs an opening `between` to signal a range when the first
 endpoint fits in the inspection window. A clipped numeric endpoint can still trigger the range

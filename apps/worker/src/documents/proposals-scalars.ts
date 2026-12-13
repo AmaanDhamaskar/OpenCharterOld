@@ -97,24 +97,32 @@ const monthToken = new RegExp(`^${monthName}(?!${word})`, "u");
 
 // Counterparts need only look like an endpoint. Their format may be unsupported
 // for proposals, such as an amount written with a currency symbol or a bare day.
-const currencySymbol = String.raw`[A-Za-z]{0,3}${gap}\p{Sc}`;
+const symbolPrefix = "[A-Za-z]{0,3}";
+const currencySymbol = String.raw`${symbolPrefix}${gap}\p{Sc}`;
+const compactCurrencySymbol = String.raw`${symbolPrefix}\p{Sc}`;
 const knownCode = `(?i:${currencyCodes})`;
-const currency = `(?:${currencySymbol}|${knownCode}|[A-Z]{3})`;
+const genericCode = "[A-Z]{3}";
+const currency = `(?:${currencySymbol}|${knownCode}|${genericCode})`;
 const currencySuffix = `${currency}(?!${word})`;
-const moneyScale = `${scaleName}(?:(?!${word})|(?=${currencySymbol}|${knownCode}(?!${word})))`;
-const scaleSuffix = `${dashGap}${moneyScale}`;
+
+// A marker inside a word must be contiguous. Range endpoints can use the
+// broader currency grammar when they already have a token boundary.
+const attachedCurrency = `(?:${compactCurrencySymbol}|${knownCode}(?!${word}))`;
+const scaleToken = `${scaleName}(?:(?!${word})|(?=${attachedCurrency}))`;
+const scaleSuffix = `${dashGap}${scaleToken}`;
 
 // Adjacent letters after a compact joiner can make a scale prefix part of a
 // prose bullet. Keep the scale interpretation when the joined token is currency.
-const currencyName = `(?i:dollars?|euros?|pounds?|yen)(?!${word})`;
-const scaleCompound = String.raw`${moneyScale}(?:${dash}|&)(?!${currencySuffix}|${currencySymbol}|${currencyName})\p{L}`;
-const dashBullet = String.raw`\n${dash} ?`;
+const currencyName = "(?i:dollars?|euros?|pounds?|yen)";
+const joinedCurrency = `(?:${attachedCurrency}|(?:${genericCode}|${currencyName})(?!${word}))`;
+const scaleCompound = String.raw`${scaleToken}(?:${dash}|&)(?!${joinedCurrency})\p{L}`;
+const dashBullet = String.raw`\n${dash}`;
 const scaledMoney = new RegExp(
-  `^(?!${dashBullet}${scaleCompound})${scaleSuffix}`,
+  `^(?!${dashBullet}${gap}${scaleCompound})${scaleSuffix}`,
   "u",
 );
 const amountQualifier = new RegExp(
-  `^(?!${scaleCompound})(?:${currencySuffix}|${moneyScale})`,
+  `^(?!${scaleCompound})(?:${currencySuffix}|${scaleToken})`,
   "u",
 );
 const sign = String.raw`(?:${dash}|[+±∓])`;
@@ -163,7 +171,7 @@ const ordinalBullet = new RegExp(
   "u",
 );
 const dashProse = new RegExp(
-  String.raw`^${dashBullet}\p{Nd}+(?: | ?${dash} ?)(${openingProsePunctuation})(?=\p{L})`,
+  String.raw`^${dashBullet} ?\p{Nd}+(?: | ?${dash} ?)(${openingProsePunctuation})(?=\p{L})`,
   "u",
 );
 

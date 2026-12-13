@@ -365,6 +365,77 @@ describe("complete monetary expressions", () => {
   });
 });
 
+describe.each(["\n- ", "\n-\n ", "\u2028\u200B–\u0085 \u2060"])(
+  "monetary scale tokens after %j",
+  (bullet) => {
+    const quote = "USD 9,007,199,254,740,993.0500";
+    const value = "USD 9007199254740993.0500";
+    const prefix = "🧾\u2060 Signed agreement\r\nAmount: ";
+
+    it("preserves a standalone amount before prose", async () => {
+      for (const prose of [
+        "Make $250 available for filing fees.",
+        "Make\r\n $250 available for filing fees.",
+        "Make\u202F$250 available for filing fees.",
+        "Makeup $250 budget line needs approval.",
+        "Make USD 250 available for filing fees.",
+        "MAKE $250 AVAILABLE FOR FILING FEES.",
+        "Mtest$250 is a filing budget label.",
+        "Mé$250 is a filing budget label.",
+        "MUSD_ledger is a filing budget label.",
+        "M&A transactions require board approval.",
+        "T-shirts may not be expensed.",
+        "M&Go $250 allocation is under review.",
+        "M&XYZproof is a filing budget label.",
+        "T-poundage is under review.",
+        "T-use $250 budget line needs approval.",
+      ]) {
+        const page = { page: 3, text: prefix + quote + bullet + prose };
+        const proposal = cited("amount", quote, page, value);
+        const response = JSON.stringify([proposal]);
+
+        expect(extractTermProposals([page]), prose).toEqual([proposal]);
+        expect(validateTermProposals([page], response), prose).toEqual([
+          proposal,
+        ]);
+        await expect(
+          proposeTermsWithModel([page], () => response),
+          prose,
+        ).resolves.toEqual([proposal]);
+      }
+    });
+
+    it("rejects the exact partial citation before a genuine scale", async () => {
+      for (const scale of [
+        "mi\u2060llion",
+        "M, payable on demand",
+        "Musd",
+        "MUSD.",
+        "K€250",
+        "MC$250",
+        "KUS$250",
+        "MAUD$250",
+        "M‑EUR",
+        "M&XYZ",
+        "K-US$250",
+        "million-dollar adjustment",
+      ]) {
+        const page = { page: 3, text: prefix + quote + bullet + scale };
+        const response = JSON.stringify([cited("amount", quote, page, value)]);
+
+        expect(extractTermProposals([page]), scale).toEqual([]);
+        expect(() => validateTermProposals([page], response), scale).toThrow(
+          /^Invalid term proposal response$/,
+        );
+        await expect(
+          proposeTermsWithModel([page], () => response),
+          scale,
+        ).rejects.toThrow(/^Invalid term proposal response$/);
+      }
+    });
+  },
+);
+
 describe("scalar ranges and standalone values", () => {
   describe.each([
     {
@@ -595,6 +666,8 @@ describe("scalar ranges and standalone values", () => {
       counterparts: [
         "250-million",
         "250 MUSD",
+        "250 KUS$",
+        "250 M US\r\n$",
         "$ .\n250",
         "(− US$ 250)",
         "250 USD",
