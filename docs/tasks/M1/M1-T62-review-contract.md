@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T62-review-contract |
 | Base | milestone/M1 |
 | Depends on | T04, T07, T13, T28, T39, T53 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the shared core schemas and worker workspace dependency. Keep decision semantics with T60 and authenticate source material in T14. Include an explicit exact-page request and decision binding for T63.
 
 - in_review — PR #72 at d771e90. Fresh independent review assigned.
+
+- changes_requested — First fix assigned. Test strict schema composition through both existing transports, correlate each explicit submission and reject contradictory overlapping quotations on all cited pages. Keep actor, decision ID and source authority with the worker.
