@@ -134,7 +134,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T69](M1/M1-T69-appointments-ui.md) | Manage officer and director appointments from the directory | in_progress | `task/M1-T69-appointments-ui` | 0 | Executor assigned leadership history under Record with a directory entry point. Reuse T46 and T55, keep the UI shell untouched and verify with disposable production Auth. |
 | [M1-T70](M1/M1-T70-search-client.md) | Resolve authorized search results to current vault versions | changes_requested | `task/M1-T70-search-client` | 1 | First fix assigned for the distinct ID count including the continuation, and the unique parent for each immutable version throughout the result and metadata checks. |
 | [M1-T71](M1/M1-T71-vault-actions-ui.md) | Edit vault metadata and download exact originals | todo | `task/M1-T71-vault-actions-ui` | 0 | Wait for T16, T35, T41, T45, T47, T55. |
-| [M1-T72](M1/M1-T72-history-sources.md) | Verify exact source links for workspace history | todo | `task/M1-T72-history-sources` | 0 | Wait for T41, T51, T52, T55, T57, T58, T63. |
+| [M1-T72](M1/M1-T72-history-sources.md) | Verify exact source links for workspace history | in_progress | `task/M1-T72-history-sources` | 0 | Executor assigned one-event source resolution under current access. Use T41 with expected user and tenant, T63 only for selected decisions, and T55 paths. |
 
 ## Local verification environment
 
