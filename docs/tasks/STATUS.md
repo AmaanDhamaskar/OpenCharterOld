@@ -18,7 +18,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 M1 Record and vault starts from main at bf29be6 after M0 merged via [PR #21](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/21). The GitHub repository for this build is AmaanDhamaskar/OpenCharterOld. The replacement cloud checkout uses verified local snapshots. Compare Git trees, since local commit IDs differ. Publish with the GitHub connector and expected branch heads. Git HTTPS and gh authentication failed on this machine.
 
-The 2026-12-13 workspace restart preserved the worktrees but interrupted the running agents. I verified PR #36 and the Git tree at 9a41e2b. Resume T08 at 44f2b5f, T33 at 211f36c and T32 from its staged directory changes at ce5316d. Reassign fresh independent review of T31 at c191597. No interrupted checks count as passing.
+The 2026-12-13 workspace restart preserved the worktrees. The interrupted tasks have resumed. Use the table below for current task states and the latest log entry in each task for dispatch context. For T33, T29 and T04, review and merge in that order. Each child branch targets its immediate parent. Require fresh combined approval and CI at each level.
 
 Only one task owns new migrations at a time. Use dedicated disposable Supabase projects with alternate ports for migration tests. Do not change the original project named stack. A loopback-only development project named opencharter uses ports 54821/54822/54824/54825 and has the four approved M0 migrations. Apply only reviewed changes there. The built-in browser runner creates isolated projects. Avoid simultaneous browser builds on the two-CPU host. No live evaluations or real company data.
 
@@ -76,7 +76,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | todo | `task/M1-T13-confirmed-terms` | 0 | Wait for T38. |
 | [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Wait for T12, T13 and T39. |
 | [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Wait for T12, T14 and T30. |
-| [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Wait for T07, T09 and T28. |
+| [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Wait for T09 and T41 before connecting the vault UI. |
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
 | [M1-T18](M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
 | [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Wait for T10, T16, T32, T36 and T37. |
@@ -100,6 +100,8 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T37](M1-T37-leadership-history.md) | Dated officer and director appointments | done | `task/M1-T37-leadership-history` | 1 | PR #41 squash-merged. Independent review confirmed tenant-qualified people, inclusive dates, stale checks and replayable evidence. |
 | [M1-T38](M1-T38-extraction-results.md) | Authorize processing and seal immutable extraction results | todo | `task/M1-T38-extraction-results` | 0 | Wait for T11. |
 | [M1-T39](M1-T39-extraction-reads.md) | Audited extraction reads and authorized search candidates | todo | `task/M1-T39-extraction-reads` | 0 | Wait for T13. |
+| [M1-T40](M1-T40-unwrap-cleanup.md) | Clear provisional company key material | todo | `task/M1-T40-unwrap-cleanup` | 0 | Ready for assignment. T34 found a provisional plaintext key copy retained by the M0 wrapper. |
+| [M1-T41](M1-T41-vault-listing.md) | User-scoped vault and version queries | todo | `task/M1-T41-vault-listing` | 0 | Split read-only server queries from T16. Independent of T32 UI and T09 worker registration. |
 
 ## Local verification environment
 
