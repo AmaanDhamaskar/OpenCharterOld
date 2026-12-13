@@ -70,3 +70,22 @@ export type {
   VaultHistoryEvent,
   VaultVersionHistory,
 } from "./vault-history.ts";
+
+export {
+  decideRequestSchema,
+  decideResponseSchema,
+  hasValidDecideAction,
+  hasValidReviewState,
+  matchesDecideResponse,
+  matchesReviewResponse,
+  reviewRequestSchema,
+  reviewResponseSchema,
+} from "./term-review.ts";
+export type {
+  DecideRequest,
+  DecideResponse,
+  ReviewDecision,
+  ReviewProposal,
+  ReviewRequest,
+  ReviewResponse,
+} from "./term-review.ts";

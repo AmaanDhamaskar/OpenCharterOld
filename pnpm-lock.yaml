@@ -279,6 +279,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@opencharter/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@opencharter/signing':
         specifier: workspace:*
         version: link:../../packages/signing

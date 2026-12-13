@@ -1,3 +1,12 @@
+import {
+  decideRequestSchema,
+  decideResponseSchema,
+  hasValidReviewState,
+  matchesDecideResponse,
+  matchesReviewResponse,
+  reviewRequestSchema,
+  reviewResponseSchema,
+} from "@opencharter/core";
 import { EventEmitter, once } from "node:events";
 import {
   createServer,
@@ -230,6 +239,101 @@ it("returns raw download bytes through the configured private HTTPS endpoint", a
       payload: { versionId: anotherId },
     }),
   );
+});
+
+describe("shared term review contract", () => {
+  const identity = { companyId, userId };
+  const version = { documentId: anotherId, versionId: anotherId };
+  const request = { ...version, page: 1 };
+  const ready = {
+    ...identity,
+    ...request,
+    status: "ready",
+    isCurrent: false,
+    hasPdf: false,
+    pageCount: 1,
+    proposalCount: 0,
+    pageText: "Fictional agreement",
+    proposals: [],
+    decisions: [],
+  };
+  const correction = {
+    ...version,
+    action: "correct",
+    proposalIndex: 0,
+    submissionId: "00000000-0000-4000-8000-000000000004",
+    correction: "USD 5.00",
+  };
+
+  it("returns a typed review response for an exact historical version", async () => {
+    serve(response(JSON.stringify(ready)));
+    const result = await vaultJson(
+      "review",
+      request,
+      reviewRequestSchema,
+      reviewResponseSchema,
+    );
+    if (!hasValidReviewState(result) || result.status !== "ready")
+      throw new Error("Expected a ready review");
+    expect(matchesReviewResponse(result, request, identity)).toBe(true);
+    expect(result.pageText.length).toBe(ready.pageText.length);
+    expect(result).toEqual(ready);
+  });
+
+  it.each([
+    { proposalCount: 1 },
+    { status: "queued" },
+    { envelope: "unexpected" },
+  ])(
+    "rejects an inconsistent or non-strict review response (%j)",
+    async (change) => {
+      serve(response(JSON.stringify({ ...ready, ...change })));
+      await expect(
+        vaultJson("review", request, reviewRequestSchema, reviewResponseSchema),
+      ).rejects.toMatchObject({ code: "invalid_response" });
+    },
+  );
+
+  it.each([
+    { correction: undefined },
+    { action: "dismiss" },
+    { actorId: userId },
+  ])(
+    "rejects an inconsistent or non-strict decision request (%j)",
+    async (change) => {
+      await expect(
+        vaultJson(
+          "decide",
+          { ...correction, ...change },
+          decideRequestSchema,
+          decideResponseSchema,
+        ),
+      ).rejects.toMatchObject({ code: "invalid_request" });
+      expect(httpVault).not.toHaveBeenCalled();
+    },
+  );
+
+  it("returns a typed decision acknowledgement bound to the verified session and submission", async () => {
+    const input = decideRequestSchema.parse(correction);
+    const ack = {
+      ...version,
+      companyId,
+      actorId: userId,
+      action: input.action,
+      proposalIndex: input.proposalIndex,
+      submissionId: input.submissionId,
+      decisionId: "00000000-0000-4000-8000-000000000005",
+    };
+    serve(response(JSON.stringify(ack)));
+    const result = await vaultJson(
+      "decide",
+      input,
+      decideRequestSchema,
+      decideResponseSchema,
+    );
+    expect(result).toEqual(ack);
+    expect(matchesDecideResponse(result, input, identity)).toBe(true);
+  });
 });
 
 describe("session denials", () => {

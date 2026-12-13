@@ -1,0 +1,124 @@
+# Vault term review wire contract
+
+T14 and T63 use the four schemas exported from `@opencharter/core` for `review` and `decide`.
+T07 and T28 carry them over `POST /vault` as the operation `payload` and the HTTP 200 JSON body.
+Both directions retain the 12 MiB UTF-8 transport limit and `Cache-Control: no-store` applies to
+responses. The schemas accept only the fields shown below. UUID requests are normalized to
+lowercase and response UUIDs must already be lowercase. [Vault transport](decisions/0009-vault-transport.md)
+
+## Review
+
+`reviewRequestSchema` accepts `{ documentId, versionId, page }`. Always choose an exact version and
+a one-based page in 1–256. An authorized historical version is a valid target.
+
+`reviewResponseSchema` requires these fields in every state.
+
+| Fields | Meaning |
+| --- | --- |
+| `companyId`, `userId`, `documentId`, `versionId` | Verified tenant, requesting user and exact resource UUIDs. |
+| `page`, `isCurrent`, `hasPdf` | Echoed request page, whether the version was current on the status read, and whether an Office PDF derivative was available. |
+| `status`, `pageCount`, `proposalCount`, `pageText`, `proposals`, `decisions` | Status and content as defined below. |
+
+| `status` | `pageCount` | `proposalCount` | `pageText` | `proposals` and `decisions` |
+| --- | --- | --- | --- | --- |
+| `queued`, `failed`, `unavailable` | `null` | `null` | `null` | Both `[]`. `hasPdf` is `false`. |
+| `empty` | 1–256 | `0` | `null` | Both `[]`. |
+| `ready` | 1–256 | 0–128 | The exact unmodified text of `page`, up to 65,536 UTF-16 units. A blank page can occur in a multi-page document. | All proposals and all recorded decisions for the version, each with at most 128 entries. |
+
+In `empty` and `ready`, `page` must be within `pageCount`. Each proposal is
+`{ field, value, source: { page, start, end, quote } }` with the T04 field set and original value.
+The zero-based proposal index is its position in the immutable array. Sort order is ascending
+source page, start, then end. Identical locators on different fields are allowed and keep their
+immutable relative order. Each source page is within `pageCount`. Source offsets are zero-based,
+half-open UTF-16 indices and the quote length equals `end - start`. Proposals on the requested
+page must match the exact slice. Proposals on other pages carry their quote and locator, and the
+client requests that exact page to verify a citation before highlighting it. On every cited page,
+quotes must agree at every overlapping UTF-16 offset. A ready version may have no proposals
+across the entire document, and the requested page can have none even when other pages have
+proposals. Render the strings as text. [Extraction and review](decisions/0011-term-decisions.md)
+
+The `unavailable` state describes an authorized version without a usable extraction result.
+Missing or inaccessible resources use the transport's non-2xx errors. [Vault transport](decisions/0009-vault-transport.md)
+
+Each decision is `{ decisionId, proposalIndex, action, actorId, createdAt, reviewedValue }`.
+Decisions are ordered by strictly increasing proposal index and have unique decision IDs. Each
+references an existing proposal from the same response. The actor is the original human reviewer
+and may differ from `userId`. `createdAt` retains UTC seconds and up to six fractional digits,
+ending in `Z` or `+00:00`. `reviewedValue` equals the original `value` for `confirm`, is a nonblank
+human value for `correct` and is `null` for `dismiss`. All text is well-formed Unicode. Quotes,
+suggested values and reviewed values are at most 512 UTF-16 units, with money preserved as strings.
+
+## Decide
+
+`decideRequestSchema` accepts `{ documentId, versionId, proposalIndex, action, submissionId }`
+for `confirm` or `dismiss`. For `correct` it additionally requires `correction`, a nonblank
+string of up to 512 UTF-16 units. Indices are 0–127 and the worker checks the actual proposal count.
+T63 generates a fresh random UUIDv4 `submissionId` on the server for every explicit human
+submission and binds it to the exact request, including the correction when supplied. Treat
+`submissionId` as an ephemeral correlation value. T14 derives the company, reviewer, source,
+suggested value, decision ID and timestamp through the verified session, immutable evidence and
+decision write. T60 checks the correction's field semantics, including exact dates and decimal
+money strings. [Decision write and audit](term-decisions.md)
+
+`decideResponseSchema` accepts `{ companyId, documentId, versionId, decisionId, proposalIndex,
+action, actorId, submissionId }`. T14 echoes `submissionId` from the parsed request after
+verifying its decision write receipt. The acknowledgement binds the persisted decision to the
+authenticated reviewer and exact submission. Keep `submissionId` out of persistence and use the
+worker-generated `decisionId` for the RPC and encrypted evidence. Omit raw errors, credentials and
+sealed material from every response.
+
+## Checks at both ends
+
+All four schemas are Zod objects. Pass request schemas directly to the worker's
+`defineVaultHandler` and pass each request and response schema pair to the web server's
+`vaultJson`. The helpers call `.strict()`, which retains the action and status checks.
+`hasValidDecideAction` narrows a parsed handler payload to `DecideRequest` and
+`hasValidReviewState` narrows a parsed `vaultJson` result to `ReviewResponse`.
+
+- T14 parses the request after T07 authentication, authorizes and audits exact-version reads via
+  T39, and binds each RPC result to the verified tenant and resource. Verify status, counts and
+  derivative identity before assembling the response. Derive page text by selecting the exact
+  requested page from the authenticated T50 array. Verify the full set of source spans and each
+  stored decision with T50 and T60. Validate and bind every structured response before release
+  using `matchesReviewResponse(response, request, identity)` or
+  `matchesDecideResponse(response, request, identity)` after schema parsing. For a successful write
+  also check the SQL receipt against the worker-generated decision UUID. T13 independently checks
+  the current head and write authority when recording a decision.
+- T63 parses both directions and applies the same binding checks with the verified session and
+  exact request. Recheck workspace visibility and privilege. Reject stale forms when the bound
+  user, company or resource has changed. Recheck write authority and the current head before
+  submission. Treat an acknowledgement mismatch or ambiguous result as a failed confirmation.
+  Recover through an authorized exact-version review read without retrying the write. Match the
+  recorded decision's proposal index, actor and action to the request, and for a correction
+  compare its reviewed value with the submitted replacement. The review read establishes the
+  recorded outcome. `isCurrent` is a read snapshot. Use it to disable historical review actions
+  and rely on the write checks at submission.
+- T17 requests the citation's exact version and page, waits for the T63-validated response, and
+  checks for `ready` and an exact UTF-16 slice match before focusing the citation. Compare the
+  proposal at that index with the selected citation if it came from an earlier response. Show the
+  recorded outcome only after a bound acknowledgement or a validated review read.
+
+## Dependency and runtime check
+
+The worker links local `@opencharter/core` 0.0.0 (AGPL-3.0-or-later) through `workspace:*`.
+The shared schemas use the already pinned Zod 4.6.7 (MIT). There are no new settings or external
+dependencies. After a frozen install, run this from the repository root under Node 24.
+
+```sh
+cd apps/worker
+node --input-type=module <<'JS'
+import assert from "node:assert/strict"
+import { reviewResponseSchema } from "@opencharter/core"
+import { extractTermProposals } from "./src/documents/proposals.ts"
+
+const pageText = "Purchase Amount: USD 9,007,199,254,740,993.0500"
+const proposals = extractTermProposals([{ page: 1, text: pageText }])
+const id = "00000000-0000-4000-8000-000000000001"
+const response = reviewResponseSchema.strict().parse({
+  companyId: id, userId: id, documentId: id, versionId: id, page: 1,
+  status: "ready", isCurrent: true, hasPdf: false, pageCount: 1,
+  proposalCount: proposals.length, pageText, proposals, decisions: [],
+})
+assert.equal(response.proposals[0].value, "USD 9007199254740993.0500")
+JS
+```
