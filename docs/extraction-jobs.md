@@ -115,6 +115,9 @@ classified processing errors while the lease and source authorization are still 
 lease is lost, stop processing and release local resources. T39 supplies scoped user reads for
 status and derivatives.
 
+Record human confirmation, correction or dismissal through the separate worker RPC after
+verifying the exact proposal and its source. [Term decision contract](term-decisions.md)
+
 ## Local database checks
 
 The `pnpm test:db` suite checks direct grant denials and exercises all four queue policies with
