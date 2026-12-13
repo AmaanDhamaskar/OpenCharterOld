@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T13-confirmed-terms |
 | Base | milestone/M1 |
 | Depends on | T11, T38 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the next migration after T38 for explicit human decisions. Bind the immutable T38 proposal index and T43 context under decision 0011. T39 owns the read path.
 
 - in_progress — Limit individual encrypted decision payloads to 16 KiB for the T39 review read. Include exact-boundary tests. See decision 0011.
+
+- in_review — PR #52 at 5a27290. Fresh independent review assigned.
