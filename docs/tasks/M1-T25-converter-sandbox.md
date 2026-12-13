@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T25-converter-sandbox |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -30,3 +30,5 @@ Only apps/worker/src/documents/sandbox* modules, synthetic isolation tests, matc
 - todo — Split from T08 to review isolation independently. Ready for assignment.
 
 - in_progress — Executor assigned the process isolation boundary. T08 owns the trusted parser and converter entry point.
+
+- in_review — PR #29 at 0498166. Fresh security reviewer assigned. The executor passed all eight real sandbox checks with synthetic input. Production requires a supported, patched Office installation.
