@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -56,3 +56,5 @@ After the earlier direct fixes I split the punctuation work into T33. Combined r
 - changes_requested — Round 4. I reviewed the combined scalar grammar after T33. Rewrite the remaining endpoint and numbered-bullet rules on PR #30. A fresh executor will address all three integration findings with paired positive and negative controls. Hosted run 49069950022 passed.
 
 - in_review — PR #30 at 2a9d235. Fresh fifth review assigned to the revised endpoint and numbered prose classifier. The executor passed all 493 unit tests.
+
+- changes_requested — Round 5. First fix of the rewrite assigned for invisible separators at currency boundaries, consistent CHF recognition and dotted day endpoints. Hosted run 49074943287 passed. Preserve previous positive controls.
