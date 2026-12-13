@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T63-review-client |
 | Base | milestone/M1 |
 | Depends on | T28, T41, T48, T62 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #75 at b504eaf. Fresh independent review assigned.
 
 - changes_requested — First fix assigned to reject membership lookup redirects before any worker dispatch. Verify the destination receives no request with synthetic fixtures.
+
+- in_review — PR #75 at 2e58c8f. Round 2 assigned to verify same-origin membership checks, denied redirects and no dispatch on an unavailable preflight.
