@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T04-term-proposals |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -43,3 +43,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2. Second fix executor assigned to distinguish wrapped ranges, invisible separators and unrelated bullets in amounts and dates. CI run 49043314735 passed on the prior fix.
 
 - in_review — PR #24 at a40df84. Fresh reviewer assigned after the second fix. Review range endpoints and the original offsets in all three entry points.
+
+- changes_requested — After two fixes I reviewed the full proposal diff. The grammar can still truncate money across lines and mistake a numbered paragraph for a range. Split out scalar interpretation into T29 on this task branch. Keep PR #24 unmerged until independent combined approval.
