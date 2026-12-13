@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T52-vault-history |
 | Base | milestone/M1 |
 | Depends on | T05, T24, T38, T13, T51 |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #60 at 3c7260e. Round 2 assigned for clock corrections and T24 transitions. Incomplete selections must stay unavailable in T58 and T22.
 
 - changes_requested — Second fix assigned. Enforce cutoff dependencies for full streams and SQL catalog timestamp invariants. Hosted run 49104324180 passed.
+
+- in_review — PR #60 at 800ed26. Round 3 assigned after cutoff and catalog time corrections. The executor passed 924 tests.
