@@ -411,6 +411,9 @@ describe.each(["\n- ", "\n-\n ", "\u2028\u200B–\u0085 \u2060"])(
         "M, payable on demand",
         "Musd",
         "MUSD.",
+        "Mchf",
+        "M‑CHF",
+        "M-chf",
         "K€250",
         "MC$250",
         "KUS$250",
@@ -437,6 +440,25 @@ describe.each(["\n- ", "\n-\n ", "\u2028\u200B–\u0085 \u2060"])(
 );
 
 describe("scalar ranges and standalone values", () => {
+  it.each([
+    ["Amount", "amount", "CHF 30", "CHF 30"],
+    ["Amount", "amount", "chf 30", "chf 30"],
+    ["Effective Date", "effectiveDate", "1. March 2024", "2024-03-01"],
+  ] as const)(
+    "rejects %s field %s with quote %j",
+    async (label, field, quote, value) => {
+      const page = { page: 1, text: label + ": " + quote };
+      const response = JSON.stringify([cited(field, quote, page, value)]);
+      expect(extractTermProposals([page])).toEqual([]);
+      expect(() => validateTermProposals([page], response)).toThrow(
+        /^Invalid term proposal response$/,
+      );
+      await expect(
+        proposeTermsWithModel([page], () => response),
+      ).rejects.toThrow(/^Invalid term proposal response$/);
+    },
+  );
+
   describe.each([
     {
       label: "Amount",
@@ -672,10 +694,18 @@ describe("scalar ranges and standalone values", () => {
         "(− US$ 250)",
         "250 USD",
         "250-USD",
+        "30 CHF",
+        "30 chf",
+        "CHF 30",
+        "chf 30",
+        "30 Mchf",
+        "30 million-CHF",
+        "30 million-chf",
         "250 dollars",
         "250‑EURO",
         "250 y\u2060en",
         "250 million dollars",
+        "250 MILLION DOLLARS",
         "250 million-dollar",
         "250\r\n–\u200Bmillion\n—\u2060pounds",
         "(250 thousand yen)",
@@ -686,7 +716,16 @@ describe("scalar ranges and standalone values", () => {
       field: "effectiveDate",
       first: ["2024-02-29", "2024-02-29"],
       last: ["2024-03-01", "2024-03-01"],
-      counterparts: ["Feb ’24", "Mar ’24", "29-Feb", "Mar-1", "Feb 29, '24"],
+      counterparts: [
+        "Feb ’24",
+        "Mar ’24",
+        "29-Feb",
+        "Mar-1",
+        "Feb 29, '24",
+        "1. March 2024",
+        "1.\u200BMARCH\r\n2024",
+        "1. mar. ’24",
+      ],
     },
   ] as const)(
     "$label counterparts",
@@ -700,8 +739,11 @@ describe("scalar ranges and standalone values", () => {
             ["", "\nthrough\n"],
             ["", " through, and including, "],
             ["", "\nthrough, and including,\n"],
+            ["", "\u200Bthrough, and including,\u200B"],
             ["between ", " and "],
             ["between ", "\n and, including,\u2060 "],
+            ["between\u200B", "\u200Band\u200B"],
+            ["", "\n– "],
           ]) {
             for (const [left, right, [quote, value]] of [
               [first[0], counterpart, first],
@@ -812,6 +854,8 @@ describe("scalar ranges and standalone values", () => {
     "\n2) “(Renewal requires written consent.)”",
     "\n2)\n“Renewal requires written consent.”",
     "\n– 2.\r\n\u200B(May be renewed after signing.)",
+    "\n– 2. May be renewed by written consent.",
+    "\n– 2.\u200BMAY BE RENEWED BY WRITTEN CONSENT.",
     "\n- 30 (May be renewed after signing.)",
     "\n- 30 “USD” is the reporting currency.",
     "\n- 30 T-shirts are excluded from reimbursement.",
@@ -921,7 +965,12 @@ describe("scalar ranges and standalone values", () => {
 
   it.each([
     "\n- 30 CHF",
+    "\n- 30 chf",
     "\n- 30-CHF payable at signing.",
+    "\n- 30-chf payable at signing.",
+    "\n- 30 million-CHF",
+    "\n- 30 million-chf",
+    "\u2028– 30\u200Bmillion‑cHf",
     "\n- 30\u202fNOK.",
     "\n- 30 dollar",
     "\n- 30‑MILLION",

@@ -54,9 +54,10 @@ export function normalizeScalar(
 const invisible = /\p{Default_Ignorable_Code_Point}/u;
 const whitespace = /[\s\u0085]/u;
 const lineBreak = /[\r\n\v\f\u0085\u2028\u2029]/u;
+const zeroWidthSpace = "\u200b";
 
-// Fold each whitespace run to a space or line break, ignoring invisible formatting.
-// The map translates checked code point boundaries. Citations retain original offsets.
+// Fold separator runs to a line break, an ordinary space, or a zero-width space.
+// Skip other invisible formatting. Citations retain original offsets.
 export function scalarPage(source: string): ScalarPage {
   const offsets = new Uint32Array(source.length + 1);
   const points: string[] = [];
@@ -66,14 +67,21 @@ export function scalarPage(source: string): ScalarPage {
   for (const point of source) {
     offsets[original] = visible;
     original += point.length;
-    if (invisible.test(point)) continue;
-    if (whitespace.test(point)) {
+    if (point !== zeroWidthSpace && invisible.test(point)) continue;
+    if (point === zeroWidthSpace || whitespace.test(point)) {
       if (separator === undefined) {
         separator = points.length;
-        points.push(" ");
+        points.push(point === zeroWidthSpace ? point : " ");
         visible++;
       }
-      if (lineBreak.test(point)) points[separator] = "\n";
+      if (lineBreak.test(point)) {
+        points[separator] = "\n";
+      } else if (
+        point !== zeroWidthSpace &&
+        points[separator] === zeroWidthSpace
+      ) {
+        points[separator] = " ";
+      }
     } else {
       separator = undefined;
       points.push(point);
@@ -86,7 +94,10 @@ export function scalarPage(source: string): ScalarPage {
 
 const neighborUnits = 256;
 const longestConnectorUnits = " , through , and , including , ".length;
-const gap = String.raw`[ \n]?`;
+const inlineSpace = `[ ${zeroWidthSpace}]`;
+const space = String.raw`[ \n${zeroWidthSpace}]`;
+const gap = `${space}?`;
+const compactGap = `${zeroWidthSpace}?`;
 const commaGap = `${gap}(?:,${gap})?`;
 const dash = String.raw`[\p{Pd}−]`;
 const dashGap = `${gap}(?:${dash}${gap})?`;
@@ -99,8 +110,8 @@ const monthToken = new RegExp(`^${monthName}(?!${word})`, "u");
 // for proposals, such as an amount written with a currency symbol or a bare day.
 const symbolPrefix = "[A-Za-z]{0,3}";
 const currencySymbol = String.raw`${symbolPrefix}${gap}\p{Sc}`;
-const compactCurrencySymbol = String.raw`${symbolPrefix}\p{Sc}`;
-const knownCode = `(?i:${currencyCodes})`;
+const compactCurrencySymbol = String.raw`${symbolPrefix}${compactGap}\p{Sc}`;
+const knownCode = `(?i:${currencyCodes}|CHF)`;
 const genericCode = "[A-Z]{3}";
 const currencyName = "(?i:dollars?|euros?|pounds?|yen)";
 const currency = `(?:${currencySymbol}|${knownCode}|${genericCode})`;
@@ -115,23 +126,24 @@ const scaleSuffix = `${dashGap}${scaleToken}`;
 // Adjacent letters after a compact joiner can make a scale prefix part of a
 // prose bullet. Keep the scale interpretation when the joined token is currency.
 const joinedCurrency = `(?:${attachedCurrency}|(?:${genericCode}|${currencyName})(?!${word}))`;
-const scaleCompound = String.raw`${scaleToken}(?:${dash}|&)(?!${joinedCurrency})\p{L}`;
+const scaleCompound = String.raw`${scaleToken}${compactGap}(?:${dash}|&)${compactGap}(?!${joinedCurrency})\p{L}`;
 const dashBullet = String.raw`\n${dash}`;
 const scaledMoney = new RegExp(
   `^(?!${dashBullet}${gap}${scaleCompound})${scaleSuffix}`,
   "u",
 );
 const sign = String.raw`(?:${dash}|[+±∓])`;
-const numericPart = String.raw`\p{Nd}+(?:${gap}[.,'’]${gap}\p{Nd}+|[ \n]\p{Nd}+)*`;
+const numericPart = String.raw`\p{Nd}+(?:${gap}[.,'’]${gap}\p{Nd}+|${space}\p{Nd}+)*`;
 const moneyEndpoint = String.raw`(?:\(${gap})?(?:${sign}${gap})?(?:${currency}${gap})?(?:${sign}${gap})?(?:[.,]${gap})?${numericPart}(?:${scaleSuffix})?(?:${dashGap}${currencySuffix})?(?:${gap}\))?`;
 const dateNumber = String.raw`\p{Nd}+(?:${gap}(?:[./]|${dash})${gap}\p{Nd}+)*`;
 const dateDay = String.raw`${dateNumber}(?i:st|nd|rd|th)?`;
 const abbreviatedYear = String.raw`['’‘]${gap}\p{Nd}{2}`;
 const dateYear = `(?:${abbreviatedYear}|${dateNumber})`;
-const dayYearSeparator = String.raw`(?:${gap}(?:,|${dash})${gap}|[ \n])`;
+const dayYearSeparator = String.raw`(?:${gap}(?:,|${dash})${gap}|${space})`;
 const monthYearSeparator = `${gap}(?:(?:,|${dash})${gap})?`;
 const namedMonth = String.raw`${monthName}\.?`;
-const dateEndpoint = `(?:${namedMonth}${dashGap}(?:${dateDay}(?:${dayYearSeparator}${dateYear})?|${abbreviatedYear})|${dateDay}(?:${dashGap}${namedMonth}(?:${monthYearSeparator}${dateYear})?)?|${abbreviatedYear})`;
+const dottedDayDate = String.raw`\p{Nd}{1,2}\.${gap}${namedMonth}${dayYearSeparator}(?:${abbreviatedYear}|\p{Nd}{4})(?!${word})`;
+const dateEndpoint = `(?:${dottedDayDate}|${namedMonth}${dashGap}(?:${dateDay}(?:${dayYearSeparator}${dateYear})?|${abbreviatedYear})|${dateDay}(?:${dashGap}${namedMonth}(?:${monthYearSeparator}${dateYear})?)?|${abbreviatedYear})`;
 const including = `(?i:including)`;
 const inclusive = `(?:(?i:and)${commaGap})?${including}`;
 const wordConnector = `(?i:to|through|until|up${gap}to)(?:${commaGap}${inclusive})?`;
@@ -161,26 +173,30 @@ const moneyRanges = rangeGrammar(moneyEndpoint);
 const dateRanges = rangeGrammar(dateEndpoint);
 const rangeEnding = new RegExp(`(?:${connector}|${conjunction})$`, "u");
 const betweenBefore = new RegExp(`${between}$`, "u");
-const openingProsePunctuation = String.raw`(?:[\p{Pi}\p{Ps}"'] ?)*`;
+const openingProsePunctuation = String.raw`(?:[\p{Pi}\p{Ps}"']${inlineSpace}?)*`;
+const ordinalStart = String.raw`\n(?:${dash}${gap})?`;
 const ordinalBullet = new RegExp(
-  String.raw`^(?:${gap}\.)?\n(?:${dash}${gap})?\p{Nd}+[.)][ \n]${openingProsePunctuation}\p{L}`,
+  String.raw`^(?:${gap}\.)?${ordinalStart}\p{Nd}+[.)]${space}${openingProsePunctuation}\p{L}`,
   "u",
 );
+const adjacentDottedDay = new RegExp(`^${ordinalStart}${dottedDayDate}`, "u");
 const dashProse = new RegExp(
-  String.raw`^${dashBullet}${gap}\p{Nd}+( | ?${dash} ?)(${openingProsePunctuation})(?=\p{L})`,
+  String.raw`^${dashBullet}${gap}\p{Nd}+(${inlineSpace}|${inlineSpace}?${dash}${inlineSpace}?)(${openingProsePunctuation})(?=\p{L})`,
   "u",
 );
 const bulletMoneyQualifier = new RegExp(
-  `^(?!${scaleCompound})(?:(?:${currencySymbol}|${knownCode}|(?i:CHF)|${currencyName})(?!${word})|${scaleToken})`,
+  `^(?!${scaleCompound})(?:(?:${currencySymbol}|${knownCode}|${currencyName})(?!${word})|${scaleToken})`,
   "u",
 );
 const standaloneBulletCode = new RegExp(
-  String.raw`^${genericCode}[.,;:!?)]* ?(?:\n|$)`,
+  String.raw`^${genericCode}[.,;:!?)]*${inlineSpace}?(?:\n|$)`,
   "u",
 );
 
 function startsNumberedBullet(after: string, kind: ScalarKind): boolean {
-  if (ordinalBullet.test(after)) return true;
+  if (ordinalBullet.test(after)) {
+    return kind !== "date" || !adjacentDottedDay.test(after);
+  }
   const prose = dashProse.exec(after);
   if (!prose) return false;
   const [prosePrefix, join, opening] = prose;
@@ -191,18 +207,24 @@ function startsNumberedBullet(after: string, kind: ScalarKind): boolean {
   // keeps prose compounds such as 30-DAY and clauses such as 30 DAY NOTICE.
   return !(
     bulletMoneyQualifier.test(nextWord) ||
-    (join === " " && standaloneBulletCode.test(nextWord))
+    ((join === " " || join === zeroWidthSpace) &&
+      standaloneBulletCode.test(nextWord))
   );
 }
 
 const attachedBefore = /[\p{L}\p{N}\p{M}\p{Sc}+/−-]$|\p{Nd}[.,]$/u;
 const attachedAfter = /^[\p{L}\p{N}\p{M}\p{Sc}+/−-]/u;
-const nextNumber = /^[ \n]?(?:[.,/'’:][ \n]?)?\p{Nd}/u;
-const previousDateNumber = /\p{Nd}(?:[ \n]?[.,/])?$/u;
-const precedingListMarker = new RegExp(
-  String.raw`(?:^|\n)(?:${dash} )?\p{Nd}+[.)][ \n]$`,
+const nextNumber = new RegExp(
+  String.raw`^${gap}(?:[.,/'’:]${gap})?\p{Nd}`,
   "u",
 );
+const previousDateNumber = new RegExp(String.raw`\p{Nd}(?:${gap}[.,/])?$`, "u");
+const precedingListMarker = new RegExp(
+  String.raw`(?:^|\n)(?:${dash}${inlineSpace})?\p{Nd}+[.)]${space}$`,
+  "u",
+);
+const leadingSpace = new RegExp(`^${space}`, "u");
+const trailingSpace = new RegExp(`${space}$`, "u");
 const moneyOperator = String.raw`[\p{Sc}+±∓⁺⁻₊₋﹢＋/]`;
 const leadingMoneyOperator = new RegExp(
   String.raw`(?:${moneyOperator}|(?![—―])${dash}|\b(?:plus|minus|positive|negative))$`,
@@ -226,8 +248,8 @@ export function hasScalarBoundaries(
     return false;
   }
 
-  const prefix = before.trimEnd();
-  const suffix = after.trimStart();
+  const prefix = before.replace(trailingSpace, "");
+  const suffix = after.replace(leadingSpace, "");
   const ranges = kind === "money" ? moneyRanges : dateRanges;
   if (
     rangeEnding.test(before.slice(-longestConnectorUnits)) &&
