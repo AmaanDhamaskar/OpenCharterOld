@@ -357,6 +357,9 @@ def validate_png(data):
         if kind == b"IHDR":
             if offset != len(PNG_SIGNATURE) or size != 13:
                 raise Rejected("invalid")
+            compression, filter_method, interlace = view[payload_end - 3:payload_end]
+            if compression != 0 or filter_method != 0 or interlace not in (0, 1):
+                raise Rejected("invalid")
         elif offset == len(PNG_SIGNATURE):
             raise Rejected("invalid")
         offset = payload_end + 4
@@ -437,12 +440,15 @@ def validate_parts(source, members, types, main, main_tag, clean):
     for name, member in members.items():
         if name == "[Content_Types].xml":
             continue  # The manifest was already read and parsed.
-        data = read_member(source, member)
         mime = types.get(name)
-        if mime in IMAGE_FORMATS:
-            validate_image(data, mime)
-        elif mime == REL_MIME:
+        relationship_path = "_rels" in name.lower().split("/")
+        if relationship_path != (mime == REL_MIME):
+            raise Rejected("invalid")
+        data = read_member(source, member)
+        if relationship_path:
             validate_relationships(xml(data), name, types, main)
+        elif mime in IMAGE_FORMATS:
+            validate_image(data, mime)
         elif mime in OFFICE_TYPES or mime == CORE_MIME or name == main:
             root = xml(data)
             if name == main and root.tag != main_tag:

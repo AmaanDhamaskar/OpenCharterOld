@@ -38,12 +38,14 @@ version as the anchor for page citations.
   fail later when their parsers encounter malformed page content.
 - Transitional DOCX and PPTX are accepted as a conservative subset of the corresponding
   macro-free ZIP/XML formats. The package manifest, canonical main part, core relationship
-  and main XML element must agree. Every part and internal relationship must pass the allowlist,
+  and main XML element must agree. The relationship MIME type must match a reserved relationship
+  path. Every part and internal relationship must pass the allowlist,
   and the single-volume ZIP must have consistent local and central entry records, including
   any streaming data descriptors. ZIP64 and alternate Unicode path records are excluded.
   Entries must have distinct safe paths, expand to their declared lengths and pass CRC checks.
   Plain document text, slides and single-image PNG/JPEG resources are included. Images must
   pass format-specific framing checks and decode within a limit of 16,777,216 pixels per image.
+  PNG headers must declare supported compression, filter and interlace methods.
   Spreadsheet files, legacy Office, ODF, RTF, HTML, templates, macros, embedded packages and
   objects, external relationships, hyperlinks, Word field instructions and unrecognized
   extension parts are outside the accepted profile. Common files using excluded features need a safe

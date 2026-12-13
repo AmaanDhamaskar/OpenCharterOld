@@ -81,10 +81,10 @@ function office(
       `<Types xmlns="${schemas}/package/2006/content-types">
       <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
       ${all
-        .filter(([name]) => !name.endsWith(".rels"))
+        .filter(([, , mime]) => mime !== "")
         .map(
           ([name, , mime]) =>
-            `<Override PartName="/${name}" ContentType="${mime.startsWith("image/") ? mime : `application/vnd.openxmlformats-officedocument.${mime}+xml`}"/>`,
+            `<Override PartName="/${name}" ContentType="${mime.includes("/") ? mime : `application/vnd.openxmlformats-officedocument.${mime}+xml`}"/>`,
         )
         .join("")}</Types>`,
     ],
@@ -160,6 +160,7 @@ export function png(
   width = 2,
   height = 2,
   raster = deflateSync(Buffer.from([0, 84, 200, 0, 147, 30])),
+  { compression = 0, filter = 0, interlace = 0 } = {},
 ) {
   function chunk(name: string, payload: Buffer) {
     const frame = Buffer.alloc(12 + payload.length);
@@ -173,6 +174,9 @@ export function png(
   header.writeUInt32BE(width);
   header.writeUInt32BE(height, 4);
   header[8] = 8; // 8-bit grayscale.
+  header[10] = compression;
+  header[11] = filter;
+  header[12] = interlace;
   return Buffer.concat([
     Buffer.from("89504e470d0a1a0a", "hex"),
     chunk("IHDR", header),

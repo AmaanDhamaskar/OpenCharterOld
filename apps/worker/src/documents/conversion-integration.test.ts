@@ -1,3 +1,4 @@
+import { deflateSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import {
   docx,
@@ -6,6 +7,7 @@ import {
   pdf,
   png,
   pptx,
+  relationships,
   xlsx,
   zip,
 } from "./conversion-fixtures.ts";
@@ -19,6 +21,7 @@ const screen = [
   { page: 1, text: "Fictional agreement\n\n" },
   { page: 2, text: "Second fictional page\n\n" },
 ];
+const onePixel = deflateSync(Buffer.of(0, 84));
 
 describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
   "real isolated parser and converters",
@@ -134,11 +137,12 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
     }, 45_000);
 
     it.each([
-      ["png", png()],
-      ["jpeg", jpeg],
+      ["PNG", "png", png()],
+      ["Adam7 PNG", "png", png(1, 1, onePixel, { interlace: 1 })],
+      ["JPEG", "jpeg", jpeg],
     ] as const)(
       "checks and converts a real DOCX with a %s image",
-      async (format, data) => {
+      async (_, format, data) => {
         const source = docxWithImage(format, data);
         await expect(inspectDocument(source)).resolves.toMatchObject({
           status: "supported",
@@ -194,6 +198,21 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
         "invalid",
       ],
       [
+        "PNG with a reserved compression method",
+        docxWithImage("png", png(1, 1, onePixel, { compression: 1 })),
+        "invalid",
+      ],
+      [
+        "PNG with a reserved filter method",
+        docxWithImage("png", png(1, 1, onePixel, { filter: 1 })),
+        "invalid",
+      ],
+      [
+        "PNG with a reserved interlace method",
+        docxWithImage("png", png(1, 1, onePixel, { interlace: 2 })),
+        "invalid",
+      ],
+      [
         "JPEG with just the signature",
         docxWithImage("jpeg", jpeg.subarray(0, 3)),
         "invalid",
@@ -219,6 +238,27 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
           ["word/vbaProject.bin", "fictional", "vbaProject"],
         ]),
         "unsafe",
+      ],
+      ...["word/_rels/document.xml.rels", "word/_RELS/document.xml.RELS"].map(
+        (path) =>
+          [
+            `Office relationship path ${path} with a generic XML MIME type`,
+            docx(undefined, "", [
+              [path, relationships(), "wordprocessingml.styles"],
+            ]),
+            "invalid",
+          ] as const,
+      ),
+      [
+        "Office relationship MIME type outside a reserved path",
+        docx(undefined, "", [
+          [
+            "word/document.xml.rels",
+            relationships(),
+            "application/vnd.openxmlformats-package.relationships+xml",
+          ],
+        ]),
+        "invalid",
       ],
       [
         "Office external relationship",
