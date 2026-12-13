@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T16-vault-ui |
 | Base | milestone/M1 |
-| Depends on | T07, T09, T28, T41, T45, T47, T48 |
+| Depends on | T07, T09, T28, T41, T45, T47, T48, T55 |
 | Requirements | REC-3, REC-4, ROLE-2, ROLE-3, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use the T45 internal metadata helper from a server action, and its POST route for original attachments. Browser coverage for the integrated workspace stays with T16.
 
 - todo — Use the T48 upload route, T45 edits and downloads and T41 catalog reads. Exercise the real integration on T47 and keep UI-only browser checks runnable in CI.
+
+- todo — T55 supplies catalog browsing and historical version navigation. T16 adds the upload, new version, tags, metadata edit and download controls plus end-to-end worker integration.

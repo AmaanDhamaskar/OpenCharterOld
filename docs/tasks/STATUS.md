@@ -76,12 +76,12 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | done | `task/M1-T13-confirmed-terms` | 1 | PR #52 squash-merged. T39 owns authorized historical reads. T14 verifies and seals each proposal with its decision and original citation. |
 | [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Use the verified T53 client for T13 and T39. Read and decrypt relevant evidence under current authority before accepting a review decision. |
 | [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Use the T53 search candidate and audited text RPCs, and T50 for authenticated page validation. |
-| [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Use the T48 upload route, T45 edits and downloads and T41 catalog reads. Exercise the real integration on T47 and keep UI-only browser checks runnable in CI. |
+| [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | T55 supplies catalog browsing and historical version navigation. T16 adds the upload, new version, tags, metadata edit and download controls plus end-to-end worker integration. |
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
 | [M1-T18](M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
 | [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Use T46 for profile and appointment reads and saves. T19 owns the accessible forms, exact vault and directory links and browser tests. |
 | [M1-T20](M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | in_review | `task/M1-T20-obligations-links` | 0 | PR #58 at bee6531. Fresh independent review assigned. |
-| [M1-T21](M1-T21-obligation-ui.md) | Scoped obligations and evidence navigation | todo | `task/M1-T21-obligation-ui` | 0 | Wait for T19, T20. See decision 0012. |
+| [M1-T21](M1-T21-obligation-ui.md) | Scoped obligations and evidence navigation | todo | `task/M1-T21-obligation-ui` | 0 | Use T54 for scoped manual operations. Verify the full evidence and stale-edit flows in the browser. |
 | [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | Use T51 for the company record and T52 for document history. Filter by current permissions in the database, enforce complete bounded histories and reauthorize all source links. See decision 0012. |
 | [M1-T23](M1-T23-vault-exit.md) | Reproducible Lumen Labs record and vault walkthrough | todo | `task/M1-T23-vault-exit` | 0 | Wait for T17, T18, T21, T22. |
 | [M1-T24](M1-T24-document-tags.md) | Scoped document tags and metadata editing | done | `task/M1-T24-document-tags` | 1 | PR #36 squash-merged. Tags follow document visibility. Metadata edits compare both head and revision before writing an event. |
@@ -114,6 +114,8 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T51](M1-T51-company-history.md) | Point-in-time company and directory history | in_review | `task/M1-T51-company-history` | 1 | PR #54 at 6a70b43. Fresh second review assigned for the full company replay diff. The executor passed 793 tests on retry after an initial worker vault timeout and assertion failure. |
 | [M1-T52](M1-T52-vault-history.md) | Point-in-time document metadata and version history | todo | `task/M1-T52-vault-history` | 0 | Wait for T05, T24, T38, T13, T51. |
 | [M1-T53](M1-T53-review-rpc.md) | Worker transport for authorized review, decisions and search | todo | `task/M1-T53-review-rpc` | 0 | Wait for T13, T31, T34, T39, T42. |
+| [M1-T54](M1-T54-obligation-operations.md) | Authorized obligation reads, saves and evidence checks | todo | `task/M1-T54-obligation-operations` | 0 | Wait for T20, T41. |
+| [M1-T55](M1-T55-vault-browsing.md) | Workspace document browsing and version links | todo | `task/M1-T55-vault-browsing` | 0 | Wait for T32, T41, T45. |
 
 ## Local verification environment
 

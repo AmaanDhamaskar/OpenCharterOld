@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T21-obligation-ui |
 | Base | milestone/M1 |
-| Depends on | T19, T20 |
+| Depends on | T19, T20, T54 |
 | Requirements | REC-7, REC-10, ROLE-2, ROLE-3, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T19, T20.
 
 - todo — Follow [decision 0012](../decisions/0012-manual-obligations.md) for manual tracking, owner authority and evidence scope.
+
+- todo — Use T54 for scoped manual operations. Verify the full evidence and stale-edit flows in the browser.
