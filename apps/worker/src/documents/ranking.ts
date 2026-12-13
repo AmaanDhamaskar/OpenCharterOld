@@ -14,6 +14,8 @@ import type {
   TextRange,
 } from "./ranking-input.ts";
 
+const minimumSemanticScore = 0.5;
+
 export type RankedPassage = Readonly<{
   source: PassageSource;
   text: string;
@@ -86,6 +88,8 @@ export async function rankPassages(
     return { status: "invalid-adapter" };
   }
 
+  // Allow for rounding in both vector normalizations and the dot product's sum.
+  const roundingMargin = Number.EPSILON * (dimensions + 2);
   const results: RankedPassage[] = [];
   try {
     const queryVector = unitVector(
@@ -112,7 +116,9 @@ export async function rankPassages(
           (sum, value, i) => sum + value * queryVector[i],
           0,
         );
-        if (cosine >= 0.5) semanticScore = Math.min(cosine, 1);
+        if (cosine >= minimumSemanticScore - roundingMargin) {
+          semanticScore = Math.min(Math.max(cosine, minimumSemanticScore), 1);
+        }
       }
       const score = lexicalScore + semanticScore;
       if (score > 0)

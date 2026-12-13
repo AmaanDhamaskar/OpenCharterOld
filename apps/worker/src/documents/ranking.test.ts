@@ -229,6 +229,40 @@ it("normalizes finite extreme vectors and excludes opposed similarities", async 
   expect(others).toEqual([]);
 });
 
+it("includes the default adapter's exact cosine cutoff and excludes a positive similarity below it", async () => {
+  const query = "board approval minimum attendance";
+  // Each passage shares one concept with the query, which has two concepts.
+  const atCutoff = passage(
+    1,
+    "Directors endorsed the conversion price ceiling.",
+  );
+  const belowCutoff = passage(
+    2,
+    "Directors endorsed a maximum company value and reduced share price.",
+  );
+
+  expect(await results(query, [belowCutoff, atCutoff])).toEqual([
+    expect.objectContaining({
+      text: atCutoff.text,
+      matches: [],
+      lexicalScore: 0,
+      semanticScore: 0.5,
+      score: 0.5,
+    }),
+  ]);
+});
+
+it("includes an exact cutoff despite rounding across many dimensions", async () => {
+  const dimensions = 252;
+  const queryVector = Array<number>(dimensions).fill(1);
+  const passageVector = queryVector.map((_, i) => Number(i < dimensions / 4));
+  const [hit] = await results("query", [passage(1, "aligned")], {
+    dimensions,
+    embed: (text) => (text === "query" ? queryVector : passageVector),
+  });
+  expect(hit?.semanticScore).toBeCloseTo(0.5, 14);
+});
+
 it("retrieves governance and financing paraphrases with no literal query words", async () => {
   const dataset = [
     ["board approval", "Directors endorsed changes.", "Board packets arrived."],

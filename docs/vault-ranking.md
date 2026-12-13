@@ -29,6 +29,8 @@ paginate the merged ranking with `compareRankedPassages`.
 
 The lexical score is the fraction of distinct query words matched, using Unicode word segmentation,
 lowercasing and NFC normalization. Semantic score is cosine similarity at or above 0.5, or zero.
+The cutoff allows a rounding margin of `Number.EPSILON * (dimensions + 2)`. Similarities within that
+margin below the cutoff receive a score of 0.5.
 The scores add together. Equal scores sort by document, version, page, start and end. Score and order
 are independent of batch composition when the same query, source spans and deterministic adapter are
 used. Word matching depends on the deployment's Node/ICU segmentation and performs no stemming.
