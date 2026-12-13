@@ -102,7 +102,7 @@ function office(
 }
 
 export function docx(
-  content?: string,
+  content?: ZipFixtureValue,
   rootRels = "",
   extras: FixturePart[] = [],
   descriptor?: ZipDescriptor,
@@ -261,7 +261,12 @@ export function pptx() {
 
 export function pdf(
   text: string[],
-  options: { signature?: boolean; extraObject?: string; image?: boolean } = {},
+  options: {
+    signature?: boolean;
+    extraObject?: string;
+    image?: boolean;
+    pageStream?: string;
+  } = {},
 ) {
   const contents = text.map((page, index) => {
     const lines = page.split("\n");
@@ -269,11 +274,13 @@ export function pdf(
     const lineHeight = fontSize + 2;
     const width = lines.length > 1 ? 1200 : 612;
     const height = Math.max(792, lines.length * lineHeight + 100);
-    const stream = options.image
-      ? "q 10 0 0 10 72 600 cm /Im0 Do Q"
-      : page
-        ? `BT /F1 ${fontSize} Tf ${lineHeight} TL 72 ${height - 72} Td (${lines.join(") Tj T* (")}) Tj ET`
-        : "";
+    const stream =
+      options.pageStream ??
+      (options.image
+        ? "q 10 0 0 10 72 600 cm /Im0 Do Q"
+        : page
+          ? `BT /F1 ${fontSize} Tf ${lineHeight} TL 72 ${height - 72} Td (${lines.join(") Tj T* (")}) Tj ET`
+          : "");
     return [
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources
         << /Font << /F1 3 0 R >> ${options.image ? "/XObject << /Im0 4 0 R >>" : ""} >>

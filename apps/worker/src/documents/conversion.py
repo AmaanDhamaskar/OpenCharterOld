@@ -12,6 +12,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
+from codecs import BOM_UTF8
 from pathlib import Path
 
 import pikepdf
@@ -74,6 +75,9 @@ ACTIVE_ELEMENTS = {
     "externallink", "externalreference", "connection", "attachedtemplate", "movie", "sound",
 }
 PART_NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*")
+XML_DECLARATION = re.compile(rb"<\?xml[ \t\r\n][^?]*\?>")
+XML_ENCODING = re.compile(rb"""[ \t\r\n]encoding[ \t\r\n]*=[ \t\r\n]*(['"])([^'"]*)\1""")
+PDF_SYNTAX_DIAGNOSTIC = re.compile(rb"Syntax (?:Error|Warning)(?: \([0-9]+\))?: ")
 IMAGE_FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG"}
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PNG_CHUNK = struct.Struct(">I4s")
@@ -131,11 +135,23 @@ class DocumentXML(ET.TreeBuilder):
 
 
 def xml(data):
+    # Expat and LibreOffice must interpret the same original bytes as UTF-8.
+    # Reject NULs even though they decode as UTF-8: Expat can sniff BOM-less UTF-16.
+    if b"\0" in data:
+        raise Rejected("invalid")
+    declaration = XML_DECLARATION.match(data, len(BOM_UTF8) if data.startswith(BOM_UTF8) else 0)
+    if declaration is not None:
+        encoding = XML_ENCODING.search(data, declaration.start(), declaration.end())
+        if encoding is not None and encoding[2].lower() != b"utf-8":
+            raise Rejected("invalid")
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise Rejected("invalid") from None
     parser = ET.XMLParser(target=DocumentXML())
     try:
         return ET.fromstring(data, parser=parser)
     except (ET.ParseError, LookupError, ValueError):
-        # ElementTree raises LookupError or ValueError for some XML encoding declarations.
         raise Rejected("invalid") from None
 
 
@@ -598,8 +614,13 @@ def extract_pages(count):
             "/usr/bin/pdftotext", "-enc", "UTF-8", "-eol", "unix", "-f", "1",
             "-l", str(count), "/tmp/source.pdf", "/tmp/pages.txt",
         ], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=diagnostics)
-        if result.returncode > 0 or (result.returncode == 0 and diagnostics.tell()):
-            raise Rejected("invalid")
+        # Exit 1 can also mean a source I/O failure, and exit 2 means output-open failure.
+        # Reject identified parser diagnostics, including those emitted with exit 0.
+        if result.returncode in (0, 1) and diagnostics.tell():
+            diagnostics.seek(0)
+            if all(PDF_SYNTAX_DIAGNOSTIC.match(line) for line in diagnostics):
+                raise Rejected("invalid")
+            raise RuntimeError("PDF text extraction failed")
         result.check_returncode()
     # An assigned Unicode scalar occupies at most three UTF-8 bytes per UTF-16 unit.
     with open("/tmp/pages.txt", "rb") as output:

@@ -35,7 +35,10 @@ version as the anchor for page citations.
   any text extraction. Encrypted PDFs, actions, embedded and external files, XFA, rich media
   and other active content are declined. Basic and signed PDF forms can retain their source
   signature fields. Inspection is a file acceptance check. Text extraction and rendering can
-  fail later when their parsers encounter malformed page content.
+  fail later when their parsers encounter malformed page content. During extraction, Poppler
+  syntax errors and warnings return `invalid` when they are the only diagnostics and Poppler
+  exits with status 0 or 1. Exit 2 (failure to open the text output), other runtime exits and
+  unrecognized diagnostics throw the fixed `DocumentConversionError`.
 - Transitional DOCX and PPTX are accepted as a conservative subset of the corresponding
   macro-free ZIP/XML formats. The package manifest, canonical main part, core relationship
   and main XML element must agree. The relationship MIME type must match a reserved relationship
@@ -43,7 +46,10 @@ version as the anchor for page citations.
   and the single-volume ZIP must have consistent local and central entry records, including
   any streaming data descriptors. ZIP64 and alternate Unicode path records are excluded.
   Entries must have distinct safe paths, expand to their declared lengths and pass CRC checks.
-  Malformed Office XML declarations, including unknown or unsupported encodings, return `invalid`.
+  Every Office XML part, including the manifest and relationships, must use UTF-8. A single
+  leading UTF-8 BOM is optional, and an XML declaration may omit the encoding or name `UTF-8`
+  with any letter case. Malformed XML declarations, other encodings, and bytes that disagree
+  with the UTF-8 profile return `invalid`.
   Plain document text, slides and single-image PNG/JPEG resources are included. Images must
   pass format-specific framing checks and decode within a limit of 16,777,216 pixels per image.
   PNG dimensions must each be between 1 and 2,147,483,647. PNG compression and filter methods

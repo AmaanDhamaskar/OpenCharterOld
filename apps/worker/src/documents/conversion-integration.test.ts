@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -16,6 +19,8 @@ import {
   DocumentConversionError,
   inspectDocument,
 } from "./conversion.ts";
+import { runSandboxedPython } from "./sandbox-process.ts";
+import * as sandbox from "./sandbox.ts";
 
 const screen = [
   { page: 1, text: "Fictional agreement\n\n" },
@@ -25,6 +30,8 @@ const onePixel = deflateSync(Buffer.of(0, 84));
 const grayAlphaPixel = deflateSync(Buffer.of(0, 84, 255));
 const rgbPixel = deflateSync(Buffer.of(0, 84, 147, 200));
 const palette = Buffer.of(84, 10, 190, 200, 147, 30);
+const documentXml =
+  '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Fictional café</w:t></w:r></w:p></w:body></w:document>';
 
 describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
   "real isolated parser and converters",
@@ -183,13 +190,86 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
     );
 
     it.each([
+      ["no declaration", ""],
+      ["a BOM and no declaration", "\uFEFF"],
+      ["a declaration without an encoding", '<?xml version="1.0"?>'],
+      [
+        "a UTF-8 declaration with a BOM",
+        "\uFEFF<?xml version='1.0'\r\nencoding = 'uTf-8' standalone='yes'?>",
+      ],
+    ])(
+      "checks and converts real UTF-8 Office XML with %s",
+      async (_, prefix) => {
+        const source = docx(prefix + documentXml);
+        await expect(inspectDocument(source)).resolves.toMatchObject({
+          status: "supported",
+          format: "docx",
+        });
+        await expect(convertDocument(source)).resolves.toMatchObject({
+          status: "text",
+          format: "docx",
+          pages: [{ page: 1, text: "Fictional café\n\n" }],
+        });
+      },
+      45_000,
+    );
+
+    it.each([
       ["HTML", Buffer.from("<html><p>Fictional</p></html>"), "unsupported"],
       ["plain ZIP", zip([["notes.txt", "fictional notes"]]), "unsupported"],
       ["broken OOXML", docx("<broken"), "invalid"],
       [
+        "Office document XML with a malformed encoding declaration",
+        docx('<?xml version="1.0" encoding=UTF-8?>' + documentXml),
+        "invalid",
+      ],
+      [
         "Office document XML with an unknown encoding",
+        docx('<?xml version="1.0" encoding="x-fictional"?>' + documentXml),
+        "invalid",
+      ],
+      [
+        "Office document XML declaring a Python-only codec",
+        docx('<?xml version="1.0" encoding="unicode_escape"?>' + documentXml),
+        "invalid",
+      ],
+      [
+        "Office XML with a UTF-8 BOM and a conflicting declaration",
+        docx('\uFEFF<?xml version="1.0" encoding="ISO-8859-1"?>' + documentXml),
+        "invalid",
+      ],
+      [
+        "Office XML with a duplicate UTF-8 BOM",
+        docx("\uFEFF\uFEFF" + documentXml),
+        "invalid",
+      ],
+      [
+        "Office XML encoded in UTF-16 with a matching declaration and BOM",
         docx(
-          '<?xml version="1.0" encoding="x-fictional"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>',
+          Buffer.from(
+            '\uFEFF<?xml version="1.0" encoding="UTF-16"?>' + documentXml,
+            "utf16le",
+          ),
+        ),
+        "invalid",
+      ],
+      [
+        "BOM-less UTF-16 Office XML declaring UTF-8",
+        docx(
+          Buffer.from(
+            '<?xml version="1.0" encoding="UTF-8"?>' + documentXml,
+            "utf16le",
+          ),
+        ),
+        "invalid",
+      ],
+      [
+        "Office XML declaring UTF-8 and containing Latin-1 bytes",
+        docx(
+          Buffer.from(
+            '<?xml version="1.0" encoding="UTF-8"?>' + documentXml,
+            "latin1",
+          ),
         ),
         "invalid",
       ],
@@ -457,6 +537,51 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
       await expect(convertDocument(source)).resolves.toEqual({
         status: "limit_exceeded",
       });
+    }, 45_000);
+
+    it("rejects a PDF with a Poppler page syntax error after inspection", async () => {
+      const source = pdf([""], {
+        pageStream: "BT /F1 5 Tf fictionalOperator ET",
+      });
+      await expect(inspectDocument(source)).resolves.toMatchObject({
+        status: "supported",
+        format: "pdf",
+      });
+      await expect(convertDocument(source)).resolves.toEqual({
+        status: "invalid",
+      });
+    }, 45_000);
+
+    it("reports a Poppler output-open failure as a fixed worker error", async () => {
+      const source = pdf(["Fictional agreement"]);
+      const entryPathSource = new URL("./conversion.py", import.meta.url);
+      const entrySource = await readFile(entryPathSource, "utf8");
+      const scratch = await mkdtemp(join(tmpdir(), "opencharter-conversion-"));
+      const run = vi.spyOn(sandbox, "runDocumentSandbox");
+      try {
+        const entryPath = join(scratch, "conversion.py");
+        // Make the real Poppler command fail when opening its fixed output path.
+        await writeFile(
+          entryPath,
+          `import os\nos.mkdir('/tmp/pages.txt')\n${entrySource}`,
+        );
+        run.mockImplementation((mode, input) =>
+          runSandboxedPython(mode, input, { entryPath, timeoutMs: 20_000 }),
+        );
+        await expect(inspectDocument(source)).resolves.toMatchObject({
+          status: "supported",
+          format: "pdf",
+        });
+        await expect(convertDocument(source)).rejects.toMatchObject({
+          name: "DocumentConversionError",
+          message: "Document inspection or conversion failed",
+          stack:
+            "DocumentConversionError: Document inspection or conversion failed",
+        });
+      } finally {
+        run.mockRestore();
+        await rm(scratch, { recursive: true, force: true });
+      }
     }, 45_000);
 
     it("fails closed for an unavailable runtime", async () => {
