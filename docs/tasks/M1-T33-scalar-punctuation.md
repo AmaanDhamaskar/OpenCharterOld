@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T33-scalar-punctuation |
 | Base | task/M1-T29-scalar-citations |
 | Depends on | T29 candidate f5c8b56 |
@@ -26,6 +26,14 @@ Only apps/worker/src/documents/proposals-scalars.ts, per-page and quote length c
 - [ ] Verify the documented UTF-16 page and quote limits in all entry points before boundary scanning or passing pages to a model. The orchestrator reproduced acceptance of 65,538 UTF-16 units on a single page with 32,769 supplementary characters. The pinned Zod max on a string counts code points. Test both sides of the limit including supplementary characters and assert the adapter never receives oversize input.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Apply SECURITY.md section 5. No live models, credentials or real data.
 
+## Rewritten scope after round 3
+
+I reviewed the complete diff from f5c8b56 through 9a8832b. The page bounds, connector symmetry and tests can stay. The new scale expression uses a general range currency matcher inside a word. That makes the result depend on a later dollar sign and confuses ordinary words with currency. The dash handling also accepts a line break for a scale but only a space for a prose compound. Retain PR #38 and replace the suffix classification with a single bounded token rule. This is a rewrite under the two-fix limit. Review the entire branch afresh before integration.
+
+- [ ] A scale ends at a word boundary or an immediately attached supported currency marker. Do not split a prose word based on a symbol separated from that word by whitespace. Retain the supported compact currency forms. Define and test the exact marker grammar. Ordinary range endpoints can still use the documented currency gaps.
+- [ ] For a dash starting a new bullet, apply the same classification after a space or a folded line break. Preserve compact prose compounds unless followed by a documented currency token. Keep genuine wrapped scales ineligible as standalone amounts.
+- [ ] Cover both round 3 findings through all entry points with positive and negative controls and exact spans. Retain all earlier regressions. The scope is the above syntactic distinctions. Do not attempt sentence interpretation or extend the recognized languages.
+
 ## Log
 
 - todo — Separate punctuation checks after T29 reached its direct fix limit. Target PR #30 before combined verification.
@@ -47,3 +55,5 @@ Only apps/worker/src/documents/proposals-scalars.ts, per-page and quote length c
 - changes_requested — Second fix executor assigned to distinguish prose compounds after a bullet from genuine scale suffixes. Preserve exact amount and date regressions.
 
 - in_review — PR #38 at 3316dc6. Fresh third review assigned for compact prose bullets, ambiguity handling and exact citation limits.
+
+- changes_requested — Round 3. I read the full diff and rewrote the remaining work around a single bounded scale-token rule. Fresh executor assigned to the rewrite on PR #38. Preserve all prior regressions and require independent approval.
