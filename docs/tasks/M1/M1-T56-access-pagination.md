@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T56-access-pagination |
 | Base | milestone/M1 |
 | Depends on | M0-T07, T32 |
@@ -63,3 +63,5 @@ dependency versions and licensing are unchanged.
 - in_review — PR #66 at 82a9f0e. Integrated the milestone’s task folder move to unblock GitHub CI. The same nine application and test files and 18 added task documentation lines were verified unchanged. Round 2 continues.
 
 - in_review — APPROVE. Hosted run 49141806985 passed. Round 2 independently verified 1,084 unit and 48 browser checks and the integrated task relocation. Queue the merge behind T47 or T67 so the milestone push uses protected callback handling.
+
+- done — PR #66 squash-merged. All memberships and invitations are reachable. Paging moves focus to the updated heading. T67 now protects callback traces.
