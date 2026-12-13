@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T08-safe-conversion |
 | Base | milestone/M1 |
 | Depends on | T25 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — The real PDF, DOCX and PPTX paths passed the initial sandbox check. Calc stopped on XLSX. Retest under unchanged limits and decline XLSX explicitly if it cannot run safely.
 
 - in_progress — Resumed executor at 44f2b5f. Confirm parser checks in the real sandbox. XLSX declined after the installed Calc build stopped under the limits.
+
+- in_review — PR #37 at 6cc96ca. Fresh reviewer assigned to repeat the 27 real converter tests. PDF, DOCX and PPTX supported within the documented limits. XLSX declined because Calc failed isolation checks.
