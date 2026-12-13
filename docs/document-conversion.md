@@ -39,8 +39,11 @@ version as the anchor for page citations.
 - Transitional DOCX and PPTX are accepted as a conservative subset of the corresponding
   macro-free ZIP/XML formats. The package manifest, canonical main part, core relationship
   and main XML element must agree. Every part and internal relationship must pass the allowlist,
-  and the ZIP entries must have distinct safe paths, expand to their declared lengths and pass
-  CRC checks. Plain document text, slides and supported PNG/JPEG resources are included.
+  and the single-volume ZIP must have consistent local and central entry records, including
+  any streaming data descriptors. ZIP64 and alternate Unicode path records are excluded.
+  Entries must have distinct safe paths, expand to their declared lengths and pass CRC checks.
+  Plain document text, slides and single-image PNG/JPEG resources are included. Images must
+  pass format-specific framing checks and decode within a limit of 16,777,216 pixels per image.
   Spreadsheet files, legacy Office, ODF, RTF, HTML, templates, macros, embedded packages and
   objects, external relationships, hyperlinks, Word field instructions and unrecognized
   extension parts are outside the accepted profile. Common files using excluded features need a safe
@@ -67,7 +70,8 @@ output. No content or parser diagnostics are logged by the worker.
 
 Install the [sandbox prerequisites](converter-sandbox.md#runtime-prerequisites), including
 distribution Python, Poppler and Bubblewrap. Add the distribution's pikepdf package and qpdf
-library to the mounted Python and system library paths. Set
+library to the mounted Python and system library paths. Add distribution Pillow (`python3-pil`
+on Debian) to inspect and convert Office packages containing supported images. Set
 `OPENCHARTER_CONVERTER_LIBREOFFICE` to a trusted, patched local LibreOffice installation for
 Office conversion. Office inspection uses Python and can run without LibreOffice installed.
 Run the following under the unprivileged worker account, on the service's Linux isolation policy.
@@ -87,6 +91,7 @@ covers the hard timeout, descendant cleanup, and enforced process and memory lim
 | Distribution Python | 3.13.5 | Python Software Foundation License |
 | pikepdf | 9.5.2 | MPL-2.0 |
 | qpdf shared library | 12.2.0 | Apache-2.0 |
+| Pillow (Office image validation) | 11.1.0 (Debian 11.1.0-5+deb13u4) | MIT-CMU (PIL licence) |
 | Poppler utilities | 25.03.0 | GPL, with file-level variants in distribution notices |
 | LibreOffice headless | 26.8.0.0.alpha0 local smoke build | MPL-2.0, with notices for bundled components |
 | Zod (existing workspace pin) | 4.6.7 | MIT |

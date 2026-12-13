@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { docx, pdf, pptx, xlsx, zip } from "./conversion-fixtures.ts";
+import {
+  docx,
+  docxWithImage,
+  jpeg,
+  pdf,
+  png,
+  pptx,
+  xlsx,
+  zip,
+} from "./conversion-fixtures.ts";
 import {
   convertDocument,
   DocumentConversionError,
@@ -77,6 +86,80 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
       65_000,
     );
 
+    it.each(["signed", "unsigned"] as const)(
+      "accepts Office ZIP entries with matching %s data descriptors",
+      async (descriptor) => {
+        await expect(
+          inspectDocument(docx(undefined, "", [], descriptor)),
+        ).resolves.toMatchObject({ status: "supported", format: "docx" });
+      },
+      25_000,
+    );
+
+    it.each([
+      ["version", 4],
+      ["flags", 6],
+      ["compression method", 8],
+      ["timestamp", 10],
+      ["CRC", 14],
+      ["compressed size", 18],
+      ["expanded size", 22],
+    ] as const)(
+      "denies a ZIP local %s that differs from the central record",
+      async (_, offset) => {
+        const source = docx();
+        source.writeUInt8(source.readUInt8(offset) ^ 1, offset);
+        await expect(inspectDocument(source)).resolves.toEqual({
+          status: "invalid",
+        });
+        await expect(convertDocument(source)).resolves.toEqual({
+          status: "invalid",
+        });
+      },
+      45_000,
+    );
+
+    it("denies a data descriptor that differs from the central record", async () => {
+      const source = docx(undefined, "", [], "signed");
+      const directory = source.readUInt32LE(source.length - 6);
+      const firstEntrySize = source.readUInt32LE(directory + 20);
+      const descriptor = 30 + source.readUInt16LE(26) + firstEntrySize;
+      source.writeUInt8(source.readUInt8(descriptor + 4) ^ 1, descriptor + 4);
+      await expect(inspectDocument(source)).resolves.toEqual({
+        status: "invalid",
+      });
+      await expect(convertDocument(source)).resolves.toEqual({
+        status: "invalid",
+      });
+    }, 45_000);
+
+    it.each([
+      ["png", png()],
+      ["jpeg", jpeg],
+    ] as const)(
+      "checks and converts a real DOCX with a %s image",
+      async (format, data) => {
+        const source = docxWithImage(format, data);
+        await expect(inspectDocument(source)).resolves.toMatchObject({
+          status: "supported",
+          format: "docx",
+        });
+        const converted = await convertDocument(source);
+        expect(converted).toMatchObject({
+          status: "text",
+          format: "docx",
+          pages: screen.slice(0, 1),
+        });
+        if (!("canonicalPdf" in converted) || !converted.canonicalPdf) {
+          throw new Error("Missing Office PDF derivative");
+        }
+        expect(converted.canonicalPdf.toString("latin1")).toMatch(
+          /\/Subtype\s*\/Image\b/u,
+        );
+      },
+      45_000,
+    );
+
     it.each([
       ["HTML", Buffer.from("<html><p>Fictional</p></html>"), "unsupported"],
       ["plain ZIP", zip([["notes.txt", "fictional notes"]]), "unsupported"],
@@ -84,11 +167,51 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
       ["truncated PDF", pdf(["Fictional"]).subarray(0, -15), "invalid"],
       ["truncated ZIP", docx().subarray(0, -10), "invalid"],
       [
+        "ZIP with bytes after the directory end",
+        Buffer.concat([docx(), Buffer.of(0)]),
+        "invalid",
+      ],
+      [
         "extension spoof",
         docx(undefined, "", [
           ["word/media/a.png", pdf(["Fictional"]), "image/png"],
         ]),
         "invalid",
+      ],
+      [
+        "PNG with just the signature",
+        docxWithImage("png", png().subarray(0, 8)),
+        "invalid",
+      ],
+      [
+        "PNG missing its terminal CRC",
+        docxWithImage("png", png().subarray(0, -4)),
+        "invalid",
+      ],
+      [
+        "PNG with corrupt compressed pixels",
+        docxWithImage("png", png(1, 1, Buffer.of(0))),
+        "invalid",
+      ],
+      [
+        "JPEG with just the signature",
+        docxWithImage("jpeg", jpeg.subarray(0, 3)),
+        "invalid",
+      ],
+      [
+        "JPEG missing its end marker",
+        docxWithImage("jpeg", jpeg.subarray(0, -2)),
+        "invalid",
+      ],
+      [
+        "JPEG with bytes after its end marker",
+        docxWithImage("jpeg", Buffer.concat([jpeg, jpeg])),
+        "invalid",
+      ],
+      [
+        "PNG pixel limit",
+        docxWithImage("png", png(4097, 4096)),
+        "limit_exceeded",
       ],
       [
         "Office binary part",
@@ -184,10 +307,10 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
         "ZIP entry whose declared size and CRC cover only a prefix",
         docx(undefined, "", [
           [
-            "word/media/fictional.png",
-            Buffer.from("89504e470d0a1a0a00000000", "hex"),
-            "image/png",
-            Buffer.from("89504e470d0a1a0a", "hex"),
+            "word/styles.xml",
+            '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>extra',
+            "wordprocessingml.styles",
+            '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>',
           ],
         ]),
         "invalid",

@@ -1,9 +1,10 @@
-import { crc32, deflateRawSync } from "node:zlib";
+import { crc32, deflateRawSync, deflateSync } from "node:zlib";
 
 type ZipFixtureValue = string | Buffer;
 type ZipFixtureEntry = [string, ZipFixtureValue, declared?: ZipFixtureValue];
+type ZipDescriptor = "signed" | "unsigned";
 
-export function zip(entries: ZipFixtureEntry[]) {
+export function zip(entries: ZipFixtureEntry[], descriptor?: ZipDescriptor) {
   const local: Buffer[] = [];
   const directory: Buffer[] = [];
   let offset = 0;
@@ -16,6 +17,7 @@ export function zip(entries: ZipFixtureEntry[]) {
     const header = Buffer.alloc(30);
     header.writeUInt32LE(0x04034b50);
     header.writeUInt16LE(20, 4);
+    if (descriptor) header.writeUInt16LE(8, 6);
     header.writeUInt16LE(8, 8);
     header.writeUInt32LE(crc32(declaredData), 14);
     header.writeUInt32LE(compressed.length, 18);
@@ -26,9 +28,17 @@ export function zip(entries: ZipFixtureEntry[]) {
     entry.writeUInt16LE(20, 4);
     header.copy(entry, 6, 4, 30);
     entry.writeUInt32LE(offset, 42);
-    local.push(header, path, compressed);
+    let trailer = Buffer.alloc(0);
+    if (descriptor) {
+      const signatureLength = descriptor === "signed" ? 4 : 0;
+      trailer = Buffer.alloc(signatureLength + 12);
+      if (signatureLength) trailer.writeUInt32LE(0x08074b50);
+      header.copy(trailer, signatureLength, 14, 26);
+      header.fill(0, 14, 26);
+    }
+    local.push(header, path, compressed, trailer);
     directory.push(entry, path);
-    offset += header.length + path.length + compressed.length;
+    offset += header.length + path.length + compressed.length + trailer.length;
     directorySize += entry.length + path.length;
   }
   const end = Buffer.alloc(22);
@@ -61,10 +71,11 @@ function office(
   parts: FixturePart[],
   rootRels = "",
   extras: FixturePart[] = [],
+  descriptor?: ZipDescriptor,
 ) {
   const [main] = parts;
   const all = [...parts, ...extras];
-  return zip([
+  const entries: ZipFixtureEntry[] = [
     [
       "[Content_Types].xml",
       `<Types xmlns="${schemas}/package/2006/content-types">
@@ -86,13 +97,15 @@ function office(
       data,
       declared,
     ]),
-  ]);
+  ];
+  return zip(entries, descriptor);
 }
 
 export function docx(
   content?: string,
   rootRels = "",
   extras: FixturePart[] = [],
+  descriptor?: ZipDescriptor,
 ) {
   return office(
     [
@@ -108,8 +121,71 @@ export function docx(
     ],
     rootRels,
     extras,
+    descriptor,
   );
 }
+
+export function docxWithImage(format: "png" | "jpeg", bytes: Buffer) {
+  const image = `media/fictional.${format}`;
+  return docx(
+    `<w:document xmlns:w="${schemas}/wordprocessingml/2006/main"
+        xmlns:r="${relationNamespace}"
+        xmlns:wp="${schemas}/drawingml/2006/wordprocessingDrawing"
+        xmlns:a="${schemas}/drawingml/2006/main"
+        xmlns:pic="${schemas}/drawingml/2006/picture">
+      <w:body><w:p><w:r><w:t>Fictional agreement</w:t></w:r><w:r><w:drawing>
+        <wp:inline><wp:extent cx="914400" cy="914400"/><wp:docPr id="1" name="Fixture"/>
+          <a:graphic><a:graphicData uri="${schemas}/drawingml/2006/picture"><pic:pic>
+            <pic:nvPicPr><pic:cNvPr id="0" name="Fixture"/><pic:cNvPicPr/></pic:nvPicPr>
+            <pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
+            <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="914400" cy="914400"/></a:xfrm>
+              <a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>
+          </pic:pic></a:graphicData></a:graphic>
+        </wp:inline>
+      </w:drawing></w:r></w:p></w:body>
+    </w:document>`,
+    "",
+    [
+      [
+        "word/_rels/document.xml.rels",
+        relationships(relationship("image", image)),
+        "",
+      ],
+      [`word/${image}`, bytes, `image/${format}`],
+    ],
+  );
+}
+
+export function png(
+  width = 2,
+  height = 2,
+  raster = deflateSync(Buffer.from([0, 84, 200, 0, 147, 30])),
+) {
+  function chunk(name: string, payload: Buffer) {
+    const frame = Buffer.alloc(12 + payload.length);
+    frame.writeUInt32BE(payload.length);
+    frame.write(name, 4, "ascii");
+    payload.copy(frame, 8);
+    frame.writeUInt32BE(crc32(frame.subarray(4, -4)), frame.length - 4);
+    return frame;
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // 8-bit grayscale.
+  return Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    chunk("IHDR", header),
+    chunk("IDAT", raster),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+// An 8-by-8 grayscale gradient encoded as a progressive JPEG.
+export const jpeg = Buffer.from(
+  "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wgALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAf/aAAgBAQAAAAE//8QAFhAAAwAAAAAAAAAAAAAAAAAAAAIF/9oACAEBAAEFAkjn/8QAFRABAQAAAAAAAAAAAAAAAAAAADL/2gAIAQEABj8Cl//EABYQAAMAAAAAAAAAAAAAAAAAAAAB8P/aAAgBAQABPyGCP//aAAgBAQAAABB//8QAFRABAQAAAAAAAAAAAAAAAAAAADH/2gAIAQEAAT8Qiv/Z",
+  "base64",
+);
 
 export function xlsx() {
   return office([

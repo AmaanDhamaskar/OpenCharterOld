@@ -21,6 +21,7 @@ FILE_LIMIT = 8 * 1024 * 1024
 PAGE_LIMIT = 256
 PAGE_TEXT_LIMIT = 65_536
 DOCUMENT_TEXT_LIMIT = 1_048_576
+IMAGE_PIXEL_LIMIT = 16 * 1024 * 1024
 
 OOXML = "http://schemas.openxmlformats.org/"
 OFFICE = OOXML + "officeDocument/2006/"
@@ -73,8 +74,16 @@ ACTIVE_ELEMENTS = {
     "externallink", "externalreference", "connection", "attachedtemplate", "movie", "sound",
 }
 PART_NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*")
-IMAGE_MAGIC = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff"}
-ZIP_LOCAL_HEADER = struct.Struct("<26xHH")  # Finish with filename and extra data lengths.
+IMAGE_FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG"}
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PNG_CHUNK = struct.Struct(">I4s")
+JPEG_FILL = re.compile(rb"\xff*")
+ZIP_LOCAL_HEADER = struct.Struct("<4s5H3I2H")
+ZIP_DIRECTORY_HEADER_SIZE = 46
+ZIP_END_RECORD = struct.Struct("<4s4H2IH")
+ZIP_EXTRA_HEADER = struct.Struct("<HH")
+ZIP_DESCRIPTOR = struct.Struct("<III")
+ZIP_DESCRIPTOR_FLAG = 0x08
 
 
 class Rejected(Exception):
@@ -116,55 +125,113 @@ def xml(data):
     return ET.fromstring(data, parser=ET.XMLParser(target=DocumentXML()))
 
 
-def read_member(archive, source, info):
-    # Opening validates the local header, filename and entry overlap. ZipExtFile's
-    # reads trust the declared size and silently discard extra inflated bytes.
-    with archive.open(info):
-        name_size, extra_size = ZIP_LOCAL_HEADER.unpack_from(source, info.header_offset)
-        start = info.header_offset + ZIP_LOCAL_HEADER.size + name_size + extra_size
-        compressed = source[start:start + info.compress_size]
-        if len(compressed) != info.compress_size:
+def validate_zip_extra(extra):
+    offset = 0
+    while offset < len(extra):
+        tag, length = ZIP_EXTRA_HEADER.unpack_from(extra, offset)
+        offset += ZIP_EXTRA_HEADER.size + length
+        if offset > len(extra):
             raise Rejected("invalid")
-        if info.compress_type == zipfile.ZIP_DEFLATED:
-            decoder = zlib.decompressobj(-zlib.MAX_WBITS)
-            data = decoder.decompress(compressed, info.file_size + 1)
-            if not decoder.eof or decoder.unused_data:
-                raise Rejected("invalid")
-        else:
-            data = bytes(compressed)
+        if tag in (0x0001, 0x7075):  # ZIP64, alternate Unicode filename
+            raise Rejected("unsafe")
+
+
+def member_start(source, info, boundary):
+    # Check the local record before using the central record to read the retained source.
+    (signature, version, flags, method, time, date, crc, compressed, expanded,
+     name_size, extra_size) = ZIP_LOCAL_HEADER.unpack_from(source, info.header_offset)
+    name_start = info.header_offset + ZIP_LOCAL_HEADER.size
+    extra_start = name_start + name_size
+    start = extra_start + extra_size
+    end = start + info.compress_size
+    year, month, day, hour, minute, second = info.date_time
+    expected_time = hour << 11 | minute << 5 | second // 2
+    expected_date = (year - 1980) << 9 | month << 5 | day
+    if (signature != b"PK\x03\x04" or version != (info.extract_version | info.reserved << 8) or
+            flags != info.flag_bits or method != info.compress_type or
+            time != expected_time or date != expected_date or end > boundary or
+            source[name_start:extra_start] != info.filename.encode("ascii")):
+        raise Rejected("invalid")
+    validate_zip_extra(source[extra_start:start])
+    declared = (info.CRC, info.compress_size, info.file_size)
+    if flags & ZIP_DESCRIPTOR_FLAG:
+        # Streaming ZIPs may use a signed or unsigned descriptor after the data.
+        if (crc, compressed, expanded) != (0, 0, 0):
+            raise Rejected("invalid")
+        descriptor = source[end:boundary]
+        if len(descriptor) == ZIP_DESCRIPTOR.size + 4 and descriptor[:4] == b"PK\x07\x08":
+            descriptor = descriptor[4:]
+        if len(descriptor) != ZIP_DESCRIPTOR.size or ZIP_DESCRIPTOR.unpack(descriptor) != declared:
+            raise Rejected("invalid")
+    elif end != boundary or (crc, compressed, expanded) != declared:
+        raise Rejected("invalid")
+    return start
+
+
+def read_member(source, member):
+    info, start = member
+    compressed = source[start:start + info.compress_size]
+    # ZipExtFile trusts the declared size and silently discards extra inflated bytes.
+    if info.compress_type == zipfile.ZIP_DEFLATED:
+        decoder = zlib.decompressobj(-zlib.MAX_WBITS)
+        data = decoder.decompress(compressed, info.file_size + 1)
+        if not decoder.eof or decoder.unused_data:
+            raise Rejected("invalid")
+    else:
+        data = bytes(compressed)
     if len(data) != info.file_size or zlib.crc32(data) != info.CRC:
         raise Rejected("invalid")
     return data
 
 
 def member_index(archive, source):
-    entries = archive.infolist()
+    entries = sorted(archive.infolist(), key=lambda info: info.header_offset)
     if len(entries) > 1024:
         raise Rejected("limit_exceeded")
     if (sum(info.file_size for info in entries) > 24 * 1024 * 1024 or
             any(info.file_size > FILE_LIMIT for info in entries)):
         raise Rejected("limit_exceeded")
+    end_offset = len(source) - len(archive.comment) - ZIP_END_RECORD.size
+    (signature, disk, directory_disk, disk_count, count, directory_size,
+     directory_start, comment_size) = ZIP_END_RECORD.unpack_from(source, end_offset)
+    if (signature != b"PK\x05\x06" or disk or directory_disk or
+            disk_count != count or count != len(entries) or comment_size != len(archive.comment) or
+            directory_start + directory_size != end_offset or archive.start_dir != directory_start or
+            not entries or entries[0].header_offset != 0):
+        raise Rejected("invalid")
     seen = set()
     members = {}
-    for info in entries:
+    parsed_directory_size = 0
+    for index, info in enumerate(entries):
         name = info.filename.removesuffix("/")
         kind = stat.S_IFMT(info.external_attr >> 16)
         accepted_kind = stat.S_IFDIR if info.is_dir() else stat.S_IFREG
+        allowed_flags = 0x0800 | ZIP_DESCRIPTOR_FLAG  # UTF-8 name, streaming descriptor
+        if info.compress_type == zipfile.ZIP_DEFLATED:
+            allowed_flags |= 0x0006  # Deflate compression level hints
         if (
             info.orig_filename != info.filename or
             (name not in ("[Content_Types].xml", "_rels/.rels") and
              not PART_NAME.fullmatch(name)) or
             name.lower() in seen or kind not in (0, accepted_kind) or
-            info.flag_bits & 0x41 or
+            info.flag_bits & ~allowed_flags or info.volume or
             info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
         ):
             raise Rejected("unsafe")
+        validate_zip_extra(info.extra)
+        parsed_directory_size += (
+            ZIP_DIRECTORY_HEADER_SIZE + len(info.filename) + len(info.extra) + len(info.comment)
+        )
+        boundary = entries[index + 1].header_offset if index + 1 < len(entries) else directory_start
+        member = (info, member_start(source, info, boundary))
         seen.add(name.lower())
         if info.is_dir():
-            if info.file_size or read_member(archive, source, info):
+            if info.file_size or read_member(source, member):
                 raise Rejected("invalid")
         else:
-            members[name] = info
+            members[name] = member
+    if parsed_directory_size != directory_size:
+        raise Rejected("invalid")
     return members
 
 
@@ -234,7 +301,7 @@ def validate_relationships(root, path, types, main):
             if path != "_rels/.rels" or resolved != main:
                 raise Rejected("invalid")
             main_count += 1
-        if (role == OFFICE_REL + "image") != (mime in IMAGE_MAGIC):
+        if (role == OFFICE_REL + "image") != (mime in IMAGE_FORMATS):
             raise Rejected("invalid")
     if path == "_rels/.rels" and main_count != 1:
         raise Rejected("invalid")
@@ -246,7 +313,7 @@ def inspect_office(source, write_package):
         members = member_index(archive, view)
         if "[Content_Types].xml" not in members:
             raise Rejected("unsupported")
-        manifest = read_member(archive, view, members["[Content_Types].xml"])
+        manifest = read_member(view, members["[Content_Types].xml"])
         types = part_types(xml(manifest), members)
         candidates = [name for name, data in FORMATS.items() if data[0] in members]
         if not candidates:
@@ -265,21 +332,115 @@ def inspect_office(source, write_package):
         if write_package:
             with zipfile.ZipFile(f"/tmp/source.{kind}", "w") as clean:
                 clean.writestr("[Content_Types].xml", manifest)
-                validate_parts(archive, view, members, types, main, main_tag, clean)
+                validate_parts(view, members, types, main, main_tag, clean)
         else:
-            validate_parts(archive, view, members, types, main, main_tag, None)
+            validate_parts(view, members, types, main, main_tag, None)
         return kind
 
 
-def validate_parts(archive, source, members, types, main, main_tag, clean):
-    for name, info in members.items():
+def validate_png(data):
+    if not data.startswith(PNG_SIGNATURE):
+        raise Rejected("invalid")
+    view = memoryview(data)
+    offset = len(PNG_SIGNATURE)
+    seen_palette = False
+    seen_data = False
+    data_ended = False
+    while offset < len(data):
+        size, kind = PNG_CHUNK.unpack_from(view, offset)
+        payload_end = offset + PNG_CHUNK.size + size
+        crc, = struct.unpack_from(">I", view, payload_end)
+        if zlib.crc32(view[offset + 4:payload_end]) != crc:
+            raise Rejected("invalid")
+        if not re.fullmatch(rb"[A-Za-z]{2}[A-Z][A-Za-z]", kind):
+            raise Rejected("invalid")
+        if kind == b"IHDR":
+            if offset != len(PNG_SIGNATURE) or size != 13:
+                raise Rejected("invalid")
+        elif offset == len(PNG_SIGNATURE):
+            raise Rejected("invalid")
+        offset = payload_end + 4
+        if kind == b"IEND":
+            if size or not seen_data or offset != len(data):
+                raise Rejected("invalid")
+            return
+        if kind in (b"acTL", b"fcTL", b"fdAT") or (kind[:1].isupper() and
+                kind not in (b"IHDR", b"PLTE", b"IDAT")):
+            raise Rejected("unsafe")
+        if kind == b"PLTE":
+            if seen_palette or seen_data or not size or size > 768 or size % 3:
+                raise Rejected("invalid")
+            seen_palette = True
+        if kind == b"IDAT":
+            if data_ended:
+                raise Rejected("invalid")
+            seen_data = True
+        elif seen_data:
+            data_ended = True
+    raise Rejected("invalid")
+
+
+def validate_jpeg(data):
+    if not data.startswith(b"\xff\xd8"):
+        raise Rejected("invalid")
+    offset = 2
+    scanning = False
+    seen_scan = False
+    while offset < len(data):
+        marker_start = data.find(b"\xff", offset) if scanning else offset
+        if marker_start < 0 or data[marker_start] != 0xff:
+            raise Rejected("invalid")
+        code_at = JPEG_FILL.match(data, marker_start).end()
+        if code_at == len(data):
+            raise Rejected("invalid")
+        code = data[code_at]
+        offset = code_at + 1
+        if scanning and (code == 0 or 0xd0 <= code <= 0xd7):
+            continue  # Byte stuffing or a restart marker inside the scan.
+        if code == 0xd9:
+            if not seen_scan or offset != len(data):
+                raise Rejected("invalid")
+            return
+        if code < 0xc0 or 0xd0 <= code <= 0xd8:
+            raise Rejected("invalid")
+        size, = struct.unpack_from(">H", data, offset)
+        if size < 2 or offset + size > len(data):
+            raise Rejected("invalid")
+        offset += size
+        scanning = code == 0xda
+        seen_scan |= scanning
+    raise Rejected("invalid")
+
+
+def validate_image(data, mime):
+    from PIL import Image
+
+    expected = IMAGE_FORMATS[mime]
+    if expected == "PNG":
+        validate_png(data)
+    else:
+        validate_jpeg(data)
+    try:
+        with Image.open(io.BytesIO(data), formats=[expected]) as image:
+            if image.format != expected or getattr(image, "n_frames", 1) != 1:
+                raise Rejected("unsafe")
+            if image.width * image.height > IMAGE_PIXEL_LIMIT:
+                raise Rejected("limit_exceeded")
+            image.load()  # Opening parses headers. This also decodes the pixel data.
+    except Image.DecompressionBombError:
+        raise Rejected("limit_exceeded") from None
+    except (EOFError, OSError, SyntaxError, ValueError):
+        raise Rejected("invalid") from None
+
+
+def validate_parts(source, members, types, main, main_tag, clean):
+    for name, member in members.items():
         if name == "[Content_Types].xml":
             continue  # The manifest was already read and parsed.
-        data = read_member(archive, source, info)
+        data = read_member(source, member)
         mime = types.get(name)
-        if mime in IMAGE_MAGIC:
-            if not data.startswith(IMAGE_MAGIC[mime]):
-                raise Rejected("invalid")
+        if mime in IMAGE_FORMATS:
+            validate_image(data, mime)
         elif mime == REL_MIME:
             validate_relationships(xml(data), name, types, main)
         elif mime in OFFICE_TYPES or mime == CORE_MIME or name == main:
