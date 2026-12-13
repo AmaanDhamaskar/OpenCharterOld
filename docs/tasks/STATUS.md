@@ -76,7 +76,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | todo | `task/M1-T13-confirmed-terms` | 0 | Bind each decision to its exact zero-based proposal index and verified reviewer. See decision 0011. |
 | [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Use T43 to encrypt and authenticate each decision independently. See decision 0011. |
 | [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Wait for T12, T14 and T30. |
-| [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Wait for T09 and T41 before connecting the vault UI. |
+| [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Wait for T09 and T45 before connecting the vault UI. |
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
 | [M1-T18](M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
 | [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Wait for T10, T16, T32, T36 and T37. |
@@ -105,6 +105,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T42](M1-T42-extraction-rpc.md) | Company-bound background extraction transport | todo | `task/M1-T42-extraction-rpc` | 0 | Split background transport from T12. Wait for T38 and the reviewed T34 and T35 interfaces. |
 | [M1-T43](M1-T43-decision-encryption.md) | Authenticate each term decision independently | done | `task/M1-T43-decision-encryption` | 1 | PR #47 squash-merged. The decision context binds company, document, version, proposal, actor, action and decision ID. T14 will use it. |
 | [M1-T44](M1-T44-directory-conflicts.md) | Keep directory names out of conflict diagnostics | done | `task/M1-T44-directory-conflicts` | 1 | PR #49 squash-merged. Verified the log fix with bound parameters and parameter logging disabled. Integrate into T32 before review. T38 owns the next migration. |
+| [M1-T45](M1-T45-vault-actions.md) | Scoped web metadata edits and original attachment downloads | todo | `task/M1-T45-vault-actions` | 0 | T41, T34 and T35 are approved. Keep the server operations separate from the T16 interactive workspace. |
 
 ## Local verification environment
 
