@@ -1,0 +1,33 @@
+# M1-T69 Manage officer and director appointments from the directory
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T69-appointments-ui |
+| Base | milestone/M1 |
+| Depends on | T03, T32, T37, T41, T46, T55 |
+| Requirements | REC-1, REC-2, REC-6, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give authorized Record users a dedicated leadership history view linked from the existing directory. Split this view from the company profile as T46 supplies the operations and T55 supplies exact version links.
+
+## Scope
+
+Only a new /record/appointments route, a link in the directory, related tests, docs and independent browser cases imported by the existing directory.spec.ts. Use existing T46 helpers, T32 directory and shared UI. Do not change shell files, auth fixtures, Playwright configs, package exports, database or vault UI.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] List all dated officer and director appointments with person and role, current and prior terms, date boundaries, scheduled entries, paging and exact links to the directory. Provide accessible creation, editing and ending of terms. Make every eligible person selectable, including on later pages. Support optional authorized Record evidence for a change using an exact version. Use descriptive choices without requiring UUID entry. Keep evidence on the immutable event.
+- [ ] Use T46 with render-bound company, record and displayed microsecond revision and fresh authorization. Validate untrusted form fields, check authority for every reference, prevent stale or cross-company changes and avoid leaking names and document titles in URLs or logs. Handle empty, stale, invalid, denied, loading and error states. No legal advice or equity math.
+- [ ] Cover authorized changes and historical reads, direct denials and stale submissions. Include keyboard and mobile browser checks in the disposable production Auth suite with fictional people and synthetic metadata. Use no worker credentials or new launcher options. T19 will link the company profile and T23 will verify integration with real uploaded evidence.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — T16 upload controls are unnecessary for the independent directory view. Use the approved T55 version navigation and the existing isolated Auth fixtures.

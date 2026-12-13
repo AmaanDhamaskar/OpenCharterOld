@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T19-record-ui |
 | Base | milestone/M1 |
-| Depends on | T03, T10, T16, T32, T36, T37, T46 |
+| Depends on | T03, T10, T32, T36, T37, T46, T55, T69 |
 | Requirements | REC-1, REC-2, REC-6, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use the T37 appointment APIs and the corrected T36 input limits.
 
 - todo — Use T46 for profile and appointment reads and saves. T19 owns the accessible forms, exact vault and directory links and browser tests.
+
+- todo — T69 supplies the dated appointment editor, list and browser tests. Link it from the profile. Use T55 for exact charter and bylaws navigation. Its version links are sufficient without T16’s upload controls. T23 still verifies the combined workflow.
