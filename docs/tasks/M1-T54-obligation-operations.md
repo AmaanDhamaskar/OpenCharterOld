@@ -39,3 +39,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix assigned for bounded owner paging, an independent admin check and server-captured write targets. Hosted run 49097230076 passed.
 
 - in_review — PR #59 at 22048d5. Second review assigned after the roster and admin changes. The 1,002-member regression passed. T21 will bind write targets inside server actions.
+
+- in_review — APPROVE. Hosted run 49103238700 passed. 838 unit tests passed, including the large roster. The optional local PostgREST probe stopped during container startup. T21 covers integrated browser behavior.
