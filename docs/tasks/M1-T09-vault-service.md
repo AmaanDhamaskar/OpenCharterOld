@@ -48,3 +48,5 @@ The reviewed T08 and T25 components lack a caller cancellation parameter. Extend
 - in_review — PR #57 at ba7042b. Second review assigned for the complete handlers including identical 404 responses to read-only Equity actors across predecessor cases. The executor passed 786 tests.
 
 - changes_requested — Round 2 confirmed uniform Equity denials. Second fix queued to propagate cancellation through inspection and child cleanup. Hosted run 49095131610 passed.
+
+- changes_requested — Second fix assigned. Extend the sandbox cancellation path to cover active inspection and verify it with the real converter and isolation tests.
