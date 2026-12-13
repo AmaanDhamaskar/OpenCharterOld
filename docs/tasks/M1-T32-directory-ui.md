@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T32-directory-ui |
 | Base | milestone/M1 |
 | Depends on | T03, T26 |
@@ -27,3 +27,5 @@ apps/web/app/(workspace)/record/directory, a link from [workspace]/workspace-con
 ## Log
 
 - todo — Split directory views and edits from T19 using the approved T03 and T26 contracts.
+
+- in_progress — Executor assigned the directory and its isolated browser tests. The Record view is the only active UI task.

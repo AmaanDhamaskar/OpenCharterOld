@@ -90,7 +90,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T29](M1-T29-scalar-citations.md) | Recognize complete date and amount citations | in_review | `task/M1-T29-scalar-citations` | 2 | PR #30 at a2a6034. Fresh reviewer assigned after the second fix to verify exact citations, counterpart handling and the documented limits. |
 | [M1-T30](M1-T30-passage-ranking.md) | Offline ranking for authorized document passages | changes_requested | `task/M1-T30-passage-ranking` | 1 | First fix executor assigned to preserve the inclusive cosine threshold at floating-point boundaries. |
 | [M1-T31](M1-T31-service-rpc.md) | Private worker client for scoped vault procedures | todo | `task/M1-T31-service-rpc` | 0 | Split the bounded PostgREST transport from T09. Integrate after the T07 worker dependency lands. |
-| [M1-T32](M1-T32-directory-ui.md) | People and organization directory in the Record workspace | todo | `task/M1-T32-directory-ui` | 0 | Split directory views and edits from T19 using the approved T03 and T26 contracts. |
+| [M1-T32](M1-T32-directory-ui.md) | People and organization directory in the Record workspace | in_progress | `task/M1-T32-directory-ui` | 0 | Executor assigned the directory and its isolated browser tests. The Record view is the only active UI task. |
 
 ## Local verification environment
 
