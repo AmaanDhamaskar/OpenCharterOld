@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T50-extraction-payloads |
 | Base | milestone/M1 |
 | Depends on | T04, T38 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #69 at 85e7c5d. Fresh independent review assigned.
 
 - changes_requested — First fix assigned. Permit the shared internal proposals-json.ts parser and T04 regression tests to reject fractional locator tokens before rounding for both stored and model responses. Preserve quoted numbers, duplicate-key rejection and all scalar rules.
+
+- in_review — PR #69 at 57a717b. Round 2 assigned to verify numeric locators in both model and stored proposal paths, including exact values and underflow.
