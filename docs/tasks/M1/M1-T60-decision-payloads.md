@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix assigned for the signed-zero offset round trip. Treat a verified offset of minus zero as the same position as zero, without loosening other context or proposal comparisons.
 
 - in_review — PR #70 at 464a3e2. Round 2 assigned for decision round trips with signed zero and exact numeric locators in authenticated evidence.
+
+- in_review — APPROVE. Hosted run 49141652238 passed. Round 2 confirmed the signed-zero round trip with T50 and exact locator rejection. Queue the merge behind T47 or T67 for protected callback handling.
