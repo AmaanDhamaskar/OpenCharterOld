@@ -197,7 +197,7 @@ function databaseFailure(status: number, body: unknown): RpcFailure {
   const parsed = z.object({ code: z.string() }).safeParse(body);
   if (!parsed.success) return failure("unavailable");
   const { code } = parsed.data;
-  if ((status === 400 || status === 404) && code === "P0002")
+  if ((status === 400 || status === 404 || status === 500) && code === "P0002")
     return failure("inaccessible");
   if (status === 403 && code === "42501") return failure("denied");
   if (status === 409 && code === "23505") return failure("conflict");
@@ -278,7 +278,7 @@ export function createVaultServiceRpc(
         signal,
       );
       const status = response.statusCode ?? 0;
-      if (![200, 400, 403, 404, 409].includes(status))
+      if (![200, 400, 403, 404, 409, 500].includes(status))
         return failure("unavailable");
       const value = await readJson(
         response,

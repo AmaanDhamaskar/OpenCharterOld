@@ -260,13 +260,16 @@ describe("vault service RPC", () => {
   it.each([
     [400, "P0002", "inaccessible"],
     [404, "P0002", "inaccessible"],
+    [500, "P0002", "inaccessible"],
     [403, "42501", "denied"],
     [409, "23505", "conflict"],
     [400, "22023", "malformed"],
     [400, "40001", "unavailable"],
     [404, "PGRST202", "unavailable"],
     [401, "42501", "unavailable"],
+    [500, "XX000", "unavailable"],
     [503, "42501", "unavailable"],
+    [503, "P0002", "unavailable"],
   ])(
     "maps HTTP %s and SQLSTATE %s to a safe failure",
     async (status, code, error) => {
@@ -456,6 +459,7 @@ describe("vault service RPC", () => {
     [200, { "Content-Length": String(encodedBodyLimit + 1) }, 0],
     [200, {}, encodedBodyLimit + 1],
     [400, {}, 64 * 1024 + 1],
+    [500, {}, 64 * 1024 + 1],
     [200, { "Content-Encoding": "gzip" }, 0],
     [200, { "Transfer-Encoding": "gzip, chunked" }, 0],
   ])(

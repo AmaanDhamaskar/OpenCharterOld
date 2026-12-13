@@ -72,9 +72,9 @@ that succeed record a new audit entry.
 
 ## Extensions
 
-T09 can add the T24 metadata procedure to the typed allowlist after its scoped SQL signature and
-authorization are reviewed. Add its explicit input fields, strict result schema and failure mappings
-as needed. Background work needs a reviewed procedure and a trusted, company-scoped job context that
-identifies the authorized actor or uses an authority model defined for that job. Recheck authority at
-execution, preserve any required approval and audit, and keep background procedures explicitly
-listed and scoped. [M1 integration decisions](decisions/0007-record-vault.md)
+T35 adds the T24 metadata procedure to the typed allowlist after review of its scoped SQL signature
+and authorization. T35 supplies the explicit input fields, strict result schema and any required
+failure mappings. T09 registers the metadata handler. Background work needs a reviewed procedure and
+a trusted, company-scoped job context that identifies the authorized actor or uses an authority model
+defined for that job. Recheck authority at execution, preserve any required approval and audit, and
+keep background procedures explicitly listed and scoped. [M1 integration decisions](decisions/0007-record-vault.md)
