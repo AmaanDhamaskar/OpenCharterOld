@@ -88,7 +88,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T27](M1-T27-key-input.md) | Validate company-key input lengths consistently | done | `task/M1-T27-key-input` | 1 | PR #28 squash-merged. The M0 wrapper and document API now share private native byte validation. M0 format compatibility verified. |
 | [M1-T28](M1-T28-vault-client.md) | Server-side vault client for the web app | changes_requested | `task/M1-T28-vault-client` | 2 | Second fix executor assigned. Keep vault authorization reads fresh in development, check expiry immediately before sending, and reject compressed transfer coding. May adjust the server client configuration and relevant tests. |
 | [M1-T29](M1-T29-scalar-citations.md) | Recognize complete date and amount citations | changes_requested | `task/M1-T29-scalar-citations` | 1 | First fix executor assigned to cover inclusive punctuation, abbreviated year endpoints and numbered prose. Keep the original citations and bounded matching. |
-| [M1-T30](M1-T30-passage-ranking.md) | Offline ranking for authorized document passages | todo | `task/M1-T30-passage-ranking` | 0 | Split from T15 so ranking quality and access control receive separate testing. |
+| [M1-T30](M1-T30-passage-ranking.md) | Offline ranking for authorized document passages | in_progress | `task/M1-T30-passage-ranking` | 0 | Executor assigned the pure ranking module and relevance checks. T15 must still authorize each candidate and audit content access. |
 
 ## Local verification environment
 
