@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T50-extraction-payloads |
 | Base | milestone/M1 |
 | Depends on | T04, T38 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned strict encrypted payload serialization and opening checks. Reuse the approved T04 response and citation rules without silently changing order or indices.
 
 - in_review — PR #69 at 85e7c5d. Fresh independent review assigned.
+
+- changes_requested — First fix assigned. Permit the shared internal proposals-json.ts parser and T04 regression tests to reject fractional locator tokens before rounding for both stored and model responses. Preserve quoted numbers, duplicate-key rejection and all scalar rules.
