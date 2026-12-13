@@ -14,6 +14,14 @@ export const catalogReceiptId = z
   .guid()
   .refine((id) => id === id.toLowerCase());
 export const catalogRevision = z.number().int().min(1).max(2_147_483_647);
+export const catalogWorkspaceScope = z.enum([
+  "record",
+  "equity",
+  "legal",
+  "compliance",
+  "governance",
+  "fundraising",
+]);
 // PostgreSQL checks for a non-whitespace character using the database collation.
 export const catalogTitle = z
   .string()

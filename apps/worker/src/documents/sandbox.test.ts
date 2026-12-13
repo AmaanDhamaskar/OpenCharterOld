@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { getEventListeners } from "node:events";
+import {
+  copyFile,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,10 +36,13 @@ function listen(server: Server, path: string): Promise<void> {
   );
 }
 
-async function fixtureProcessId(marker: string): Promise<string | undefined> {
-  // Check recent PIDs first on hosts with many old processes.
-  for (const pid of (await readdir("/proc")).reverse()) {
-    if (!/^\d+$/.test(pid)) continue;
+async function fixtureProcessId(
+  marker: string,
+  beforeLaunch: ReadonlySet<string>,
+): Promise<string | undefined> {
+  // The fixture can only appear after launch. Avoid opening existing processes' cmdlines.
+  for (const pid of await readdir("/proc")) {
+    if (beforeLaunch.has(pid) || !/^\d+$/.test(pid)) continue;
     const cmdline = await readFile(`/proc/${pid}/cmdline`, "utf8").catch(
       () => "",
     );
@@ -100,8 +111,31 @@ describe.skipIf(process.env.OPENCHARTER_SANDBOX_INTEGRATION !== "1")(
       expect(output.toString()).toBe("memory bounded\n");
     }, 25_000);
 
+    it("leaves no live launcher or namespace supervisor when cancelled at startup", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "opencharter-probe-"));
+      const entryPath = join(dir, "probe.py");
+      const controller = new AbortController();
+      try {
+        await copyFile(options.entryPath, entryPath);
+        const beforeLaunch = new Set(await readdir("/proc"));
+        const result = runSandboxedPython(
+          "inspect",
+          Buffer.from("echo\0fictional data"),
+          { ...options, entryPath, signal: controller.signal },
+        );
+        controller.abort();
+        await expect(result).rejects.toEqual(failure);
+        await expect
+          .poll(() => fixtureProcessId(entryPath, beforeLaunch))
+          .toBeUndefined();
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }, 10_000);
+
     it("terminates a timed out job and a descendant in a separate session", async () => {
       const marker = `opencharter-sandbox-${randomUUID()}`;
+      const beforeLaunch = new Set(await readdir("/proc"));
       let descendant: string | undefined;
       const timedOut = expect(
         runSandboxedPython("inspect", Buffer.from(`timeout\0${marker}`), {
@@ -112,9 +146,11 @@ describe.skipIf(process.env.OPENCHARTER_SANDBOX_INTEGRATION !== "1")(
       await Promise.all([
         timedOut,
         expect
-          .poll(async () => (descendant = await fixtureProcessId(marker)), {
-            timeout: 9500,
-          })
+          .poll(
+            async () =>
+              (descendant = await fixtureProcessId(marker, beforeLaunch)),
+            { timeout: 9500 },
+          )
           .toBeDefined(),
       ]);
       await expect
@@ -123,6 +159,51 @@ describe.skipIf(process.env.OPENCHARTER_SANDBOX_INTEGRATION !== "1")(
         )
         .not.toContain(marker);
     }, 15_000);
+
+    it("terminates an active job and its descendant on cancellation", async () => {
+      const marker = `opencharter-sandbox-${randomUUID()}`;
+      const controller = new AbortController();
+      const beforeLaunch = new Set(await readdir("/proc"));
+      let descendant: string | undefined;
+      const result = runSandboxedPython(
+        "inspect",
+        Buffer.from(`timeout\0${marker}`),
+        { ...options, signal: controller.signal },
+      ).catch((error: unknown) => error);
+      try {
+        await expect
+          .poll(
+            async () =>
+              (descendant = await fixtureProcessId(marker, beforeLaunch)),
+            { timeout: 5000 },
+          )
+          .toBeDefined();
+      } finally {
+        controller.abort(new Error("fictional abort reason"));
+      }
+      expect(await result).toEqual(failure);
+      expect(getEventListeners(controller.signal, "abort")).toEqual([]);
+      await expect
+        .poll(() =>
+          readFile(`/proc/${descendant}/cmdline`, "utf8").catch(() => ""),
+        )
+        .not.toContain(marker);
+    }, 10_000);
+
+    it("removes the cancellation listener after successful and failed exits", async () => {
+      const { signal } = new AbortController();
+      const runWithSignal = (input: string) =>
+        runSandboxedPython("inspect", Buffer.from(input), {
+          ...options,
+          signal,
+        });
+      await expect(runWithSignal("echo\0fictional data")).resolves.toEqual(
+        Buffer.from("inspect\0fictional data"),
+      );
+      expect(getEventListeners(signal, "abort")).toEqual([]);
+      await expect(runWithSignal("failure")).rejects.toEqual(failure);
+      expect(getEventListeners(signal, "abort")).toEqual([]);
+    }, 25_000);
 
     it("bounds stdout and discards output from a failed job", async () => {
       expect((await run("output-limit")).length).toBe(MAX_SANDBOX_OUTPUT_BYTES);
@@ -145,7 +226,7 @@ describe.skipIf(process.env.OPENCHARTER_SANDBOX_INTEGRATION !== "1")(
         }),
       ).rejects.toEqual(failure);
       await expect(
-        runSandboxedPython("inspect", bytes, {
+        runSandboxedPython("convert", bytes, {
           ...options,
           officeRoot: "/opt/opencharter-missing",
         }),
@@ -153,7 +234,8 @@ describe.skipIf(process.env.OPENCHARTER_SANDBOX_INTEGRATION !== "1")(
     }, 25_000);
 
     it("runs Poppler and converts a synthetic office fixture when LibreOffice is configured", async () => {
-      const officeRoot = process.env.OPENCHARTER_CONVERTER_LIBREOFFICE;
+      const officeRoot =
+        process.env.OPENCHARTER_CONVERTER_LIBREOFFICE || undefined;
       const bytes = Buffer.from(
         officeRoot === undefined ? "dependencies" : "dependencies\0office",
       );

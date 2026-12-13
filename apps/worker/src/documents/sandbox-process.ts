@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { addAbortListener } from "node:events";
 import { accessSync, constants, realpathSync } from "node:fs";
 import { endianness } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -25,6 +26,7 @@ type SandboxOptions = {
   entryPath: string;
   officeRoot?: string | undefined;
   timeoutMs: number;
+  signal?: AbortSignal;
   // Lower budgets for the synthetic integration probe.
   memoryLimits?: typeof defaultMemoryLimits;
 };
@@ -161,7 +163,9 @@ export async function runSandboxedPython(
   input: Uint8Array,
   options: SandboxOptions,
 ): Promise<Buffer> {
+  let bytes: Buffer | undefined;
   try {
+    options.signal?.throwIfAborted();
     if (
       (mode !== "inspect" && mode !== "convert") ||
       !types.isUint8Array(input) ||
@@ -180,11 +184,13 @@ export async function runSandboxedPython(
       byteOffset.call(input),
       length,
     );
-    const bytes = Buffer.from(view);
+    const inputCopy = Buffer.from(view);
+    bytes = inputCopy;
     const filter = sandboxFilter(process.arch);
     const child = spawn("/usr/bin/bwrap", sandboxArgs(mode, options), {
       cwd: "/",
       env: {},
+      detached: true,
       stdio: ["pipe", "pipe", "ignore", "pipe"],
     });
     // The spawn overload for four descriptors does not infer the explicit pipes.
@@ -200,9 +206,17 @@ export async function runSandboxedPython(
         if (failed) return;
         failed = true;
         chunks.length = 0;
-        child.kill("SIGKILL");
+        if (child.pid === undefined) return;
+        try {
+          // Stop the launcher and namespace init even during Bubblewrap startup.
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          child.kill("SIGKILL");
+        }
       };
       const timer = setTimeout(stop, options.timeoutMs);
+      const abortListener =
+        options.signal && addAbortListener(options.signal, stop);
       child.on("error", stop);
       stdin.on("error", stop);
       stdout.on("error", stop);
@@ -215,14 +229,21 @@ export async function runSandboxedPython(
       });
       child.once("close", (code) => {
         clearTimeout(timer);
+        abortListener?.[Symbol.dispose]();
         if (failed || code !== 0) reject(new DocumentSandboxError());
         else resolve(Buffer.concat(chunks, size));
       });
 
-      seccomp.end(filter);
-      stdin.end(bytes);
+      try {
+        seccomp.end(filter);
+        stdin.end(inputCopy);
+      } catch {
+        stop();
+      }
     });
   } catch {
     throw new DocumentSandboxError();
+  } finally {
+    bytes?.fill(0);
   }
 }

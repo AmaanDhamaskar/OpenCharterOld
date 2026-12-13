@@ -48,16 +48,23 @@ export class DocumentConversionError extends Error {
 
 function validateInput(
   input: Uint8Array,
+  signal?: AbortSignal,
 ): z.infer<typeof rejected> | undefined {
+  if (signal?.aborted) throw new DocumentConversionError();
   if (!inputSchema.safeParse(input).success) return { status: "invalid" };
   const length = byteLength.call(input);
   if (length === 0) return { status: "invalid" };
   if (length > MAX_SANDBOX_INPUT_BYTES) return { status: "limit_exceeded" };
 }
 
-async function request(mode: "inspect" | "convert", input: Uint8Array) {
+async function request(
+  mode: "inspect" | "convert",
+  input: Uint8Array,
+  signal?: AbortSignal,
+) {
   try {
-    const output = await runDocumentSandbox(mode, input);
+    const output = await runDocumentSandbox(mode, input, signal);
+    signal?.throwIfAborted();
     const headerSize = output.readUInt32BE(0);
     const headerEnd = 4 + headerSize;
     if (headerSize > 7 * 1024 * 1024 || headerEnd > output.length) {
@@ -88,19 +95,19 @@ async function request(mode: "inspect" | "convert", input: Uint8Array) {
   }
 }
 
-export async function inspectDocument(input: Uint8Array) {
-  const rejection = validateInput(input);
+export async function inspectDocument(input: Uint8Array, signal?: AbortSignal) {
+  const rejection = validateInput(input, signal);
   if (rejection) return rejection;
-  const { result } = await request("inspect", input);
+  const { result } = await request("inspect", input, signal);
   if (result.status === "converted") throw new DocumentConversionError();
   if (result.status !== "supported") return result;
   return { ...result, mediaType: mediaTypes[result.format] };
 }
 
-export async function convertDocument(input: Uint8Array) {
-  const rejection = validateInput(input);
+export async function convertDocument(input: Uint8Array, signal?: AbortSignal) {
+  const rejection = validateInput(input, signal);
   if (rejection) return rejection;
-  const { result, pdf } = await request("convert", input);
+  const { result, pdf } = await request("convert", input, signal);
   if (result.status === "supported") throw new DocumentConversionError();
   if (result.status !== "converted") return result;
   return {

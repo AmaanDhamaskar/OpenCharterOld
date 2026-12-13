@@ -55,7 +55,7 @@ const sealedOriginalSchema = z.strictObject({
     .max(encodedLength(MAX_DOCUMENT_PAYLOAD_BYTES))
     .refine(hasCanonicalBase64UrlTail),
 });
-const wrappedCompanyKeySchema = z.strictObject({
+export const wrappedCompanyKeySchema = z.strictObject({
   ...envelopeFields,
   masterKeyVersion: z.int().positive(),
   ciphertext: canonicalBase64Url
