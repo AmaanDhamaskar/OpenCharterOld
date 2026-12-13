@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T58-history-reads |
 | Base | milestone/M1 |
 | Depends on | T51, T52, T57 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix queued for a membership change across the event read. An exact count can still be filtered by temporary loss of permission. Hosted run 49124308483 passed.
 
 - changes_requested — First fix assigned to compare membership identity and revision across a complete history snapshot. Reject temporary grant changes and preserve current denial handling.
+
+- in_review — PR #67 at 14db7de. Round 2 assigned to verify grant replacement, partial projections and current denial handling.
