@@ -33,6 +33,9 @@ of session timezone. `actor_id` within a decision is the reviewer who made it. U
 decision ID, proposal index and action to authenticate the decision. Status and search listing
 carry no timestamps. [Decision encryption](decisions/0011-term-decisions.md)
 
+The [term review wire contract](term-review-wire.md) defines the shared schemas for the separate
+user-facing T14 and T63 boundary.
+
 For T15, send a `null` cursor for the first page and pass `next_after_document_id` back unchanged
 for the next page. Stop at a `null` next cursor. Pages are ordered by document UUID ascending.
 The query selects only readable, successfully processed text at the current head and uses one
