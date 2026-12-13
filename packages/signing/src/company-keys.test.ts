@@ -3,7 +3,7 @@
 /// <reference lib="es2024.arraybuffer" />
 
 import { Buffer } from "node:buffer";
-import { randomBytes, randomUUID } from "node:crypto";
+import { Decipheriv, randomBytes, randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -22,6 +22,15 @@ function modifiedBytes(value: string): string {
   const bytes = Buffer.from(value, "base64url");
   bytes.writeUInt8(bytes.readUInt8(0) ^ 1, 0);
   return bytes.toString("base64url");
+}
+
+function expectClearedProvisionalKey(bytes: unknown): void {
+  expect(
+    Buffer.isBuffer(bytes) &&
+      bytes.byteLength === 32 &&
+      bytes.every((byte) => byte === 0),
+    "Expected the provisional key buffer to be cleared.",
+  ).toBe(true);
 }
 
 describe("company key wrapping", () => {
@@ -50,7 +59,7 @@ describe("company key wrapping", () => {
     ).toBe(true);
   });
 
-  it("round-trips offset Uint8Array and Buffer subarrays through wrapping and document encryption", () => {
+  it("clears provisional key bytes and round-trips offset Uint8Array and Buffer views through document encryption", () => {
     const wrapper = loadMasterKey();
     const companyKey = generateCompanyKey();
     const context: DocumentEncryptionContext = {
@@ -66,7 +75,9 @@ describe("company key wrapping", () => {
       view.set(companyKey);
 
       const wrapped = wrapper.wrapCompanyKey(companyId, view);
+      using update = vi.spyOn(Decipheriv.prototype, "update");
       const unwrapped = wrapper.unwrapCompanyKey(companyId, wrapped);
+      expectClearedProvisionalKey(update.mock.results[0]?.value);
       const sealed = sealDocumentPayload(view, context, plaintext);
 
       expect(unwrapped.equals(companyKey)).toBe(true);
@@ -199,6 +210,18 @@ describe("company key wrapping", () => {
       );
     },
   );
+
+  it("clears provisional key bytes when the authentication tag is invalid", () => {
+    const wrapper = loadMasterKey();
+    const envelope = wrapper.wrapCompanyKey(companyId, generateCompanyKey());
+    const tampered = { ...envelope, tag: modifiedBytes(envelope.tag) };
+    using update = vi.spyOn(Decipheriv.prototype, "update");
+
+    expect(() => wrapper.unwrapCompanyKey(companyId, tampered)).toThrow(
+      "Unable to unwrap company key.",
+    );
+    expectClearedProvisionalKey(update.mock.results[0]?.value);
+  });
 
   it("rejects malformed company IDs, company keys and envelopes", () => {
     const wrapper = loadMasterKey();
