@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix assigned to compare membership identity and revision across a complete history snapshot. Reject temporary grant changes and preserve current denial handling.
 
 - in_review — PR #67 at 14db7de. Round 2 assigned to verify grant replacement, partial projections and current denial handling.
+
+- in_review — APPROVE. Hosted run 49133936863 passed. Round 2 passed 1,194 unit tests. The history reader now rejects changed membership identities and revisions across the event read.
