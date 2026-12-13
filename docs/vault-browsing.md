@@ -12,8 +12,9 @@ the current folder.
 | Document and version history | `/<documentId>` with optional `before` |
 | Exact version | `/<documentId>/versions/<versionId>` |
 
-The `after` cursor carries the last visible document's UTC creation timestamp with six fractional
-digits, a tilde and its UUID. The `before` cursor carries the last visible version number.
+The `after` cursor consists of the last visible document's UTC creation timestamp in
+`YYYY-MM-DDTHH:mm:ss.ffffffZ` format, one tilde and its UUID.
+The `before` cursor carries the last visible version number.
 `vaultCatalogPath` and `vaultHistoryPath` build those URLs from returned cursors. For links from
 other features, use `vaultPath(scope, { documentId, versionId? })` in
 `apps/web/lib/vault/paths.ts`. Link to a document for its current metadata and history. Supply

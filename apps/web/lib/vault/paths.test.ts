@@ -60,6 +60,17 @@ it("round-trips scoped pagination without truncating a catalog timestamp", () =>
 });
 
 it.each([
+  `2026-12-13T10:30:24Z~${documentId}~abcdef`,
+  `2026-12-13T10:30:24.1+00:00~${documentId}`,
+])(
+  "rejects noncanonical catalog cursors at the 64-character limit: %s",
+  (after) => {
+    expect(after).toHaveLength(64);
+    expect(readVaultRoute(undefined, { after })).toBeNull();
+  },
+);
+
+it.each([
   [undefined, { folder: ["formation", "legal"] }],
   [undefined, { company: documentId }],
   [undefined, { after: `2026-02-30T10:30:24.000019Z~${documentId}` }],

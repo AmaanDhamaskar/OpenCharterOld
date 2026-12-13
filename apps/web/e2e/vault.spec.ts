@@ -4,6 +4,7 @@ import type { VaultFolder } from "../lib/vault/paths";
 import { expect, signIn, test } from "./auth.fixture";
 
 const escapedTitle = `<img src="/fictional" onerror="alert(1)">${"F".repeat(120)}`;
+const maxLengthTag = "w".repeat(48);
 const sharedTitle = "Fictional shared agreement";
 const privilegedTitle = "Fictional privileged opinion";
 
@@ -100,7 +101,9 @@ test("a Record catalog and its immutable versions page with a keyboard at compac
     ${foreign.sql}
     ${titles.map((title) => documentFixture({ ...sample, title }).sql).join("\n")}
     insert into public.document_tags (company_id, document_id, tag, tag_slot, created_by)
-    values ('${companyId}', '${document.id}', 'board approved', 1, '${user.id}');
+    values
+      ('${companyId}', '${document.id}', 'board approved', 1, '${user.id}'),
+      ('${companyId}', '${document.id}', ${quote(maxLengthTag)}, 2, '${user.id}');
     commit;
   `);
 
@@ -137,16 +140,23 @@ test("a Record catalog and its immutable versions page with a keyboard at compac
   await expect(page.getByRole("link", { name: "Next page" })).toHaveCount(0);
 
   const titleLink = sources.getByRole("link", { name: escapedTitle });
-  if (!firstPage.includes(escapedTitle)) {
-    await expect(page.getByText("board approved")).toBeVisible();
-  } else {
+  if (firstPage.includes(escapedTitle)) {
     await page.getByRole("link", { name: "First page" }).press("Enter");
-    await expect(page.getByText("board approved")).toBeVisible();
   }
+  const longTag = page.getByText(maxLengthTag, { exact: true });
+  await expect(page.getByText("board approved")).toBeVisible();
+  await expect(longTag).toBeVisible();
+  expect(
+    await page.evaluate(() => window.document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
   await expect(titleLink).toHaveAttribute("href", historyPath);
   await expect(page.locator('img[src="/fictional"]')).toHaveCount(0);
   await titleLink.press("Enter");
   await expect(page.getByRole("heading", { name: escapedTitle })).toBeVisible();
+  await expect(longTag).toBeVisible();
+  expect(
+    await page.evaluate(() => window.document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
   const history = page.getByRole("region", { name: "Version history" });
   await expect(
     history.getByRole("link", { name: "Version 22", exact: true }),
@@ -163,6 +173,7 @@ test("a Record catalog and its immutable versions page with a keyboard at compac
   ).toBeVisible();
   await expect(page.getByText("Historical", { exact: true })).toBeVisible();
   await expect(page.getByText("application/pdf")).toBeVisible();
+  await expect(longTag).toBeVisible();
   expect(
     await page.evaluate(() => window.document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(360);
@@ -184,10 +195,18 @@ test("a Record catalog and its immutable versions page with a keyboard at compac
     await expect(page.getByText(escapedTitle)).toHaveCount(0);
   }
 
-  await page.goto("/vault?folder=formation&folder=contracts");
-  await expect(
-    page.getByRole("heading", { name: "Invalid vault URL" }),
-  ).toBeVisible();
+  const malformedCursor = new URLSearchParams({
+    after: `2026-12-11T00:00:00Z~${document.id}~abcdef`,
+  });
+  for (const href of [
+    "/vault?folder=formation&folder=contracts",
+    `/vault?${malformedCursor}`,
+  ]) {
+    await page.goto(href);
+    await expect(
+      page.getByRole("heading", { name: "Invalid vault URL" }),
+    ).toBeVisible();
+  }
   await page.goto("/vault?folder=tax");
   await expect(
     page.getByRole("heading", { name: "No documents" }),

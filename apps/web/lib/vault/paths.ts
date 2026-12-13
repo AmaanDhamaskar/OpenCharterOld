@@ -28,10 +28,9 @@ const catalogQuery = z.strictObject({
   after: z
     .string()
     .length(64)
-    .transform((value) => {
-      const [createdAt, id] = value.split("~");
-      return { createdAt, id };
-    })
+    .transform((value) => value.split("~"))
+    .pipe(z.tuple([z.iso.datetime({ precision: 6 }), z.string()]))
+    .transform(([createdAt, id]) => ({ createdAt, id }))
     .pipe(vaultCatalogCursorSchema)
     .optional(),
 });

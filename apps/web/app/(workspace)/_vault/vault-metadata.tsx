@@ -41,11 +41,15 @@ export function VaultLabels({
     <div className="mt-2 flex flex-wrap gap-2">
       {privileged && <Badge>Privileged</Badge>}
       {tags.length > 0 && (
-        <ul role="list" aria-label="Tags" className="flex flex-wrap gap-2">
+        <ul
+          role="list"
+          aria-label="Tags"
+          className="flex min-w-0 flex-wrap gap-2"
+        >
           {tags.map((tag) => (
             <li key={tag}>
               <Badge>
-                <bdi>{tag}</bdi>
+                <bdi className="wrap-anywhere">{tag}</bdi>
               </Badge>
             </li>
           ))}
