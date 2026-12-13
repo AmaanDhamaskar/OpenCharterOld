@@ -47,3 +47,5 @@ apps/web/app/(workspace)/record/directory, a link from [workspace]/workspace-con
 - changes_requested — Second fix assigned. I confirmed the GET and committed save_person failure through PostgreSQL 17.12 and PostgREST v16.6 in isolation with America/Los_Angeles. Both responses validated with Prefer timezone=UTC.
 
 - in_review — PR #45 at 9806bd8. Fresh third review assigned to the complete directory change with UTC preferences. All 47 browser checks passed after one retry of the production suite for a slow save assertion.
+
+- in_review — APPROVE. Hosted run 49087702890 passed. Independent checks passed 625 unit and all 47 browser tests with local timing allowances. Separate database and SDK probes confirmed safe duplicate diagnostics and exact UTC revisions.
