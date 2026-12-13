@@ -324,6 +324,11 @@ describe("complete monetary expressions", () => {
     ["USD 125.00\nmillion", "USD 125.00"],
     ["USD 125.00\n\u200Bmillion", "USD 125.00"],
     ["USD 125.00\nmi\u2060llion", "USD 125.00"],
+    ["USD 125.00-million", "USD 125.00"],
+    ["USD 125.00‑million", "USD 125.00"],
+    ["USD 125.00\n-million", "USD 125.00"],
+    ["USD 125.00 \u2060–\u2028 \u200Bm\u2060illion", "USD 125.00"],
+    ["USD 125.00\u0085−\r\n\u2060MLN", "USD 125.00"],
     ["USD 125.00\n–250.00", "USD 125.00"],
     ["USD 1\n,250.50", "USD 1"],
     ["USD 1.\r\n 250", "USD 1"],
@@ -353,6 +358,86 @@ describe("complete monetary expressions", () => {
 });
 
 describe("scalar ranges and standalone values", () => {
+  describe.each([
+    {
+      label: "Amount",
+      field: "amount",
+      first: ["USD 125.00", "USD 125.00"],
+      last: ["USD 9,007,199,254,740,993.0500", "USD 9007199254740993.0500"],
+    },
+    {
+      label: "Effective Date",
+      field: "effectiveDate",
+      first: ["February 29, 2024", "2024-02-29"],
+      last: ["March 1, 2024", "2024-03-01"],
+    },
+  ] as const)(
+    "$label connector punctuation",
+    ({ label, field, first, last }) => {
+      it.each([
+        ["before", ", ", " "],
+        ["after", " ", ", "],
+        ["on both sides", ", ", ", "],
+        ["across lines", "\r\n\u2060,\u2028", "\u0085,\u200B\r\n"],
+      ])(
+        "rejects either endpoint with a comma %s",
+        async (_where, before, after) => {
+          for (const [opening, connector] of [
+            ["", "to"],
+            ["", "through"],
+            ["", "until"],
+            ["", "up to"],
+            ["", "up to, including"],
+            ["", "through and including"],
+            ["", "up\u202Fto\u2028,\u2060 and\r\n, including"],
+            ["between ", "and"],
+            ["between ", "and\r\n,\u2060 including"],
+          ]) {
+            const page = {
+              page: 1,
+              text: `🧾\u2060 Signed agreement\n${label}: ${opening}${first[0]}${before}${connector}${after}${last[0]}`,
+            };
+            expect(extractTermProposals([page]), page.text).toEqual([]);
+            for (const [quote, value] of [first, last]) {
+              const response = JSON.stringify([
+                cited(field, quote, page, value),
+              ]);
+              expect(
+                () => validateTermProposals([page], response),
+                page.text,
+              ).toThrow(/^Invalid term proposal response$/);
+              await expect(
+                proposeTermsWithModel([page], () => response),
+                page.text,
+              ).rejects.toThrow(/^Invalid term proposal response$/);
+            }
+          }
+        },
+      );
+
+      it.each([
+        ", and, ",
+        ", and including, ",
+        "\n, to confirm the records, ",
+        "\r\n, through an amendment dated or valued at ",
+      ])("preserves standalone values separated by %j", async (prose) => {
+        const page = {
+          page: 1,
+          text: `🧾\u2060 Signed agreement\n${label}: ${first[0]}\n${prose}${last[0]}.`,
+        };
+        const proposals = [first, last].map(([quote, value]) =>
+          cited(field, quote, page, value),
+        );
+        const response = JSON.stringify(proposals);
+        expect(extractTermProposals([page])).toEqual(proposals.slice(0, 1));
+        expect(validateTermProposals([page], response)).toEqual(proposals);
+        await expect(
+          proposeTermsWithModel([page], () => response),
+        ).resolves.toEqual(proposals);
+      });
+    },
+  );
+
   it.each([
     ["USD 125.00\n to US$250.00", ["USD 125.00"]],
     ["USD 125.00\n to\u200BUS$250.00", ["USD 125.00"]],
@@ -554,31 +639,33 @@ describe("scalar ranges and standalone values", () => {
     },
   );
 
-  it.each(["\n-", "\r\n-", "\u2028\u200B–"])(
-    "keeps exact standalone citations before a prose bullet after %j",
-    async (bullet) => {
-      const page = {
-        page: 1,
-        text: [
-          "🧾\u2060 Signed agreement",
-          "Amount: USD 125.00" + bullet + " Renewal requires written consent.",
-          "Effective Date: 2024-02-29" +
-            bullet +
-            " May be changed by written consent.",
-        ].join("\n"),
-      };
-      const proposals = [
-        cited("amount", "USD 125.00", page),
-        cited("effectiveDate", "2024-02-29", page),
-      ];
-      const response = JSON.stringify(proposals);
-      expect(extractTermProposals([page])).toEqual(proposals);
-      expect(validateTermProposals([page], response)).toEqual(proposals);
-      await expect(
-        proposeTermsWithModel([page], () => response),
-      ).resolves.toEqual(proposals);
-    },
-  );
+  it.each([
+    ["\n-", "Renewal requires written consent."],
+    ["\r\n-", "Renewal requires written consent."],
+    ["\u2028\u200B–", "Renewal requires written consent."],
+    ["\u2028\u200B–", "Milestones require written consent."],
+  ])("keeps exact standalone citations before %j %s", async (bullet, prose) => {
+    const page = {
+      page: 1,
+      text: [
+        "🧾\u2060 Signed agreement",
+        "Amount: USD 125.00" + bullet + " " + prose,
+        "Effective Date: 2024-02-29" +
+          bullet +
+          " May be changed by written consent.",
+      ].join("\n"),
+    };
+    const proposals = [
+      cited("amount", "USD 125.00", page),
+      cited("effectiveDate", "2024-02-29", page),
+    ];
+    const response = JSON.stringify(proposals);
+    expect(extractTermProposals([page])).toEqual(proposals);
+    expect(validateTermProposals([page], response)).toEqual(proposals);
+    await expect(
+      proposeTermsWithModel([page], () => response),
+    ).resolves.toEqual(proposals);
+  });
 
   it.each([
     "\n- 30 days after signing, the deposit is refundable.",
@@ -799,6 +886,82 @@ describe("term proposal limits", () => {
       /^Invalid term proposal pages$/,
     );
     expect(model).not.toHaveBeenCalled();
+  });
+
+  it("bounds each page by UTF-16 units before passing it to the adapter", async () => {
+    const line = "\nAmount: USD 9,007,199,254,740,993.0500";
+    const paddingUnits = limits.pageUnits - line.length;
+    const padding = "🧾".repeat(Math.floor(paddingUnits / 2));
+    const atLimit = {
+      page: 1,
+      text: padding + "x".repeat(paddingUnits % 2) + line,
+    };
+    const proposal = cited(
+      "amount",
+      "USD 9,007,199,254,740,993.0500",
+      atLimit,
+      "USD 9007199254740993.0500",
+    );
+    const response = JSON.stringify([proposal]);
+    const model = vi.fn().mockResolvedValue(response);
+    expect(atLimit.text.length).toBe(limits.pageUnits);
+    expect(extractTermProposals([atLimit])).toEqual([proposal]);
+    expect(validateTermProposals([atLimit], response)).toEqual([proposal]);
+    await expect(proposeTermsWithModel([atLimit], model)).resolves.toEqual([
+      proposal,
+    ]);
+    expect(model).toHaveBeenCalledExactlyOnceWith({
+      source: "untrusted-document",
+      pages: [atLimit],
+      allowedFields: TERM_PROPOSAL_FIELDS,
+    });
+
+    model.mockClear();
+    for (const extra of ["x", "🧾"]) {
+      const oversized = { ...atLimit, text: extra + atLimit.text };
+      expect(() => extractTermProposals([oversized])).toThrow(
+        /^Invalid term proposal pages$/,
+      );
+      expect(() => validateTermProposals([oversized], "[]")).toThrow(
+        /^Invalid term proposal pages$/,
+      );
+      await expect(proposeTermsWithModel([oversized], model)).rejects.toThrow(
+        /^Invalid term proposal pages$/,
+      );
+    }
+    expect(model).not.toHaveBeenCalled();
+  });
+
+  it("bounds quotes and values by UTF-16 units", async () => {
+    const quote = "AB" + "🧾".repeat((limits.quoteUnits - 2) / 2);
+    const atLimit = { page: 1, text: "Party: " + quote };
+    const proposal = cited("party", quote, atLimit);
+    const response = JSON.stringify([proposal]);
+
+    expect(quote.length).toBe(limits.quoteUnits);
+    expect(extractTermProposals([atLimit])).toEqual([proposal]);
+    expect(validateTermProposals([atLimit], response)).toEqual([proposal]);
+    await expect(
+      proposeTermsWithModel([atLimit], () => response),
+    ).resolves.toEqual([proposal]);
+
+    const longQuote = quote + "C";
+    const longPage = { ...atLimit, text: "Party: " + longQuote };
+    const oversized = cited("party", longQuote, longPage);
+    expect(extractTermProposals([longPage])).toEqual([]);
+    for (const invalid of [
+      { ...oversized, value: quote },
+      { ...proposal, value: longQuote },
+      oversized,
+    ]) {
+      const invalidResponse = JSON.stringify([invalid]);
+      expect(() => validateTermProposals([longPage], invalidResponse)).toThrow(
+        /^Invalid term proposal response$/,
+      );
+      await expect(
+        proposeTermsWithModel([longPage], () => invalidResponse),
+      ).rejects.toThrow(/^Invalid term proposal response$/);
+    }
   });
 
   it("caps offline results and rejects an oversized model batch before deduplicating", () => {

@@ -85,7 +85,7 @@ export function scalarPage(source: string): ScalarPage {
 }
 
 const neighborUnits = 256;
-const longestConnectorUnits = "through , and , including ,".length;
+const longestConnectorUnits = " , through , and , including , ".length;
 const gap = String.raw`[ \n]?`;
 const commaGap = `${gap}(?:,${gap})?`;
 const dash = String.raw`[\p{Pd}−]`;
@@ -93,7 +93,8 @@ const dashGap = `${gap}(?:${dash}${gap})?`;
 const word = String.raw`[\p{L}\p{M}\p{N}_]`;
 const moneyScale = `(?i:hundreds?|thousands?|millions?|billions?|trillions?|quadrillions?|quintillions?|k|m|mn|mm|mln|mil|b|bn|bln|bil|t|tn)(?!${word})`;
 const monthName = `(?i:${months.map((month) => `(?:${month}|${month.slice(0, 3)})`).join("|")}|sept)`;
-const scaledMoney = new RegExp(`^${moneyScale}`, "u");
+const scaleSuffix = `${dashGap}${moneyScale}`;
+const scaledMoney = new RegExp(`^${scaleSuffix}`, "u");
 const monthToken = new RegExp(`^${monthName}(?!${word})`, "u");
 
 // Counterparts need only look like an endpoint. Their format may be unsupported
@@ -103,7 +104,7 @@ const currencySuffix = `${currency}(?!${word})`;
 const amountQualifier = new RegExp(`^(?:${currencySuffix}|${moneyScale})`, "u");
 const sign = String.raw`(?:${dash}|[+±∓])`;
 const numericPart = String.raw`\p{Nd}+(?:${gap}[.,'’]${gap}\p{Nd}+|[ \n]\p{Nd}+)*`;
-const moneyEndpoint = String.raw`(?:\(${gap})?(?:${sign}${gap})?(?:${currency}${gap})?(?:${sign}${gap})?(?:[.,]${gap})?${numericPart}(?:${dashGap}${moneyScale})?(?:${dashGap}${currencySuffix})?(?:${gap}\))?`;
+const moneyEndpoint = String.raw`(?:\(${gap})?(?:${sign}${gap})?(?:${currency}${gap})?(?:${sign}${gap})?(?:[.,]${gap})?${numericPart}(?:${scaleSuffix})?(?:${dashGap}${currencySuffix})?(?:${gap}\))?`;
 const dateNumber = String.raw`\p{Nd}+(?:${gap}(?:[./]|${dash})${gap}\p{Nd}+)*`;
 const dateDay = String.raw`${dateNumber}(?i:st|nd|rd|th)?`;
 const abbreviatedYear = String.raw`['’‘]${gap}\p{Nd}{2}`;
@@ -112,24 +113,26 @@ const dayYearSeparator = String.raw`(?:${gap}(?:,|${dash})${gap}|[ \n])`;
 const monthYearSeparator = `${gap}(?:(?:,|${dash})${gap})?`;
 const namedMonth = String.raw`${monthName}\.?`;
 const dateEndpoint = `(?:${namedMonth}${dashGap}(?:${dateDay}(?:${dayYearSeparator}${dateYear})?|${abbreviatedYear})|${dateDay}(?:${dashGap}${namedMonth}(?:${monthYearSeparator}${dateYear})?)?|${abbreviatedYear})`;
-const including = `(?i:including)(?:${gap},)?`;
+const including = `(?i:including)`;
 const inclusive = `(?:(?i:and)${commaGap})?${including}`;
-const connector = `(?:${dash}|~|(?i:to|through|until|up${gap}to)(?:${commaGap}${inclusive})?)`;
-const conjunction = `(?i:and)(?:${commaGap}${including})?`;
+const wordConnector = `(?i:to|through|until|up${gap}to)(?:${commaGap}${inclusive})?`;
+const symbolConnector = `(?:${dash}|~)(?:${commaGap}${inclusive}${commaGap}|${gap})`;
+const connector = `(?:${gap}${symbolConnector}|${commaGap}${wordConnector}${commaGap})`;
+const conjunction = `${commaGap}(?i:and)(?:${commaGap}${including})?${commaGap}`;
 const between = `(?<!${word})(?i:between)`;
 
 function rangeGrammar(endpoint: string) {
   return {
-    next: new RegExp(`^${connector}${gap}${endpoint}`, "u"),
-    previous: new RegExp(`(?<!${word})${endpoint}${gap}${connector}$`, "u"),
-    betweenNext: new RegExp(`^${conjunction}${gap}${endpoint}`, "u"),
+    next: new RegExp(`^${connector}${endpoint}`, "u"),
+    previous: new RegExp(`(?<!${word})${endpoint}${connector}$`, "u"),
+    betweenNext: new RegExp(`^${conjunction}${endpoint}`, "u"),
     betweenPrevious: new RegExp(
-      `${between}${gap}${endpoint}${gap}${conjunction}$`,
+      `${between}${gap}${endpoint}${conjunction}$`,
       "u",
     ),
     // The opening "between" may lie outside the window of a long numeric endpoint.
     clippedBetween: new RegExp(
-      String.raw`^${gap}[\p{Pd}.,/'’]?${gap}${endpoint}${gap}${conjunction}$`,
+      String.raw`^${gap}[\p{Pd}.,/'’]?${gap}${endpoint}${conjunction}$`,
       "u",
     ),
   };
@@ -194,10 +197,10 @@ export function hasScalarBoundaries(
   const suffix = after.trimStart();
   const ranges = kind === "money" ? moneyRanges : dateRanges;
   if (
-    rangeEnding.test(prefix.slice(-longestConnectorUnits)) &&
-    (ranges.previous.test(prefix) ||
-      ranges.betweenPrevious.test(prefix) ||
-      (left > neighborUnits && ranges.clippedBetween.test(prefix)))
+    rangeEnding.test(before.slice(-longestConnectorUnits)) &&
+    (ranges.previous.test(before) ||
+      ranges.betweenPrevious.test(before) ||
+      (left > neighborUnits && ranges.clippedBetween.test(before)))
   ) {
     return false;
   }
@@ -205,8 +208,8 @@ export function hasScalarBoundaries(
   if (
     !startsNumberedBullet(after, kind) &&
     (nextNumber.test(after) ||
-      ranges.next.test(suffix) ||
-      (betweenBefore.test(prefix) && ranges.betweenNext.test(suffix)))
+      ranges.next.test(after) ||
+      (betweenBefore.test(prefix) && ranges.betweenNext.test(after)))
   ) {
     return false;
   }
@@ -218,6 +221,6 @@ export function hasScalarBoundaries(
     leadingMoneyOperator.test(prefix) ||
     (prefix.endsWith("(") && suffix.startsWith(")")) ||
     trailingMoneyOperator.test(suffix) ||
-    scaledMoney.test(suffix)
+    scaledMoney.test(after)
   );
 }
