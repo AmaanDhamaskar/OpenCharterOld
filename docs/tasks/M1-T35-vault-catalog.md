@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T35-vault-catalog |
 | Base | milestone/M1 |
 | Depends on | T07, T24, T31 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T07, T24, T31.
+
+- in_progress — Executor assigned the T24 RPC allowlist extension and metadata edit handler. T34 works independently on downloads.
