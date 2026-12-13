@@ -189,8 +189,14 @@ describe("extraction polling", () => {
     await tick();
     const [{ claim: processed, receipt: original, signal }] =
       process.mock.calls[0];
+    const [[, , canDispatch]] = rpc.readOriginal.mock.calls;
+    expect(canDispatch).toEqual(expect.any(Function));
     expect(rpc.claim).toHaveBeenCalledExactlyOnceWith(shutdown.signal);
-    expect(rpc.readOriginal).toHaveBeenCalledExactlyOnceWith(claim, signal);
+    expect(rpc.readOriginal).toHaveBeenCalledExactlyOnceWith(
+      claim,
+      signal,
+      canDispatch,
+    );
     expect(rpc.readOriginal.mock.calls[0][0]).toBe(claim);
     expect(processed).toBe(claim);
     expect(original).toBe(receipt);
@@ -199,6 +205,7 @@ describe("extraction polling", () => {
       claim,
       result.publication,
       signal,
+      canDispatch,
     );
     expect(rpc.complete.mock.calls[0][0]).toBe(claim);
     expect(rpc.fail).not.toHaveBeenCalled();
@@ -369,6 +376,7 @@ describe("extraction polling", () => {
       claim,
       "processing_failed",
       rpc.readOriginal.mock.calls[0][1],
+      rpc.readOriginal.mock.calls[0][2],
     );
     expect(process).not.toHaveBeenCalled();
     expect(rpc.complete).not.toHaveBeenCalled();
@@ -413,7 +421,12 @@ describe("extraction polling", () => {
       const done = start();
       await tick(750);
       const [{ signal }] = process.mock.calls[0];
-      expect(rpc.fail).toHaveBeenCalledExactlyOnceWith(claim, code, signal);
+      expect(rpc.fail).toHaveBeenCalledExactlyOnceWith(
+        claim,
+        code,
+        signal,
+        expect.any(Function),
+      );
       expect(rpc.fail.mock.calls[0][0]).toBe(claim);
       expect(rpc.complete).not.toHaveBeenCalled();
       shutdown.abort();
@@ -451,6 +464,7 @@ describe("extraction polling", () => {
       claim,
       "processing_failed",
       process.mock.calls[0][0].signal,
+      expect.any(Function),
     );
     expect(rpc.complete).not.toHaveBeenCalled();
     shutdown.abort();

@@ -41,6 +41,7 @@ type RpcCall<Data> = {
   args: Readonly<Record<string, unknown> & { p_company_id: string }>;
   decode: (value: unknown) => z.ZodSafeParseResult<Data>;
   matches?: (data: Data) => boolean;
+  canDispatch?: () => boolean;
 };
 
 type ServiceRpcTransport = <Data>(
@@ -238,14 +239,11 @@ export function createServiceRpcTransport(
 
       const length = Buffer.byteLength(body);
       if (length > requestLimits[call.procedure]) return failure("malformed");
-      if (performance.now() >= deadline) return failure("unavailable");
-      const pending = post(
-        new URL(`/rest/v1/rpc/${call.procedure}`, origin),
-        credential,
-        body,
-        length,
-        signal,
-      );
+      const endpoint = new URL(`/rest/v1/rpc/${call.procedure}`, origin);
+      // The lease timer cannot fire while request preparation runs synchronously.
+      if (performance.now() >= deadline || call.canDispatch?.() === false)
+        return failure("unavailable");
+      const pending = post(endpoint, credential, body, length, signal);
       outgoing = pending.outgoing;
       response = await pending.response;
       const status = response.statusCode ?? 0;

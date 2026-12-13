@@ -90,10 +90,12 @@ async function settleAttempt(
   claim: ExtractionClaim,
   budget: AttemptBudget,
 ): Promise<void> {
-  const { signal } = budget;
+  const { signal, active } = budget;
   const fail = (code: ExtractionFailureCode) =>
-    retry(budget, () => rpc.fail(claim, code, signal));
-  const original = await retry(budget, () => rpc.readOriginal(claim, signal));
+    retry(budget, () => rpc.fail(claim, code, signal, active));
+  const original = await retry(budget, () =>
+    rpc.readOriginal(claim, signal, active),
+  );
   if (!original || !budget.active()) return;
   if (!original.ok) {
     if (retryable(original.error)) await fail("processing_failed");
@@ -115,7 +117,7 @@ async function settleAttempt(
 
   // A lost completion response may follow a commit. Replay this snapshot only.
   const publication = freezePublication(result.publication);
-  await retry(budget, () => rpc.complete(claim, publication, signal));
+  await retry(budget, () => rpc.complete(claim, publication, signal, active));
 }
 
 async function runAttempt(

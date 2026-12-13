@@ -36,7 +36,9 @@ The loop waits one second after each poll and any associated work, including
 empty polls and claim errors. A claim's deadline reserves one second before
 the returned expiry and caps the budget at 119 elapsed seconds from the start
 of the claim request. The T42 client also bounds individual RPCs to ten seconds.
-Original retrieval, failure reporting and completion can retry serialization
+The loop passes a deadline check to `readOriginal`, `fail` and `complete`.
+The transport invokes it after validation and JSON serialization, immediately
+before dispatch, to check both clocks. These operations can retry serialization
 and unavailable responses up to three total calls, with 250 milliseconds
 between calls and only within the current attempt's budget. If source retrieval
 exhausts only transient retries, the loop reports `processing_failed` while
