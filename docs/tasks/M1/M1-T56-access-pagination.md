@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T56-access-pagination |
 | Base | milestone/M1 |
 | Depends on | M0-T07, T32 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the isolated access page, helpers and existing auth spec only. T55 keeps vault and Playwright discovery. Serialize browser tests behind current work. The T54 membership cursor passed with a 97-row API cap.
 
 - in_review — PR #66 at 0185f5b. Fresh independent review assigned.
+
+- changes_requested — Round 1 found that paging did not reliably move keyboard focus to the new list. Queue heading focus and Tab-order tests for both lists at the next executor opening.
