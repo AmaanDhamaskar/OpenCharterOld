@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T47-vault-browser-runner |
 | Base | milestone/M1 |
 | Depends on | T09, T32 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned isolated worker-backed browser option with T09 and T55. Preserve default browser modes, disclose no credentials and keep real converter tests opt-in. Coordinate no changes to T56’s access spec.
 
 - in_review — PR #71 at 6297846. Fresh independent review assigned.
+
+- changes_requested — First fix assigned. Run authenticated tests only against a production build, including worker-backed checks. Keep all existing assertions and use a bounded build allowance suitable for a two-CPU host. Bound and cancel setup commands and bound teardown independently. No further dev-mode Auth fixtures.
