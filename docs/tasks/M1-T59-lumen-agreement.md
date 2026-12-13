@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T59-lumen-agreement |
 | Base | milestone/M1 |
 | Depends on | T08 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T08.
+
+- in_progress — Executor assigned test-only signed fictional agreement generator. Verify public versions with T08. Keep T04 expectations independent.

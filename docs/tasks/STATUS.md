@@ -119,7 +119,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T56](M1-T56-access-pagination.md) | Reach every invitation and membership in access settings | in_progress | `task/M1-T56-access-pagination` | 0 | Executor assigned the isolated access page, helpers and existing auth spec only. T55 keeps vault and Playwright discovery. Serialize browser tests behind current work. The T54 membership cursor passed with a 97-row API cap. |
 | [M1-T57](M1-T57-obligation-history.md) | Replay manual obligations and their closing evidence | done | `task/M1-T57-obligation-history` | 1 | PR #64 squash-merged. T58 will load authorized history and T22 will verify exact evidence links. |
 | [M1-T58](M1-T58-history-reads.md) | Authorized event reads for workspace history | todo | `task/M1-T58-history-reads` | 0 | Wait for T51, T52, T57. |
-| [M1-T59](M1-T59-lumen-agreement.md) | Fictional Lumen Labs agreement and source expectations | todo | `task/M1-T59-lumen-agreement` | 0 | Wait for T08. |
+| [M1-T59](M1-T59-lumen-agreement.md) | Fictional Lumen Labs agreement and source expectations | in_progress | `task/M1-T59-lumen-agreement` | 0 | Executor assigned test-only signed fictional agreement generator. Verify public versions with T08. Keep T04 expectations independent. |
 
 ## Local verification environment
 
