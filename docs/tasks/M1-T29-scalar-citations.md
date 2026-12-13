@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -31,3 +31,5 @@ On the T04 branch candidate, change only apps/worker/src/documents/proposals*.ts
 - in_progress — Executor assigned against PR #24 at a40df84. Independent review precedes integration into M1-T04.
 
 - in_review — PR #30 at c04ddcf. Fresh reviewer assigned against the T04 branch. Combined verification on PR #24 follows independent approval.
+
+- changes_requested — First fix executor assigned to cover inclusive punctuation, abbreviated year endpoints and numbered prose. Keep the original citations and bounded matching.
