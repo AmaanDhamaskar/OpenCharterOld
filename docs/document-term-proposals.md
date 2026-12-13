@@ -25,25 +25,36 @@ locations keep their own citations. Duplicate field-and-span pairs in an adapter
 to one. The validator checks the citation and normalized value. A reviewer still decides whether
 the cited text expresses the proposed field.
 
-Party names and clause values copy the cited text. Calendar dates accept ISO dates or an English
-month name followed by day and four-digit year. They return `YYYY-MM-DD`. Numeric dates with
-slashes are ambiguous. Money accepts a supported currency code (USD, EUR, GBP, CAD, AUD or JPY)
-followed by an optionally negative decimal with Western comma grouping and a decimal point. It
-supports up to 24 integer and 12 fractional digits. The value retains the currency code and all
+Party names and clause values copy the cited text. Calendar dates accept `YYYY-MM-DD` or a full
+English month name followed by a one- or two-digit day, comma, and four-digit year, as in
+`February 29, 2024`. Month names are case-insensitive. Dates must be valid, with a nonzero year,
+and return `YYYY-MM-DD`. Money accepts an uppercase currency code (USD,
+EUR, GBP, CAD, AUD or JPY) followed by a decimal. An ASCII minus sign may immediately precede
+the digits. Calendar and money quotes use ASCII digits and separate words and numbers with
+spaces or tabs. Money supports up to 24 integer digits with optional Western comma grouping and
+up to 12 fractional digits after a decimal point. The value retains the currency code and all
 decimal digits while removing grouping commas.
 
 All three entry points require complete, standalone amounts and dates. A numeric continuation can
 cross a space or a line break, including when a grouping comma or decimal point is on either side
-of the break. Range connectors include dashes, `~`, `to`, `through`, `until`, `up to`, their inclusive
-forms with `including` or `and including`, and `between … and`. Either endpoint is excluded when
-the other side looks numeric, even when it uses an abbreviated day or month/day, a currency symbol,
-or a written scale. Unsupported forms such as signs outside the decimal, accounting parentheses,
-and written or abbreviated monetary scales are skipped.
+of the break. Range connectors include dashes, `~`, `to`, `through`, `until`, `up to`, and
+`between … and`. Word connectors can include `including` or `and including` with optional commas,
+as in `up to, and including,` or `between … and, including,`. The checker excludes either endpoint
+when its counterpart looks numeric. Date counterparts can include bare days, numeric dates,
+abbreviated or full English month names, and two-digit years with a straight or curly apostrophe.
+Monetary counterparts can include currency symbols, currency codes, signs, parentheses, and
+written or abbreviated scales. These counterpart forms let the checker recognize ranges whose
+endpoints fall outside the accepted quote formats.
 
-A separate line starting with `1.` or `1)` and prose can be a numbered bullet. A line-leading dash
-followed by an integer and prose can also be a bullet. An immediate monetary scale, currency code,
-or month name after that integer is treated as part of a possible endpoint. A dash with a bare
-number, full date, or currency amount can continue a range across a line break.
+For monetary citations, the boundary check also rejects external signs, accounting parentheses,
+and scale suffixes.
+
+A separate line starting with `1.` or `1)` and a prose word can be a numbered bullet. The prose
+may start with opening quotes or brackets, including parentheses. A line-leading dash followed by
+an integer and prose can also be a bullet, including hyphenated prose such as `- 30-day notice`.
+A monetary scale or currency code after the integer can signal a monetary endpoint, and a month
+name can signal a date endpoint. A dash with a bare number, full date, or currency amount can
+continue a range across a line break.
 
 The boundary checker scans each relevant page once to ignore Unicode default-ignorable characters
 and fold whitespace runs to a space or a line break. Each candidate then inspects up to 256 UTF-16

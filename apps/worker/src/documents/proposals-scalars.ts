@@ -85,8 +85,9 @@ export function scalarPage(source: string): ScalarPage {
 }
 
 const neighborUnits = 256;
-const longestConnectorUnits = "through and including".length;
+const longestConnectorUnits = "through , and , including ,".length;
 const gap = String.raw`[ \n]?`;
+const commaGap = `${gap}(?:,${gap})?`;
 const dash = String.raw`[\p{Pd}−]`;
 const word = String.raw`[\p{L}\p{M}\p{N}_]`;
 const moneyScale =
@@ -107,10 +108,14 @@ const numericPart = String.raw`\p{Nd}+(?:${gap}[.,'’]${gap}\p{Nd}+|[ \n]\p{Nd}
 const moneyEndpoint = String.raw`(?:\(${gap})?(?:${sign}${gap})?(?:${currency}${gap})?(?:${sign}${gap})?[.,]?${numericPart}(?:${gap}(?i:${moneyScale}))?(?:${gap}${currency})?(?:${gap}\))?`;
 const dateNumber = String.raw`\p{Nd}+(?:${gap}[./-]${gap}\p{Nd}+)*`;
 const dateDay = String.raw`${dateNumber}(?i:st|nd|rd|th)?`;
-const dateEndpoint = String.raw`(?:${monthName}\.?${gap}${dateDay}(?:${gap},${gap}${dateNumber})?|${dateDay}(?:${gap}${monthName}\.?(?:${gap}${dateNumber})?)?)`;
-const inclusive = `(?i:and${gap}including|including)`;
-const connector = String.raw`(?:${dash}|~|(?i:to|through|until|up${gap}to)(?:${gap}${inclusive})?)`;
-const conjunction = `(?i:and)(?:${gap}(?i:including))?`;
+const abbreviatedYear = String.raw`['’‘]${gap}\p{Nd}{2}`;
+const dateYear = `(?:${abbreviatedYear}|${dateNumber})`;
+const yearAfterDay = String.raw`(?:${gap},${gap}|[ \n])${dateYear}`;
+const dateEndpoint = String.raw`(?:${monthName}\.?${gap}${dateDay}(?:${yearAfterDay})?|${dateDay}(?:${gap}${monthName}\.?(?:${commaGap}${dateYear})?)?|${abbreviatedYear})`;
+const including = `(?i:including)(?:${gap},)?`;
+const inclusive = `(?:(?i:and)${commaGap})?${including}`;
+const connector = `(?:${dash}|~|(?i:to|through|until|up${gap}to)(?:${commaGap}${inclusive})?)`;
+const conjunction = `(?i:and)(?:${commaGap}${including})?`;
 const between = `(?<!${word})(?i:between)`;
 
 function rangeGrammar(endpoint: string) {
@@ -134,11 +139,15 @@ const moneyRanges = rangeGrammar(moneyEndpoint);
 const dateRanges = rangeGrammar(dateEndpoint);
 const rangeEnding = new RegExp(`(?:${connector}|${conjunction})$`, "u");
 const betweenBefore = new RegExp(`${between}$`, "u");
+const openingProsePunctuation = String.raw`(?:[\p{Pi}\p{Ps}"'] ?)*`;
 const ordinalBullet = new RegExp(
-  String.raw`^\n(?:${dash} ?)?\p{Nd}+[.)] \p{L}`,
+  String.raw`^\n(?:${dash} ?)?\p{Nd}+[.)] ${openingProsePunctuation}\p{L}`,
   "u",
 );
-const dashProse = new RegExp(String.raw`^\n${dash} ?\p{Nd}+ (?=\p{L})`, "u");
+const dashProse = new RegExp(
+  String.raw`^\n${dash} ?\p{Nd}+(?: |${dash})${openingProsePunctuation}(?=\p{L})`,
+  "u",
+);
 
 function startsNumberedBullet(after: string, kind: ScalarKind): boolean {
   if (ordinalBullet.test(after)) return true;

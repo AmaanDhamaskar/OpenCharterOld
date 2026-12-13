@@ -335,6 +335,7 @@ describe("complete monetary expressions", () => {
     ["USD 125.00\n- 250 USD", "USD 125.00"],
     ["USD 125.00\n- 250 US$", "USD 125.00"],
     ["USD 125.00\n- 250 million", "USD 125.00"],
+    ["USD 125.00\n- 250-million", "USD 125.00"],
   ])("rejects the incomplete amount in %j", async (expression, quote) => {
     const page = { page: 1, text: "Amount: " + expression };
     const partial = cited("amount", quote, page);
@@ -365,6 +366,10 @@ describe("scalar ranges and standalone values", () => {
       "USD 125.00\n up to and including USD 250.00",
       ["USD 125.00", "USD 250.00"],
     ],
+    [
+      "USD 125.00\nup to, and including, USD 250.00",
+      ["USD 125.00", "USD 250.00"],
+    ],
     ["125.00–USD 250.00", ["USD 250.00"]],
     ["between USD 1" + " , 250".repeat(70) + " and USD 250.00", ["USD 250.00"]],
     ["USD 125.00\n-250", ["USD 125.00"]],
@@ -374,6 +379,10 @@ describe("scalar ranges and standalone values", () => {
     ],
     [
       "between USD 125.00\n and including USD 250.00",
+      ["USD 125.00", "USD 250.00"],
+    ],
+    [
+      "between USD 125.00\r\n and, including,\u2060 USD 250.00",
       ["USD 125.00", "USD 250.00"],
     ],
   ] satisfies [string, string[]][])(
@@ -420,8 +429,17 @@ describe("scalar ranges and standalone values", () => {
         ["2024-03-01", "2024-03-01"],
       ],
     ],
+    [
+      "2024-02-29\nthrough, and including, 2024-03-01",
+      [
+        ["2024-02-29", "2024-02-29"],
+        ["2024-03-01", "2024-03-01"],
+      ],
+    ],
     ["2024-02-29\n- 30", [["2024-02-29", "2024-02-29"]]],
     ["2024-02-29\n- 30 May", [["2024-02-29", "2024-02-29"]]],
+    ["2024-02-29\n- 30-May", [["2024-02-29", "2024-02-29"]]],
+    ["2024-02-29\n- 30-05", [["2024-02-29", "2024-02-29"]]],
     ["30th May through 2024-06-05", [["2024-06-05", "2024-06-05"]]],
     [
       "28\n up\u200Bto and including 2024-02-29",
@@ -439,6 +457,12 @@ describe("scalar ranges and standalone values", () => {
         ["2024-03-01", "2024-03-01"],
       ],
     ],
+    ["between Feb 29, '24 and 2024-03-01", [["2024-03-01", "2024-03-01"]]],
+    [
+      "between 29 Feb., ’\u200B24\n and, including, 2024-03-01",
+      [["2024-03-01", "2024-03-01"]],
+    ],
+    ["2024-02-29\n until ’24", [["2024-02-29", "2024-02-29"]]],
   ] satisfies [string, [string, string][]][])(
     "rejects a calendar range and each supported endpoint in %j",
     async (expression, quotes) => {
@@ -489,11 +513,15 @@ describe("scalar ranges and standalone values", () => {
 
   it.each([
     "\n- 30 days after signing, the deposit is refundable.",
+    "\n- 30-day notice is required.",
     "\r\n  - 2. Renewal requires written consent.",
     "\u2028\u200B– 30 days after signing, the deposit is refundable.",
     "\u0085-\u200B30 days after signing, the deposit is refundable.",
     "\n1. Renewal requires written consent.",
     "\n2) Renewal requires written consent.",
+    '\n2) "Renewal requires written consent."',
+    "\n2) (Renewal requires written consent.)",
+    "\n2) “(Renewal requires written consent.)”",
   ])(
     "preserves a precise amount and date before a numbered bullet %j",
     async (bullet) => {
@@ -569,7 +597,7 @@ describe("scalar ranges and standalone values", () => {
 
   it("checks a wrapped inclusive connector at the maximum page size", async () => {
     const first = "Amount: USD 125.00\r\n";
-    const rest = "through and including\u200B USD 250.00";
+    const rest = "through , and , including ,\u200B USD 250.00";
     const gap = " ".repeat(
       TERM_PROPOSAL_LIMITS.pageUnits - first.length - rest.length,
     );
