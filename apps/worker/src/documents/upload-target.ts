@@ -3,6 +3,7 @@ import { createVaultSessionRequest } from "../vault-auth.ts";
 import type { VaultIdentity } from "../vault.ts";
 import { catalogReceiptId, catalogWorkspaceScope } from "./catalog-schema.ts";
 
+const maxVersionNumber = 2_147_483_647;
 const documentAccess = z
   .strictObject({
     company_id: catalogReceiptId,
@@ -15,7 +16,7 @@ const documentAccess = z
           company_id: catalogReceiptId,
           document_id: catalogReceiptId,
           id: catalogReceiptId,
-          version_number: z.int().min(1).max(2_147_483_647),
+          version_number: z.int().min(1).max(maxVersionNumber),
         }),
       )
       .max(1),
@@ -26,7 +27,7 @@ const rowsSchema = z.array(documentAccess).max(1);
 type AppendAccess = {
   workspaceScope: z.infer<typeof catalogWorkspaceScope>;
   privileged: boolean;
-  expectedVersionNumber: number;
+  nextVersionNumber: number | null;
 };
 
 export type VaultAppendTargetReader = (
@@ -35,8 +36,7 @@ export type VaultAppendTargetReader = (
   expectedVersionId: string,
   signal: AbortSignal,
 ) => Promise<
-  | { status: 200; access: AppendAccess }
-  | { status: 401 | 403 | 404 | 409 | 503 }
+  { status: 200; access: AppendAccess } | { status: 401 | 403 | 404 | 503 }
 >;
 
 export function createVaultAppendTargetReader(
@@ -81,20 +81,22 @@ export function createVaultAppendTargetReader(
     // Retries can name a historical predecessor. The write RPC compares the
     // head under its document lock and handles replays of a committed version.
     const [predecessor] = document.predecessor;
-    if (!predecessor) return { status: 409 };
     if (
-      predecessor.company_id !== companyId ||
-      predecessor.document_id !== documentId ||
-      predecessor.id !== expectedVersionId
+      predecessor &&
+      (predecessor.company_id !== companyId ||
+        predecessor.document_id !== documentId ||
+        predecessor.id !== expectedVersionId)
     )
       return { status: 503 };
-    if (predecessor.version_number === 2_147_483_647) return { status: 409 };
     return {
       status: 200,
       access: {
         workspaceScope: document.workspace_scope,
         privileged: document.privileged,
-        expectedVersionNumber: predecessor.version_number,
+        nextVersionNumber:
+          predecessor && predecessor.version_number < maxVersionNumber
+            ? predecessor.version_number + 1
+            : null,
       },
     };
   };

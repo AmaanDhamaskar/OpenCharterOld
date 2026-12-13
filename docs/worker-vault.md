@@ -84,7 +84,8 @@ title with a non-whitespace character and at most 255 Unicode code points. The w
 the submitted title. Use a folder and workspace scope from the vault taxonomy. `privileged` is
 an explicit boolean and can be true only in `legal`. Appends inherit immutable workspace scope
 and privilege from the document. The worker reads them and the exact predecessor's ordinal under
-the verified caller's bearer, then the write RPC rechecks authority and compares the head under
+the verified caller's bearer. The key RPC checks write access for that scope before the worker
+returns a predecessor conflict. The append RPC rechecks authority and compares the head under
 lock. [Vault storage](vault-storage.md)
 
 Send the original bytes as standard RFC 4648 Base64 with canonical padding and no whitespace.

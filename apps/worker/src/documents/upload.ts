@@ -116,7 +116,7 @@ export function createVaultUploadHandler(
         workspaceScope: z.infer<typeof catalogWorkspaceScope>;
         privileged: boolean;
       };
-      let versionNumber = 1;
+      let versionNumber: number | null = 1;
       if (payload.mode === "append") {
         const target = await readAppendTarget(
           identity,
@@ -127,7 +127,7 @@ export function createVaultUploadHandler(
         signal.throwIfAborted();
         if (target.status !== 200) return { status: target.status };
         access = target.access;
-        versionNumber = target.access.expectedVersionNumber + 1;
+        versionNumber = target.access.nextVersionNumber;
       } else {
         access = payload;
       }
@@ -161,6 +161,8 @@ export function createVaultUploadHandler(
               ? 404
               : rpcFailureStatus[key.error],
         };
+      // The key RPC checks write authority for the document's scope.
+      if (versionNumber === null) return { status: 409 };
 
       const digest = createHash("sha256").update(original).digest("hex");
       const companyKey = companyKeys.unwrapCompanyKey(companyId, key.data);

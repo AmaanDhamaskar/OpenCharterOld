@@ -572,6 +572,68 @@ describe("worker vault startup and handlers", () => {
     ]);
   });
 
+  it.each([
+    { predecessor: "exact", ordinal: 1, writableStatus: 200 },
+    { predecessor: "missing", ordinal: null, writableStatus: 409 },
+    { predecessor: "exhausted", ordinal: 2_147_483_647, writableStatus: 409 },
+  ])(
+    "checks Equity write access before classifying a $predecessor predecessor",
+    async ({ ordinal, writableStatus }) => {
+      const target = appendTarget(versionId, ordinal ?? 1);
+      const payload = {
+        ...appendPayload,
+        expectedVersionId: ordinal === null ? otherId : versionId,
+      };
+      let readOnlyFinance = true;
+      const { calls, send } = await setup({
+        rlsRead(_request, response) {
+          response.writeHead(200, { "Content-Type": "application/json" }).end(
+            JSON.stringify([
+              {
+                ...target,
+                workspace_scope: "equity",
+                privileged: false,
+                predecessor: ordinal === null ? [] : target.predecessor,
+              },
+            ]),
+          );
+        },
+        rpcReply({ procedure, args }) {
+          if (
+            readOnlyFinance &&
+            procedure === "ensure_vault_company_key" &&
+            args.p_workspace_scope === "equity" &&
+            args.p_privileged === false
+          )
+            return { status: 403, body: { code: "42501" } };
+        },
+      });
+
+      await expectEmpty(await send("upload", payload), 404);
+      expectProcedures(calls, ["ensure_vault_company_key"]);
+
+      readOnlyFinance = false;
+      const writable = await send("upload", payload);
+      if (writableStatus === 200) {
+        expect(writable.status).toBe(200);
+        await expect(writable.json()).resolves.toMatchObject({
+          version_number: 2,
+        });
+        expectProcedures(calls, [
+          "ensure_vault_company_key",
+          "ensure_vault_company_key",
+          "append_vault_document_version",
+        ]);
+      } else {
+        await expectEmpty(writable, 409);
+        expectProcedures(calls, [
+          "ensure_vault_company_key",
+          "ensure_vault_company_key",
+        ]);
+      }
+    },
+  );
+
   it("rejects an invalid or cross-company wrapped key before a write", async () => {
     for (const issue of ["malformed", "substituted"]) {
       const { calls, send } = await setup({
@@ -639,7 +701,6 @@ describe("worker vault startup and handlers", () => {
     });
     for (const [row, status] of [
       [[], 404],
-      [[{ ...appendTarget(versionId), predecessor: [] }], 409],
       [[{ ...appendTarget(versionId), company_id: otherId }], 503],
       [
         [
@@ -652,7 +713,6 @@ describe("worker vault startup and handlers", () => {
         503,
       ],
       [[appendTarget(otherId)], 503],
-      [[appendTarget(versionId, 2_147_483_647)], 409],
       [[appendTarget(versionId), appendTarget(versionId)], 503],
       [
         [
