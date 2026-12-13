@@ -325,6 +325,16 @@ describe("complete monetary expressions", () => {
     ["USD 125.00\n\u200Bmillion", "USD 125.00"],
     ["USD 125.00\nmi\u2060llion", "USD 125.00"],
     ["USD 125.00\n–250.00", "USD 125.00"],
+    ["USD 1\n,250.50", "USD 1"],
+    ["USD 1.\r\n 250", "USD 1"],
+    ["USD 125.\r\n 00", "USD 125"],
+    ["USD 1\n 250.50", "USD 1"],
+    ["USD 1\u2028\u200B,\u2060 250.50", "USD 1"],
+    ["USD 1 . 250", "USD 1"],
+    ["USD 1\n’250.50", "USD 1"],
+    ["USD 125.00\n- 250 USD", "USD 125.00"],
+    ["USD 125.00\n- 250 US$", "USD 125.00"],
+    ["USD 125.00\n- 250 million", "USD 125.00"],
   ])("rejects the incomplete amount in %j", async (expression, quote) => {
     const page = { page: 1, text: "Amount: " + expression };
     const partial = cited("amount", quote, page);
@@ -351,6 +361,21 @@ describe("scalar ranges and standalone values", () => {
     ["USD 125.00\u2028−\u200BUSD 250.00", ["USD 125.00", "USD 250.00"]],
     ["between USD 125.00\n and\u200B USD 250.00", ["USD 125.00", "USD 250.00"]],
     ["USD 125.00\n up\u202Fto USD 250.00", ["USD 125.00", "USD 250.00"]],
+    [
+      "USD 125.00\n up to and including USD 250.00",
+      ["USD 125.00", "USD 250.00"],
+    ],
+    ["125.00–USD 250.00", ["USD 250.00"]],
+    ["between USD 1" + " , 250".repeat(70) + " and USD 250.00", ["USD 250.00"]],
+    ["USD 125.00\n-250", ["USD 125.00"]],
+    [
+      "USD 125.00\n through\u2060 and\r\n including\u200BUS$250.00",
+      ["USD 125.00"],
+    ],
+    [
+      "between USD 125.00\n and including USD 250.00",
+      ["USD 125.00", "USD 250.00"],
+    ],
   ] satisfies [string, string[]][])(
     "rejects a monetary range and each supported endpoint in %j",
     async (expression, quotes) => {
@@ -388,6 +413,25 @@ describe("scalar ranges and standalone values", () => {
     ],
     ["2024-02-29\u2028- 03/01/2024", [["2024-02-29", "2024-02-29"]]],
     ["29 Feb. 2024\r\n through 2024-03-01", [["2024-03-01", "2024-03-01"]]],
+    [
+      "2024-02-29\n through and including 2024-03-01",
+      [
+        ["2024-02-29", "2024-02-29"],
+        ["2024-03-01", "2024-03-01"],
+      ],
+    ],
+    ["2024-02-29\n- 30", [["2024-02-29", "2024-02-29"]]],
+    ["2024-02-29\n- 30 May", [["2024-02-29", "2024-02-29"]]],
+    ["30th May through 2024-06-05", [["2024-06-05", "2024-06-05"]]],
+    [
+      "28\n up\u200Bto and including 2024-02-29",
+      [["2024-02-29", "2024-02-29"]],
+    ],
+    ["2024-02-29\n /\u200B 30", [["2024-02-29", "2024-02-29"]]],
+    ["2024-02-29.\r\n 30", [["2024-02-29", "2024-02-29"]]],
+    ["2024-02-29\n, 30", [["2024-02-29", "2024-02-29"]]],
+    ["2024-02-29\n 30", [["2024-02-29", "2024-02-29"]]],
+    ["1\n 2024-02-29", [["2024-02-29", "2024-02-29"]]],
     [
       "between 2024-02-29\n and 2024-03-01",
       [
@@ -442,6 +486,105 @@ describe("scalar ranges and standalone values", () => {
       ).resolves.toEqual(proposals);
     },
   );
+
+  it.each([
+    "\n- 30 days after signing, the deposit is refundable.",
+    "\r\n  - 2. Renewal requires written consent.",
+    "\u2028\u200B– 30 days after signing, the deposit is refundable.",
+    "\u0085-\u200B30 days after signing, the deposit is refundable.",
+    "\n1. Renewal requires written consent.",
+    "\n2) Renewal requires written consent.",
+  ])(
+    "preserves a precise amount and date before a numbered bullet %j",
+    async (bullet) => {
+      const header = "🧾\u{E0100} Signed agreement\r\n";
+      const amountLine = "Amount: USD 9,007,199,254,740,993.0500";
+      const dateLabel = "Effective Date: ";
+      const page = {
+        page: 1,
+        text:
+          header +
+          amountLine +
+          bullet +
+          "\r\n" +
+          dateLabel +
+          "2024-02-29" +
+          bullet,
+      };
+      const amount = cited(
+        "amount",
+        "USD 9,007,199,254,740,993.0500",
+        page,
+        "USD 9007199254740993.0500",
+      );
+      const date = cited("effectiveDate", "2024-02-29", page);
+      expect(amount.source.start).toBe((header + "Amount: ").length);
+      expect(date.source.start).toBe(
+        (header + amountLine + bullet + "\r\n" + dateLabel).length,
+      );
+      const proposals = [amount, date];
+      const response = JSON.stringify(proposals);
+      expect(extractTermProposals([page])).toEqual(proposals);
+      expect(validateTermProposals([page], response)).toEqual(proposals);
+      await expect(
+        proposeTermsWithModel([page], () => response),
+      ).resolves.toEqual(proposals);
+    },
+  );
+
+  it("preserves a standalone punctuated amount and date in numbered prose", async () => {
+    const page = {
+      page: 1,
+      text: "1. 2024-02-29 is the effective date.\n2. USD 125.00, payable upon receipt.",
+    };
+    const proposals = [
+      cited("effectiveDate", "2024-02-29", page),
+      cited("amount", "USD 125.00", page),
+    ];
+    const response = JSON.stringify(proposals);
+    expect(validateTermProposals([page], response)).toEqual(proposals);
+    await expect(
+      proposeTermsWithModel([page], () => response),
+    ).resolves.toEqual(proposals);
+  });
+
+  it("preserves original offsets after an incomplete wrapped amount", async () => {
+    const before =
+      "🧾\u{E0100} Signed agreement\r\nAmount: USD 1\r\n,\u2060250.50\r\nLiability Cap: ";
+    const page = { page: 1, text: before + "EUR 1,250.00" };
+    const cap = cited("liabilityCap", "EUR 1,250.00", page, "EUR 1250.00");
+    expect(cap.source).toEqual({
+      page: 1,
+      quote: "EUR 1,250.00",
+      start: before.length,
+      end: page.text.length,
+    });
+    const response = JSON.stringify([cap]);
+    expect(extractTermProposals([page])).toEqual([cap]);
+    expect(validateTermProposals([page], response)).toEqual([cap]);
+    await expect(
+      proposeTermsWithModel([page], () => response),
+    ).resolves.toEqual([cap]);
+  });
+
+  it("checks a wrapped inclusive connector at the maximum page size", async () => {
+    const first = "Amount: USD 125.00\r\n";
+    const rest = "through and including\u200B USD 250.00";
+    const gap = " ".repeat(
+      TERM_PROPOSAL_LIMITS.pageUnits - first.length - rest.length,
+    );
+    const page = { page: 1, text: first + gap + rest };
+    expect(extractTermProposals([page])).toEqual([]);
+    for (const quote of ["USD 125.00", "USD 250.00"]) {
+      const response = JSON.stringify([cited("amount", quote, page)]);
+      expect(() => validateTermProposals([page], response)).toThrow(
+        /^Invalid term proposal response$/,
+      );
+      await expect(
+        proposeTermsWithModel([page], () => response),
+      ).rejects.toThrow(/^Invalid term proposal response$/);
+    }
+  });
 });
 
 describe("proposeTermsWithModel", () => {

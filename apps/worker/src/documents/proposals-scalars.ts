@@ -1,0 +1,213 @@
+import { z } from "zod";
+
+export type ScalarKind = "date" | "money";
+
+type ScalarPage = { text: string; offsets: Uint32Array };
+
+const months = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+];
+const dateSchema = z.iso.date();
+const currencyCodes = "USD|EUR|GBP|CAD|AUD|JPY";
+const moneyQuote = new RegExp(
+  String.raw`^(${currencyCodes})[ \t]+(-?(?:0|[1-9]\d{0,23}|[1-9]\d{0,2}(?:,\d{3}){1,7})(?:\.\d{1,12})?)$`,
+  "u",
+);
+
+export function normalizeScalar(
+  kind: ScalarKind,
+  quote: string,
+): string | undefined {
+  if (kind === "money") {
+    const amount = moneyQuote.exec(quote);
+    if (amount) return amount[1] + " " + amount[2].replaceAll(",", "");
+    return;
+  }
+
+  const named = /^([a-z]{3,9})[ \t]+(\d{1,2}),[ \t]+(\d{4})$/iu.exec(quote);
+  let isoDate = quote;
+  if (named) {
+    const month = months.indexOf(named[1].toLowerCase()) + 1;
+    if (month === 0) return;
+    isoDate = [
+      named[3],
+      String(month).padStart(2, "0"),
+      named[2].padStart(2, "0"),
+    ].join("-");
+  }
+  if (!isoDate.startsWith("0000") && dateSchema.safeParse(isoDate).success) {
+    return isoDate;
+  }
+}
+
+const invisible = /\p{Default_Ignorable_Code_Point}/u;
+const whitespace = /[\s\u0085]/u;
+const lineBreak = /[\r\n\v\f\u0085\u2028\u2029]/u;
+
+// Fold each whitespace run to a space or line break, ignoring invisible formatting.
+// The map translates checked code point boundaries. Citations retain original offsets.
+export function scalarPage(source: string): ScalarPage {
+  const offsets = new Uint32Array(source.length + 1);
+  const points: string[] = [];
+  let original = 0;
+  let visible = 0;
+  let separator: number | undefined;
+  for (const point of source) {
+    offsets[original] = visible;
+    original += point.length;
+    if (invisible.test(point)) continue;
+    if (whitespace.test(point)) {
+      if (separator === undefined) {
+        separator = points.length;
+        points.push(" ");
+        visible++;
+      }
+      if (lineBreak.test(point)) points[separator] = "\n";
+    } else {
+      separator = undefined;
+      points.push(point);
+      visible += point.length;
+    }
+  }
+  offsets[original] = visible;
+  return { text: points.join(""), offsets };
+}
+
+const neighborUnits = 256;
+const longestConnectorUnits = "through and including".length;
+const gap = String.raw`[ \n]?`;
+const dash = String.raw`[\p{Pd}−]`;
+const word = String.raw`[\p{L}\p{M}\p{N}_]`;
+const moneyScale =
+  "(?:hundreds?|thousands?|millions?|billions?|trillions?|quadrillions?|quintillions?|k|m|mn|mm|mln|mil|b|bn|bln|bil|t|tn)";
+const monthName = `(?i:${months.map((month) => `(?:${month}|${month.slice(0, 3)})`).join("|")}|sept)`;
+const scaledMoney = new RegExp(`^(?i:${moneyScale})(?!${word})`, "u");
+const monthToken = new RegExp(`^${monthName}(?!${word})`, "u");
+
+// Counterparts need only look like an endpoint. Their format may be unsupported
+// for proposals, such as an amount written with a currency symbol or a bare day.
+const currency = String.raw`(?:[A-Za-z]{0,3}${gap}\p{Sc}|(?i:${currencyCodes})|[A-Z]{3})`;
+const amountQualifier = new RegExp(
+  `^(?:${currency}|(?i:${moneyScale}))(?!${word})`,
+  "u",
+);
+const sign = String.raw`(?:${dash}|[+±∓])`;
+const numericPart = String.raw`\p{Nd}+(?:${gap}[.,'’]${gap}\p{Nd}+|[ \n]\p{Nd}+)*`;
+const moneyEndpoint = String.raw`(?:\(${gap})?(?:${sign}${gap})?(?:${currency}${gap})?(?:${sign}${gap})?[.,]?${numericPart}(?:${gap}(?i:${moneyScale}))?(?:${gap}${currency})?(?:${gap}\))?`;
+const dateNumber = String.raw`\p{Nd}+(?:${gap}[./-]${gap}\p{Nd}+)*`;
+const dateDay = String.raw`${dateNumber}(?i:st|nd|rd|th)?`;
+const dateEndpoint = String.raw`(?:${monthName}\.?${gap}${dateDay}(?:${gap},${gap}${dateNumber})?|${dateDay}(?:${gap}${monthName}\.?(?:${gap}${dateNumber})?)?)`;
+const inclusive = `(?i:and${gap}including|including)`;
+const connector = String.raw`(?:${dash}|~|(?i:to|through|until|up${gap}to)(?:${gap}${inclusive})?)`;
+const conjunction = `(?i:and)(?:${gap}(?i:including))?`;
+const between = `(?<!${word})(?i:between)`;
+
+function rangeGrammar(endpoint: string) {
+  return {
+    next: new RegExp(`^${connector}${gap}${endpoint}`, "u"),
+    previous: new RegExp(`(?<!${word})${endpoint}${gap}${connector}$`, "u"),
+    betweenNext: new RegExp(`^${conjunction}${gap}${endpoint}`, "u"),
+    betweenPrevious: new RegExp(
+      `${between}${gap}${endpoint}${gap}${conjunction}$`,
+      "u",
+    ),
+    // The opening "between" may lie outside the window of a long numeric endpoint.
+    clippedBetween: new RegExp(
+      String.raw`^${gap}[\p{Pd}.,/'’]?${gap}${endpoint}${gap}${conjunction}$`,
+      "u",
+    ),
+  };
+}
+
+const moneyRanges = rangeGrammar(moneyEndpoint);
+const dateRanges = rangeGrammar(dateEndpoint);
+const rangeEnding = new RegExp(`(?:${connector}|${conjunction})$`, "u");
+const betweenBefore = new RegExp(`${between}$`, "u");
+const ordinalBullet = new RegExp(
+  String.raw`^\n(?:${dash} ?)?\p{Nd}+[.)] \p{L}`,
+  "u",
+);
+const dashProse = new RegExp(String.raw`^\n${dash} ?\p{Nd}+ (?=\p{L})`, "u");
+
+function startsNumberedBullet(after: string, kind: ScalarKind): boolean {
+  if (ordinalBullet.test(after)) return true;
+  const prose = dashProse.exec(after);
+  if (!prose) return false;
+  // A scale, currency code, or month after the number supplies part of the endpoint.
+  const nextWord = after.slice(prose[0].length);
+  return !(kind === "money" ? amountQualifier : monthToken).test(nextWord);
+}
+
+const attachedBefore = /[\p{L}\p{N}\p{M}\p{Sc}+/−-]$|\p{Nd}[.,]$/u;
+const attachedAfter = /^[\p{L}\p{N}\p{M}\p{Sc}+/−-]/u;
+const nextNumber = /^[ \n]?(?:[.,/'’:][ \n]?)?\p{Nd}/u;
+const previousDateNumber = /\p{Nd}(?:[ \n]?[.,/])?$/u;
+const precedingListMarker = new RegExp(
+  String.raw`(?:^|\n)(?:${dash} )?\p{Nd}+[.)] $`,
+  "u",
+);
+const moneyOperator = String.raw`[\p{Sc}+±∓⁺⁻₊₋﹢＋/]`;
+const leadingMoneyOperator = new RegExp(
+  String.raw`(?:${moneyOperator}|(?![—―])${dash}|\b(?:plus|minus|positive|negative))$`,
+  "iu",
+);
+const trailingMoneyOperator = new RegExp(
+  String.raw`^(?:${moneyOperator}|[%‰‱×÷*^]|[eE]${gap}(?:[+\-−]${gap})?\p{Nd})`,
+  "u",
+);
+
+export function hasScalarBoundaries(
+  { text, offsets }: ScalarPage,
+  { start, end }: { start: number; end: number },
+  kind: ScalarKind,
+): boolean {
+  const left = offsets[start];
+  const right = offsets[end];
+  const before = text.slice(Math.max(0, left - neighborUnits), left);
+  const after = text.slice(right, right + neighborUnits);
+  if (attachedBefore.test(before.slice(-3)) || attachedAfter.test(after)) {
+    return false;
+  }
+
+  const prefix = before.trimEnd();
+  const suffix = after.trimStart();
+  const ranges = kind === "money" ? moneyRanges : dateRanges;
+  if (
+    rangeEnding.test(prefix.slice(-longestConnectorUnits)) &&
+    (ranges.previous.test(prefix) ||
+      ranges.betweenPrevious.test(prefix) ||
+      (left > neighborUnits && ranges.clippedBetween.test(prefix)))
+  ) {
+    return false;
+  }
+
+  if (
+    !startsNumberedBullet(after, kind) &&
+    (nextNumber.test(after) ||
+      ranges.next.test(suffix) ||
+      (betweenBefore.test(prefix) && ranges.betweenNext.test(suffix)))
+  ) {
+    return false;
+  }
+
+  if (kind === "date") {
+    return !previousDateNumber.test(prefix) || precedingListMarker.test(before);
+  }
+  return !(
+    leadingMoneyOperator.test(prefix) ||
+    (prefix.endsWith("(") && suffix.startsWith(")")) ||
+    trailingMoneyOperator.test(suffix) ||
+    scaledMoney.test(suffix)
+  );
+}

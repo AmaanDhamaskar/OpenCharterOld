@@ -30,12 +30,25 @@ month name followed by day and four-digit year. They return `YYYY-MM-DD`. Numeri
 slashes are ambiguous. Money accepts a supported currency code (USD, EUR, GBP, CAD, AUD or JPY)
 followed by an optionally negative decimal with Western comma grouping and a decimal point. It
 supports up to 24 integer and 12 fractional digits. The value retains the currency code and all
-decimal digits while removing grouping commas. Amount and date citations must cover a complete,
-standalone scalar. Both paths reject range endpoints, including endpoints on wrapped lines, and
-skip unsupported monetary formats such as signs outside the decimal, accounting parentheses,
-unqualified currency symbols, and written or abbreviated scales. Boundary checks ignore invisible
-formatting characters in the surrounding text and keep the original text and offsets for citations.
-A dash followed by prose on the next line can start a separate bullet.
+decimal digits while removing grouping commas.
+
+All three entry points require complete, standalone amounts and dates. A numeric continuation can
+cross a space or a line break, including when a grouping comma or decimal point is on either side
+of the break. Range connectors include dashes, `~`, `to`, `through`, `until`, `up to`, their inclusive
+forms with `including` or `and including`, and `between … and`. Either endpoint is excluded when
+the other side looks numeric, even when it uses an abbreviated day or month/day, a currency symbol,
+or a written scale. Unsupported forms such as signs outside the decimal, accounting parentheses,
+and written or abbreviated monetary scales are skipped.
+
+A separate line starting with `1.` or `1)` and prose can be a numbered bullet. A line-leading dash
+followed by an integer and prose can also be a bullet. An immediate monetary scale, currency code,
+or month name after that integer is treated as part of a possible endpoint. A dash with a bare
+number, full date, or currency amount can continue a range across a line break.
+
+The boundary checker scans each relevant page once to ignore Unicode default-ignorable characters
+and fold whitespace runs to a space or a line break. Each candidate then inspects up to 256 UTF-16
+units on each side in that view. Quote validation and citations use the original page text, with
+its original UTF-16 offsets and exact decimal digits.
 
 Limits are 256 pages, 65,536 UTF-16 units per page, and 1,048,576 per document. Each quote and
 value has a 512-unit limit. The offline path returns up to 128 proposals, and the adapter validator
