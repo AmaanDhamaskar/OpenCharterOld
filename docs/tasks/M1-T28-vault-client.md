@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T28-vault-client |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -31,3 +31,5 @@ Only apps/web/lib/vault and its tests, a small server-only helper in apps/web/li
 - in_progress — Executor assigned the web caller only. T07 owns the worker and environment allowlists.
 
 - in_review — PR #27 at 9e03f70. Fresh reviewer assigned to verify the token, company and response checks against decision 0009. The client and its tests are separate from T07.
+
+- changes_requested — First fix executor assigned. Bypass development response caching, stop the underlying transfer at the limit and check the verified token expiry after membership lookup.
