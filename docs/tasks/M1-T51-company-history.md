@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T51-company-history |
 | Base | milestone/M1 |
 | Depends on | T03, T10, T26, T36, T37, T44 |
@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T03, T10, T26, T36, T37, T44.
+
+- in_progress — Executor assigned company event reconstruction and tests. T22 retains current authorization checks, data loading and history presentation.
