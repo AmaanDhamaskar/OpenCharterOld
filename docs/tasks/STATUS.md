@@ -60,7 +60,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
 | [M1-T01](M1-T01-vault-schema.md) | Vault metadata, versions and wrapped company key storage | done | `task/M1-T01-vault-schema` | 1 | PR #25 squash-merged. All three tables passed independent RLS review and the full hosted migration sequence. |
-| [M1-T02](M1-T02-vault-crypto.md) | Authenticated encryption for document versions and derivatives | in_review | `task/M1-T02-vault-crypto` | 2 | APPROVE. Hosted run 49043228089 passed. Seven compatible storage round trips passed. Two unrelated local timeouts cleared on an unchanged rerun of all 274 tests. |
+| [M1-T02](M1-T02-vault-crypto.md) | Authenticated encryption for document versions and derivatives | done | `task/M1-T02-vault-crypto` | 2 | PR #22 squash-merged. Round 2 verified native byte lengths, including the 8 MiB boundary. T27 tracks the existing key wrapper. |
 | [M1-T03](M1-T03-record-domain.md) | Company profile and shared directory schemas | done | `task/M1-T03-record-domain` | 1 | PR #23 squash-merged. Use the approved schemas and event conventions for T10. |
 | [M1-T04](M1-T04-term-proposals.md) | Source-bound extraction suggestions and model validation | changes_requested | `task/M1-T04-term-proposals` | 2 | Round 2. Second fix executor assigned to distinguish wrapped ranges, invisible separators and unrelated bullets in amounts and dates. CI run 49043314735 passed on the prior fix. |
 | [M1-T05](M1-T05-vault-writes.md) | Atomic document and version writes | todo | `task/M1-T05-vault-writes` | 0 | Wait for T02 and the T26 migration. T01 merged. |

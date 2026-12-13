@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T02-vault-crypto |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #22 at 6da54e4. Fresh reviewer assigned to verify the fixed-length views and unchanged storage contract. Check the M0 key wrapper separately.
 
 - in_review — APPROVE. Hosted run 49043228089 passed. Seven compatible storage round trips passed. Two unrelated local timeouts cleared on an unchanged rerun of all 274 tests.
+
+- done — PR #22 squash-merged. Round 2 verified native byte lengths, including the 8 MiB boundary. T27 tracks the existing key wrapper.
