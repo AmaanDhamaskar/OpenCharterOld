@@ -111,7 +111,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T48](M1-T48-upload-route.md) | Same-origin web upload for documents and versions | todo | `task/M1-T48-upload-route` | 0 | Wait for T09, T28, T41, T45. |
 | [M1-T49](M1-T49-extraction-polling.md) | Lease-aware extraction polling and settlement | changes_requested | `task/M1-T49-extraction-polling` | 1 | Round 1. First fix assigned to check the lease immediately before dispatch, after validation and serialization. Narrow T42 transport edits permitted. Hosted run 49088967399 passed. |
 | [M1-T50](M1-T50-extraction-payloads.md) | Canonical page and proposal validation for storage and review | todo | `task/M1-T50-extraction-payloads` | 0 | Wait for T04, T38. |
-| [M1-T51](M1-T51-company-history.md) | Point-in-time company and directory history | changes_requested | `task/M1-T51-company-history` | 1 | Round 1. First fix assigned to reject updates suppressed by the SQL writers while preserving appointment evidence and clarifying UUID comparisons. Hosted run 49086695032 passed. |
+| [M1-T51](M1-T51-company-history.md) | Point-in-time company and directory history | in_review | `task/M1-T51-company-history` | 1 | PR #54 at 6a70b43. Fresh second review assigned for the full company replay diff. The executor passed 793 tests on retry after an initial worker vault timeout and assertion failure. |
 | [M1-T52](M1-T52-vault-history.md) | Point-in-time document metadata and version history | todo | `task/M1-T52-vault-history` | 0 | Wait for T05, T24, T38, T13, T51. |
 | [M1-T53](M1-T53-review-rpc.md) | Worker transport for authorized review, decisions and search | todo | `task/M1-T53-review-rpc` | 0 | Wait for T13, T31, T34, T39, T42. |
 

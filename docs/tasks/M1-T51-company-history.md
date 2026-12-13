@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T51-company-history |
 | Base | milestone/M1 |
 | Depends on | T03, T10, T26, T36, T37, T44 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #54 at d7dac4b. Fresh independent review assigned.
 
 - changes_requested — Round 1. First fix assigned to reject updates suppressed by the SQL writers while preserving appointment evidence and clarifying UUID comparisons. Hosted run 49086695032 passed.
+
+- in_review — PR #54 at 6a70b43. Fresh second review assigned for the full company replay diff. The executor passed 793 tests on retry after an initial worker vault timeout and assertion failure.
