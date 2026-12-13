@@ -70,8 +70,8 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T07](M1-T07-worker-boundary.md) | Authenticated web-to-worker vault transport | done | `task/M1-T07-worker-boundary` | 2 | PR #32 squash-merged. The worker verifies the user and company before dispatch. The response deadline now extends through pending writes. |
 | [M1-T08](M1-T08-safe-conversion.md) | Isolated file inspection, text extraction and conversion | in_progress | `task/M1-T08-safe-conversion` | 0 | Resumed executor at 44f2b5f. Confirm parser checks in the real sandbox. XLSX declined after the installed Calc build stopped under the limits. |
 | [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T08, T24, T31, T34 and T35. T09 will handle upload and registration. |
-| [M1-T10](M1-T10-record-tables.md) | Company profiles and role history persistence | in_progress | `task/M1-T10-record-tables` | 0 | Executor assigned the next migration. Profile sources must be visible to all Record readers. Require current authority and exact version references. |
-| [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | todo | `task/M1-T11-analysis-jobs` | 0 | Wait for T09, T10. |
+| [M1-T10](M1-T10-record-tables.md) | Company profiles and role history persistence | in_progress | `task/M1-T10-record-tables` | 0 | Profile and exact source references in this migration. T37 owns leadership appointments after T10. |
+| [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | todo | `task/M1-T11-analysis-jobs` | 0 | Wait for T09, T10 and T37. |
 | [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Wait for T02, T04, T08, T09, T11. |
 | [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | todo | `task/M1-T13-confirmed-terms` | 0 | Wait for T11. |
 | [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Wait for T12, T13. |
@@ -79,7 +79,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Wait for T07, T09 and T28. |
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
 | [M1-T18](M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
-| [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Wait for T10, T16 and T32. |
+| [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Wait for T10, T16, T32, T36 and T37. |
 | [M1-T20](M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | todo | `task/M1-T20-obligations-links` | 0 | Wait for T10, T13. |
 | [M1-T21](M1-T21-obligation-ui.md) | Scoped obligations and evidence navigation | todo | `task/M1-T21-obligation-ui` | 0 | Wait for T19, T20. |
 | [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | Wait for T13, T19, T21. |
@@ -97,6 +97,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T34](M1-T34-vault-download.md) | Authenticated original version download handler | todo | `task/M1-T34-vault-download` | 0 | Wait for T02, T06, T07, T31. |
 | [M1-T35](M1-T35-vault-catalog.md) | Document metadata worker handler | todo | `task/M1-T35-vault-catalog` | 0 | Wait for T07, T24, T31. |
 | [M1-T36](M1-T36-directory-length.md) | Align directory input length with SQL and documentation | todo | `task/M1-T36-directory-length` | 0 | Queue this regression fix before T19. SQL already applies the documented UTF-16 limit. |
+| [M1-T37](M1-T37-leadership-history.md) | Dated officer and director appointments | todo | `task/M1-T37-leadership-history` | 0 | Split from T10 to keep the profile and leadership changes independently reviewable. Wait for T10. |
 
 ## Local verification environment
 

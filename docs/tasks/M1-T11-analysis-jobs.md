@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T11-analysis-jobs |
 | Base | milestone/M1 |
-| Depends on | T09, T10 |
+| Depends on | T09, T10, T37 |
 | Requirements | REC-4, REC-5, ROLE-3, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T09, T10.
+
+- todo — The T37 appointments migration precedes the jobs migration.
