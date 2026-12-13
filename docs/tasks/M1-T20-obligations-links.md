@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T20-obligations-links |
 | Base | milestone/M1 |
 | Depends on | T10, T13, T39 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #58 at bee6531. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49092155097 passed. Both local runs passed 787 unit tests and all 15 SQL suites in rollback. Scope revocation and forged evidence were denied.
+
+- done — PR #58 squash-merged. T54 implements authenticated server operations for T21. T22 uses the audited evidence and event contract.
