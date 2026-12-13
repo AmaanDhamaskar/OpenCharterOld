@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T06-vault-reads |
 | Base | milestone/M1 |
 | Depends on | T05 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #34 at 1e588bd. Fresh review assigned for access, audit integrity and revocation of service-role grants. Orchestrator reran all seven SQL suites with rollback.
 
 - in_review — APPROVE. Hosted run 49053262282 passed. Four migrations and seven SQL suites passed with rollback confirmed, independently run by the executor, reviewer and orchestrator.
+
+- done — PR #34 squash-merged. Sensitive retrieval and its audit insert are atomic. The worker can no longer enumerate or insert audit records directly.
