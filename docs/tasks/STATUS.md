@@ -109,7 +109,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T46](M1-T46-record-operations.md) | Company profile and appointment operations | todo | `task/M1-T46-record-operations` | 0 | Wait for T03, T10, T32, T36, T37, T41. |
 | [M1-T47](M1-T47-vault-browser-runner.md) | Disposable authenticated vault browser runner | todo | `task/M1-T47-vault-browser-runner` | 0 | Wait for T09, T32. |
 | [M1-T48](M1-T48-upload-route.md) | Same-origin web upload for documents and versions | todo | `task/M1-T48-upload-route` | 0 | Wait for T09, T28, T41, T45. |
-| [M1-T49](M1-T49-extraction-polling.md) | Lease-aware extraction polling and settlement | in_review | `task/M1-T49-extraction-polling` | 2 | APPROVE. Hosted run 49094228624 passed. Independent 817-test run passed. Both wall-clock and monotonic deadline tests prevented late dispatch after serialization. |
+| [M1-T49](M1-T49-extraction-polling.md) | Lease-aware extraction polling and settlement | done | `task/M1-T49-extraction-polling` | 2 | PR #56 squash-merged. T12 supplies the processor and startup configuration. The loop drains one processor before starting another. |
 | [M1-T50](M1-T50-extraction-payloads.md) | Canonical page and proposal validation for storage and review | todo | `task/M1-T50-extraction-payloads` | 0 | Wait for T04, T38. |
 | [M1-T51](M1-T51-company-history.md) | Point-in-time company and directory history | done | `task/M1-T51-company-history` | 2 | PR #54 squash-merged. T52 follows the replay conventions for document metadata. T22 loads scoped events and rechecks permissions. |
 | [M1-T52](M1-T52-vault-history.md) | Point-in-time document metadata and version history | todo | `task/M1-T52-vault-history` | 0 | Wait for T05, T24, T38, T13, T51. |

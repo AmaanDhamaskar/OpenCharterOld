@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T49-extraction-polling |
 | Base | milestone/M1 |
 | Depends on | T11, T38, T42 |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #56 at e83ebb2. Fresh second review assigned to verify pre-dispatch checks after serialization against both clocks. The executor recorded zero late requests and 817 passing tests.
 
 - in_review — APPROVE. Hosted run 49094228624 passed. Independent 817-test run passed. Both wall-clock and monotonic deadline tests prevented late dispatch after serialization.
+
+- done — PR #56 squash-merged. T12 supplies the processor and startup configuration. The loop drains one processor before starting another.
