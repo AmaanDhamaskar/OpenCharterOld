@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T11.
+
+- todo — Store bounded page and proposal counts for T13 and T14 and publish the exact ordered derivatives together. See [decision 0011](../decisions/0011-term-decisions.md).

@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T11.
 
 - todo — Reference immutable extraction results from T38. T39 supplies review and search read access.
+
+- todo — Bind each decision to its exact zero-based proposal index and verified reviewer. See [decision 0011](../decisions/0011-term-decisions.md).

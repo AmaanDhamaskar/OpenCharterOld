@@ -72,9 +72,9 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T08, T24, T31, T34 and T35. T09 will handle upload and registration. |
 | [M1-T10](M1-T10-record-tables.md) | Company profiles and role history persistence | done | `task/M1-T10-record-tables` | 1 | PR #39 squash-merged. Company profiles use tenant directory references and only eligible Record document versions. T37 follows for appointments. |
 | [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | in_review | `task/M1-T11-analysis-jobs` | 0 | PR #44 at 477ea0c. Independent review assigned for queue migration, lease fencing and current uploader authority. All eleven SQL suites passed in local rollback. |
-| [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Wait for T04, T08, T09 and T38. |
-| [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | todo | `task/M1-T13-confirmed-terms` | 0 | Wait for T38. |
-| [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Wait for T12, T13 and T39. |
+| [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Use T42 for background transport. Check page and proposal counts and keep immutable order. See decision 0011. |
+| [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | todo | `task/M1-T13-confirmed-terms` | 0 | Bind each decision to its exact zero-based proposal index and verified reviewer. See decision 0011. |
+| [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Use T43 to encrypt and authenticate each decision independently. See decision 0011. |
 | [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Wait for T12, T14 and T30. |
 | [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Wait for T09 and T41 before connecting the vault UI. |
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
@@ -98,10 +98,12 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T35](M1-T35-vault-catalog.md) | Document metadata worker handler | in_review | `task/M1-T35-vault-catalog` | 0 | PR #42 at 16cd00e. Fresh independent review of T24 worker contract, allowlist and normalized metadata assigned. |
 | [M1-T36](M1-T36-directory-length.md) | Align directory input length with SQL and documentation | done | `task/M1-T36-directory-length` | 1 | PR #40 squash-merged. The editable schemas enforce 1,024 UTF-16 units before normalization and 200 code points after. |
 | [M1-T37](M1-T37-leadership-history.md) | Dated officer and director appointments | done | `task/M1-T37-leadership-history` | 1 | PR #41 squash-merged. Independent review confirmed tenant-qualified people, inclusive dates, stale checks and replayable evidence. |
-| [M1-T38](M1-T38-extraction-results.md) | Authorize processing and seal immutable extraction results | todo | `task/M1-T38-extraction-results` | 0 | Wait for T11. |
-| [M1-T39](M1-T39-extraction-reads.md) | Audited extraction reads and authorized search candidates | todo | `task/M1-T39-extraction-reads` | 0 | Wait for T13. |
+| [M1-T38](M1-T38-extraction-results.md) | Authorize processing and seal immutable extraction results | todo | `task/M1-T38-extraction-results` | 0 | Store bounded page and proposal counts for T13 and T14 and publish the exact ordered derivatives together. See decision 0011. |
+| [M1-T39](M1-T39-extraction-reads.md) | Audited extraction reads and authorized search candidates | todo | `task/M1-T39-extraction-reads` | 0 | Use separately bounded reads for large results, including historical decisions. See decision 0011. |
 | [M1-T40](M1-T40-unwrap-cleanup.md) | Clear provisional company key material | todo | `task/M1-T40-unwrap-cleanup` | 0 | Ready for assignment. T34 found a provisional plaintext key copy retained by the M0 wrapper. |
 | [M1-T41](M1-T41-vault-listing.md) | User-scoped vault and version queries | todo | `task/M1-T41-vault-listing` | 0 | Split read-only server queries from T16. Independent of T32 UI and T09 worker registration. |
+| [M1-T42](M1-T42-extraction-rpc.md) | Company-bound background extraction transport | todo | `task/M1-T42-extraction-rpc` | 0 | Split background transport from T12. Wait for T38 and the reviewed T34 and T35 interfaces. |
+| [M1-T43](M1-T43-decision-encryption.md) | Authenticate each term decision independently | todo | `task/M1-T43-decision-encryption` | 0 | Wait for T40. T14 will seal and read human decisions with this context. |
 
 ## Local verification environment
 

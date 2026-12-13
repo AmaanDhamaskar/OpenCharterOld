@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T14-term-service |
 | Base | milestone/M1 |
-| Depends on | T12, T13, T39 |
+| Depends on | T12, T13, T39, T43 |
 | Requirements | REC-4, REC-5, REC-6, ROLE-3, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T12, T13.
 
 - todo — Use T39 for audited derivative reads and status.
+
+- todo — Use T43 to encrypt and authenticate each decision independently. See [decision 0011](../decisions/0011-term-decisions.md).
