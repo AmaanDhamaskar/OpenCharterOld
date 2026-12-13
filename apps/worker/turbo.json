@@ -1,0 +1,15 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "dev": {
+      "passThroughEnv": [
+        "$TURBO_EXTENDS$",
+        "WORKER_HEALTH_PORT",
+        "APP_ENCRYPTION_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "OPENCHARTER_CONVERTER_LIBREOFFICE"
+      ]
+    }
+  }
+}

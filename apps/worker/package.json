@@ -9,6 +9,10 @@
     "start": "node --env-file-if-exists=../../.env.local src/index.ts",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@opencharter/signing": "workspace:*",
+    "zod": "4.6.7"
+  },
   "devDependencies": {
     "@types/node": "24.19.4",
     "typescript": "6.0.3"

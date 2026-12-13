@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | done |
 | Branch | task/M1-T31-service-rpc |
 | Base | milestone/M1 |
 | Depends on | T05, T07 |
@@ -28,3 +28,23 @@ apps/worker/src/documents/service-rpc*.ts and docs/vault-rpc.md only. Use T07’
 ## Log
 
 - todo — Split the bounded PostgREST transport from T09. Integrate after the T07 worker dependency lands.
+
+- in_progress — Executor assigned the service-role transport with mandatory company and actor scope and a fixed list of allowed procedures.
+
+- in_review — PR #35 at b8afe68. Fresh reviewer assigned to examine authorization, credential handling and the loopback checks. T09 owns integration.
+
+- in_review — PR #35 at b8afe68. Fresh review reassigned after restart. Hosted run 49054401695 passed.
+
+- changes_requested — Round 1. Queue the HTTP 500 and P0002 handling fix for the next executor slot. The reviewer confirmed the actual status on an isolated PostgREST 16.6 instance.
+
+- changes_requested — First fix executor assigned to map the measured PostgREST 500/P0002 response to inaccessible and keep other server failures unavailable.
+
+- in_review — PR #35 at b86e46e. Fresh reviewer assigned to verify missing resources, unrelated 500 responses and bounded error parsing.
+
+- changes_requested — Round 2. Second fix executor assigned for unfinished uploads after an early response. Preserve the verified PostgREST error handling and close pending writes on settlement.
+
+- in_review — PR #35 at 326a52e. Fresh third review assigned to recheck request cleanup on early responses, service credential boundaries and error mapping.
+
+- in_review — APPROVE. Hosted run 49060912579 passed. Independent reviewer passed all 518 enabled units including early responses and missing-resource handling.
+
+- done — PR #35 squash-merged. T34 supplies download receipts, T35 the metadata operation. T09 registers the handlers.

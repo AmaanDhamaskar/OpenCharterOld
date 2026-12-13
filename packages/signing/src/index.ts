@@ -11,6 +11,7 @@ export {
   MAX_DOCUMENT_PAYLOAD_BYTES,
   openDocumentPayload,
   sealDocumentPayload,
+  type DocumentDecisionEncryptionContext,
   type DocumentEncryptionContext,
   type DocumentPayloadPurpose,
   type SealedDocumentPayload,

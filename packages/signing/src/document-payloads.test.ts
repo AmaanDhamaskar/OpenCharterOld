@@ -3,7 +3,14 @@
 /// <reference lib="es2024.arraybuffer" />
 
 import { Buffer } from "node:buffer";
-import { randomBytes, randomUUID, webcrypto } from "node:crypto";
+import {
+  Cipheriv,
+  Decipheriv,
+  hkdfSync,
+  randomBytes,
+  randomUUID,
+  webcrypto,
+} from "node:crypto";
 import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -12,15 +19,30 @@ import {
   MAX_DOCUMENT_PAYLOAD_BYTES,
   openDocumentPayload,
   sealDocumentPayload,
+  type DocumentDecisionEncryptionContext,
   type DocumentEncryptionContext,
   type DocumentPayloadPurpose,
+  type SealedDocumentPayload,
 } from "./index.ts";
+
+vi.mock("node:crypto", async (importOriginal) => {
+  const crypto = await importOriginal<typeof import("node:crypto")>();
+  return { ...crypto, hkdfSync: vi.fn(crypto.hkdfSync) };
+});
 
 const context: DocumentEncryptionContext = {
   companyId: randomUUID(),
   documentId: randomUUID(),
   versionId: randomUUID(),
   purpose: "original",
+};
+const decisionContext: DocumentDecisionEncryptionContext = {
+  ...context,
+  purpose: "decision",
+  decisionId: "2abbba3d-79f3-48fa-94c0-a1df172596e3",
+  proposalIndex: 0,
+  action: "confirm",
+  actorId: "7aba4099-c2aa-4908-904c-5cc93fa35a35",
 };
 const formatOneAad = Buffer.from(
   `opencharter:document-payload:1:${context.companyId}:${context.documentId}:${context.versionId}:original`,
@@ -41,7 +63,10 @@ function modifiedBytes(value: string): string {
   return bytes.toString("base64url");
 }
 
-async function deriveFormatOneKey(companyKey: Uint8Array<ArrayBuffer>) {
+async function deriveFormatOneKey(
+  companyKey: Uint8Array<ArrayBuffer>,
+  aad: Buffer<ArrayBuffer>,
+) {
   const { subtle } = webcrypto;
   const input = await subtle.importKey("raw", companyKey, "HKDF", false, [
     "deriveKey",
@@ -51,13 +76,36 @@ async function deriveFormatOneKey(companyKey: Uint8Array<ArrayBuffer>) {
       name: "HKDF",
       hash: "SHA-256",
       salt: Buffer.from("opencharter:document-payload"),
-      info: formatOneAad,
+      info: aad,
     },
     input,
     { name: "AES-GCM", length: 256 },
     false,
     ["encrypt", "decrypt"],
   );
+}
+
+async function openWithWebCrypto(
+  companyKey: Uint8Array<ArrayBuffer>,
+  aad: Buffer<ArrayBuffer>,
+  envelope: SealedDocumentPayload,
+) {
+  const key = await deriveFormatOneKey(companyKey, aad);
+  const sealed = Buffer.concat([
+    Buffer.from(envelope.ciphertext, "base64url"),
+    Buffer.from(envelope.tag, "base64url"),
+  ]);
+  const plaintext = await webcrypto.subtle.decrypt(
+    {
+      name: "AES-GCM",
+      iv: Buffer.from(envelope.nonce, "base64url"),
+      additionalData: aad,
+      tagLength: 128,
+    },
+    key,
+    sealed,
+  );
+  return Buffer.from(plaintext);
 }
 
 describe("document payload encryption", () => {
@@ -206,6 +254,9 @@ describe("document payload encryption", () => {
       { ...context, versionId: "invalid" },
       { ...context, purpose: "preview" },
       { ...context, otherId: randomUUID() },
+      { ...context, decisionId: decisionContext.decisionId },
+      { ...context, [Symbol("extra")]: true },
+      Object.defineProperty({ ...context }, "extra", { value: true }),
     ];
 
     for (const value of malformedContexts) {
@@ -268,7 +319,7 @@ describe("document payload encryption", () => {
       sealError,
     );
 
-    const webKey = await deriveFormatOneKey(companyKey);
+    const webKey = await deriveFormatOneKey(companyKey, formatOneAad);
     const nonce = randomBytes(12);
     const sealed = Buffer.from(
       await webcrypto.subtle.encrypt(
@@ -331,28 +382,24 @@ describe("document payload encryption", () => {
     ).toThrow(sealError);
   });
 
-  it("agrees with the documented HKDF and GCM parameters using Web Crypto", async () => {
-    const companyKey = randomBytes(32);
-    const bytes = Buffer.from("Fictional exhibit A");
-    const envelope = sealDocumentPayload(companyKey, context, bytes);
-    const webKey = await deriveFormatOneKey(companyKey);
-    const sealed = Buffer.concat([
-      Buffer.from(envelope.ciphertext, "base64url"),
-      Buffer.from(envelope.tag, "base64url"),
-    ]);
-    const plaintext = await webcrypto.subtle.decrypt(
-      {
-        name: "AES-GCM",
-        iv: Buffer.from(envelope.nonce, "base64url"),
-        additionalData: formatOneAad,
-        tagLength: 128,
-      },
-      webKey,
-      sealed,
-    );
+  it.each(payloads)(
+    "retains the prior format 1 HKDF and GCM parameters for %s",
+    async (purpose, bytes) => {
+      const companyKey = randomBytes(32);
+      const envelope = sealDocumentPayload(
+        companyKey,
+        { ...context, purpose },
+        bytes,
+      );
+      const aad = Buffer.from(
+        `opencharter:document-payload:1:${context.companyId}:${context.documentId}:${context.versionId}:${purpose}`,
+      );
 
-    expect(Buffer.from(plaintext).equals(bytes)).toBe(true);
-  });
+      expect(
+        (await openWithWebCrypto(companyKey, aad, envelope)).equals(bytes),
+      ).toBe(true);
+    },
+  );
 
   it("opens existing payloads after the M0 wrapper rewraps the same company key", () => {
     const envKey = "APP_ENCRYPTION_KEY";
@@ -423,6 +470,185 @@ describe("document payload encryption", () => {
     }
   });
 });
+
+describe("term decision payload encryption", () => {
+  const bytes = Buffer.from(JSON.stringify({ quote: "Δ", reviewed: "Ω" }));
+
+  it.each([
+    ["confirm", 0],
+    ["correct", 69],
+    ["dismiss", 127],
+  ] as const)(
+    "authenticates action %s and index %i using the documented format",
+    async (action, proposalIndex) => {
+      const key = randomBytes(32);
+      const canonical = { ...decisionContext, proposalIndex, action };
+      const sealed = sealDocumentPayload(
+        key,
+        {
+          ...canonical,
+          companyId: canonical.companyId.toUpperCase(),
+          documentId: canonical.documentId.toUpperCase(),
+          versionId: canonical.versionId.toUpperCase(),
+          decisionId: canonical.decisionId.toUpperCase(),
+          actorId: canonical.actorId.toUpperCase(),
+        },
+        bytes,
+      );
+      const storedEnvelope: unknown = JSON.parse(JSON.stringify(sealed));
+      const aad = Buffer.from(
+        `opencharter:document-payload:1:${context.companyId}:${context.documentId}:${context.versionId}:decision:${canonical.decisionId}:${proposalIndex}:${action}:${canonical.actorId}`,
+      );
+
+      expect(sealed.formatVersion).toBe(1);
+      expect(
+        openDocumentPayload(key, canonical, storedEnvelope).equals(bytes),
+      ).toBe(true);
+      expect((await openWithWebCrypto(key, aad, sealed)).equals(bytes)).toBe(
+        true,
+      );
+    },
+  );
+
+  it("prevents substitutions in every authenticated decision field and across purposes", () => {
+    const key = generateCompanyKey();
+    const sealed = sealDocumentPayload(key, decisionContext, bytes);
+    const differentContexts: DocumentDecisionEncryptionContext[] = [
+      { ...decisionContext, companyId: randomUUID() },
+      { ...decisionContext, documentId: randomUUID() },
+      { ...decisionContext, versionId: randomUUID() },
+      { ...decisionContext, decisionId: randomUUID() },
+      { ...decisionContext, proposalIndex: 1 },
+      { ...decisionContext, action: "correct" },
+      { ...decisionContext, actorId: randomUUID() },
+    ];
+    for (const otherContext of differentContexts) {
+      expect(() => openDocumentPayload(key, otherContext, sealed)).toThrow(
+        openError,
+      );
+    }
+    expect(() =>
+      openDocumentPayload(generateCompanyKey(), decisionContext, sealed),
+    ).toThrow(openError);
+
+    const purposes: DocumentPayloadPurpose[] = [
+      "original",
+      "pdf",
+      "text",
+      "suggestions",
+    ];
+    for (const purpose of purposes) {
+      const otherContext = { ...context, purpose };
+      const otherSealed = sealDocumentPayload(key, otherContext, bytes);
+      expect(() => openDocumentPayload(key, otherContext, sealed)).toThrow(
+        openError,
+      );
+      expect(() =>
+        openDocumentPayload(key, decisionContext, otherSealed),
+      ).toThrow(openError);
+    }
+  });
+
+  it("rejects missing, invalid and extra decision fields on both operations", () => {
+    const key = generateCompanyKey();
+    const envelope = sealDocumentPayload(key, decisionContext, bytes);
+    const { actorId, ...withoutActor } = decisionContext;
+    const malformedContexts = [
+      ...Object.keys(decisionContext).map((field) =>
+        Object.fromEntries(
+          Object.entries(decisionContext).filter(([key]) => key !== field),
+        ),
+      ),
+      { ...decisionContext, decisionId: "not-a-uuid" },
+      { ...decisionContext, actorId: 1 },
+      { ...decisionContext, action: "Confirm" },
+      ...[-1, 128, 1.5, Infinity, NaN, "0", "00", null].map(
+        (proposalIndex) => ({
+          ...decisionContext,
+          proposalIndex,
+        }),
+      ),
+      { ...decisionContext, purpose: "text" },
+      { ...decisionContext, extra: true },
+      { ...decisionContext, [Symbol("extra")]: true },
+      Object.defineProperty({ ...decisionContext }, "extra", { value: true }),
+      Object.defineProperty(
+        Object.setPrototypeOf(withoutActor, { actorId }),
+        "extra",
+        {
+          value: true,
+        },
+      ),
+    ];
+    for (const malformed of malformedContexts) {
+      const invalidContext = malformed as DocumentDecisionEncryptionContext;
+      expect(() => sealDocumentPayload(key, invalidContext, bytes)).toThrow(
+        sealError,
+      );
+      expect(() => openDocumentPayload(key, invalidContext, envelope)).toThrow(
+        openError,
+      );
+    }
+  });
+
+  it("clears derived keys and provisional plaintext after success and authentication failure", () => {
+    const key = generateCompanyKey();
+    const derive = vi.mocked(hkdfSync).mockClear();
+    const sealed = sealDocumentPayload(key, decisionContext, bytes);
+    using update = vi.spyOn(Decipheriv.prototype, "update");
+    expect(
+      openDocumentPayload(key, decisionContext, sealed).equals(bytes),
+    ).toBe(true);
+    const tampered = { ...sealed, tag: modifiedBytes(sealed.tag) };
+    expect(() => openDocumentPayload(key, decisionContext, tampered)).toThrow(
+      openError,
+    );
+
+    expect(derive.mock.results).toHaveLength(3);
+    for (const result of derive.mock.results) {
+      expect(
+        result.type === "return" && isCleared(new Uint8Array(result.value), 32),
+      ).toBe(true);
+    }
+    expect(update.mock.results).toHaveLength(2);
+    for (const result of update.mock.results) {
+      expect(
+        result.type === "return" &&
+          Buffer.isBuffer(result.value) &&
+          isCleared(result.value, bytes.byteLength),
+      ).toBe(true);
+    }
+  });
+
+  it("clears the derived key and hides the cause of a failed seal", () => {
+    const key = generateCompanyKey();
+    const derive = vi.mocked(hkdfSync).mockClear();
+    const rejected = bytes.toString();
+    using final = vi
+      .spyOn(Cipheriv.prototype, "final")
+      .mockImplementationOnce(() => {
+        throw new Error(rejected);
+      });
+
+    const error = captureError(() =>
+      sealDocumentPayload(key, decisionContext, bytes),
+    );
+    expect(final).toHaveBeenCalledOnce();
+    const result = derive.mock.results[0];
+    expect(
+      result?.type === "return" && isCleared(new Uint8Array(result.value), 32),
+    ).toBe(true);
+    expect(error.message).toBe(sealError);
+    expect(error.cause).toBeUndefined();
+    expect(inspect(error).includes(rejected)).toBe(false);
+  });
+});
+
+function isCleared(bytes: Uint8Array, expectedLength: number): boolean {
+  return (
+    bytes.byteLength === expectedLength && bytes.every((byte) => byte === 0)
+  );
+}
 
 function withChangedUnusedBits(canonical: string): string {
   const alphabet =

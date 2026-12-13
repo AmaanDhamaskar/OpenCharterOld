@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -24,6 +24,15 @@ On the T04 branch candidate, change only apps/worker/src/documents/proposals*.ts
 - [ ] Address every blocking item in T04 round 3. Add negative and positive cases for wrapped digits and punctuation, inclusive range connectors in both directions, bullets, and invisible separators. Preserve exact decimal strings. Keep matching bounded for maximum page size and document the supported grammar and limits. The program proposes values for explicit human confirmation.
 - [ ] Frozen install, lint, typecheck and unit suite pass. Follow SECURITY.md section 5. No real data, live models, or logging of source content.
 
+## Rewritten scope after round 4
+
+After the earlier direct fixes I split the punctuation work into T33. Combined review at 883a1aa exposed an asymmetry between a complete left endpoint and the numeric prefix used to detect a right endpoint. It also found two regressions in numbered prose. I reviewed the integrated code and the task diff. Retain T33, the existing exact quote formats, and the human confirmation boundary. Rewrite the remaining endpoint and bullet classifier on this branch. This decision supersedes the previous plan to proceed directly to T04. Require independent approval again.
+
+- [ ] Account for the documented currency-name tokens with and without a scale when identifying a range counterpart. Use equivalent suffixes in both directions, including the existing supported whitespace, dashes, commas and word connectors. Include the round 4 examples and their mirror images. Keep exact-quote acceptance unchanged.
+- [ ] Preserve numbered prose after a sentence period even when the period has wrapped. Distinguish a line-leading ordinal with prose from wrapped digits, genuine decimals, apparent range endpoints and numeric continuations. Preserve standalone date and amount citations with exact UTF-16 spans.
+- [ ] Treat duration prose such as 30-day consistently regardless of case. Document how to distinguish a currency from an uppercase word in a dash bullet, with explicit syntactic rules and controls for CHF and genuine scales. No need for arbitrary language inference.
+- [ ] Keep every earlier regression passing. Exercise all three entry points where applicable. Bound the work and document residual ambiguities in the finite grammar.
+
 ## Log
 
 - todo — Separate review of the scalar grammar after the T04 fix limit. Target the T04 branch before combined verification.
@@ -39,3 +48,13 @@ On the T04 branch candidate, change only apps/worker/src/documents/proposals*.ts
 - changes_requested — Round 2. Second fix executor assigned to use consistent counterpart rules across all documented forms and preserve punctuated prose. Keep bounded matching and offsets.
 
 - in_review — PR #30 at a2a6034. Fresh reviewer assigned after the second fix to verify exact citations, counterpart handling and the documented limits.
+
+- changes_requested — I reviewed the full diff after the second fix. The scale suffix and range connector use different punctuation rules from their counterparts. A lost multiplier can misstate a payment. Split punctuation consistency into T33, then recheck the integrated branch before approval.
+
+- in_review — PR #30 at 8f2713b. Fresh independent review of the full integration after M1-T33.
+
+- changes_requested — Round 4. I reviewed the combined scalar grammar after T33. Rewrite the remaining endpoint and numbered-bullet rules on PR #30. A fresh executor will address all three integration findings with paired positive and negative controls. Hosted run 49069950022 passed.
+
+- in_review — PR #30 at 2a9d235. Fresh fifth review assigned to the revised endpoint and numbered prose classifier. The executor passed all 493 unit tests.
+
+- changes_requested — Round 5. First fix of the rewrite assigned for invisible separators at currency boundaries, consistent CHF recognition and dotted day endpoints. Hosted run 49074943287 passed. Preserve previous positive controls.

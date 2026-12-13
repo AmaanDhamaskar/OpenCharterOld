@@ -47,7 +47,7 @@ ID from the authorized operation. Use the stored schemas to parse explicit datab
 
 T10 links people and organizations by the composite `(company_id, id)` primary keys in
 `public.people` and `public.organizations`. Resolve a registered agent's `kind` to its table, and
-qualify the lookup by tenant. Use a composite foreign key for `roles_held` references to people.
+qualify the lookup by tenant. Appointments also reference people by `(company_id, id)`.
 
 T19 reads `id, company_id, name, created_at, updated_at, created_by` from the corresponding table
 using the caller's authenticated session and an explicit `company_id` filter. Parse each row with
@@ -71,13 +71,97 @@ and history are preserved. The row's `created_by` identifies its creator. Read t
 identify the editor.
 
 Canonical names are unique per company and directory kind, with case and punctuation preserved.
-SQLSTATE `23505` means there is already an entry with the exact canonical name. Reuse that entry if
-it represents the same identity. For separate identities with identical names, use accurate,
-distinguishable names when available. The name alone cannot establish identity.
+The name conflict returns SQLSTATE `23505` and the fixed message `Directory name already exists`
+with empty `DETAIL` and `HINT` fields. Both create and rename use the same diagnostic. Reuse an entry
+if it represents the same identity. For separate identities with identical names, use accurate,
+distinguishable names when available. The name alone cannot establish identity. A rejected save
+changes neither the directory nor its history.
 
 Before normalization, the directory RPCs reject characters unassigned in PostgreSQL 17's Unicode
 15.1 repertoire with SQLSTATE `22023`. This keeps stored names and event payloads compatible with
 the domain schemas when Node uses a newer Unicode version.
+
+### Directory logging
+
+Bind RPC arguments as parameters so statements in PostgreSQL error logs contain placeholders for
+directory names. Use `log_statement = none`, `log_parameter_max_length = 0` and
+`log_parameter_max_length_on_error = 0` to keep argument values out of PostgreSQL logs. If the
+gateway, database extensions or application emit request diagnostics, keep request bodies, raw SQL
+arguments and directory names out of those logs and traces as well.
+
+Run `bash scripts/db/directory_conflict_logs.sh` to verify both RPCs against the existing local
+Supabase PostgreSQL `17.12.0.006` Docker image. The command starts a fresh database without network
+access, uses synthetic fixtures and checks server errors at default verbosity. It reports the check
+result and removes the disposable database and its logs. The migration adds no dependency.
+
+## Profile persistence
+
+Read `company_id, jurisdiction, formation_date, registered_agent, charter_document_version_id,
+bylaws_document_version_id, created_at, updated_at, created_by` from `public.company_profiles`
+with the verified session and an explicit `company_id` filter. Parse the row with `companyProfileSchema`.
+The read grant covers this projection. An authorized company can have zero or one profile. A profile
+and its events require current Record access and follow the same tenant boundary as the directory.
+
+Parse the full editable body with `companyProfileInputSchema`, then call `save_company_profile`
+with the verified session's company. The RPC returns a JSON object that uses `companyProfileSchema`.
+
+| Named argument | Value |
+| --- | --- |
+| `p_company_id` | Required company UUID from the session |
+| `p_jurisdiction` | Required jurisdiction code |
+| `p_formation_date` | Required civil date in `YYYY-MM-DD` |
+| `p_registered_agent_kind`, `p_registered_agent_id` | `registered_agent.kind` and `.id`, or both null to clear |
+| `p_charter_document_version_id`, `p_bylaws_document_version_id` | Exact immutable vault version UUIDs, or null to clear either field |
+| `p_expected_updated_at` | Omit for creation. For an edit, supply the selected profile's exact UTC `updated_at` string with its fractional seconds |
+| `p_source_document_version_id` | Optional evidence version for this edit. Omit for a manual edit without evidence |
+
+Omitted nullable profile fields default to null. An identical edit preserves the existing row and
+timestamp. The database resolves the actor from `auth.uid()` and checks current Record access under
+the membership lock. `created_by` identifies the creator. Use event `created_by` for edit actors.
+SQLSTATE `P0002` with `Company profile unavailable or changed` means the profile version could not
+be saved. Reload before retrying. A missing or ineligible document version also returns `P0002`, with
+`Record document version unavailable`. A missing or wrong-kind registered agent returns `23503`.
+
+Charter, bylaws and event evidence must be nonprivileged versions of Record-scope vault documents in
+the same company. These links remain available to current Record readers because the version and
+the document's tenant, scope and privilege are immutable. Use the version metadata to resolve the
+document ID. Evidence is independent of the charter and bylaws fields and can refer to an older
+version even after a newer head is uploaded.
+
+## Appointment persistence
+
+Read `id, company_id, person_id, kind, title, starts_on, ends_on, created_at, updated_at, created_by`
+from `public.roles_held` with the caller's verified session and an explicit `company_id` filter.
+Parse each row with `roleHeldSchema`. Look up the person's name from `public.people` using both
+`company_id` and `person_id`. Each appointment has its own ID. Create a new row for a later term
+and edit the existing row to close or correct a term. A term covers date `d` when
+`starts_on <= d` and either `ends_on` is null or `d <= ends_on`. A person may hold multiple roles at once.
+
+Parse the full editable body with `roleHeldInputSchema`, then call `save_role_held` with the verified
+session's company. The RPC returns a JSON object that uses `roleHeldSchema`.
+
+| Named argument | Value |
+| --- | --- |
+| `p_company_id` | Required company UUID from the session |
+| `p_person_id` | Required same-company directory person UUID |
+| `p_kind`, `p_title` | Required role kind and title |
+| `p_starts_on`, `p_ends_on` | Required start date and optional inclusive end date in `YYYY-MM-DD`. End defaults to null |
+| `p_id`, `p_expected_updated_at` | Omit both to create. Supply the selected appointment UUID and its exact UTC `updated_at` string for an edit |
+| `p_source_document_version_id` | Optional exact evidence version UUID for this change |
+
+Admins and members with current Record scope can read and save appointments. The RPC derives the
+actor from `auth.uid()` and holds the directory membership lock through commit. The row's
+`created_by` identifies its creator. SQLSTATE `P0002` with `Role appointment unavailable or changed`
+means the edit target is unavailable or its timestamp differs. Reload before retrying. A person
+reference outside the tenant or to a missing person returns `23503`.
+
+Titles use the same normalization and Unicode repertoire as directory names. Appointments can use
+dates in Gregorian years `0001` through `9999`, including one-day and open-ended terms. An identical
+edit without evidence preserves the row and timestamp. When evidence is supplied, the database
+validates the version even on an identical edit, appends an event and advances `updated_at` under
+the same edit token. Evidence must reference an immutable version of a nonprivileged same-company
+Record document. A missing or ineligible version returns `P0002` with
+`Record document version unavailable`.
 
 ## Audit payload
 
@@ -105,5 +189,19 @@ have `source: null`. Use the event's `created_by` for the actor and `created_at`
 time. Group histories by `(company_id, record_type, record_id)` and sort by `(created_at, id)` in
 ascending order for replay. Successive versions of the same entry have strictly increasing
 timestamps, each equal to its event's `created_at`.
+
+For profiles, filter the same scoped event query to `record.company_profile.created` and
+`record.company_profile.updated`. The `before` and `after` snapshots use exactly the five editable
+profile fields. The event's `source` contains the document ID resolved by the database and the exact
+evidence version ID, or null for a change without evidence. Replay by `(created_at, id)` and use the
+last event's `after` at or before the selected time. Each mutation and its event commit together.
+
+For appointments, filter the same scoped query to `record.role_held.created` and
+`record.role_held.updated`. Snapshots contain `person_id`, `kind`, `title`, `starts_on`, and
+`ends_on`. Evidence is stored in the immutable event's `source`, with a document and version UUID,
+or null for a change without evidence. Replay each appointment by `(created_at, id)` and take the
+latest `after` snapshot at or before the selected record time. Apply the inclusive term dates to
+that snapshot to determine who held a role on a civil date. The event's `created_by` records who
+made the change, and its `created_at` equals the new appointment `updated_at`.
 
 The API uses the existing Zod 4.6.7 dependency (MIT). It requires no runtime configuration.

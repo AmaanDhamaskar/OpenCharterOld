@@ -272,7 +272,9 @@ begin
     home), '55000', 'append-only trigger rejects version updates');
   perform pg_temp.vault_denied(format('delete from public.document_versions where company_id = %L', home),
     '55000', 'append-only trigger rejects version deletion');
-  perform pg_temp.vault_denied('truncate public.document_versions', '55000', 'append-only trigger rejects version truncation');
+  -- Include referencing tables so PostgreSQL reaches the append-only trigger.
+  perform pg_temp.vault_denied('truncate public.document_versions, public.company_profiles, public.document_extraction_jobs',
+    '55000', 'append-only trigger rejects version truncation');
 
   delete from public.memberships where company_id = home and user_id = pg_temp.vault_id('counsel');
   perform set_config('request.jwt.claim.sub', pg_temp.vault_id('counsel')::text, true);
@@ -510,7 +512,7 @@ begin
     'before', first_event.payload -> 'after',
     'after', jsonb_build_object(
       'title', 'Fictional vault upload', 'folder', 'contracts', 'workspace_scope', 'record',
-      'privileged', false, 'latest_version', receipt
+      'privileged', false, 'metadata_revision', 1, 'tags', '[]'::jsonb, 'latest_version', receipt
     )
   ), 'event contains source and allowlisted metadata only');
   perform pg_temp.vault_require((select encrypted_payload = pg_temp.vault_payload(1) from public.document_versions

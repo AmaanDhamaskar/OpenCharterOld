@@ -26,12 +26,27 @@ const plaintextSchema = fixedByteViewSchema.refine(
 );
 const idSchema = z.guid().toLowerCase();
 const purposeSchema = z.enum(["original", "pdf", "text", "suggestions"]);
-const contextSchema = z.strictObject({
+const documentIdentity = {
   companyId: idSchema,
   documentId: idSchema,
   versionId: idSchema,
+};
+const documentContextSchema = z.strictObject({
+  ...documentIdentity,
   purpose: purposeSchema,
 });
+const decisionContextSchema = z.strictObject({
+  ...documentIdentity,
+  purpose: z.literal("decision"),
+  decisionId: idSchema,
+  proposalIndex: z.int().min(0).max(127),
+  action: z.enum(["confirm", "correct", "dismiss"]),
+  actorId: idSchema,
+});
+const contextSchema = z.discriminatedUnion("purpose", [
+  documentContextSchema,
+  decisionContextSchema,
+]);
 
 function encodedLength(byteLength: number): number {
   return Math.ceil((byteLength * 4) / 3);
@@ -57,17 +72,39 @@ const envelopeSchema = z.strictObject({
   tag: canonicalBase64Url(z.string().length(encodedLength(tagBytes))),
 });
 
-export type DocumentEncryptionContext = Readonly<z.input<typeof contextSchema>>;
+export type DocumentEncryptionContext = Readonly<
+  z.input<typeof documentContextSchema>
+>;
+export type DocumentDecisionEncryptionContext = Readonly<
+  z.input<typeof decisionContextSchema>
+>;
 export type DocumentPayloadPurpose = z.infer<typeof purposeSchema>;
 export type SealedDocumentPayload = Readonly<z.input<typeof envelopeSchema>>;
 
-function associatedData(context: DocumentEncryptionContext): Buffer {
-  const { companyId, documentId, versionId, purpose } =
-    contextSchema.parse(context);
-  return Buffer.from(
-    `${domain}:${formatVersion}:${companyId}:${documentId}:${versionId}:${purpose}`,
-    "utf8",
-  );
+type PayloadContext =
+  DocumentEncryptionContext | DocumentDecisionEncryptionContext;
+
+function associatedData(context: PayloadContext): Buffer {
+  const parsed = contextSchema.parse(context);
+  const fields = Reflect.ownKeys(context);
+  // Require every field to be owned by the context and count hidden extra fields.
+  if (
+    fields.length !== Object.keys(parsed).length ||
+    fields.some((field) => !Object.hasOwn(parsed, field))
+  ) {
+    throw new Error("Invalid document payload context.");
+  }
+
+  const { companyId, documentId, versionId, purpose } = parsed;
+  const base = `${domain}:${formatVersion}:${companyId}:${documentId}:${versionId}:${purpose}`;
+  if (purpose === "decision") {
+    const { decisionId, proposalIndex, action, actorId } = parsed;
+    return Buffer.from(
+      `${base}:${decisionId}:${proposalIndex}:${action}:${actorId}`,
+      "utf8",
+    );
+  }
+  return Buffer.from(base, "utf8");
 }
 
 function deriveDocumentKey(companyKey: Uint8Array, aad: Buffer): Uint8Array {
@@ -77,7 +114,7 @@ function deriveDocumentKey(companyKey: Uint8Array, aad: Buffer): Uint8Array {
 
 export function sealDocumentPayload(
   companyKey: Uint8Array,
-  context: DocumentEncryptionContext,
+  context: PayloadContext,
   plaintext: Uint8Array,
 ): SealedDocumentPayload {
   let key: Uint8Array | undefined;
@@ -105,7 +142,7 @@ export function sealDocumentPayload(
 
 export function openDocumentPayload(
   companyKey: Uint8Array,
-  context: DocumentEncryptionContext,
+  context: PayloadContext,
   envelope: unknown,
 ): Buffer {
   let key: Uint8Array | undefined;

@@ -84,15 +84,15 @@ values (pg_temp.fixture_id('invite'), pg_temp.fixture_id('company'),
        (pg_temp.fixture_id('foreign-invite'), pg_temp.fixture_id('foreign'),
           'foreign@example.test', 'member', '{record}', repeat(md5(pg_temp.fixture_id('foreign-invite-hash')::text), 2));
 
+reset role;
+
+-- Load audit and event fixtures as the database owner.
 insert into public.audit_log (id, company_id, action, resource_type, resource_id)
 values (pg_temp.fixture_id('audit'), pg_temp.fixture_id('company'), 'sensitive-read', 'document',
           pg_temp.fixture_id('document')),
        (pg_temp.fixture_id('foreign-audit'), pg_temp.fixture_id('foreign'), 'sensitive-read', 'document',
           pg_temp.fixture_id('foreign-document'));
 
-reset role;
-
--- Load event fixtures as the database owner after the service-role event grants are revoked.
 insert into public.events (id, company_id, workspace_scope, privileged, kind)
 select pg_temp.fixture_id('event-' || scope), pg_temp.fixture_id('company'), scope, false, 'test'
 from unnest(array['record', 'equity', 'legal', 'compliance', 'governance', 'fundraising']) as scope;
@@ -223,7 +223,7 @@ end;
 $$;
 reset role;
 
--- Exercise the service role through its real grants and check the audit records it emits.
+-- Exercise the service role's write grants and check the resulting audit records as the company admin.
 set local role service_role;
 do $$
 declare
@@ -266,6 +266,7 @@ begin
   update public.memberships set role = 'finance', workspace_scopes = '{compliance}' where id = p_membership;
   update public.memberships set role = 'finance' where id = p_membership;
   delete from public.memberships where id = p_membership;
+  set local role authenticated;
   perform pg_temp.require((
     select count(*) = 3 from public.audit_log where company_id = p_company
       and resource_id = p_membership and resource_type = 'memberships'
@@ -281,6 +282,7 @@ begin
       and company_id = p_company and created_by = p_actor and details #>> '{before,role}' = 'finance'
   ), 'membership deletion audit records actor and former role');
 
+  set local role service_role;
   update public.invitations set revoked_at = now() where id = p_invite;
   perform pg_temp.expect_error(format('update public.invitations set revoked_at = null where id = %L', p_invite),
     '23514', 'revoked invitation cannot be reactivated');
@@ -311,6 +313,7 @@ begin
   perform pg_temp.expect_error(format('update public.invitations set accepted_at = null where id = %L', p_accepted),
     '23514', 'accepted invitation cannot be reactivated');
   delete from public.invitations where id = p_expired;
+  set local role authenticated;
   perform pg_temp.require(exists (
     select 1 from public.audit_log where resource_id = p_invite and action = 'update'
       and company_id = p_company and created_by = p_actor
@@ -329,6 +332,7 @@ begin
       and (details -> 'before' ?| array['token_hash', 'email'] or details -> 'after' ?| array['token_hash', 'email'])
   ), 'invitation audit excludes hashes and email');
 
+  set local role service_role;
   foreach t in array array['events', 'audit_log'] loop
     perform pg_temp.expect_error(format('update public.%I set id = id where company_id = %L', t, p_company), '42501',
       'service role cannot update ' || t);

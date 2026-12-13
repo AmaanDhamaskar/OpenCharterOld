@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T09-vault-service |
 | Base | milestone/M1 |
-| Depends on | T05, T06, T07, T08, T24, T31 |
+| Depends on | T05, T06, T07, T08, T24, T31, T34, T35 |
 | Requirements | REC-3, REC-4, ROLE-3, ROLE-4, ROLE-5, ADM-2 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T05, T06, T07, T08, T24.
 
 - todo — Use T31 for authenticated worker RPC requests. Add the T24 operation to its allowlist at integration and supply strict operation schemas.
+
+- todo — The T34 download and T35 metadata handlers have separate security reviews. Reuse both and their schemas. T09 owns upload, safe startup with optional configuration and registration of all three handlers. T35 adds the T24 allowlist entry. Exercise all three on the integrated worker.
