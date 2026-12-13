@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T08-safe-conversion |
 | Base | milestone/M1 |
 | Depends on | T25 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #37 at 6cc96ca. Fresh reviewer assigned to repeat the 27 real converter tests. PDF, DOCX and PPTX supported within the documented limits. XLSX declined because Calc failed isolation checks.
 
 - changes_requested — Round 1. First fix executor assigned to verify ZIP record consistency and image structure before Office acceptance, retaining the isolation and resource limits.
+
+- in_review — PR #37 at 6dadd3d. Fresh second review assigned to check ZIP records and bounded image decoding with distribution Pillow. The executor passed 47 converter checks.
