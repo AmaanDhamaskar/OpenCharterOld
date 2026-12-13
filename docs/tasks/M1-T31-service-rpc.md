@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T31-service-rpc |
 | Base | milestone/M1 |
 | Depends on | T05, T07 |
@@ -40,3 +40,5 @@ apps/worker/src/documents/service-rpc*.ts and docs/vault-rpc.md only. Use T07’
 - changes_requested — First fix executor assigned to map the measured PostgREST 500/P0002 response to inaccessible and keep other server failures unavailable.
 
 - in_review — PR #35 at b86e46e. Fresh reviewer assigned to verify missing resources, unrelated 500 responses and bounded error parsing.
+
+- changes_requested — Round 2. Second fix executor assigned for unfinished uploads after an early response. Preserve the verified PostgREST error handling and close pending writes on settlement.
