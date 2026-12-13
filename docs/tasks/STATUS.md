@@ -71,16 +71,16 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T08](M1-T08-safe-conversion.md) | Isolated file inspection, text extraction and conversion | changes_requested | `task/M1-T08-safe-conversion` | 1 | Round 1. First fix executor assigned to verify ZIP record consistency and image structure before Office acceptance, retaining the isolation and resource limits. |
 | [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T08, T24, T31, T34 and T35. T09 will handle upload and registration. |
 | [M1-T10](M1-T10-record-tables.md) | Company profiles and role history persistence | done | `task/M1-T10-record-tables` | 1 | PR #39 squash-merged. Company profiles use tenant directory references and only eligible Record document versions. T37 follows for appointments. |
-| [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | todo | `task/M1-T11-analysis-jobs` | 0 | Wait for T09, T10 and T37. |
-| [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Wait for T02, T04, T08, T09, T11. |
-| [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | todo | `task/M1-T13-confirmed-terms` | 0 | Wait for T11. |
-| [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Wait for T12, T13. |
+| [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | todo | `task/M1-T11-analysis-jobs` | 0 | Wait for T37. T05 already defines version creation. Use decision 0010 for jobs. |
+| [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Wait for T04, T08, T09 and T38. |
+| [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | todo | `task/M1-T13-confirmed-terms` | 0 | Wait for T38. |
+| [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Wait for T12, T13 and T39. |
 | [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Wait for T12, T14 and T30. |
 | [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Wait for T07, T09 and T28. |
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
 | [M1-T18](M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
 | [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Wait for T10, T16, T32, T36 and T37. |
-| [M1-T20](M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | todo | `task/M1-T20-obligations-links` | 0 | Wait for T10, T13. |
+| [M1-T20](M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | todo | `task/M1-T20-obligations-links` | 0 | Wait for T10, T13 and T39. |
 | [M1-T21](M1-T21-obligation-ui.md) | Scoped obligations and evidence navigation | todo | `task/M1-T21-obligation-ui` | 0 | Wait for T19, T20. |
 | [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | Wait for T13, T19, T21. |
 | [M1-T23](M1-T23-vault-exit.md) | Reproducible Lumen Labs record and vault walkthrough | todo | `task/M1-T23-vault-exit` | 0 | Wait for T17, T18, T21, T22. |
@@ -98,6 +98,8 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T35](M1-T35-vault-catalog.md) | Document metadata worker handler | todo | `task/M1-T35-vault-catalog` | 0 | Wait for T07, T24, T31. |
 | [M1-T36](M1-T36-directory-length.md) | Align directory input length with SQL and documentation | in_review | `task/M1-T36-directory-length` | 0 | PR #40 at faa0113. Fresh reviewer assigned to verify agreement with SQL and the stored name limit. |
 | [M1-T37](M1-T37-leadership-history.md) | Dated officer and director appointments | in_progress | `task/M1-T37-leadership-history` | 0 | Executor assigned the sole migration after T10. Link appointments to tenant directory people and preserve role history. |
+| [M1-T38](M1-T38-extraction-results.md) | Authorize processing and seal immutable extraction results | todo | `task/M1-T38-extraction-results` | 0 | Wait for T11. |
+| [M1-T39](M1-T39-extraction-reads.md) | Audited extraction reads and authorized search candidates | todo | `task/M1-T39-extraction-reads` | 0 | Wait for T13. |
 
 ## Local verification environment
 

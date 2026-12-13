@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T13-confirmed-terms |
 | Base | milestone/M1 |
-| Depends on | T11 |
+| Depends on | T11, T38 |
 | Requirements | REC-5, REC-6, ROLE-3, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T11.
+
+- todo — Reference immutable extraction results from T38. T39 supplies review and search read access.

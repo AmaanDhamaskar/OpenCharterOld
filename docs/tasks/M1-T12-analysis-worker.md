@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T12-analysis-worker |
 | Base | milestone/M1 |
-| Depends on | T02, T04, T08, T09, T11 |
+| Depends on | T02, T04, T08, T09, T11, T38 |
 | Requirements | REC-4, REC-5, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T02, T04, T08, T09, T11.
+
+- todo — Use decision 0010 and the T38 RPCs. Respect per-request bounds, scope every claim to a configured company and never put source bytes or credentials in messages.

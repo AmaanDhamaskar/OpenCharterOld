@@ -1,0 +1,33 @@
+# M1-T39 Audited extraction reads and authorized search candidates
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T39-extraction-reads |
+| Base | milestone/M1 |
+| Depends on | T13 |
+| Requirements | REC-4, REC-5, ROLE-3, ROLE-4, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give T14 and T15 scoped access to stored derivatives with human authority. Follow decision 0010.
+
+## Scope
+
+SQL migration after T13, role tests and read contract. No worker, UI or new storage without coordination.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Only the worker can request encrypted derivatives. Recheck the tenant, current actor and exact version, enforce nonprivileged status and audit before releasing the requested material. Provide bounded review and search reads with safe status handling and no direct service table grants.
+- [ ] List eligible candidates with stable keyset paging before reading any text. Never expose privileged titles, identifiers, counts, snippets or results, even to admins. Reauthorize each selected item under current permissions. Bound payloads. Include access to historical versions for citations.
+- [ ] Test all roles, multiple pages, mismatched and revoked identity, stale permissions between listing and reading, version confusion and audit failure. Document RPC arguments, paging, responses and errors for T14 and T15.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T13.
