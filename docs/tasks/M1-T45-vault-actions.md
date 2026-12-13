@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T45-vault-actions |
 | Base | milestone/M1 |
 | Depends on | T28, T34, T35, T41 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #51 at 0e692ad. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49080944376 passed. Both local runs passed 748 tests. The reviewer also checked oversized and incomplete requests through the Next.js adapter.
+
+- done — PR #51 squash-merged. T16 connects the scoped edit helper and same-origin POST download form.
