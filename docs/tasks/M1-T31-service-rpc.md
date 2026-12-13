@@ -44,3 +44,5 @@ apps/worker/src/documents/service-rpc*.ts and docs/vault-rpc.md only. Use T07’
 - changes_requested — Round 2. Second fix executor assigned for unfinished uploads after an early response. Preserve the verified PostgREST error handling and close pending writes on settlement.
 
 - in_review — PR #35 at 326a52e. Fresh third review assigned to recheck request cleanup on early responses, service credential boundaries and error mapping.
+
+- in_review — APPROVE. Hosted run 49060912579 passed. Independent reviewer passed all 518 enabled units including early responses and missing-resource handling.
