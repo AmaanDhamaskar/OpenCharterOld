@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T49-extraction-polling |
 | Base | milestone/M1 |
 | Depends on | T11, T38, T42 |
@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T11, T38, T42.
+
+- in_progress — Executor assigned lease-aware polling, shutdown and settlement using the reviewed T42 client. Keep the T12 processing callback independent from worker startup and synchronous vault handlers.
