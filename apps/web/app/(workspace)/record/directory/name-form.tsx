@@ -19,6 +19,12 @@ const notices = {
 };
 
 type State = DirectorySaveResult | { status: "idle" };
+type SaveAction = (form: FormData) => Promise<DirectorySaveResult>;
+type Draft = {
+  name: string;
+  originalName?: string;
+  saveAction: SaveAction;
+};
 
 export function NameForm({
   kind,
@@ -31,16 +37,19 @@ export function NameForm({
   currentName?: string;
   listHref: string;
   editHref?: string;
-  saveAction: (form: FormData) => Promise<DirectorySaveResult>;
+  saveAction: SaveAction;
 }) {
   const editing = currentName !== undefined;
   const action = `${editing ? "Rename" : "Add"} ${kind}`;
   const field = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState(currentName ?? "");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  // Keep the draft and its server-bound revision together across RSC refreshes.
+  const originalName = draft ? draft.originalName : currentName;
+  const save = draft?.saveAction ?? saveAction;
   const [state, submit, pending] = useActionState<State, FormData>(
     async (_, form) => {
-      const result = await saveAction(form);
-      if (result.status === "saved") setName(editing ? result.name : "");
+      const result = await save(form);
+      if (result.status === "saved") setDraft(null);
       return result;
     },
     { status: "idle" },
@@ -66,7 +75,7 @@ export function NameForm({
       </h2>
       {editing && (
         <p className="wrap-anywhere text-text-secondary">
-          Current name: {currentName}
+          Current name: {originalName}
         </p>
       )}
       <label className="grid gap-1">
@@ -76,8 +85,14 @@ export function NameForm({
           name="name"
           required
           maxLength={1024}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
+          value={draft?.name ?? originalName ?? ""}
+          onChange={(event) =>
+            setDraft({
+              name: event.target.value,
+              originalName,
+              saveAction: save,
+            })
+          }
           readOnly={pending || state.status === "stale"}
           aria-invalid={
             !pending &&

@@ -75,7 +75,7 @@ export default async function DirectoryPage({
             />
           ) : (
             <NameForm
-              key={`${kind}:${edit ?? "new"}`}
+              key={`${directory.companyId}:${kind}:${edit ?? "new"}`}
               kind={kind}
               currentName={directory.entry?.name}
               listHref={listHref}

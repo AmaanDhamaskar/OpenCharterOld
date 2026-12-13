@@ -107,7 +107,7 @@ test("a Record member manages people and organizations with a keyboard at a comp
   ).toHaveAttribute("href", organizationLink!);
 });
 
-test("a second editor must reload a stale name and a revoked member cannot save", async ({
+test("a draft stays stale after revisiting the same Rename link and a revoked member cannot save", async ({
   page,
   createCompany,
   createUser,
@@ -134,10 +134,12 @@ test("a second editor must reload a stale name and a revoked member cannot save"
   );
 
   const second = await page.context().newPage();
-  await second.goto(page.url());
-  await expect(second.getByRole("textbox", { name: "New name" })).toHaveValue(
-    "Fictional Original",
-  );
+  const editUrl = page.url();
+  await second.goto(editUrl);
+  const secondName = second.getByRole("textbox", { name: "New name" });
+  await expect(secondName).toHaveValue("Fictional Original");
+  await secondName.fill("Fictional Later Rename");
+
   await page
     .getByRole("textbox", { name: "New name" })
     .fill("Fictional First Rename");
@@ -146,33 +148,39 @@ test("a second editor must reload a stale name and a revoked member cannot save"
     "Person saved.",
   );
 
-  await second
-    .getByRole("textbox", { name: "New name" })
-    .fill("Fictional Later Rename");
+  await second.getByRole("link", { name: "Rename Fictional Original" }).click();
+  await expect(second).toHaveURL(editUrl);
+  await expect(
+    second.getByRole("link", { name: "Rename Fictional First Rename" }),
+  ).toBeVisible();
+  await expect(secondName).toHaveValue("Fictional Later Rename");
   const secondSave = second.getByRole("button", { name: "Rename person" });
   await secondSave.click();
   await expect(second.locator("#directory-save-status")).toContainText(
     "This name changed while you were editing.",
   );
   await expect(secondSave).toBeDisabled();
-  await second.getByRole("link", { name: "Reload current name" }).click();
-  await expect(second.getByRole("textbox", { name: "New name" })).toHaveValue(
-    "Fictional First Rename",
-  );
   await second
-    .getByRole("textbox", { name: "New name" })
-    .fill("Fictional Later Rename");
+    .getByRole("link", { name: "Reload current name" })
+    .press("Enter");
+  await expect(secondName).toHaveValue("Fictional First Rename");
+  await expect(secondName).toBeFocused();
+  await expect(secondSave).toBeEnabled();
+  await secondName.fill("Fictional Later Rename");
   await secondSave.click();
   await expect(second.locator("#directory-save-status")).toHaveText(
     "Person saved.",
   );
+  await secondName.fill("Fictional Subsequent Rename");
+  await secondSave.click();
+  await expect(
+    second.getByRole("link", { name: "Rename Fictional Subsequent Rename" }),
+  ).toBeVisible();
 
   authEnvironment.query(
     `update public.memberships set workspace_scopes = array['legal']::text[] where company_id = '${companyId}' and user_id = '${member.id}';`,
   );
-  await second
-    .getByRole("textbox", { name: "New name" })
-    .fill("Fictional Denied Rename");
+  await secondName.fill("Fictional Denied Rename");
   await secondSave.click();
   await expect(second.locator("#directory-save-status")).toContainText(
     "Could not save this entry.",
@@ -180,7 +188,7 @@ test("a second editor must reload a stale name and a revoked member cannot save"
   const name = authEnvironment.query(
     `select name from public.people where company_id = '${companyId}';`,
   );
-  expect(name).toBe("Fictional Later Rename");
+  expect(name).toBe("Fictional Subsequent Rename");
   await second.reload();
   await expect(
     second.getByRole("heading", { name: "Page unavailable" }),
@@ -261,4 +269,14 @@ test("a paginated directory stays in the selected company even for a multi-compa
   await expect(page.getByRole("button", { name: "Rename person" })).toHaveCount(
     0,
   );
+
+  await page.getByRole("link", { name: "Back to list" }).click();
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  await name.fill("Fictional Draft for First Company");
+  authEnvironment.query(
+    `delete from public.memberships where company_id = '${companyId}' and user_id = '${admin.id}';`,
+  );
+  await page.getByRole("link", { name: "People", exact: true }).click();
+  await expect(page.getByText("Fictional Foreign Entry")).toBeVisible();
+  await expect(name).toHaveValue("");
 });
