@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T67-dev-traces |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #73 at 5f35890. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49147685979 passed. Both documented dev commands kept noncredential markers out of traces and logs before and after shutdown. The prior configuration recorded the marker. The independent suite passed 1,836 unit tests.
+
+- done — PR #73 squash-merged. Use the two supported launch commands. Raw framework development commands can retain callback query values. Treat older traces as sensitive.

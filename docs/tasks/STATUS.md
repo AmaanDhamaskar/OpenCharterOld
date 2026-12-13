@@ -129,7 +129,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T64](M1/M1-T64-gateway-readiness.md) | Diagnose disposable verification logging checks without exposing links | todo | `task/M1-T64-gateway-readiness` | 0 | Wait for T47. |
 | [M1-T65](M1/M1-T65-extraction-startup.md) | Start extraction for one configured company after worker readiness | todo | `task/M1-T65-extraction-startup` | 0 | Wait for T12, T61. |
 | [M1-T66](M1/M1-T66-extraction-browser.md) | Exercise company-scoped extraction on the disposable browser stack | todo | `task/M1-T66-extraction-browser` | 0 | Wait for T47, T59, T64, T65. |
-| [M1-T67](M1/M1-T67-dev-traces.md) | Keep authorization callback queries out of development traces | in_review | `task/M1-T67-dev-traces` | 1 | APPROVE. Hosted run 49147685979 passed. Both documented dev commands kept noncredential markers out of traces and logs before and after shutdown. The prior configuration recorded the marker. The independent suite passed 1,836 unit tests. |
+| [M1-T67](M1/M1-T67-dev-traces.md) | Keep authorization callback queries out of development traces | done | `task/M1-T67-dev-traces` | 1 | PR #73 squash-merged. Use the two supported launch commands. Raw framework development commands can retain callback query values. Treat older traces as sensitive. |
 
 ## Local verification environment
 
