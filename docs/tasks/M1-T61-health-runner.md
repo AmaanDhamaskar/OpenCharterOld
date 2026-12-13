@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T61-health-runner |
 | Base | milestone/M1 |
-| Depends on | T09, T55 |
+| Depends on | T09, T55, T47 |
 | Requirements | ADM-2, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Queue after the current work. Reserve the root health Playwright config for this task. T47 owns the separate Auth configuration and runner.
+
+- todo — T47 changes the web launch command after reproducing an orphaned Turbo child. Build on that fix for process isolation, environment safeguards and lifecycle tests.

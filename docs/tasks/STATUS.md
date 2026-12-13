@@ -121,7 +121,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T58](M1-T58-history-reads.md) | Authorized event reads for workspace history | in_review | `task/M1-T58-history-reads` | 0 | PR #67 at b2f69d6. Fresh independent review assigned. |
 | [M1-T59](M1-T59-lumen-agreement.md) | Fictional Lumen Labs agreement and source expectations | done | `task/M1-T59-lumen-agreement` | 1 | PR #65 squash-merged. Two synthetic agreement versions and one separate privilege fixture available for T12, T17 and T23. |
 | [M1-T60](M1-T60-decision-payloads.md) | Seal and verify source-bound human review values | in_progress | `task/M1-T60-decision-payloads` | 0 | Executor assigned authenticated decision payloads for T14. Keep T50 independent and preserve the actor and source binding. |
-| [M1-T61](M1-T61-health-runner.md) | Release smoke-test listeners before authenticated browser runs | todo | `task/M1-T61-health-runner` | 0 | Queue after the current work. Reserve the root health Playwright config for this task. T47 owns the separate Auth configuration and runner. |
+| [M1-T61](M1-T61-health-runner.md) | Release smoke-test listeners before authenticated browser runs | todo | `task/M1-T61-health-runner` | 0 | T47 changes the web launch command after reproducing an orphaned Turbo child. Build on that fix for process isolation, environment safeguards and lifecycle tests. |
 
 ## Local verification environment
 
