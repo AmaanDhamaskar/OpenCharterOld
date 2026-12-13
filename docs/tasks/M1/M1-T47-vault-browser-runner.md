@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T47-vault-browser-runner |
 | Base | milestone/M1 |
 | Depends on | T09, T32 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #71 at 6297846. Fresh independent review assigned.
 
 - changes_requested — First fix assigned. Run authenticated tests only against a production build, including worker-backed checks. Keep all existing assertions and use a bounded build allowance suitable for a two-CPU host. Bound and cancel setup commands and bound teardown independently. No further dev-mode Auth fixtures.
+
+- in_review — PR #71 at a910601. Round 2 assigned to check production-only Auth, trace protection and bounded setup and teardown, including provisioning interruption. T67 independently protects normal dev commands.
