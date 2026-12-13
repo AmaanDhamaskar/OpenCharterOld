@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T33-scalar-punctuation |
 | Base | task/M1-T29-scalar-citations |
 | Depends on | T29 candidate f5c8b56 |
@@ -37,3 +37,5 @@ Only apps/worker/src/documents/proposals-scalars.ts, per-page and quote length c
 - in_progress — Resumed executor at 211f36c on the T29 candidate. Recheck punctuation and UTF-16 length limits.
 
 - in_review — PR #38 at bef5e1f. Independent reviewer assigned for the punctuation matrix, prior citation issues and Unicode limits. Combined review required on T29 and T04.
+
+- changes_requested — Round 1. First fix executor assigned to preserve distinct prose bullets beginning with Including. Limit inclusive qualifiers to word connectors.
