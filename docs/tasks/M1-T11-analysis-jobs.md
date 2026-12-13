@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T11-analysis-jobs |
 | Base | milestone/M1 |
 | Depends on | T05, T06, T10, T24, T37 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned durable job scheduling and claims under decision 0010. T38 and T39 own results and authorized reads.
 
 - in_review — PR #44 at 477ea0c. Independent review assigned for queue migration, lease fencing and current uploader authority. All eleven SQL suites passed in local rollback.
+
+- changes_requested — Round 1. First fix executor assigned for policy isolation, backfill and concurrent claims. Include a reproducible scripts/db test against a fresh disposable local cluster. Keep original grants and migration intact. Hosted run 49064133837 passed.
