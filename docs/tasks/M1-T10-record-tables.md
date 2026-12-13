@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T10-record-tables |
 | Base | milestone/M1 |
 | Depends on | T03, T24, T26 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #39 at 2ab176f. Fresh reviewer assigned for profile authority, sources and replayable history. Dated role appointments are in T37.
 
 - in_review — APPROVE. Hosted run 49057207631 passed. Six migrations and nine SQL suites passed with rollback. Independent review verified Record authority, protected sources and append-only history.
+
+- done — PR #39 squash-merged. Company profiles use tenant directory references and only eligible Record document versions. T37 follows for appointments.
