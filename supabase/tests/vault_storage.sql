@@ -272,7 +272,9 @@ begin
     home), '55000', 'append-only trigger rejects version updates');
   perform pg_temp.vault_denied(format('delete from public.document_versions where company_id = %L', home),
     '55000', 'append-only trigger rejects version deletion');
-  perform pg_temp.vault_denied('truncate public.document_versions', '55000', 'append-only trigger rejects version truncation');
+  -- Include the referencing table to exercise the append-only guard with the FK in place.
+  perform pg_temp.vault_denied('truncate public.document_versions, public.company_profiles',
+    '55000', 'append-only trigger rejects version truncation');
 
   delete from public.memberships where company_id = home and user_id = pg_temp.vault_id('counsel');
   perform set_config('request.jwt.claim.sub', pg_temp.vault_id('counsel')::text, true);
