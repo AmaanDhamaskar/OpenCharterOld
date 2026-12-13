@@ -101,7 +101,7 @@ framework behavior and the upgrade check.
 | `pnpm test` | Vitest unit tests |
 | `pnpm test:e2e` | All Playwright checks in Chromium. Install the browser first with `pnpm exec playwright install chromium`. Docker is required by the authenticated checks. |
 | `pnpm exec playwright test` | Web and worker smoke checks. No Supabase stack is required. |
-| `pnpm test:e2e:auth` | Authenticated browser tests with a disposable local Supabase database and Mailpit. |
+| `pnpm test:e2e:auth` | Authenticated browser tests with a production web build, a disposable local Supabase database and Mailpit. |
 | `pnpm test:db` | Database and RLS tests against the local Supabase stack |
 | `pnpm db:seed` | Opt-in seed for [the local Lumen Labs demo](docs/DEMO.md) |
 | `pnpm test:evals` | Agent evaluation suite, when present and explicitly run |
@@ -115,6 +115,9 @@ loopback ports and removes that project's database, mailbox and network when the
 uses the same setup in CI. Stop any processes on the Playwright web and worker ports, 3400 and
 3401, before a run. See the [authentication decision](docs/decisions/0006-membership-invitations.md)
 for deployment logging requirements.
+
+For local browser tests that exercise worker authorization, encryption and document inspection,
+enable the [disposable vault worker](docs/vault-browser-testing.md).
 
 ## Licence
 
