@@ -110,6 +110,9 @@ framework behavior and the upgrade check.
 The database commands expect scripts under `scripts/db/`. An unavailable database script or an
 empty evaluation suite exits with a failure status.
 
+See the [health smoke test guide](docs/health-browser-testing.md) for the loopback listeners,
+environment isolation and cleanup checks.
+
 The authenticated browser runner applies the checkout's migrations to a new project on free
 loopback ports and removes that project's database, mailbox and network when the run ends. It
 uses the same setup in CI. Stop any processes on the Playwright web and worker ports, 3400 and
