@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T52-vault-history |
 | Base | milestone/M1 |
 | Depends on | T05, T24, T38, T13, T51 |
@@ -54,3 +54,5 @@ I read all four files at fec3531 and compared the replay to the catalog writers.
 - changes_requested — I read the complete diff and T05 and T24 timing rules after the fix limit. Rewrite the T24 append check to match the exact catalog clock. Queued for the next executor slot. Hosted run 49109490248 passed.
 
 - changes_requested — Executor assigned to match T24’s exact append time. Retain cutoff and clock correction protections.
+
+- in_review — PR #60 at 4f240ea. Round 4 assigned for the complete replay, including exact append time and microsecond rollover. The executor passed 928 tests.
