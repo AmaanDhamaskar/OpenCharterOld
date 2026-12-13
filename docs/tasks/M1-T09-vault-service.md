@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T09-vault-service |
 | Base | milestone/M1 |
 | Depends on | T05, T06, T07, T08, T24, T31, T34, T35 |
@@ -50,3 +50,5 @@ The reviewed T08 and T25 components lack a caller cancellation parameter. Extend
 - changes_requested — Round 2 confirmed uniform Equity denials. Second fix queued to propagate cancellation through inspection and child cleanup. Hosted run 49095131610 passed.
 
 - changes_requested — Second fix assigned. Extend the sandbox cancellation path to cover active inspection and verify it with the real converter and isolation tests.
+
+- in_review — PR #57 at 7044cd1. Third review assigned after cancellation was extended to active conversion. The executor passed 93 real sandbox and conversion checks.
