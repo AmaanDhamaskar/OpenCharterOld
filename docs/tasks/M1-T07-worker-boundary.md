@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #32 at 79a68c2. Fresh reviewer assigned to check the private endpoint and server-only environment settings against decision 0009.
 
 - changes_requested — Round 1. The worker deadline must include unfinished socket writes. Queue the first fix for the next executor slot.
+
+- changes_requested — First fix executor assigned for response completion and cancellation at the worker deadline.
