@@ -3,8 +3,9 @@
 Use `apps/web/lib/vault` from a server action or a Node.js route handler. The module obtains the
 session from request cookies and verifies the exact access token with Supabase Auth. It discovers the
 user's default company and checks their current membership using that bearer. The worker verifies
-the bearer and applies operation-specific authorization independently. The web client checks the
-verified token's expiry again after the membership lookup.
+the bearer and applies operation-specific authorization independently. Vault authorization reads use
+`no-store` and the web app disables the development HMR fetch cache. The web client checks the
+verified token's expiry after the membership lookup and again immediately before dispatch.
 
 ```ts
 import { z } from "zod";

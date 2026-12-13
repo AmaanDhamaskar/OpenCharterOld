@@ -94,9 +94,15 @@ async function readBoundedBody(
         mime ?? "",
       ));
   const encoding = response.headers["content-encoding"]?.toLowerCase();
+  const transferEncoding = response.headers["transfer-encoding"]?.toLowerCase();
   const noStore =
     response.headers["cache-control"]?.toLowerCase() === "no-store";
-  if (!correctKind || (encoding && encoding !== "identity") || !noStore) {
+  if (
+    !correctKind ||
+    (encoding && encoding !== "identity") ||
+    (transferEncoding !== undefined && transferEncoding !== "chunked") ||
+    !noStore
+  ) {
     throw new VaultError("invalid_response");
   }
 
@@ -144,7 +150,7 @@ async function callVault(
     const endpoint = vaultEndpoint();
     const validated = payloadSchema.strict().safeParse(payload);
     if (!validated.success) throw new VaultError("invalid_request");
-    const session = await getVaultSession();
+    const session = await getVaultSession(signal);
     signal.throwIfAborted();
     if (session.status !== "authorized") throw new VaultError(session.status);
 
@@ -165,6 +171,8 @@ async function callVault(
     // Node's transport bypasses the framework fetch cache, including in development.
     const request = endpoint.protocol === "https:" ? requestHttps : requestHttp;
     const response = await new Promise<IncomingMessage>((resolve, reject) => {
+      signal.throwIfAborted();
+      if (session.expiry <= Date.now()) throw new VaultError("unauthenticated");
       const outgoing = request(
         endpoint,
         {

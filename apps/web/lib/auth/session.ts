@@ -12,12 +12,14 @@ const membershipSchema = z.object({
   companies: z.object({ name: z.string().min(1) }),
 });
 
-const getVerifiedSession = cache(async () => {
-  const client = await createSessionClient();
+async function verifySession(signal?: AbortSignal) {
+  const client = await createSessionClient(signal);
   if (!client) return null;
   const { data, error } = await client.auth.getUser();
   return error || !data.user ? null : { client, user: data.user };
-});
+}
+
+const getVerifiedSession = cache(() => verifySession());
 
 export async function getSessionUser() {
   return (await getVerifiedSession())?.user ?? null;
@@ -70,8 +72,8 @@ const vaultCredentialSchema = z.object({
 });
 const vaultTokenClaimsSchema = z.object({ exp: z.int().positive() });
 
-export async function getVaultSession() {
-  const verified = await getVerifiedSession();
+export async function getVaultSession(signal: AbortSignal) {
+  const verified = await verifySession(signal);
   if (!verified || !z.guid().safeParse(verified.user.id).success) {
     return { status: "unauthenticated" } as const;
   }
@@ -112,6 +114,7 @@ export async function getVaultSession() {
   return {
     status: "authorized",
     bearer,
+    expiry,
     companyId,
     userId: verified.user.id,
   } as const;

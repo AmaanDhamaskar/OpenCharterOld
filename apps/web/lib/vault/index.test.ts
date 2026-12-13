@@ -7,6 +7,7 @@ import {
 } from "node:http";
 import { request as requestHttps } from "node:https";
 import { Socket } from "node:net";
+import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { vaultDownload, vaultJson } from "./index";
@@ -337,6 +338,28 @@ describe("session denials", () => {
     expect(httpVault).not.toHaveBeenCalled();
   });
 
+  it("prevents forwarding when the verified JWT expires during serialization", async () => {
+    vi.useFakeTimers();
+    const now = Math.floor(Date.now() / 1000) * 1000;
+    vi.setSystemTime(now);
+    const expiry = now / 1000 + 1;
+    setCredential({ sub: userId, exp: expiry }, expiry + 60);
+
+    const serialize = vi.fn(() => {
+      vi.setSystemTime(expiry * 1000);
+      return payload.query;
+    });
+    const input = z.strictObject({
+      query: z.string().transform(() => ({ toJSON: serialize })),
+    });
+
+    await expect(
+      vaultJson("search", payload, input, responseSchema),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(membershipHeader).toHaveBeenCalledBefore(serialize);
+    expect(httpVault).not.toHaveBeenCalled();
+  });
+
   it("denies a verified user without a default company", async () => {
     rpc.mockReturnValue(
       Object.assign(Promise.resolve({ data: null, error: null }), {
@@ -516,6 +539,46 @@ it("rejects an oversized declared length before reading", async () => {
   await expect(search()).rejects.toMatchObject({ code: "too_large" });
   expect(read).not.toHaveBeenCalled();
   expect(large.socket.destroyed).toBe(true);
+});
+
+it("accepts plain chunked downloads and rejects gzip transfer coding", async () => {
+  const { request } =
+    await vi.importActual<typeof import("node:http")>("node:http");
+  const bytes = Buffer.from("fictional download");
+  let compressed = false;
+  const server = createServer((_request, response) => {
+    response.writeHead(200, {
+      "Content-Type": "application/octet-stream",
+      "Cache-Control": "no-store",
+      "Transfer-Encoding": compressed ? "gzip, chunked" : "chunked",
+    });
+    response.end(compressed ? gzipSync(bytes) : bytes);
+  });
+  server.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") {
+      throw new Error("Expected a TCP address for the synthetic vault fixture");
+    }
+    vi.stubEnv("VAULT_WORKER_ORIGIN", `http://127.0.0.1:${address.port}`);
+    const input = z.strictObject({});
+    httpVault.mockImplementationOnce(request);
+    await expect(vaultDownload({}, input)).resolves.toEqual(
+      new Uint8Array(bytes),
+    );
+
+    compressed = true;
+    httpVault.mockImplementationOnce(request);
+    await expect(vaultDownload({}, input)).rejects.toMatchObject({
+      code: "invalid_response",
+    });
+  } finally {
+    const closed = once(server, "close");
+    server.close();
+    server.closeAllConnections();
+    await closed;
+  }
 });
 
 it.each([
