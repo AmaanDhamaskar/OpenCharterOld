@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T15-vault-search |
 | Base | milestone/M1 |
 | Depends on | T12, T14, T30, T39, T50, T53 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T50 for authenticated text after decryption. Do not read proposal or decision values for search.
 
 - todo — Use the T53 search candidate and audited text RPCs, and T50 for authenticated page validation.
+
+- in_progress — Executor assigned bounded lexical and semantic search. Use T53 for current eligible heads and audited text retrieval, T50 to validate the pages and T30 to rank passages. Keep keyset pagination explicit and return exact version and page locators.
