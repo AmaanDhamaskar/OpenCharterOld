@@ -49,7 +49,18 @@ const storedNameSchema = z
   );
 const editableNameSchema = z
   .string()
-  .max(1024)
+  .superRefine((name, context) => {
+    const maximum = 1024;
+    // JavaScript string length counts UTF-16 code units, matching SQL.
+    if (name.length > maximum) {
+      context.addIssue({
+        code: "too_big",
+        origin: "string",
+        maximum,
+        inclusive: true,
+      });
+    }
+  })
   .transform(normalizeName)
   .pipe(storedNameSchema);
 
