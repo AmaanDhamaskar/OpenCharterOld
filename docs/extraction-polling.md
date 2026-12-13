@@ -1,29 +1,48 @@
 # Worker extraction polling
 
-During worker startup, T12 creates one client with
+`apps/worker/src/documents/extraction-worker.ts` exports the internal entry
+point `runDocumentExtraction({ rpc, companyKeys, signal })`. T65 owns calling
+it once after worker readiness. Create one client with
 `createExtractionRpc(configuredCompanyId)` using the company UUID from trusted
 worker configuration. If the factory returns `null`, leave extraction stopped.
-Start one polling loop with that client, the T12 processor and the worker
-shutdown signal. Abort that signal as shutdown begins and await the loop as
-part of shutdown. The loop and processor are internal worker code.
+Supply the worker's company-key unwrapper and its shutdown signal. On shutdown,
+abort that signal and await the loop.
 
 ```ts
-const extractionDone = runExtractionPolling(rpc, processExtraction, shutdown.signal);
-// The worker's shutdown path calls shutdown.abort() and awaits extractionDone.
+const extractionDone = runDocumentExtraction({
+  rpc,
+  companyKeys,
+  signal: shutdown.signal,
+});
 ```
 
 The `ExtractionProcessor` receives `{ claim, receipt, signal }`. The frozen
 claim comes directly from the configured client. The same client retrieves the
 audited original and verifies the receipt's shape, source IDs and uploader.
-T12 authenticates and opens the original with the original encryption purpose
-and verifies its byte length and digest before conversion. Validate the
-derivatives and seal them inside the processor. Return
-`{ ok: true, publication }` with the six completion fields. For a classified
-error, return `{ ok: false, code }` with `invalid_source`,
-`unsupported_format`, `conversion_failed` or `processing_failed`. A rejected
-processor promise becomes `processing_failed` while the attempt is current.
-The poller emits no diagnostics. Follow the [source and publication
-contract](extraction-jobs.md) and the [original integrity checks](vault-download.md).
+T12 checks the claim identity, opens the original with its authenticated context
+and verifies its byte length and SHA-256 digest before isolated T08 conversion.
+It runs T04's offline label extractor on readable pages and uses T50 to validate
+the ordered pages, proposals and exact citations. Scans retain their numbered
+blank pages and have zero proposals. The processor seals text, suggestions and
+any Office PDF separately under their respective purposes. It returns the six
+completion fields with a `null` PDF envelope for an original PDF. [Source and
+publication contract](extraction-jobs.md) · [Original integrity checks](vault-download.md)
+
+The processor reports `invalid_source` for identity, authenticity, integrity
+or format mismatches and for invalid, unsafe or oversized content. It reports
+`unsupported_format` for unsupported media or converter rejection as
+unsupported, `conversion_failed` when conversion fails to run or yields an
+inconsistent derivative set, and `processing_failed` for key unwrap,
+validation and sealing failures. The poller emits no diagnostics and discards
+processor outcomes after abort. The processor clears its owned plaintext
+buffers and unwrapped company key before returning.
+
+M3 can connect a provider adapter through `proposeTermsWithModel` at the
+proposal step after conversion and before T50 validation. The adapter receives
+bounded immutable pages marked as untrusted and the allowed field set. It can
+return suggestions and citations only. Identity, authority and all writes stay
+in the application, and a person decides any proposed term. [Term proposal
+interface](document-term-proposals.md)
 
 Pass the supplied signal through conversion and other cancellable work. Check
 it before using source data after an await and release in-memory plaintext,
@@ -52,6 +71,6 @@ through lease expiry. A lost claim response or interrupted attempt likewise
 recovers through the durable queue. The loop keeps no claim or result state
 across restarts.
 
-This module adds no environment variable, package or licence. It uses the
-existing Node.js 24 runtime and the T42 client, which validates RPC boundaries
-with Zod 4.6.7 (MIT).
+This entry point uses the existing Node.js 24 runtime, T42 client with
+Zod 4.6.7 (MIT), T02 signing helpers and the T08 Linux conversion runtime.
+It adds no environment variable, package or licence. [Converter runtime](document-conversion.md)

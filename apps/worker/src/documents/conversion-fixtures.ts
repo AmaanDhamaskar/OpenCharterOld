@@ -125,7 +125,11 @@ export function docx(
   );
 }
 
-export function docxWithImage(format: "png" | "jpeg", bytes: Buffer) {
+export function docxWithImage(
+  format: "png" | "jpeg",
+  bytes: Buffer,
+  { imageOnly = false } = {},
+) {
   const image = `media/fictional.${format}`;
   return docx(
     `<w:document xmlns:w="${schemas}/wordprocessingml/2006/main"
@@ -133,7 +137,7 @@ export function docxWithImage(format: "png" | "jpeg", bytes: Buffer) {
         xmlns:wp="${schemas}/drawingml/2006/wordprocessingDrawing"
         xmlns:a="${schemas}/drawingml/2006/main"
         xmlns:pic="${schemas}/drawingml/2006/picture">
-      <w:body><w:p><w:r><w:t>Fictional agreement</w:t></w:r><w:r><w:drawing>
+      <w:body><w:p>${imageOnly ? "" : "<w:r><w:t>Fictional agreement</w:t></w:r>"}<w:r><w:drawing>
         <wp:inline><wp:extent cx="914400" cy="914400"/><wp:docPr id="1" name="Fixture"/>
           <a:graphic><a:graphicData uri="${schemas}/drawingml/2006/picture"><pic:pic>
             <pic:nvPicPr><pic:cNvPr id="0" name="Fixture"/><pic:cNvPicPr/></pic:nvPicPr>
