@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T10-record-tables |
 | Base | milestone/M1 |
 | Depends on | T03, T24, T26 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the next migration. Profile sources must be visible to all Record readers. Require current authority and exact version references.
 
 - in_progress — Split by table group as planned. Complete the current profile with registered agent, nonprivileged Record version links and full event history. T37 owns all appointment storage, ranges and tests.
+
+- in_review — PR #39 at 2ab176f. Fresh reviewer assigned for profile authority, sources and replayable history. Dated role appointments are in T37.
