@@ -63,3 +63,18 @@ and validates the source, then uses T38 to publish encrypted results. Use the fa
 classified processing errors while the lease and source authorization are still valid. When a
 lease is lost, stop processing and release local resources. T39 supplies scoped user reads for
 status and derivatives.
+
+## Local database checks
+
+The `pnpm test:db` suite checks direct grant denials and exercises all four queue policies with
+test-only grants that roll back. The service role is covered by the grant denials because it bypasses
+RLS. The policy tests run as anonymous and authenticated users, including each workspace role, an
+admin from a second company, and a user without membership.
+
+Run `bash scripts/db/extraction_jobs.sh` from the repository root with Docker available at
+`/var/run/docker.sock` and the `public.ecr.aws/supabase/postgres:17.12.0.006` image already cached.
+The script creates and removes a disposable PostgreSQL container with networking disabled. It
+commits synthetic vault versions before the queue migration, then verifies exactly one queued job
+per eligible version and none for the privileged version. Two worker sessions then claim different
+ready jobs while the first transaction holds its lock. The second session has a one-second lock
+timeout, and both jobs must retain exactly one active lease after commit.

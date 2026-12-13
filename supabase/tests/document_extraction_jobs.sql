@@ -161,6 +161,78 @@ begin
 end;
 $$;
 
+-- Reach RLS independently of table grants. Roll back the test-only access and fixture changes
+-- in a subtransaction even when all assertions pass.
+do $$
+declare
+  subject text;
+  database_role text;
+  job_count bigint;
+  affected bigint;
+  insert_job text := 'insert into public.document_extraction_jobs (company_id, document_id, document_version_id, created_by)
+    values (pg_temp.extraction_id(''home''), pg_temp.extraction_id(''alpha''),
+      pg_temp.extraction_id(''alpha-v2''), pg_temp.extraction_id(''member''))';
+  update_job text := 'update public.document_extraction_jobs set updated_at = clock_timestamp()
+    where company_id = pg_temp.extraction_id(''home'') and document_version_id = pg_temp.extraction_id(''alpha-v1'')';
+  rls_error text := 'new row violates row-level security policy for table "document_extraction_jobs"';
+begin
+  -- service_role bypasses RLS and remains covered by the grant denials above.
+  grant select, insert, update, delete on public.document_extraction_jobs to anon, authenticated;
+  -- The insert must have a valid, unqueued source and pass the identity trigger before reaching RLS.
+  delete from public.document_extraction_jobs
+    where company_id = pg_temp.extraction_id('home') and document_version_id = pg_temp.extraction_id('alpha-v2');
+  grant select (company_id, id, privileged) on public.documents to anon;
+  create policy extraction_test_source_read on public.documents for select to anon, authenticated
+    using (company_id = pg_temp.extraction_id('home') and id = pg_temp.extraction_id('alpha'));
+
+  foreach subject in array array['anon', 'admin', 'member', 'counsel', 'finance', 'advisor', 'foreign-admin', 'outsider'] loop
+    begin
+      database_role := case when subject = 'anon' then 'anon' else 'authenticated' end;
+      perform set_config('request.jwt.claim.sub', case when subject = 'anon' then ''
+        else pg_temp.extraction_id(subject)::text end, true);
+      execute format('set local role %I', database_role);
+      select count(*) into job_count from public.document_extraction_jobs
+        where (company_id, document_version_id) in (
+          (pg_temp.extraction_id('home'), pg_temp.extraction_id('alpha-v1')),
+          (pg_temp.extraction_id('foreign'), pg_temp.extraction_id('foreign-v1'))
+        );
+      perform pg_temp.extraction_require(job_count = 0, subject || ': SELECT policy hides both jobs');
+      perform pg_temp.extraction_denied(insert_job, '42501', subject || ': INSERT policy rejects valid job', rls_error);
+      reset role;
+
+      -- A WHERE clause also needs a SELECT policy. Expose only the target job so the production
+      -- SELECT denial cannot mask a permissive UPDATE USING or DELETE policy.
+      create policy extraction_test_job_read on public.document_extraction_jobs for select to anon, authenticated
+        using (company_id = pg_temp.extraction_id('home') and document_version_id = pg_temp.extraction_id('alpha-v1'));
+      -- Permit the changed row so the production WITH CHECK cannot mask a permissive USING predicate.
+      create policy extraction_test_job_update on public.document_extraction_jobs for update to anon, authenticated
+        using (false)
+        with check (company_id = pg_temp.extraction_id('home') and document_version_id = pg_temp.extraction_id('alpha-v1'));
+      execute format('set local role %I', database_role);
+      execute update_job;
+      get diagnostics affected = row_count;
+      perform pg_temp.extraction_require(affected = 0, subject || ': UPDATE policy hides the target job');
+      delete from public.document_extraction_jobs
+        where company_id = pg_temp.extraction_id('home') and document_version_id = pg_temp.extraction_id('alpha-v1');
+      get diagnostics affected = row_count;
+      perform pg_temp.extraction_require(affected = 0, subject || ': DELETE policy hides the target job');
+      reset role;
+
+      -- Now expose the target to UPDATE so the production WITH CHECK is exercised separately.
+      alter policy extraction_test_job_update on public.document_extraction_jobs
+        using (company_id = pg_temp.extraction_id('home') and document_version_id = pg_temp.extraction_id('alpha-v1'))
+        with check (false);
+      execute format('set local role %I', database_role);
+      perform pg_temp.extraction_denied(update_job, '42501', subject || ': UPDATE check rejects changed job', rls_error);
+      raise exception using errcode = 'ZT012';
+    exception when sqlstate 'ZT012' then null;
+    end;
+  end loop;
+  raise exception using errcode = 'ZT012';
+exception when sqlstate 'ZT012' then null;
+end;
+$$;
+
 -- Claim the exact versions, fence stale attempts and bound explicit retries.
 do $$
 declare
