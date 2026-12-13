@@ -339,7 +339,12 @@ def validate_relationships(root, path, types, main):
 
 def inspect_office(source, write_package):
     view = memoryview(source)
-    with zipfile.ZipFile(io.BytesIO(source)) as archive:
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(source), "r")
+    except NotImplementedError:
+        # Opening the source ZIP checks the central directory's extraction version.
+        raise Rejected("invalid") from None
+    with archive:
         members = member_index(archive, view)
         if "[Content_Types].xml" not in members:
             raise Rejected("unsupported")

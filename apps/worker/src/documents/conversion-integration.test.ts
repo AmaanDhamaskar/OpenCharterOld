@@ -132,6 +132,21 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
       45_000,
     );
 
+    it.each([
+      ["inspection", inspectDocument],
+      ["conversion", convertDocument],
+    ] as const)(
+      "denies a ZIP requiring an unsupported extraction version during %s",
+      async (_, operation) => {
+        const source = docx();
+        const directory = source.readUInt32LE(source.length - 6);
+        source.writeUInt16LE(255, 4);
+        source.writeUInt16LE(255, directory + 6);
+        await expect(operation(source)).resolves.toEqual({ status: "invalid" });
+      },
+      25_000,
+    );
+
     it("denies a data descriptor that differs from the central record", async () => {
       const source = docx(undefined, "", [], "signed");
       const directory = source.readUInt32LE(source.length - 6);
