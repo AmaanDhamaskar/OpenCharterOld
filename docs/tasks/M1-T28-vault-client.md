@@ -39,3 +39,5 @@ Only apps/web/lib/vault and its tests, a small server-only helper in apps/web/li
 - changes_requested — Second fix executor assigned. Keep vault authorization reads fresh in development, check expiry immediately before sending, and reject compressed transfer coding. May adjust the server client configuration and relevant tests.
 
 - in_review — PR #27 at 2c6d956. Fresh reviewer assigned after the second fix. Verify uncached authorization, the final expiry check and transfer framing.
+
+- in_review — APPROVE. Hosted run 49051444299 passed. The reviewer passed all 402 tests. Development HMR caching is disabled to avoid replaying authorization reads.
