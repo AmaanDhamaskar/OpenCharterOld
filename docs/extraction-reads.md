@@ -1,8 +1,8 @@
 # Authorized extraction reads and search candidates
 
 The worker calls these PostgreSQL 17 RPCs with `service_role` after verifying the user's session.
-Pass `p_company_id` from trusted deployment configuration and `p_actor_id` from the verified
-session. Both are UUIDs. Every call rechecks the actor's current membership and workspace scope.
+The T31 client takes `p_company_id` and `p_actor_id` from the T07 verified identity. Both are UUIDs.
+Every call rechecks the actor's current membership and workspace scope.
 All four RPCs exclude privileged sources for every role. The uploader and job lease have no
 role in authorizing these reads. Migration `20261201001600` adds no dependency, licence change or
 configuration setting. [Vault access](decisions/0007-record-vault.md)
@@ -44,14 +44,35 @@ set to `text`. That call checks the exact version is still the head before relea
 and encrypted text. Skip candidates that return `P0002`. Historical citations use the `review`
 purpose on their exact versions.
 
-Set `p_purpose` in the worker for each operation. Keep all envelopes and wrapped keys inside the
-worker. Extend the [T31 RPC allowlist](vault-rpc.md)
-with the exact arguments above and use strict Zod receipt schemas in T14 and T15. Preserve the
-12 MiB response limit, bind the returned IDs to the request and authenticate the envelope before
-validating and using its plaintext. Use T50 for page and proposal validation. Status and listing
-return scoped metadata. Each successful content read appends `vault.document.read` in the same
-transaction before releasing its receipt. The audit identifies the company, verified actor,
-document, version, purpose and material. Keep payloads and keys out of logs.
+## Worker client for T14 and T15
+
+T53 supplies `createReviewRpc(rpc)` in `apps/worker/src/documents/review-rpc.ts`. Pass the configured
+[T31 client](vault-rpc.md) at worker setup. Each method takes the verified T07 identity first and
+the handler's abort signal last. The version argument contains `p_document_id` and `p_version_id`.
+The page argument contains `p_after_document_id` and `p_limit`.
+
+| Caller | Methods |
+| --- | --- |
+| T14 | `getStatus(identity, version, signal)`, `readReviewDerivative(identity, version, derivative, signal)`, `readDecisions(identity, version, signal)`, `recordDecision(identity, decision, signal)` |
+| T15 | `listSearchCandidates(identity, page, signal)`, `readSearchText(identity, version, signal)` |
+
+The adapter sets the purpose and selects the corresponding strict receipt schema. The review
+derivative receipt contains `proposal_count`. PostgreSQL verifies the current head before returning
+the search receipt, which contains `title` and requires `text_status: "text"`. The adapter binds
+the returned company, document, version and derivative when applicable, and checks page size,
+cursor and ordering against the request. Each operation
+returns `{ ok: true, data }` with the validated SQL receipt or `{ ok: false, error }` with a T31
+failure category. A malformed or mismatched receipt returns `unavailable`. Requests and successful
+responses keep the 12 MiB limit, with 64 KiB for error responses. The client makes one attempt per
+call. For a decision with an ambiguous outcome, recover through an authorized review read.
+[Decision write arguments](term-decisions.md#worker-rpc)
+
+Keep envelopes and wrapped keys inside the worker and authenticate each envelope before validating
+or using its plaintext. Use T50 for page and proposal validation. Status and listing return scoped
+metadata. Each successful content read appends `vault.document.read` in the same transaction
+before releasing its receipt. The audit identifies the company, verified actor, document, version,
+purpose and material. Keep payloads and keys out of logs. T53 uses the worker's existing Zod 4.6.7
+dependency and adds no configuration settings or licence changes.
 
 ## SQLSTATEs
 

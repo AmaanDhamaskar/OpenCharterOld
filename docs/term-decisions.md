@@ -1,8 +1,8 @@
 # Recording a document term decision
 
 Call `record_document_term_decision` only from the worker after an explicit review action from
-an authenticated user. Use the deployment's trusted company ID and the actor from the verified
-session. SQL rechecks the actor's current membership and vault write scope. Counsel and finance
+an authenticated user. The T31 client takes both the company and actor from the T07 verified
+identity. SQL rechecks the actor's current membership and vault write scope. Counsel and finance
 cannot write decisions for Equity-scoped documents. Privileged versions are ineligible for term
 decisions. [Vault access](decisions/0007-record-vault.md)
 
@@ -32,7 +32,7 @@ licence changes or configuration.
 
 | Named arguments | Source |
 | --- | --- |
-| `p_company_id`, `p_actor_id` (UUIDs) | Trusted deployment company and verified user. |
+| `p_company_id`, `p_actor_id` (UUIDs) | Company and user from the T07 verified identity. |
 | `p_document_id`, `p_version_id` (UUIDs) | Exact authorized document and reviewed version. |
 | `p_decision_id` (UUID) | Worker-generated, unique within the company. |
 | `p_proposal_index` (integer) | Exact index in the immutable T38 proposal array, from 0 through 127 and strictly below the stored proposal count. |
@@ -41,6 +41,12 @@ licence changes or configuration.
 
 The JSON receipt contains `company_id`, `document_id`, `document_version_id`, `decision_id`,
 `proposal_index`, `action`, `actor_id`, and `created_at` (UTC).
+
+T14 calls `recordDecision(identity, decision, signal)` on the T53 worker adapter. The `decision`
+argument contains the six request fields for the document, version, decision, proposal index,
+action and envelope. T31 supplies the tenant and actor from the verified identity. The adapter
+checks the receipt against the exact decision and actor and keeps the ciphertext limit at 16 KiB.
+[Worker review client](extraction-reads.md#worker-client-for-t14-and-t15)
 
 - `22023` means invalid arguments or envelope framing.
 - `P0002` means the proposal is unavailable. This covers denied or revoked access, mismatched

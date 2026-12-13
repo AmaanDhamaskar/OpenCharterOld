@@ -81,3 +81,7 @@ T35 validates the metadata receipt and uses the existing failure mapping. A seri
 
 The worker uses a separate company-bound client for extraction jobs. The synchronous vault allowlist
 and request limits apply to all user operations. [Worker extraction RPC contract](extraction-jobs.md#worker-client-for-t12)
+
+T53 extends the user allowlist for four extraction review and search reads and the term decision
+write. Use the scoped review adapter for the request-specific receipt checks.
+[Worker review client](extraction-reads.md#worker-client-for-t14-and-t15)
