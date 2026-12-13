@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -88,3 +88,5 @@ The prior rewrite passed its targeted invisible-token and bullet checks. I read 
 - changes_requested — Round 9. Second fix of the round 7 rewrite queued for consistency across supported signs and ordinal punctuation. Hosted run 49096426139 and all 573 tests passed.
 
 - changes_requested — Second fix of the round 7 rewrite assigned for a shared sign set and directly adjacent opening punctuation in numbered prose. Preserve numeric continuations and original spans.
+
+- in_review — PR #30 at 048e430. Round 10 assigned for full review of supported scalar citations, including signed counterparts and punctuation at ordinal boundaries. All 614 tests passed for the executor.
