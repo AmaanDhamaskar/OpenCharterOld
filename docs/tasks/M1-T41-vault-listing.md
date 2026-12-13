@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T41-vault-listing |
 | Base | milestone/M1 |
 | Depends on | T01, T06, T24, T28 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Split read-only server queries from T16. Independent of T32 UI and T09 worker registration.
+
+- in_progress — Executor assigned bounded server metadata reads for T16. Use the T28 verified session without introducing service credentials or shared cache.
