@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T61-health-runner |
 | Base | milestone/M1 |
 | Depends on | T09, T55, T47 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Queue after the current work. Reserve the root health Playwright config for this task. T47 owns the separate Auth configuration and runner.
 
 - todo — T47 changes the web launch command after reproducing an orphaned Turbo child. Build on that fix for process isolation, environment safeguards and lifecycle tests.
+
+- in_progress — Executor assigned the remaining health-stage safeguards. Build on the T47 web allowlist and keep its regression test, updating it only to match the protected launch mechanism. Isolate deployment files and the worker and verify listener ownership before T65.
