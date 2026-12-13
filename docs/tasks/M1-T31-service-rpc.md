@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T31-service-rpc |
 | Base | milestone/M1 |
 | Depends on | T05, T07 |
@@ -30,3 +30,5 @@ apps/worker/src/documents/service-rpc*.ts and docs/vault-rpc.md only. Use T07’
 - todo — Split the bounded PostgREST transport from T09. Integrate after the T07 worker dependency lands.
 
 - in_progress — Executor assigned the service-role transport with mandatory company and actor scope and a fixed list of allowed procedures.
+
+- in_review — PR #35 at b8afe68. Fresh reviewer assigned to examine authorization, credential handling and the loopback checks. T09 owns integration.
