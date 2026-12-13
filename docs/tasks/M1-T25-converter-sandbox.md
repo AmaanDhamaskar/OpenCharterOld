@@ -36,3 +36,5 @@ Only apps/worker/src/documents/sandbox* modules, synthetic isolation tests, matc
 - changes_requested — First fix executor assigned to bound memory across the conversion job and prove invalid input stops before launch. Keep real converter checks.
 
 - in_review — PR #29 at 121c4d1. Fresh reviewer assigned for the aggregate memory bound, pre-launch denials and actual Office conversion.
+
+- in_review — APPROVE. Hosted run 49049822495 passed. All seven real sandbox checks passed with LibreOffice. The separate Poppler-only smoke check passed. The unchanged unit rerun passed all 336 portable tests.
