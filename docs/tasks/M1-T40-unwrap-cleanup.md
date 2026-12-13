@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T40-unwrap-cleanup |
 | Base | milestone/M1 |
 | Depends on | T02, T27 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Ready for assignment. T34 found a provisional plaintext key copy retained by the M0 wrapper.
 
 - in_progress — Executor assigned to clear temporary key bytes retained by the M0 unwrap operation. T34 review confirmed the cleanup gap.
+
+- in_review — PR #46 at b1ff5fa. Fresh independent review assigned to verify cleanup on both authentication paths and returned key usability.
