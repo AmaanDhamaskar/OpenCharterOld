@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -80,3 +80,5 @@ The prior rewrite passed its targeted invisible-token and bullet checks. I read 
 - changes_requested — I read the full diff after the second fix. Rewrite the two remaining sign and digit checks on PR #30. A dropped negative sign can reverse the economic meaning. Executor assigned. Hosted run 49086067018 passed.
 
 - in_review — PR #30 at c8f98fe. Fresh eighth review assigned for the complete branch with formatted word signs and wrapped date digits. All 560 tests passed after the executor bounded connector work.
+
+- changes_requested — First fix after the round 7 rewrite assigned. Apply the four word signs to range counterparts, accept wrapped opening punctuation in numbered prose, and preserve non-scalar line boundaries. Hosted run 49092715967 passed.
