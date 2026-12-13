@@ -87,6 +87,13 @@ and hosted deployments. The app can send invitations through this Mailpit using
 sends its own email to Mailpit.
 Open the local inbox at <http://127.0.0.1:54324>.
 
+For local sign-in, use the root `pnpm dev` or `pnpm --filter @opencharter/web dev`. Both bind Next.js
+to loopback, disable its development span recording and trace uploads, and omit the callback from
+incoming request logs. Raw `next dev` can save callback queries in `apps/web/.next/dev/trace`. Stop
+older dev servers before removing earlier local traces and handle any retained copies as sensitive.
+See the [authentication decision](docs/decisions/0006-membership-invitations.md) for the pinned
+framework behavior and the upgrade check.
+
 | Command | What it runs |
 | --- | --- |
 | `pnpm lint` | Workspace ESLint and Prettier checks |
