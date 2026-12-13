@@ -892,6 +892,11 @@ describe("scalar ranges and standalone values", () => {
     "\n2) “(Renewal requires written consent.)”",
     "\n2)\n“Renewal requires written consent.”",
     "\n2) “\nRenewal requires written consent.”",
+    "\n2)“\nRenewal requires written consent.”",
+    '\n2)"Renewal requires written consent."',
+    "\n2)'\r\nRenewal requires written consent.'",
+    "\n2.[\u0085Renewal requires written consent.]",
+    "\n– 2.«\u000b(\u2028Renewal requires written consent.)»",
     "\r\n2)\r\n(\u0085Renewal requires written consent.)",
     "\n– 2. “\u000b(\u2028Renewal requires written consent.)”",
     "\n– 2.\r\n\u200B(May be renewed after signing.)",
@@ -961,6 +966,8 @@ describe("scalar ranges and standalone values", () => {
         [".\n2) Renewal requires written consent.", false],
         [".\r\n2. Renewal requires written consent.", false],
         ["\n.\n2) Renewal requires written consent.", true],
+        ["\n.\n2)(\nRenewal requires written consent.)", true],
+        [".\r\n2.“\nRenewal requires written consent.”", false],
         ["\r\n\u2060.\u2028– 2.\r\n“Renewal requires written consent.”", true],
       ] as const)(
         "preserves the exact quote before %j",
@@ -991,6 +998,10 @@ describe("scalar ranges and standalone values", () => {
         "\n.\n2. 50 is due.",
         "\r\n\u2060.\u20282)\n250 is due.",
         "\n2) “\n250 is due.”",
+        "\n2)“\n250 is due.”",
+        "\n.\n2)(\n250 is due.)",
+        "\n– 2.«\u000b(\u2028250 is due.)»",
+        "\n2)Renewal requires written consent.",
         "\n– 2. (\r\n250 is due.)",
         "\n- 30-05",
       ])("rejects the incomplete quote before %j", async (suffix) => {
@@ -1233,6 +1244,41 @@ describe("zero-width formatting inside boundary tokens", () => {
           lastAmount,
         );
       }
+    },
+  );
+
+  it.each([..."+±∓⁺⁻₊₋﹢＋-−‑–—―"])(
+    "recognizes %j in monetary range counterparts on both sides",
+    async (sign) => {
+      await rejectsCitations(
+        "amount",
+        `${firstAmount}\nthrough, and including, ${sign}250`,
+        firstAmount,
+      );
+      await rejectsCitations(
+        "amount",
+        `between ${sign}250 and ${firstAmount}`,
+        firstAmount,
+      );
+      await rejectsCitations(
+        "amount",
+        `${firstAmount}\nthrough USD ${sign}\n250`,
+        firstAmount,
+      );
+      await rejectsCitations(
+        "amount",
+        `between USD ${sign}${separator}250 and ${firstAmount}`,
+        firstAmount,
+      );
+    },
+  );
+
+  it.each([..."+±∓⁺⁻₊₋﹢＋"])(
+    "rejects %j as an external sign or as part of an exact amount quote",
+    async (sign) => {
+      await rejectsCitations("amount", `${sign} ${firstAmount}`, firstAmount);
+      const unsupported = `USD ${sign}125.00`;
+      await rejectsCitations("amount", unsupported, unsupported);
     },
   );
 

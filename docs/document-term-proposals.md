@@ -59,9 +59,12 @@ counterparts can be separated by spaces, line breaks or U+200B. For example, `20
 `9` on the next line still counts as a counterpart. A wrapped day or year can also complete a
 dotted date before the checker considers whether the line is an ordinal bullet.
 Monetary counterparts can include currency symbols, currency codes, signs, parentheses, and
-written or abbreviated scales, including `250-million`. The same four word signs used for
-standalone boundary checks can precede a currency marker or number, or follow a currency marker
-with a separator on each side. For example, `minus USD 250.00` can complete either side of a range.
+written or abbreviated scales, including `250-million`. The boundary checker recognizes Unicode
+dash punctuation and the sign symbols `−`, `+`, `±`, `∓`, `⁺`, `⁻`, `₊`, `₋`, `﹢`, and `＋` in
+counterparts. An em dash (`—`) or horizontal bar (`―`) can still mark prose before a standalone
+amount. The four word signs can precede a currency marker or number, or follow a currency marker
+with a separator on each side. For example, `minus USD 250.00` and `＋250` can complete either
+side of a range.
 The six quote codes and CHF are
 case-insensitive in boundary checks. The quantity can end with a complete
 currency name (`dollar`, `euro`, `pound`, their plurals, or `yen`, case-insensitively), with or
@@ -87,10 +90,11 @@ letters attached before it. An attached symbol and its prefix may have U+200B be
 `Make $250` starts with a prose word. In a range counterpart, whitespace may separate a currency
 symbol from its prefix at a token boundary, as in `250 M US $`.
 
-A separate line starting with `1.` or `1)` and a prose word can be a numbered bullet. The prose
-may wrap to the next line after the marker or after an opening quote or bracket. A sentence
-period before the ordinal can follow the scalar on the same line or on a line of its own. Digits
-after the marker continue to look numeric, as in `2.50` or `2. 50`. After a date, an adjacent dotted
+A separate line starting with `1.` or `1)` and a prose word can be a numbered bullet. An opening
+quote or bracket can follow the marker directly. The prose may wrap to the next line after the
+marker or after opening punctuation. A sentence period before the ordinal can follow the scalar
+on the same line or on a line of its own. Digits after the marker continue to look numeric, as in
+`2.50` or `2. 50`. After a date, an adjacent dotted
 day with a month and year counts as an endpoint, including after a line-leading dash. A month
 name can still begin ordinal prose, as in `– 2. May be renewed by written consent.` A dash
 followed by prose like `- Including USD 250.00 in the travel budget requires written approval.` can

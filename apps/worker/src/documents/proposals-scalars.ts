@@ -159,7 +159,8 @@ const currencyName = formattedWords([
   "yen",
 ]);
 const currency = `(?:${currencySymbol}|${knownCode}|${genericCode})`;
-const sign = String.raw`(?:${dash}|[+±∓])`;
+const nondashSign = "[+±∓⁺⁻₊₋﹢＋]";
+const sign = `(?:${dash}|${nondashSign})`;
 const wordSign = formattedWords(["plus", "minus", "positive", "negative"]);
 const wordSignPrefix = `${wordSign}${space}`;
 const initialSign = `(?:${sign}${gap}|${wordSignPrefix})?`;
@@ -242,7 +243,7 @@ const betweenBefore = new RegExp(`${between}$`, "u");
 const openingProsePunctuation = String.raw`[\p{Pi}\p{Ps}"']`;
 const ordinalStart = String.raw`\n(?:${dash}${gap})?`;
 const ordinalBullet = new RegExp(
-  String.raw`^(?:${gap}\.)?${ordinalStart}${digitRun}[.)]${space}(?:${openingProsePunctuation}${gap})*\p{L}`,
+  String.raw`^(?:${gap}\.)?${ordinalStart}${digitRun}[.)](?:${space}|${openingProsePunctuation}${gap})(?:${openingProsePunctuation}${gap})*\p{L}`,
   "u",
 );
 const adjacentDottedDay = new RegExp(`^${ordinalStart}${dottedDayDate}`, "u");
@@ -291,13 +292,13 @@ const precedingListMarker = new RegExp(
 );
 const leadingSpace = new RegExp(`^${space}`, "u");
 const trailingSpace = new RegExp(`${space}$`, "u");
-const moneyOperator = String.raw`[\p{Sc}+±∓⁺⁻₊₋﹢＋/]`;
+const currencyOrSlash = String.raw`[\p{Sc}/]`;
 const leadingMoneyOperator = new RegExp(
-  String.raw`(?:${moneyOperator}|(?![—―])${dash}|\b${wordSign})$`,
+  String.raw`(?:${currencyOrSlash}|(?![—―])${sign}|\b${wordSign})$`,
   "iu",
 );
 const trailingMoneyOperator = new RegExp(
-  String.raw`^(?:${moneyOperator}|[%‰‱×÷*^]|[eE]${gap}(?:[+\-−]${gap})?\p{Nd})`,
+  String.raw`^(?:${currencyOrSlash}|${nondashSign}|[%‰‱×÷*^]|[eE]${gap}(?:[+\-−]${gap})?\p{Nd})`,
   "u",
 );
 
