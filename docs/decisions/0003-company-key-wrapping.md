@@ -30,8 +30,10 @@ substitution across companies if someone gains access to its stored ciphertext.
 - Use master key version `1` by default. Assign each replacement master key a distinct positive
   safe integer and pass it to `loadMasterKey`. The master key version identifies which configured
   key can open an envelope. The format version identifies the algorithm and encoding.
-- Validate the key boundaries with Zod 4.6.7 (MIT). The cryptographic operations use Node.js
-  primitives. [Zod API](https://zod.dev/api)
+- Validate the key boundaries with Zod 4.6.7 (MIT). Wrapping and document encryption use the same
+  validation for the company key. It rejects detached and out-of-bounds views and passes exactly 32
+  native bytes to crypto in a fixed-length view. The cryptographic operations use Node.js primitives.
+  [Zod API](https://zod.dev/api) · [Document encryption decision](0008-document-encryption.md)
 
 ## Consequences
 

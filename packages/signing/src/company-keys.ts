@@ -8,10 +8,11 @@ import {
   randomBytes,
 } from "node:crypto";
 import { z } from "zod";
+import { companyKeyBytes, companyKeySchema } from "./byte-views.ts";
 
 const algorithm = "aes-256-gcm";
 const formatVersion = 1;
-const keyBytes = 32;
+const masterKeyBytes = 32;
 const nonceBytes = 12;
 const tagBytes = 16;
 const options = { authTagLength: tagBytes };
@@ -40,18 +41,15 @@ function encodedBytes(byteLength: number, encoding: "base64" | "base64url") {
     });
 }
 
-const masterKeySchema = encodedBytes(keyBytes, "base64");
+const masterKeySchema = encodedBytes(masterKeyBytes, "base64");
 const masterKeyVersionSchema = z.int().positive();
 const companyIdSchema = z.guid().toLowerCase();
-const dataKeySchema = z
-  .instanceof(Uint8Array)
-  .refine((value) => value.byteLength === keyBytes);
 
 const envelopeSchema = z.strictObject({
   formatVersion: z.literal(formatVersion),
   masterKeyVersion: masterKeyVersionSchema,
   nonce: encodedBytes(nonceBytes, "base64url"),
-  ciphertext: encodedBytes(keyBytes, "base64url"),
+  ciphertext: encodedBytes(companyKeyBytes, "base64url"),
   tag: encodedBytes(tagBytes, "base64url"),
 });
 
@@ -70,7 +68,7 @@ function associatedData(companyId: string, masterKeyVersion: number): Buffer {
 }
 
 export function generateCompanyKey(): Buffer {
-  return randomBytes(keyBytes);
+  return randomBytes(companyKeyBytes);
 }
 
 export function loadMasterKey(masterKeyVersion = 1): CompanyKeyWrapper {
@@ -95,7 +93,7 @@ export function loadMasterKey(masterKeyVersion = 1): CompanyKeyWrapper {
     wrapCompanyKey(companyId, companyKey) {
       try {
         const id = companyIdSchema.parse(companyId);
-        const dataKey = dataKeySchema.parse(companyKey);
+        const dataKey = companyKeySchema.parse(companyKey);
         const nonce = randomBytes(nonceBytes);
         const cipher = createCipheriv(algorithm, masterKey, nonce, options);
         cipher.setAAD(associatedData(id, version.data));
