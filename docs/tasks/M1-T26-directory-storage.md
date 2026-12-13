@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T26-directory-storage |
 | Base | milestone/M1 |
 | Depends on | T03 |
@@ -38,3 +38,5 @@ Only the next migration after vault storage, matching SQL tests and docs/company
 - in_review — PR #26 at f07b744. Fresh reviewer assigned to verify shared Unicode support and removal of direct service-role event grants.
 
 - in_review — APPROVE. Hosted run 49046753310 passed. The reviewer passed 332 unit tests, six SQL suites and the cross-check of SQL rows and events against T03.
+
+- done — PR #26 squash-merged. Round 2 verified Unicode 15.1 and RLS protections. Service-role direct reads and inserts on events are revoked.
