@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T54-obligation-operations |
 | Base | milestone/M1 |
 | Depends on | T20, T41 |
@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T20, T41.
+
+- in_progress — Executor assigned internal operations for the approved T20 manual obligation contract. Check current scope and precise evidence links on every operation.
