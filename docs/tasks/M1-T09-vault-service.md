@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T09-vault-service |
 | Base | milestone/M1 |
 | Depends on | T05, T06, T07, T08, T24, T31, T34, T35 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned upload and worker registration. Reuse T31, T34 and T35 without changing their interfaces, and T08 inspection without conversion. Include edit_vault_document_metadata in the docs/vault-rpc.md procedure list.
 
 - in_review — PR #57 at 74cb582. Fresh independent review assigned.
+
+- changes_requested — First fix assigned. Authorize append before classifying a predecessor conflict and preserve the locked write recheck. Review verified all three handlers against disposable PostgREST and T42. Hosted run 49090024601 passed.
