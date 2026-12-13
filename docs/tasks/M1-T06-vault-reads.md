@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T06-vault-reads |
 | Base | milestone/M1 |
 | Depends on | T05 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T05.
 
 - in_progress — Executor assigned the only active migration. Check authority before sensitive reads and audit atomically. Preserve the worker-only RPC boundary.
+
+- in_review — PR #34 at 1e588bd. Fresh review assigned for access, audit integrity and revocation of service-role grants. Orchestrator reran all seven SQL suites with rollback.
