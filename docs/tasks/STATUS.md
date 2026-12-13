@@ -85,7 +85,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T20](M1/M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | done | `task/M1-T20-obligations-links` | 1 | PR #58 squash-merged. T54 implements authenticated server operations for T21. T22 uses the audited evidence and event contract. |
 | [M1-T21](M1/M1-T21-obligation-ui.md) | Scoped obligations and evidence navigation | todo | `task/M1-T21-obligation-ui` | 0 | Use T54 for scoped manual operations. Verify the full evidence and stale-edit flows in the browser. |
 | [M1-T22](M1/M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | T57 adds manual obligation replay. Use T58 for complete server-side workspace history. T22 owns display, navigation and checks on exact source links. |
-| [M1-T23](M1/M1-T23-vault-exit.md) | Reproducible Lumen Labs record and vault walkthrough | todo | `task/M1-T23-vault-exit` | 0 | Confirm the standard smoke and Auth stages run consecutively without leaving stale listeners before the full vault walkthrough. |
+| [M1-T23](M1/M1-T23-vault-exit.md) | Reproducible Lumen Labs record and vault walkthrough | todo | `task/M1-T23-vault-exit` | 0 | Verify the gateway preflight and final log checks with T64 during the full disposable walkthrough. |
 | [M1-T24](M1/M1-T24-document-tags.md) | Scoped document tags and metadata editing | done | `task/M1-T24-document-tags` | 1 | PR #36 squash-merged. Tags follow document visibility. Metadata edits compare both head and revision before writing an event. |
 | [M1-T25](M1/M1-T25-converter-sandbox.md) | Isolated process for document conversion | done | `task/M1-T25-converter-sandbox` | 2 | PR #29 squash-merged. Fresh reviewer verified aggregate limits, cleanup and pre-launch guards. Consider numeric PID sorting in future test maintenance. T08 supplies the parser. |
 | [M1-T26](M1/M1-T26-directory-storage.md) | People and organizations in the shared directory | done | `task/M1-T26-directory-storage` | 2 | PR #26 squash-merged. Round 2 verified Unicode 15.1 and RLS protections. Service-role direct reads and inserts on events are revoked. |
@@ -126,6 +126,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T61](M1/M1-T61-health-runner.md) | Release smoke-test listeners before authenticated browser runs | todo | `task/M1-T61-health-runner` | 0 | T47 changes the web launch command after reproducing an orphaned Turbo child. Build on that fix for process isolation, environment safeguards and lifecycle tests. |
 | [M1-T62](M1/M1-T62-review-contract.md) | Shared request and response validation for term review | todo | `task/M1-T62-review-contract` | 0 | Wait for T04, T07, T13, T28, T39, T53. |
 | [M1-T63](M1/M1-T63-review-client.md) | Authenticated web caller for term review and decisions | todo | `task/M1-T63-review-client` | 0 | Wait for T28, T41, T48, T62. |
+| [M1-T64](M1/M1-T64-gateway-readiness.md) | Diagnose disposable verification logging checks without exposing links | todo | `task/M1-T64-gateway-readiness` | 0 | Wait for T47. |
 
 ## Local verification environment
 

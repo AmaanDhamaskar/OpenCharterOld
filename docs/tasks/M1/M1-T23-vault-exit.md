@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T23-vault-exit |
 | Base | milestone/M1 |
-| Depends on | T17, T18, T21, T22, T59, T61 |
+| Depends on | T17, T18, T21, T22, T59, T61, T64 |
 | Requirements | REC-1, REC-2, REC-3, REC-4, REC-5, REC-6, REC-7, REC-10, ADM-6 |
 | Security-sensitive | yes |
 
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Reuse the T59 fixtures and their expected quotes for final end-to-end assertions. Verify privileged exclusion separately.
 
 - todo — Confirm the standard smoke and Auth stages run consecutively without leaving stale listeners before the full vault walkthrough.
+
+- todo — Verify the gateway preflight and final log checks with T64 during the full disposable walkthrough.
