@@ -88,24 +88,39 @@ Use the vault metadata readers with `workspaceScope: "compliance"` to populate t
 The close and link helpers verify the exact document and version under that scope. The audited
 worker path serves original content. [Vault metadata queries](vault-listing.md)
 
-## T22 event history
+## Obligation history
 
-Read `public.events` under the same user session with explicit company and `compliance` filters.
-The events use `compliance.obligation.created`, `compliance.obligation.updated` and
-`compliance.obligation.completed`. The payload has `record_type: "obligation"`, `record_id`,
-`before`, `after` and `source`. `before` is null on creation. State contains the editable fields,
-status, source type, evidence IDs, completion fields and revision. The event columns hold tenant,
-actor (`created_by`) and UTC occurrence time (`created_at`). Sort by `created_at, id` for a stable
-company timeline. Per-obligation updates advance time at microsecond precision and have contiguous
-revisions. The `after` state at the last event on or before a cutoff is the occurrence at that
-instant.
+Use `replayObligationHistory({ companyId, cutoff, events })` from the internal
+`apps/web/lib/compliance/history.ts` module. Pass a UTC cutoff with seconds and up to six
+fractional digits. The helper returns `{ companyId, cutoff, timeline, obligations }`, with UTC
+timestamps normalized to six fractional digits. The timeline orders events by UTC instant and
+event ID. Each `{ id, state }` in `obligations` holds the last `after` state at or before the
+inclusive cutoff, in order of creation. Due dates and last-reviewed dates remain civil dates.
 
-`source` is null until completion. The completion event supplies `document_id` and
-`document_version_id`. The tenant-qualified version reference retains the exact version and the
-write checks the linked document's immutable Compliance scope and privilege. Source links use the
-current caller's access and exact version. A later version on the same document preserves the
-original event and evidence reference. Removing an actor's access prevents current and historical
-reads by that actor while retaining the actor and owner identifiers in authorized history.
+The exact projection from `public.events` is `id, company_id, kind, workspace_scope, privileged,
+created_at, created_by, payload`. Use `obligationHistoryEventKinds` for the three obligation event
+kinds. The payload contains `record_type: "obligation"`, `record_id`, `before`, `after` and `source`.
+Creation has a null `before` and an open state at revision 1. Each edit advances the UTC instant
+and revision and changes at least one editable field. Completion preserves the editable fields
+and ends the chain. Its `source` holds `document_id` and `document_version_id` and matches the
+closing evidence in `after`. Its actor and instant match the completion fields. The helper
+validates every supplied event and transition, including events after the cutoff, and throws a
+generic error on invalid history.
+
+T58 must read using the verified user's session and current Compliance authority. Filter by
+explicit company, `compliance` scope, `privileged = false`, the three obligation kinds and the
+inclusive UTC cutoff. Request UTC and check that the bounded response and its exact total come
+from the same snapshot. Match the returned row count to that total to detect omissions from the
+query response, including a missing tail or an entire occurrence. Replay detects gaps in a
+supplied chain. Report history as unavailable if the total is unknown, the counts differ or replay
+fails.
+
+T22 checks current access to the exact `document_id` and `document_version_id` before exposing a
+source link. Follow the vault access checks for the tenant, Compliance scope and nonprivileged
+version, and keep original content on the audited worker path. The tenant-qualified version
+reference and immutable document scope and privilege preserve the recorded evidence when a later
+version is added. Authorized history retains actor and owner IDs after revocation. Apply current
+access checks when resolving any labels or links. [Vault metadata queries](vault-listing.md)
 
 ## Future record types
 
@@ -114,6 +129,6 @@ transaction, approval and envelope tables as each arrives. Every link operation 
 ends. Keep each record's access boundary when reading the link or adding it to an event. Agent
 operations require the approved execution path and a fresh authority check when introduced.
 
-Migration `20261201001700` uses the existing PostgreSQL 17 and Supabase setup. It adds no dependencies,
-licences, configuration or network calls. The web helpers reuse the existing web app and Supabase
-configuration and add no dependencies or licences.
+Migration `20261201001700` uses the existing PostgreSQL 17 and Supabase setup. The web helpers use
+the existing app configuration and schemas, including Zod 4.6.7 (MIT). This replay adds an internal
+API and requires no configuration, network calls or dependencies.

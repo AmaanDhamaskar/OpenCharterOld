@@ -7,12 +7,14 @@ import {
 import { z } from "zod";
 
 const id = z.guid().toLowerCase();
-const storedId = z.guid().refine((value) => value === value.toLowerCase());
+export const storedId = z
+  .guid()
+  .refine((value) => value === value.toLowerCase());
 const revision = z.int().min(1).max(2_147_483_647);
 const civilDate = z.iso.date().refine((date) => !date.startsWith("0000-"));
 const status = z.enum(["open", "completed"]);
 
-const utcTimestamp = z.iso
+export const utcTimestamp = z.iso
   .datetime({ offset: true })
   .transform((value, ctx) => {
     const match =
@@ -70,31 +72,42 @@ export const obligationFields = z.strictObject(details).refine(validSchedule);
 const stored = z.strictObject({
   ...details,
   owner_id: storedId,
-  id: storedId,
-  company_id: storedId,
   source_type: z.literal("manual"),
   revision,
+});
+
+const openState = stored.extend({
+  status: z.literal("open"),
+  evidence_document_id: z.null(),
+  evidence_document_version_id: z.null(),
+  completed_at: z.null(),
+  completed_by: z.null(),
+});
+
+const completedState = stored.extend({
+  status: z.literal("completed"),
+  evidence_document_id: storedId,
+  evidence_document_version_id: storedId,
+  completed_at: utcTimestamp,
+  completed_by: storedId,
+});
+
+export const obligationState = z
+  .discriminatedUnion("status", [openState, completedState])
+  .refine(validSchedule);
+
+const rowMetadata = {
+  id: storedId,
+  company_id: storedId,
   created_at: utcTimestamp,
   updated_at: utcTimestamp,
   created_by: storedId,
-});
+};
 
 export const obligationRow = z
   .discriminatedUnion("status", [
-    stored.extend({
-      status: z.literal("open"),
-      evidence_document_id: z.null(),
-      evidence_document_version_id: z.null(),
-      completed_at: z.null(),
-      completed_by: z.null(),
-    }),
-    stored.extend({
-      status: z.literal("completed"),
-      evidence_document_id: storedId,
-      evidence_document_version_id: storedId,
-      completed_at: utcTimestamp,
-      completed_by: storedId,
-    }),
+    openState.extend(rowMetadata),
+    completedState.extend(rowMetadata),
   ])
   .refine(
     (row) =>
