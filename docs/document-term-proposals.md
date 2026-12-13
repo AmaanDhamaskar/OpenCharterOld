@@ -58,9 +58,11 @@ single dash (including Unicode dashes and the minus sign). Whitespace and line b
 on either side of the dash, so `USD 125.00` followed by `-million` on the next line is incomplete.
 
 A separate line starting with `1.` or `1)` and a prose word can be a numbered bullet. The prose
-may wrap to the next line after the marker and may start with opening quotes or brackets. A
-line-leading dash followed by an integer and prose on the same line can also be a bullet,
-including `- 30-day notice`, `- 30 (May be renewed.)` and `- 30 “USD” is the reporting currency.`
+may wrap to the next line after the marker and may start with opening quotes or brackets. A dash
+followed by prose like `- Including USD 250.00 in the travel budget requires written approval.` can
+start a separate bullet. A line-leading dash followed by an integer and prose on the same line can
+also be a bullet, including `- 30-day notice`, `- 30 (May be renewed.)` and
+`- 30 “USD” is the reporting currency.`
 An unquoted monetary scale or currency code after the integer can signal a monetary endpoint,
 and a month name can signal a date endpoint. A dash with a bare number, full date, or currency
 amount can continue a range across a line break.

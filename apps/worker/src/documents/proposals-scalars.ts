@@ -116,8 +116,8 @@ const dateEndpoint = `(?:${namedMonth}${dashGap}(?:${dateDay}(?:${dayYearSeparat
 const including = `(?i:including)`;
 const inclusive = `(?:(?i:and)${commaGap})?${including}`;
 const wordConnector = `(?i:to|through|until|up${gap}to)(?:${commaGap}${inclusive})?`;
-const symbolConnector = `(?:${dash}|~)(?:${commaGap}${inclusive}${commaGap}|${gap})`;
-const connector = `(?:${gap}${symbolConnector}|${commaGap}${wordConnector}${commaGap})`;
+const symbolConnector = `${gap}(?:${dash}|~)${gap}`;
+const connector = `(?:${symbolConnector}|${commaGap}${wordConnector}${commaGap})`;
 const conjunction = `${commaGap}(?i:and)(?:${commaGap}${including})?${commaGap}`;
 const between = `(?<!${word})(?i:between)`;
 

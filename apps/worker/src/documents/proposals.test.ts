@@ -444,6 +444,7 @@ describe("scalar ranges and standalone values", () => {
     ["USD 125.00\n to (usd 250.00)", ["USD 125.00"]],
     ["US$125.00\r\n TO USD 250.00", ["USD 250.00"]],
     ["USD 125.00\n- USD 250.00", ["USD 125.00", "USD 250.00"]],
+    ["USD 125.00\n~ USD 250.00", ["USD 125.00", "USD 250.00"]],
     ["USD 125.00\u2028−\u200BUSD 250.00", ["USD 125.00", "USD 250.00"]],
     ["between USD 125.00\n and\u200B USD 250.00", ["USD 125.00", "USD 250.00"]],
     ["USD 125.00\n up\u202Fto USD 250.00", ["USD 125.00", "USD 250.00"]],
@@ -493,6 +494,13 @@ describe("scalar ranges and standalone values", () => {
   it.each([
     [
       "2024-02-29\n–2024-03-01",
+      [
+        ["2024-02-29", "2024-02-29"],
+        ["2024-03-01", "2024-03-01"],
+      ],
+    ],
+    [
+      "2024-02-29\n~ 2024-03-01",
       [
         ["2024-02-29", "2024-02-29"],
         ["2024-03-01", "2024-03-01"],
@@ -666,6 +674,32 @@ describe("scalar ranges and standalone values", () => {
       proposeTermsWithModel([page], () => response),
     ).resolves.toEqual(proposals);
   });
+
+  it.each(["\n- ", "\u2028\u200B– ", "\n~ "])(
+    "preserves standalone citations before %j and prose starting with Including",
+    async (marker) => {
+      const page = {
+        page: 1,
+        text:
+          "🧾\u2060 Signed agreement\nAmount: USD 1,250.00" +
+          marker +
+          "Including USD 250.00 in the separate travel budget requires written approval.\n" +
+          "Effective Date: February 29, 2024" +
+          marker +
+          "Including March 1, 2024 in the exhibit requires written approval.",
+      };
+      const proposals = [
+        cited("amount", "USD 1,250.00", page, "USD 1250.00"),
+        cited("effectiveDate", "February 29, 2024", page, "2024-02-29"),
+      ];
+      const response = JSON.stringify(proposals);
+      expect(extractTermProposals([page])).toEqual(proposals);
+      expect(validateTermProposals([page], response)).toEqual(proposals);
+      await expect(
+        proposeTermsWithModel([page], () => response),
+      ).resolves.toEqual(proposals);
+    },
+  );
 
   it.each([
     "\n- 30 days after signing, the deposit is refundable.",
