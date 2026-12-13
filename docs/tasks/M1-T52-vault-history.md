@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T52-vault-history |
 | Base | milestone/M1 |
 | Depends on | T05, T24, T38, T13, T51 |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T05, T24, T38, T13, T51.
 
 - in_progress — Executor assigned document event reconstruction after T51. Keep exact historical versions, tags and decision references. Exclude unauthorized scopes and privileges.
+
+- in_review — PR #60 at adf3ae8. Fresh independent review assigned.
