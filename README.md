@@ -94,7 +94,7 @@ Open the local inbox at <http://127.0.0.1:54324>.
 | `pnpm test` | Vitest unit tests |
 | `pnpm test:e2e` | All Playwright checks in Chromium. Install the browser first with `pnpm exec playwright install chromium`. Docker is required by the authenticated checks. |
 | `pnpm exec playwright test` | Web and worker smoke checks. No Supabase stack is required. |
-| `pnpm test:e2e:auth` | Authenticated browser tests with a disposable local Supabase database and Mailpit. |
+| `pnpm test:e2e:auth` | Authenticated browser tests with a production web build, a disposable local Supabase database and Mailpit. |
 | `pnpm test:db` | Database and RLS tests against the local Supabase stack |
 | `pnpm db:seed` | Opt-in seed for [the local Lumen Labs demo](docs/DEMO.md) |
 | `pnpm test:evals` | Agent evaluation suite, when present and explicitly run |

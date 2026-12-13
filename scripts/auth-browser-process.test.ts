@@ -1,9 +1,10 @@
-import { mkdtemp, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  assertCallbackTraceClean,
   isolatedAuthEnvironment,
   launchBrowserProcess,
   readBrowserCredentials,
@@ -122,16 +123,40 @@ describe("authenticated browser process isolation", () => {
       join(tmpdir(), "opencharter-browser-process-test-"),
     );
     try {
-      await requireCleanWebConfig(workdir, false);
+      await requireCleanWebConfig(workdir);
+      await writeFile(join(workdir, ".env.development.local"), "");
+      await requireCleanWebConfig(workdir);
       await symlink("/nonexistent", join(workdir, ".env.production.local"));
-      await requireCleanWebConfig(workdir, false);
-      await expect(requireCleanWebConfig(workdir, true)).rejects.toThrow(
+      await expect(requireCleanWebConfig(workdir)).rejects.toThrow(
         "without Next.js dotenv files",
       );
     } finally {
       await rm(workdir, { force: true, recursive: true });
     }
   });
+
+  it.each(["trace", "trace-build", "dev/trace"])(
+    "fails with a sanitized error if a callback query reaches .next/%s",
+    async (file) => {
+      const workdir = await mkdtemp(join(tmpdir(), "opencharter-trace-test-"));
+      const marker = "synthetic-callback.012345";
+      try {
+        await mkdir(join(workdir, ".next", "dev"), { recursive: true });
+        await assertCallbackTraceClean(workdir, marker);
+        await writeFile(join(workdir, ".next", file), "Unrelated trace");
+        await assertCallbackTraceClean(workdir, marker);
+        await writeFile(
+          join(workdir, ".next", file),
+          `{"url":"/auth/confirm?code=${marker}"}`,
+        );
+        await expect(assertCallbackTraceClean(workdir, marker)).rejects.toThrow(
+          /^Could not verify authenticated callback trace safety\.$/u,
+        );
+      } finally {
+        await rm(workdir, { force: true, recursive: true });
+      }
+    },
+  );
 
   it("refuses a loopback port collision without stopping the existing listener", async () => {
     const original = await reservePort(0);

@@ -2,7 +2,7 @@
 
 Run the worker-backed smoke test from a local checkout with Linux Docker Engine 28 or later,
 Chromium and the [document inspection prerequisites](document-conversion.md#setup-and-verification).
-Use a checkout whose `apps/web` directory has no dotenv files for the selected Next.js mode.
+Use a checkout whose `apps/web` directory has no dotenv files for Next.js production.
 
 ```sh
 OPENCHARTER_AUTH_BROWSER_WORKER=1 pnpm test:e2e:auth authenticated.vault-worker.spec.ts --workers=1 --timeout=90000
@@ -10,7 +10,9 @@ OPENCHARTER_AUTH_BROWSER_WORKER=1 pnpm test:e2e:auth authenticated.vault-worker.
 
 The standard health, authenticated and UI browser stages continue to run on hosts without a
 document converter. The worker option adds tests named `*.vault-worker.spec.ts` to the authenticated
-configuration. Add `OPENCHARTER_AUTH_BROWSER_PRODUCTION=1` to run against a production web build.
+configuration. All authenticated modes run against a production web build to keep callback queries out of the
+Next.js development trace. Existing commands with `OPENCHARTER_AUTH_BROWSER_PRODUCTION=1` continue
+to work. Allow up to eight minutes for the web build.
 For suites that exercise Office conversion, set `OPENCHARTER_AUTH_BROWSER_OFFICE_ROOT` to the
 absolute path of a trusted local installation under `/opt/` or `/usr/lib/` with `program/soffice`.
 The PDF smoke test works with the Office setting unset.
@@ -22,7 +24,10 @@ Only the worker process receives the project's service credential and freshly ge
 master key. The web process receives the worker's private loopback origin and the disposable
 project's public settings. The worker is started directly from its normal entry point. The
 authenticated launcher uses an allowlist for process settings and discards application output.
-It stops the run's subprocesses and removes its project, mailbox and network on exit or cancellation.
+It sends a synthetic callback request and checks the Next.js trace files for the query marker after
+shutdown. Docker and Supabase setup commands have deadlines and stop on cancellation. The launcher
+stops the subprocesses and removes its project, mailbox and owned network with separate deadlines.
+Allow up to two minutes for Supabase to stop its containers and remove its volumes.
 Playwright traces, screenshots, videos and browser downloads are disabled for worker-backed tests.
 
 The probe uses a fictional account and one synthetic PDF. It checks that the worker rejects an

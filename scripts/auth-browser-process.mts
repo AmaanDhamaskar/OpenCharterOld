@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import { join } from "node:path";
@@ -34,16 +35,12 @@ export function isolatedAuthEnvironment(
   };
 }
 
-export async function requireCleanWebConfig(
-  webDir: string,
-  production: boolean,
-) {
-  const mode = production ? "production" : "development";
+export async function requireCleanWebConfig(webDir: string) {
   for (const file of [
     ".env",
     ".env.local",
-    `.env.${mode}`,
-    `.env.${mode}.local`,
+    ".env.production",
+    ".env.production.local",
   ]) {
     try {
       await lstat(join(webDir, file));
@@ -54,6 +51,25 @@ export async function requireCleanWebConfig(
     throw new Error(
       "Use an apps/web checkout without Next.js dotenv files for authenticated browser tests.",
     );
+  }
+}
+
+export async function assertCallbackTraceClean(webDir: string, marker: string) {
+  const failure = "Could not verify authenticated callback trace safety.";
+  for (const path of [".next/trace", ".next/trace-build", ".next/dev/trace"]) {
+    const trace = createReadStream(join(webDir, path), { encoding: "utf8" });
+    let tail = "";
+    try {
+      for await (const chunk of trace) {
+        const sample = tail + chunk;
+        if (sample.includes(marker)) throw new Error(failure);
+        tail = sample.slice(-marker.length);
+      }
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT")
+        continue;
+      throw new Error(failure, { cause: error });
+    }
   }
 }
 
@@ -160,20 +176,34 @@ type LaunchOptions = {
   cwd?: string;
   marker?: string;
   relay?: boolean;
+  capture?: boolean;
+  stopGraceMs?: number;
 };
 
-export function launchBrowserProcess(
+export function launchBrowserProcess(args: string[], options: LaunchOptions) {
+  return launchProcess(process.execPath, args, options);
+}
+
+export function launchProcess(
+  command: string,
   args: string[],
-  { env, cwd, marker, relay = false }: LaunchOptions,
+  {
+    env,
+    cwd,
+    marker,
+    relay = false,
+    capture = false,
+    stopGraceMs = 5_000,
+  }: LaunchOptions,
 ) {
-  const child = spawn(process.execPath, args, {
+  const child = spawn(command, args, {
     cwd,
     env,
     detached: true,
     stdio: [
       "ignore",
-      marker ? "pipe" : relay ? "inherit" : "ignore",
-      relay ? "inherit" : "ignore",
+      marker || capture ? "pipe" : relay ? "inherit" : "ignore",
+      capture ? "pipe" : relay ? "inherit" : "ignore",
     ],
   });
   child.on("error", () => {});
@@ -205,15 +235,23 @@ export function launchBrowserProcess(
   return {
     exit,
     ready,
+    stdout: child.stdout,
+    stderr: child.stderr,
     async stop(signal: NodeJS.Signals = "SIGTERM") {
       signalGroup(signal);
-      const fallback = setTimeout(() => signalGroup("SIGKILL"), 5_000).unref();
+      const grace = AbortSignal.timeout(stopGraceMs);
       try {
-        await exit;
+        await waitForProcess(
+          exit.then(() => true),
+          grace,
+          "",
+        ).catch(() => {});
       } finally {
-        clearTimeout(fallback);
         // A process can exit before all members of its group have closed.
         signalGroup("SIGKILL");
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        child.unref();
       }
     },
   };

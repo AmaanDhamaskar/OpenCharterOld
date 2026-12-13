@@ -8,7 +8,7 @@ const environmentSchema = z.strictObject({
   apiPort: portSchema,
   mailPort: portSchema,
   anonKey: z.string().min(1),
-  production: z.boolean(),
+  production: z.literal(true),
   workerPort: z.literal(3401).optional(),
 });
 
