@@ -24,6 +24,7 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 - [ ] Return a fixed, name-free duplicate error with SQLSTATE 23505 for matching normalized names on create or rename of people and organizations. Preserve duplicate protection during concurrent writes and current authorization, tenant checks, revision handling and atomicity. Do not classify unrelated errors as name collisions.
 - [ ] Use synthetic data and caught exceptions to inspect diagnostic fields without printing them. Test duplicate create and rename for both RPCs and confirm no conflicting row change or event. Preserve ordinary success, stale and denied cases. Document the safe result and deployment logging prerequisites. Never log a credential or personal data.
+- [ ] Add a reproducible log regression using only a fresh disposable local database, synthetic fixtures and parameterized RPC calls or equivalent. Verify the duplicate failure path in server logs without printing any log contents or credentials. Exercise both create and rename. The harness must never change logging or data in a running developer database.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
@@ -32,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — T32 review exposed a native duplicate-name error path. Queue the next migration after T11. Require this fix before integrating T32.
 
 - todo — T32 review confirmed that the existing T26 save RPC included a synthetic duplicate name in the disposable PostgreSQL error detail. The web response already discards the raw error. Queue after T11 and require the diagnostic fix before T32 merges.
+
+- todo — T11 merged. First in the migration queue. T32 review confirmed native duplicate errors put a synthetic name in the database log. Require the fix and log regression before T32 integration.
