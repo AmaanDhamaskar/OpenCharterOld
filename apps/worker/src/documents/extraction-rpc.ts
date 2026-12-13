@@ -90,15 +90,18 @@ export interface ExtractionRpc {
     claim: ExtractionClaim,
     code: ExtractionFailureCode,
     signal: AbortSignal,
+    canDispatch?: () => boolean,
   ): Promise<ServiceRpcResult<z.output<typeof failureReceipt>>>;
   readOriginal(
     claim: ExtractionClaim,
     signal: AbortSignal,
+    canDispatch?: () => boolean,
   ): Promise<ServiceRpcResult<z.output<typeof vaultVersionReadReceiptSchema>>>;
   complete(
     claim: ExtractionClaim,
     input: ExtractionCompletion,
     signal: AbortSignal,
+    canDispatch?: () => boolean,
   ): Promise<ServiceRpcResult<z.output<typeof completionReceipt>>>;
 }
 
@@ -147,7 +150,7 @@ export function createExtractionRpc(
       return result;
     },
 
-    fail(claim, code, signal) {
+    fail(claim, code, signal, canDispatch) {
       return transport(signal, () => {
         const parsed = failureCode.safeParse(code);
         if (!claims.has(claim) || !parsed.success) return null;
@@ -160,6 +163,7 @@ export function createExtractionRpc(
           procedure: "fail_document_extraction_job",
           args: { ...leaseArgs(claim), p_error_code: parsed.data },
           decode: (value) => failureReceipt.safeParse(value),
+          canDispatch,
           matches: (receipt) =>
             receipt.status === expectedStatus &&
             receipt.last_error_code === parsed.data,
@@ -167,13 +171,14 @@ export function createExtractionRpc(
       });
     },
 
-    readOriginal(claim, signal) {
+    readOriginal(claim, signal, canDispatch) {
       return transport(signal, () => {
         if (!claims.has(claim)) return null;
         return {
           procedure: "read_document_extraction_source",
           args: leaseArgs(claim),
           decode: (value) => vaultVersionReadReceiptSchema.safeParse(value),
+          canDispatch,
           matches: (receipt) =>
             matchesVersion(claim, receipt) &&
             receipt.created_by === claim.actor_id,
@@ -181,7 +186,7 @@ export function createExtractionRpc(
       });
     },
 
-    complete(claim, input, signal) {
+    complete(claim, input, signal, canDispatch) {
       return transport(signal, () => {
         if (!claims.has(claim)) return null;
         const parsed = completionInput.safeParse(input);
@@ -191,6 +196,7 @@ export function createExtractionRpc(
           procedure: "complete_document_extraction_job",
           args: { ...publication, ...leaseArgs(claim) },
           decode: (value) => completionReceipt.safeParse(value),
+          canDispatch,
           matches: (receipt) =>
             matchesVersion(claim, receipt) &&
             receipt.attempt === claim.attempt &&

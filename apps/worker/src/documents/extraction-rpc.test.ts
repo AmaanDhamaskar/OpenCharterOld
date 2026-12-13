@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type RequestListener, type Server } from "node:http";
 import { isDeepStrictEqual } from "node:util";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { runExtractionPolling } from "./extraction-polling.ts";
 import {
   createExtractionRpc,
   type ExtractionCompletion,
@@ -178,6 +179,75 @@ afterEach(async () => {
 });
 
 describe("background extraction RPC", () => {
+  it.each(["wall", "monotonic"] as const)(
+    "does not dispatch a completion serialized at the %s lease cutoff",
+    async (clock) => {
+      const shutdown = new AbortController();
+      let wall = Date.now();
+      let elapsed = 0;
+      const leaseExpiresAt = wall + (clock === "wall" ? 60_000 : 140_000);
+      let claims = 0;
+      const { rpc, requests } = await fixture((path) => {
+        if (path === paths.claim) {
+          if (++claims === 2) shutdown.abort();
+          return {
+            data: {
+              ...claimWire,
+              lease_expires_at: new Date(leaseExpiresAt).toISOString(),
+            },
+          };
+        }
+        if (path === paths.read) return { data: originalWire };
+        return { data: completionWire };
+      });
+
+      let serializations = 0;
+      const stringify = JSON.stringify;
+      const wallClock = vi.spyOn(Date, "now").mockImplementation(() => wall);
+      const monotonicClock = vi
+        .spyOn(performance, "now")
+        .mockImplementation(() => elapsed);
+      const serialization = vi
+        .spyOn(JSON, "stringify")
+        .mockImplementation((...args: Parameters<typeof JSON.stringify>) => {
+          const body = stringify(...args);
+          const [value] = args;
+          if (
+            typeof value === "object" &&
+            value !== null &&
+            Object.hasOwn(value, "p_text_envelope")
+          ) {
+            serializations++;
+            if (clock === "wall") wall += 1;
+            else elapsed += 1;
+          }
+          return body;
+        });
+      try {
+        await runExtractionPolling(
+          rpc,
+          async () => {
+            if (clock === "wall") wall = leaseExpiresAt - 1_001;
+            else elapsed = 118_999;
+            return { ok: true, publication: completionInput };
+          },
+          shutdown.signal,
+        );
+        expect(serializations).toBe(1);
+        expect(requests).toMatchObject([
+          { path: paths.claim },
+          { path: paths.read },
+          { path: paths.claim },
+        ]);
+      } finally {
+        shutdown.abort();
+        serialization.mockRestore();
+        monotonicClock.mockRestore();
+        wallClock.mockRestore();
+      }
+    },
+  );
+
   it("uses the configured company and exchanges the exact scalar JSONB RPC contracts", async () => {
     let polls = 0;
     const { rpc, requests } = await fixture((url) => {
