@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Limit individual encrypted decision payloads to 16 KiB for the T39 review read. Include exact-boundary tests. See decision 0011.
 
 - in_review — PR #52 at 5a27290. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49082618327 passed. Independent rollback of 11 migrations and 13 SQL suites passed. Both decision races and stale-version checks passed at two isolation levels.
