@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T58-history-reads |
 | Base | milestone/M1 |
 | Depends on | T51, T52, T57 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned scoped timeline reads with exact count, explicit UTC and current authorization. Apply T51, T52 and T57. An incomplete selection is unavailable.
 
 - in_review — PR #67 at b2f69d6. Fresh independent review assigned.
+
+- changes_requested — First fix queued for a membership change across the event read. An exact count can still be filtered by temporary loss of permission. Hosted run 49124308483 passed.
