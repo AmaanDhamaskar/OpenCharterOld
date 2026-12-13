@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T16-vault-ui |
 | Base | milestone/M1 |
-| Depends on | T07, T09 |
+| Depends on | T07, T09, T28 |
 | Requirements | REC-3, REC-4, ROLE-2, ROLE-3, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -29,4 +29,4 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 ## Log
 
-- todo — Wait for T07, T09.
+- todo — Wait for T07, T09 and T28.

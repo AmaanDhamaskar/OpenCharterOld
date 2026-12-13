@@ -74,7 +74,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | todo | `task/M1-T13-confirmed-terms` | 0 | Wait for T11. |
 | [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Wait for T12, T13. |
 | [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Wait for T12, T14. |
-| [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Wait for T07, T09. |
+| [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Wait for T07, T09 and T28. |
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
 | [M1-T18](M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
 | [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Wait for T03, T10, T16. |
@@ -86,6 +86,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T25](M1-T25-converter-sandbox.md) | Isolated process for document conversion | in_progress | `task/M1-T25-converter-sandbox` | 0 | Executor assigned the process isolation boundary. T08 owns the trusted parser and converter entry point. |
 | [M1-T26](M1-T26-directory-storage.md) | People and organizations in the shared directory | in_progress | `task/M1-T26-directory-storage` | 0 | Executor assigned the only active migration. Use T03 directory schemas and T01’s successor migration number. |
 | [M1-T27](M1-T27-key-input.md) | Validate company-key input lengths consistently | todo | `task/M1-T27-key-input` | 0 | Wait for T02. Follow-up from PR #22 on the M0 company-key wrapper. |
+| [M1-T28](M1-T28-vault-client.md) | Server-side vault client for the web app | todo | `task/M1-T28-vault-client` | 0 | Split from T07 to review the web caller separately. M0 Auth and decision 0009 are available. |
 
 ## Local verification environment
 

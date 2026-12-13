@@ -16,17 +16,17 @@ Give vault operations a typed, bounded server-only transport with authenticated 
 
 ## Scope
 
-apps/worker transport, bootstrap, worker dependencies, apps/web/lib/vault transport, Turbo environment allowlists, .env.example and deployment docs. Coordinate dependency lock changes. Leave actual storage and parsing to other tasks.
+apps/worker transport, bootstrap, worker dependencies, Turbo environment allowlists, .env.example and deployment docs. Coordinate dependency lock changes. Leave actual storage and parsing to other tasks.
 
 Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
 
 ## Acceptance criteria
 
 - [ ] Verify the caller using Supabase Auth and check the trusted matching membership for the requested company before invoking an injected handler. Reject anonymous and mismatched users, redirects, oversized or malformed inputs and unsupported methods. The worker alone holds long-lived master and service credentials. Enforce loopback default and private, explicitly configured secure transport. No secrets in client bundles, errors or logs.
-- [ ] Support bounded binary and structured responses. On web use the verified session for identity, target and token. Document request, response, error, startup and worker environment contracts. Preserve health and startup when optional vault configuration is absent. Test with mocks and local HTTP fixtures.
+- [ ] Support bounded binary and structured responses. Follow [decision 0009](../decisions/0009-vault-transport.md). T28 handles session and token forwarding on web. Document request, response, error, startup and worker environment contracts. Preserve health and startup when optional vault configuration is absent. Test with mocks and local HTTP fixtures.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
 ## Log
 
-- todo — Wait for T04.
+- todo — Wait for T04. The client is split into T28. Keep worker-only credentials out of web environment passthrough.
