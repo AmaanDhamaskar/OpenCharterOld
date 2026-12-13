@@ -39,3 +39,5 @@ apps/web/app/(workspace)/record/directory, a link from [workspace]/workspace-con
 - changes_requested — Round 1. First fix executor assigned to bind stale drafts to the original version and company and add same-link refresh coverage. T44 owns PostgreSQL duplicate-name redaction. Integrate T44 before the next full independent review.
 
 - in_review — PR #45 at 96d7da9. Stale draft fix passed all four production directory scenarios. Review round 2 queued after integrating T44 to verify both blockers on one branch.
+
+- in_review — PR #45 at ee6a7e2. Integrated the approved T44 diagnostic fix. Fresh second review assigned to verify the original version binding, duplicate errors and all browser stages.
