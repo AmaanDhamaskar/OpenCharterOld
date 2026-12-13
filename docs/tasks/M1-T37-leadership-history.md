@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T37-leadership-history |
 | Base | milestone/M1 |
 | Depends on | T03, T10, T26 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #41 at b4049af. Fresh review assigned for the appointment migration, the role matrix, historical sources and stale edit checks.
 
 - in_review — APPROVE. Hosted run 49060546929 passed. Seven pending migrations and ten SQL suites passed locally with rollback. All 483 enabled unit tests passed.
+
+- done — PR #41 squash-merged. Independent review confirmed tenant-qualified people, inclusive dates, stale checks and replayable evidence.
