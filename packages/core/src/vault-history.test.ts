@@ -121,13 +121,19 @@ function extraction(
   );
 }
 
-function decision(id: number, index: number, action: string, time = tick(3)) {
+function decision(
+  id: number,
+  index: number,
+  action: string,
+  time = tick(3),
+  source = receipt,
+) {
   return event(id, "vault.document.term_decided", time, reviewer, {
     record_type: "document_term_decision",
     record_id: uuid(300 + id),
     source: {
-      document_id: documentId,
-      document_version_id: receipt.document_version_id,
+      document_id: source.document_id,
+      document_version_id: source.document_version_id,
     },
     before: { status: "pending" },
     after: { action, proposal_index: index },
@@ -135,6 +141,32 @@ function decision(id: number, index: number, action: string, time = tick(3)) {
 }
 
 const creation = catalogEvent(1, "created", first, uploader, null, legacy);
+const currentCreation = catalogEvent(
+  1,
+  "created",
+  first,
+  uploader,
+  null,
+  revisionOne,
+);
+const legacyNext = { ...legacy, latest_version: nextReceipt };
+const revisionOneNext = { ...revisionOne, latest_version: nextReceipt };
+const legacyAppend = catalogEvent(
+  7,
+  "version_appended",
+  nextReceipt.created_at,
+  secondUploader,
+  legacy,
+  legacyNext,
+);
+const currentAppend = catalogEvent(
+  7,
+  "version_appended",
+  nextReceipt.created_at,
+  secondUploader,
+  revisionOne,
+  revisionOneNext,
+);
 const publication = extraction(5, tick(3));
 const confirmation = decision(2, 0, "confirm");
 const correction = decision(3, 1, "correct");
@@ -268,28 +300,69 @@ describe("vault history", () => {
   });
 
   it("keeps legacy append defaults and allows publication after its version is superseded", () => {
-    const oldAppend = catalogEvent(
-      7,
-      "version_appended",
-      nextReceipt.created_at,
-      secondUploader,
-      legacy,
-      { ...legacy, latest_version: nextReceipt },
-    );
     const latePublication = extraction(8, tick(7));
-    const result = replay([latePublication, oldAppend, creation]);
+    const result = replay([latePublication, legacyAppend, creation]);
     expect(result.documents[0]).toEqual({
       id: documentId,
-      state: { ...revisionOne, latest_version: nextReceipt },
+      state: revisionOneNext,
       versions: [
         { receipt, extraction: latePublication, decisions: [] },
         { receipt: nextReceipt, extraction: null, decisions: [] },
       ],
     });
     expect(
-      replay([latePublication, oldAppend, creation], tick(6)).documents[0]
+      replay([latePublication, legacyAppend, creation], tick(6)).documents[0]
         ?.versions[0]?.extraction,
     ).toBeNull();
+  });
+
+  it("accepts the first T24 append with two current snapshots for a legacy document", () => {
+    const result = replay([currentAppend, creation]);
+    expect(result.timeline[1]).toEqual(currentAppend);
+    expect(result.documents[0]?.state).toEqual(revisionOneNext);
+  });
+
+  it("keeps a decision on its locked source version when a later append has an earlier recorded time", () => {
+    const historicalDecision = decision(10, 0, "confirm", tick(7));
+    const events = [creation, publication, edit, historicalDecision, append];
+
+    expect(
+      replay(events, tick(6)).documents[0]?.versions[0]?.decisions,
+    ).toEqual([]);
+    const history = replay(events, tick(7));
+    expect(history.timeline.slice(-2)).toEqual([append, historicalDecision]);
+    expect(history.documents[0]?.versions).toEqual([
+      { receipt, extraction: publication, decisions: [historicalDecision] },
+      { receipt: nextReceipt, extraction: null, decisions: [] },
+    ]);
+  });
+
+  it("links evidence by exact source when clock corrections put it before its prerequisites", () => {
+    const skewedPublication = extraction(8, tick(4), nextReceipt);
+    const skewedDecision = decision(10, 0, "confirm", tick(2), nextReceipt);
+    const result = replay([
+      creation,
+      edit,
+      append,
+      skewedPublication,
+      skewedDecision,
+    ]);
+
+    expect(result.timeline.slice(1)).toEqual([
+      skewedDecision,
+      edit,
+      skewedPublication,
+      append,
+    ]);
+    expect(result.documents[0]?.versions[1]).toEqual({
+      receipt: nextReceipt,
+      extraction: skewedPublication,
+      decisions: [skewedDecision],
+    });
+    expect(() => replay([creation, skewedDecision], tick(2))).toThrow(invalid);
+    expect(() =>
+      replay([creation, edit, skewedPublication, skewedDecision], tick(4)),
+    ).toThrow(invalid);
   });
 
   it("preserves stored identities when comparing equivalent UUIDs and instants", () => {
@@ -375,18 +448,19 @@ describe("vault history", () => {
     ["missing evidence version", [creation, nextPublication]],
     ["missing publication", [creation, confirmation]],
     [
-      "deciding a superseded version",
+      "decision source document mismatch",
       [
         creation,
-        edit,
-        append,
         publication,
-        decision(10, 0, "confirm", tick(7)),
+        decision(10, 0, "confirm", tick(1), {
+          ...receipt,
+          document_id: uuid(500),
+        }),
       ],
     ],
     [
-      "deciding before publication",
-      [creation, publication, decision(10, 0, "confirm", tick(1))],
+      "decision without eligible proposals",
+      [creation, extraction(8, tick(3), receipt, true), confirmation],
     ],
     [
       "duplicate event id",
@@ -523,6 +597,45 @@ describe("vault history", () => {
   ])("rejects %s before and after the cutoff", (_case, events) => {
     expect(() => replay(events)).toThrow(invalid);
     expect(() => replay(events, "2026-12-13T11:59:59Z")).toThrow(invalid);
+  });
+
+  it.each([
+    ["legacy before and current after", legacy, revisionOneNext],
+    ["current before and legacy after", revisionOne, legacyNext],
+  ])("rejects an append with %s", (_case, before, after) => {
+    const mixedAppend = catalogEvent(
+      7,
+      "version_appended",
+      nextReceipt.created_at,
+      secondUploader,
+      before,
+      after,
+    );
+    expect(() => replay([creation, mixedAppend])).toThrow(invalid);
+  });
+
+  it("rejects a fully legacy append after a T24 creation", () => {
+    expect(() => replay([currentCreation, legacyAppend])).toThrow(invalid);
+  });
+
+  it("rejects a return to legacy after a valid T24 append of a legacy document", () => {
+    const thirdReceipt = {
+      ...nextReceipt,
+      document_version_id: uuid(203),
+      version_number: 3,
+      created_at: tick(6),
+    };
+    const legacyAgain = catalogEvent(
+      10,
+      "version_appended",
+      thirdReceipt.created_at,
+      secondUploader,
+      legacyNext,
+      { ...legacyNext, latest_version: thirdReceipt },
+    );
+    expect(() => replay([creation, currentAppend, legacyAgain])).toThrow(
+      invalid,
+    );
   });
 
   it.each([

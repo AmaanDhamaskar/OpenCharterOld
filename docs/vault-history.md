@@ -21,17 +21,23 @@ events by instant with the event UUID as the tie-breaker. Each document has its 
 cutoff and a list of version receipts in version order. The catalog state includes the head
 receipt, title, folder, workspace scope, privilege, metadata revision and tags. Creation and append
 events written before T24 omit tags and revision. Replay fills those snapshots with empty tags and
-revision one. Metadata edits retain the exact head version, increment the revision, and preserve the
-before and after tags. The result includes documents in creation order.
+revision one. Both snapshots on an append use the same format. Once a document has a T24 catalog
+event, its later catalog events must include tags and revision. Metadata edits retain the exact head
+version, increment the revision, and preserve the before and after tags. The result includes
+documents in creation order.
 
 Each version carries its extraction publication event when available and the human decision events
 through the cutoff. `vault.document.extraction_completed` records publication status, page and
 proposal counts, text status, and whether an Office PDF derivative was stored. It conveys no human
 review decision. `vault.document.term_decided` records the decision UUID, `confirm`, `correct` or
 `dismiss`, and the zero-based proposal index for the exact version. A later version leaves that
-source and decision intact. Equal-time links are checked by instant, independently of UUID order.
-Replay validates the available source chain, including the version, publication and decision
-references, and rejects inconsistent or duplicate evidence. [Decision provenance](term-decisions.md)
+source and decision intact. The decision writer checks the version head under the document lock.
+Publication and decision events use the database wall clock, which can record their timestamps
+out of causal order after a correction. Replay validates the source chain by its exact version,
+publication and decision references, and uses the original event times for timeline order and the
+cutoff. If a through-cutoff read omits a required version or publication because its recorded time
+falls after the cutoff, replay rejects the incomplete history. T22 should report that the selected
+history is unavailable. [Decision provenance](term-decisions.md)
 
 The helper cannot infer an entirely absent document, a missing final catalog event, or an
 unreferenced missing publication or decision. T22 must check completeness when loading the stream

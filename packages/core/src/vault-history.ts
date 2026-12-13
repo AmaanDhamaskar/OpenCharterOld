@@ -75,14 +75,6 @@ const catalogState = legacyState.extend({
       tags.every((tag, index) => index === 0 || tags[index - 1]! < tag),
     ),
 });
-const catalogStateWithDefaults = z.union([
-  catalogState,
-  legacyState.transform((state) => ({
-    ...state,
-    metadata_revision: 1,
-    tags: [],
-  })),
-]);
 const sourceFields = {
   record_id: z.guid(),
   source: documentVersionReferenceSchema,
@@ -94,22 +86,29 @@ const event = z.strictObject({
   created_at: historyTimestamp,
   created_by: z.guid(),
 });
-const eventSchema = z.discriminatedUnion("kind", [
+const storedEventSchema = z.discriminatedUnion("kind", [
   event.extend({
     kind: z.literal("vault.document.created"),
     payload: z.strictObject({
       ...documentFields,
       before: z.null(),
-      after: catalogStateWithDefaults,
+      after: z.union([catalogState, legacyState]),
     }),
   }),
   event.extend({
     kind: z.literal("vault.document.version_appended"),
-    payload: z.strictObject({
-      ...documentFields,
-      before: catalogStateWithDefaults,
-      after: catalogStateWithDefaults,
-    }),
+    payload: z.union([
+      z.strictObject({
+        ...documentFields,
+        before: catalogState,
+        after: catalogState,
+      }),
+      z.strictObject({
+        ...documentFields,
+        before: legacyState,
+        after: legacyState,
+      }),
+    ]),
   }),
   event.extend({
     kind: z.literal("vault.document.metadata_edited"),
@@ -152,6 +151,33 @@ const eventSchema = z.discriminatedUnion("kind", [
     }),
   }),
 ]);
+const eventSchema = storedEventSchema.transform((event) => {
+  if (event.kind === "vault.document.created") {
+    const { after } = event.payload;
+    return {
+      event: {
+        ...event,
+        payload: { ...event.payload, after: withCatalogDefaults(after) },
+      },
+      legacy: !("metadata_revision" in after),
+    };
+  }
+  if (event.kind === "vault.document.version_appended") {
+    const { before, after } = event.payload;
+    return {
+      event: {
+        ...event,
+        payload: {
+          ...event.payload,
+          before: withCatalogDefaults(before),
+          after: withCatalogDefaults(after),
+        },
+      },
+      legacy: !("metadata_revision" in after),
+    };
+  }
+  return { event, legacy: false };
+});
 const inputSchema = z.strictObject({
   companyId: z.guid(),
   workspaceScope: workspaceScopeSchema,
@@ -160,7 +186,7 @@ const inputSchema = z.strictObject({
   events: z.array(z.unknown()),
 });
 
-export type VaultHistoryEvent = z.infer<typeof eventSchema>;
+export type VaultHistoryEvent = z.infer<typeof eventSchema>["event"];
 export type VaultDocumentHistoryState = z.infer<typeof catalogState>;
 export type VaultVersionHistory = {
   receipt: z.infer<typeof versionReceipt>;
@@ -187,8 +213,6 @@ export type VaultHistory = {
 
 type VersionEntry = {
   history: VaultVersionHistory;
-  introducedAt: string;
-  supersededAt: string | null;
   extraction: VaultVersionHistory["extraction"];
   decidedProposals: Set<number>;
 };
@@ -215,6 +239,14 @@ function timestampKey(timestamp: string): string {
 
 function sameId(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();
+}
+
+function withCatalogDefaults(
+  state: VaultDocumentHistoryState | z.infer<typeof legacyState>,
+): VaultDocumentHistoryState {
+  return "metadata_revision" in state
+    ? state
+    : { ...state, metadata_revision: 1, tags: [] };
 }
 
 function catalogKey(state: VaultDocumentHistoryState): string {
@@ -248,7 +280,12 @@ export function replayVaultHistory(input: {
   if (includePrivileged && workspaceScope !== "legal") invalidHistory();
 
   const seen = new Set<string>();
-  const ordered: { event: VaultHistoryEvent; time: string; id: string }[] = [];
+  const ordered: {
+    event: VaultHistoryEvent;
+    time: string;
+    id: string;
+    legacy: boolean;
+  }[] = [];
   for (const row of events) {
     const scope = eventScope.safeParse(row);
     if (
@@ -264,11 +301,11 @@ export function replayVaultHistory(input: {
     }
     const parsedEvent = eventSchema.safeParse(row);
     if (!parsedEvent.success) invalidHistory();
-    const event = parsedEvent.data;
+    const { event, legacy } = parsedEvent.data;
     const id = event.id.toLowerCase();
     if (seen.has(id)) invalidHistory();
     seen.add(id);
-    ordered.push({ event, id, time: timestampKey(event.created_at) });
+    ordered.push({ event, id, time: timestampKey(event.created_at), legacy });
   }
   ordered.sort(
     (left, right) =>
@@ -276,11 +313,14 @@ export function replayVaultHistory(input: {
   );
 
   const cutoffKey = timestampKey(cutoff);
-  const states = new Map<string, VaultDocumentHistoryState>();
+  const states = new Map<
+    string,
+    { state: VaultDocumentHistoryState; legacy: boolean }
+  >();
   const versions = new Map<string, VersionEntry>();
   const documents = new Map<string, VaultHistory["documents"][number]>();
 
-  for (const { event, time } of ordered) {
+  for (const { event, time, legacy } of ordered) {
     if (
       event.kind === "vault.document.extraction_completed" ||
       event.kind === "vault.document.term_decided"
@@ -290,7 +330,7 @@ export function replayVaultHistory(input: {
     const documentId = record_id.toLowerCase();
     const receipt = after.latest_version;
     const versionId = receipt.document_version_id.toLowerCase();
-    const previous = states.get(documentId);
+    const previousEntry = states.get(documentId);
     const versionTime = timestampKey(receipt.created_at);
     if (
       !sameId(source.document_id, record_id) ||
@@ -305,7 +345,7 @@ export function replayVaultHistory(input: {
 
     if (before === null) {
       if (
-        previous ||
+        previousEntry ||
         receipt.version_number !== 1 ||
         after.metadata_revision !== 1 ||
         after.tags.length !== 0 ||
@@ -313,8 +353,9 @@ export function replayVaultHistory(input: {
       )
         invalidHistory();
     } else {
+      if (!previousEntry || (legacy && !previousEntry.legacy)) invalidHistory();
+      const previous = previousEntry.state;
       if (
-        !previous ||
         previous.privileged !== event.privileged ||
         before.privileged !== event.privileged ||
         before.workspace_scope !== workspaceScope ||
@@ -340,13 +381,10 @@ export function replayVaultHistory(input: {
           versionTime <= timestampKey(before.latest_version.created_at)
         )
           invalidHistory();
-        versions.get(
-          before.latest_version.document_version_id.toLowerCase(),
-        )!.supersededAt = time;
       }
     }
 
-    states.set(documentId, after);
+    states.set(documentId, { state: after, legacy });
     if (event.kind === "vault.document.metadata_edited") {
       if (time <= cutoffKey) documents.get(documentId)!.state = after;
       continue;
@@ -364,8 +402,6 @@ export function replayVaultHistory(input: {
     };
     versions.set(versionId, {
       history,
-      introducedAt: time,
-      supersededAt: null,
       extraction: null,
       decidedProposals: new Set(),
     });
@@ -383,12 +419,12 @@ export function replayVaultHistory(input: {
     }
   }
 
-  // Check evidence dependencies by instant. Equal-time events still use UUID order in the timeline.
+  // SQL binds evidence to its exact source. Wall-clock times can cross catalog and evidence writes.
   for (const { event, time } of ordered) {
     if (event.kind !== "vault.document.extraction_completed") continue;
     const { record_id, source, after } = event.payload;
     const version = versions.get(source.document_version_id.toLowerCase());
-    const document = states.get(source.document_id.toLowerCase());
+    const document = states.get(source.document_id.toLowerCase())?.state;
     if (
       !version ||
       !document ||
@@ -396,7 +432,6 @@ export function replayVaultHistory(input: {
       document.privileged ||
       !sameId(source.document_id, version.history.receipt.document_id) ||
       !sameId(record_id, source.document_version_id) ||
-      version.introducedAt > time ||
       version.extraction ||
       !sameId(event.created_by, version.history.receipt.created_by)
     )
@@ -423,8 +458,6 @@ export function replayVaultHistory(input: {
       !version?.extraction ||
       event.privileged ||
       !sameId(source.document_id, version.history.receipt.document_id) ||
-      timestampKey(version.extraction.created_at) > time ||
-      (version.supersededAt !== null && version.supersededAt < time) ||
       after.proposal_index >= version.extraction.payload.after.proposal_count ||
       version.decidedProposals.has(after.proposal_index) ||
       decisionIds.has(decisionId)
