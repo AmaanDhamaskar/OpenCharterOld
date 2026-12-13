@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T11-analysis-jobs |
 | Base | milestone/M1 |
 | Depends on | T05, T06, T10, T24, T37 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #44 at 7f775b5. Fresh second review assigned. The local harness verified concurrent leases and migration backfill. Five deliberately permissive policy changes were detected in rollback tests.
 
 - in_review — APPROVE. Hosted run 49070297969 passed. The reviewer passed 483 unit tests, 11 SQL suites with rollback and the disposable backfill and concurrent lease harness.
+
+- done — PR #44 squash-merged. The durable queue excludes privileged versions. T44 owns the next migration, then T38 completes encrypted publication.
