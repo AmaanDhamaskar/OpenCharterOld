@@ -177,6 +177,7 @@ describe("validateTermProposals", () => {
     "The fee is USD 125.00.",
     "The fee is USD 125.00, payable on receipt.",
     "The parties agreed to USD 125.00 to settle the invoice.",
+    "The parties agreed to USD 125.00 to pay 250 workers.",
     "The invoice covers two fees of USD 125.00 and USD 250.00.",
     "The fee is — USD 125.00 — payable on receipt.",
     "The fee is up to USD 125.00 (including taxes).",
@@ -321,6 +322,8 @@ describe("complete monetary expressions", () => {
     ["between USD 125.00 and 250.00", "USD 125.00"],
     ["between 125.00 and USD 250.00", "USD 250.00"],
     ["USD 125.00\nmillion", "USD 125.00"],
+    ["USD 125.00\n\u200Bmillion", "USD 125.00"],
+    ["USD 125.00\nmi\u2060llion", "USD 125.00"],
     ["USD 125.00\n–250.00", "USD 125.00"],
   ])("rejects the incomplete amount in %j", async (expression, quote) => {
     const page = { page: 1, text: "Amount: " + expression };
@@ -336,6 +339,109 @@ describe("complete monetary expressions", () => {
       /^Invalid term proposal response$/,
     );
   });
+});
+
+describe("scalar ranges and standalone values", () => {
+  it.each([
+    ["USD 125.00\n to US$250.00", ["USD 125.00"]],
+    ["USD 125.00\n to\u200BUS$250.00", ["USD 125.00"]],
+    ["USD 125.00\n to (usd 250.00)", ["USD 125.00"]],
+    ["US$125.00\r\n TO USD 250.00", ["USD 250.00"]],
+    ["USD 125.00\n- USD 250.00", ["USD 125.00", "USD 250.00"]],
+    ["USD 125.00\u2028−\u200BUSD 250.00", ["USD 125.00", "USD 250.00"]],
+    ["between USD 125.00\n and\u200B USD 250.00", ["USD 125.00", "USD 250.00"]],
+    ["USD 125.00\n up\u202Fto USD 250.00", ["USD 125.00", "USD 250.00"]],
+  ] satisfies [string, string[]][])(
+    "rejects a monetary range and each supported endpoint in %j",
+    async (expression, quotes) => {
+      const page = {
+        page: 1,
+        text: "🧾\u2060 Signed agreement\nAmount: " + expression,
+      };
+      expect(extractTermProposals([page])).toEqual([]);
+      for (const quote of [...quotes, expression]) {
+        const response = JSON.stringify([cited("amount", quote, page)]);
+        expect(() => validateTermProposals([page], response)).toThrow(
+          /^Invalid term proposal response$/,
+        );
+        await expect(
+          proposeTermsWithModel([page], () => response),
+        ).rejects.toThrow(/^Invalid term proposal response$/);
+      }
+    },
+  );
+
+  it.each([
+    [
+      "2024-02-29\n–2024-03-01",
+      [
+        ["2024-02-29", "2024-02-29"],
+        ["2024-03-01", "2024-03-01"],
+      ],
+    ],
+    [
+      "February 29, 2024\r\n until\u200BMarch 1, 2024",
+      [
+        ["February 29, 2024", "2024-02-29"],
+        ["March 1, 2024", "2024-03-01"],
+      ],
+    ],
+    ["2024-02-29\u2028- 03/01/2024", [["2024-02-29", "2024-02-29"]]],
+    ["29 Feb. 2024\r\n through 2024-03-01", [["2024-03-01", "2024-03-01"]]],
+    [
+      "between 2024-02-29\n and 2024-03-01",
+      [
+        ["2024-02-29", "2024-02-29"],
+        ["2024-03-01", "2024-03-01"],
+      ],
+    ],
+  ] satisfies [string, [string, string][]][])(
+    "rejects a calendar range and each supported endpoint in %j",
+    async (expression, quotes) => {
+      const page = {
+        page: 1,
+        text: "🧾\u2060 Signed agreement\nEffective Date: " + expression,
+      };
+      expect(extractTermProposals([page])).toEqual([]);
+      for (const [quote, value] of [...quotes, [expression, expression]]) {
+        const response = JSON.stringify([
+          cited("effectiveDate", quote, page, value),
+        ]);
+        expect(() => validateTermProposals([page], response)).toThrow(
+          /^Invalid term proposal response$/,
+        );
+        await expect(
+          proposeTermsWithModel([page], () => response),
+        ).rejects.toThrow(/^Invalid term proposal response$/);
+      }
+    },
+  );
+
+  it.each(["\n-", "\r\n-", "\u2028\u200B–"])(
+    "keeps exact standalone citations before a prose bullet after %j",
+    async (bullet) => {
+      const page = {
+        page: 1,
+        text: [
+          "🧾\u2060 Signed agreement",
+          "Amount: USD 125.00" + bullet + " Renewal requires written consent.",
+          "Effective Date: 2024-02-29" +
+            bullet +
+            " May be changed by written consent.",
+        ].join("\n"),
+      };
+      const proposals = [
+        cited("amount", "USD 125.00", page),
+        cited("effectiveDate", "2024-02-29", page),
+      ];
+      const response = JSON.stringify(proposals);
+      expect(extractTermProposals([page])).toEqual(proposals);
+      expect(validateTermProposals([page], response)).toEqual(proposals);
+      await expect(
+        proposeTermsWithModel([page], () => response),
+      ).resolves.toEqual(proposals);
+    },
+  );
 });
 
 describe("proposeTermsWithModel", () => {
