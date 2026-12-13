@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T41-vault-listing |
 | Base | milestone/M1 |
 | Depends on | T01, T06, T24, T28 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #48 at e852d28. Fresh second review assigned. A disposable non-UTC database returned UTC data with exact microsecond paging and denied unauthorized access.
 
 - in_review — APPROVE. Hosted run 49077263638 passed. The reviewer passed 644 unit tests and checked a disposable non-UTC PostgREST v16.6 database with live RLS, exact paging and synthetic sessions.
+
+- done — PR #48 squash-merged. T16 and T19 can use the scoped metadata reader. The server requests UTC without losing microseconds.
