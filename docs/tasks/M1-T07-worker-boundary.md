@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T07-worker-boundary |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #32 at a0cbb4a. Fresh reviewer assigned to verify response completion and cancellation.
 
 - in_review — APPROVE. Hosted run 49052486805 passed. The independent reviewer passed all 398 unit tests, including response write deadlines and the optional configuration smoke check.
+
+- done — PR #32 squash-merged. The worker verifies the user and company before dispatch. The response deadline now extends through pending writes.
