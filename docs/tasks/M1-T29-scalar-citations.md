@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -82,3 +82,5 @@ The prior rewrite passed its targeted invisible-token and bullet checks. I read 
 - in_review — PR #30 at c8f98fe. Fresh eighth review assigned for the complete branch with formatted word signs and wrapped date digits. All 560 tests passed after the executor bounded connector work.
 
 - changes_requested — First fix after the round 7 rewrite assigned. Apply the four word signs to range counterparts, accept wrapped opening punctuation in numbered prose, and preserve non-scalar line boundaries. Hosted run 49092715967 passed.
+
+- in_review — PR #30 at 1d05e5f. Fresh ninth review assigned to the entire scalar diff. The executor passed 573 tests including signed ranges, wrapped numbered prose and non-scalar line handling.
