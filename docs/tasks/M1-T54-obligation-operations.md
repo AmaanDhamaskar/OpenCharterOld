@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T54-obligation-operations |
 | Base | milestone/M1 |
 | Depends on | T20, T41 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #59 at 907657b. Fresh independent review assigned.
 
 - changes_requested — First fix assigned for bounded owner paging, an independent admin check and server-captured write targets. Hosted run 49097230076 passed.
+
+- in_review — PR #59 at 22048d5. Second review assigned after the roster and admin changes. The 1,002-member regression passed. T21 will bind write targets inside server actions.
