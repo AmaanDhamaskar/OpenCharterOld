@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T23-vault-exit |
 | Base | milestone/M1 |
-| Depends on | T17, T18, T21, T22 |
+| Depends on | T17, T18, T21, T22, T59 |
 | Requirements | REC-1, REC-2, REC-3, REC-4, REC-5, REC-6, REC-7, REC-10, ADM-6 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T17, T18, T21, T22.
+
+- todo — Reuse the T59 fixtures and their expected quotes for final end-to-end assertions. Verify privileged exclusion separately.

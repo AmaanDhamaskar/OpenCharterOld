@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T17-review-ui |
 | Base | milestone/M1 |
-| Depends on | T14, T16 |
+| Depends on | T14, T16, T59 |
 | Requirements | REC-4, REC-5, REC-6, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T14, T16.
+
+- todo — Use the signed fictional T59 example and check exact occurrence selection across pages.
