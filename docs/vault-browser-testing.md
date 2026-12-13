@@ -36,7 +36,11 @@ The probe uses a fictional account and one synthetic PDF. It checks that the wor
 unauthenticated request and an authenticated request for another company, then accepts a scoped
 upload through Auth, inspection and encryption. A separately signed-in browser session uses the
 same-origin download route, checks the returned bytes in memory and verifies the exact download
-audit event in the disposable database. T16 owns the interactive upload scenario.
+audit event in the disposable database. The interactive upload scenarios in
+`upload.vault-worker.spec.ts` cover keyboard and file validation, retries after a lost receipt or
+browser cancellation, version history and stale appends, and Legal scope and privilege with
+separate fictional counsel and member sessions. Run these scenarios by supplying the file name
+to the same command above.
 
 The local probe passed with worker statuses 401 and 403 for the denials and 200 for the upload.
 The browser download returned 200, matched the input bytes and recorded one matching audit event.

@@ -3,8 +3,8 @@ import "server-only";
 import { workspaceScopeSchema } from "@opencharter/core";
 import { z } from "zod";
 import { vaultFolderSchema, vaultIdSchema } from "./browse-inputs";
+import { uploadFileLimit, vaultUploadTitleSchema } from "./upload-fields";
 
-export const uploadFileLimit = 8 * 1024 * 1024;
 const bodyLimit = 12 * 1024 * 1024;
 const bodyDeadlineMs = 30_000;
 const jsonType =
@@ -18,17 +18,7 @@ const fileFields = {
 export const createUploadPayload = z.strictObject({
   ...fileFields,
   mode: z.literal("create"),
-  title: z
-    .string()
-    .min(1)
-    .max(510, { abort: true })
-    .refine(
-      (value) =>
-        [...value].length <= 255 &&
-        !value.includes("\0") &&
-        !/[\uD800-\uDFFF]/u.test(value) &&
-        /[^ \t\n\r\v\f]/u.test(value),
-    ),
+  title: vaultUploadTitleSchema,
   folder: vaultFolderSchema,
   workspaceScope: workspaceScopeSchema,
   privileged: z.boolean(),

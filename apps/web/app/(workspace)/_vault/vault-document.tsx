@@ -39,10 +39,12 @@ export function VaultHistory({
   scope,
   page: { document, items, nextCursor },
   before,
+  uploadAction,
 }: {
   scope: WorkspaceScope;
   page: History;
   before?: number;
+  uploadAction?: ReactNode;
 }) {
   const documentId = document.id;
   return (
@@ -50,7 +52,10 @@ export function VaultHistory({
       <DocumentHeading
         document={document}
         action={
-          <VaultBackLink href={vaultPath(scope)}>Back to vault</VaultBackLink>
+          <div className="flex flex-wrap gap-2">
+            <VaultBackLink href={vaultPath(scope)}>Back to vault</VaultBackLink>
+            {uploadAction}
+          </div>
         }
       />
       <section aria-labelledby="version-history-title">

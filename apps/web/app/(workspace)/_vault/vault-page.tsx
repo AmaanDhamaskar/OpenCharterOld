@@ -1,6 +1,12 @@
-import type { WorkspaceScope } from "@opencharter/core";
+import {
+  canViewPrivileged,
+  workspaceScopeSchema,
+  type RoleView,
+  type WorkspaceScope,
+} from "@opencharter/core";
 import { EmptyState, PageHeader } from "@opencharter/ui";
 import { notFound, redirect } from "next/navigation";
+import { getSessionUser } from "../../../lib/auth/session";
 import { VaultError } from "../../../lib/vault";
 import {
   getVaultVersion,
@@ -13,6 +19,18 @@ import { getWorkspace, workspacePages } from "../../../lib/workspace/routes";
 import { VaultCatalog } from "./vault-catalog";
 import { VaultHistory, VaultVersion } from "./vault-document";
 import { VaultBackLink } from "./vault-links";
+import { VaultUpload } from "./vault-upload";
+
+function canUpload(view: RoleView, scope: WorkspaceScope) {
+  // Counsel and Finance can read Equity when scoped for it. The worker checks writes again.
+  return (
+    Boolean(getWorkspace(view, scope)) &&
+    !(
+      scope === "equity" &&
+      (view.role === "counsel" || view.role === "finance")
+    )
+  );
+}
 
 function handleVaultReadError(error: unknown) {
   if (!(error instanceof VaultError)) throw error;
@@ -61,6 +79,12 @@ export async function VaultPage({
     workspaceScope: scope,
     expectedCompanyId: membership.company_id,
   };
+  const user = canUpload(view, scope) ? await getSessionUser() : null;
+  const identity = user && {
+    expectedCompanyId: membership.company_id,
+    expectedUserId: user.id,
+  };
+  const uploadKey = user && `${membership.company_id}/${user.id}/${scope}`;
   switch (query.type) {
     case "catalog": {
       const page = await listVaultDocuments({
@@ -71,7 +95,33 @@ export async function VaultPage({
       if (!page) break;
       return (
         <>
-          <PageHeader title={title} action={fromWorkspace} />
+          <PageHeader
+            title={title}
+            action={
+              <div className="flex flex-wrap gap-2">
+                {fromWorkspace}
+                {identity && (
+                  <VaultUpload
+                    key={uploadKey}
+                    identity={identity}
+                    options={{
+                      mode: "create",
+                      scope,
+                      folder: query.folder,
+                      destinations: workspaceScopeSchema.options
+                        .filter((destination) => canUpload(view, destination))
+                        .map((destination) => ({
+                          scope: destination,
+                          canMarkPrivileged:
+                            destination === "legal" &&
+                            canViewPrivileged(view, destination),
+                        })),
+                    }}
+                  />
+                )}
+              </div>
+            }
+          />
           <VaultCatalog scope={scope} query={query} page={page} />
         </>
       );
@@ -84,7 +134,29 @@ export async function VaultPage({
       }).catch(handleVaultReadError);
       if (page === undefined) break;
       if (!page) notFound();
-      return <VaultHistory scope={scope} page={page} before={query.before} />;
+      return (
+        <VaultHistory
+          scope={scope}
+          page={page}
+          before={query.before}
+          uploadAction={
+            identity && (
+              <VaultUpload
+                key={`${uploadKey}/${page.document.id}`}
+                identity={identity}
+                options={{
+                  mode: "append",
+                  scope,
+                  documentId: page.document.id,
+                  headVersionId: page.document.head.id,
+                  headVersionNumber: page.document.head.version_number,
+                  privileged: page.document.privileged,
+                }}
+              />
+            )
+          }
+        />
+      );
     }
     case "version": {
       const result = await getVaultVersion({
