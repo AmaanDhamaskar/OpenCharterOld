@@ -59,3 +59,5 @@ I reviewed the complete diff from f5c8b56 through 9a8832b. The page bounds, conn
 - changes_requested — Round 3. I read the full diff and rewrote the remaining work around a single bounded scale-token rule. Fresh executor assigned to the rewrite on PR #38. Preserve all prior regressions and require independent approval.
 
 - in_review — PR #38 at 54a0923. Fresh fourth review of the complete rewritten branch assigned. The executor passed 458 unit tests.
+
+- in_review — APPROVE. Hosted run 49066761955 passed. The independent reviewer passed 458 unit tests and 412 synthetic cases across all three paths. Oversized pages were denied before any adapter call.
