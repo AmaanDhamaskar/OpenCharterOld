@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T44-directory-conflicts |
 | Base | milestone/M1 |
 | Depends on | T11, T26, T36 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — T32 review confirmed that the existing T26 save RPC included a synthetic duplicate name in the disposable PostgreSQL error detail. The web response already discards the raw error. Queue after T11 and require the diagnostic fix before T32 merges.
 
 - todo — T11 merged. First in the migration queue. T32 review confirmed native duplicate errors put a synthetic name in the database log. Require the fix and log regression before T32 integration.
+
+- in_progress — Executor assigned the next migration after T11 and a disposable local log regression. Coordinate T32 integration only after independent approval and CI.
