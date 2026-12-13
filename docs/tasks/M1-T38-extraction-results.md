@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T38-extraction-results |
 | Base | milestone/M1 |
 | Depends on | T11, T44 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — T44 precedes T38 in the migration sequence so the directory UI can land with safe duplicate errors.
 
 - in_progress — Executor assigned the sole migration after T44, for audited job reads and publication of immutable encrypted results. Apply decisions 0010 and 0011.
+
+- in_review — PR #50 at 276ba37. Independent review assigned to verify audited source retrieval, result identity, lease expiry, atomic publication and replay. All 12 SQL suites passed in rollback.
