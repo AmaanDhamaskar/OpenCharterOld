@@ -57,6 +57,7 @@ export type WrappedCompanyKey = Readonly<z.input<typeof envelopeSchema>>;
 
 export interface CompanyKeyWrapper {
   wrapCompanyKey(companyId: string, companyKey: Uint8Array): WrappedCompanyKey;
+  /** Returns a caller-owned key. Clear it with `fill(0)` in a `finally` block after use. */
   unwrapCompanyKey(companyId: string, envelope: unknown): Buffer;
 }
 
@@ -115,6 +116,8 @@ export function loadMasterKey(masterKeyVersion = 1): CompanyKeyWrapper {
     },
 
     unwrapCompanyKey(companyId, envelope) {
+      let prefix: Buffer | undefined;
+      let suffix: Buffer | undefined;
       try {
         const id = companyIdSchema.parse(companyId);
         const wrapped = envelopeSchema.parse(envelope);
@@ -130,12 +133,16 @@ export function loadMasterKey(masterKeyVersion = 1): CompanyKeyWrapper {
         );
         decipher.setAAD(associatedData(id, version.data));
         decipher.setAuthTag(wrapped.tag);
-        return Buffer.concat([
-          decipher.update(wrapped.ciphertext),
-          decipher.final(),
-        ]);
+
+        // The bytes from update are provisional until final verifies the tag.
+        prefix = decipher.update(wrapped.ciphertext);
+        suffix = decipher.final();
+        return Buffer.concat([prefix, suffix]);
       } catch {
         throw new Error("Unable to unwrap company key.");
+      } finally {
+        prefix?.fill(0);
+        suffix?.fill(0);
       }
     },
   };
