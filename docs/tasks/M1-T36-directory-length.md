@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T36-directory-length |
 | Base | milestone/M1 |
 | Depends on | T03, T26 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Queue this regression fix before T19. SQL already applies the documented UTF-16 limit.
+
+- in_progress — Executor assigned to match T26 Unicode input bounds without changing normalized stored names.
