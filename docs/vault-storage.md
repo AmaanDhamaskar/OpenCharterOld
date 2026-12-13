@@ -78,8 +78,9 @@ scope and privilege. Both writes compare the actor, file size, media type and di
 committed version. A retried append must name the same predecessor even after the head advances.
 The worker may reseal the same bytes and the RPC returns the committed receipt. A stale head or
 reused ID with different inputs yields SQLSTATE `23505`. Malformed input for a new write yields
-`22023`. A missing or inaccessible document yields `P0002` to the append caller. Missing actor
-authority yields `42501`. At stricter isolation PostgreSQL can return a serialization failure
+`22023`. The append RPC checks the document's scope and privilege before taking the document lock.
+A missing or inaccessible document yields `P0002` without waiting on a document row lock. Missing
+actor authority yields `42501`. At stricter isolation PostgreSQL can return a serialization failure
 (`40001`), which requires a new transaction. Map database errors to safe responses in the worker.
 
 Key initialization uses the unique company key constraint and commits independently of the
@@ -98,3 +99,15 @@ that bodies, envelopes, keys and content digests stay out of events. Read the hi
 caller's session under the same tenant, scope and privilege rules as the document.
 
 The schema uses PostgreSQL 17 and adds no dependencies, licences or deployment configuration.
+
+## Local concurrency checks
+
+With the local Supabase PostgreSQL container running, run `bash scripts/db/vault_write_races.sh`
+from the repository root. The script uses the `opencharter` project by default. Set
+`OPENCHARTER_LOCAL_PROJECT_ID` to select a different local project's container. It runs the
+migrations and synthetic fixtures in a disposable PostgreSQL cluster reachable only through a
+private Unix socket and removes the cluster on exit.
+
+The check verifies that two concurrent key initializers receive the same stored envelope, two
+appends against the same head produce one new version and event, and an unauthorized append
+returns the missing-document error while another session still holds the restricted row lock.

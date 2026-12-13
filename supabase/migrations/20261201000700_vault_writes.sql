@@ -241,6 +241,8 @@ set search_path = ''
 as $$
 declare
   membership public.memberships := opencharter_private.lock_vault_actor(p_company_id, p_actor_id);
+  document_scope text;
+  document_privileged boolean;
   document public.documents;
   previous_version public.document_versions;
   version public.document_versions;
@@ -248,16 +250,24 @@ begin
   if p_document_id is null or p_version_id is null or p_expected_version_id is null then
     raise exception 'Document, new version and expected version are required' using errcode = '22023';
   end if;
-  select * into document from public.documents
-  where company_id = p_company_id and id = p_document_id for update;
+  -- Read immutable access fields before taking a lock that could expose the row to a denied actor.
+  select workspace_scope, privileged into document_scope, document_privileged from public.documents
+  where company_id = p_company_id and id = p_document_id;
   if not found then
     raise exception 'Document unavailable' using errcode = 'P0002';
   end if;
   begin
-    perform opencharter_private.require_vault_write_scope(membership, document.workspace_scope, document.privileged);
+    perform opencharter_private.require_vault_write_scope(membership, document_scope, document_privileged);
   exception when insufficient_privilege then
     raise exception 'Document unavailable' using errcode = 'P0002';
   end;
+
+  select * into document from public.documents
+  where company_id = p_company_id and id = p_document_id
+    and workspace_scope = document_scope and privileged = document_privileged for update;
+  if not found then
+    raise exception 'Document unavailable' using errcode = 'P0002';
+  end if;
 
   select * into version from public.document_versions
   where company_id = p_company_id and document_id = p_document_id and id = p_version_id;
