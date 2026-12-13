@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T57-obligation-history |
 | Base | milestone/M1 |
 | Depends on | T20, T51, T54 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #64 at 1a3166a. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49110337381 passed. 1,066 unit tests passed. History preserves the exact owner, closing evidence and revision chain at UTC microsecond precision.
+
+- done — PR #64 squash-merged. T58 will load authorized history and T22 will verify exact evidence links.

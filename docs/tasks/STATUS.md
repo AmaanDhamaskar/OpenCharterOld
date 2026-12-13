@@ -117,7 +117,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T54](M1-T54-obligation-operations.md) | Authorized obligation reads, saves and evidence checks | done | `task/M1-T54-obligation-operations` | 2 | PR #59 squash-merged. Admin checks are independent of owner paging. T21 must use render-time action targets and verify live reads and writes. |
 | [M1-T55](M1-T55-vault-browsing.md) | Workspace document browsing and version links | changes_requested | `task/M1-T55-vault-browsing` | 1 | First fix assigned for exact cursor grammar and maximum-length tags at 360px. All 49 browser checks and hosted run 49101564976 passed. |
 | [M1-T56](M1-T56-access-pagination.md) | Reach every invitation and membership in access settings | todo | `task/M1-T56-access-pagination` | 0 | Queue after the current vault browser work. Fix truncation in the admin view found while checking the T54 owner selection issue. |
-| [M1-T57](M1-T57-obligation-history.md) | Replay manual obligations and their closing evidence | in_review | `task/M1-T57-obligation-history` | 1 | APPROVE. Hosted run 49110337381 passed. 1,066 unit tests passed. History preserves the exact owner, closing evidence and revision chain at UTC microsecond precision. |
+| [M1-T57](M1-T57-obligation-history.md) | Replay manual obligations and their closing evidence | done | `task/M1-T57-obligation-history` | 1 | PR #64 squash-merged. T58 will load authorized history and T22 will verify exact evidence links. |
 | [M1-T58](M1-T58-history-reads.md) | Authorized event reads for workspace history | todo | `task/M1-T58-history-reads` | 0 | Wait for T51, T52, T57. |
 
 ## Local verification environment
