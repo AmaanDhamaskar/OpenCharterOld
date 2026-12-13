@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T42-extraction-rpc |
 | Base | milestone/M1 |
 | Depends on | T11, T31, T34, T35, T38 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Split background transport from T12. Wait for T38 and the reviewed T34 and T35 interfaces.
+
+- in_progress — Executor assigned dedicated extraction RPCs, using T38 receipts and T11 claims. Keep existing T31 signatures compatible for T09, with unchanged synchronous request limits.
