@@ -19,12 +19,21 @@ to another company, document, version, or purpose.
 `companyKey` is the 32-byte key from `generateCompanyKey` or `unwrapCompanyKey`. The trusted
 `DocumentEncryptionContext` contains exactly `companyId`, `documentId`, `versionId`, and `purpose`.
 The first three are hyphenated UUIDs and are canonicalized to lowercase. Purpose is one of
-`original`, `pdf`, `text`, or `suggestions`. The worker supplies this context from the authorized
-record and operation before it decrypts. Seal accepts a `Uint8Array` and open returns a `Buffer`
-only after authentication. Callers encode text or JSON as UTF-8 before sealing.
+`original`, `pdf`, `text`, or `suggestions`, as defined by `DocumentPayloadPurpose`. The same
+functions also accept `DocumentDecisionEncryptionContext` for the `decision` purpose. It requires
+those four fields plus `decisionId`, `proposalIndex`, `action`, and `actorId`. The two additional
+IDs are also hyphenated UUIDs canonicalized to lowercase. `proposalIndex` is an integer from 0
+through 127 and `action` is `confirm`, `correct`, or `dismiss`. Each context requires exactly its
+declared fields. [Decision 0011](0011-term-decisions.md)
+
+The worker supplies the context from the authorized record and operation before it decrypts.
+Seal accepts a `Uint8Array` and open returns a `Buffer` only after authentication. Callers encode
+text or JSON as UTF-8 before sealing.
 
 - Construct the associated data as UTF-8 from
   `opencharter:document-payload:1:<companyId>:<documentId>:<versionId>:<purpose>`.
+  For `decision`, append `:<decisionId>:<proposalIndex>:<action>:<actorId>` and encode the index
+  in decimal without padding. The four document purposes retain their original associated data.
 - Derive a 32-byte AES key with HKDF-SHA-256. Use the company key as input keying material, the
   public UTF-8 string `opencharter:document-payload` as salt, and the associated data as `info`.
   The domain separates vault payloads from other uses of the company key. The format version and
