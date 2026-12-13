@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T54-obligation-operations |
 | Base | milestone/M1 |
 | Depends on | T20, T41 |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T20, T41.
 
 - in_progress — Executor assigned internal operations for the approved T20 manual obligation contract. Check current scope and precise evidence links on every operation.
+
+- in_review — PR #59 at 907657b. Fresh independent review assigned.
