@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T46-record-operations |
 | Base | milestone/M1 |
 | Depends on | T03, T10, T32, T36, T37, T41 |
@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T03, T10, T32, T36, T37, T41.
+
+- in_progress — Executor assigned server-only Record profile and appointment operations. Preserve displayed revisions, exact sources and UTC microseconds.
