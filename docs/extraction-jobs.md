@@ -132,3 +132,6 @@ commits synthetic vault versions before the queue migration, then verifies exact
 per eligible version and none for the privileged version. Two worker sessions then claim different
 ready jobs while the first transaction holds its lock. The second session has a one-second lock
 timeout, and both jobs must retain exactly one active lease after commit.
+
+T14 and T15 use the separate [authorized extraction reads](extraction-reads.md) to retrieve
+user-scoped status, derivatives, decisions and search candidates.
