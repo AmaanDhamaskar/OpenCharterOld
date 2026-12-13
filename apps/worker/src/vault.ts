@@ -166,6 +166,38 @@ export function createVaultRoute({
   deadlineMs = vaultDeadlineMs,
 }: VaultRouteOptions) {
   return async (request: IncomingMessage, response: ServerResponse) => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timeout = setTimeout(() => {
+      if (response.writableFinished || response.destroyed) return;
+      controller.abort();
+
+      const terminateWrite = () => {
+        if (response.writableFinished || response.destroyed) return;
+        // A pipelined response can be queued before Node assigns it a socket.
+        if (!response.socket) request.socket.destroy();
+        response.destroy();
+      };
+      if (response.headersSent) {
+        terminateWrite();
+      } else {
+        fail(response, 503);
+        // Give the empty error a turn to flush and close any blocked write.
+        setImmediate(terminateWrite);
+      }
+    }, deadlineMs);
+    const onFinish = () => {
+      clearTimeout(timeout);
+      response.off("close", onClose);
+    };
+    const onClose = () => {
+      clearTimeout(timeout);
+      response.off("finish", onFinish);
+      controller.abort();
+    };
+    response.once("finish", onFinish);
+    response.once("close", onClose);
+
     response.setHeader("Cache-Control", "no-store");
     if (request.method !== "POST") return fail(response, 405);
     const headers = request.headersDistinct;
@@ -198,13 +230,6 @@ export function createVaultRoute({
       return fail(response, 413);
     if (!authorize) return fail(response, 503);
 
-    const controller = new AbortController();
-    const { signal } = controller;
-    const abort = () => controller.abort();
-    const onAbort = () => fail(response, 503);
-    response.once("close", abort);
-    signal.addEventListener("abort", onAbort, { once: true });
-    const timeout = setTimeout(abort, deadlineMs);
     try {
       const body = await readRequest(request);
       signal.throwIfAborted();
@@ -230,10 +255,6 @@ export function createVaultRoute({
       sendResult(response, result, operation === "download");
     } catch {
       fail(response, 503);
-    } finally {
-      clearTimeout(timeout);
-      response.off("close", abort);
-      signal.removeEventListener("abort", onAbort);
     }
   };
 }

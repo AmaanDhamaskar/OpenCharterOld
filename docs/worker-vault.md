@@ -35,8 +35,10 @@ trailers and redirects. The 12 MiB encoded body limit applies to both fixed-leng
 
 The worker verifies the bearer with Supabase Auth. It then queries the current membership under the
 same bearer and scopes the query to both the explicit company and the verified user. Both returned
-identities must match. Requests, including upstream checks, get a 25-second worker deadline. The web
-client has a 30-second deadline. Service and client timeouts include streamed bodies.
+identities must match. The 25-second worker deadline covers receiving the request body, upstream
+checks, running the handler, and flushing the response to the socket. If time expires before the
+response starts, the worker attempts an empty 503. It closes the connection if a response write
+remains pending. The web client's 30-second deadline includes receiving the response body.
 
 Register each operation with `defineVaultHandler` and its own Zod object schema. Pass these by
 operation name in `createHealthServer`'s `handlers` option. The handler gets a validated payload,

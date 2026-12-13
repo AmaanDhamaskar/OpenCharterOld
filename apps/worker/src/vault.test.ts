@@ -18,6 +18,7 @@ import { z } from "zod";
 import { createHealthServer } from "./health.ts";
 import { createSupabaseVaultAuthorizer } from "./vault-auth.ts";
 import {
+  createVaultRoute,
   defineVaultHandler,
   type VaultAuthorizer,
   type VaultIdentity,
@@ -479,4 +480,89 @@ describe("worker vault setup and deadlines", () => {
       await close(server);
     }
   });
+
+  it.each(["finish", "close", "deadline"])(
+    "keeps the deadline through a queued response until %s",
+    async (outcome) => {
+      const deadlineMs = 100;
+      const onAbort = vi.fn();
+      const handler = defineVaultHandler(
+        z.object({ text: z.string() }),
+        async (_payload, _identity, signal) => {
+          signal.addEventListener("abort", onAbort, { once: true });
+          return { status: 200, body: { found: true } };
+        },
+      );
+      const route = createVaultRoute({
+        authorize: async (identity) => ({ status: 200, identity }),
+        handlers: { search: handler },
+        deadlineMs,
+      });
+      const server = createServer();
+      const queued = new Promise<{
+        response: ServerResponse;
+        flush: () => void;
+      }>((resolve) => {
+        server.once("request", (incoming, response) => {
+          const socket = incoming.socket;
+          // Hold the bytes in Node's socket queue even after response.end().
+          socket.cork();
+          const uncork = vi
+            .spyOn(socket, "uncork")
+            .mockImplementation(() => {});
+          response.once("close", () => uncork.mockRestore());
+          const flush = () => {
+            uncork.mockRestore();
+            socket.uncork();
+          };
+          resolve(route(incoming, response).then(() => ({ response, flush })));
+        });
+      });
+      const endpoint = new URL("/vault", await listen(server));
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const outgoing = request(endpoint, {
+        method: "POST",
+        headers,
+        agent: false,
+      });
+      let clientStatus: number | undefined;
+      const clientClosed = new Promise<void>((resolve) => {
+        outgoing.on("error", () => {});
+        outgoing.on("response", (response) => {
+          clientStatus = response.statusCode;
+          response.resume();
+        });
+        outgoing.once("close", resolve);
+      });
+      try {
+        outgoing.end(validBody);
+        const { response, flush } = await queued;
+        expect(response.writableEnded).toBe(true);
+        expect(response.writableFinished).toBe(false);
+        expect(vi.getTimerCount()).toBe(1);
+
+        const responseClosed = once(response, "close");
+        if (outcome === "finish") flush();
+        else if (outcome === "close") outgoing.socket?.resetAndDestroy();
+        else {
+          vi.advanceTimersByTime(deadlineMs - 1);
+          expect(onAbort).not.toHaveBeenCalled();
+          vi.advanceTimersByTime(1);
+          expect(response.destroyed).toBe(true);
+        }
+        await responseClosed;
+        await clientClosed;
+
+        expect(response.writableFinished).toBe(outcome === "finish");
+        expect(clientStatus).toBe(outcome === "finish" ? 200 : undefined);
+        expect(onAbort).toHaveBeenCalledTimes(outcome === "finish" ? 0 : 1);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+        outgoing.destroy();
+        server.closeAllConnections();
+        await close(server);
+      }
+    },
+  );
 });
