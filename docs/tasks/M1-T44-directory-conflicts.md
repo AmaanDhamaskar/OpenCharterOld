@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T44-directory-conflicts |
 | Base | milestone/M1 |
 | Depends on | T11, T26, T36 |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #49 at 45e0392. Fresh independent review assigned to verify the four log regressions, error mapping and rollback guarantees.
 
 - in_review — APPROVE. Hosted run 49075954737 passed. The reviewer passed all 11 rollback suites and confirmed the four duplicate create and rename failures left database logs free of submitted names.
+
+- done — PR #49 squash-merged. Verified the log fix with bound parameters and parameter logging disabled. Integrate into T32 before review. T38 owns the next migration.
