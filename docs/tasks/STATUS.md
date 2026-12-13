@@ -96,6 +96,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T33](M1-T33-scalar-punctuation.md) | Consistent punctuation in monetary scales and range connectors | in_progress | `task/M1-T33-scalar-punctuation` | 0 | Resumed executor at 211f36c on the T29 candidate. Recheck punctuation and UTF-16 length limits. |
 | [M1-T34](M1-T34-vault-download.md) | Authenticated original version download handler | todo | `task/M1-T34-vault-download` | 0 | Wait for T02, T06, T07, T31. |
 | [M1-T35](M1-T35-vault-catalog.md) | Document metadata worker handler | todo | `task/M1-T35-vault-catalog` | 0 | Wait for T07, T24, T31. |
+| [M1-T36](M1-T36-directory-length.md) | Align directory input length with SQL and documentation | todo | `task/M1-T36-directory-length` | 0 | Queue this regression fix before T19. SQL already applies the documented UTF-16 limit. |
 
 ## Local verification environment
 
