@@ -15,15 +15,45 @@ that the one-based page exists and the zero-based, half-open UTF-16 offsets iden
 quote on that page. Preserve the array order and the original `field`, `value`, and `source`
 with `page`, `start`, `end`, and `quote`. [Proposal identity](decisions/0011-term-decisions.md)
 
-Generate a UUID for the decision in the worker. Seal a UTF-8 JSON object containing `proposal`
-(the complete original proposal) and `reviewedValue` (the original value for `confirm`, the
-validated human correction for `correct`, or `null` for `dismiss`). The request from the user
-supplies the review action and, for a correction, the replacement value. Limit the replacement
-to 512 UTF-16 code units and the serialized UTF-8 payload to 16 KiB. Use the shared T43
-`sealDocumentPayload` helper with `DocumentDecisionEncryptionContext`. The context binds
-`companyId`, `documentId`, `versionId`, `purpose: "decision"`, `decisionId`, `proposalIndex`,
-`action`, and `actorId`. This binds the original evidence and reviewed value to the actor and
-decision. [Envelope format](decisions/0008-document-encryption.md)
+T14 generates the decision UUID and builds `DocumentDecisionEncryptionContext` from the verified
+identity, authorized version and requested review. The context binds `companyId`, `documentId`,
+`versionId`, `purpose: "decision"`, `decisionId`, `proposalIndex`, `action`, and `actorId`.
+Use the internal functions in `apps/worker/src/documents/term-decision-payloads.ts` after T50
+has verified the immutable pages and ordered proposal array for that exact version.
+[Envelope format](decisions/0008-document-encryption.md)
+
+- `sealTermDecisionPayload(companyKey, context, proposals, review)` takes `{ action: "confirm" }`,
+  `{ action: "correct", correction }`, or `{ action: "dismiss" }`. The two actions supplied by
+  the context and the review must agree. The helper selects the original proposal only by the
+  context index and stores it in `proposal`. It stores the exact suggested value, the supplied
+  correction, or `null` in `reviewedValue`, respectively.
+- `openTermDecisionPayload(companyKey, context, proposals, envelope)` uses the context from the
+  authorized, audited decision receipt. Use the original decision actor in the context. T14 uses
+  the requesting user's current authority to retrieve the receipt and exact version evidence,
+  including for historical versions. Opening authenticates the envelope with T43, requires strict
+  UTF-8 JSON with unique member names, and verifies the action's value and every proposal field
+  and source locator against that version's verified proposal at the context index.
+
+T14 owns authority, auditing, source verification and the RPC calls. The helpers clear the
+plaintext buffers they allocate or receive from T43 and return fixed errors without source
+content or parser diagnostics. T14 owns the company key and clears it in a `finally` block.
+This internal API uses the worker's existing Node.js 24 runtime, T43 and Zod 4.6.7 (MIT).
+
+### Correction formats for T17
+
+Supply a nonblank string of at most 512 UTF-16 code units. A supplementary character takes
+two units. Text fields accept well-formed Unicode and preserve the submitted text exactly.
+Whitespace, control characters and default-ignorable characters alone count as blank.
+
+| Fields | Accepted correction |
+| --- | --- |
+| `effectiveDate`, `executionDate`, `expirationDate`, `renewalDate` | A valid Gregorian date as `YYYY-MM-DD`, with year 0001 through 9999. |
+| `amount`, `liabilityCap`, `valuationCap` | `USD`, `EUR`, `GBP`, `CAD`, `AUD`, or `JPY`, one ASCII space, and a decimal as a string. Use up to 24 integer digits and up to 12 fractional digits. An ASCII minus sign is optional. Use `0` or an integer without leading zeros, no digit grouping and no exponent. The worker preserves all digits, including trailing fractional zeros. |
+| `party`, `governingLaw`, `noticePeriod`, `renewal`, `termination`, `assignment`, `discount` | Nonblank text. |
+
+The original quote, suggested value and reviewed value each have a 512 UTF-16 unit limit. The
+serialized UTF-8 decision payload has a 16 KiB limit. Render all values as plain text and use
+`proposal.source` for the exact citation and highlight.
 
 ## Worker RPC
 
