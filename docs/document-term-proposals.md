@@ -30,7 +30,10 @@ month name followed by day and four-digit year. They return `YYYY-MM-DD`. Numeri
 slashes are ambiguous. Money accepts a supported currency code (USD, EUR, GBP, CAD, AUD or JPY)
 followed by an optionally negative decimal with Western comma grouping and a decimal point. It
 supports up to 24 integer and 12 fractional digits. The value retains the currency code and all
-decimal digits while removing grouping commas. Unqualified currency symbols are ambiguous.
+decimal digits while removing grouping commas. Money citations must cover the complete expression.
+Both paths reject incomplete citations and unsupported formats such as signs outside the decimal,
+accounting parentheses, unqualified currency symbols, written or abbreviated scales, and ranges.
+The boundary check considers surrounding page text, including wrapped lines.
 
 Limits are 256 pages, 65,536 UTF-16 units per page, and 1,048,576 per document. Each quote and
 value has a 512-unit limit. The offline path returns up to 128 proposals, and the adapter validator

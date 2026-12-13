@@ -150,6 +150,62 @@ function normalizeMoney(quote: string): string | undefined {
   if (amount) return amount[1] + " " + amount[2].replaceAll(",", "");
 }
 
+const moneyScale =
+  "(?:hundreds?|thousands?|millions?|billions?|trillions?|quadrillions?|quintillions?|k|m|mn|mm|mln|mil|b|bn|bln|bil|t|tn)";
+const moneyOperator = String.raw`(?![—―])[\p{Sc}\p{Pd}+−±∓⁺⁻₊₋﹢＋/]`;
+const leadingMoneyOperator = new RegExp(
+  String.raw`(?:${moneyOperator}|\b(?:plus|minus|positive|negative))$`,
+  "iu",
+);
+const trailingMoneyOperator = new RegExp(
+  String.raw`^(?:${moneyOperator}|[%‰‱×÷*^]|[eE][+\-−]?\p{Nd})`,
+  "u",
+);
+const scaledMoney = new RegExp(
+  String.raw`^${moneyScale}(?![\p{L}\p{M}\p{N}_])`,
+  "iu",
+);
+const rangeEnd = /^(?:[A-Z]{3}\s+)?(?:[\p{Sc}\p{Pd}+−]\s*){0,2}[.,]?\p{Nd}/u;
+const rangeStart = new RegExp(
+  String.raw`\p{Nd}(?:\s+${moneyScale})?(?:\s*[—―~]|\s+(?:to|through|up\s+to))$`,
+  "iu",
+);
+const betweenRangeStart = new RegExp(
+  String.raw`\bbetween\s+(?:[A-Z]{3}\s+)?(?:[\p{Sc}\p{Pd}+−]\s*){0,2}[.,]?\p{Nd}[\p{Nd}.,]*(?:\s+${moneyScale})?\s+and$`,
+  "iu",
+);
+
+function hasMoneyBoundaries(text: string, { start, end }: Source): boolean {
+  // A sign, multiplier or range endpoint may be separated from the quote by
+  // whitespace, including a line break in text converted from a document.
+  const before = text.slice(0, start).trimEnd();
+  const after = text.slice(end).trimStart();
+  // Start with the neighboring token so rejected offline lines do not
+  // repeatedly search the entire preceding portion of the page.
+  const beforeTail = before.slice(-16);
+  if (
+    leadingMoneyOperator.test(beforeTail) ||
+    (before.endsWith("(") && after.startsWith(")")) ||
+    trailingMoneyOperator.test(after) ||
+    scaledMoney.test(after) ||
+    /^[\p{Zs}\t]+[.,]?\p{Nd}/u.test(text.slice(end))
+  ) {
+    return false;
+  }
+  if (
+    /(?:[—―~]|\b(?:and|to|through))$/iu.test(beforeTail) &&
+    (rangeStart.test(before) || betweenRangeStart.test(before))
+  ) {
+    return false;
+  }
+
+  const join = /^(?:[\p{Pd}−~]|(?:to|through|up\s+to)\b)\s*/iu.exec(after);
+  const betweenJoin =
+    /\bbetween$/iu.test(beforeTail) && /^and\s+/iu.exec(after);
+  const separator = join || betweenJoin;
+  return !separator || !rangeEnd.test(after.slice(separator[0].length));
+}
+
 function valueFromQuote(
   field: ProposalField,
   quote: string,
@@ -181,11 +237,11 @@ export function extractTermProposals(pages: unknown): TermProposal[] {
       if (value === undefined) continue;
 
       const start = line.index + line[0].length - rawValue.length;
-      proposals.push({
-        field,
-        value,
-        source: { page, start, end: start + quote.length, quote },
-      });
+      const source = { page, start, end: start + quote.length, quote };
+      if (amounts.has(field) && !hasScalarBoundaries(text, source, field)) {
+        continue;
+      }
+      proposals.push({ field, value, source });
       if (proposals.length === TERM_PROPOSAL_LIMITS.proposals) return proposals;
     }
   }
@@ -209,19 +265,20 @@ function matchesSource(text: string, { start, end, quote }: Source): boolean {
 
 function hasScalarBoundaries(
   text: string,
-  { start, end }: Source,
+  source: Source,
   field: ProposalField,
 ): boolean {
   const isAmount = amounts.has(field);
   if (!isAmount && !dates.has(field)) return true;
 
   // A model cannot quote a prefix within a longer date or amount.
+  const { start, end } = source;
   const before = text.slice(Math.max(0, start - 2), start);
   const after = text.slice(end, end + 2);
   return (
     !/[\p{L}\p{N}\p{M}\p{Sc}+/−-]$|\d[.,]$/u.test(before) &&
     !/^[\p{L}\p{N}\p{M}\p{Sc}+/−-]|^[.,]\d/u.test(after) &&
-    !(isAmount && /^[\p{Zs}\t]+\d/u.test(text.slice(end)))
+    (!isAmount || hasMoneyBoundaries(text, source))
   );
 }
 

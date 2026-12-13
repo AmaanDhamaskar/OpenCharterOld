@@ -174,6 +174,21 @@ describe("validateTermProposals", () => {
   });
 
   it.each([
+    "The fee is USD 125.00.",
+    "The fee is USD 125.00, payable on receipt.",
+    "The parties agreed to USD 125.00 to settle the invoice.",
+    "The invoice covers two fees of USD 125.00 and USD 250.00.",
+    "The fee is — USD 125.00 — payable on receipt.",
+    "The fee is up to USD 125.00 (including taxes).",
+  ])("accepts a complete amount in %s", (text) => {
+    const page = { page: 1, text };
+    const amount = cited("amount", "USD 125.00", page);
+    expect(validateTermProposals([page], JSON.stringify([amount]))).toEqual([
+      amount,
+    ]);
+  });
+
+  it.each([
     ["unsupported field", { ...party, field: "permission" }],
     ["unexpected action", { ...party, action: "confirm" }],
     ["unexpected tenant", { ...party, company_id: "tenant-from-model" }],
@@ -287,6 +302,40 @@ describe("validateTermProposals", () => {
       );
     },
   );
+});
+
+describe("complete monetary expressions", () => {
+  it.each([
+    ["− USD 125.00", "USD 125.00"],
+    ["+\u202fUSD 125.00", "USD 125.00"],
+    ["minus USD 125.00", "USD 125.00"],
+    ["( USD 125.00 )", "USD 125.00"],
+    ["USD 125.00 million", "USD 125.00"],
+    ["USD 125.00m", "USD 125.00"],
+    ["USD 125.00\u202fMLN", "USD 125.00"],
+    ["USD 125.00–250.00", "USD 125.00"],
+    ["USD 125.00 – USD 250.00", "USD 250.00"],
+    ["USD 125.00 to 250.00", "USD 125.00"],
+    ["EUR 125.00 to USD 250.00", "USD 250.00"],
+    ["EUR 125.00 million through USD 250.00", "USD 250.00"],
+    ["between USD 125.00 and 250.00", "USD 125.00"],
+    ["between 125.00 and USD 250.00", "USD 250.00"],
+    ["USD 125.00\nmillion", "USD 125.00"],
+    ["USD 125.00\n–250.00", "USD 125.00"],
+  ])("rejects the incomplete amount in %j", async (expression, quote) => {
+    const page = { page: 1, text: "Amount: " + expression };
+    const partial = cited("amount", quote, page);
+    const response = JSON.stringify([partial]);
+    const model = vi.fn().mockResolvedValue(response);
+
+    expect(extractTermProposals([page])).toEqual([]);
+    expect(() => validateTermProposals([page], response)).toThrow(
+      /^Invalid term proposal response$/,
+    );
+    await expect(proposeTermsWithModel([page], model)).rejects.toThrow(
+      /^Invalid term proposal response$/,
+    );
+  });
 });
 
 describe("proposeTermsWithModel", () => {
