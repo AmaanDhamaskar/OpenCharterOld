@@ -79,6 +79,7 @@ async function readBoundedBody(
   response: IncomingMessage,
   kind: ResponseKind,
   signal: AbortSignal,
+  oversizedResponse: "too_large" | "invalid_response",
 ): Promise<Uint8Array<ArrayBuffer>> {
   const status = response.statusCode ?? 0;
   if (status >= 300 && status < 400) {
@@ -116,7 +117,7 @@ async function readBoundedBody(
   if (length !== undefined && !/^[0-9]+$/u.test(length))
     throw new VaultError("invalid_response");
   if (length !== undefined && Number(length) > limit)
-    throw new VaultError("too_large");
+    throw new VaultError(oversizedResponse);
 
   let size = 0;
   let body = new Uint8Array(Math.min(64 * 1024, Number(length ?? limit)));
@@ -124,7 +125,7 @@ async function readBoundedBody(
     const chunk: Buffer = value;
     signal.throwIfAborted();
     const nextSize = size + chunk.byteLength;
-    if (nextSize > limit) throw new VaultError("too_large");
+    if (nextSize > limit) throw new VaultError(oversizedResponse);
     if (nextSize > body.byteLength) {
       const larger = new Uint8Array(
         Math.min(limit, Math.max(nextSize, body.byteLength * 2)),
@@ -153,6 +154,7 @@ async function callVault(
     ? AbortSignal.any([controls.signal, controller.signal])
     : controller.signal;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
 
   async function exchange() {
     signal.throwIfAborted();
@@ -216,7 +218,10 @@ async function callVault(
     });
     try {
       signal.throwIfAborted();
-      return await readBoundedBody(response, kind, signal);
+      // An upload may have committed before its success response exceeded the limit.
+      const oversizedResponse =
+        operation === "upload" ? "invalid_response" : "too_large";
+      return await readBoundedBody(response, kind, signal, oversizedResponse);
     } catch (error) {
       response.destroy();
       throw error;
@@ -224,18 +229,21 @@ async function callVault(
   }
 
   try {
-    const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        const error = new VaultError("timeout");
-        reject(error);
-        controller.abort(error);
-      }, DEADLINE_MS);
+    if (signal.aborted) throw new VaultError("unavailable");
+    const interrupted = new Promise<never>((_, reject) => {
+      onAbort = () =>
+        reject(
+          new VaultError(controller.signal.aborted ? "timeout" : "unavailable"),
+        );
+      signal.addEventListener("abort", onAbort, { once: true });
+      timer = setTimeout(() => controller.abort(), DEADLINE_MS);
     });
-    return await Promise.race([deadline, exchange()]);
+    return await Promise.race([interrupted, exchange()]);
   } catch (error) {
     throw error instanceof VaultError ? error : new VaultError("unavailable");
   } finally {
     clearTimeout(timer);
+    if (onAbort) signal.removeEventListener("abort", onAbort);
   }
 }
 

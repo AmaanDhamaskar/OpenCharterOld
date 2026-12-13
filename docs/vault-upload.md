@@ -91,7 +91,7 @@ A failure returns JSON with a single `code` field.
 | 409 | `conflict` | The predecessor is stale or the IDs conflict with a different submission. |
 | 413 | `too_large` | The request, file or inspection workload exceeded its limit. |
 | 415 | `unsupported_format` | The encoding or file format is unsupported. |
-| 503 | `unavailable` | The route could not verify a completed upload. |
+| 503 | `unavailable` | The route could not verify a completed upload, including when the worker's success response exceeded its limit. |
 
 On a 503, transport failure or cancellation after sending, retain the original submission
 and retry it with the same signed-in user, company, IDs, bytes and metadata. Use a fresh
@@ -107,8 +107,9 @@ Supabase configuration. The public proxy must preserve the public `Host` header 
 request or credential capture, request compression and response caching for this endpoint.
 The route caps both declared and streamed bodies at 12 MiB. It allows 30 seconds to
 receive the body, up to 10 seconds for an append's scoped metadata lookup and up to
-30 seconds for the verified worker exchange. A disconnected browser cancels pending work.
-An operation may already have committed by the time cancellation arrives.
+30 seconds for the verified worker exchange. A disconnected browser cancels pending work,
+including while either exchange is verifying the session. An operation may already have
+committed by the time cancellation arrives.
 
 The web route uses the workspace versions of Node.js 24 LTS, Next.js 16.4.6 (MIT) and
 Zod 4.6.7 (MIT). It adds no dependencies. [Private worker upload contract](worker-vault.md)

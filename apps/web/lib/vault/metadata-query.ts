@@ -56,6 +56,7 @@ export async function readVaultMetadata(
     ? AbortSignal.any([controls.signal, controller.signal])
     : controller.signal;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
 
   async function exchange() {
     signal.throwIfAborted();
@@ -100,17 +101,20 @@ export async function readVaultMetadata(
   }
 
   try {
-    const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        const error = new VaultError("timeout");
-        reject(error);
-        controller.abort(error);
-      }, deadlineMs);
+    if (signal.aborted) throw new VaultError("unavailable");
+    const interrupted = new Promise<never>((_, reject) => {
+      onAbort = () =>
+        reject(
+          new VaultError(controller.signal.aborted ? "timeout" : "unavailable"),
+        );
+      signal.addEventListener("abort", onAbort, { once: true });
+      timer = setTimeout(() => controller.abort(), deadlineMs);
     });
-    return await Promise.race([deadline, exchange()]);
+    return await Promise.race([interrupted, exchange()]);
   } catch (error) {
     throw error instanceof VaultError ? error : new VaultError("unavailable");
   } finally {
     clearTimeout(timer);
+    if (onAbort) signal.removeEventListener("abort", onAbort);
   }
 }

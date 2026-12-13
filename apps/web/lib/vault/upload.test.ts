@@ -349,6 +349,27 @@ describe("vault upload operation", () => {
     await expectFailure(submit(createInput), 503, "unavailable");
   });
 
+  it.each(["declared", "streamed"])(
+    "treats an oversized %s success response as an unverified upload",
+    async (framing) => {
+      const closed = deferred<boolean>();
+      const oversized = bodyLimit + 1;
+      serve = (response) => {
+        response.once("close", () => closed.resolve(response.writableFinished));
+        response.writeHead(200, {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+          ...(framing === "declared" ? { "Content-Length": oversized } : {}),
+        });
+        if (framing === "declared") response.flushHeaders();
+        else response.write(Buffer.alloc(oversized));
+      };
+      await expectFailure(submit(createInput), 503, "unavailable");
+      await expect(closed.promise).resolves.toBe(false);
+      expectWorkerPayload(createPayload);
+    },
+  );
+
   it.each([
     [400, "invalid_request"],
     [401, "unauthenticated"],
@@ -620,6 +641,38 @@ describe("vault upload request boundary", () => {
     expect(cancel).toHaveBeenCalledOnce();
     expect(auth).not.toHaveBeenCalled();
   });
+
+  it.each([createInput, appendInput])(
+    "stops a cancelled $mode while authorization is stalled",
+    async (input) => {
+      vi.useFakeTimers();
+      const caller = new AbortController();
+      const authorizing = deferred<AbortSignal>();
+      const pendingSession = deferred<ReturnType<typeof session>>();
+      auth.mockImplementationOnce((signal) => {
+        authorizing.resolve(signal);
+        return pendingSession.promise;
+      });
+      const response = POST(
+        request(JSON.stringify(input), { signal: caller.signal }),
+      );
+      const settled = vi.fn();
+      void response.then(settled, settled);
+
+      const signal = await authorizing.promise;
+      caller.abort();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(signal.aborted).toBe(true);
+      expect(settled).toHaveBeenCalledOnce();
+      await expectFailure(response, 400, "invalid_request");
+
+      pendingSession.resolve(session());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(auth).toHaveBeenCalledOnce();
+      expect(dataApi).not.toHaveBeenCalled();
+      expect(calls).toEqual([]);
+    },
+  );
 
   it("propagates cancellation to the scoped predecessor read", async () => {
     const controller = new AbortController();
