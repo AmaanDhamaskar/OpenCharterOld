@@ -43,3 +43,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — APPROVE. Hosted run 49078270774 passed. The reviewer passed 614 unit tests and all 12 SQL suites with rollback. Sequential completion replay passed. A parallel completion check is recommended.
 
 - done — PR #50 squash-merged. Worker-only audited reads and encrypted publication ready. T13 owns the next migration. T42 can implement background transport.
+
+- done — PR #50 squash-merged. I ran the recommended two-session replay in disposable PostgreSQL 17.12. The second completion waited for the first transaction, verified by pg_blocking_pids. Both receipts matched and exactly one result and event committed.
