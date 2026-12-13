@@ -273,7 +273,8 @@ begin
   perform pg_temp.vault_denied(format('delete from public.document_versions where company_id = %L', home),
     '55000', 'append-only trigger rejects version deletion');
   -- Include referencing tables so PostgreSQL reaches the append-only trigger.
-  perform pg_temp.vault_denied('truncate public.document_versions, public.company_profiles, public.document_extraction_jobs',
+  perform pg_temp.vault_denied('truncate public.document_versions, public.company_profiles,
+    public.document_extraction_jobs, public.document_extraction_results',
     '55000', 'append-only trigger rejects version truncation');
 
   delete from public.memberships where company_id = home and user_id = pg_temp.vault_id('counsel');
