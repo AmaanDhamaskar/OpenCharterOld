@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T22-record-history |
 | Base | milestone/M1 |
-| Depends on | T13, T19, T21 |
+| Depends on | T13, T19, T21, T51, T52 |
 | Requirements | REC-6, REC-10, ROLE-3, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T13, T19, T21.
+
+- todo — Use T51 for the company record and T52 for document history. Filter by current permissions in the database, enforce complete bounded histories and reauthorize all source links.

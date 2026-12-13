@@ -82,7 +82,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Use T46 for profile and appointment reads and saves. T19 owns the accessible forms, exact vault and directory links and browser tests. |
 | [M1-T20](M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | todo | `task/M1-T20-obligations-links` | 0 | Wait for T10, T13 and T39. |
 | [M1-T21](M1-T21-obligation-ui.md) | Scoped obligations and evidence navigation | todo | `task/M1-T21-obligation-ui` | 0 | Wait for T19, T20. |
-| [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | Wait for T13, T19, T21. |
+| [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | Use T51 for the company record and T52 for document history. Filter by current permissions in the database, enforce complete bounded histories and reauthorize all source links. |
 | [M1-T23](M1-T23-vault-exit.md) | Reproducible Lumen Labs record and vault walkthrough | todo | `task/M1-T23-vault-exit` | 0 | Wait for T17, T18, T21, T22. |
 | [M1-T24](M1-T24-document-tags.md) | Scoped document tags and metadata editing | done | `task/M1-T24-document-tags` | 1 | PR #36 squash-merged. Tags follow document visibility. Metadata edits compare both head and revision before writing an event. |
 | [M1-T25](M1-T25-converter-sandbox.md) | Isolated process for document conversion | done | `task/M1-T25-converter-sandbox` | 2 | PR #29 squash-merged. Fresh reviewer verified aggregate limits, cleanup and pre-launch guards. Consider numeric PID sorting in future test maintenance. T08 supplies the parser. |
@@ -111,6 +111,8 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T48](M1-T48-upload-route.md) | Same-origin web upload for documents and versions | todo | `task/M1-T48-upload-route` | 0 | Wait for T09, T28, T41, T45. |
 | [M1-T49](M1-T49-extraction-polling.md) | Lease-aware extraction polling and settlement | todo | `task/M1-T49-extraction-polling` | 0 | Wait for T11, T38, T42. |
 | [M1-T50](M1-T50-extraction-payloads.md) | Canonical page and proposal validation for storage and review | todo | `task/M1-T50-extraction-payloads` | 0 | Wait for T04, T38. |
+| [M1-T51](M1-T51-company-history.md) | Point-in-time company and directory history | todo | `task/M1-T51-company-history` | 0 | Wait for T03, T10, T26, T36, T37, T44. |
+| [M1-T52](M1-T52-vault-history.md) | Point-in-time document metadata and version history | todo | `task/M1-T52-vault-history` | 0 | Wait for T05, T24, T38, T13, T51. |
 
 ## Local verification environment
 
