@@ -129,7 +129,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T64](M1/M1-T64-gateway-readiness.md) | Diagnose disposable verification logging checks without exposing links | todo | `task/M1-T64-gateway-readiness` | 0 | Wait for T47. |
 | [M1-T65](M1/M1-T65-extraction-startup.md) | Start extraction for one configured company after worker readiness | todo | `task/M1-T65-extraction-startup` | 0 | Wait for T12, T61. |
 | [M1-T66](M1/M1-T66-extraction-browser.md) | Exercise company-scoped extraction on the disposable browser stack | todo | `task/M1-T66-extraction-browser` | 0 | Wait for T47, T59, T64, T65. |
-| [M1-T67](M1/M1-T67-dev-traces.md) | Keep authorization callback queries out of development traces | in_progress | `task/M1-T67-dev-traces` | 0 | Executor assigned development trace isolation and a synthetic marker regression. The pinned Next.js trace implementation reads NEXT_TRACE_SPAN_THRESHOLD_MS. Verify all recording paths empirically. No working credentials or live Auth flows on a dev server. |
+| [M1-T67](M1/M1-T67-dev-traces.md) | Keep authorization callback queries out of development traces | in_review | `task/M1-T67-dev-traces` | 0 | PR #73 at 5f35890. Fresh independent review assigned. |
 
 ## Local verification environment
 

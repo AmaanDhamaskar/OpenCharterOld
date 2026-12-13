@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T67-dev-traces |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Ready for assignment. T47 exposed that ignoring framework console requests does not protect the development trace.
 
 - in_progress — Executor assigned development trace isolation and a synthetic marker regression. The pinned Next.js trace implementation reads NEXT_TRACE_SPAN_THRESHOLD_MS. Verify all recording paths empirically. No working credentials or live Auth flows on a dev server.
+
+- in_review — PR #73 at 5f35890. Fresh independent review assigned.
