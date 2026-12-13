@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T70-search-client |
 | Base | milestone/M1 |
 | Depends on | T15, T28, T41, T48, T55 |
@@ -39,3 +39,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix queued. Include the continuation in the window’s distinct ID limit and reject a version shared across document IDs at both the worker response and metadata boundaries.
 
 - changes_requested — First fix assigned for the distinct ID count including the continuation, and the unique parent for each immutable version throughout the result and metadata checks.
+
+- in_review — PR #79 at bfd012e. Fresh second review assigned for the search continuation bound and unique version ownership across worker and metadata responses.
