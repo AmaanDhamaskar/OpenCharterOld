@@ -1,13 +1,43 @@
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { once } from "node:events";
-import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
+import { constants } from "node:fs";
+import {
+  access,
+  cp,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
 import {
+  launchBrowserProcess,
+  isolatedAuthEnvironment,
+  readBrowserCredentials,
+  releasePort,
+  requireCleanWebConfig,
+  reservePort,
+  serverEnvironments,
+  waitForProcess,
+  webPort,
+  workerPort,
+} from "./auth-browser-process.mts";
+
+/* global AbortController, AbortSignal */
+
+const production = process.env.OPENCHARTER_AUTH_BROWSER_PRODUCTION === "1";
+const withWorker = process.env.OPENCHARTER_AUTH_BROWSER_WORKER === "1";
+const officeSetting =
+  withWorker && process.env.OPENCHARTER_AUTH_BROWSER_OFFICE_ROOT;
+const env = isolatedAuthEnvironment(process.env);
+// The Docker and Supabase helpers also run in this allowlisted environment.
+for (const name of Object.keys(process.env)) delete process.env[name];
+Object.assign(process.env, env);
+const {
   docker,
   gatewayLogs,
   localUrl,
@@ -20,7 +50,19 @@ import {
   stopBrowserSupabase,
   supabase,
   waitForHttp,
-} from "./local-supabase.mjs";
+} = await import("./local-supabase.mjs");
+
+const rootDir = fileURLToPath(new URL("../", import.meta.url));
+const webDir = join(rootDir, "apps/web");
+const workerEntry = join(rootDir, "apps/worker/src/index.ts");
+const webUrl = localUrl(webPort).origin;
+const workerUrl = localUrl(workerPort).origin;
+const nextCli = createRequire(join(webDir, "package.json"));
+const cancellation = new AbortController();
+const interrupted = "The browser test run was interrupted.";
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => cancellation.abort(new Error(interrupted)));
+}
 
 async function browserPorts() {
   const listeners = [];
@@ -28,16 +70,14 @@ async function browserPorts() {
     // Reserve each port while selecting the others, and let Supabase bind them
     // when it starts the dedicated containers.
     for (let index = 0; index < 5; index++) {
-      const listener = createServer().listen(0, "127.0.0.1");
-      listeners.push(listener);
-      await once(listener, "listening");
+      listeners.push(await reservePort(0));
     }
     const [apiPort, dbPort, shadowPort, mailPort, smtpPort] = listeners.map(
       (listener) => listener.address().port,
     );
     return { apiPort, dbPort, shadowPort, mailPort, smtpPort };
   } finally {
-    for (const listener of listeners) listener.close();
+    await Promise.all(listeners.map(releasePort));
   }
 }
 
@@ -64,8 +104,8 @@ enabled = false
 enabled = false
 
 [auth]
-site_url = "http://127.0.0.1:3400"
-additional_redirect_urls = ["http://127.0.0.1:3400/auth/confirm"]
+site_url = "${webUrl}"
+additional_redirect_urls = ["${webUrl}/auth/confirm"]
 
 [auth.email]
 enable_confirmations = true
@@ -83,79 +123,210 @@ smtp_port = ${smtpPort}
   );
 }
 
-async function readAnonKey(workdir, apiPort) {
-  const failure = "Could not read the disposable Supabase public API key.";
-  const status = await supabase(
-    workdir,
-    ["status", "--output", "json"],
-    failure,
-  );
-  let values;
-  try {
-    values = JSON.parse(status);
-  } catch {
-    throw new Error(failure);
-  }
-  if (
-    values?.API_URL !== localUrl(apiPort).origin ||
-    typeof values.ANON_KEY !== "string" ||
-    !values.ANON_KEY
-  ) {
-    throw new Error(failure);
-  }
-  return values.ANON_KEY;
-}
-
-let interrupted = false;
-let browser;
-
-function interrupt(signal) {
-  interrupted = true;
-  browser?.kill(signal);
-}
-
-process.on("SIGINT", interrupt);
-process.on("SIGTERM", interrupt);
-
-async function runBrowser(settings) {
-  if (interrupted) throw new Error("The browser test run was interrupted.");
-  const env = {
-    ...process.env,
-    OPENCHARTER_AUTH_BROWSER: JSON.stringify(settings),
-  };
-  delete env.DEBUG;
-  delete env.PWDEBUG;
-  const cli = fileURLToPath(import.meta.resolve("@playwright/test/cli"));
-  browser = spawn(
-    process.execPath,
+async function checkSandbox() {
+  const failure =
+    "The local document sandbox is unavailable. See docs/document-conversion.md.";
+  // Probe with a fictional PDF using the same inspector that the worker calls.
+  const probe = launchBrowserProcess(
     [
-      cli,
-      "test",
-      ...process.argv.slice(2),
-      "--config=playwright.auth.config.ts",
-      "--trace=off",
+      "--input-type=module",
+      "--eval",
+      `
+    import { inspectDocument } from './apps/worker/src/documents/conversion.ts';
+    import { pdf } from './apps/worker/src/documents/conversion-fixtures.ts';
+    const result = await inspectDocument(pdf(['Fictional sandbox check']));
+    if (result.status !== 'supported' || result.format !== 'pdf') process.exitCode = 1;
+  `,
     ],
-    { env, stdio: "inherit" },
+    { env, cwd: rootDir },
   );
   try {
-    const [exitCode] = await once(browser, "close");
-    if (exitCode !== 0 || interrupted) process.exitCode = exitCode || 1;
-  } catch {
-    throw new Error("Could not launch the authenticated browser tests.");
+    await waitForProcess(
+      probe.exit.then((code) => code === 0),
+      AbortSignal.any([cancellation.signal, AbortSignal.timeout(25_000)]),
+      failure,
+    );
   } finally {
-    browser = undefined;
+    await probe.stop();
+  }
+}
+
+async function officeRoot() {
+  if (!officeSetting) return undefined;
+  try {
+    if (isAbsolute(officeSetting)) {
+      const path = await realpath(officeSetting);
+      if (path.startsWith("/opt/") || path.startsWith("/usr/lib/")) {
+        await access(join(path, "program/soffice"), constants.X_OK);
+        return path;
+      }
+    }
+  } catch {
+    // Paths and raw errors can expose deployment details.
+  }
+  throw new Error(
+    "The local test Office installation is unavailable. See docs/document-conversion.md.",
+  );
+}
+
+async function waitForServer(server, health, timeout, failure) {
+  const finished = new AbortController();
+  const signal = AbortSignal.any([
+    cancellation.signal,
+    finished.signal,
+    AbortSignal.timeout(timeout),
+  ]);
+  const readHealth = async () => {
+    if (!(await server.ready)) return false;
+    await waitForHttp(health, failure, { signal });
+    return true;
+  };
+  try {
+    await waitForProcess(
+      Promise.race([readHealth(), server.exit.then(() => false)]),
+      signal,
+      failure,
+    );
+  } finally {
+    finished.abort();
+  }
+}
+
+async function runBrowser(settings, ports, configureEnvs) {
+  const next = nextCli.resolve("next/dist/bin/next");
+  let build;
+  let worker;
+  let web;
+  let browser;
+  try {
+    if (production) {
+      build = launchBrowserProcess([next, "build"], { env, cwd: webDir });
+      await waitForProcess(
+        build.exit.then((code) => code === 0),
+        AbortSignal.any([cancellation.signal, AbortSignal.timeout(120_000)]),
+        "Could not build the authenticated browser web app.",
+      );
+      await build.stop();
+      build = undefined;
+    }
+    cancellation.signal.throwIfAborted();
+    const environments = configureEnvs();
+    if (withWorker) {
+      await releasePort(ports.worker);
+      cancellation.signal.throwIfAborted();
+      worker = launchBrowserProcess([workerEntry], {
+        cwd: rootDir,
+        env: environments.worker,
+        marker: `Worker health server listening at ${workerUrl}/health`,
+      });
+      delete environments.worker.APP_ENCRYPTION_KEY;
+      delete environments.worker.SUPABASE_SERVICE_ROLE_KEY;
+      await waitForServer(
+        worker,
+        `${workerUrl}/health`,
+        30_000,
+        "The disposable vault worker did not start.",
+      );
+    }
+    cancellation.signal.throwIfAborted();
+    await releasePort(ports.web);
+    cancellation.signal.throwIfAborted();
+    web = launchBrowserProcess(
+      [
+        next,
+        production ? "start" : "dev",
+        "--hostname",
+        "127.0.0.1",
+        "--port",
+        String(webPort),
+      ],
+      {
+        cwd: webDir,
+        env: environments.web,
+        marker: "Ready in ",
+      },
+    );
+    await waitForServer(
+      web,
+      `${webUrl}/api/health`,
+      60_000,
+      "The authenticated browser web app did not start.",
+    );
+
+    const cli = fileURLToPath(import.meta.resolve("@playwright/test/cli"));
+    browser = launchBrowserProcess(
+      [
+        cli,
+        "test",
+        ...process.argv.slice(2),
+        "--config=playwright.auth.config.ts",
+        "--trace=off",
+        "--reporter=line",
+      ],
+      {
+        cwd: rootDir,
+        env: { ...env, OPENCHARTER_AUTH_BROWSER: JSON.stringify(settings) },
+        relay: true,
+      },
+    );
+    await waitForProcess(
+      Promise.race([
+        browser.exit.then((code) => code === 0),
+        web.exit.then(() => false),
+        ...(worker ? [worker.exit.then(() => false)] : []),
+      ]),
+      cancellation.signal,
+      "The authenticated browser tests did not complete successfully.",
+    );
+  } finally {
+    await Promise.allSettled([
+      browser?.stop("SIGINT"),
+      web?.stop(),
+      worker?.stop(),
+      build?.stop(),
+    ]).then((results) => {
+      if (results.some((result) => result.status === "rejected"))
+        throw new Error(
+          "Could not stop all authenticated browser subprocesses.",
+        );
+    });
   }
 }
 
 async function run() {
-  await requireLocalDocker();
+  await requireCleanWebConfig(webDir, production);
+  const office = await officeRoot();
+  const socket = await requireLocalDocker();
+  if (env.DOCKER_HOST && env.DOCKER_HOST !== socket)
+    throw new Error(
+      "Select the same local Docker socket for Docker and Supabase.",
+    );
+  if (withWorker) {
+    const version = await docker(
+      ["version", "--format", "{{.Server.Os}} {{.Server.Version}}"],
+      "Could not read the local Docker Engine version.",
+    );
+    const major = version.stdout.trim().match(/^linux ([0-9]+)\./u);
+    if (!major || Number(major[1]) < 28)
+      throw new Error(
+        "Worker-backed browser tests require Linux Docker Engine 28 or later.",
+      );
+  }
+  cancellation.signal.throwIfAborted();
   const projectId = `opencharter-auth-${randomBytes(10).toString("hex")}`;
   const workdir = await realpath(
     await mkdtemp(join(tmpdir(), `${projectId}-`)),
   );
   let networkId;
   let started = false;
+  const reservations = {};
   try {
+    reservations.web = await reservePort(webPort);
+    if (withWorker) {
+      reservations.worker = await reservePort(workerPort);
+      await checkSandbox();
+    }
+    cancellation.signal.throwIfAborted();
     const ports = await browserPorts();
     await configureProject(workdir, projectId, ports);
     const network = await docker(
@@ -169,49 +340,81 @@ async function run() {
       "Could not create the disposable browser network.",
     );
     networkId = network.stdout.trim();
+    cancellation.signal.throwIfAborted();
     started = true;
     await startLocalSupabase(workdir, projectId, ["--network-id", networkId]);
 
-    const { apiPort, mailPort, smtpPort } = ports;
+    const { apiPort, dbPort, mailPort, smtpPort } = ports;
     if (
-      apiPort !== (await publishedPort(`supabase_kong_${projectId}`, 8000)) ||
+      apiPort !==
+        (await publishedPort(`supabase_kong_${projectId}`, 8000, true)) ||
+      dbPort !==
+        (await publishedPort(`supabase_db_${projectId}`, 5432, true)) ||
       mailPort !==
-        (await publishedPort(`supabase_inbucket_${projectId}`, 8025)) ||
-      smtpPort !== (await publishedPort(`supabase_inbucket_${projectId}`, 1025))
+        (await publishedPort(`supabase_inbucket_${projectId}`, 8025, true)) ||
+      smtpPort !==
+        (await publishedPort(`supabase_inbucket_${projectId}`, 1025, true))
     ) {
       throw new Error(
-        "The disposable gateway and Mailpit ports do not match the test project.",
+        "The published loopback ports do not match the disposable browser project.",
       );
     }
     await secureLocalGateway(projectId, apiPort);
     await requireEmailConfirmation(projectId);
-    const anonKey = await readAnonKey(workdir, apiPort);
+    const api = localUrl(apiPort).origin;
+    const status = await supabase(
+      workdir,
+      ["status", "--output", "json"],
+      "Could not read the disposable project status.",
+    );
+    const { anonKey, serviceKey } = readBrowserCredentials(
+      status,
+      api,
+      withWorker,
+    );
     await waitForHttp(
       localUrl(apiPort, "/rest/v1/"),
       "The disposable database API is unavailable.",
       {
         headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` },
+        signal: cancellation.signal,
       },
     );
     await waitForHttp(
       localUrl(mailPort, "/api/v1/info"),
       "The disposable mailbox is unavailable.",
+      { signal: cancellation.signal },
     );
 
     const since = new Date().toISOString();
-    await runBrowser({
-      projectId,
-      workdir,
-      apiPort,
-      mailPort,
-      smtpPort,
-      anonKey,
+    await runBrowser(
+      {
+        projectId,
+        workdir,
+        apiPort,
+        mailPort,
+        anonKey,
+        production,
+        ...(withWorker ? { workerPort } : {}),
+      },
+      reservations,
+      () =>
+        serverEnvironments(env, {
+          api,
+          anonKey,
+          smtpPort,
+          serviceKey,
+          officeRoot: office,
+        }),
+    ).finally(async () => {
+      if ((await gatewayLogs(projectId, since)).includes("/auth/v1/verify?"))
+        throw new Error(
+          "A verification URL appeared in the disposable gateway logs.",
+        );
     });
-    if ((await gatewayLogs(projectId, since)).includes("/auth/v1/verify?"))
-      throw new Error(
-        "A verification URL appeared in the disposable gateway logs.",
-      );
+    cancellation.signal.throwIfAborted();
   } finally {
+    await Promise.all(Object.values(reservations).map(releasePort));
     if (started)
       await stopBrowserSupabase(workdir, projectId).catch(reportFailure);
     if (networkId)
@@ -223,4 +426,6 @@ async function run() {
   }
 }
 
-await run().catch(reportFailure);
+await run().catch((error) =>
+  reportFailure(cancellation.signal.reason ?? error),
+);

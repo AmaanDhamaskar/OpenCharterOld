@@ -2,13 +2,14 @@ import { spawnSync } from "node:child_process";
 import { z } from "zod";
 
 const portSchema = z.number().int().min(1).max(65535);
-const environmentSchema = z.object({
+const environmentSchema = z.strictObject({
   projectId: z.string().regex(/^opencharter-auth-[a-f0-9]{20}$/u),
   workdir: z.string().min(1),
   apiPort: portSchema,
   mailPort: portSchema,
-  smtpPort: portSchema,
   anonKey: z.string().min(1),
+  production: z.boolean(),
+  workerPort: z.literal(3401).optional(),
 });
 
 function readSettings(): unknown {
@@ -24,15 +25,24 @@ export function authBrowserSettings() {
   if (!settings.success)
     throw new Error("Run pnpm test:e2e:auth to provision browser fixtures");
 
-  const { projectId, workdir, apiPort, mailPort, smtpPort, anonKey } =
-    settings.data;
+  const {
+    projectId,
+    workdir,
+    apiPort,
+    mailPort,
+    anonKey,
+    production,
+    workerPort,
+  } = settings.data;
   return {
     projectId,
     workdir,
     api: `http://127.0.0.1:${apiPort}`,
     mail: `http://127.0.0.1:${mailPort}`,
-    smtpPort: String(smtpPort),
     anonKey,
+    production,
+    worker:
+      workerPort === undefined ? undefined : `http://127.0.0.1:${workerPort}`,
   };
 }
 

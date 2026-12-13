@@ -121,12 +121,18 @@ export async function stopBrowserSupabase(workdir, projectId) {
   );
 }
 
-export async function publishedPort(container, internalPort) {
+export async function publishedPort(
+  container,
+  internalPort,
+  loopbackOnly = false,
+) {
   const { stdout } = await docker(
     ["port", container, `${internalPort}/tcp`],
     "Could not read a local Supabase port.",
   );
-  const entry = stdout.match(/^(?:0\.0\.0\.0|127\.0\.0\.1):([0-9]+)$/mu);
+  const entry = loopbackOnly
+    ? stdout.trim().match(/^127\.0\.0\.1:([0-9]+)$/u)
+    : stdout.match(/^(?:0\.0\.0\.0|127\.0\.0\.1):([0-9]+)$/mu);
   if (!entry) throw new Error("A local Supabase port is unavailable.");
   return Number(entry[1]);
 }
@@ -137,18 +143,22 @@ export function localUrl(port, pathname = "/") {
 
 export async function waitForHttp(url, failure, init) {
   for (let attempt = 0; attempt < 20; attempt++) {
+    if (init?.signal?.aborted) break;
     try {
+      const timeout = AbortSignal.timeout(2_000);
       const response = await fetch(url, {
         ...init,
         redirect: "manual",
-        signal: AbortSignal.timeout(2_000),
+        signal: init?.signal
+          ? AbortSignal.any([init.signal, timeout])
+          : timeout,
       });
       await response.body?.cancel();
       if (response.ok) return;
     } catch {
       // Retest readiness. The default Docker Auth probe can use a host proxy.
     }
-    await setTimeout(250);
+    await setTimeout(250, undefined, { signal: init?.signal }).catch(() => {});
   }
   throw new Error(failure);
 }

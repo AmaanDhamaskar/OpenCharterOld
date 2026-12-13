@@ -14,7 +14,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "pnpm dev --filter @opencharter/web",
+      command: "pnpm --filter @opencharter/web dev",
       env: {
         APP_URL: webUrl,
         PORT: "3400",

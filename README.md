@@ -109,6 +109,9 @@ uses the same setup in CI. Stop any processes on the Playwright web and worker p
 3401, before a run. See the [authentication decision](docs/decisions/0006-membership-invitations.md)
 for deployment logging requirements.
 
+For local browser tests that exercise worker authorization, encryption and document inspection,
+enable the [disposable vault worker](docs/vault-browser-testing.md).
+
 ## Licence
 
 OpenCharter code and documentation, including the investor database schemas and tools, are licensed
