@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T48-upload-route |
 | Base | milestone/M1 |
 | Depends on | T09, T28, T41, T45 |
@@ -41,3 +41,5 @@ The T28 and T41 helpers may receive optional cancellation and expected-identity 
 - in_progress — Extended internal T28 and T41 scope for optional cancellation and identity checks. Preserve existing session checks and deadlines, including when a request retries an older predecessor.
 
 - in_review — PR #68 at 5e20066. Fresh independent review assigned.
+
+- changes_requested — Queue a first fix for oversized worker success responses and prompt cancellation during session checks. Keep genuine request rejections distinct from unverified upload outcomes.
