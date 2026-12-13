@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T70-search-client |
 | Base | milestone/M1 |
 | Depends on | T15, T28, T41, T48, T55 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the server search helper using T15 and the T41 metadata transport. Limit lookups to unique documents, verify current scope and head, and preserve continuation on empty windows. Include a link to the search contract in docs/worker-vault.md.
 
 - in_review — PR #79 at e439ffe. Fresh independent review assigned.
+
+- changes_requested — First fix queued. Include the continuation in the window’s distinct ID limit and reject a version shared across document IDs at both the worker response and metadata boundaries.
