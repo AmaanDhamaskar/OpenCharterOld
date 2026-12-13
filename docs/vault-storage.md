@@ -33,7 +33,7 @@ with the version's UUID identifying an immutable source.
 | --- | --- |
 | `anon` | No vault access. |
 | `authenticated` | Read `documents` and the explicitly granted version metadata columns below. Denied access to `company_keys` and all direct vault mutations. |
-| `service_role` | Execute the vault write RPCs. The vault tables grant this role no direct access. |
+| `service_role` | Execute the vault read and write RPCs. The vault tables and `audit_log` grant this role no direct access. |
 
 Select version metadata by naming `id`, `company_id`, `document_id`, `version_number`, `media_type`,
 `size_bytes`, `content_sha256`, `created_at`, `updated_at` and `created_by`. A wildcard projection is
@@ -47,9 +47,37 @@ explicit tenant and scope. `can_read_document(company_id, document_id)` checks t
 and returns false for missing or inaccessible documents.
 
 Normal workspace routes obtain the explicit company ID from the verified session's default company.
-The worker always uses the trusted company ID and verifies the caller's identity. T06 supplies
-scoped, audited content reads for the worker. Keep privileged material and metadata out of search,
-extraction and external calls in M1. [M1 integration decisions](decisions/0007-record-vault.md)
+The worker always uses the trusted company ID and verifies the caller's identity. Keep privileged
+material and metadata out of search, extraction and external calls in M1.
+[M1 integration decisions](decisions/0007-record-vault.md)
+
+## Worker reads
+
+Call `read_vault_document_version(p_company_id, p_actor_id, p_document_id, p_version_id, p_purpose)`
+with the worker's service credential. Take the company and actor from the verified request context.
+Supply an exact document UUID and version UUID. The worker sets the purpose from the operation it
+handles. Use `download` for an original file download or `view` for interactive viewing of the
+original. The RPC accepts only these two purposes.
+
+The RPC holds the current membership using the same company-then-membership lock order as the
+write RPCs. It applies the metadata visibility rules before locking the authorized document or
+fetching envelopes. Counsel and finance can read Equity versions when assigned that scope. A
+missing membership yields `42501`. Missing or inaccessible documents and versions, including
+mismatched IDs, yield the same `P0002` error. Missing inputs and unsupported purposes yield `22023`.
+
+The worker receives the write receipt fields plus `content_sha256`, `encrypted_payload` and
+`wrapped_key`. The file envelope uses the `original` cryptographic purpose for both retrieval
+operations. Wait for the audited SQL transaction to commit, then authenticate the file envelope
+against the exact company, document and version and verify its digest before releasing file bytes.
+Keep both envelopes and all keys inside the worker.
+
+Each successful call appends one `vault.document.read` entry to `audit_log` in the same transaction.
+The audit entry stores the company, actor and access time in the audit columns, with `document` as
+the resource type and the document UUID as the resource ID. Its `details` contain only
+`document_version_id` and `purpose`. Audit insert failures abort retrieval. A successful retry
+records another access. The current admin of the source company can read its audit records through
+their session. The service role has no direct audit read or write grant. Membership and invitation
+triggers and approval functions continue to record access changes.
 
 ## Worker writes
 
