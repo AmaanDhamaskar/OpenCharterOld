@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T16-vault-ui |
 | Base | milestone/M1 |
 | Depends on | T07, T09, T28, T41, T45, T47, T48, T55 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Split the T45 metadata editor and audited original download controls into T71. T16 owns all upload interactions, new versions and real upload browser checks. Keep the T55 entry points and use T47’s existing test discovery.
 
 - in_progress — Executor assigned upload and append UI with T48. Test creation, retries, privilege and historical navigation on T47. T71 separately owns metadata editing and original downloads. Keep existing navigation and launcher configuration unchanged.
+
+- in_review — PR #82 at 0319d0d. Fresh independent review assigned.
