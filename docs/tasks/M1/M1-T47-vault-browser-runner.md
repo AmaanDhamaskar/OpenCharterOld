@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T47-vault-browser-runner |
 | Base | milestone/M1 |
 | Depends on | T09, T32 |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #71 at a910601. Round 2 assigned to check production-only Auth, trace protection and bounded setup and teardown, including provisioning interruption. T67 independently protects normal dev commands.
 
 - changes_requested — Second fix assigned. Immediately restore strict process environment isolation for the direct health web launch, including a synthetic subprocess regression test. T61 owns deployment-file safeguards and full smoke lifecycle coverage.
+
+- in_review — PR #71 at a5d0b8e. Round 3 assigned to independently verify the restored environment allowlist, protected Auth runner, worker integration and shutdown. T61 covers the remaining health safeguards before T65.
