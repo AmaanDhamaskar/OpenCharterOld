@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T36-directory-length |
 | Base | milestone/M1 |
 | Depends on | T03, T26 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #40 at faa0113. Fresh reviewer assigned to verify agreement with SQL and the stored name limit.
 
 - in_review — APPROVE. Hosted run 49058283250 passed. Reviewer passed 485 enabled unit tests and checked both Unicode length boundaries.
+
+- done — PR #40 squash-merged. The editable schemas enforce 1,024 UTF-16 units before normalization and 200 code points after.
