@@ -67,7 +67,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T06](M1-T06-vault-reads.md) | Authorize and audit sensitive content reads | done | `task/M1-T06-vault-reads` | 1 | PR #34 squash-merged. Sensitive retrieval and its audit insert are atomic. The worker can no longer enumerate or insert audit records directly. |
 | [M1-T07](M1-T07-worker-boundary.md) | Authenticated web-to-worker vault transport | done | `task/M1-T07-worker-boundary` | 2 | PR #32 squash-merged. The worker verifies the user and company before dispatch. The response deadline now extends through pending writes. |
 | [M1-T08](M1-T08-safe-conversion.md) | Isolated file inspection, text extraction and conversion | in_progress | `task/M1-T08-safe-conversion` | 0 | The real PDF, DOCX and PPTX paths passed the initial sandbox check. Calc stopped on XLSX. Retest under unchanged limits and decline XLSX explicitly if it cannot run safely. |
-| [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T06, T07, T08, T24 and T31. |
+| [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T08, T24, T31, T34 and T35. T09 will handle upload and registration. |
 | [M1-T10](M1-T10-record-tables.md) | Company profiles and role history persistence | todo | `task/M1-T10-record-tables` | 0 | Wait for T03, T24 and T26. |
 | [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | todo | `task/M1-T11-analysis-jobs` | 0 | Wait for T09, T10. |
 | [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Wait for T02, T04, T08, T09, T11. |
@@ -92,6 +92,8 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T31](M1-T31-service-rpc.md) | Private worker client for scoped vault procedures | in_review | `task/M1-T31-service-rpc` | 0 | PR #35 at b8afe68. Fresh reviewer assigned to examine authorization, credential handling and the loopback checks. T09 owns integration. |
 | [M1-T32](M1-T32-directory-ui.md) | People and organization directory in the Record workspace | in_progress | `task/M1-T32-directory-ui` | 0 | Executor assigned the directory and its isolated browser tests. The Record view is the only active UI task. |
 | [M1-T33](M1-T33-scalar-punctuation.md) | Consistent punctuation in monetary scales and range connectors | in_progress | `task/M1-T33-scalar-punctuation` | 0 | Executor assigned against PR #30 at a2a6034. Independent review precedes integration into M1-T29. |
+| [M1-T34](M1-T34-vault-download.md) | Authenticated original version download handler | todo | `task/M1-T34-vault-download` | 0 | Wait for T02, T06, T07, T31. |
+| [M1-T35](M1-T35-vault-catalog.md) | Document metadata worker handler | todo | `task/M1-T35-vault-catalog` | 0 | Wait for T07, T24, T31. |
 
 ## Local verification environment
 
