@@ -68,13 +68,14 @@ checks can run with no credentials. They verify that each process is serving HTT
 
 For database features, start the local Supabase project with `pnpm db:start` and apply the
 migrations with `pnpm db:migrate`. Configuration keys are listed in [`.env.example`](.env.example).
-The worker reads `.env.local` in the repository root. Next.js reads `apps/web/.env.local`. Put the
-public Supabase URL and client key in the web file and keep worker credentials in the root file.
-Root `pnpm dev` runs Turbo in strict mode. Its application environment allowlist is `APP_URL`,
-`NEXT_PUBLIC_*`, `PORT` and `WORKER_HEALTH_PORT`. The web process also receives `SMTP_HOST`,
-`SMTP_PORT`, `SMTP_FROM`, `SMTP_USER` and `SMTP_PASSWORD` from the shell. For other settings, use
-the `.env.local` files or launch a service directly with `pnpm --filter @opencharter/web dev` or
-`pnpm --filter @opencharter/worker dev` to use its shell environment.
+The worker reads `.env.local` in the repository root. Next.js reads `apps/web/.env.local`. Configure the
+public Supabase URL and client key for each service that uses Supabase. Keep worker credentials in the
+root file. Root `pnpm dev` runs Turbo in strict mode. Both tasks receive `APP_URL`, `NEXT_PUBLIC_*`
+and `PORT` from the shell. The web task also receives SMTP settings and `VAULT_WORKER_ORIGIN`.
+The worker task also receives `WORKER_HEALTH_PORT`, `APP_ENCRYPTION_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
+and `OPENCHARTER_CONVERTER_LIBREOFFICE`. For other settings use the service's `.env.local` file or
+launch it directly with `pnpm --filter @opencharter/web dev` or `pnpm --filter @opencharter/worker dev`.
+See the [private vault transport setup](docs/worker-vault.md) for local and cross-host configuration.
 
 Run `pnpm db:start` before requesting or opening a local sign-in link and after restarting the
 local Kong container. The command starts Postgres, Kong, Auth, PostgREST and Mailpit, disables
