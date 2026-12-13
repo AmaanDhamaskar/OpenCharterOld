@@ -162,9 +162,11 @@ T50 supplies internal helpers in `apps/worker/src/documents/extraction-payloads.
 Authorize and authenticate each envelope under its exact context before passing plaintext to a
 reader. The readers take private `Uint8Array` views and validate their entire byte span. JSON must
 be UTF-8 without a leading BOM, with strict shapes and unique decoded object member names. Legal
-JSON whitespace, member order and string escapes are supported. Zero suggestions use the exact
-two bytes `[]` as required by publication. Invalid payloads raise `ExtractionPayloadError` with a
-fixed message.
+JSON whitespace, member order and string escapes are supported. Page numbers and source offsets
+must represent exact integers in the original JSON, including when written with decimal points or
+exponents. The same check applies to injected model responses. Zero suggestions use the exact two
+bytes `[]` as required by publication. Invalid payloads raise `ExtractionPayloadError` with a fixed
+message.
 
 Pages are consecutive from 1 with at most 256 total, 65,536 UTF-16 units per page and 1,048,576
 units per document. Page text preserves complete Unicode characters and its original whitespace.

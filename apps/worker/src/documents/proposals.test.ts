@@ -406,6 +406,30 @@ describe("serialized proposal responses", () => {
     await rejectsResponse(response);
   });
 
+  it.each([
+    ['"page":1', '"page":1.0000000000000001'],
+    ['"page":1', String.raw`"pag\u0065" : 100.00000000000001e-2`],
+    ['"start":0', '"start":1e-400'],
+    ['"start":0', '"start":-1e-400'],
+    [
+      `"end":${draft.source.end}`,
+      `"end":${draft.source.end}.00000000000000001`,
+    ],
+  ])("rejects an inexact locator token %s as %s", async (original, invalid) => {
+    await rejectsResponse(`[${entry.replace(original, invalid)}]`);
+  });
+
+  it("accepts exactly integral locators expressed with decimals and exponents", async () => {
+    const response = `[${entry
+      .replace('"page":1', '"page":0.0100e+2')
+      .replace('"start":0', '"start":0.0e-999999999999999999999')
+      .replace(`"end":${draft.source.end}`, `"end":${draft.source.end}0E-1`)}]`;
+    expect(validateTermProposals([page], response)).toEqual([draft]);
+    await expect(
+      proposeTermsWithModel([page], () => response),
+    ).resolves.toEqual([draft]);
+  });
+
   it("accepts legal whitespace, escapes, member order and repeated proposals", async () => {
     const escaped = JSON.stringify(draft.value)
       .replace("🪴", String.raw`\uD83E\uDEB4`)

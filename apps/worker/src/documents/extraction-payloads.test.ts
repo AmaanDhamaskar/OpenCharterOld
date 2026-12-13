@@ -158,6 +158,7 @@ describe("document extraction payloads", () => {
     ["nonstring text", '[{"page":1,"text":true}]'],
     ["missing text", '[{"page":1}]'],
     ["zero-based numbering", '[{"page":0,"text":"Ember"}]'],
+    ["fractional numbering", '[{"page":1.0000000000000001,"text":"Ember"}]'],
     ["lone high surrogate", '[{"page":1,"text":"Ember\\ud83d"}]'],
     ["lone low surrogate", '[{"page":1,"text":"Ember\\udef0"}]'],
     ["nested array", '[[{"page":1,"text":"Ember"}]]'],
@@ -423,6 +424,50 @@ describe("document extraction payloads", () => {
         metadata,
       ),
     ).toThrow(ExtractionPayloadError);
+  });
+
+  describe("numeric locator tokens", () => {
+    const text = "1.0000000000000001 and 1e-400";
+    const page = { page: 1, text };
+    const proposal = {
+      field: "party",
+      value: text,
+      source: { page: 1, start: 0, end: text.length, quote: text },
+    };
+    const encoded = serializeExtractionPayloads([page], [proposal], "text");
+    const json = encoded.suggestionsBytes.toString();
+
+    it.each([
+      ['"page":1', '"page":1.0000000000000001'],
+      ['"start":0', '"start":1e-400'],
+      [`"end":${text.length}`, `"end":${text.length}.00000000000000001`],
+    ])("rejects an inexact stored locator %s as %s", (original, invalid) => {
+      expect(() =>
+        readExtractionPayloads(
+          encoded.textBytes,
+          Buffer.from(json.replace(original, invalid)),
+          encoded.metadata,
+        ),
+      ).toThrow(ExtractionPayloadError);
+    });
+
+    it("accepts exactly integral locators and preserves numeric-looking text", () => {
+      const pageJson = encoded.textBytes
+        .toString()
+        .replace('"page":1', '"page":1.0');
+      const proposalJson = json
+        .replace('"page":1', '"page":10e-1')
+        .replace('"start":0', '"start":0e-400')
+        .replace(`"end":${text.length}`, `"end":${text.length}.00`);
+
+      expect(
+        readExtractionPayloads(
+          Buffer.from(pageJson),
+          Buffer.from(proposalJson),
+          encoded.metadata,
+        ),
+      ).toEqual({ pages: [page], proposals: [proposal] });
+    });
   });
 
   it("keeps maximum page, document, proposal and citation sizes intact", () => {
