@@ -74,6 +74,19 @@ In the Supabase dashboard, open Authentication → Sign In / Providers → Email
 Review any accounts created during an earlier period of auto-confirmation before they redeem
 invitations. [Supabase password authentication](https://supabase.com/docs/guides/auth/passwords)
 
+Set `NEXT_PUBLIC_SUPABASE_URL` to the canonical HTTPS API origin, or an HTTP loopback origin for
+local development. It takes an origin without a path, query or fragment. The web app's server-side
+Supabase SDK requests, including Auth token exchange and refresh and PostgREST queries, require
+direct responses from that origin and fail on HTTP redirects, including same-origin redirects.
+Configure gateways and reverse proxies to handle `/auth/v1/` and `/rest/v1/` directly. Use the final
+HTTPS origin if an alias or HTTP listener redirects there, and handle any path rewrites upstream
+without sending a redirect to the app.
+
+The email verification link still uses browser navigation to Supabase Auth and then to the allowed
+application callback. The callback's SDK code exchange requires a direct API response. This uses
+native Fetch with the existing MIT-licensed `@supabase/ssr` 0.12.7 and `@supabase/supabase-js` 2.120.0.
+The existing environment variables and session client API stay the same.
+
 ## Hosted integration checks
 
 Use a dedicated Supabase test project with an empty application schema, a direct connection or
