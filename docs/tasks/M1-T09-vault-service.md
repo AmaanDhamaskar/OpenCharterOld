@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T09-vault-service |
 | Base | milestone/M1 |
 | Depends on | T05, T06, T07, T08, T24, T31, T34, T35 |
@@ -66,3 +66,5 @@ I read the entire 20-file diff at 7b385a5. The caller, company, original bytes, 
 - in_review — PR #57 at dfd0b02. Fourth review assigned. The executor passed 111 real checks after fixing the blank Office setting and early cancellation race in the launcher process group.
 
 - in_review — APPROVE. Hosted run 49114855295 passed. 792 unit tests and 111 opt-in tests passed, including real sandboxed inspection, cancellation during startup and active execution, and PDF uploads with the sample settings.
+
+- done — PR #57 squash-merged. Authenticated uploads, audited downloads and metadata edits registered. Use the optional abort signal on T12 conversion.
