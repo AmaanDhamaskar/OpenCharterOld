@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T13, T31, T34, T39, T42.
 
 - in_progress — Executor assigned T13 and T39 worker transport on the approved T31 user API. Update docs/extraction-reads.md to reflect this split. Avoid the lower-level T49 service-rpc-transport changes.
+
+- in_progress — The T31 allowlist also requires five names in service-rpc-transport.ts. Use the existing 12 MiB limit for each. Preserve T49 dispatch checks. Update the transport owner in docs/extraction-reads.md.
