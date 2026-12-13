@@ -529,3 +529,195 @@ test("revoked invitation cannot add a verified user and callback ignores externa
   expect(callback.status()).toBe(303);
   expect(callback.headers().location).toBe("/sign-in?notice=link");
 });
+
+test("admins can navigate and revoke access on later company access pages", async ({
+  page,
+  authEnvironment,
+  createCompany,
+  createUser,
+}) => {
+  test.setTimeout(90_000);
+  const company = await createCompany("Fictional paged access company");
+  const otherCompany = await createCompany("Fictional foreign access company");
+  const admin = await createUser({
+    companyId: company,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  const otherAdmin = await createUser({
+    companyId: company,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  authEnvironment.query(`
+    update public.memberships set id = ('ffffffff' || substr('${company}', 9))::uuid
+      where company_id = '${company}' and user_id = '${admin.id}';
+    update public.memberships set id = ('fffffffe' || substr('${company}', 9))::uuid
+      where company_id = '${company}' and user_id = '${otherAdmin.id}';
+    with identities as (
+      insert into auth.users (id, aud, role, email, email_confirmed_at, created_at, updated_at)
+      select gen_random_uuid(), 'authenticated', 'authenticated',
+        'fictional-access-member-' || n || '-${company}@example.test', now(), now(), now()
+      from generate_series(1, 22) n returning id, email
+    )
+    insert into public.memberships (id, company_id, user_id, role, updated_at)
+    select (lpad(split_part(email, '-', 4), 8, '0') || substr('${company}', 9))::uuid,
+      '${company}', id, 'member', '2026-12-01 12:00:00.123456+00'
+    from identities;
+    insert into public.invitations (id, company_id, email, role, token_hash, created_at, expires_at)
+    select (lpad(n::text, 8, '0') || substr('${company}', 9))::uuid, '${company}',
+      'fictional-access-invitation-' || n || '-${company}@example.test', 'member',
+      encode(extensions.digest('${company}:' || n, 'sha256'), 'hex'),
+      now() - interval '1 day', now() + interval '6 days'
+    from generate_series(1, 22) n;
+  `);
+
+  const accessPath = `/settings/access/${company}`;
+  const invitationEmail = `fictional-access-invitation-1-${company}@example.test`;
+  const memberEmail = `fictional-access-member-21-${company}@example.test`;
+  const invitations = page.getByRole("region", {
+    name: "Invitations",
+    exact: true,
+  });
+  const members = page.getByRole("region", { name: "Members", exact: true });
+  const invitation = invitations
+    .getByRole("listitem")
+    .filter({ hasText: invitationEmail });
+  const member = members.getByRole("listitem").filter({ hasText: memberEmail });
+
+  await signIn(page, admin);
+  await page.goto(accessPath);
+  await expect(members.getByRole("listitem")).toHaveCount(20);
+  await expect(invitations.getByRole("listitem")).toHaveCount(20);
+  await expect(members.getByText(admin.email, { exact: true })).toHaveCount(0);
+  await expect(member).toHaveCount(0);
+  await expect(invitation).toHaveCount(0);
+
+  const nextInvitations = invitations.getByRole("link", {
+    name: "Next invitations page",
+  });
+  await nextInvitations.focus();
+  await nextInvitations.press("Enter");
+  await expect(invitation).toBeVisible();
+  await expect(invitations.getByRole("listitem")).toHaveCount(2);
+  await expect(nextInvitations).toHaveCount(0);
+  await invitations
+    .getByRole("link", { name: "Previous invitations page" })
+    .click();
+  await expect(invitation).toHaveCount(0);
+  await expect(invitations.getByRole("listitem")).toHaveCount(20);
+  await nextInvitations.click();
+  await expect(invitation).toBeVisible();
+
+  const nextMembers = members.getByRole("link", { name: "Next members page" });
+  await nextMembers.focus();
+  await nextMembers.press("Enter");
+  await expect(member).toBeVisible();
+  await expect(members.getByText(admin.email, { exact: true })).toBeVisible();
+  await expect(nextMembers).toHaveCount(0);
+  await expect(invitation).toBeVisible();
+  const later = new URL(page.url());
+  expect([...later.searchParams.keys()].sort()).toEqual([
+    "invitations",
+    "members",
+  ]);
+  expect(later.searchParams.get("invitations")).toMatch(
+    /^next~[0-9a-f-]{36}~\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u,
+  );
+  expect(later.searchParams.get("members")).toMatch(/^next~[0-9a-f-]{36}$/u);
+
+  await page.goto(`${accessPath}?members=invalid&invitations=invalid`);
+  await expect(members.getByRole("alert")).toHaveText(
+    "This member page link is invalid.",
+  );
+  await expect(invitations.getByRole("alert")).toHaveText(
+    "This invitation page link is invalid.",
+  );
+  await members.getByRole("link", { name: "First members page" }).click();
+  await expect(members.getByRole("listitem")).toHaveCount(20);
+  await page.goto(
+    `${accessPath}?members=next~ffffffff-ffff-ffff-ffff-ffffffffffff`,
+  );
+  await expect(members.getByText("No members on this page.")).toBeVisible();
+  await expect(
+    members.getByRole("link", { name: "First members page" }),
+  ).toBeVisible();
+  await page.goto(`${accessPath}${later.search}`);
+
+  await invitation
+    .getByLabel(`Approve revoking the invitation for ${invitationEmail}`)
+    .check();
+  await invitation.getByRole("button", { name: "Revoke invitation" }).click();
+  await expect(page.getByRole("status")).toHaveText("Invitation revoked.");
+  await expect(invitation.getByText(/· revoked ·/u)).toBeVisible();
+  await expect(
+    invitation.getByRole("button", { name: "Revoke invitation" }),
+  ).toHaveCount(0);
+
+  const manage = member.getByText(`Manage access for ${memberEmail}`, {
+    exact: true,
+  });
+  await manage.click();
+  const revoke = member.getByRole("button", {
+    name: "Revoke access",
+    exact: true,
+  });
+  // Submit without native required-field validation to exercise the server approval check.
+  await revoke.evaluate((button) => {
+    const form = (button as HTMLButtonElement).form;
+    if (form) form.noValidate = true;
+  });
+  await revoke.click();
+  await expect(page.getByRole("status")).toHaveText(
+    "Confirm the access change before submitting.",
+  );
+  if (!(await revoke.isVisible())) await manage.click();
+  await member
+    .getByLabel(`Approve removing company access for ${memberEmail}`)
+    .check();
+  await revoke.click();
+  await expect(page.getByRole("status")).toHaveText(
+    "Membership access revoked.",
+  );
+  await expect(member).toHaveCount(0);
+  await expect(members.getByText(admin.email, { exact: true })).toBeVisible();
+  await expect(invitation).toBeVisible();
+  await members.getByRole("link", { name: "Previous members page" }).click();
+  await expect(members.getByRole("listitem")).toHaveCount(20);
+  await expect(invitation).toBeVisible();
+
+  const unavailable = page.getByRole("heading", { name: "Page unavailable" });
+  await page.goto(`/settings/access/${otherCompany}${later.search}`);
+  await expect(unavailable).toBeVisible();
+  await expect(members).toHaveCount(0);
+
+  await page.goto(`${accessPath}${later.search}`);
+  const survivorEmail = `fictional-access-member-22-${company}@example.test`;
+  const survivor = members
+    .getByRole("listitem")
+    .filter({ hasText: survivorEmail });
+  await survivor
+    .getByText(`Manage access for ${survivorEmail}`, { exact: true })
+    .click();
+  await survivor
+    .getByLabel(`Approve removing company access for ${survivorEmail}`)
+    .check();
+  authEnvironment.query(`
+    update public.memberships set role = 'member'
+    where company_id = '${company}' and user_id = '${admin.id}';
+  `);
+  await survivor
+    .getByRole("button", { name: "Revoke access", exact: true })
+    .click();
+  await expect(unavailable).toBeVisible();
+  expect(
+    authEnvironment.query(`
+    select count(*) from public.memberships
+    where company_id = '${company}' and id = ('00000022' || substr('${company}', 9))::uuid;
+  `),
+  ).toBe("1");
+
+  await page.goto(`${accessPath}${later.search}`);
+  await expect(unavailable).toBeVisible();
+  await expect(invitations).toHaveCount(0);
+});

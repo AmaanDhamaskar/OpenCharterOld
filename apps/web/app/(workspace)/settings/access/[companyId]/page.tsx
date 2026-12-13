@@ -1,25 +1,33 @@
 import {
   getInvitationStatus,
-  invitationSchema,
   membershipRoleSchema,
   workspaceScopeSchema,
-  workspaceScopesSchema,
   type MembershipRole,
   type WorkspaceScope,
 } from "@opencharter/core";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { z } from "zod";
-import {
-  companyIdSchema,
-  membershipTimestampSchema,
-} from "../../../../../lib/auth/access-inputs";
+import { companyIdSchema } from "../../../../../lib/auth/access-inputs";
 import styles from "../../../../../lib/auth/auth.module.css";
 import {
   getSessionMembership,
   getSessionUser,
 } from "../../../../../lib/auth/session";
 import { createSessionClient } from "../../../../../lib/auth/supabase";
+import {
+  listInvitations,
+  listMembers,
+  stillCompanyAdmin,
+} from "./access-listing";
+import {
+  accessHref,
+  accessViewParams,
+  parseAccessView,
+  type AccessList,
+  type AccessView,
+  type Cursor,
+} from "./access-view";
 import {
   issueInvitation,
   revokeInvitation,
@@ -62,14 +70,6 @@ const workspaceNames: Record<WorkspaceScope, string> = {
   governance: "Governance",
   fundraising: "Fundraising",
 };
-const membershipRow = z.object({
-  id: z.guid(),
-  user_id: z.guid(),
-  email: z.string().nullable(),
-  role: membershipRoleSchema,
-  workspace_scopes: workspaceScopesSchema,
-  updated_at: membershipTimestampSchema,
-});
 const date = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",
   timeZone: "UTC",
@@ -122,33 +122,90 @@ function Approval({ children }: { children: ReactNode }) {
   );
 }
 
+function ViewFields({ view }: { view: AccessView }) {
+  return [...accessViewParams(view)].map(([name, value]) => (
+    <input key={name} type="hidden" name={name} value={value} />
+  ));
+}
+
+function Pagination<Position>({
+  list,
+  page,
+  href,
+  reset,
+}: {
+  list: AccessList;
+  page?: { previous?: Cursor<Position>; next?: Cursor<Position> };
+  href: (cursor?: Cursor<Position>) => string;
+  reset: boolean;
+}) {
+  if (!reset && !page?.previous && !page?.next) return null;
+  return (
+    <nav
+      aria-label={`${list === "members" ? "Members" : "Invitations"} pagination`}
+      className="mt-3 flex flex-wrap gap-x-5 gap-y-2"
+    >
+      {reset && (
+        <Link
+          className="inline-flex min-h-6 items-center"
+          href={href()}
+          prefetch={false}
+        >
+          First {list} page
+        </Link>
+      )}
+      {page?.previous && (
+        <Link
+          className="inline-flex min-h-6 items-center"
+          href={href(page.previous)}
+          prefetch={false}
+        >
+          Previous {list} page
+        </Link>
+      )}
+      {page?.next && (
+        <Link
+          className="inline-flex min-h-6 items-center"
+          href={href(page.next)}
+          prefetch={false}
+        >
+          Next {list} page
+        </Link>
+      )}
+    </nav>
+  );
+}
+
 export default async function AccessPage({
   params,
   searchParams,
 }: PageProps<"/settings/access/[companyId]">) {
-  const { companyId } = await params;
-  if (!companyIdSchema.safeParse(companyId).success) notFound();
-  if (!(await getSessionUser())) redirect("/sign-in");
+  const requested = companyIdSchema.safeParse((await params).companyId);
+  if (!requested.success) notFound();
+  const companyId = requested.data.toLowerCase();
+  const user = await getSessionUser();
+  if (!user) redirect("/sign-in");
   const company = await getSessionMembership(companyId);
   if (company?.role !== "admin") notFound();
   const client = await createSessionClient();
   if (!client) notFound();
 
-  const [people, invites] = await Promise.all([
-    client.rpc("list_company_membership_access", { p_company_id: companyId }),
-    client
-      .from("invitations")
-      .select(
-        "id, company_id, email, role, workspace_scopes, created_at, updated_at, created_by, expires_at, accepted_at, revoked_at",
-      )
-      .eq("company_id", companyId)
-      .order("created_at", { ascending: false }),
+  const search = await searchParams;
+  const { members, invitations } = parseAccessView(search);
+  const view = { members: members.data, invitations: invitations.data };
+  const [people, invites] = await Promise.allSettled([
+    members.success ? listMembers(client, companyId, members.data) : undefined,
+    invitations.success
+      ? listInvitations(client, companyId, invitations.data)
+      : undefined,
   ]);
-  if (people.error || invites.error)
-    throw new Error("Could not load company access");
-  const memberships = z.array(membershipRow).parse(people.data);
-  const invitations = z.array(invitationSchema).parse(invites.data);
-  const { notice } = await searchParams;
+  // Neither the visible roster page nor a cached membership is an authority check.
+  if (!(await stillCompanyAdmin(client, companyId, user.id))) notFound();
+  const membershipPage =
+    people.status === "fulfilled" ? people.value : undefined;
+  const invitationPage =
+    invites.status === "fulfilled" ? invites.value : undefined;
+  const { notice } = search;
   const message =
     typeof notice === "string" && Object.hasOwn(notices, notice)
       ? notices[notice as keyof typeof notices]
@@ -168,6 +225,7 @@ export default async function AccessPage({
           action={issueInvitation.bind(null, companyId)}
           aria-label="Send a company invitation"
         >
+          <ViewFields view={{ members: view.members }} />
           <label className={styles.field}>
             Invitee email address
             <input type="email" name="email" maxLength={254} required />
@@ -182,12 +240,24 @@ export default async function AccessPage({
         </form>
       </section>
       <section aria-labelledby="invitations-heading">
-        <h2 id="invitations-heading">Invitations</h2>
-        {invitations.length === 0 ? (
-          <p>No invitations yet.</p>
+        <h2 id="invitations-heading" tabIndex={-1}>
+          Invitations
+        </h2>
+        {!invitations.success ? (
+          <p role="alert">This invitation page link is invalid.</p>
+        ) : !invitationPage ? (
+          <p role="alert">
+            Could not load invitations. Reload the page to try again.
+          </p>
+        ) : invitationPage.items.length === 0 ? (
+          <p>
+            {view.invitations
+              ? "No invitations on this page."
+              : "No invitations yet."}
+          </p>
         ) : (
           <ul>
-            {invitations.map((invite) => {
+            {invitationPage.items.map((invite) => {
               const status = getInvitationStatus(invite, now);
               return (
                 <li key={invite.id}>
@@ -201,6 +271,7 @@ export default async function AccessPage({
                     <form
                       action={revokeInvitation.bind(null, companyId, invite.id)}
                     >
+                      <ViewFields view={view} />
                       <Approval>
                         Approve revoking the invitation for {invite.email}
                       </Approval>
@@ -212,58 +283,96 @@ export default async function AccessPage({
             })}
           </ul>
         )}
+        <Pagination
+          list="invitations"
+          page={invitationPage}
+          reset={
+            !invitations.success ||
+            (view.invitations !== undefined && !invitationPage?.items.length)
+          }
+          href={(cursor) =>
+            `${accessHref(companyId, { ...view, invitations: cursor })}#invitations-heading`
+          }
+        />
       </section>
       <section aria-labelledby="members-heading">
-        <h2 id="members-heading">Members</h2>
-        <ul>
-          {memberships.map((member) => {
-            const name = member.email ?? member.user_id;
-            return (
-              <li key={member.id}>
-                <strong>{name}</strong>
-                <div>
-                  {roleNames[member.role]} ·{" "}
-                  {member.role === "admin"
-                    ? "All workspaces"
-                    : member.workspace_scopes
-                        .map((scope) => workspaceNames[scope])
-                        .join(", ") || "No workspaces"}
-                </div>
-                <details>
-                  <summary>Manage access for {name}</summary>
-                  <form
-                    action={updateMembership.bind(
-                      null,
-                      companyId,
-                      member.id,
-                      member.updated_at,
-                    )}
-                  >
-                    <AssignmentFields
-                      role={member.role}
-                      scopes={member.workspace_scopes}
-                    />
-                    <Approval>Approve the selected access for {name}</Approval>
-                    <button type="submit">Update access</button>
-                  </form>
-                  <form
-                    action={revokeMembership.bind(
-                      null,
-                      companyId,
-                      member.id,
-                      member.updated_at,
-                    )}
-                  >
-                    <Approval>
-                      Approve removing company access for {name}
-                    </Approval>
-                    <button type="submit">Revoke access</button>
-                  </form>
-                </details>
-              </li>
-            );
-          })}
-        </ul>
+        <h2 id="members-heading" tabIndex={-1}>
+          Members
+        </h2>
+        {!members.success ? (
+          <p role="alert">This member page link is invalid.</p>
+        ) : !membershipPage ? (
+          <p role="alert">
+            Could not load members. Reload the page to try again.
+          </p>
+        ) : membershipPage.items.length === 0 ? (
+          <p>No members on this page.</p>
+        ) : (
+          <ul>
+            {membershipPage.items.map((member) => {
+              const name = member.email ?? member.user_id;
+              return (
+                <li key={member.id}>
+                  <strong>{name}</strong>
+                  <div>
+                    {roleNames[member.role]} ·{" "}
+                    {member.role === "admin"
+                      ? "All workspaces"
+                      : member.workspace_scopes
+                          .map((scope) => workspaceNames[scope])
+                          .join(", ") || "No workspaces"}
+                  </div>
+                  <details>
+                    <summary>Manage access for {name}</summary>
+                    <form
+                      action={updateMembership.bind(
+                        null,
+                        companyId,
+                        member.id,
+                        member.updated_at,
+                      )}
+                    >
+                      <ViewFields view={view} />
+                      <AssignmentFields
+                        role={member.role}
+                        scopes={member.workspace_scopes}
+                      />
+                      <Approval>
+                        Approve the selected access for {name}
+                      </Approval>
+                      <button type="submit">Update access</button>
+                    </form>
+                    <form
+                      action={revokeMembership.bind(
+                        null,
+                        companyId,
+                        member.id,
+                        member.updated_at,
+                      )}
+                    >
+                      <ViewFields view={view} />
+                      <Approval>
+                        Approve removing company access for {name}
+                      </Approval>
+                      <button type="submit">Revoke access</button>
+                    </form>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <Pagination
+          list="members"
+          page={membershipPage}
+          reset={
+            !members.success ||
+            (view.members !== undefined && !membershipPage?.items.length)
+          }
+          href={(cursor) =>
+            `${accessHref(companyId, { ...view, members: cursor })}#members-heading`
+          }
+        />
       </section>
     </section>
   );
