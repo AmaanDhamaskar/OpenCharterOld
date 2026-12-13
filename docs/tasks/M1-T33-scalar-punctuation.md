@@ -33,3 +33,5 @@ Only apps/worker/src/documents/proposals-scalars.ts, per-page and quote length c
 - todo — Also enforce the original code-unit limits that bound punctuation inspection. The T08 converter check exposed a difference in Zod length semantics and I independently confirmed it on this branch.
 
 - in_progress — Executor assigned against PR #30 at a2a6034. Independent review precedes integration into M1-T29.
+
+- in_progress — Resumed executor at 211f36c on the T29 candidate. Recheck punctuation and UTF-16 length limits.

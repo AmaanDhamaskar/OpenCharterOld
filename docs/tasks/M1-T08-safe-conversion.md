@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned conversion and content inspection using T25 isolation. Verify real Office files, synthetic PDFs and the fail-closed path.
 
 - in_progress — The real PDF, DOCX and PPTX paths passed the initial sandbox check. Calc stopped on XLSX. Retest under unchanged limits and decline XLSX explicitly if it cannot run safely.
+
+- in_progress — Resumed executor at 44f2b5f. Confirm parser checks in the real sandbox. XLSX declined after the installed Calc build stopped under the limits.

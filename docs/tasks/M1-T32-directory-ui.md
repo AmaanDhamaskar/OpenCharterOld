@@ -29,3 +29,5 @@ apps/web/app/(workspace)/record/directory, a link from [workspace]/workspace-con
 - todo — Split directory views and edits from T19 using the approved T03 and T26 contracts.
 
 - in_progress — Executor assigned the directory and its isolated browser tests. The Record view is the only active UI task.
+
+- in_progress — Resumed executor with staged directory UI. Retry the startup timeout with exclusive access for isolated browser verification.

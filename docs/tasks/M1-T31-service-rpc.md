@@ -32,3 +32,5 @@ apps/worker/src/documents/service-rpc*.ts and docs/vault-rpc.md only. Use T07’
 - in_progress — Executor assigned the service-role transport with mandatory company and actor scope and a fixed list of allowed procedures.
 
 - in_review — PR #35 at b8afe68. Fresh reviewer assigned to examine authorization, credential handling and the loopback checks. T09 owns integration.
+
+- in_review — PR #35 at b8afe68. Fresh review reassigned after restart. Hosted run 49054401695 passed.
