@@ -64,3 +64,5 @@ After the earlier direct fixes I split the punctuation work into T33. Combined r
 - in_review — PR #30 at 3d788da. My synthetic check found that U+200B inside million or through allows the leading value through as standalone. Normal and U+2060 controls were correctly rejected. Hold for independent review and resolve before integration.
 
 - changes_requested — Round 6. Queue the second fix of the rewrite for U+200B splitting words and years. The reviewer confirmed the two cases I reproduced. Hosted run 49079559561 passed. Keep support for U+200B separating currency names from connectors.
+
+- changes_requested — Second fix of rewrite assigned. Preserve recognition of tokens split by invisible formatting and of real separators. Generate checks at all internal positions.
