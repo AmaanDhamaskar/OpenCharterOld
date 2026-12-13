@@ -72,6 +72,7 @@ export async function readVaultMetadata(
         apikey: config.key,
         Authorization: bearer,
         "Cache-Control": "no-store",
+        Prefer: "timezone=UTC",
       },
       signal,
     });

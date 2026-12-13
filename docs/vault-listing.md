@@ -35,8 +35,9 @@ Each catalog entry contains `id`, `company_id`, `title`, `folder`, `workspace_sc
 `metadata_revision`, `created_at`, `updated_at`, `tags` and `head`. Render titles and tags as text.
 `tags` contains sorted canonical labels. `head` contains `id`, `company_id`, `document_id` and
 `version_number` of the latest version. A history or exact version entry adds `media_type`,
-`size_bytes`, `created_at` and `created_by` to those version identity fields. Timestamps use UTC
-with six fractional digits. Version entries contain metadata only.
+`size_bytes`, `created_at` and `created_by` to those version identity fields. Reads request UTC
+from PostgREST and return timestamps with six fractional digits. Catalog cursors require a valid
+UTC date and time with a year from 0001 to 9999. Version entries contain metadata only.
 
 Use the displayed `document.head.id` and `document.metadata_revision` as the expected head and
 revision when editing metadata. For an append, use the displayed head ID as the expected version.

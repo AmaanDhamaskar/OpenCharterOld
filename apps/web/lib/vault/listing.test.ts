@@ -119,6 +119,7 @@ it("scopes the explicit catalog projection and returns a matching head and revis
       Authorization: "Bearer synthetic.verified.member",
       apikey: "synthetic-publishable-key",
       "Cache-Control": "no-store",
+      Prefer: "timezone=UTC",
     },
   });
   const query = queryAt(0);
@@ -167,7 +168,12 @@ it("pages equal creation times by descending UUID and preserves microseconds", a
   expect(first.items.map((row) => row.id)).toEqual([id("b")]);
   expect(first.nextCursor).toEqual({ createdAt: timestamp, id: id("b") });
   expect(second.items.map((row) => row.id)).toEqual([selection.documentId]);
+  expect(second.nextCursor).toEqual({
+    createdAt: timestamp,
+    id: selection.documentId,
+  });
   expect(third.items.map((row) => row.id)).toEqual([id("f")]);
+  expect(third.items[0].created_at).toBe("2026-12-10T00:30:00.123449Z");
   expect(third.nextCursor).toBeNull();
   await expect(listVaultDocuments(filter)).resolves.toEqual({
     items: [],
@@ -179,6 +185,9 @@ it("pages equal creation times by descending UUID and preserves microseconds", a
     folder: "eq.formation",
     or: `(created_at.lt.${timestamp},and(created_at.eq.${timestamp},id.lt.${id("b")}))`,
   });
+  expect(queryAt(2).get("or")).toBe(
+    `(created_at.lt.${timestamp},and(created_at.eq.${timestamp},id.lt.${selection.documentId}))`,
+  );
 });
 
 it("bounds the default and largest pages without counting inaccessible rows", async () => {
@@ -329,6 +338,20 @@ it("rejects malformed folder, page and exact version inputs before I/O", async (
   expect(upstream).not.toHaveBeenCalled();
 });
 
+it("rejects a year-zero catalog cursor before I/O", async () => {
+  await expect(
+    listVaultDocuments({
+      workspaceScope: "record",
+      cursor: {
+        createdAt: "0000-01-01T00:00:00.123456Z",
+        id: selection.documentId,
+      },
+    }),
+  ).rejects.toMatchObject({ code: "invalid_request" });
+  expect(session).not.toHaveBeenCalled();
+  expect(upstream).not.toHaveBeenCalled();
+});
+
 it.each([
   ["wrong tenant", [{ ...document(), company_id: otherCompany }]],
   ["wrong workspace", [{ ...document(), workspace_scope: "legal" }]],
@@ -338,6 +361,10 @@ it.each([
   [
     "bad timestamp",
     [{ ...document(), created_at: "2026-06-31T03:01:00+00:00" }],
+  ],
+  [
+    "year-zero timestamp",
+    [{ ...document(), created_at: "0000-01-01T00:00:00+00:00" }],
   ],
   ["invalid UTF-16", [{ ...document(), title: "\ud800" }]],
   ["blank title", [{ ...document(), title: " \t\n" }]],

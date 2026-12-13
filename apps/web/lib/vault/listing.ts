@@ -29,7 +29,8 @@ const utcTimestamp = z.iso
       /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,6}))?(?:Z|\+00:00)$/u.exec(
         value,
       );
-    if (!match) {
+    // PostgreSQL has no year zero.
+    if (!match || value.startsWith("0000-")) {
       ctx.issues.push({
         code: "custom",
         input: value,
