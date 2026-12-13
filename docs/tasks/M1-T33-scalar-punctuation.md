@@ -43,3 +43,5 @@ Only apps/worker/src/documents/proposals-scalars.ts, per-page and quote length c
 - in_review — PR #38 at 4c35b2c. Fresh reviewer assigned to check the distinct bullet regression and inclusive range connectors.
 
 - changes_requested — Round 2. Queue a second fix for compact prose compounds in distinct bullet lines, while retaining rejection of actual scale suffixes. Hosted run 49058778928 passed.
+
+- changes_requested — Second fix executor assigned to distinguish prose compounds after a bullet from genuine scale suffixes. Preserve exact amount and date regressions.
