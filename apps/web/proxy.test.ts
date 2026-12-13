@@ -2,11 +2,10 @@ import { NextRequest } from "next/server";
 import { expect, it, vi } from "vitest";
 import { proxy } from "./proxy";
 
+vi.mock("server-only", () => ({}));
 vi.mock("./lib/auth/config", () => ({
   supabaseConfig: () => ({ url: "http://127.0.0.1", key: "fixture" }),
-}));
-vi.mock("./lib/auth/supabase", () => ({
-  authCookieOptions: () => ({}),
+  secureAuthCookies: () => false,
 }));
 vi.mock("@supabase/ssr", () => ({
   createServerClient: (
