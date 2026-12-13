@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T14-term-service |
 | Base | milestone/M1 |
-| Depends on | T12, T13, T39, T43 |
+| Depends on | T12, T13, T39, T43, T50 |
 | Requirements | REC-4, REC-5, REC-6, ROLE-3, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T43 to encrypt and authenticate each decision independently. See [decision 0011](../decisions/0011-term-decisions.md).
 
 - todo — Enforce the T13 decision contract, including a 512 UTF-16 unit limit per reviewed value and 16 KiB of ciphertext per decision. See decision 0011.
+
+- todo — Use T50 to validate decrypted pages and ordered proposals before display and before each decision.

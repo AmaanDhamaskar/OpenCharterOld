@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T12-analysis-worker |
 | Base | milestone/M1 |
-| Depends on | T02, T04, T08, T09, T11, T38, T42 |
+| Depends on | T02, T04, T08, T09, T11, T38, T42, T49, T50 |
 | Requirements | REC-4, REC-5, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use decision 0010 and the T38 RPCs. Respect per-request bounds, scope every claim to a configured company and never put source bytes or credentials in messages.
 
 - todo — Use T42 for background transport. Check page and proposal counts and keep immutable order. See [decision 0011](../decisions/0011-term-decisions.md).
+
+- todo — Wire the T49 loop to the T12 processor and configure it in worker startup. Use T50 before sealing immutable arrays and preserve byte-identical retries.

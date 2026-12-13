@@ -72,10 +72,10 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T08, T24, T31, T34 and T35. T09 will handle upload and registration. |
 | [M1-T10](M1-T10-record-tables.md) | Company profiles and role history persistence | done | `task/M1-T10-record-tables` | 1 | PR #39 squash-merged. Company profiles use tenant directory references and only eligible Record document versions. T37 follows for appointments. |
 | [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | done | `task/M1-T11-analysis-jobs` | 2 | PR #44 squash-merged. The durable queue excludes privileged versions. T44 owns the next migration, then T38 completes encrypted publication. |
-| [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Use T42 for background transport. Check page and proposal counts and keep immutable order. See decision 0011. |
+| [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Wire the T49 loop to the T12 processor and configure it in worker startup. Use T50 before sealing immutable arrays and preserve byte-identical retries. |
 | [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | in_progress | `task/M1-T13-confirmed-terms` | 0 | Executor assigned the next migration after T38 for explicit human decisions. Bind the immutable T38 proposal index and T43 context under decision 0011. T39 owns the read path. Limit individual encrypted decision payloads to 16 KiB for the T39 review read. Include exact-boundary tests. See decision 0011. |
-| [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Use T43 to encrypt and authenticate each decision independently. See decision 0011. Enforce the T13 decision contract, including a 512 UTF-16 unit limit per reviewed value and 16 KiB of ciphertext per decision. See decision 0011. |
-| [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Wait for T12, T14 and T30. |
+| [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Use T50 to validate decrypted pages and ordered proposals before display and before each decision. |
+| [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Use T50 for authenticated text after decryption. Do not read proposal or decision values for search. |
 | [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Use the T48 upload route, T45 edits and downloads and T41 catalog reads. Exercise the real integration on T47 and keep UI-only browser checks runnable in CI. |
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
 | [M1-T18](M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
@@ -109,6 +109,8 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T46](M1-T46-record-operations.md) | Company profile and appointment operations | todo | `task/M1-T46-record-operations` | 0 | Wait for T03, T10, T32, T36, T37, T41. |
 | [M1-T47](M1-T47-vault-browser-runner.md) | Disposable authenticated vault browser runner | todo | `task/M1-T47-vault-browser-runner` | 0 | Wait for T09, T32. |
 | [M1-T48](M1-T48-upload-route.md) | Same-origin web upload for documents and versions | todo | `task/M1-T48-upload-route` | 0 | Wait for T09, T28, T41, T45. |
+| [M1-T49](M1-T49-extraction-polling.md) | Lease-aware extraction polling and settlement | todo | `task/M1-T49-extraction-polling` | 0 | Wait for T11, T38, T42. |
+| [M1-T50](M1-T50-extraction-payloads.md) | Canonical page and proposal validation for storage and review | todo | `task/M1-T50-extraction-payloads` | 0 | Wait for T04, T38. |
 
 ## Local verification environment
 
