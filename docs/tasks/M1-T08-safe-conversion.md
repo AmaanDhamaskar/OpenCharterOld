@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T08-safe-conversion |
 | Base | milestone/M1 |
 | Depends on | T25 |
@@ -60,3 +60,5 @@ I reviewed all six changed files in the integrated branch at 4905917 after two f
 - changes_requested — Round 3. I read the full diff and rewrote the remaining work to specify PNG palette and XML failure handling. Executor assigned on PR #37. All 54 existing integration tests and hosted run 49066446553 passed.
 
 - in_review — PR #37 at 2a63e16. Fresh fourth review assigned following the Office input rewrite. All 68 real converter integration tests passed under the unchanged limits.
+
+- changes_requested — Round 4. First fix of the rewrite assigned to enforce a shared XML encoding profile and separate worker I/O failures from invalid input. Both unit retries, all 68 real converter checks and hosted run 49071890916 passed.
