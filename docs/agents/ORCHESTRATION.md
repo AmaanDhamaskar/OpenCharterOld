@@ -46,8 +46,17 @@ executor.
 
 ## 3. Task files
 
-One Markdown file per task in `docs/tasks/`, named `M<n>-T<nn>-<slug>.md`, created from
-`docs/tasks/TEMPLATE.md`. A good task:
+Create the milestone folder `docs/tasks/M<n>/` when planning its first task. Copy
+`docs/tasks/TEMPLATE.md` to `docs/tasks/M<n>/M<n>-T<nn>-<slug>.md` for each task, including fixes
+and subtasks. Use the same milestone number in the folder, filename and Milestone field.
+Keep `STATUS.md` and `TEMPLATE.md` at the root of `docs/tasks/`.
+
+Link each task from `docs/tasks/STATUS.md` with a relative path such as
+`M1/M1-T01-vault-schema.md`. In a task file, use `../STATUS.md` for the ledger and
+`../../PRODUCT.md` for the product requirements. Check these links before dispatch.
+Task IDs, branch names and the review paths in section 4 stay the same.
+
+A good task:
 
 - fits in one pull request of reviewable size (aim for under about 600 changed lines excluding
   generated files and fixtures);

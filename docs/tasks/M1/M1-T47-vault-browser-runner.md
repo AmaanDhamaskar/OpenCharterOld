@@ -1,0 +1,35 @@
+# M1-T47 Disposable authenticated vault browser runner
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | in_progress |
+| Branch | task/M1-T47-vault-browser-runner |
+| Base | milestone/M1 |
+| Depends on | T09, T32 |
+| Requirements | REC-3, REC-4, ROLE-3, ROLE-4, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give T16, T17, T18 and T23 a reproducible way to exercise real worker authorization, encryption and inspection on the local test stack.
+
+## Scope
+
+Browser test runner scripts, Playwright configuration, test-only helpers and runner tests. Reuse the disposable Auth project. No product, workflow, migration or dependency changes.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Provide an explicit local integration option for authenticated browser tests that need T08 sandbox support. Start the real T09 worker against the exact disposable Supabase project on loopback. Give only the worker a fresh ephemeral master key and that project’s service credential via its environment. Ensure the web process receives the corresponding private worker origin without either secret. Keep all real deployment settings out of the fixtures and subprocesses.
+- [ ] Check readiness, reject port collisions, fail safely on unavailable prerequisites, and clean up on failures or cancellation. Preserve the gateway, email confirmation, disabled logging and local-only protections. Never print or persist credentials, links or document content. Test isolation and failure handling.
+- [ ] Demonstrate a real request reaching the worker with disposable Auth and record the sanitized outcome. Keep existing browser stages usable on hosts without a converter. Document the command and the extension point for per-company job processing in T12 and T17. T16 owns the complete interactive upload scenario.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T09, T32.
+
+- in_progress — Executor assigned isolated worker-backed browser option with T09 and T55. Preserve default browser modes, disclose no credentials and keep real converter tests opt-in. Coordinate no changes to T56’s access spec.
