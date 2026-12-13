@@ -30,6 +30,11 @@ const inputSchema = z.strictObject({
   includePrivileged: z.boolean().default(false),
 });
 
+const historyMembershipRow = membershipRow.safeExtend({
+  id: storedId,
+  updated_at: utcTimestamp,
+});
+
 const eventRow = z.strictObject({
   id: storedId,
   company_id: storedId,
@@ -182,14 +187,14 @@ export async function readWorkspaceHistory(input: unknown) {
       const response = await request(
         "memberships",
         new URLSearchParams({
-          select: "company_id,user_id,role,workspace_scopes",
+          select: "id,company_id,user_id,role,workspace_scopes,updated_at",
           company_id: `eq.${companyId}`,
           user_id: `eq.${userId}`,
           limit: "2",
         }),
       );
       const [membership] = z
-        .array(membershipRow)
+        .array(historyMembershipRow)
         .parse(await responseRows(response, { bytes: 8 * 1024, rows: 1 }));
       requireLiveSession();
       if (!membership) throw new WorkspaceHistoryError("forbidden");
@@ -206,9 +211,10 @@ export async function readWorkspaceHistory(input: unknown) {
       ) {
         throw new WorkspaceHistoryError("forbidden");
       }
+      return membership;
     }
 
-    await requireWorkspaceAccess();
+    const initialMembership = await requireWorkspaceAccess();
 
     const kinds = [
       ...vaultHistoryEventKinds,
@@ -287,8 +293,14 @@ export async function readWorkspaceHistory(input: unknown) {
         left.key < right.key ? -1 : left.key > right.key ? 1 : 0,
       )
       .map(({ event }) => event);
-    // Distinguish an authorized empty history from a grant that disappeared during the read.
-    await requireWorkspaceAccess();
+    // An exact total can omit rows if RLS saw a reduced grant during the event read.
+    const finalMembership = await requireWorkspaceAccess();
+    if (
+      initialMembership.id !== finalMembership.id ||
+      initialMembership.updated_at !== finalMembership.updated_at
+    ) {
+      throw new WorkspaceHistoryError("unavailable");
+    }
     return {
       companyId,
       workspaceScope,

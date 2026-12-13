@@ -92,10 +92,17 @@ function vaultCreation(workspaceScope: WorkspaceScope, privileged = false) {
 }
 
 function membership(role = "admin", workspace_scopes: string[] = []) {
-  return { company_id: companyId, user_id: userId, role, workspace_scopes };
+  return {
+    id: id(203),
+    company_id: companyId,
+    user_id: userId,
+    role,
+    workspace_scopes,
+    updated_at: middle,
+  };
 }
 
-function respondMembership(rows = [membership()]) {
+function respondMembership(rows: unknown[] = [membership()]) {
   upstream.mockResolvedValueOnce(Response.json(rows));
 }
 
@@ -256,7 +263,7 @@ it("combines Record and vault histories from one scoped snapshot at microsecond 
     const { url } = requestAt(index);
     expect(url.pathname).toBe("/rest/v1/memberships");
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      select: "company_id,user_id,role,workspace_scopes",
+      select: "id,company_id,user_id,role,workspace_scopes,updated_at",
       company_id: `eq.${companyId}`,
       user_id: `eq.${userId}`,
       limit: "2",
@@ -401,7 +408,9 @@ it("returns a verified empty Legal history and excludes privilege by default", a
   const counsel = membership("counsel", ["legal"]);
   respondMembership([counsel]);
   respondEvents([]);
-  respondMembership([counsel]);
+  respondMembership([
+    { ...counsel, updated_at: "2028-03-01T00:00:00.000000Z" },
+  ]);
   await expect(
     readWorkspaceHistory({ ...selection, workspaceScope: "legal" }),
   ).resolves.toMatchObject({
@@ -463,6 +472,34 @@ it("does not report an empty history when workspace access has been revoked", as
   });
 });
 
+it("rejects an exact empty result when the workspace grant is replaced during the read", async () => {
+  const original = membership("member", ["record"]);
+  respondMembership([original]);
+  respondEvents([]);
+  respondMembership([{ ...original, id: id(204) }]);
+
+  await expect(readWorkspaceHistory(selection)).rejects.toMatchObject({
+    code: "unavailable",
+  });
+  expect(upstream).toHaveBeenCalledTimes(3);
+});
+
+it("rejects a reduced Legal result when the privileged grant changes by one microsecond", async () => {
+  const counsel = membership("counsel", ["legal"]);
+  respondMembership([counsel]);
+  respondEvents([vaultCreation("legal")]);
+  respondMembership([{ ...counsel, updated_at: last }]);
+
+  await expect(
+    readWorkspaceHistory({
+      ...selection,
+      workspaceScope: "legal",
+      includePrivileged: true,
+    }),
+  ).rejects.toMatchObject({ code: "unavailable" });
+  expect(upstream).toHaveBeenCalledTimes(3);
+});
+
 it("rejects an invalid cutoff, missing identity and mismatched tenant before reading events", async () => {
   await expect(
     readWorkspaceHistory({ ...selection, cutoff: "2028-02-30T00:00:00Z" }),
@@ -478,6 +515,9 @@ it("rejects an invalid cutoff, missing identity and mismatched tenant before rea
 });
 
 it.each([
+  { id: "invalid" },
+  { updated_at: undefined },
+  { updated_at: "2028-03-01T01:00:00+01:00" },
   { user_id: id(201) },
   { company_id: id(202) },
   { role: "guest" },

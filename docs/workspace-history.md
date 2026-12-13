@@ -11,7 +11,10 @@ checks the exact user, company, assigned workspace and role before selecting eve
 events are excluded by default for every role. An explicit `includePrivileged: true` requires
 the Legal workspace and current admin or counsel authority. The event query uses the same
 verified bearer and applies event RLS. A second membership query checks the grant before any
-result returns, including an empty result.
+result returns, including an empty result. Both checks must see the same membership ID and UTC
+`updated_at` revision at microsecond precision. A changed ID or revision makes the history
+`unavailable` because a temporary loss of access can reduce the rows visible to the event query.
+A grant that no longer allows the requested history returns `forbidden`.
 
 One PostgREST GET selects the event projection for the requested company and workspace through
 the cutoff. The Record selection adds company profile, directory and appointment events to
