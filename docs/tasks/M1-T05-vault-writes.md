@@ -39,3 +39,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix executor assigned to check authorization before locking a restricted document. Scope includes an isolated local concurrency test under scripts/db and its instructions. Preserve the verified key and append races.
 
 - in_review — PR #31 at 5117a8c. Fresh reviewer assigned for lock order and the three reproducible two-session checks.
+
+- in_review — APPROVE. Hosted run 49051352291 passed. The reviewer passed 357 unit tests, six SQL suites and all three concurrency checks. I also verified both affirmative races independently with the local Supabase Auth schema.
