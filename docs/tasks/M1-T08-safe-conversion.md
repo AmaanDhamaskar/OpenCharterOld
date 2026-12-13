@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T08-safe-conversion |
 | Base | milestone/M1 |
 | Depends on | T25 |
@@ -70,3 +70,5 @@ I reviewed all six changed files in the integrated branch at 4905917 after two f
 - in_review — PR #37 at d7126d6. Fresh sixth review assigned to verify the complete converter including unsupported ZIP versions. The executor passed 83 sandboxed converter checks.
 
 - in_review — APPROVE. Hosted run 49083320266 passed. The executor and reviewer passed 83 real sandboxed converter checks each and the 586-test unit suite.
+
+- done — PR #37 squash-merged. PDF, DOCX and PPTX accepted under the documented restrictions. XLSX remains excluded after Calc failed under the same isolation limits. No OCR.
