@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T52-vault-history |
 | Base | milestone/M1 |
 | Depends on | T05, T24, T38, T13, T51 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned document event reconstruction after T51. Keep exact historical versions, tags and decision references. Exclude unauthorized scopes and privileges.
 
 - in_review — PR #60 at adf3ae8. Fresh independent review assigned.
+
+- changes_requested — First fix assigned for decision timestamps after clock corrections and consistent snapshot formats before and after T24. Hosted run 49099323964 passed.
