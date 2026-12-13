@@ -193,15 +193,20 @@ const scaledMoney = new RegExp(
 const numericPart = String.raw`\p{Nd}+(?:${gap}[.,'’]${gap}\p{Nd}+|${space}\p{Nd}+)*`;
 const moneyEndpoint = String.raw`${moneyPrefix}${numericPart}(?:${scaleSuffix})?(?:${dashGap}${currencySuffix})?(?:${gap}\))?`;
 const digitRun = String.raw`\p{Nd}+(?:${zeroWidthSpace}\p{Nd}+)*`;
-const compactDigit = String.raw`${compactGap}\p{Nd}`;
-const dateNumber = String.raw`${digitRun}(?:${gap}(?:[./]|${dash})${gap}${digitRun})*`;
-const dateDay = `${dateNumber}${formattedWords(["st", "nd", "rd", "th"])}?`;
-const abbreviatedYear = String.raw`['’‘]${gap}\p{Nd}${compactDigit}`;
+const wrappedDigit = String.raw`${gap}\p{Nd}`;
+// Each repetition consumes one digit with its optional separator and punctuation.
+const dateNumber = String.raw`\p{Nd}(?:${gap}(?:(?:[./]|${dash})${gap})?\p{Nd})*`;
+const dayOrdinal = formattedWords(["st", "nd", "rd", "th"]);
+const dateDay = `${dateNumber}${dayOrdinal}?`;
+const abbreviatedYear = String.raw`['’‘]${gap}\p{Nd}${wrappedDigit}`;
 const dateYear = `(?:${abbreviatedYear}|${dateNumber})`;
 const dayYearSeparator = String.raw`(?:${gap}(?:,|${dash})${gap}|${space})`;
 const monthYearSeparator = `${gap}(?:(?:,|${dash})${gap})?`;
-const dottedDayDate = String.raw`\p{Nd}(?:${compactDigit})?\.${gap}${namedMonth}${dayYearSeparator}(?:${abbreviatedYear}|\p{Nd}(?:${compactDigit}){3})(?!${word}|${zeroWidthSpace}\p{Nd})`;
-const dateEndpoint = `(?:${dottedDayDate}|${namedMonth}${dashGap}(?:${dateDay}(?:${dayYearSeparator}${dateYear})?|${abbreviatedYear})|${dateDay}(?:${dashGap}${namedMonth}(?:${monthYearSeparator}${dateYear})?)?|${abbreviatedYear})`;
+// Without an ordinal, dateNumber already covers a year joined by space or dash.
+// The remaining year forms have an explicit comma, apostrophe or ordinal.
+const monthFirstDay = `${dateNumber}(?:(?:${dayOrdinal}${dayYearSeparator}|${gap},${gap})${dateYear}|${dayYearSeparator}${abbreviatedYear}|${dayOrdinal})?`;
+const dottedDayDate = String.raw`\p{Nd}(?:${wrappedDigit})?\.${gap}${namedMonth}${dayYearSeparator}(?:${abbreviatedYear}|\p{Nd}(?:${wrappedDigit}){3})(?!${word}|${zeroWidthSpace}\p{Nd})`;
+const dateEndpoint = `(?:${dottedDayDate}|${namedMonth}${dashGap}(?:${monthFirstDay}|${abbreviatedYear})|${dateDay}(?:${dashGap}${namedMonth}(?:${monthYearSeparator}${dateYear})?)?|${abbreviatedYear})`;
 const symbolConnector = `${gap}(?:${dash}|~)${gap}`;
 const connector = `(?:${symbolConnector}|${commaGap}${wordConnector}${commaGap})`;
 const conjunction = `${commaGap}${andConnector}${commaGap}`;
@@ -226,7 +231,9 @@ function rangeGrammar(endpoint: string) {
 
 const moneyRanges = rangeGrammar(moneyEndpoint);
 const dateRanges = rangeGrammar(dateEndpoint);
-const rangeEnding = new RegExp(`(?:${connector}|${conjunction})$`, "u");
+const rangeConnectors = `(?:${connector}|${conjunction})`;
+const rangeEnding = new RegExp(`${rangeConnectors}$`, "u");
+const rangeStarting = new RegExp(`^${rangeConnectors}`, "u");
 const betweenBefore = new RegExp(`${between}$`, "u");
 const openingProsePunctuation = String.raw`(?:[\p{Pi}\p{Ps}"']${inlineSpace}?)*`;
 const ordinalStart = String.raw`\n(?:${dash}${gap})?`;
@@ -281,8 +288,9 @@ const precedingListMarker = new RegExp(
 const leadingSpace = new RegExp(`^${space}`, "u");
 const trailingSpace = new RegExp(`${space}$`, "u");
 const moneyOperator = String.raw`[\p{Sc}+±∓⁺⁻₊₋﹢＋/]`;
+const wordSign = formattedWords(["plus", "minus", "positive", "negative"]);
 const leadingMoneyOperator = new RegExp(
-  String.raw`(?:${moneyOperator}|(?![—―])${dash}|\b(?:plus|minus|positive|negative))$`,
+  String.raw`(?:${moneyOperator}|(?![—―])${dash}|\b${wordSign})$`,
   "iu",
 );
 const trailingMoneyOperator = new RegExp(
@@ -318,8 +326,9 @@ export function hasScalarBoundaries(
   if (
     !startsNumberedBullet(after, kind) &&
     (nextNumber.test(after) ||
-      ranges.next.test(after) ||
-      (betweenBefore.test(prefix) && ranges.betweenNext.test(after)))
+      (rangeStarting.test(after) &&
+        (ranges.next.test(after) ||
+          (betweenBefore.test(prefix) && ranges.betweenNext.test(after)))))
   ) {
     return false;
   }

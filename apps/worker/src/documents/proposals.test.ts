@@ -722,9 +722,17 @@ describe("scalar ranges and standalone values", () => {
         "29-Feb",
         "Mar-1",
         "Feb 29, '24",
+        "2024-02-2\n9",
+        "20 24-0\r\n2-2\u200b9",
+        "03/0 1/20\r\n24",
+        "Feb 29, '2\n4",
+        "29th Feb. ’2 4",
         "1. March 2024",
+        "1. March 20\n24",
+        "1\r\n2. March 2\u200b0 2\n4",
         "1.\u200BMARCH\r\n2024",
         "1. mar. ’24",
+        "1. Mar. ’2 4",
       ],
     },
   ] as const)(
@@ -855,6 +863,7 @@ describe("scalar ranges and standalone values", () => {
     "\n2)\n“Renewal requires written consent.”",
     "\n– 2.\r\n\u200B(May be renewed after signing.)",
     "\n– 2. May be renewed by written consent.",
+    "\n– 2.\r\nMay be renewed by written consent.",
     "\n– 2.\u200BMAY BE RENEWED BY WRITTEN CONSENT.",
     "\n- 30 (May be renewed after signing.)",
     "\n- 30 “USD” is the reporting currency.",
@@ -1051,6 +1060,53 @@ describe("scalar ranges and standalone values", () => {
       ).rejects.toThrow(/^Invalid term proposal response$/);
     }
   });
+
+  it.each(["\nthrough ", " words through "])(
+    "bounds date matching across a page of wrapped digits before %j",
+    async (connector) => {
+      const first = "2024-02-29";
+      const last = "2024-03-01";
+      const prefix = `🧾\u{E0100} Signed agreement\nEffective Date: ${first}\nthrough `;
+      const suffix = `${connector}${last}\nRenewal Date: 2024-04-01`;
+      const units =
+        TERM_PROPOSAL_LIMITS.pageUnits - prefix.length - suffix.length;
+      const digitWrap = "9 \u20609\r\n9\u200b";
+      const digits = digitWrap.repeat(Math.floor(units / digitWrap.length));
+      const page = {
+        page: 1,
+        text: prefix + digits.padEnd(units, "9") + suffix,
+      };
+      expect(page.text).toHaveLength(TERM_PROPOSAL_LIMITS.pageUnits);
+      const renewal = cited("renewalDate", "2024-04-01", page);
+      expect(renewal.source.start).toBe(page.text.length - 10);
+      expect(extractTermProposals([page])).toEqual([renewal]);
+      const firstResponse = JSON.stringify([
+        cited("effectiveDate", first, page),
+      ]);
+      expect(() => validateTermProposals([page], firstResponse)).toThrow(
+        /^Invalid term proposal response$/,
+      );
+      await expect(
+        proposeTermsWithModel([page], () => firstResponse),
+      ).rejects.toThrow(/^Invalid term proposal response$/);
+
+      const proposals = [cited("effectiveDate", last, page), renewal];
+      const response = JSON.stringify(proposals);
+      if (connector.startsWith("\n")) {
+        expect(() => validateTermProposals([page], response)).toThrow(
+          /^Invalid term proposal response$/,
+        );
+        await expect(
+          proposeTermsWithModel([page], () => response),
+        ).rejects.toThrow(/^Invalid term proposal response$/);
+      } else {
+        expect(validateTermProposals([page], response)).toEqual(proposals);
+        await expect(
+          proposeTermsWithModel([page], () => response),
+        ).resolves.toEqual(proposals);
+      }
+    },
+  );
 });
 
 describe("zero-width formatting inside boundary tokens", () => {
@@ -1093,6 +1149,55 @@ describe("zero-width formatting inside boundary tokens", () => {
       ).rejects.toThrow(/^Invalid term proposal response$/);
     }
   }
+
+  it.each(["plus", "minus", "positive", "negative"])(
+    "rejects an external %s at every internal formatting position",
+    async (sign) => {
+      for (const token of [
+        sign,
+        sign.split("").join("\u2060"),
+        ...splits(sign),
+      ]) {
+        await rejectsCitations(
+          "amount",
+          `${token} ${firstAmount}`,
+          firstAmount,
+        );
+        await rejectsCitations(
+          "amount",
+          `${token.toUpperCase()}\nUSD -125.00`,
+          "USD -125.00",
+        );
+      }
+    },
+  );
+
+  it("preserves standalone unsigned and signed amounts near similar words", async () => {
+    const page = {
+      page: 1,
+      text:
+        "🧾\u{E0100} Signed agreement\n" +
+        "Amount: USD 125.00\n" +
+        "Liability Cap: USD -9,007,199,254,740,993.0500\n" +
+        "The surplus USD 250.00 is payable after signing.",
+    };
+    const proposals = [
+      cited("amount", firstAmount, page),
+      cited(
+        "liabilityCap",
+        "USD -9,007,199,254,740,993.0500",
+        page,
+        "USD -9007199254740993.0500",
+      ),
+      cited("amount", lastAmount, page),
+    ];
+    const response = JSON.stringify(proposals);
+    expect(extractTermProposals([page])).toEqual(proposals.slice(0, 2));
+    expect(validateTermProposals([page], response)).toEqual(proposals);
+    await expect(
+      proposeTermsWithModel([page], () => response),
+    ).resolves.toEqual(proposals);
+  });
 
   it.each(["million", "millions", "BILLION", "MLN", "quintillion"])(
     "recognizes a complete scale across every internal position of %s",

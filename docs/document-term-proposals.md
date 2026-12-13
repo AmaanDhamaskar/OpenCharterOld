@@ -45,14 +45,17 @@ one optional comma on the connector side. This includes the comma before `and` i
 `February 29, 2024, through, and including, March 1, 2024` is a range. These separators can wrap
 across lines. A zero-width space (U+200B) also separates an endpoint from a connector, as in
 `250 million dollars` followed by U+200B and `and` in a `between … and` range. Connector words,
-currency markers, scale words, month names and date digits may also contain internal U+200B.
+currency markers, scale words, month names and sign words may also contain internal U+200B.
 Both interpretations can apply in the same expression, as when U+200B occurs inside `dollars`
 and separates it from `and`. The checker excludes either endpoint when its counterpart looks
 numeric. Date counterparts can include bare days,
 numeric dates, and full or abbreviated English month names with a day or year. This includes
 hyphenated forms such as `29-Feb` and `Mar-1` and years with a straight or curly apostrophe such as
 `Feb ’24`. A one- or two-digit dotted day can precede a month name and a four-digit or
-apostrophe-prefixed two-digit year, as in `1. March 2024` or `1. Mar. ’24`.
+apostrophe-prefixed two-digit year, as in `1. March 2024` or `1. Mar. ’24`. Digits in these
+counterparts can be separated by spaces, line breaks or U+200B. For example, `2024-02-2` followed by
+`9` on the next line still counts as a counterpart. A wrapped day or year can also complete a
+dotted date before the checker considers whether the line is an ordinal bullet.
 Monetary counterparts can include currency symbols, currency codes, signs, parentheses, and
 written or abbreviated scales, including `250-million`. The six quote codes and CHF are
 case-insensitive in boundary checks. The quantity can end with a complete
@@ -64,7 +67,9 @@ break. The same counterpart forms apply on both sides of a range and can fall ou
 quote formats.
 
 For monetary citations, the boundary check also rejects external signs, accounting parentheses,
-and known scale suffixes. A scale can follow the number directly, across whitespace, or after a
+and known scale suffixes. The words `plus`, `minus`, `positive` and `negative` immediately before
+a monetary quote count as external signs, case-insensitively and across internal invisible
+formatting. A scale can follow the number directly, across whitespace, or after a
 single dash (including Unicode dashes and the minus sign). Whitespace and line breaks are allowed
 on either side of the dash, so `USD 125.00` followed by `-million` on the next line is incomplete.
 A scale ends before a visible separator or a character other than a Unicode letter, mark, number,
