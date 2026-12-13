@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T59-lumen-agreement |
 | Base | milestone/M1 |
 | Depends on | T08 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T08.
 
 - in_progress — Executor assigned test-only signed fictional agreement generator. Verify public versions with T08. Keep T04 expectations independent.
+
+- in_review — PR #65 at 5143459. Fresh independent review assigned.
