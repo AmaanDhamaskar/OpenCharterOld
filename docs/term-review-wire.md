@@ -122,3 +122,21 @@ const response = reviewResponseSchema.strict().parse({
 assert.equal(response.proposals[0].value, "USD 9007199254740993.0500")
 JS
 ```
+
+## Worker registration and failures
+
+The worker enables `review` and `decide` when the vault authorizer, service RPC client and
+company key wrapper are configured. Both operations use the existing Node.js 24 runtime,
+`@opencharter/core` and `@opencharter/signing` 0.0.0 (AGPL-3.0-or-later) and Zod 4.6.7 (MIT).
+The existing vault settings are sufficient.
+
+Pending, failed, unavailable and scanned results use authorized status metadata alone. A ready
+review verifies text, suggestions and decisions through separate audited reads for the exact
+version. It returns the requested page and the bounded review list. A decision verifies the
+text and suggestions before sealing the reviewed value. The write checks authority and the
+current head within its transaction.
+
+The worker returns HTTP 404 for a page or proposal outside the authorized version and for a
+stale decision target. Invalid inputs and corrections return 400. A duplicate decision
+returns 409. A failed evidence check or unverified acknowledgement returns 503. Recover an
+ambiguous write by reviewing the exact version.
