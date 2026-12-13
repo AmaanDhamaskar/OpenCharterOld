@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T31-service-rpc |
 | Base | milestone/M1 |
 | Depends on | T05, T07 |
@@ -46,3 +46,5 @@ apps/worker/src/documents/service-rpc*.ts and docs/vault-rpc.md only. Use T07’
 - in_review — PR #35 at 326a52e. Fresh third review assigned to recheck request cleanup on early responses, service credential boundaries and error mapping.
 
 - in_review — APPROVE. Hosted run 49060912579 passed. Independent reviewer passed all 518 enabled units including early responses and missing-resource handling.
+
+- done — PR #35 squash-merged. T34 supplies download receipts, T35 the metadata operation. T09 registers the handlers.
