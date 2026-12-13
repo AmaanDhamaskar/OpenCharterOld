@@ -85,7 +85,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T24](M1-T24-document-tags.md) | Scoped document tags and metadata editing | todo | `task/M1-T24-document-tags` | 0 | Wait for T06. |
 | [M1-T25](M1-T25-converter-sandbox.md) | Isolated process for document conversion | in_progress | `task/M1-T25-converter-sandbox` | 0 | Executor assigned the process isolation boundary. T08 owns the trusted parser and converter entry point. |
 | [M1-T26](M1-T26-directory-storage.md) | People and organizations in the shared directory | changes_requested | `task/M1-T26-directory-storage` | 1 | First fix executor assigned. Restrict directory names to the shared Unicode repertoire and remove direct service-role reads and writes on events. May update the superseded tenancy fixture grants and docs. Keep all denials and membership checks. |
-| [M1-T27](M1-T27-key-input.md) | Validate company-key input lengths consistently | in_progress | `task/M1-T27-key-input` | 0 | Executor assigned the wrapper follow-up using T02’s reviewed byte validation. Preserve the M0 key format. |
+| [M1-T27](M1-T27-key-input.md) | Validate company-key input lengths consistently | in_review | `task/M1-T27-key-input` | 0 | PR #28 at 4bdef1b. Fresh reviewer assigned to verify the shared key check and M0 compatibility. |
 | [M1-T28](M1-T28-vault-client.md) | Server-side vault client for the web app | in_review | `task/M1-T28-vault-client` | 0 | PR #27 at 9e03f70. Fresh reviewer assigned to verify the token, company and response checks against decision 0009. The client and its tests are separate from T07. |
 
 ## Local verification environment
