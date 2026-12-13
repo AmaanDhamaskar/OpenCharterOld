@@ -104,7 +104,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T41](M1-T41-vault-listing.md) | User-scoped vault and version queries | changes_requested | `task/M1-T41-vault-listing` | 1 | Round 1. First fix executor assigned to request UTC responses from PostgREST, preserve microsecond ordering and reject year-zero cursors before any data request. Hosted run 49074595403 passed. |
 | [M1-T42](M1-T42-extraction-rpc.md) | Company-bound background extraction transport | todo | `task/M1-T42-extraction-rpc` | 0 | Split background transport from T12. Wait for T38 and the reviewed T34 and T35 interfaces. |
 | [M1-T43](M1-T43-decision-encryption.md) | Authenticate each term decision independently | done | `task/M1-T43-decision-encryption` | 1 | PR #47 squash-merged. The decision context binds company, document, version, proposal, actor, action and decision ID. T14 will use it. |
-| [M1-T44](M1-T44-directory-conflicts.md) | Keep directory names out of conflict diagnostics | in_review | `task/M1-T44-directory-conflicts` | 0 | PR #49 at 45e0392. Fresh independent review assigned to verify the four log regressions, error mapping and rollback guarantees. |
+| [M1-T44](M1-T44-directory-conflicts.md) | Keep directory names out of conflict diagnostics | in_review | `task/M1-T44-directory-conflicts` | 1 | APPROVE. Hosted run 49075954737 passed. The reviewer passed all 11 rollback suites and confirmed the four duplicate create and rename failures left database logs free of submitted names. |
 
 ## Local verification environment
 
