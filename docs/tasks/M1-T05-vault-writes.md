@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T05-vault-writes |
 | Base | milestone/M1 |
 | Depends on | T01, T02, T26 |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #31 at 5117a8c. Fresh reviewer assigned for lock order and the three reproducible two-session checks.
 
 - in_review — APPROVE. Hosted run 49051352291 passed. The reviewer passed 357 unit tests, six SQL suites and all three concurrency checks. I also verified both affirmative races independently with the local Supabase Auth schema.
+
+- done — PR #31 squash-merged. Round 2 verified authorization before locking. Concurrent initializers converge on one key. Denied appends return the missing-document error while the row stays locked.
