@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T32-directory-ui |
 | Base | milestone/M1 |
 | Depends on | T03, T26 |
@@ -45,3 +45,5 @@ apps/web/app/(workspace)/record/directory, a link from [workspace]/workspace-con
 - changes_requested — Round 2. Stale revisions and T44 duplicate handling verified. All 47 browser checks and hosted run 49076899537 passed. Second fix queued to request UTC for all directory queries and saves, preserving microseconds.
 
 - changes_requested — Second fix assigned. I confirmed the GET and committed save_person failure through PostgreSQL 17.12 and PostgREST v16.6 in isolation with America/Los_Angeles. Both responses validated with Prefer timezone=UTC.
+
+- in_review — PR #45 at 9806bd8. Fresh third review assigned to the complete directory change with UTC preferences. All 47 browser checks passed after one retry of the production suite for a slow save assertion.
