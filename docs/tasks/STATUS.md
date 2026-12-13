@@ -88,7 +88,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T27](M1-T27-key-input.md) | Validate company-key input lengths consistently | done | `task/M1-T27-key-input` | 1 | PR #28 squash-merged. The M0 wrapper and document API now share private native byte validation. M0 format compatibility verified. |
 | [M1-T28](M1-T28-vault-client.md) | Server-side vault client for the web app | in_review | `task/M1-T28-vault-client` | 2 | PR #27 at 2c6d956. Fresh reviewer assigned after the second fix. Verify uncached authorization, the final expiry check and transfer framing. |
 | [M1-T29](M1-T29-scalar-citations.md) | Recognize complete date and amount citations | in_review | `task/M1-T29-scalar-citations` | 1 | PR #30 at 366a30f. Fresh reviewer assigned to verify the documented grammar and full range and bullet regressions. |
-| [M1-T30](M1-T30-passage-ranking.md) | Offline ranking for authorized document passages | in_progress | `task/M1-T30-passage-ranking` | 0 | Executor assigned the pure ranking module and relevance checks. T15 must still authorize each candidate and audit content access. |
+| [M1-T30](M1-T30-passage-ranking.md) | Offline ranking for authorized document passages | in_review | `task/M1-T30-passage-ranking` | 0 | PR #33 at 4f08a62. Fresh reviewer assigned for ranking, source ranges and privilege exclusion. The offline adapter covers four English concepts. |
 
 ## Local verification environment
 

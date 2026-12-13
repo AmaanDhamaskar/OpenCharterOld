@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T30-passage-ranking |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -30,3 +30,5 @@ Internal apps/worker/src/documents/ranking*.ts modules and unit tests plus docs/
 - todo — Split from T15 so ranking quality and access control receive separate testing.
 
 - in_progress — Executor assigned the pure ranking module and relevance checks. T15 must still authorize each candidate and audit content access.
+
+- in_review — PR #33 at 4f08a62. Fresh reviewer assigned for ranking, source ranges and privilege exclusion. The offline adapter covers four English concepts.
