@@ -2,6 +2,7 @@ import { loadMasterKey } from "@opencharter/signing";
 import { createEditMetadataHandler } from "./documents/catalog.ts";
 import { createVaultDownloadHandler } from "./documents/download.ts";
 import { createVaultServiceRpc } from "./documents/service-rpc.ts";
+import { createTermReviewHandlers } from "./documents/term-review.ts";
 import { createVaultAppendTargetReader } from "./documents/upload-target.ts";
 import { createVaultUploadHandler } from "./documents/upload.ts";
 import { createSupabaseVaultAuthorizer } from "./vault-auth.ts";
@@ -30,5 +31,8 @@ export function createWorkerVaultOptions(): VaultRouteOptions {
       companyKeys,
       readAppendTarget,
     );
-  return { authorize, handlers };
+  return {
+    authorize,
+    handlers: { ...handlers, ...createTermReviewHandlers(rpc, companyKeys) },
+  };
 }
