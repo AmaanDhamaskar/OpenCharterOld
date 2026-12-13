@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned leadership history under Record with a directory entry point. Reuse T46 and T55, keep the UI shell untouched and verify with disposable production Auth.
 
 - in_review — PR #83 at 27f3a88. Fresh independent review assigned.
+
+- in_review — PR #83 at e5bd116. Integrated the approved T47 production-only Auth runner, T67 trace controls and T68 redirect checks before the independent review. The twelve-file task diff is unchanged.
