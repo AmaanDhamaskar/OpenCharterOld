@@ -7,6 +7,7 @@ import {
   catalogTags,
   catalogTitle,
 } from "./catalog-schema.ts";
+import { reviewRpcInputs } from "./review-rpc-schema.ts";
 import {
   createServiceRpcTransport,
   type ServiceRpcError,
@@ -69,6 +70,7 @@ const procedureInput = z.discriminatedUnion("procedure", [
       p_tags: catalogTags,
     }),
   }),
+  ...reviewRpcInputs,
 ]);
 
 export type VaultRpcInput = z.input<typeof procedureInput>;

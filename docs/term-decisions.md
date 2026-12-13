@@ -42,6 +42,12 @@ licence changes or configuration.
 The JSON receipt contains `company_id`, `document_id`, `document_version_id`, `decision_id`,
 `proposal_index`, `action`, `actor_id`, and `created_at` (UTC).
 
+T14 calls `recordDecision(identity, decision, signal)` on the T53 worker adapter. The `decision`
+argument contains the six request fields for the document, version, decision, proposal index,
+action and envelope. T31 supplies the tenant and actor from the verified identity. The adapter
+checks the receipt against the exact decision and actor and keeps the ciphertext limit at 16 KiB.
+[Worker review client](extraction-reads.md#worker-client-for-t14-and-t15)
+
 - `22023` means invalid arguments or envelope framing.
 - `P0002` means the proposal is unavailable. This covers denied or revoked access, mismatched
   identity, a superseding version, unfinished extraction, or an absent index.
