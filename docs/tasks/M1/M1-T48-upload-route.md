@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T48-upload-route |
 | Base | milestone/M1 |
 | Depends on | T09, T28, T41, T45 |
@@ -55,3 +55,5 @@ The T28 and T41 helpers may receive optional cancellation and expected-identity 
 - in_review — Hosted run 49136245614 passed on attempt 3 with no code changes. The preflight scripts and Supabase configuration matched the passing T58 revision. T64 remains queued for clearer diagnostics. Await independent approval.
 
 - in_review — APPROVE. Hosted run 49136245614 passed. Round 2 passed 1,276 unit tests, including cancellation and ambiguous responses. CI passed on attempt 3 after two synthetic gateway preflight failures. T64 tracks the preflight.
+
+- done — PR #68 squash-merged. T16 must keep the original IDs and submission on an ambiguous outcome. Cancellation before authorization prevents dispatch.
