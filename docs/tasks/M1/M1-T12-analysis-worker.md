@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T12-analysis-worker |
 | Base | milestone/M1 |
 | Depends on | T02, T04, T08, T09, T11, T38, T42, T49, T50, T59 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #74 at 923595a. Independent review is underway. T67 now protects callbacks during hosted checks.
 
 - in_review — APPROVE. Hosted run 49149721194 passed. The independent run passed 1,853 unit and 141 sandbox and conversion checks including real source validation, positive image-only Office publication and cancellation.
+
+- done — PR #74 squash-merged. The callable loop is approved. T65 will enable it for a configured company after health isolation.
