@@ -23,9 +23,12 @@ receipt, title, folder, workspace scope, privilege, metadata revision and tags. 
 events written before T24 omit tags and revision. Replay fills those snapshots with empty tags and
 revision one. A legacy append shares the receipt's exact timestamp. Both snapshots on an append use
 the same format. Once a document has a T24 catalog event, its later catalog events must include tags
-and revision. Each document's catalog event times advance strictly. Metadata edits retain the exact
-head version, increment the revision, and preserve the before and after tags. The result includes
-documents in creation order.
+and revision. Each document's catalog event times advance strictly. A T24 append must be recorded at
+the later of the new version's receipt time and one microsecond after the preceding catalog event
+for that document. This rule applies to the first current-format append of a legacy document and to
+appends after metadata edits. Replay checks the exact instant and preserves the stored timestamps.
+Metadata edits retain the exact head version, increment the revision, and preserve the before and
+after tags. The result includes documents in creation order.
 
 Each version carries its extraction publication event when available and the human decision events
 through the cutoff. `vault.document.extraction_completed` records publication status, page and

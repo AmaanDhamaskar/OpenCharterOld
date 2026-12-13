@@ -238,6 +238,18 @@ function timestampKey(timestamp: string): string {
   return `${utc.slice(0, 19)}.${utc.slice(20).padEnd(6, "0")}`;
 }
 
+function nextMicrosecondKey(time: string): string {
+  const second = time.slice(0, 19);
+  const microseconds = Number(time.slice(20));
+  if (microseconds < 999_999) {
+    return `${second}.${String(microseconds + 1).padStart(6, "0")}`;
+  }
+
+  // Only the whole second goes through Date for calendar rollover.
+  const nextSecond = new Date(Date.parse(`${second}Z`) + 1_000);
+  return nextSecond.toISOString().replace(".000Z", ".000000");
+}
+
 function sameId(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();
 }
@@ -380,12 +392,17 @@ export function replayVaultHistory(input: {
         )
           invalidHistory();
       } else {
+        const catalogFloor = legacy
+          ? versionTime
+          : nextMicrosecondKey(previousEntry.time);
+        const appendTime =
+          versionTime >= catalogFloor ? versionTime : catalogFloor;
         if (
           receipt.version_number !== before.latest_version.version_number + 1 ||
           after.metadata_revision !== before.metadata_revision ||
           catalogKey(after) !== catalogKey(before) ||
           versionTime <= timestampKey(before.latest_version.created_at) ||
-          (legacy && versionTime !== time)
+          time !== appendTime
         )
           invalidHistory();
       }

@@ -316,11 +316,62 @@ describe("vault history", () => {
     ).toBeNull();
   });
 
-  it("accepts the first T24 append with two current snapshots for a legacy document", () => {
-    const result = replay([currentAppend, creation]);
+  it("uses the later receipt instant on the first T24 append of a legacy document", () => {
+    const events = [currentAppend, creation];
+    expect(replay(events, tick(4)).documents[0]?.state).toEqual(revisionOne);
+    const result = replay(events, nextReceipt.created_at);
     expect(result.timeline[1]).toEqual(currentAppend);
     expect(result.documents[0]?.state).toEqual(revisionOneNext);
   });
+
+  it("rejects a shifted first T24 append even after the inclusive cutoff", () => {
+    const shiftedAppend = { ...currentAppend, created_at: tick(7) };
+    expect(() => replay([creation, shiftedAppend], tick(6))).toThrow(invalid);
+    expect(() => replay([creation, shiftedAppend])).toThrow(invalid);
+  });
+
+  it("uses the tick after a later edit and sorts equal times across documents by event UUID", () => {
+    const laterEdit = { ...edit, created_at: tick(7) };
+    const laterAppend = {
+      ...append,
+      created_at: "2026-12-13T12:00:00.000008+00:00",
+    };
+    const otherCreation = catalogEvent(2, "created", tick(8), uploader, null, {
+      ...revisionOne,
+      latest_version: {
+        ...receipt,
+        document_id: uuid(501),
+        document_version_id: uuid(502),
+        created_at: tick(8),
+      },
+    });
+    const events = [laterAppend, otherCreation, laterEdit, creation];
+
+    expect(replay(events, tick(7)).documents[0]?.state).toEqual(revisionTwo);
+    const result = replay(events, tick(8));
+    expect(result.timeline.slice(-2)).toEqual([otherCreation, laterAppend]);
+    expect(result.documents[0]?.state).toEqual(revisionTwoNext);
+    expect(() =>
+      replay([creation, laterEdit, { ...laterAppend, created_at: tick(9) }]),
+    ).toThrow(invalid);
+  });
+
+  it.each([
+    ["second", "2026-12-13T12:00:00.999999+00:00", "2026-12-13T12:00:01Z"],
+    ["day", "2026-12-31T23:59:59.999999Z", "2027-01-01T00:00:00+00:00"],
+  ])(
+    "advances the preceding edit by one microsecond into the next %s",
+    (_unit, editTime, appendTime) => {
+      const laterEdit = { ...edit, created_at: editTime };
+      const laterAppend = { ...append, created_at: appendTime };
+      const events = [creation, laterEdit, laterAppend];
+
+      expect(replay(events, editTime).documents[0]?.state).toEqual(revisionTwo);
+      const result = replay(events, appendTime);
+      expect(result.timeline.at(-1)).toEqual(laterAppend);
+      expect(result.documents[0]?.state).toEqual(revisionTwoNext);
+    },
+  );
 
   it("keeps a decision on its locked source version when a later append has an earlier recorded time", () => {
     const historicalDecision = decision(10, 0, "confirm", tick(7));
