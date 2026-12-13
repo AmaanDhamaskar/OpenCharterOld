@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T19-record-ui |
 | Base | milestone/M1 |
-| Depends on | T03, T10, T16, T32, T36, T37 |
+| Depends on | T03, T10, T16, T32, T36, T37, T46 |
 | Requirements | REC-1, REC-2, REC-6, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — T32 delivers directory listing and editing first. Reuse its link, integration and identities in the profile and leadership views.
 
 - todo — Use the T37 appointment APIs and the corrected T36 input limits.
+
+- todo — Use T46 for profile and appointment reads and saves. T19 owns the accessible forms, exact vault and directory links and browser tests.

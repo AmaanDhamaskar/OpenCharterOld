@@ -76,10 +76,10 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | in_progress | `task/M1-T13-confirmed-terms` | 0 | Executor assigned the next migration after T38 for explicit human decisions. Bind the immutable T38 proposal index and T43 context under decision 0011. T39 owns the read path. |
 | [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Use T43 to encrypt and authenticate each decision independently. See decision 0011. |
 | [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Wait for T12, T14 and T30. |
-| [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Wait for T09 and T45 before connecting the vault UI. |
+| [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Use the T48 upload route, T45 edits and downloads and T41 catalog reads. Exercise the real integration on T47 and keep UI-only browser checks runnable in CI. |
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
 | [M1-T18](M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
-| [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Wait for T10, T16, T32, T36 and T37. |
+| [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Use T46 for profile and appointment reads and saves. T19 owns the accessible forms, exact vault and directory links and browser tests. |
 | [M1-T20](M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | todo | `task/M1-T20-obligations-links` | 0 | Wait for T10, T13 and T39. |
 | [M1-T21](M1-T21-obligation-ui.md) | Scoped obligations and evidence navigation | todo | `task/M1-T21-obligation-ui` | 0 | Wait for T19, T20. |
 | [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | Wait for T13, T19, T21. |
@@ -106,6 +106,9 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T43](M1-T43-decision-encryption.md) | Authenticate each term decision independently | done | `task/M1-T43-decision-encryption` | 1 | PR #47 squash-merged. The decision context binds company, document, version, proposal, actor, action and decision ID. T14 will use it. |
 | [M1-T44](M1-T44-directory-conflicts.md) | Keep directory names out of conflict diagnostics | done | `task/M1-T44-directory-conflicts` | 1 | PR #49 squash-merged. Verified the log fix with bound parameters and parameter logging disabled. Integrate into T32 before review. T38 owns the next migration. |
 | [M1-T45](M1-T45-vault-actions.md) | Scoped web metadata edits and original attachment downloads | in_review | `task/M1-T45-vault-actions` | 0 | PR #51 at 0e692ad. Fresh independent review assigned. |
+| [M1-T46](M1-T46-record-operations.md) | Company profile and appointment operations | todo | `task/M1-T46-record-operations` | 0 | Wait for T03, T10, T32, T36, T37, T41. |
+| [M1-T47](M1-T47-vault-browser-runner.md) | Disposable authenticated vault browser runner | todo | `task/M1-T47-vault-browser-runner` | 0 | Wait for T09, T32. |
+| [M1-T48](M1-T48-upload-route.md) | Same-origin web upload for documents and versions | todo | `task/M1-T48-upload-route` | 0 | Wait for T09, T28, T41, T45. |
 
 ## Local verification environment
 
