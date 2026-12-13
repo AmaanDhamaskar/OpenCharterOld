@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T23-vault-exit |
 | Base | milestone/M1 |
-| Depends on | T17, T18, T21, T22, T59, T61, T64 |
+| Depends on | T17, T18, T21, T22, T59, T61, T64, T67 |
 | Requirements | REC-1, REC-2, REC-3, REC-4, REC-5, REC-6, REC-7, REC-10, ADM-6 |
 | Security-sensitive | yes |
 
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Confirm the standard smoke and Auth stages run consecutively without leaving stale listeners before the full vault walkthrough.
 
 - todo — Verify the gateway preflight and final log checks with T64 during the full disposable walkthrough.
+
+- todo — Confirm the protected dev entry point with a noncredential marker. Use only production builds for disposable Auth and worker-backed tests.
