@@ -89,29 +89,29 @@ const longestConnectorUnits = "through , and , including ,".length;
 const gap = String.raw`[ \n]?`;
 const commaGap = `${gap}(?:,${gap})?`;
 const dash = String.raw`[\p{Pd}−]`;
+const dashGap = `${gap}(?:${dash}${gap})?`;
 const word = String.raw`[\p{L}\p{M}\p{N}_]`;
-const moneyScale =
-  "(?:hundreds?|thousands?|millions?|billions?|trillions?|quadrillions?|quintillions?|k|m|mn|mm|mln|mil|b|bn|bln|bil|t|tn)";
+const moneyScale = `(?i:hundreds?|thousands?|millions?|billions?|trillions?|quadrillions?|quintillions?|k|m|mn|mm|mln|mil|b|bn|bln|bil|t|tn)(?!${word})`;
 const monthName = `(?i:${months.map((month) => `(?:${month}|${month.slice(0, 3)})`).join("|")}|sept)`;
-const scaledMoney = new RegExp(`^(?i:${moneyScale})(?!${word})`, "u");
+const scaledMoney = new RegExp(`^${moneyScale}`, "u");
 const monthToken = new RegExp(`^${monthName}(?!${word})`, "u");
 
 // Counterparts need only look like an endpoint. Their format may be unsupported
 // for proposals, such as an amount written with a currency symbol or a bare day.
 const currency = String.raw`(?:[A-Za-z]{0,3}${gap}\p{Sc}|(?i:${currencyCodes})|[A-Z]{3})`;
-const amountQualifier = new RegExp(
-  `^(?:${currency}|(?i:${moneyScale}))(?!${word})`,
-  "u",
-);
+const currencySuffix = `${currency}(?!${word})`;
+const amountQualifier = new RegExp(`^(?:${currencySuffix}|${moneyScale})`, "u");
 const sign = String.raw`(?:${dash}|[+±∓])`;
 const numericPart = String.raw`\p{Nd}+(?:${gap}[.,'’]${gap}\p{Nd}+|[ \n]\p{Nd}+)*`;
-const moneyEndpoint = String.raw`(?:\(${gap})?(?:${sign}${gap})?(?:${currency}${gap})?(?:${sign}${gap})?[.,]?${numericPart}(?:${gap}(?i:${moneyScale}))?(?:${gap}${currency})?(?:${gap}\))?`;
-const dateNumber = String.raw`\p{Nd}+(?:${gap}[./-]${gap}\p{Nd}+)*`;
+const moneyEndpoint = String.raw`(?:\(${gap})?(?:${sign}${gap})?(?:${currency}${gap})?(?:${sign}${gap})?(?:[.,]${gap})?${numericPart}(?:${dashGap}${moneyScale})?(?:${dashGap}${currencySuffix})?(?:${gap}\))?`;
+const dateNumber = String.raw`\p{Nd}+(?:${gap}(?:[./]|${dash})${gap}\p{Nd}+)*`;
 const dateDay = String.raw`${dateNumber}(?i:st|nd|rd|th)?`;
 const abbreviatedYear = String.raw`['’‘]${gap}\p{Nd}{2}`;
 const dateYear = `(?:${abbreviatedYear}|${dateNumber})`;
-const yearAfterDay = String.raw`(?:${gap},${gap}|[ \n])${dateYear}`;
-const dateEndpoint = String.raw`(?:${monthName}\.?${gap}${dateDay}(?:${yearAfterDay})?|${dateDay}(?:${gap}${monthName}\.?(?:${commaGap}${dateYear})?)?|${abbreviatedYear})`;
+const dayYearSeparator = String.raw`(?:${gap}(?:,|${dash})${gap}|[ \n])`;
+const monthYearSeparator = `${gap}(?:(?:,|${dash})${gap})?`;
+const namedMonth = String.raw`${monthName}\.?`;
+const dateEndpoint = `(?:${namedMonth}${dashGap}(?:${dateDay}(?:${dayYearSeparator}${dateYear})?|${abbreviatedYear})|${dateDay}(?:${dashGap}${namedMonth}(?:${monthYearSeparator}${dateYear})?)?|${abbreviatedYear})`;
 const including = `(?i:including)(?:${gap},)?`;
 const inclusive = `(?:(?i:and)${commaGap})?${including}`;
 const connector = `(?:${dash}|~|(?i:to|through|until|up${gap}to)(?:${commaGap}${inclusive})?)`;
@@ -141,11 +141,11 @@ const rangeEnding = new RegExp(`(?:${connector}|${conjunction})$`, "u");
 const betweenBefore = new RegExp(`${between}$`, "u");
 const openingProsePunctuation = String.raw`(?:[\p{Pi}\p{Ps}"'] ?)*`;
 const ordinalBullet = new RegExp(
-  String.raw`^\n(?:${dash} ?)?\p{Nd}+[.)] ${openingProsePunctuation}\p{L}`,
+  String.raw`^\n(?:${dash} ?)?\p{Nd}+[.)][ \n]${openingProsePunctuation}\p{L}`,
   "u",
 );
 const dashProse = new RegExp(
-  String.raw`^\n${dash} ?\p{Nd}+(?: |${dash})${openingProsePunctuation}(?=\p{L})`,
+  String.raw`^\n${dash} ?\p{Nd}+(?: | ?${dash} ?)(${openingProsePunctuation})(?=\p{L})`,
   "u",
 );
 
@@ -153,7 +153,8 @@ function startsNumberedBullet(after: string, kind: ScalarKind): boolean {
   if (ordinalBullet.test(after)) return true;
   const prose = dashProse.exec(after);
   if (!prose) return false;
-  // A scale, currency code, or month after the number supplies part of the endpoint.
+  // A qualifier supplies part of the endpoint only when directly after the number.
+  if (prose[1]) return true;
   const nextWord = after.slice(prose[0].length);
   return !(kind === "money" ? amountQualifier : monthToken).test(nextWord);
 }
@@ -163,7 +164,7 @@ const attachedAfter = /^[\p{L}\p{N}\p{M}\p{Sc}+/−-]/u;
 const nextNumber = /^[ \n]?(?:[.,/'’:][ \n]?)?\p{Nd}/u;
 const previousDateNumber = /\p{Nd}(?:[ \n]?[.,/])?$/u;
 const precedingListMarker = new RegExp(
-  String.raw`(?:^|\n)(?:${dash} )?\p{Nd}+[.)] $`,
+  String.raw`(?:^|\n)(?:${dash} )?\p{Nd}+[.)][ \n]$`,
   "u",
 );
 const moneyOperator = String.raw`[\p{Sc}+±∓⁺⁻₊₋﹢＋/]`;

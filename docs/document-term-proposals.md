@@ -41,20 +41,23 @@ of the break. Range connectors include dashes, `~`, `to`, `through`, `until`, `u
 `between … and`. Word connectors can include `including` or `and including` with optional commas,
 as in `up to, and including,` or `between … and, including,`. The checker excludes either endpoint
 when its counterpart looks numeric. Date counterparts can include bare days, numeric dates,
-abbreviated or full English month names, and two-digit years with a straight or curly apostrophe.
+and full or abbreviated English month names with a day or year. This includes hyphenated forms
+such as `29-Feb` and `Mar-1` and years with a straight or curly apostrophe such as `Feb ’24`.
 Monetary counterparts can include currency symbols, currency codes, signs, parentheses, and
-written or abbreviated scales. These counterpart forms let the checker recognize ranges whose
-endpoints fall outside the accepted quote formats.
+written or abbreviated scales, including `250-million`. A leading decimal point can be separated
+from its digits by whitespace or a line break. The same counterpart forms apply on both sides
+of a range and can fall outside the accepted quote formats.
 
 For monetary citations, the boundary check also rejects external signs, accounting parentheses,
 and scale suffixes.
 
 A separate line starting with `1.` or `1)` and a prose word can be a numbered bullet. The prose
-may start with opening quotes or brackets, including parentheses. A line-leading dash followed by
-an integer and prose can also be a bullet, including hyphenated prose such as `- 30-day notice`.
-A monetary scale or currency code after the integer can signal a monetary endpoint, and a month
-name can signal a date endpoint. A dash with a bare number, full date, or currency amount can
-continue a range across a line break.
+may wrap to the next line after the marker and may start with opening quotes or brackets. A
+line-leading dash followed by an integer and prose on the same line can also be a bullet,
+including `- 30-day notice`, `- 30 (May be renewed.)` and `- 30 “USD” is the reporting currency.`
+An unquoted monetary scale or currency code after the integer can signal a monetary endpoint,
+and a month name can signal a date endpoint. A dash with a bare number, full date, or currency
+amount can continue a range across a line break.
 
 The boundary checker scans each relevant page once to ignore Unicode default-ignorable characters
 and fold whitespace runs to a space or a line break. Each candidate then inspects up to 256 UTF-16
