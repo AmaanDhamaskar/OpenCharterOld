@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T37-leadership-history |
 | Base | milestone/M1 |
 | Depends on | T03, T10, T26 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Split from T10 to keep the profile and leadership changes independently reviewable. Wait for T10.
+
+- in_progress — Executor assigned the sole migration after T10. Link appointments to tenant directory people and preserve role history.
