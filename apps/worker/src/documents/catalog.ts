@@ -7,6 +7,7 @@ import {
   catalogRevision,
   catalogTags,
   catalogTitle,
+  catalogWorkspaceScope,
   submittedCatalogTags,
 } from "./catalog-schema.ts";
 import type { VaultRpcError, VaultServiceRpc } from "./service-rpc.ts";
@@ -29,14 +30,7 @@ const catalogReceipt = z
     title: catalogTitle,
     folder: catalogFolder,
     tags: catalogTags,
-    workspace_scope: z.enum([
-      "record",
-      "equity",
-      "legal",
-      "compliance",
-      "governance",
-      "fundraising",
-    ]),
+    workspace_scope: catalogWorkspaceScope,
     privileged: z.boolean(),
     updated_at: z.iso
       .datetime({ offset: true })

@@ -1,5 +1,5 @@
 import { createHealthServer } from "./health.ts";
-import { createSupabaseVaultAuthorizer } from "./vault-auth.ts";
+import { createWorkerVaultOptions } from "./worker-vault.ts";
 
 const host = "127.0.0.1";
 const port = Number(process.env.WORKER_HEALTH_PORT ?? 3001);
@@ -9,9 +9,7 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
   process.exit(1);
 }
 
-const server = createHealthServer({
-  authorize: createSupabaseVaultAuthorizer(process.env),
-});
+const server = createHealthServer(createWorkerVaultOptions());
 server.on("error", () => {
   console.error("Worker health server could not start.");
   process.exitCode = 1;

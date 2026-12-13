@@ -1,0 +1,34 @@
+import { loadMasterKey } from "@opencharter/signing";
+import { createEditMetadataHandler } from "./documents/catalog.ts";
+import { createVaultDownloadHandler } from "./documents/download.ts";
+import { createVaultServiceRpc } from "./documents/service-rpc.ts";
+import { createVaultAppendTargetReader } from "./documents/upload-target.ts";
+import { createVaultUploadHandler } from "./documents/upload.ts";
+import { createSupabaseVaultAuthorizer } from "./vault-auth.ts";
+import type { VaultRouteOptions } from "./vault.ts";
+
+export function createWorkerVaultOptions(): VaultRouteOptions {
+  const authorize = createSupabaseVaultAuthorizer(process.env);
+  const rpc = createVaultServiceRpc();
+  if (!authorize || !rpc) return { authorize };
+
+  const handlers: NonNullable<VaultRouteOptions["handlers"]> = {
+    editMetadata: createEditMetadataHandler(rpc),
+  };
+  let companyKeys;
+  try {
+    companyKeys = loadMasterKey();
+  } catch {
+    return { authorize, handlers };
+  }
+
+  handlers.download = createVaultDownloadHandler(rpc, companyKeys);
+  const readAppendTarget = createVaultAppendTargetReader(process.env);
+  if (readAppendTarget)
+    handlers.upload = createVaultUploadHandler(
+      rpc,
+      companyKeys,
+      readAppendTarget,
+    );
+  return { authorize, handlers };
+}

@@ -20,10 +20,13 @@ Put `VAULT_WORKER_ORIGIN` in the web server environment or `apps/web/.env.local`
 Give the worker `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in its runtime
 environment or repository-root `.env.local`. Use the configured Supabase HTTPS origin or a local
 `http://127.0.0.1` origin with the local Supabase port. Use a public anon or publishable key. Missing
-or invalid configuration disables vault dispatch while liveness continues to work. Keep
-`SUPABASE_SERVICE_ROLE_KEY` and `APP_ENCRYPTION_KEY` in the worker environment for services that
-need them. The transport uses the public client key and the caller's bearer. The optional
-`OPENCHARTER_CONVERTER_LIBREOFFICE` installation path is a worker setting for asynchronous conversion.
+or invalid configuration disables vault dispatch while liveness continues to work. Set
+`SUPABASE_SERVICE_ROLE_KEY` to a legacy service-role JWT for upload, download and metadata edits.
+Upload and download also require the worker's `APP_ENCRYPTION_KEY` with 32 bytes encoded as
+canonical Base64. A missing or invalid key leaves metadata edits available with valid Supabase
+configuration. The transport uses the public client key and the caller's bearer. The optional
+`OPENCHARTER_CONVERTER_LIBREOFFICE` installation path configures asynchronous conversion.
+[Private RPC configuration](vault-rpc.md)
 
 ## Request and response contract
 
@@ -40,12 +43,13 @@ checks, running the handler, and flushing the response to the socket. If time ex
 response starts, the worker attempts an empty 503. It closes the connection if a response write
 remains pending. The web client's 30-second deadline includes receiving the response body.
 
-Register each operation with `defineVaultHandler` and its own Zod object schema. Pass these by
+Register each operation with `defineVaultHandler` and its own strict Zod payload schema. Pass these by
 operation name in `createHealthServer`'s `handlers` option. The handler gets a validated payload,
 the verified company and user IDs, the verified access token, and an abort signal.
 Use the verified identity for database authority checks and honor cancellation. Upload handlers must
 accept original bytes as canonical Base64 and cap the decoded file at 8 MiB. Slow conversion runs as
-an asynchronous job. The bootstrap leaves operations unavailable until handlers are registered.
+an asynchronous job. The bootstrap registers upload, download and metadata edits when their
+configuration is available.
 
 Success returns 200, `Cache-Control: no-store` and `application/json` for an object of up to 12 MiB
 encoded, or `application/octet-stream` for a download of up to 8 MiB. Keep results within those limits
@@ -64,5 +68,46 @@ operation. Vault route errors have an empty body and `Cache-Control: no-store`.
 | 415 | Unsupported encoding or media format |
 | 503 | Unavailable operation or service, invalid upstream response, or deadline exceeded |
 
+## Upload contract for the web route
+
+Use operation `upload` from the private web server. Send one of these two strict payloads.
+
+| Mode | Exact payload fields |
+| --- | --- |
+| Create | `mode: "create"`, `documentId`, `versionId`, `title`, `folder`, `workspaceScope`, `privileged`, `contentBase64` |
+| Append | `mode: "append"`, `documentId`, `versionId`, `expectedVersionId`, `contentBase64` |
+
+Allocate the UUIDs once per logical submission. For a create, allocate both `documentId` and
+`versionId`. For an append, use the displayed document ID and head UUID as `expectedVersionId`
+and allocate a new `versionId`. UUID letters are case-insensitive on input. Creation requires a
+title with a non-whitespace character and at most 255 Unicode code points. The worker preserves
+the submitted title. Use a folder and workspace scope from the vault taxonomy. `privileged` is
+an explicit boolean and can be true only in `legal`. Appends inherit immutable workspace scope
+and privilege from the document. The worker reads them and the exact predecessor's ordinal under
+the verified caller's bearer, then the write RPC rechecks authority and compares the head under
+lock. [Vault storage](vault-storage.md)
+
+Send the original bytes as standard RFC 4648 Base64 with canonical padding and no whitespace.
+The decoded file must contain 1 to 8,388,608 bytes. Supply only the listed fields. The worker
+inspects the bytes for the supported PDF, DOCX and PPTX formats, then computes the MIME type,
+byte count and SHA-256 digest from the original. It seals those bytes using the stored company
+key and the exact company, document and version IDs. Invalid encodings or structurally invalid
+files return 400. Unsupported or unsafe formats return 415. File size and inspection limits
+return 413. [Document inspection](document-conversion.md)
+
+The 200 JSON response has exactly `company_id`, `document_id`, `document_version_id`,
+`version_number`, `media_type`, `size_bytes`, `created_at` and `created_by`. UUIDs are lowercase
+and `created_at` is a UTC timestamp with seconds and up to six fractional digits. The version
+number is 1 for a create and the predecessor's number plus 1 for an append. The worker verifies
+the tenant, actor, document, version, ordinal, media type and size before returning the receipt.
+
+Retry an uncertain outcome with the same authenticated actor, IDs, original bytes and logical
+metadata, including the original `expectedVersionId` for an append. A committed retry returns
+the original receipt even if the head subsequently changes. A stale predecessor on a new write
+or reuse of IDs with a changed request returns 409. A missing or non-writable append target
+returns 404. Reload before starting a new submission after a conflict.
+
 The worker uses Node.js 24 LTS and Zod 4.6.7 (MIT), matching the workspace pin. Supabase Auth and
-PostgREST calls use Node's Fetch API with redirects disabled. See [decision 0009](decisions/0009-vault-transport.md).
+user-scoped PostgREST calls use Node's Fetch API with redirects disabled. Upload reuses the
+workspace signing package (AGPL-3.0-or-later). It adds no dependencies.
+[Transport decision](decisions/0009-vault-transport.md)

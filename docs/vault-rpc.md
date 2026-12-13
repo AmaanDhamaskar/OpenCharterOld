@@ -1,8 +1,8 @@
 # Private worker vault RPC client
 
 The Node worker uses `createVaultServiceRpc` in `apps/worker/src/documents/service-rpc.ts` to call the
-scoped vault procedures. The client is available for T09 integration. Vault operations remain
-disabled until T09 registers the handlers. [Worker vault transport](worker-vault.md)
+scoped vault procedures from the registered upload, download and metadata edit handlers.
+[Worker vault transport](worker-vault.md)
 
 ## Configuration
 
@@ -50,7 +50,8 @@ calling the client, bind returned resources to the requested identifiers, and ke
 authenticated decryption, and digest verification within the handler. [Vault storage](vault-storage.md)
 
 The client supports `ensure_vault_company_key`, `create_vault_document`,
-`append_vault_document_version` and `read_vault_document_version`. Each sends a single uncached JSON
+`append_vault_document_version`, `read_vault_document_version` and
+`edit_vault_document_metadata`. Each sends a single uncached JSON
 POST to a fixed `/rest/v1/rpc/` procedure path. Requests and successful responses each have a
 12 MiB encoded byte limit, which accommodates an 8 MiB original after Base64url encoding and JSON
 metadata. Error bodies have a 64 KiB limit. The client requires UTF-8 JSON with an absent or
