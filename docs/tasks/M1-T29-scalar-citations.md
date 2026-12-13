@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -66,3 +66,5 @@ After the earlier direct fixes I split the punctuation work into T33. Combined r
 - changes_requested — Round 6. Queue the second fix of the rewrite for U+200B splitting words and years. The reviewer confirmed the two cases I reproduced. Hosted run 49079559561 passed. Keep support for U+200B separating currency names from connectors.
 
 - changes_requested — Second fix of rewrite assigned. Preserve recognition of tokens split by invisible formatting and of real separators. Generate checks at all internal positions.
+
+- in_review — PR #30 at f087185. Fresh seventh review assigned on the full T29 diff. My four local checks confirmed standalone money and ordinary prose are preserved while the split multiplier and connector are rejected. The executor passed all 544 tests.
