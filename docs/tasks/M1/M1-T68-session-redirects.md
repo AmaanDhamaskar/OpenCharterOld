@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T68-session-redirects |
 | Base | milestone/M1 |
 | Depends on | T28, T67 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Ready for assignment. T63 handles its own preflight call independently.
+
+- in_progress — Executor assigned redirect rejection on both shared server Supabase clients. Verify ordinary production sign-in on the isolated Auth runner. Preserve intended browser navigation and keep SDK requests on the configured service.

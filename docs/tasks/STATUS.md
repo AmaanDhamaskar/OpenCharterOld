@@ -130,7 +130,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T65](M1/M1-T65-extraction-startup.md) | Start extraction for one configured company after worker readiness | todo | `task/M1-T65-extraction-startup` | 0 | Wait for T12, T61. |
 | [M1-T66](M1/M1-T66-extraction-browser.md) | Exercise company-scoped extraction on the disposable browser stack | todo | `task/M1-T66-extraction-browser` | 0 | Wait for T47, T59, T64, T65. |
 | [M1-T67](M1/M1-T67-dev-traces.md) | Keep authorization callback queries out of development traces | done | `task/M1-T67-dev-traces` | 1 | PR #73 squash-merged. Use the two supported launch commands. Raw framework development commands can retain callback query values. Treat older traces as sensitive. |
-| [M1-T68](M1/M1-T68-session-redirects.md) | Reject unexpected redirects from configured Supabase endpoints | todo | `task/M1-T68-session-redirects` | 0 | Ready for assignment. T63 handles its own preflight call independently. |
+| [M1-T68](M1/M1-T68-session-redirects.md) | Reject unexpected redirects from configured Supabase endpoints | in_progress | `task/M1-T68-session-redirects` | 0 | Executor assigned redirect rejection on both shared server Supabase clients. Verify ordinary production sign-in on the isolated Auth runner. Preserve intended browser navigation and keep SDK requests on the configured service. |
 
 ## Local verification environment
 
