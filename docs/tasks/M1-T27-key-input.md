@@ -31,3 +31,5 @@ Only packages/signing, tests and relevant encryption documentation. Reuse T02’
 - in_progress — Executor assigned the wrapper follow-up using T02’s reviewed byte validation. Preserve the M0 key format.
 
 - in_review — PR #28 at 4bdef1b. Fresh reviewer assigned to verify the shared key check and M0 compatibility.
+
+- in_review — APPROVE. Hosted run 49045620896 passed. The independent Web Crypto checks passed in both directions, as did 357 unit tests after an unchanged rerun.
