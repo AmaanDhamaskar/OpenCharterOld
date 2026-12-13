@@ -48,9 +48,13 @@ counterparts can include bare days, numeric dates, and full or abbreviated Engli
 with a day or year. This includes hyphenated forms
 such as `29-Feb` and `Mar-1` and years with a straight or curly apostrophe such as `Feb ’24`.
 Monetary counterparts can include currency symbols, currency codes, signs, parentheses, and
-written or abbreviated scales, including `250-million`. A leading decimal point can be separated
-from its digits by whitespace or a line break. The same counterpart forms apply on both sides
-of a range and can fall outside the accepted quote formats.
+written or abbreviated scales, including `250-million`. The quantity can end with a complete
+currency name (`dollar`, `euro`, `pound`, their plurals, or `yen`, case-insensitively), with or
+without a preceding scale. Whitespace and a single optional dash can separate the name from the
+number or scale. For example, `250 million-dollar` and `250 million dollars` both count as range
+counterparts. A leading decimal point can be separated from its digits by whitespace or a line
+break. The same counterpart forms apply on both sides of a range and can fall outside the accepted
+quote formats.
 
 For monetary citations, the boundary check also rejects external signs, accounting parentheses,
 and known scale suffixes. A scale can follow the number directly, across whitespace, or after a
@@ -65,7 +69,9 @@ prose word. In a range counterpart, whitespace may separate a currency symbol fr
 a token boundary, as in `250 M US $`.
 
 A separate line starting with `1.` or `1)` and a prose word can be a numbered bullet. The prose
-may wrap to the next line after the marker and may start with opening quotes or brackets. A dash
+may wrap to the next line after the marker and may start with opening quotes or brackets. A sentence
+period before the ordinal can follow the scalar on the same line or on a line of its own. Digits
+after the marker continue to look numeric, as in `2.50` or `2. 50`. A dash
 followed by prose like `- Including USD 250.00 in the travel budget requires written approval.` can
 start a separate bullet. After a line-leading dash, the same scale check applies if the bullet
 text starts on that line or wraps onto the next line. A scale prefix joined directly to a letter
@@ -74,19 +80,27 @@ keeps the scale when the joined text starts with the currency marker defined abo
 three-letter uppercase ASCII code, or a complete currency name (`dollar`, `euro`, `pound`, their
 plurals, or `yen`, case-insensitively). Both the code and the name end at the same word boundary
 described above. For example, `- M-EUR` and `- million-dollar` can continue a wrapped amount.
-A line-leading dash followed by an integer and prose on the same line can also be a bullet,
-including `- 30-day notice`, `- 30 (May be renewed.)`, and `- 30 “USD” is the reporting currency.`
-An unquoted monetary scale or currency code after the integer can signal a monetary endpoint. The
-same compound rule applies there. A month name after the integer can signal a date endpoint. A
-dash with a bare number, full date, or currency amount can continue a range across a line break.
+A line-leading dash followed by an integer and prose can also be a bullet. The integer may wrap
+after the dash. The prose starts after a space or dash on the integer's line, as in
+`- 30-day notice`, `- 30-DAY NOTICE`, `- 30 (May be renewed.)`, and `- 30 “USD” is the reporting currency.`
+An unquoted currency marker, currency name, or complete scale after that integer signals a monetary
+endpoint. The same scale compound rule applies there. The six supported codes and CHF count as
+markers in this position, case-insensitively. Another three-letter uppercase ASCII token counts as
+a code here when spaces separate it from the integer and only sentence punctuation or whitespace
+follows on the same line. Thus `- 30 CHF` and `- 30‑million` look like endpoints, and
+`- 30 DAY NOTICE` looks like prose. Unquoted month names after the integer can signal a date
+endpoint. A dash with a bare number, full date, or currency amount can continue a range across a
+line break.
 
 An ordinary `and` between values needs an opening `between` to signal a range when the first
 endpoint fits in the inspection window. A clipped numeric endpoint can still trigger the range
 check when `between` could be outside the window. Prose such as `to settle the invoice` does not
 provide a numeric counterpart. The checker uses adjacent text and cannot infer sentence meaning.
 A line that begins with a dash and a standalone scale token or a currency-like compound can look
-like a suffix. A range-like connector next to two endpoint-like expressions can look like a range
-in independent clauses.
+like a suffix. A line ending with an isolated uppercase three-letter word after a dash and a
+space-separated integer can look like a monetary endpoint. A line-leading ordinal followed by
+prose can resemble wrapped digits with sentence punctuation. A range-like connector next to two
+endpoint-like expressions can look like a range in independent clauses.
 
 The boundary checker scans each relevant page once to ignore Unicode default-ignorable characters
 and fold whitespace runs to a space or a line break. Each candidate then inspects up to 256 UTF-16

@@ -102,8 +102,9 @@ const currencySymbol = String.raw`${symbolPrefix}${gap}\p{Sc}`;
 const compactCurrencySymbol = String.raw`${symbolPrefix}\p{Sc}`;
 const knownCode = `(?i:${currencyCodes})`;
 const genericCode = "[A-Z]{3}";
+const currencyName = "(?i:dollars?|euros?|pounds?|yen)";
 const currency = `(?:${currencySymbol}|${knownCode}|${genericCode})`;
-const currencySuffix = `${currency}(?!${word})`;
+const currencySuffix = `(?:${currency}|${currencyName})(?!${word})`;
 
 // A marker inside a word must be contiguous. Range endpoints can use the
 // broader currency grammar when they already have a token boundary.
@@ -113,16 +114,11 @@ const scaleSuffix = `${dashGap}${scaleToken}`;
 
 // Adjacent letters after a compact joiner can make a scale prefix part of a
 // prose bullet. Keep the scale interpretation when the joined token is currency.
-const currencyName = "(?i:dollars?|euros?|pounds?|yen)";
 const joinedCurrency = `(?:${attachedCurrency}|(?:${genericCode}|${currencyName})(?!${word}))`;
 const scaleCompound = String.raw`${scaleToken}(?:${dash}|&)(?!${joinedCurrency})\p{L}`;
 const dashBullet = String.raw`\n${dash}`;
 const scaledMoney = new RegExp(
   `^(?!${dashBullet}${gap}${scaleCompound})${scaleSuffix}`,
-  "u",
-);
-const amountQualifier = new RegExp(
-  `^(?!${scaleCompound})(?:${currencySuffix}|${scaleToken})`,
   "u",
 );
 const sign = String.raw`(?:${dash}|[+±∓])`;
@@ -167,11 +163,19 @@ const rangeEnding = new RegExp(`(?:${connector}|${conjunction})$`, "u");
 const betweenBefore = new RegExp(`${between}$`, "u");
 const openingProsePunctuation = String.raw`(?:[\p{Pi}\p{Ps}"'] ?)*`;
 const ordinalBullet = new RegExp(
-  String.raw`^\n(?:${dash} ?)?\p{Nd}+[.)][ \n]${openingProsePunctuation}\p{L}`,
+  String.raw`^(?:${gap}\.)?\n(?:${dash}${gap})?\p{Nd}+[.)][ \n]${openingProsePunctuation}\p{L}`,
   "u",
 );
 const dashProse = new RegExp(
-  String.raw`^${dashBullet} ?\p{Nd}+(?: | ?${dash} ?)(${openingProsePunctuation})(?=\p{L})`,
+  String.raw`^${dashBullet}${gap}\p{Nd}+( | ?${dash} ?)(${openingProsePunctuation})(?=\p{L})`,
+  "u",
+);
+const bulletMoneyQualifier = new RegExp(
+  `^(?!${scaleCompound})(?:(?:${currencySymbol}|${knownCode}|(?i:CHF)|${currencyName})(?!${word})|${scaleToken})`,
+  "u",
+);
+const standaloneBulletCode = new RegExp(
+  String.raw`^${genericCode}[.,;:!?)]* ?(?:\n|$)`,
   "u",
 );
 
@@ -179,10 +183,16 @@ function startsNumberedBullet(after: string, kind: ScalarKind): boolean {
   if (ordinalBullet.test(after)) return true;
   const prose = dashProse.exec(after);
   if (!prose) return false;
-  // A qualifier supplies part of the endpoint only when directly after the number.
-  if (prose[1]) return true;
-  const nextWord = after.slice(prose[0].length);
-  return !(kind === "money" ? amountQualifier : monthToken).test(nextWord);
+  const [prosePrefix, join, opening] = prose;
+  if (opening) return true;
+  const nextWord = after.slice(prosePrefix.length);
+  if (kind === "date") return !monthToken.test(nextWord);
+  // A generic uppercase token needs a space and the end of the line. This
+  // keeps prose compounds such as 30-DAY and clauses such as 30 DAY NOTICE.
+  return !(
+    bulletMoneyQualifier.test(nextWord) ||
+    (join === " " && standaloneBulletCode.test(nextWord))
+  );
 }
 
 const attachedBefore = /[\p{L}\p{N}\p{M}\p{Sc}+/−-]$|\p{Nd}[.,]$/u;

@@ -672,6 +672,13 @@ describe("scalar ranges and standalone values", () => {
         "(− US$ 250)",
         "250 USD",
         "250-USD",
+        "250 dollars",
+        "250‑EURO",
+        "250 y\u2060en",
+        "250 million dollars",
+        "250 million-dollar",
+        "250\r\n–\u200Bmillion\n—\u2060pounds",
+        "(250 thousand yen)",
       ],
     },
     {
@@ -691,6 +698,7 @@ describe("scalar ranges and standalone values", () => {
             ["", " - "],
             ["", "\n to "],
             ["", "\nthrough\n"],
+            ["", " through, and including, "],
             ["", "\nthrough, and including,\n"],
             ["between ", " and "],
             ["between ", "\n and, including,\u2060 "],
@@ -790,6 +798,10 @@ describe("scalar ranges and standalone values", () => {
   it.each([
     "\n- 30 days after signing, the deposit is refundable.",
     "\n- 30-day notice is required.",
+    "\n- 30-DAY NOTICE IS REQUIRED.",
+    "\n- 30-DAY",
+    "\n- 30 DAY NOTICE IS REQUIRED.",
+    "\r\n-\u200B\n30‑Day notice is required.",
     "\r\n  - 2. Renewal requires written consent.",
     "\u2028\u200B– 30 days after signing, the deposit is refundable.",
     "\u0085-\u200B30 days after signing, the deposit is refundable.",
@@ -840,6 +852,92 @@ describe("scalar ranges and standalone values", () => {
       await expect(
         proposeTermsWithModel([page], () => response),
       ).resolves.toEqual(proposals);
+    },
+  );
+
+  describe.each([
+    {
+      label: "Amount",
+      field: "amount",
+      quote: "USD 9,007,199,254,740,993.0500",
+      value: "USD 9007199254740993.0500",
+    },
+    {
+      label: "Effective Date",
+      field: "effectiveDate",
+      quote: "2024-02-29",
+      value: "2024-02-29",
+    },
+  ] as const)(
+    "$label before a numbered line",
+    ({ label, field, quote, value }) => {
+      it.each([
+        [".\n2) Renewal requires written consent.", false],
+        [".\r\n2. Renewal requires written consent.", false],
+        ["\n.\n2) Renewal requires written consent.", true],
+        ["\r\n\u2060.\u2028– 2.\r\n“Renewal requires written consent.”", true],
+      ] as const)(
+        "preserves the exact quote before %j",
+        async (suffix, wrapped) => {
+          const prefix = "🧾\u{E0100} Signed agreement\r\n" + label + ": ";
+          const page = { page: 1, text: prefix + quote + suffix };
+          const proposal = cited(field, quote, page, value);
+          expect(proposal.source).toEqual({
+            page: 1,
+            quote,
+            start: prefix.length,
+            end: prefix.length + quote.length,
+          });
+          const response = JSON.stringify([proposal]);
+          expect(extractTermProposals([page])).toEqual(
+            wrapped ? [proposal] : [],
+          );
+          expect(validateTermProposals([page], response)).toEqual([proposal]);
+          await expect(
+            proposeTermsWithModel([page], () => response),
+          ).resolves.toEqual([proposal]);
+        },
+      );
+
+      it.each([
+        ".\n2",
+        ".\r\n2.50 is due.",
+        "\n.\n2. 50 is due.",
+        "\r\n\u2060.\u20282)\n250 is due.",
+        "\n- 30-05",
+      ])("rejects the incomplete quote before %j", async (suffix) => {
+        const page = { page: 1, text: label + ": " + quote + suffix };
+        const response = JSON.stringify([cited(field, quote, page, value)]);
+        expect(extractTermProposals([page])).toEqual([]);
+        expect(() => validateTermProposals([page], response)).toThrow(
+          /^Invalid term proposal response$/,
+        );
+        await expect(
+          proposeTermsWithModel([page], () => response),
+        ).rejects.toThrow(/^Invalid term proposal response$/);
+      });
+    },
+  );
+
+  it.each([
+    "\n- 30 CHF",
+    "\n- 30-CHF payable at signing.",
+    "\n- 30\u202fNOK.",
+    "\n- 30 dollar",
+    "\n- 30‑MILLION",
+    "\r\n-\n30\u200B- million-dollar",
+  ])(
+    "rejects an amount followed by the monetary endpoint %j",
+    async (suffix) => {
+      const page = { page: 1, text: "Amount: USD 125.00" + suffix };
+      const response = JSON.stringify([cited("amount", "USD 125.00", page)]);
+      expect(extractTermProposals([page])).toEqual([]);
+      expect(() => validateTermProposals([page], response)).toThrow(
+        /^Invalid term proposal response$/,
+      );
+      await expect(
+        proposeTermsWithModel([page], () => response),
+      ).rejects.toThrow(/^Invalid term proposal response$/);
     },
   );
 
