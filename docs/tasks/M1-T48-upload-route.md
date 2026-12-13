@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T48-upload-route |
 | Base | milestone/M1 |
 | Depends on | T09, T28, T41, T45 |
@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T09, T28, T41, T45.
+
+- in_progress — Executor assigned same-origin uploads via T09. Preserve exact IDs and authenticated actor across ambiguous retries, cap both file and wire sizes, and verify receipts.
