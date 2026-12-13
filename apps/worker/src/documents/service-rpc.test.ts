@@ -25,6 +25,17 @@ const readInput = {
     p_purpose: "download",
   },
 } satisfies VaultRpcInput;
+const editInput = {
+  procedure: "edit_vault_document_metadata",
+  args: {
+    p_document_id: documentId,
+    p_expected_version_id: versionId,
+    p_expected_metadata_revision: 1,
+    p_title: "Fictional charter",
+    p_folder: "formation",
+    p_tags: ["board approved", "charter"],
+  },
+} satisfies VaultRpcInput;
 
 function syntheticJwt(role = "service_role", alg = "HS256") {
   const encode = (value: object) =>
@@ -125,6 +136,7 @@ describe("vault service RPC", () => {
         },
       },
       readInput,
+      editInput,
     ] satisfies VaultRpcInput[];
     const rpc = createVaultServiceRpc(env(`${origin}/`))!;
     const signal = new AbortController().signal;
@@ -146,6 +158,38 @@ describe("vault service RPC", () => {
         cookie: undefined,
       })),
     );
+  });
+
+  it("rejects invalid metadata RPC fields and override attempts without dispatch", async () => {
+    let requests = 0;
+    const origin = await listen((_request, response) => {
+      requests++;
+      response.end();
+    });
+    const rpc = createVaultServiceRpc(env(origin))!;
+    const signal = new AbortController().signal;
+    for (const args of [
+      { ...editInput.args, p_company_id: documentId },
+      { ...editInput.args, p_actor_id: versionId },
+      { ...editInput.args, p_workspace_scope: "legal" },
+      { ...editInput.args, p_privileged: true },
+      { ...editInput.args, p_expected_version_id: undefined },
+      { ...editInput.args, p_expected_metadata_revision: 2 ** 31 },
+      { ...editInput.args, p_tags: ["Board approved"] },
+      { ...editInput.args, p_tags: ["charter", "charter"] },
+      { ...editInput.args, p_tags: ["", "charter"] },
+      { ...editInput.args, p_folder: "legal" },
+    ]) {
+      expect(
+        await rpc(
+          identity,
+          { ...editInput, args } as VaultRpcInput,
+          schema,
+          signal,
+        ),
+      ).toEqual({ ok: false, error: "malformed" });
+    }
+    expect(requests).toBe(0);
   });
 
   it("rejects unsafe or missing origins and unsupported credentials before dispatch", () => {
