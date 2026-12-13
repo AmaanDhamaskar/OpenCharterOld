@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { compareVaultSearchResults } from "@opencharter/core";
 import { offlineRankingEmbedding, unitVector } from "./ranking-embedding.ts";
 import type { RankingEmbeddingAdapter } from "./ranking-embedding.ts";
 import {
@@ -37,21 +38,7 @@ export type RankingOutcome =
   | { status: "ok"; results: readonly RankedPassage[] }
   | { status: RankingFailure };
 
-export function compareRankedPassages(
-  a: RankedPassage,
-  b: RankedPassage,
-): number {
-  const left = a.source;
-  const right = b.source;
-  return (
-    b.score - a.score ||
-    left.documentId.localeCompare(right.documentId, "en") ||
-    left.versionId.localeCompare(right.versionId, "en") ||
-    left.page - right.page ||
-    left.start - right.start ||
-    left.end - right.end
-  );
-}
+export const compareRankedPassages = compareVaultSearchResults;
 
 export async function rankPassages(
   query: string,

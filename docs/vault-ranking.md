@@ -24,8 +24,8 @@ source highlights.
 The caller must keep each supplied batch bounded. Oversized queries, passages and eligible batches
 fail with `invalid-query`, `passage-limit` and `batch-limit` respectively. Queries need at least one
 word. Malformed, empty or duplicate source spans fail with `invalid-passage`. Empty results have
-`status: "ok"` and an empty array. T15 must surface failures, process all authorized batches and
-paginate the merged ranking with `compareRankedPassages`.
+`status: "ok"` and an empty array. The worker surfaces failures and merges all passage batches with `compareRankedPassages`
+inside each bounded candidate window. [Search continuation and wire contract](vault-search.md)
 
 The lexical score is the fraction of distinct query words matched, using Unicode word segmentation,
 lowercasing and NFC normalization. Semantic score is cosine similarity at or above 0.5, or zero.

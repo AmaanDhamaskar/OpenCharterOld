@@ -1,3 +1,4 @@
+import { vaultSearchResponseSchema } from "@opencharter/core";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type RequestListener, type Server } from "node:http";
@@ -5,6 +6,7 @@ import {
   loadMasterKey,
   MAX_DOCUMENT_PAYLOAD_BYTES,
   openDocumentPayload,
+  sealDocumentPayload,
   type WrappedCompanyKey,
 } from "@opencharter/signing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -145,10 +147,12 @@ function appendTarget(predecessorId: string, ordinal = 1) {
 }
 
 async function setup({
+  actorId = userId,
   configuration = {},
   rlsRead,
   rpcReply,
 }: {
+  actorId?: string;
   configuration?: NodeJS.ProcessEnv;
   rlsRead?: RequestListener;
   rpcReply?: (call: Call, wrappedKey: WrappedCompanyKey) => Reply | undefined;
@@ -181,11 +185,11 @@ async function setup({
           .end(JSON.stringify(body));
       switch (url.pathname) {
         case "/auth/v1/user":
-          reply({ id: userId });
+          reply({ id: actorId });
           return;
         case "/rest/v1/memberships":
           reply(
-            access.member ? [{ company_id: companyId, user_id: userId }] : [],
+            access.member ? [{ company_id: companyId, user_id: actorId }] : [],
           );
           return;
         case "/rest/v1/documents":
@@ -238,7 +242,7 @@ async function setup({
         "Content-Type": "application/json",
         Authorization: `Bearer ${accessToken}`,
       },
-      body: JSON.stringify({ companyId, userId, operation, payload }),
+      body: JSON.stringify({ companyId, userId: actorId, operation, payload }),
       signal,
     });
   return {
@@ -334,7 +338,7 @@ describe("worker vault startup and handlers", () => {
     expect(Buffer.from(await downloaded.arrayBuffer())).toEqual(original);
     corruptDownload = true;
     await expectEmpty(await send("download", { documentId, versionId }), 503);
-    await expectEmpty(await send("search", {}), 503);
+    await expectEmpty(await send("search", {}), 400);
 
     expectProcedures(calls, [
       "ensure_vault_company_key",
@@ -818,4 +822,244 @@ describe("worker vault startup and handlers", () => {
       expect(calls).toEqual([]);
     },
   );
+});
+
+describe("worker vault search", () => {
+  const listing = "list_document_search_candidates";
+  const read = "read_document_extraction_derivative";
+  const candidate = (document_id: string, document_version_id = versionId) => ({
+    document_id,
+    document_version_id,
+  });
+  const first = candidate(documentId);
+  const second = candidate(nextVersionId, laterVersionId);
+  const last = candidate(otherId, nextVersionId);
+  const page = (
+    items: (typeof first)[],
+    next_after_document_id: string | null = null,
+  ) => ({
+    body: { company_id: companyId, items, next_after_document_id },
+  });
+  function textReceipt(
+    wrapped: WrappedCompanyKey,
+    { document_id, document_version_id }: typeof first,
+    texts: string[],
+  ) {
+    const key = loadMasterKey().unwrapCompanyKey(companyId, wrapped);
+    const bytes = Buffer.from(
+      JSON.stringify(texts.map((text, index) => ({ page: index + 1, text }))),
+    );
+    try {
+      return {
+        company_id: companyId,
+        document_id,
+        document_version_id,
+        title: "Fictional <vault> record",
+        text_status: "text",
+        derivative: "text",
+        page_count: texts.length,
+        wrapped_key: wrapped,
+        encrypted_payload: sealDocumentPayload(
+          key,
+          {
+            companyId,
+            documentId: document_id,
+            versionId: document_version_id,
+            purpose: "text",
+          },
+          bytes,
+        ),
+      };
+    } finally {
+      key.fill(0);
+      bytes.fill(0);
+    }
+  }
+
+  async function result(response: Response) {
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    return vaultSearchResponseSchema.strict().parse(await response.json());
+  }
+
+  it("merges real passage batches, finds a semantic-only paraphrase and returns exact source text", async () => {
+    const texts = [
+      "🔒 <b>Board memo</b>",
+      ...Array<string>(128).fill("Fictional distractor"),
+      "Board approval",
+      `${"x ".repeat(1020)}director written consent`,
+      `${"m".repeat(4096)}board approval ${" ".repeat(117)}🔒`,
+    ];
+    const paraphrase = "Director written consent";
+    const { calls, send } = await setup({
+      rpcReply({ procedure, args }, key) {
+        if (procedure === listing)
+          return page([first, second], second.document_id);
+        if (procedure === read)
+          return args.p_document_id === first.document_id
+            ? { body: textReceipt(key, first, texts) }
+            : { body: textReceipt(key, second, [paraphrase]) };
+      },
+    });
+
+    const payload = { query: "board approval" };
+    const body = await result(await send("search", payload));
+    expect(body.nextAfterDocumentId).toBe(second.document_id);
+    expect(
+      body.results.map(({ source, score }) => [
+        source.documentId,
+        source.page,
+        score,
+      ]),
+    ).toEqual([
+      [first.document_id, 130, 2],
+      [first.document_id, 131, 1],
+      [second.document_id, 1, 1],
+      [first.document_id, 1, 0.5],
+      [first.document_id, 132, 0.5],
+    ]);
+    for (const { source, snippet, snippetStart } of body.results) {
+      const text =
+        source.documentId === first.document_id
+          ? texts[source.page - 1]
+          : paraphrase;
+      expect(source.versionId).toBe(
+        source.documentId === first.document_id ? versionId : laterVersionId,
+      );
+      expect(snippet).toBe(
+        text.slice(snippetStart, snippetStart + snippet.length),
+      );
+    }
+    expect(body.results[3].snippet).toBe(texts[0]);
+    expect(body.results[4].source.start).toBe(4101);
+    expect(body.results[4].snippet).toHaveLength(127);
+    expect(body.results[2].snippet).toBe(paraphrase);
+    expectProcedures(calls, [listing, read, read]);
+    expect(calls[0].args).toMatchObject({
+      p_after_document_id: null,
+      p_limit: 2,
+    });
+    expect(calls[2].args).toMatchObject({
+      p_document_id: second.document_id,
+      p_version_id: second.document_version_id,
+      p_derivative: "text",
+      p_purpose: "search",
+    });
+    expect(await result(await send("search", payload))).toEqual(body);
+  });
+
+  it.each([
+    ["member", userId, false],
+    ["counsel", "20000000-0000-4000-8000-000000000080", true],
+  ] as const)(
+    "uses %s scope across empty and matching windows",
+    async (_role, actorId, canReadLegal) => {
+      const { calls, send } = await setup({
+        actorId,
+        rpcReply({ procedure, args }, key) {
+          if (procedure === listing)
+            return args.p_after_document_id === null
+              ? page([first, second], canReadLegal ? second.document_id : null)
+              : page(canReadLegal ? [last] : []);
+          if (procedure === read && args.p_document_id === last.document_id)
+            return { body: textReceipt(key, last, ["Board approval"]) };
+          if (procedure === read && args.p_document_id === first.document_id)
+            return { status: 400, body: { code: "P0002" } };
+          if (procedure === read)
+            return { body: textReceipt(key, second, ["Fictional distractor"]) };
+        },
+      });
+      const payload = { query: "board approval" };
+      const empty = await result(await send("search", payload));
+      expect(empty).toEqual({
+        companyId,
+        userId: actorId,
+        afterDocumentId: null,
+        nextAfterDocumentId: canReadLegal ? second.document_id : null,
+        results: [],
+      });
+      if (empty.nextAfterDocumentId) {
+        const next = await result(
+          await send("search", {
+            ...payload,
+            afterDocumentId: empty.nextAfterDocumentId,
+          }),
+        );
+        expect(next.nextAfterDocumentId).toBeNull();
+        expect(next.results.map(({ source }) => source)).toEqual([
+          {
+            documentId: last.document_id,
+            versionId: nextVersionId,
+            page: 1,
+            start: 0,
+            end: 14,
+          },
+        ]);
+        expect(calls[3].args.p_after_document_id).toBe(second.document_id);
+      }
+      expect(
+        calls.every(
+          ({ args }) =>
+            args.p_actor_id === actorId && args.p_company_id === companyId,
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it("validates queries and cursor shape before listing", async () => {
+    const { calls, send } = await setup();
+    for (const payload of [
+      {},
+      { query: "?! 🔒" },
+      { query: "\ud800" },
+      { query: "x".repeat(513) },
+      { query: "quorum", afterDocumentId: "missing" },
+      { query: "quorum", companyId },
+      { query: "quorum", privileged: true },
+    ]) {
+      await expectEmpty(await send("search", payload), 400);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ["revoked membership", 403],
+    ["denied after an audited read", 403],
+    ["cross-tenant list", 503],
+    ["wrong read version", 503],
+    ["audit failure", 503],
+    ["malformed encrypted pages", 503],
+  ] as const)("fails closed on %s", async (failure, status) => {
+    const { access, calls, send } = await setup({
+      rpcReply({ procedure, args }, key) {
+        if (procedure === listing) {
+          const response = page([first, second]);
+          if (failure === "cross-tenant list")
+            response.body.company_id = otherId;
+          return response;
+        }
+        if (procedure !== read) return;
+        if (args.p_document_id === first.document_id)
+          return { body: textReceipt(key, first, ["Quorum"]) };
+        if (failure === "denied after an audited read")
+          return { status: 403, body: { code: "42501" } };
+        if (failure === "audit failure")
+          return { status: 400, body: { code: "P0001" } };
+        const body = textReceipt(key, second, ["Quorum"]);
+        if (failure === "wrong read version")
+          body.document_version_id = versionId;
+        if (failure === "malformed encrypted pages") body.page_count = 2;
+        return { body };
+      },
+    });
+    if (failure === "revoked membership") access.member = false;
+    await expectEmpty(await send("search", { query: "quorum" }), status);
+    const expected: Procedure[] =
+      failure === "revoked membership"
+        ? []
+        : failure === "cross-tenant list"
+          ? [listing]
+          : [listing, read, read];
+    expectProcedures(calls, expected);
+  });
 });
