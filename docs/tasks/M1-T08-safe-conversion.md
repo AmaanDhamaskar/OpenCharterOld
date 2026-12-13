@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T08-safe-conversion |
 | Base | milestone/M1 |
 | Depends on | T25 |
@@ -66,3 +66,5 @@ I reviewed all six changed files in the integrated branch at 4905917 after two f
 - in_review — PR #37 at e074650. Fresh fifth review assigned to verify the shared UTF-8 profile and classification of Poppler failures. The executor passed 81 real converter tests.
 
 - changes_requested — Round 5. Second fix after rewrite assigned to classify unsupported ZIP extraction versions at the archive input boundary. All 81 converter checks and hosted run 49078946846 passed.
+
+- in_review — PR #37 at d7126d6. Fresh sixth review assigned to verify the complete converter including unsupported ZIP versions. The executor passed 83 sandboxed converter checks.
