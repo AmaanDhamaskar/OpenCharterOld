@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T17-review-ui |
 | Base | milestone/M1 |
-| Depends on | T14, T16, T59, T62, T63, T66, T55 |
+| Depends on | T14, T16, T59, T62, T63, T66, T55, T71 |
 | Requirements | REC-4, REC-5, REC-6, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Run the end-to-end review on T66’s disposable company and worker. Do not pass deployment credentials to any test.
 
 - todo — Allow a validated one-based page selector for exact version navigation from T18. Use only IDs and a bounded page number in links. Never put search, document or correction text in URLs.
+
+- todo — Build the review alongside the T71 metadata and original attachment controls. Preserve exact selected version navigation.

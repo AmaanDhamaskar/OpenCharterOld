@@ -22,8 +22,8 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 ## Acceptance criteria
 
-- [ ] Implement accessible upload, folder taxonomy, scope and privilege selection, tags, version listing, new version and audited download. Surface a Legal entry point for eligible counsel without broadening directory permissions. Use per-request authorization, explicit file and request limits, safe file names, no untrusted HTML, and clear loading, validation, error and empty states.
-- [ ] Use shared UI, keyboard and responsive support. Browser-test synthetic uploads, versions, folders and tags, direct access denials and cross-role visibility. Use only an isolated backend. Keep room for search and review components.
+- [ ] Implement accessible upload, folder taxonomy, scope and privilege selection, version listing and new version. Preserve tag display. T71 owns the metadata editor and audited download controls. Surface a Legal entry point for eligible counsel without broadening directory permissions. Use per-request authorization, explicit file and request limits, safe file names, no untrusted HTML, and clear loading, validation, error and empty states.
+- [ ] Use shared UI, keyboard and responsive support. Browser-test synthetic uploads, versions and folders, direct access denials and cross-role visibility. Use only an isolated backend. Keep room for search and review components.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use the T48 upload route, T45 edits and downloads and T41 catalog reads. Exercise the real integration on T47 and keep UI-only browser checks runnable in CI.
 
 - todo — T55 supplies catalog browsing and historical version navigation. T16 adds the upload, new version, tags, metadata edit and download controls plus end-to-end worker integration.
+
+- todo — Split the T45 metadata editor and audited original download controls into T71. T16 owns all upload interactions, new versions and real upload browser checks. Keep the T55 entry points and use T47’s existing test discovery.
