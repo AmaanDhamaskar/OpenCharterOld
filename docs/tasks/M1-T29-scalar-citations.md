@@ -60,3 +60,5 @@ After the earlier direct fixes I split the punctuation work into T33. Combined r
 - changes_requested — Round 5. First fix of the rewrite assigned for invisible separators at currency boundaries, consistent CHF recognition and dotted day endpoints. Hosted run 49074943287 passed. Preserve previous positive controls.
 
 - in_review — PR #30 at 3d788da. Fresh sixth review assigned for the combined boundary rules and prior regressions. All 514 unit tests passed for the executor.
+
+- in_review — PR #30 at 3d788da. My synthetic check found that U+200B inside million or through allows the leading value through as standalone. Normal and U+2060 controls were correctly rejected. Hold for independent review and resolve before integration.
