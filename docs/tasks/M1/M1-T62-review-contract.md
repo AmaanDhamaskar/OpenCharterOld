@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T62-review-contract |
 | Base | milestone/M1 |
 | Depends on | T04, T07, T13, T28, T39, T53 |
@@ -43,3 +43,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #72 at cd7bb5b. Round 2 covers strict web and worker transport composition, submission identity and overlapping citations. Hosted checks can now use T67.
 
 - in_review — APPROVE. Hosted run 49149796810 passed. The independent run passed 1,688 unit tests, the Node 24 worker smoke check, all 14 proposal fields and 400 overlapping quote cases.
+
+- done — PR #72 squash-merged. T63 creates a fresh server-side UUID for each submission. T14 echoes it after verifying the persisted receipt and generates the decision ID independently.
