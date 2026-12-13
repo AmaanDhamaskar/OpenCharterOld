@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T05-vault-writes |
 | Base | milestone/M1 |
 | Depends on | T01, T02, T26 |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — T01 merged. Wait for T02 and T26 to keep one migration owner. T05 can adapt T01 tests to tightened worker grants while retaining all constraint and role coverage. Keep the existing company lock order for concurrent membership changes.
 
 - in_progress — Executor assigned the only active migration after T26. Preserve compatibility with reviewed envelope and event APIs. Tighten worker grants as write functions replace them.
+
+- in_review — PR #31 at 0e4c2f4. Fresh reviewer assigned. In a separate local PostgreSQL 17.12 cluster I verified two blocked contenders. Initializers converged on one key. The competing append failed with a stale head and left exactly two versions and two events including the original.
