@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T10-record-tables |
 | Base | milestone/M1 |
 | Depends on | T03, T24, T26 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T03, T24 and T26. Directory storage has its own review in T26.
+
+- in_progress — Executor assigned the next migration. Profile sources must be visible to all Record readers. Require current authority and exact version references.
