@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T34-vault-download |
 | Base | milestone/M1 |
 | Depends on | T02, T06, T07, T31 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #43 at 9146679. Fresh independent review of version binding, audited receipt and authenticated decryption assigned.
 
 - in_review — APPROVE. Hosted run 49063493681 passed. The reviewer passed 559 unit tests and verified exact version binding, authentication and digest checks. T40 tracks the existing wrapper buffer.
+
+- done — PR #43 squash-merged. T09 registers the handler. T40 covers provisional key cleanup.
