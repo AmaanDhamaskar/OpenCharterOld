@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T39-extraction-reads |
 | Base | milestone/M1 |
 | Depends on | T13 |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #55 at e86e1b8. Fresh independent review assigned. The new T53 task handles worker transport on behalf of T14 and T15.
 
 - in_review — APPROVE. Hosted run 49087076289 passed. Both local runs passed 748 tests and the isolated Supabase migration and role checks across all 14 suites.
+
+- done — PR #55 squash-merged. T53 supplies the RPC client and updates the transport owner in docs/extraction-reads.md.
