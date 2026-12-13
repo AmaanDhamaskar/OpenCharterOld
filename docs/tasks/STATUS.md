@@ -88,7 +88,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T27](M1-T27-key-input.md) | Validate company-key input lengths consistently | done | `task/M1-T27-key-input` | 1 | PR #28 squash-merged. The M0 wrapper and document API now share private native byte validation. M0 format compatibility verified. |
 | [M1-T28](M1-T28-vault-client.md) | Server-side vault client for the web app | done | `task/M1-T28-vault-client` | 3 | PR #27 squash-merged. Round 3 verified fresh membership and expiry checks, uncached transport and rejection of compressed responses. |
 | [M1-T29](M1-T29-scalar-citations.md) | Recognize complete date and amount citations | changes_requested | `task/M1-T29-scalar-citations` | 2 | Round 2. Second fix executor assigned to use consistent counterpart rules across all documented forms and preserve punctuated prose. Keep bounded matching and offsets. |
-| [M1-T30](M1-T30-passage-ranking.md) | Offline ranking for authorized document passages | changes_requested | `task/M1-T30-passage-ranking` | 1 | Round 1. Queue a fix for the inclusive cosine threshold and a regression with the default embedding adapter. |
+| [M1-T30](M1-T30-passage-ranking.md) | Offline ranking for authorized document passages | changes_requested | `task/M1-T30-passage-ranking` | 1 | First fix executor assigned to preserve the inclusive cosine threshold at floating-point boundaries. |
 
 ## Local verification environment
 
