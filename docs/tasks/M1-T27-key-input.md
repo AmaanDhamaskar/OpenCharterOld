@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T27-key-input |
 | Base | milestone/M1 |
 | Depends on | T02 |
@@ -33,3 +33,5 @@ Only packages/signing, tests and relevant encryption documentation. Reuse T02’
 - in_review — PR #28 at 4bdef1b. Fresh reviewer assigned to verify the shared key check and M0 compatibility.
 
 - in_review — APPROVE. Hosted run 49045620896 passed. The independent Web Crypto checks passed in both directions, as did 357 unit tests after an unchanged rerun.
+
+- done — PR #28 squash-merged. The M0 wrapper and document API now share private native byte validation. M0 format compatibility verified.
