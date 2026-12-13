@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T33-scalar-punctuation |
 | Base | task/M1-T29-scalar-citations |
 | Depends on | T29 candidate f5c8b56 |
@@ -61,3 +61,5 @@ I reviewed the complete diff from f5c8b56 through 9a8832b. The page bounds, conn
 - in_review — PR #38 at 54a0923. Fresh fourth review of the complete rewritten branch assigned. The executor passed 458 unit tests.
 
 - in_review — APPROVE. Hosted run 49066761955 passed. The independent reviewer passed 458 unit tests and 412 synthetic cases across all three paths. Oversized pages were denied before any adapter call.
+
+- done — PR #38 squash-merged into PR #30. Combined verification remains on M1-T29.
