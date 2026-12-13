@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T24-document-tags |
 | Base | milestone/M1 |
 | Depends on | T06 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T06.
 
 - in_progress — Executor assigned the sole migration after T06. Add scoped tags and version-checked metadata edits with an immutable event history.
+
+- in_review — PR #36 at f2d421d. Fresh review of the migration, role tests and multi-session races assigned. T35 owns metadata handler validation and RPC extension before T09 registration.
