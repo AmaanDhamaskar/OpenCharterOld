@@ -71,13 +71,28 @@ and history are preserved. The row's `created_by` identifies its creator. Read t
 identify the editor.
 
 Canonical names are unique per company and directory kind, with case and punctuation preserved.
-SQLSTATE `23505` means there is already an entry with the exact canonical name. Reuse that entry if
-it represents the same identity. For separate identities with identical names, use accurate,
-distinguishable names when available. The name alone cannot establish identity.
+The name conflict returns SQLSTATE `23505` and the fixed message `Directory name already exists`
+with empty `DETAIL` and `HINT` fields. Both create and rename use the same diagnostic. Reuse an entry
+if it represents the same identity. For separate identities with identical names, use accurate,
+distinguishable names when available. The name alone cannot establish identity. A rejected save
+changes neither the directory nor its history.
 
 Before normalization, the directory RPCs reject characters unassigned in PostgreSQL 17's Unicode
 15.1 repertoire with SQLSTATE `22023`. This keeps stored names and event payloads compatible with
 the domain schemas when Node uses a newer Unicode version.
+
+### Directory logging
+
+Bind RPC arguments as parameters so statements in PostgreSQL error logs contain placeholders for
+directory names. Use `log_statement = none`, `log_parameter_max_length = 0` and
+`log_parameter_max_length_on_error = 0` to keep argument values out of PostgreSQL logs. If the
+gateway, database extensions or application emit request diagnostics, keep request bodies, raw SQL
+arguments and directory names out of those logs and traces as well.
+
+Run `bash scripts/db/directory_conflict_logs.sh` to verify both RPCs against the existing local
+Supabase PostgreSQL `17.12.0.006` Docker image. The command starts a fresh database without network
+access, uses synthetic fixtures and checks server errors at default verbosity. It reports the check
+result and removes the disposable database and its logs. The migration adds no dependency.
 
 ## Profile persistence
 

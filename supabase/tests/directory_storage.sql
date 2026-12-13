@@ -28,6 +28,38 @@ exception when others then
 end;
 $$;
 
+create function pg_temp.directory_duplicate(
+  p_rpc text, p_company uuid, p_name text, p_id uuid default null, p_version timestamptz default null
+)
+returns void language plpgsql as $$
+declare
+  message text;
+  detail text;
+  hint text;
+  context text;
+  failure_schema text;
+  failure_table text;
+  failure_column text;
+  failure_constraint text;
+  failure_type text;
+begin
+  execute format('select public.%I($1, $2, $3, $4)', p_rpc) using p_company, p_name, p_id, p_version;
+  raise exception 'Expected a directory duplicate';
+exception when unique_violation then
+  get stacked diagnostics message = message_text, detail = pg_exception_detail, hint = pg_exception_hint,
+    context = pg_exception_context, failure_schema = schema_name, failure_table = table_name,
+    failure_column = column_name, failure_constraint = constraint_name, failure_type = pg_datatype_name;
+  perform pg_temp.directory_assert(message = 'Directory name already exists', 'fixed directory duplicate message');
+  perform pg_temp.directory_assert((detail, hint, failure_schema, failure_table, failure_column, failure_constraint, failure_type)
+    = ('', '', '', '', '', '', ''), 'empty directory duplicate detail, hint and object fields');
+  -- Outer frames can include literal fixture SQL from the rollback runner. Inspect the RPC frame.
+  context := split_part(context, E'\n', 1);
+  perform pg_temp.directory_assert(strpos(context, p_rpc) > 0 and strpos(context, p_name) = 0
+    and strpos(context, 'Fictional Café') = 0 and strpos(context, 'Fictional Shared') = 0,
+    'name-free directory duplicate context');
+end;
+$$;
+
 insert into auth.users (id, email)
 select pg_temp.directory_id(who), pg_temp.directory_id(who)::text || '@example.test'
 from unnest(array['admin', 'member', 'no-record', 'counsel', 'finance', 'advisor', 'nonmember', 'foreign-admin']) as subjects(who);
@@ -93,7 +125,8 @@ begin
         perform pg_temp.directory_reject(format('delete from public.%I', target.table_name), '42501', 'direct delete');
         perform pg_temp.directory_reject(format('truncate public.%I', target.table_name), '42501', 'direct truncate');
         if not visible then
-          perform pg_temp.directory_reject(format('select public.%I(%L, %L)', target.rpc, tenant, 'Fictional Denied'), '42501', 'RPC create access');
+          perform pg_temp.directory_reject(format('select public.%I(%L, %L)', target.rpc, tenant, 'Fictional Shared'),
+            '42501', 'denied create does not disclose an existing name');
           perform pg_temp.directory_reject(format('select public.%I(%L, %L, %L, now())', target.rpc,
             tenant, 'Fictional Denied', pg_temp.directory_id('unknown')), '42501', 'RPC update access');
         end if;
@@ -120,11 +153,18 @@ $$;
 create function pg_temp.reject_directory_test_event()
 returns trigger language plpgsql as $$
 begin
+  if new.payload -> 'after' ->> 'name' = 'Fictional Event Conflict' then
+    -- Match the directory constraint name while identifying the failing relation as events.
+    raise exception 'Injected event uniqueness failure' using errcode = '23505',
+      schema = 'public', table = 'events',
+      constraint = case new.payload ->> 'record_type'
+        when 'person' then 'people_company_id_name_key' else 'organizations_company_id_name_key' end;
+  end if;
   raise exception 'Injected directory event failure' using errcode = '23514';
 end;
 $$;
 create trigger reject_directory_test_event before insert on public.events for each row
-  when (new.payload -> 'after' ->> 'name' = 'Fictional Rollback')
+  when (new.payload -> 'after' ->> 'name' in ('Fictional Rollback', 'Fictional Event Conflict'))
   execute function pg_temp.reject_directory_test_event();
 
 do $$
@@ -141,6 +181,7 @@ declare
   foreign_entry record;
   invalid text;
   saved_count integer;
+  event_count integer;
   actual jsonb;
   expected jsonb;
 begin
@@ -157,10 +198,13 @@ begin
     execute format('select * from public.%I($1, $2)', target.rpc) into strict initial using home, U&'\FEFFFictional\0009\00A0Cafe\0301\202F';
     perform pg_temp.directory_assert(initial.name = 'Fictional Café' and initial.company_id = home
       and initial.created_by = admin and initial.created_at = initial.updated_at, 'canonical create and server audit fields');
-    foreach invalid in array array[U&' Fictional\3000Cafe\0301 ', 'Fictional Café'] loop
-      perform pg_temp.directory_reject(format('select public.%I(%L, %L)', target.rpc, home, invalid),
-        '23505', 'canonical-equivalent duplicate in same tenant and kind');
-    end loop;
+    select count(*) into event_count from public.events where company_id = home and workspace_scope = 'record';
+    perform pg_temp.directory_duplicate(target.rpc, home, U&' Fictional\3000Cafe\0301 ');
+    perform pg_temp.directory_duplicate(target.rpc, home, 'Fictional Café');
+    execute format('select count(*) from public.%I where company_id = $1', target.table_name) into saved_count using home;
+    perform pg_temp.directory_assert(saved_count = 2 and event_count = (
+      select count(*) from public.events where company_id = home and workspace_scope = 'record'
+    ), 'duplicate creates leave no entry or event');
     execute format('select * from public.%I($1, $2)', target.rpc) into strict result using home, 'Fictional café';
     perform pg_temp.directory_assert(result.id <> initial.id, 'canonical spelling retains case');
     foreach invalid in array array[null, U&'\FEFF\2029', U&'Fictional\0085Name', repeat('x', 201), repeat(' ', 1024) || 'x',
@@ -197,8 +241,20 @@ begin
       home, 'Fictional Without Version', initial.id), 'P0002', 'missing version rejected');
     perform pg_temp.directory_reject(format('select public.%I(%L, %L, %L, %L)', target.rpc,
       home, 'Fictional Wrong Tenant', foreign_entry.id, foreign_entry.updated_at), 'P0002', 'foreign UUID unavailable under own tenant');
-    perform pg_temp.directory_reject(format('select public.%I(%L, %L, %L, %L)', target.rpc,
-      home, 'Fictional Shared', initial.id, latest.updated_at), '23505', 'rename to duplicate rejected');
+    select count(*) into event_count from public.events where company_id = home and workspace_scope = 'record';
+    perform pg_temp.directory_duplicate(target.rpc, home, '  Fictional   Shared ', initial.id, latest.updated_at);
+    execute format('select * from public.%I where company_id = $1 and id = $2', target.table_name) into strict result using home, initial.id;
+    perform pg_temp.directory_assert(to_jsonb(result) = to_jsonb(latest) and event_count = (
+      select count(*) from public.events where company_id = home and workspace_scope = 'record'
+    ), 'duplicate rename leaves the entry and its history intact');
+    begin
+      execute format('select public.%I($1, $2, $3, $4)', target.rpc)
+        using home, 'Fictional Event Conflict', initial.id, latest.updated_at;
+      raise exception 'Expected the injected event uniqueness failure';
+    exception when unique_violation then
+      perform pg_temp.directory_assert(sqlerrm = 'Injected event uniqueness failure',
+        'an unrelated uniqueness failure keeps its own diagnostic');
+    end;
     perform pg_temp.directory_reject(format('select public.%I(%L, %L)', target.rpc,
       home, 'Fictional Rollback'), '23514', 'failed append aborts create');
     perform pg_temp.directory_reject(format('select public.%I(%L, %L, %L, %L)', target.rpc,
