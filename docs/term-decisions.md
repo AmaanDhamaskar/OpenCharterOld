@@ -1,8 +1,8 @@
 # Recording a document term decision
 
 Call `record_document_term_decision` only from the worker after an explicit review action from
-an authenticated user. Use the deployment's trusted company ID and the actor from the verified
-session. SQL rechecks the actor's current membership and vault write scope. Counsel and finance
+an authenticated user. The T31 client takes both the company and actor from the T07 verified
+identity. SQL rechecks the actor's current membership and vault write scope. Counsel and finance
 cannot write decisions for Equity-scoped documents. Privileged versions are ineligible for term
 decisions. [Vault access](decisions/0007-record-vault.md)
 
@@ -32,7 +32,7 @@ licence changes or configuration.
 
 | Named arguments | Source |
 | --- | --- |
-| `p_company_id`, `p_actor_id` (UUIDs) | Trusted deployment company and verified user. |
+| `p_company_id`, `p_actor_id` (UUIDs) | Company and user from the T07 verified identity. |
 | `p_document_id`, `p_version_id` (UUIDs) | Exact authorized document and reviewed version. |
 | `p_decision_id` (UUID) | Worker-generated, unique within the company. |
 | `p_proposal_index` (integer) | Exact index in the immutable T38 proposal array, from 0 through 127 and strictly below the stored proposal count. |

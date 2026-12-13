@@ -13,6 +13,7 @@ const documentId = "30000000-0000-4000-8000-00000000000d";
 const nextDocumentId = "30000000-0000-4000-8000-00000000000e";
 const versionId = "40000000-0000-4000-8000-00000000000f";
 const otherVersionId = "40000000-0000-4000-8000-000000000010";
+const historicalVersionId = "40000000-0000-4000-8000-000000000013";
 const decisionId = "50000000-0000-4000-8000-000000000011";
 const otherDecisionId = "50000000-0000-4000-8000-000000000012";
 const createdAt = "2026-12-13T09:31:45.867123+00:00";
@@ -26,6 +27,7 @@ const versionWire = {
 const signal = new AbortController().signal;
 const unavailable = { ok: false, error: "unavailable" };
 const malformed = { ok: false, error: "malformed" };
+const inaccessible = { ok: false, error: "inaccessible" };
 const serviceCredential = [
   Buffer.from('{"alg":"HS256","typ":"JWT"}').toString("base64url"),
   Buffer.from('{"role":"service_role"}').toString("base64url"),
@@ -44,7 +46,7 @@ function envelope(bytes: number) {
 const wrappedKey = { ...envelope(32), masterKeyVersion: 1 };
 const statusWire = {
   ...versionWire,
-  is_current: false,
+  is_current: true,
   status: "ready",
   page_count: 2,
   proposal_count: 2,
@@ -254,6 +256,58 @@ describe("worker review RPC", () => {
       },
     ]);
     expect(safeHeaders).toEqual(Array(6).fill(true));
+  });
+
+  it("accepts historical text for review and denies search for the same version", async () => {
+    const historicalSource = { ...source, p_version_id: historicalVersionId };
+    const historicalStatus = {
+      ...statusWire,
+      document_version_id: historicalVersionId,
+      is_current: false,
+    };
+    const historicalText = {
+      ...derivativeFields,
+      document_version_id: historicalVersionId,
+      derivative: "text",
+      proposal_count: historicalStatus.proposal_count,
+    };
+    const statusPath = "/rest/v1/rpc/get_document_extraction_status";
+    const derivativePath = "/rest/v1/rpc/read_document_extraction_derivative";
+    const { rpc, requests } = await fixture(({ path, body }) => {
+      if (path === statusPath) return { data: historicalStatus };
+      if (body.p_purpose === "review") return { data: historicalText };
+      return { status: 404, data: { code: "P0002" } };
+    });
+
+    expect(await rpc.getStatus(identity, historicalSource, signal)).toEqual({
+      ok: true,
+      data: historicalStatus,
+    });
+    expect(
+      await rpc.readReviewDerivative(
+        identity,
+        historicalSource,
+        "text",
+        signal,
+      ),
+    ).toEqual({ ok: true, data: historicalText });
+    expect(
+      await rpc.readSearchText(identity, historicalSource, signal),
+    ).toEqual(inaccessible);
+
+    const wireScope = { p_company_id: companyId, p_actor_id: actorId };
+    const wireSource = { ...wireScope, ...historicalSource };
+    expect(requests).toEqual([
+      { path: statusPath, body: wireSource },
+      {
+        path: derivativePath,
+        body: { ...wireSource, p_purpose: "review", p_derivative: "text" },
+      },
+      {
+        path: derivativePath,
+        body: { ...wireSource, p_purpose: "search", p_derivative: "text" },
+      },
+    ]);
   });
 
   it.each([
@@ -727,18 +781,21 @@ describe("worker review RPC", () => {
     },
   );
 
-  it("treats revoked or superseded versions as inaccessible for both review and search", async () => {
+  it("treats a version with revoked workspace access as inaccessible", async () => {
     const { rpc, requests } = await fixture(() => ({
       status: 404,
       data: { code: "P0002" },
     }));
-    const denied = { ok: false, error: "inaccessible" };
-    expect(await rpc.getStatus(identity, source, signal)).toEqual(denied);
-    expect(await rpc.readDecisions(identity, source, signal)).toEqual(denied);
+    expect(await rpc.getStatus(identity, source, signal)).toEqual(inaccessible);
+    expect(await rpc.readDecisions(identity, source, signal)).toEqual(
+      inaccessible,
+    );
     expect(
       await rpc.readReviewDerivative(identity, source, "text", signal),
-    ).toEqual(denied);
-    expect(await rpc.readSearchText(identity, source, signal)).toEqual(denied);
+    ).toEqual(inaccessible);
+    expect(await rpc.readSearchText(identity, source, signal)).toEqual(
+      inaccessible,
+    );
     expect(requests).toHaveLength(4);
   });
 

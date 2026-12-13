@@ -1,8 +1,8 @@
 # Authorized extraction reads and search candidates
 
 The worker calls these PostgreSQL 17 RPCs with `service_role` after verifying the user's session.
-Pass `p_company_id` from trusted deployment configuration and `p_actor_id` from the verified
-session. Both are UUIDs. Every call rechecks the actor's current membership and workspace scope.
+The T31 client takes `p_company_id` and `p_actor_id` from the T07 verified identity. Both are UUIDs.
+Every call rechecks the actor's current membership and workspace scope.
 All four RPCs exclude privileged sources for every role. The uploader and job lease have no
 role in authorizing these reads. Migration `20261201001600` adds no dependency, licence change or
 configuration setting. [Vault access](decisions/0007-record-vault.md)
