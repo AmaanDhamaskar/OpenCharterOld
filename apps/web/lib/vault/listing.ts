@@ -237,27 +237,32 @@ async function readVersions(
   selection: DocumentSelection,
   limit: number,
   filter?: { id: string } | { before: number },
+  controls?: { signal: AbortSignal; expectedUserId: string },
 ) {
   const exactId = filter && "id" in filter ? filter.id : undefined;
   const before = filter && "before" in filter ? filter.before : undefined;
-  const { companyId, data } = await readVaultMetadata((companyId) => {
-    const params = documentParams(companyId, selection);
-    // An exact version can be a profile reference with no document ID supplied.
-    const join = exactId ? "!inner" : "";
-    params.set(
-      "select",
-      `${catalogProjection},versions:${versionRelation}${join}(${versionColumns})`,
-    );
-    params.set("versions.company_id", `eq.${companyId}`);
-    if (selection.documentId)
-      params.set("versions.document_id", `eq.${selection.documentId}`);
-    params.set("versions.order", "version_number.desc");
-    params.set("versions.limit", String(limit));
-    if (exactId) params.set("versions.id", `eq.${exactId}`);
-    if (before !== undefined)
-      params.set("versions.version_number", `lt.${before}`);
-    return params;
-  }, selection.expectedCompanyId);
+  const { companyId, data } = await readVaultMetadata(
+    (companyId) => {
+      const params = documentParams(companyId, selection);
+      // An exact version can be a profile reference with no document ID supplied.
+      const join = exactId ? "!inner" : "";
+      params.set(
+        "select",
+        `${catalogProjection},versions:${versionRelation}${join}(${versionColumns})`,
+      );
+      params.set("versions.company_id", `eq.${companyId}`);
+      if (selection.documentId)
+        params.set("versions.document_id", `eq.${selection.documentId}`);
+      params.set("versions.order", "version_number.desc");
+      params.set("versions.limit", String(limit));
+      if (exactId) params.set("versions.id", `eq.${exactId}`);
+      if (before !== undefined)
+        params.set("versions.version_number", `lt.${before}`);
+      return params;
+    },
+    selection.expectedCompanyId,
+    controls,
+  );
   const [row] = parse(
     z
       .array(documentRow.extend({ versions: z.array(versionRow).max(limit) }))
@@ -322,13 +327,16 @@ export async function listVaultVersions(input: z.input<typeof historyInput>) {
   };
 }
 
-export async function getVaultVersion(input: z.input<typeof versionInput>) {
+export async function getVaultVersion(
+  input: z.input<typeof versionInput>,
+  controls?: { signal: AbortSignal; expectedUserId: string },
+) {
   const { versionId, ...selection } = parse(
     versionInput,
     input,
     "invalid_request",
   );
-  const result = await readVersions(selection, 2, { id: versionId });
+  const result = await readVersions(selection, 2, { id: versionId }, controls);
   if (!result) return null;
   const {
     document,

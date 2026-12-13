@@ -49,12 +49,16 @@ async function readJson(
 export async function readVaultMetadata(
   makeParams: (companyId: string) => URLSearchParams,
   expectedCompanyId?: string,
+  controls?: { signal: AbortSignal; expectedUserId: string },
 ) {
   const controller = new AbortController();
-  const { signal } = controller;
+  const signal = controls
+    ? AbortSignal.any([controls.signal, controller.signal])
+    : controller.signal;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   async function exchange() {
+    signal.throwIfAborted();
     const config = supabaseConfig();
     if (!config) throw new VaultError("unavailable");
     const session = await getVaultSession(signal);
@@ -62,7 +66,10 @@ export async function readVaultMetadata(
     if (session.status !== "authorized") throw new VaultError(session.status);
 
     const { bearer, companyId, expiry } = session;
-    if (expectedCompanyId !== undefined && companyId !== expectedCompanyId) {
+    if (
+      (expectedCompanyId !== undefined && companyId !== expectedCompanyId) ||
+      (controls && session.userId !== controls.expectedUserId)
+    ) {
       throw new VaultError("forbidden");
     }
     const url = new URL("/rest/v1/documents", config.url);
@@ -87,6 +94,7 @@ export async function readVaultMetadata(
       throw new VaultError("unavailable");
     }
     const data = await readJson(response, signal);
+    signal.throwIfAborted();
     if (expiry <= Date.now()) throw new VaultError("unauthenticated");
     return { companyId, data };
   }

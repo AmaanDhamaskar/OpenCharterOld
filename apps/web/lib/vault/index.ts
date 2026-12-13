@@ -19,6 +19,11 @@ const jsonOperations = z.enum([
 ]);
 type VaultJsonOperation = z.infer<typeof jsonOperations>;
 type ResponseKind = "application/json" | "application/octet-stream";
+type VaultRequestControls = {
+  signal: AbortSignal;
+  expectedCompanyId: string;
+  expectedUserId: string;
+};
 
 const errorMessages = {
   unavailable: "The vault is unavailable.",
@@ -141,18 +146,29 @@ async function callVault(
   payload: unknown,
   payloadSchema: z.ZodObject,
   kind: ResponseKind,
+  controls?: VaultRequestControls,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const controller = new AbortController();
-  const { signal } = controller;
+  const signal = controls
+    ? AbortSignal.any([controls.signal, controller.signal])
+    : controller.signal;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   async function exchange() {
+    signal.throwIfAborted();
     const endpoint = vaultEndpoint();
     const validated = payloadSchema.strict().safeParse(payload);
     if (!validated.success) throw new VaultError("invalid_request");
     const session = await getVaultSession(signal);
     signal.throwIfAborted();
     if (session.status !== "authorized") throw new VaultError(session.status);
+    if (
+      controls &&
+      (session.companyId !== controls.expectedCompanyId ||
+        session.userId !== controls.expectedUserId)
+    ) {
+      throw new VaultError("forbidden");
+    }
 
     let body: string;
     try {
@@ -228,6 +244,7 @@ export async function vaultJson<Shape extends z.ZodRawShape>(
   payload: unknown,
   payloadSchema: z.ZodObject,
   responseSchema: z.ZodObject<Shape>,
+  controls?: VaultRequestControls,
 ) {
   if (!jsonOperations.safeParse(operation).success)
     throw new VaultError("invalid_request");
@@ -236,6 +253,7 @@ export async function vaultJson<Shape extends z.ZodRawShape>(
     payload,
     payloadSchema,
     "application/json",
+    controls,
   );
   try {
     const json: unknown = JSON.parse(
