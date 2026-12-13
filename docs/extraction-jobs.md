@@ -20,6 +20,8 @@ table access is denied to all application roles, including the service role.
 | --- | --- | --- |
 | `claim_document_extraction_job` | `p_company_id` (UUID) | `company_id`, `document_id`, `document_version_id`, `actor_id` (UUIDs), `attempt` (integer), `lease_expires_at` (UTC timestamp). Returns `null` when the poll yields no claim. |
 | `fail_document_extraction_job` | `p_company_id`, `p_document_id`, `p_version_id` (UUIDs), `p_attempt` (integer), `p_error_code` (text) | `status` (`queued` or `failed`), `available_at` (next retry time or `null`), `finished_at` (terminal time or `null`), `last_error_code` (text). Timestamps use UTC. |
+| `read_document_extraction_source` | `p_company_id`, `p_document_id`, `p_version_id` (UUIDs), `p_attempt` (integer) | Exact private original receipt described below. |
+| `complete_document_extraction_job` | `p_company_id`, `p_document_id`, `p_version_id` (UUIDs), `p_attempt` (integer), `p_text_status` (text), `p_page_count`, `p_proposal_count` (integers), `p_text_envelope`, `p_suggestions_envelope`, `p_pdf_envelope` (JSON) | `company_id`, `document_id`, `document_version_id` (UUIDs), `attempt` (integer), `status` (`succeeded`), `finished_at` (UTC timestamp), `text_status` (text), `page_count`, `proposal_count` (integers), `has_pdf` (boolean). |
 
 Each poll locks one ready row at a time and skips jobs already locked by other transactions. It
 orders ready rows by their available time or expired lease time, then by version UUID. It issues
@@ -44,19 +46,68 @@ is current. Use bounded polling and concurrency and cancel work before lease exp
 120-second budget includes the converter's 20-second deadline and leaves time for bounded source
 and result database calls.
 
-## Source and result integration
+## Source retrieval
 
-T38's definer RPCs use
-`opencharter_private.lock_document_extraction_attempt(p_company_id, p_document_id, p_version_id, p_attempt)`.
-It returns a `public.document_extraction_jobs` row after locking the exact job and then checking
-current authority under the company and original uploader's membership locks. It checks expiry
-again after waiting for authority. Its errors use the same `22023` and `P0002` contract. Resolve
-source and result identity from that row. T38 supplies audited original retrieval and atomic
-publication. Recheck the lease time before the success transition, in the transaction that
-persists all required encrypted derivatives. Success sets `status = 'succeeded'`, clears
-`lease_expires_at` and `last_error_code`, and sets `finished_at` and `updated_at`. T11 exposes no
-success RPC. T38 handles identical publication replays against the committed results under
-current source authority.
+The read locks the exact running job and rechecks the original uploader's current authority and
+lease under the company and membership locks. Privileged sources are ineligible. Each released
+receipt has an atomic `vault.document.read` audit entry with resource type `document`, the source
+document as resource ID, the original uploader as actor, and details containing
+`document_version_id`, `purpose` (`extraction`) and `attempt`. A failed audit aborts retrieval.
+Each successful read, including a retry, records its own audit entry.
+
+The JSON result has exactly `company_id`, `document_id`, `document_version_id`, `version_number`,
+`media_type`, `size_bytes`, `created_at`, `created_by`, `content_sha256`, `encrypted_payload`, and
+`wrapped_key`. It matches T34's `vaultVersionReadReceiptSchema`, including `created_by` as the
+version uploader. T42 binds the three IDs and `created_by` to the trusted claim. The attempt is
+bound by the read arguments and audited in SQL. Authenticate and verify the receipt and original
+before conversion using T34's length and digest checks and the `original` encryption purpose.
+[Original receipt and integrity contract](vault-download.md)
+
+## Result publication
+
+Send exactly the named arguments listed above. The original PDF requires JSON `null` for the
+`p_pdf_envelope` argument (SQL `NULL`). DOCX and PPTX each require a canonical PDF envelope.
+SQL derives this requirement from the stored media type of the claimed version. Other media types
+must settle through the failure RPC. Complete all required derivatives together in one request.
+
+| Argument | Encrypted payload or metadata |
+| --- | --- |
+| `p_text_envelope` | UTF-8 JSON array of `{ "page": 1, "text": "…" }` objects in ascending, consecutive page order starting at 1. Seal with purpose `text`. SQL requires more than two decoded bytes. |
+| `p_suggestions_envelope` | UTF-8 JSON array of verified proposals in source order. Seal with purpose `suggestions`. With zero proposals, serialize as the two bytes `[]`. A nonzero proposal count requires more than two bytes. The proposal index is its zero-based array position. |
+| `p_pdf_envelope` | Canonical PDF bytes for the accepted Office formats. Seal with purpose `pdf`. A present payload must contain at least one byte. |
+| `p_text_status` | `text` for readable text and `scanned` when all pages have blank extracted text, including a blank document with pages. |
+| `p_page_count`, `p_proposal_count` | 1–256 pages and 0–128 proposals. A scanned source has numbered pages, blank text and zero proposals. A readable document can also have an empty proposal array. |
+
+Each envelope has exactly `formatVersion` (number `1`), `nonce`, `ciphertext`, and `tag`. The
+three strings use canonical unpadded Base64url. The nonce is 12 bytes (16 characters) and the
+tag is 16 bytes (22 characters). The ciphertext is bounded by 8,388,608 bytes (11,184,811
+characters) per envelope. SQL validates framing, lengths, counts and the derivative set without
+decrypting. The worker uses the shared signing helpers with the job's company, document, version
+and purpose. It validates the arrays, counts, canonical PDF and exact UTF-16 citation spans before
+sealing and verifies the stored arrays, counts and spans when opening results. Empty documents
+with zero pages are invalid inputs. [Envelope format](decisions/0008-document-encryption.md)
+· [Extraction ordering and review](decisions/0011-term-decisions.md)
+
+T42 limits the UTF-8 request body of the completion call to 33 MiB (34,603,008 bytes). All other
+requests and every successful response are limited to 12 MiB (12,582,912 bytes). Error bodies
+are limited to 64 KiB (65,536 bytes). Use bounded concurrency. Keep the existing synchronous
+vault limits. Completion receipts and the event contain only scoped IDs, times and result
+metadata. The `vault.document.extraction_completed` event uses the source scope and original
+uploader. Neither the audits nor the event contain document bytes, ciphertext, keys, digests or
+proposal contents.
+
+The `document_extraction_results` table has one immutable row per company and version and denies
+direct application access. Completion rechecks source authority and the lease. It publishes the
+row, clears the lease and last error, sets the job's `finished_at` and `updated_at`, and appends
+the event in one transaction. A failed submission leaves the attempt and results as they were.
+An identical completion replay under the original successful generation and current source
+authority returns the same receipt without inserting a row or event. Reuse the exact encrypted
+payloads and metadata when retrying a completion whose response was lost. Sealing again changes
+the nonce and makes the replay conflict. Conflicting completion returns `23505`. An invalid
+identity argument, metadata or envelope on active completion returns `22023`. `P0002` covers
+missing or inaccessible jobs, expired or stale attempts, and revoked source access. A failed
+write due to `40001` can be retried in a fresh transaction. Source reads still require a running
+attempt after a completion replay would be allowed.
 
 T12 claims with the configured company, retrieves and audits the original through T38, converts
 and validates the source, then uses T38 to publish encrypted results. Use the failure RPC for
