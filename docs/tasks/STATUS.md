@@ -105,7 +105,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T42](M1-T42-extraction-rpc.md) | Company-bound background extraction transport | in_progress | `task/M1-T42-extraction-rpc` | 0 | Executor assigned dedicated extraction RPCs, using T38 receipts and T11 claims. Keep existing T31 signatures compatible for T09, with unchanged synchronous request limits. |
 | [M1-T43](M1-T43-decision-encryption.md) | Authenticate each term decision independently | done | `task/M1-T43-decision-encryption` | 1 | PR #47 squash-merged. The decision context binds company, document, version, proposal, actor, action and decision ID. T14 will use it. |
 | [M1-T44](M1-T44-directory-conflicts.md) | Keep directory names out of conflict diagnostics | done | `task/M1-T44-directory-conflicts` | 1 | PR #49 squash-merged. Verified the log fix with bound parameters and parameter logging disabled. Integrate into T32 before review. T38 owns the next migration. |
-| [M1-T45](M1-T45-vault-actions.md) | Scoped web metadata edits and original attachment downloads | in_progress | `task/M1-T45-vault-actions` | 0 | Executor assigned the server-side metadata helper and bounded, same-origin original download route for T16. |
+| [M1-T45](M1-T45-vault-actions.md) | Scoped web metadata edits and original attachment downloads | in_review | `task/M1-T45-vault-actions` | 0 | PR #51 at 0e692ad. Fresh independent review assigned. |
 
 ## Local verification environment
 
