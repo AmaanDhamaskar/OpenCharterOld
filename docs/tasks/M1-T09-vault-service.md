@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T09-vault-service |
 | Base | milestone/M1 |
 | Depends on | T05, T06, T07, T08, T24, T31, T34, T35 |
@@ -62,3 +62,5 @@ I read the entire 20-file diff at 7b385a5. The caller, company, original bytes, 
 - in_review — PR #57 at 7044cd1. Third review assigned after cancellation was extended to active conversion. The executor passed 93 real sandbox and conversion checks.
 
 - changes_requested — I reviewed the full diff at the fix limit. Rewrite the optional converter path and cancellation probe. The sample configuration must work for PDF uploads. Executor assigned. Hosted run 49105605487 passed.
+
+- in_review — PR #57 at dfd0b02. Fourth review assigned. The executor passed 111 real checks after fixing the blank Office setting and early cancellation race in the launcher process group.
