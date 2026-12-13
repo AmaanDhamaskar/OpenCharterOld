@@ -31,3 +31,5 @@ apps/web/app/(workspace)/record/directory, a link from [workspace]/workspace-con
 - in_progress — Executor assigned the directory and its isolated browser tests. The Record view is the only active UI task.
 
 - in_progress — Resumed executor with staged directory UI. Retry the startup timeout with exclusive access for isolated browser verification.
+
+- in_progress — Lint, typecheck and 440 unit tests passed. Two local runs timed out while loading the existing signed-out page within 30 seconds. Run all browser stages with a longer CLI limit and keep the committed checks unchanged.
