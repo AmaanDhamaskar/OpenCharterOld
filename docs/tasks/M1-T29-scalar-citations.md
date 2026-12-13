@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -62,3 +62,5 @@ After the earlier direct fixes I split the punctuation work into T33. Combined r
 - in_review — PR #30 at 3d788da. Fresh sixth review assigned for the combined boundary rules and prior regressions. All 514 unit tests passed for the executor.
 
 - in_review — PR #30 at 3d788da. My synthetic check found that U+200B inside million or through allows the leading value through as standalone. Normal and U+2060 controls were correctly rejected. Hold for independent review and resolve before integration.
+
+- changes_requested — Round 6. Queue the second fix of the rewrite for U+200B splitting words and years. The reviewer confirmed the two cases I reproduced. Hosted run 49079559561 passed. Keep support for U+200B separating currency names from connectors.
