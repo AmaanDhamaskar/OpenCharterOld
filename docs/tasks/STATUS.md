@@ -80,7 +80,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
 | [M1-T18](M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
 | [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Use T46 for profile and appointment reads and saves. T19 owns the accessible forms, exact vault and directory links and browser tests. |
-| [M1-T20](M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | todo | `task/M1-T20-obligations-links` | 0 | Wait for T10, T13 and T39. See decision 0012. |
+| [M1-T20](M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | in_progress | `task/M1-T20-obligations-links` | 0 | Executor assigned the next migration after T39. Apply decision 0012 to owner eligibility, Compliance evidence and history. T21 owns user-facing operations. |
 | [M1-T21](M1-T21-obligation-ui.md) | Scoped obligations and evidence navigation | todo | `task/M1-T21-obligation-ui` | 0 | Wait for T19, T20. See decision 0012. |
 | [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | Use T51 for the company record and T52 for document history. Filter by current permissions in the database, enforce complete bounded histories and reauthorize all source links. See decision 0012. |
 | [M1-T23](M1-T23-vault-exit.md) | Reproducible Lumen Labs record and vault walkthrough | todo | `task/M1-T23-vault-exit` | 0 | Wait for T17, T18, T21, T22. |
