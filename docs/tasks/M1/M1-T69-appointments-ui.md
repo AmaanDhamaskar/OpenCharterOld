@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T69-appointments-ui |
 | Base | milestone/M1 |
 | Depends on | T03, T32, T37, T41, T46, T55 |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — T16 upload controls are unnecessary for the independent directory view. Use the approved T55 version navigation and the existing isolated Auth fixtures.
 
 - in_progress — Executor assigned leadership history under Record with a directory entry point. Reuse T46 and T55, keep the UI shell untouched and verify with disposable production Auth.
+
+- in_review — PR #83 at 27f3a88. Fresh independent review assigned.

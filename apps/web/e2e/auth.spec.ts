@@ -14,7 +14,7 @@ test.describe.configure({ timeout: 60_000 });
 
 test("auth documents enforce a fresh nonce and block unauthorized inline scripts", async ({
   page,
-}, testInfo) => {
+}) => {
   const nonces = new Set<string>();
   const paths = [
     "/sign-in",
@@ -34,10 +34,8 @@ test("auth documents enforce a fresh nonce and block unauthorized inline scripts
     expect(policy).toContain("base-uri 'none'");
     expect(policy).toContain("form-action 'self'");
     expect(policy).toContain("frame-ancestors 'none'");
-    if (testInfo.config.metadata.production) {
-      expect(policy).toContain(`style-src 'self' 'nonce-${nonce}'`);
-      expect(policy).not.toMatch(/'unsafe-(?:inline|eval)'/u);
-    }
+    expect(policy).toContain(`style-src 'self' 'nonce-${nonce}'`);
+    expect(policy).not.toMatch(/'unsafe-(?:inline|eval)'/u);
     expect(
       await page.evaluate(
         ({ html, nonce }) => {

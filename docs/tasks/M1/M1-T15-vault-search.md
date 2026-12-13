@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | done |
 | Branch | task/M1-T15-vault-search |
 | Base | milestone/M1 |
 | Depends on | T12, T14, T30, T39, T50, T53 |
@@ -42,3 +42,9 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — T53 pages by eligible document ID. Merge all T30 passage batches within each bounded candidate window. Preserve comparable scores and an explicit continuation across windows, even when no passage matched. T18 must distinguish partial results and order the matches loaded so far.
 
 - in_progress — Scope includes shared pure search schemas, response binding, comparator, types and tests in packages/core for T18. Keep them compatible with both strict vault transports. No changes to the T62 contract or existing ranking weights.
+
+- in_review — PR #77 at 9ed31ad. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49160006255 passed. The independent run passed 1,988 unit tests, checked exclusion before decryption and verified bounded continuation, exact locators and offline semantic scoring.
+
+- done — PR #77 squash-merged. T70 resolves the scoped version path. T18 orders matches across loaded two-document windows and shows when the search can continue.

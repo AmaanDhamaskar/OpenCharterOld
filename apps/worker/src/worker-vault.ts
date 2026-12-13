@@ -5,6 +5,7 @@ import { createVaultServiceRpc } from "./documents/service-rpc.ts";
 import { createTermReviewHandlers } from "./documents/term-review.ts";
 import { createVaultAppendTargetReader } from "./documents/upload-target.ts";
 import { createVaultUploadHandler } from "./documents/upload.ts";
+import { createVaultSearchHandler } from "./documents/vault-search.ts";
 import { createSupabaseVaultAuthorizer } from "./vault-auth.ts";
 import type { VaultRouteOptions } from "./vault.ts";
 
@@ -24,6 +25,7 @@ export function createWorkerVaultOptions(): VaultRouteOptions {
   }
 
   handlers.download = createVaultDownloadHandler(rpc, companyKeys);
+  handlers.search = createVaultSearchHandler(rpc, companyKeys);
   const readAppendTarget = createVaultAppendTargetReader(process.env);
   if (readAppendTarget)
     handlers.upload = createVaultUploadHandler(

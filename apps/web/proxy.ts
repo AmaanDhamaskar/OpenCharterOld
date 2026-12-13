@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseConfig } from "./lib/auth/config";
-import { authCookieOptions } from "./lib/auth/supabase";
+import { authCookieOptions, fetchFromSupabase } from "./lib/auth/supabase";
 
 export async function proxy(request: NextRequest) {
   const nonce = randomBytes(16).toString("base64");
@@ -32,6 +32,7 @@ export async function proxy(request: NextRequest) {
   if (!config) return response;
 
   const client = createServerClient(config.url, config.key, {
+    global: { fetch: fetchFromSupabase },
     cookieOptions: authCookieOptions(),
     cookies: {
       getAll: () => request.cookies.getAll(),

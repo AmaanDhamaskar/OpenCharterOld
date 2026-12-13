@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T22-record-history |
 | Base | milestone/M1 |
-| Depends on | T13, T19, T21, T51, T52, T57, T58 |
+| Depends on | T13, T19, T21, T51, T52, T57, T58, T72 |
 | Requirements | REC-6, REC-10, ROLE-3, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Follow [decision 0012](../../decisions/0012-manual-obligations.md) for manual tracking, owner authority and evidence scope.
 
 - todo — T57 adds manual obligation replay. Use T58 for complete server-side workspace history. T22 owns display, navigation and checks on exact source links.
+
+- todo — Use T72 for authorized exact source links after explicit event selection. Keep timeline rendering free of speculative content reads.

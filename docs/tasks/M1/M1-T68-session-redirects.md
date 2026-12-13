@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | done |
 | Branch | task/M1-T68-session-redirects |
 | Base | milestone/M1 |
 | Depends on | T28, T67 |
@@ -32,3 +32,9 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Ready for assignment. T63 handles its own preflight call independently.
 
 - in_progress — Executor assigned redirect rejection on both shared server Supabase clients. Verify ordinary production sign-in on the isolated Auth runner. Preserve intended browser navigation and keep SDK requests on the configured service.
+
+- in_review — PR #78 at c04513a. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49160236792 passed. The reviewer passed 1,959 unit and 50 browser tests, including the production sign-in flow and synthetic redirect rejection.
+
+- done — PR #78 squash-merged. Configure the canonical Supabase origin to serve Auth and PostgREST directly. Server requests reject same-origin and cross-origin redirects.
