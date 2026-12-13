@@ -63,9 +63,13 @@ type VersionArgs = Extract<
 type Call = { procedure: string; args: Record<string, unknown> };
 type Reply = { body: unknown; status?: number };
 const servers: Server[] = [];
+const realInspection = process.env.OPENCHARTER_CONVERSION_INTEGRATION === "1";
+
+// Some cases perform several sequential inspections with real subprocesses.
+if (realInspection) vi.setConfig({ testTimeout: 25_000 });
 
 beforeEach(() => {
-  if (process.env.OPENCHARTER_CONVERSION_INTEGRATION === "1") return;
+  if (realInspection) return;
   vi.spyOn(sandbox, "runDocumentSandbox").mockImplementation(
     async (mode, input) => {
       if (mode !== "inspect") throw new Error("Expected inspection");
@@ -271,6 +275,7 @@ describe("worker vault startup and handlers", () => {
     let corruptDownload = false;
     const { calls, keys, reads, send, wrappedKey, credentialsMatch } =
       await setup({
+        configuration: { OPENCHARTER_CONVERTER_LIBREOFFICE: "" },
         rpcReply({ procedure, args }, envelope) {
           if (procedure === "create_vault_document") {
             persisted = args as VersionArgs;

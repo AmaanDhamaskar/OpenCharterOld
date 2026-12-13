@@ -16,7 +16,10 @@ export function runDocumentSandbox(
 ): Promise<Buffer> {
   return runSandboxedPython(mode, input, {
     entryPath,
-    officeRoot: process.env.OPENCHARTER_CONVERTER_LIBREOFFICE,
+    officeRoot:
+      mode === "convert"
+        ? process.env.OPENCHARTER_CONVERTER_LIBREOFFICE || undefined
+        : undefined,
     timeoutMs: 20_000,
     signal,
   });

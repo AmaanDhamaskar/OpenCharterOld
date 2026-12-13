@@ -93,7 +93,8 @@ distribution Python, Poppler and Bubblewrap. Add the distribution's pikepdf pack
 library to the mounted Python and system library paths. Add distribution Pillow (`python3-pil`
 on Debian) to inspect and convert Office packages containing supported images. Set
 `OPENCHARTER_CONVERTER_LIBREOFFICE` to a trusted, patched local LibreOffice installation for
-Office conversion. Office inspection uses Python and can run without LibreOffice installed.
+Office conversion. The sample blank setting supports inspection of all accepted formats and
+PDF text extraction. Inspection uses Python independently of the Office setting.
 Run the following under the unprivileged worker account, on the service's Linux isolation policy.
 
 ```sh

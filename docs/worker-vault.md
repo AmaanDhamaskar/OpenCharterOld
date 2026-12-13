@@ -25,7 +25,9 @@ or invalid configuration disables vault dispatch while liveness continues to wor
 Upload and download also require the worker's `APP_ENCRYPTION_KEY` with 32 bytes encoded as
 canonical Base64. A missing or invalid key leaves metadata edits available with valid Supabase
 configuration. The transport uses the public client key and the caller's bearer. The optional
-`OPENCHARTER_CONVERTER_LIBREOFFICE` installation path configures asynchronous conversion.
+`OPENCHARTER_CONVERTER_LIBREOFFICE` installation path enables asynchronous conversion of Office
+documents. Leave it blank as in `.env.example` for upload inspection and PDF text extraction
+without an Office installation.
 [Private RPC configuration](vault-rpc.md)
 
 ## Request and response contract

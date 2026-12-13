@@ -190,6 +190,7 @@ export async function runSandboxedPython(
     const child = spawn("/usr/bin/bwrap", sandboxArgs(mode, options), {
       cwd: "/",
       env: {},
+      detached: true,
       stdio: ["pipe", "pipe", "ignore", "pipe"],
     });
     // The spawn overload for four descriptors does not infer the explicit pipes.
@@ -205,7 +206,13 @@ export async function runSandboxedPython(
         if (failed) return;
         failed = true;
         chunks.length = 0;
-        child.kill("SIGKILL");
+        if (child.pid === undefined) return;
+        try {
+          // Stop the launcher and namespace init even during Bubblewrap startup.
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          child.kill("SIGKILL");
+        }
       };
       const timer = setTimeout(stop, options.timeoutMs);
       const abortListener =

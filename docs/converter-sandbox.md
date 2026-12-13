@@ -16,9 +16,9 @@ the timer and abort listener, and clears its input copy. It discards stderr and 
 on failure.
 
 Python runs with `-I -B`. It can use the packaged `pdfinfo`, `pdftoppm` and `pdftotext` on PATH.
-Use fixed names under `/tmp` for any files the script or its subprocesses need. The LibreOffice
-launcher, when configured, is `/opt/libreoffice/program/soffice`. Run it headlessly with an
-explicit private profile such as `-env:UserInstallation=file:///tmp/profile`.
+Use fixed names under `/tmp` for any files the script or its subprocesses need. For conversion
+with LibreOffice configured, run `/opt/libreoffice/program/soffice` headlessly with an explicit
+private profile such as `-env:UserInstallation=file:///tmp/profile`.
 
 ## Runtime prerequisites
 
@@ -34,7 +34,9 @@ explicit private profile such as `-env:UserInstallation=file:///tmp/profile`.
 - For Office conversion, set `OPENCHARTER_CONVERTER_LIBREOFFICE` to a trusted dedicated
   LibreOffice installation with `program/soffice`. The resolved directory must be under
   `/usr/lib/` or `/opt/`. Include any installation data the launcher needs in that tree or the
-  permitted system paths. Verify the optional Office smoke test with the chosen headless build.
+  permitted system paths. An unset or empty value omits the dedicated LibreOffice mount. A
+  nonempty path must pass validation before conversion starts. Inspection runs independently
+  of this setting. Verify the optional Office smoke test with the chosen headless build.
 
 | External dependency | Version exercised on Linux x86-64 | Licence |
 | --- | --- | --- |
@@ -69,8 +71,9 @@ for its concurrent jobs, the worker itself, and Linux kernel bookkeeping and cac
 
 Other hard limits cover CPU (12 seconds), regular file size (32 MiB), file descriptors (64), pending
 signals (64), and core files and memory locking (zero). The worker enforces a 20-second wall clock
-deadline. Bubblewrap's parent-death handling and PID namespace teardown terminate descendants when
-the sandbox supervisor dies.
+deadline. On timeout or cancellation, the worker terminates Bubblewrap's dedicated process group,
+including its namespace supervisor during startup. Bubblewrap's parent-death handling and PID
+namespace teardown terminate descendants in the isolated session.
 
 ## Local verification
 
