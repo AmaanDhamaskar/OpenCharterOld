@@ -115,7 +115,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T52](M1-T52-vault-history.md) | Point-in-time document metadata and version history | todo | `task/M1-T52-vault-history` | 0 | Wait for T05, T24, T38, T13, T51. |
 | [M1-T53](M1-T53-review-rpc.md) | Worker transport for authorized review, decisions and search | in_progress | `task/M1-T53-review-rpc` | 0 | The T31 allowlist also requires five names in service-rpc-transport.ts. Use the existing 12 MiB limit for each. Preserve T49 dispatch checks. Update the transport owner in docs/extraction-reads.md. |
 | [M1-T54](M1-T54-obligation-operations.md) | Authorized obligation reads, saves and evidence checks | in_progress | `task/M1-T54-obligation-operations` | 0 | Executor assigned internal operations for the approved T20 manual obligation contract. Check current scope and precise evidence links on every operation. |
-| [M1-T55](M1-T55-vault-browsing.md) | Workspace document browsing and version links | todo | `task/M1-T55-vault-browsing` | 0 | Wait for T32, T41, T45. |
+| [M1-T55](M1-T55-vault-browsing.md) | Workspace document browsing and version links | in_progress | `task/M1-T55-vault-browsing` | 0 | Executor assigned scoped browsing, folder and version navigation, preserving T32. T16 will connect upload, editing and download. Reserve changes to authenticated browser discovery for this task until integrated. |
 
 ## Local verification environment
 
