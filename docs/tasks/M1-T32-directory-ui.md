@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T32-directory-ui |
 | Base | milestone/M1 |
 | Depends on | T03, T26 |
@@ -49,3 +49,5 @@ apps/web/app/(workspace)/record/directory, a link from [workspace]/workspace-con
 - in_review — PR #45 at 9806bd8. Fresh third review assigned to the complete directory change with UTC preferences. All 47 browser checks passed after one retry of the production suite for a slow save assertion.
 
 - in_review — APPROVE. Hosted run 49087702890 passed. Independent checks passed 625 unit and all 47 browser tests with local timing allowances. Separate database and SDK probes confirmed safe duplicate diagnostics and exact UTC revisions.
+
+- done — PR #45 squash-merged. T46 and T19 consume the directory. T55 preserves both Record actions.
