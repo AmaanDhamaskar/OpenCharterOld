@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -40,6 +40,13 @@ The prior rewrite passed its targeted invisible-token and bullet checks. I read 
 - [ ] Include the existing four word signs in formatted-token matching. Preserve sign semantics around split tokens, including the two round 7 examples. Test all internal positions with the validators and maintain unsigned and valid signed controls.
 - [ ] Recognize wrapped digit runs in numeric and dotted date counterparts, including abbreviated years. Handle ordinary spaces, line breaks and invisible formatting in these numbers before classifying numbered prose. Test both directions, both round 7 cases, and existing duration, sentence and ordinal exceptions.
 - [ ] Use bounded, unambiguous matching. Preserve prior regressions and exact offsets. Check long runs of wrapped digits against the time and size bounds. This is limited to the documented token set and formats. Human review remains mandatory.
+
+## Rewritten scope after round 10
+
+I previously read the full task at 2b7eb03 and have now read the intervening diff across all four files and the complete classifier at 87adff7. The date and range changes address their original cases. However, the suffix operator uses the non-dash subset of the sign list even when a trailing sign is the last visible character. Losing an accounting minus reverses the proposed value. Keep PR #30 open and rewrite this final operator decision.
+
+- [ ] Treat isolated trailing sign symbols consistently across ordinary, wrapped and invisible separators. Reject incomplete amounts when a bare trailing minus is separated from the amount. Include controls for punctuation and the end of a page. Preserve previously supported dash-led prose and numbered bullets, including after sentence periods.
+- [ ] Use the existing finite sets, bounded normalized context and original citation offsets. Test the three entry points across representative separators and supported symbols. Document the distinction between a trailing sign and prose. Preserve the existing exact quote formats, earlier regressions and human review requirement.
 
 ## Log
 
@@ -90,3 +97,5 @@ The prior rewrite passed its targeted invisible-token and bullet checks. I read 
 - changes_requested — Second fix of the round 7 rewrite assigned for a shared sign set and directly adjacent opening punctuation in numbered prose. Preserve numeric continuations and original spans.
 
 - in_review — PR #30 at 048e430. Round 10 assigned for full review of supported scalar citations, including signed counterparts and punctuation at ordinal boundaries. All 614 tests passed for the executor.
+
+- changes_requested — After two fixes I reviewed the complete changes since 2b7eb03 and the final classifier. Rework trailing monetary operators to preserve sign semantics. Executor assigned. Hosted run 49101983110 passed.
