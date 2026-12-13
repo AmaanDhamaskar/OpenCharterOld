@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T53-review-rpc |
 | Base | milestone/M1 |
 | Depends on | T13, T31, T34, T39, T42 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned T13 and T39 worker transport on the approved T31 user API. Update docs/extraction-reads.md to reflect this split. Avoid the lower-level T49 service-rpc-transport changes.
 
 - in_progress — The T31 allowlist also requires five names in service-rpc-transport.ts. Use the existing 12 MiB limit for each. Preserve T49 dispatch checks. Update the transport owner in docs/extraction-reads.md.
+
+- in_review — PR #61 at 7e7c8d2. Fresh independent review assigned.
