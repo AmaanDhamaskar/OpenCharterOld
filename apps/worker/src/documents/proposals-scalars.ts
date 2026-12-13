@@ -93,7 +93,6 @@ export function scalarPage(source: string): ScalarPage {
 }
 
 const neighborUnits = 256;
-const longestConnectorUnits = " , through , and , including , ".length;
 const inlineSpace = `[ ${zeroWidthSpace}]`;
 const space = String.raw`[ \n${zeroWidthSpace}]`;
 const gap = `${space}?`;
@@ -102,55 +101,111 @@ const commaGap = `${gap}(?:,${gap})?`;
 const dash = String.raw`[\p{Pd}−]`;
 const dashGap = `${gap}(?:${dash}${gap})?`;
 const word = String.raw`[\p{L}\p{M}\p{N}_]`;
-const scaleName = `(?i:hundreds?|thousands?|millions?|billions?|trillions?|quadrillions?|quintillions?|k|m|mn|mm|mln|mil|b|bn|bln|bil|t|tn)`;
-const monthName = `(?i:${months.map((month) => `(?:${month}|${month.slice(0, 3)})`).join("|")}|sept)`;
-const monthToken = new RegExp(`^${monthName}(?!${word})`, "u");
+
+// Match a known spelling across invisible formatting. At token boundaries the
+// same character can still serve as a separator in the surrounding grammar.
+function formattedWords(spellings: string[]): string {
+  const patterns = spellings.map((spelling) =>
+    [...spelling.toLowerCase()]
+      .map((letter) => {
+        // Keep the non-ASCII simple folds of the ASCII letters k and s.
+        if (letter === "k") return "[kKK]";
+        if (letter === "s") return "[sSſ]";
+        return `[${letter}${letter.toUpperCase()}]`;
+      })
+      .join(compactGap),
+  );
+  return `(?:${patterns.join("|")})`;
+}
+
+const to = formattedWords(["to"]);
+const and = formattedWords(["and"]);
+const including = formattedWords(["including"]);
+const wordConnectorHead = `(?:${formattedWords(["through", "until"])}|${to}|${formattedWords(["up"])}${gap}${to})`;
+const compactWordEnd = `(?!${compactGap}${word})`;
+const scaleWords = [
+  "hundred",
+  "thousand",
+  "million",
+  "billion",
+  "trillion",
+  "quadrillion",
+  "quintillion",
+];
+const scaleName = formattedWords([
+  ...scaleWords.flatMap((scale) => [scale + "s", scale]),
+  ..."k|m|mn|mm|mln|mil|b|bn|bln|bil|t|tn".split("|"),
+]);
+const monthName = formattedWords([
+  ...months.flatMap((month) => [month, month.slice(0, 3)]),
+  "sept",
+]);
+const namedMonth = String.raw`${monthName}\.?`;
 
 // Counterparts need only look like an endpoint. Their format may be unsupported
 // for proposals, such as an amount written with a currency symbol or a bare day.
-const symbolPrefix = "[A-Za-z]{0,3}";
+const symbolPrefix = `(?:[A-Za-z](?:${compactGap}[A-Za-z]){0,2})?`;
 const currencySymbol = String.raw`${symbolPrefix}${gap}\p{Sc}`;
 const compactCurrencySymbol = String.raw`${symbolPrefix}${compactGap}\p{Sc}`;
-const knownCode = `(?i:${currencyCodes}|CHF)`;
-const genericCode = "[A-Z]{3}";
-const currencyName = "(?i:dollars?|euros?|pounds?|yen)";
+const knownCode = formattedWords([...currencyCodes.split("|"), "CHF"]);
+const genericCode = `[A-Z](?:${compactGap}[A-Z]){2}`;
+const currencyName = formattedWords([
+  "dollars",
+  "dollar",
+  "euros",
+  "euro",
+  "pounds",
+  "pound",
+  "yen",
+]);
 const currency = `(?:${currencySymbol}|${knownCode}|${genericCode})`;
-const currencySuffix = `(?:${currency}|${currencyName})(?!${word})`;
+const sign = String.raw`(?:${dash}|[+±∓])`;
+const moneyPrefix = String.raw`(?:\(${gap})?(?:${sign}${gap})?(?:${currency}${gap})?(?:${sign}${gap})?(?:[.,]${gap})?`;
+const inclusive = `(?:${and}${commaGap})?${including}`;
+const wordConnector = `${wordConnectorHead}(?:${commaGap}${inclusive})?`;
+const andConnector = `${and}(?:${commaGap}${including})?`;
+// A connector can itself end at a zero-width separator when a numeric
+// counterpart follows. Include the prefix forms needed to see that boundary.
+const counterpartStart = String.raw`(?:${moneyPrefix}|['’‘]${gap}|${namedMonth}${dashGap}(?:['’‘]${gap})?)\p{Nd}`;
+const beforeConnector = `(?=${zeroWidthSpace}(?:${wordConnector}|${andConnector})(?:${compactWordEnd}|${commaGap}${counterpartStart}))`;
+const suffixEnd = `(?:${compactWordEnd}|${beforeConnector})`;
+const currencySuffix = `(?:${currency}|${currencyName})${suffixEnd}`;
+const monthToken = new RegExp(
+  String.raw`^${monthName}(?:${suffixEnd}|(?=${zeroWidthSpace}\p{Nd}))`,
+  "u",
+);
 
-// A marker inside a word must be contiguous. Range endpoints can use the
-// broader currency grammar when they already have a token boundary.
-const attachedCurrency = `(?:${compactCurrencySymbol}|${knownCode}(?!${word}))`;
-const scaleToken = `${scaleName}(?:(?!${word})|(?=${attachedCurrency}))`;
+// Keep a complete scale or a scale followed by currency. A zero-width space
+// inside an unrelated word cannot turn its prefix into a scale.
+const attachedCurrency = `(?:${compactCurrencySymbol}|${knownCode}${suffixEnd})`;
+const scaleToken = `${scaleName}(?:${suffixEnd}|(?=${compactGap}${attachedCurrency})|(?=${zeroWidthSpace}${currencySuffix}))`;
 const scaleSuffix = `${dashGap}${scaleToken}`;
 
 // Adjacent letters after a compact joiner can make a scale prefix part of a
 // prose bullet. Keep the scale interpretation when the joined token is currency.
-const joinedCurrency = `(?:${attachedCurrency}|(?:${genericCode}|${currencyName})(?!${word}))`;
+const joinedCurrency = `(?:${attachedCurrency}|(?:${genericCode}|${currencyName})${suffixEnd})`;
 const scaleCompound = String.raw`${scaleToken}${compactGap}(?:${dash}|&)${compactGap}(?!${joinedCurrency})\p{L}`;
 const dashBullet = String.raw`\n${dash}`;
 const scaledMoney = new RegExp(
   `^(?!${dashBullet}${gap}${scaleCompound})${scaleSuffix}`,
   "u",
 );
-const sign = String.raw`(?:${dash}|[+±∓])`;
 const numericPart = String.raw`\p{Nd}+(?:${gap}[.,'’]${gap}\p{Nd}+|${space}\p{Nd}+)*`;
-const moneyEndpoint = String.raw`(?:\(${gap})?(?:${sign}${gap})?(?:${currency}${gap})?(?:${sign}${gap})?(?:[.,]${gap})?${numericPart}(?:${scaleSuffix})?(?:${dashGap}${currencySuffix})?(?:${gap}\))?`;
-const dateNumber = String.raw`\p{Nd}+(?:${gap}(?:[./]|${dash})${gap}\p{Nd}+)*`;
-const dateDay = String.raw`${dateNumber}(?i:st|nd|rd|th)?`;
-const abbreviatedYear = String.raw`['’‘]${gap}\p{Nd}{2}`;
+const moneyEndpoint = String.raw`${moneyPrefix}${numericPart}(?:${scaleSuffix})?(?:${dashGap}${currencySuffix})?(?:${gap}\))?`;
+const digitRun = String.raw`\p{Nd}+(?:${zeroWidthSpace}\p{Nd}+)*`;
+const compactDigit = String.raw`${compactGap}\p{Nd}`;
+const dateNumber = String.raw`${digitRun}(?:${gap}(?:[./]|${dash})${gap}${digitRun})*`;
+const dateDay = `${dateNumber}${formattedWords(["st", "nd", "rd", "th"])}?`;
+const abbreviatedYear = String.raw`['’‘]${gap}\p{Nd}${compactDigit}`;
 const dateYear = `(?:${abbreviatedYear}|${dateNumber})`;
 const dayYearSeparator = String.raw`(?:${gap}(?:,|${dash})${gap}|${space})`;
 const monthYearSeparator = `${gap}(?:(?:,|${dash})${gap})?`;
-const namedMonth = String.raw`${monthName}\.?`;
-const dottedDayDate = String.raw`\p{Nd}{1,2}\.${gap}${namedMonth}${dayYearSeparator}(?:${abbreviatedYear}|\p{Nd}{4})(?!${word})`;
+const dottedDayDate = String.raw`\p{Nd}(?:${compactDigit})?\.${gap}${namedMonth}${dayYearSeparator}(?:${abbreviatedYear}|\p{Nd}(?:${compactDigit}){3})(?!${word}|${zeroWidthSpace}\p{Nd})`;
 const dateEndpoint = `(?:${dottedDayDate}|${namedMonth}${dashGap}(?:${dateDay}(?:${dayYearSeparator}${dateYear})?|${abbreviatedYear})|${dateDay}(?:${dashGap}${namedMonth}(?:${monthYearSeparator}${dateYear})?)?|${abbreviatedYear})`;
-const including = `(?i:including)`;
-const inclusive = `(?:(?i:and)${commaGap})?${including}`;
-const wordConnector = `(?i:to|through|until|up${gap}to)(?:${commaGap}${inclusive})?`;
 const symbolConnector = `${gap}(?:${dash}|~)${gap}`;
 const connector = `(?:${symbolConnector}|${commaGap}${wordConnector}${commaGap})`;
-const conjunction = `${commaGap}(?i:and)(?:${commaGap}${including})?${commaGap}`;
-const between = `(?<!${word})(?i:between)`;
+const conjunction = `${commaGap}${andConnector}${commaGap}`;
+const between = `(?<!${word})${formattedWords(["between"])}`;
 
 function rangeGrammar(endpoint: string) {
   return {
@@ -176,16 +231,16 @@ const betweenBefore = new RegExp(`${between}$`, "u");
 const openingProsePunctuation = String.raw`(?:[\p{Pi}\p{Ps}"']${inlineSpace}?)*`;
 const ordinalStart = String.raw`\n(?:${dash}${gap})?`;
 const ordinalBullet = new RegExp(
-  String.raw`^(?:${gap}\.)?${ordinalStart}\p{Nd}+[.)]${space}${openingProsePunctuation}\p{L}`,
+  String.raw`^(?:${gap}\.)?${ordinalStart}${digitRun}[.)]${space}${openingProsePunctuation}\p{L}`,
   "u",
 );
 const adjacentDottedDay = new RegExp(`^${ordinalStart}${dottedDayDate}`, "u");
 const dashProse = new RegExp(
-  String.raw`^${dashBullet}${gap}\p{Nd}+(${inlineSpace}|${inlineSpace}?${dash}${inlineSpace}?)(${openingProsePunctuation})(?=\p{L})`,
+  String.raw`^${dashBullet}${gap}${digitRun}(${inlineSpace}|${inlineSpace}?${dash}${inlineSpace}?)(${openingProsePunctuation})(?=\p{L})`,
   "u",
 );
 const bulletMoneyQualifier = new RegExp(
-  `^(?!${scaleCompound})(?:(?:${currencySymbol}|${knownCode}|${currencyName})(?!${word})|${scaleToken})`,
+  `^(?!${scaleCompound})(?:(?:${currencySymbol}|${knownCode}|${currencyName})${suffixEnd}|${scaleToken})`,
   "u",
 );
 const standaloneBulletCode = new RegExp(
@@ -220,7 +275,7 @@ const nextNumber = new RegExp(
 );
 const previousDateNumber = new RegExp(String.raw`\p{Nd}(?:${gap}[.,/])?$`, "u");
 const precedingListMarker = new RegExp(
-  String.raw`(?:^|\n)(?:${dash}${inlineSpace})?\p{Nd}+[.)]${space}$`,
+  String.raw`(?:^|\n)(?:${dash}${inlineSpace})?${digitRun}[.)]${space}$`,
   "u",
 );
 const leadingSpace = new RegExp(`^${space}`, "u");
@@ -252,7 +307,7 @@ export function hasScalarBoundaries(
   const suffix = after.replace(leadingSpace, "");
   const ranges = kind === "money" ? moneyRanges : dateRanges;
   if (
-    rangeEnding.test(before.slice(-longestConnectorUnits)) &&
+    rangeEnding.test(before) &&
     (ranges.previous.test(before) ||
       ranges.betweenPrevious.test(before) ||
       (left > neighborUnits && ranges.clippedBetween.test(before)))

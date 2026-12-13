@@ -1035,7 +1035,7 @@ describe("scalar ranges and standalone values", () => {
 
   it("checks a wrapped inclusive connector at the maximum page size", async () => {
     const first = "Amount: USD 125.00\r\n";
-    const rest = "through , and , including ,\u200B USD 250.00";
+    const rest = "thro\u200Bugh , and , incl\u200Buding ,\u200B USD 250.00";
     const gap = " ".repeat(
       TERM_PROPOSAL_LIMITS.pageUnits - first.length - rest.length,
     );
@@ -1051,6 +1051,193 @@ describe("scalar ranges and standalone values", () => {
       ).rejects.toThrow(/^Invalid term proposal response$/);
     }
   });
+});
+
+describe("zero-width formatting inside boundary tokens", () => {
+  const separator = "\u200b";
+  const firstAmount = "USD 125.00";
+  const lastAmount = "USD 250.00";
+  const firstDate = "2024-02-29";
+  const lastDate = "2024-03-01";
+
+  function splits(token: string): string[] {
+    const letters = [...token];
+    return [
+      ...letters.slice(1).map((_, i) => {
+        const split = i + 1;
+        return token.slice(0, split) + separator + token.slice(split);
+      }),
+      letters.join(separator),
+    ];
+  }
+
+  async function rejectsCitations(
+    field: "amount" | "effectiveDate",
+    expression: string,
+    ...quotes: string[]
+  ) {
+    const label = field === "amount" ? "Amount" : "Effective Date";
+    const page = {
+      page: 1,
+      text: `🧾 Signed agreement\n${label}: ${expression}`,
+    };
+    expect(extractTermProposals([page]), expression).toEqual([]);
+    for (const quote of quotes) {
+      const response = JSON.stringify([cited(field, quote, page)]);
+      expect(() => validateTermProposals([page], response), expression).toThrow(
+        /^Invalid term proposal response$/,
+      );
+      await expect(
+        proposeTermsWithModel([page], () => response),
+        expression,
+      ).rejects.toThrow(/^Invalid term proposal response$/);
+    }
+  }
+
+  it.each(["million", "millions", "BILLION", "MLN", "quintillion"])(
+    "recognizes a complete scale across every internal position of %s",
+    async (scale) => {
+      for (const token of splits(scale)) {
+        await rejectsCitations(
+          "amount",
+          `${firstAmount}\n${token}`,
+          firstAmount,
+        );
+        await rejectsCitations(
+          "amount",
+          `${firstAmount}\n- 30 ${token}`,
+          firstAmount,
+        );
+      }
+    },
+  );
+
+  it.each([
+    ["dollars", `250 million${separator}`],
+    ["euro", "250-"],
+    ["pounds", "250 million-"],
+    ["yen", "250 "],
+    ["chf", "250 million-"],
+    ["NOK", "250 "],
+    ["US$", ""],
+  ])(
+    "recognizes split currency %s beside connector separators",
+    async (currency, prefix) => {
+      for (const token of splits(currency)) {
+        const counterpart = prefix + token + (prefix ? "" : "125.00");
+        await rejectsCitations(
+          "amount",
+          `between ${counterpart}${separator}and${separator}${lastAmount}`,
+          lastAmount,
+        );
+        await rejectsCitations(
+          "amount",
+          `${firstAmount}\nthro${separator}ugh${separator}${counterpart}`,
+          firstAmount,
+        );
+      }
+    },
+  );
+
+  it.each([
+    ["to", "", "", ""],
+    ["through", "", "", ", and, including,"],
+    ["until", "", "", ""],
+    ["up", "", "", `${separator}to`],
+    ["including", "", "through, and, ", ","],
+    ["and", `between${separator}`, "", ", including,"],
+    ["between", "", "", ""],
+  ])(
+    "recognizes split %s in amount and date ranges",
+    async (word, opening, before, after) => {
+      for (const token of splits(word)) {
+        const range = (first: string, last: string) =>
+          word === "between"
+            ? `${token}${separator}${first}\nand${separator}${last}`
+            : `${opening}${first}\n${before}${token}${after}${separator}${last}`;
+        await rejectsCitations(
+          "amount",
+          range(firstAmount, lastAmount),
+          firstAmount,
+          lastAmount,
+        );
+        await rejectsCitations(
+          "effectiveDate",
+          range(firstDate, lastDate),
+          firstDate,
+          lastDate,
+        );
+      }
+    },
+  );
+
+  it.each([
+    ["2024", "1. March ", ""],
+    ["24", "1. Mar. ’", ""],
+    ["March", "1. ", " 2024"],
+    ["12", "", ". March 2024"],
+  ])(
+    "recognizes a dotted endpoint with split %s",
+    async (word, before, after) => {
+      for (const token of splits(word)) {
+        const dotted = before + token + after;
+        await rejectsCitations(
+          "effectiveDate",
+          `${firstDate}\n– ${dotted}`,
+          firstDate,
+        );
+        await rejectsCitations(
+          "effectiveDate",
+          `${dotted}\nthrough ${lastDate}`,
+          lastDate,
+        );
+      }
+    },
+  );
+
+  it.each([
+    ["Milestones", "- ", " require written consent."],
+    ["Milestones", `- 30${separator}`, " require written consent."],
+    ["Maybe", "- 30 ", " by written consent."],
+    ["DAY", "- 30-", " NOTICE IS REQUIRED."],
+    ["May", "– 2. ", " be renewed by written consent."],
+    ["Renewal", "– 2) ", " requires written consent."],
+    ["Mandate", "- ", " changes require consent."],
+  ])(
+    "preserves standalone citations before split prose %s",
+    async (word, marker, rest) => {
+      const quote = "USD 9,007,199,254,740,993.0500";
+      const header = "🧾\u{E0100} Signed agreement\r\n";
+      for (const token of splits(word)) {
+        const bullet = marker + token + rest;
+        const page = {
+          page: 1,
+          text: `${header}Amount: ${quote}\n${bullet}\nEffective Date: ${firstDate}\n${bullet}`,
+        };
+        const amount = cited(
+          "amount",
+          quote,
+          page,
+          "USD 9007199254740993.0500",
+        );
+        const date = cited("effectiveDate", firstDate, page);
+        expect(amount.source.start).toBe((header + "Amount: ").length);
+        expect(date.source.start).toBe(
+          `${header}Amount: ${quote}\n${bullet}\nEffective Date: `.length,
+        );
+        const proposals = [amount, date];
+        const response = JSON.stringify(proposals);
+        expect(extractTermProposals([page]), bullet).toEqual(proposals);
+        expect(validateTermProposals([page], response), bullet).toEqual(
+          proposals,
+        );
+        await expect(
+          proposeTermsWithModel([page], () => response),
+          bullet,
+        ).resolves.toEqual(proposals);
+      }
+    },
+  );
 });
 
 describe("proposeTermsWithModel", () => {

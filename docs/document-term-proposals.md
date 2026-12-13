@@ -44,8 +44,11 @@ one optional comma on the connector side. This includes the comma before `and` i
 `including` or `and including`, with optional commas around the added words. For example,
 `February 29, 2024, through, and including, March 1, 2024` is a range. These separators can wrap
 across lines. A zero-width space (U+200B) also separates an endpoint from a connector, as in
-`250 million dollars` followed by U+200B and `and` in a `between … and` range. The checker excludes
-either endpoint when its counterpart looks numeric. Date counterparts can include bare days,
+`250 million dollars` followed by U+200B and `and` in a `between … and` range. Connector words,
+currency markers, scale words, month names and date digits may also contain internal U+200B.
+Both interpretations can apply in the same expression, as when U+200B occurs inside `dollars`
+and separates it from `and`. The checker excludes either endpoint when its counterpart looks
+numeric. Date counterparts can include bare days,
 numeric dates, and full or abbreviated English month names with a day or year. This includes
 hyphenated forms such as `29-Feb` and `Mar-1` and years with a straight or curly apostrophe such as
 `Feb ’24`. A one- or two-digit dotted day can precede a month name and a four-digit or
@@ -64,11 +67,13 @@ For monetary citations, the boundary check also rejects external signs, accounti
 and known scale suffixes. A scale can follow the number directly, across whitespace, or after a
 single dash (including Unicode dashes and the minus sign). Whitespace and line breaks are allowed
 on either side of the dash, so `USD 125.00` followed by `-million` on the next line is incomplete.
-A scale ends before any character other than a Unicode letter, mark, number, or underscore, or at
-the end of the text. It can also end immediately before a currency marker, as in `MUSD` or
-`KUS$`. The marker is one of the six quote codes or CHF (case-insensitive, with the same word
-boundary after the code), or a Unicode currency symbol with zero to three ASCII letters attached
-before it. An attached symbol and its prefix may have U+200B between them. For example,
+A scale ends before a visible separator or a character other than a Unicode letter, mark, number,
+or underscore, or at the end of the text. U+200B alone also marks a boundary when a supported
+currency qualifier or connector follows. A formatting mark inside a prose word such as
+`Milestones` leaves the word intact. A scale can also end immediately before a currency marker,
+as in `MUSD` or `KUS$`. The marker is one of the six quote codes or CHF (case-insensitive, with
+the same word boundary after the code), or a Unicode currency symbol with zero to three ASCII
+letters attached before it. An attached symbol and its prefix may have U+200B between them. For example,
 `Make $250` starts with a prose word. In a range counterpart, whitespace may separate a currency
 symbol from its prefix at a token boundary, as in `250 M US $`.
 
@@ -111,9 +116,10 @@ endpoint-like expressions can look like a range in independent clauses.
 The boundary checker scans each relevant page once. It folds each separator run to a line break
 if present, an ordinary space if the run contains other whitespace, or U+200B if the run contains
 only zero-width spaces. It skips other Unicode default-ignorable characters, including the word
-joiner (U+2060) inside a token. Each candidate then inspects up to 256 UTF-16 units on each side in
-that view. Quote validation and citations use the original page text, with its original UTF-16
-offsets and exact decimal digits.
+joiner (U+2060) inside a token. A fixed set of token spellings can consume the folded U+200B
+between their characters while the surrounding grammar can still consume it as whitespace. Each
+candidate inspects up to 256 UTF-16 units on each side in that view. Quote validation and
+citations use the original page text, with its original UTF-16 offsets and exact decimal digits.
 
 Limits are 256 pages, 65,536 UTF-16 units per page, and 1,048,576 UTF-16 units per document. All
 entry points check page sizes before scanning boundaries or calling an adapter. Each quote and
