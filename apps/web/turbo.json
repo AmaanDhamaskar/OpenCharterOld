@@ -9,7 +9,8 @@
         "SMTP_PORT",
         "SMTP_FROM",
         "SMTP_USER",
-        "SMTP_PASSWORD"
+        "SMTP_PASSWORD",
+        "VAULT_WORKER_ORIGIN"
       ]
     }
   }

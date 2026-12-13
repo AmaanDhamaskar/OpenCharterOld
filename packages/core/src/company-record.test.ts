@@ -209,6 +209,36 @@ describe("directory", () => {
   });
 });
 
+describe("editable name and title lengths", () => {
+  const raw = "Cafe\u0301\t  𐐀 ";
+  const atLimit = " ".repeat(1024 - raw.length) + raw;
+
+  it("accepts 1,024 UTF-16 code units before normalization", () => {
+    const normalized = "Café 𐐀";
+    expect(personInputSchema.parse({ name: atLimit }).name).toBe(normalized);
+    expect(organizationInputSchema.parse({ name: atLimit }).name).toBe(
+      normalized,
+    );
+    expect(
+      roleHeldInputSchema.parse({ ...directorTerm, title: atLimit }).title,
+    ).toBe(normalized);
+  });
+
+  it("rejects 1,025 UTF-16 code units before normalization", () => {
+    const overLimit = ` ${atLimit}`;
+    expect(personInputSchema.safeParse({ name: overLimit }).success).toBe(
+      false,
+    );
+    expect(organizationInputSchema.safeParse({ name: overLimit }).success).toBe(
+      false,
+    );
+    expect(
+      roleHeldInputSchema.safeParse({ ...directorTerm, title: overLimit })
+        .success,
+    ).toBe(false);
+  });
+});
+
 describe("role history", () => {
   it("supports open, closed and same-day terms", () => {
     expect(roleHeldInputSchema.parse(directorTerm)).toEqual(directorTerm);

@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T16-vault-ui |
 | Base | milestone/M1 |
-| Depends on | T07, T09, T28 |
+| Depends on | T07, T09, T28, T41 |
 | Requirements | REC-3, REC-4, ROLE-2, ROLE-3, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T07, T09 and T28.
+
+- todo — Reuse the T41 server queries for browsing, selected documents and version history. Retain T16 browser coverage for all operations.

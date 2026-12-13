@@ -37,3 +37,7 @@ On the T04 branch candidate, change only apps/worker/src/documents/proposals*.ts
 - in_review — PR #30 at 366a30f. Fresh reviewer assigned to verify the documented grammar and full range and bullet regressions.
 
 - changes_requested — Round 2. Second fix executor assigned to use consistent counterpart rules across all documented forms and preserve punctuated prose. Keep bounded matching and offsets.
+
+- in_review — PR #30 at a2a6034. Fresh reviewer assigned after the second fix to verify exact citations, counterpart handling and the documented limits.
+
+- changes_requested — I reviewed the full diff after the second fix. The scale suffix and range connector use different punctuation rules from their counterparts. A lost multiplier can misstate a payment. Split punctuation consistency into T33, then recheck the integrated branch before approval.

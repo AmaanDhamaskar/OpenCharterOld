@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T08-safe-conversion |
 | Base | milestone/M1 |
 | Depends on | T25 |
@@ -32,3 +32,17 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — T25 merged. The T04 source format is fixed independent of scalar recognition. Produce an array of {page, text} with one-based integer page numbers. Support up to 256 pages, 65,536 UTF-16 units per page and 1,048,576 per document. The T12 job calls T04 after T08. No direct T04 import. Use T25’s reviewed process isolation and exercise it with real converters. Supply separate inspect and convert operations. The former checks input safety for T09 without performing the slow conversion.
 
 - in_progress — Executor assigned conversion and content inspection using T25 isolation. Verify real Office files, synthetic PDFs and the fail-closed path.
+
+- in_progress — The real PDF, DOCX and PPTX paths passed the initial sandbox check. Calc stopped on XLSX. Retest under unchanged limits and decline XLSX explicitly if it cannot run safely.
+
+- in_progress — Resumed executor at 44f2b5f. Confirm parser checks in the real sandbox. XLSX declined after the installed Calc build stopped under the limits.
+
+- in_review — PR #37 at 6cc96ca. Fresh reviewer assigned to repeat the 27 real converter tests. PDF, DOCX and PPTX supported within the documented limits. XLSX declined because Calc failed isolation checks.
+
+- changes_requested — Round 1. First fix executor assigned to verify ZIP record consistency and image structure before Office acceptance, retaining the isolation and resource limits.
+
+- in_review — PR #37 at 6dadd3d. Fresh second review assigned to check ZIP records and bounded image decoding with distribution Pillow. The executor passed 47 converter checks.
+
+- changes_requested — Round 2. Second fix executor assigned to enforce relationship path and MIME agreement and check PNG header methods before decoding. All 47 converter tests and hosted run 49061259092 passed on the prior candidate.
+
+- in_review — PR #37 at 095e0ec. Fresh third review assigned for the complete conversion branch, relationship paths and PNG headers. All 54 real converter tests passed for the executor.

@@ -1,0 +1,37 @@
+# M1-T32 People and organization directory in the Record workspace
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | in_review |
+| Branch | task/M1-T32-directory-ui |
+| Base | milestone/M1 |
+| Depends on | T03, T26 |
+| Requirements | REC-2, REC-6, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give authorized Record users a working directory before T19 adds the profile and role history. Use [the company record contracts](../company-record.md).
+
+## Scope
+
+apps/web/app/(workspace)/record/directory, a link from [workspace]/workspace-content.tsx, related server helpers, tests and browser scenarios in apps/web/e2e. Extend Playwright test discovery only as needed. No changes to database, permissions, packages, navigation shell, fixtures containing secrets or workspace assignments. Use the existing shared UI.
+
+## Acceptance criteria
+
+- [ ] Users with Record access can open the directory from /record and list, add and rename people and organizations with stable IDs. Keep the existing vault link. Distinguish empty, pending, success, duplicate, invalid, unavailable and stale cases. Cover all rows with bounded queries and pagination. No new personal data fields.
+- [ ] Verify current identity and Record authority server-side on every read and mutation including direct links. Use scoped user-session reads with explicit company filters, core schemas and the authorized T26 RPCs with exact updated_at. Keep names out of URLs and logs. Exercise denied cases, cross-company and stale updates.
+- [ ] Test with a keyboard and mobile viewport. Add real browser coverage with synthetic fixtures on the existing disposable Auth runner. Preserve shared shell behavior. Follow DESIGN.md and SECURITY.md section 5. Run frozen install, lint, typecheck, unit and browser tests. No models, real company or personal data, secret output or hosted database access.
+
+## Log
+
+- todo — Split directory views and edits from T19 using the approved T03 and T26 contracts.
+
+- in_progress — Executor assigned the directory and its isolated browser tests. The Record view is the only active UI task.
+
+- in_progress — Resumed executor with staged directory UI. Retry the startup timeout with exclusive access for isolated browser verification.
+
+- in_progress — Lint, typecheck and 440 unit tests passed. Two local runs timed out while loading the existing signed-out page within 30 seconds. Run all browser stages with a longer CLI limit and keep the committed checks unchanged.
+
+- in_review — PR #45 at d9096c2. Independent review assigned. All 47 browser checks passed locally across separate stages with a longer production startup allowance. Hosted CI runs with the repository defaults.

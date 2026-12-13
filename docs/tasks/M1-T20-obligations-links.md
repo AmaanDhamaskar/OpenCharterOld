@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T20-obligations-links |
 | Base | milestone/M1 |
-| Depends on | T10, T13 |
+| Depends on | T10, T13, T39 |
 | Requirements | REC-6, REC-7, REC-10, ROLE-3, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T10, T13.
+
+- todo — T39 precedes this migration.

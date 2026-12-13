@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | done |
 | Branch | task/M1-T24-document-tags |
 | Base | milestone/M1 |
 | Depends on | T06 |
@@ -30,3 +30,11 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T06.
+
+- in_progress — Executor assigned the sole migration after T06. Add scoped tags and version-checked metadata edits with an immutable event history.
+
+- in_review — PR #36 at f2d421d. Fresh review of the migration, role tests and multi-session races assigned. T35 owns metadata handler validation and RPC extension before T09 registration.
+
+- in_review — APPROVE. Hosted run 49055089518 passed. All eight SQL suites and real two-session race checks passed, including concurrent revocation and stale snapshots.
+
+- done — PR #36 squash-merged. Tags follow document visibility. Metadata edits compare both head and revision before writing an event.
