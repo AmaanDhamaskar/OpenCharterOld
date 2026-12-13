@@ -1,5 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { createServer, type RequestListener, type Server } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type RequestListener,
+  type Server,
+} from "node:http";
 import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 import { createVaultServiceRpc, type VaultRpcInput } from "./service-rpc.ts";
@@ -417,6 +422,51 @@ describe("vault service RPC", () => {
       expect(result.ok && result.data.receipt.ciphertext === ciphertext).toBe(
         true,
       );
+    },
+  );
+
+  it.each([
+    [200, '{"receipt":"ok"}', { ok: true, data: { receipt: "ok" } }],
+    [500, '{"code":"P0002"}', { ok: false, error: "inaccessible" }],
+  ])(
+    "closes a pending upload after a complete HTTP %s response",
+    { timeout: 15_000 },
+    async (status, body, expected) => {
+      const closed = deferred();
+      let upload: IncomingMessage | undefined;
+      const origin = await listen((request, response) => {
+        upload = request;
+        request.socket.once("close", closed.resolve);
+        request.socket.pause();
+        response
+          .writeHead(status, {
+            Connection: "keep-alive",
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(body),
+          })
+          .end(body);
+      });
+      const rpc = createVaultServiceRpc(env(origin))!;
+      expect(
+        await rpc(
+          identity,
+          {
+            procedure: "ensure_vault_company_key",
+            args: {
+              p_workspace_scope: "record",
+              p_privileged: false,
+              p_wrapped_key: { ciphertext: "A".repeat(11 * 1024 * 1024) },
+            },
+          },
+          schema,
+          new AbortController().signal,
+        ),
+      ).toEqual(expected);
+      // Drain bytes already on the wire so the server can observe the close.
+      const request = upload!;
+      request.socket.resume();
+      await closed.promise;
+      expect(request.complete).toBe(false);
     },
   );
 

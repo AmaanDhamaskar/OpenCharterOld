@@ -55,8 +55,9 @@ POST to a fixed `/rest/v1/rpc/` procedure path. Requests and successful response
 12 MiB encoded byte limit, which accommodates an 8 MiB original after Base64url encoding and JSON
 metadata. Error bodies have a 64 KiB limit. The client requires UTF-8 JSON with an absent or
 `identity` content encoding and bounds both fixed-length and chunked responses.
-Each call has a 10-second deadline and stops on caller cancellation. Cancellation cannot determine
-whether a database transaction already committed. Handlers control retries.
+Each call has a 10-second deadline and stops on caller cancellation. The client closes any pending
+upload when the call settles. Cancellation cannot determine whether a database transaction already
+committed. Handlers control retries.
 
 | Failure | Handler status | Meaning |
 | --- | --- | --- |

@@ -1,4 +1,8 @@
-import { request as requestHttp, type IncomingMessage } from "node:http";
+import {
+  request as requestHttp,
+  type ClientRequest,
+  type IncomingMessage,
+} from "node:http";
 import { request as requestHttps } from "node:https";
 import { z } from "zod";
 import type { VaultIdentity } from "../vault.ts";
@@ -124,19 +128,16 @@ function post(
   length: number,
   signal: AbortSignal,
 ) {
+  signal.throwIfAborted();
   const request = endpoint.protocol === "https:" ? requestHttps : requestHttp;
-  return new Promise<IncomingMessage>((resolve, reject) => {
-    signal.throwIfAborted();
-    const outgoing = request(
-      endpoint,
-      {
-        method: "POST",
-        agent: false,
-        rejectUnauthorized: true,
-        signal,
-      },
-      resolve,
-    );
+  const outgoing = request(endpoint, {
+    method: "POST",
+    agent: false,
+    rejectUnauthorized: true,
+    signal,
+  });
+  const response = new Promise<IncomingMessage>((resolve, reject) => {
+    outgoing.once("response", resolve);
     outgoing.once("error", reject);
     outgoing.once("upgrade", (_response, socket) => {
       socket.destroy();
@@ -151,6 +152,7 @@ function post(
     outgoing.setHeader("Cache-Control", "no-store");
     outgoing.end(body);
   });
+  return { outgoing, response };
 }
 
 async function readJson(
@@ -249,6 +251,7 @@ export function createVaultServiceRpc(
     const signal = AbortSignal.any([parentSignal, controller.signal]);
     const deadline = performance.now() + timeoutMs;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let outgoing: ClientRequest | undefined;
     let response: IncomingMessage | undefined;
     try {
       let call: z.output<typeof procedureInput>;
@@ -270,13 +273,15 @@ export function createVaultServiceRpc(
       const length = Buffer.byteLength(body);
       if (length > bodyLimit) return failure("malformed");
       if (performance.now() >= deadline) return failure("unavailable");
-      response = await post(
+      const pending = post(
         new URL(`/rest/v1/rpc/${call.procedure}`, origin),
         credential,
         body,
         length,
         signal,
       );
+      outgoing = pending.outgoing;
+      response = await pending.response;
       const status = response.statusCode ?? 0;
       if (![200, 400, 403, 404, 409, 500].includes(status))
         return failure("unavailable");
@@ -302,6 +307,8 @@ export function createVaultServiceRpc(
     } catch {
       return failure("unavailable");
     } finally {
+      // A complete response can arrive while the request still has queued writes.
+      if (outgoing && !outgoing.writableFinished) outgoing.destroy();
       clearTimeout(timer);
       response?.destroy();
     }
