@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T40-unwrap-cleanup |
 | Base | milestone/M1 |
 | Depends on | T02, T27 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Ready for assignment. T34 found a provisional plaintext key copy retained by the M0 wrapper.
+
+- in_progress — Executor assigned to clear temporary key bytes retained by the M0 unwrap operation. T34 review confirmed the cleanup gap.
