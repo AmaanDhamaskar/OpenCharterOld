@@ -2,7 +2,7 @@ import { EmptyState, PageHeader, Tabs } from "@opencharter/ui";
 import Link from "next/link";
 import { companyPages, type CompanyPage } from "../../../lib/workspace/routes";
 
-type TopLevelCompanyPage = Exclude<CompanyPage, "privileged">;
+type TopLevelCompanyPage = Extract<CompanyPage, "inbox" | "settings">;
 
 export function CompanyContent({
   page,
@@ -17,17 +17,6 @@ export function CompanyContent({
     <>
       <PageHeader title={companyPages[page].label} />
       {page === "inbox" && <Inbox />}
-      {page === "vault" && (
-        <EmptyState
-          title="No documents"
-          description="Company documents and their versions will appear here."
-          action={
-            <Link href="/record" className="oc-button" data-variant="primary">
-              Open company record
-            </Link>
-          }
-        />
-      )}
       {page === "settings" && (
         <section className="grid max-w-lg gap-4 border-t border-outline-subtle py-4">
           <h2 className="text-xl font-semibold">Company</h2>

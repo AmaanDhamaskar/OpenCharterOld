@@ -7,6 +7,10 @@ workspace scope and privilege. Pass the workspace scope for the route. The Recor
 `record` when resolving a charter or bylaws reference. Legal browsing uses `legal`. A folder
 organizes documents within a workspace, and moving folders preserves the workspace.
 
+The workspace vault routes pass `expectedCompanyId` from their verified membership. This optional
+input requires the reader's fresh session to select the same company before it queries PostgREST.
+The session still supplies the tenant filter. [Vault routes](vault-browsing.md)
+
 | Reader | Input | Result |
 | --- | --- | --- |
 | `listVaultDocuments` | `workspaceScope`, optional `folder`, `limit` and `cursor` | `{ items, nextCursor }` containing scoped catalog entries. |
