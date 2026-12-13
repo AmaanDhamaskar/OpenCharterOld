@@ -163,6 +163,58 @@ the same edit token. Evidence must reference an immutable version of a nonprivil
 Record document. A missing or ineligible version returns `P0002` with
 `Record document version unavailable`.
 
+## Server operations for the Record workspace
+
+T19 can import these server-only helpers from `apps/web/lib/record/operations.ts`. Each operation
+uses the authenticated session's default company and checks current Record access. Use the company
+ID from the server-rendered workspace. An admin or a member with Record scope can use these
+operations. Reads and writes request UTC from PostgREST and preserve the returned timestamp text.
+
+| Helper | Input and result |
+| --- | --- |
+| `getCompanyProfile` | `{ companyId }` returns the profile or `null` for an absent profile. |
+| `listAppointments` | `{ companyId, period, asOf?, cursor?, limit? }` returns `{ items, nextCursor }`. |
+| `getAppointment` | `{ companyId, appointmentId }` returns the exact appointment or `null` if unavailable. |
+| `resolveRecordDirectoryEntry` | `{ companyId, kind, id }` returns the exact person or organization or `null` if unavailable. |
+| `resolveRecordSource` | `{ companyId, versionId, documentId? }` returns `{ documentId, versionId, title, versionNumber }` or `null` if the caller cannot resolve that exact version. |
+| `saveCompanyProfile` | `({ companyId, updatedAt }, submitted, evidenceVersionId?)` returns the saved profile. |
+| `saveAppointment` | `({ companyId, appointment }, submitted, evidenceVersionId?)` returns the saved appointment. |
+
+Use `period: "all"` to include every appointment, including scheduled terms. Use `"current"` or
+`"historical"` with an explicit civil date in `asOf`. A term is current through its inclusive end
+date and historical on later days. Pages are ordered by `starts_on` and ID, both descending.
+The page size defaults to 25 and accepts 1 to 50. Continue with the returned `{ startsOn, id }`
+cursor and the same period and date. A `null` cursor marks the last page. A 50-item page uses one
+extra row to determine whether another page exists. Configure PostgREST to allow at least 51 rows
+per response. [PostgREST row limit](vault-listing.md)
+
+Resolve appointment people and registered agents by ID in the corresponding directory kind. For
+charter and bylaws, supply the profile's version ID. When evidence includes both IDs, supply both
+to the source helper. Build the vault link from the returned document and version IDs, including
+when the version predates the current head. Use titles only as display text. Recheck availability
+when a user follows a link.
+
+Define an inline `"use server"` action in the Server Component that renders the editor. Capture
+the save target from the authorized render. For a profile edit, capture `{ companyId, updatedAt }`.
+For an appointment edit, capture `{ companyId, appointment: { id, updatedAt } }`. Use the exact
+displayed `updated_at` string for `updatedAt`, including fractional digits. To create a profile,
+capture `updatedAt: null`. To create an appointment, capture `appointment: null`. The action uses
+the captured target throughout submission and reads `FormData` only for the editable schema fields
+and optional evidence version UUID. Pass these as `submitted` and `evidenceVersionId`,
+respectively. [Server action closure pattern](vault-actions.md#save-metadata-from-a-server-action)
+
+The RPC checks references and the displayed revision in the write transaction. A conflict requires
+reloading the record for review before a new save.
+
+`RecordOperationError.code` is one of `invalid_request`, `unauthenticated`, `forbidden`,
+`conflict`, `directory_reference_unavailable`, `source_unavailable` or `unavailable`. The messages
+are fixed and can be used in the workspace. A missing exact lookup returns `null` after successful
+authorization. Invalid projections and unexpected failures throw `unavailable`. Keep names and
+titles out of query parameters and raw database diagnostics out of UI messages and logs.
+
+The helpers reuse `@supabase/supabase-js` 2.120.0 (MIT), Zod 4.6.7 (MIT) and `server-only` 0.0.1
+(MIT) already installed by the web app. They require no additional runtime configuration.
+
 ## Audit payload
 
 `recordEventPayloadSchema` and `RecordEventPayload` describe the domain value stored in
