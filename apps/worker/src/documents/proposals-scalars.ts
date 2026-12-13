@@ -160,7 +160,11 @@ const currencyName = formattedWords([
 ]);
 const currency = `(?:${currencySymbol}|${knownCode}|${genericCode})`;
 const sign = String.raw`(?:${dash}|[+±∓])`;
-const moneyPrefix = String.raw`(?:\(${gap})?(?:${sign}${gap})?(?:${currency}${gap})?(?:${sign}${gap})?(?:[.,]${gap})?`;
+const wordSign = formattedWords(["plus", "minus", "positive", "negative"]);
+const wordSignPrefix = `${wordSign}${space}`;
+const initialSign = `(?:${sign}${gap}|${wordSignPrefix})?`;
+const currencyPrefix = `(?:${currency}(?:${space}${wordSignPrefix}|${gap}))?`;
+const moneyPrefix = String.raw`(?:\(${gap})?${initialSign}${currencyPrefix}(?:${sign}${gap})?(?:[.,]${gap})?`;
 const inclusive = `(?:${and}${commaGap})?${including}`;
 const wordConnector = `${wordConnectorHead}(?:${commaGap}${inclusive})?`;
 const andConnector = `${and}(?:${commaGap}${including})?`;
@@ -235,15 +239,15 @@ const rangeConnectors = `(?:${connector}|${conjunction})`;
 const rangeEnding = new RegExp(`${rangeConnectors}$`, "u");
 const rangeStarting = new RegExp(`^${rangeConnectors}`, "u");
 const betweenBefore = new RegExp(`${between}$`, "u");
-const openingProsePunctuation = String.raw`(?:[\p{Pi}\p{Ps}"']${inlineSpace}?)*`;
+const openingProsePunctuation = String.raw`[\p{Pi}\p{Ps}"']`;
 const ordinalStart = String.raw`\n(?:${dash}${gap})?`;
 const ordinalBullet = new RegExp(
-  String.raw`^(?:${gap}\.)?${ordinalStart}${digitRun}[.)]${space}${openingProsePunctuation}\p{L}`,
+  String.raw`^(?:${gap}\.)?${ordinalStart}${digitRun}[.)]${space}(?:${openingProsePunctuation}${gap})*\p{L}`,
   "u",
 );
 const adjacentDottedDay = new RegExp(`^${ordinalStart}${dottedDayDate}`, "u");
 const dashProse = new RegExp(
-  String.raw`^${dashBullet}${gap}${digitRun}(${inlineSpace}|${inlineSpace}?${dash}${inlineSpace}?)(${openingProsePunctuation})(?=\p{L})`,
+  String.raw`^${dashBullet}${gap}${digitRun}(${inlineSpace}|${inlineSpace}?${dash}${inlineSpace}?)((?:${openingProsePunctuation}${inlineSpace}?)*)(?=\p{L})`,
   "u",
 );
 const bulletMoneyQualifier = new RegExp(
@@ -288,7 +292,6 @@ const precedingListMarker = new RegExp(
 const leadingSpace = new RegExp(`^${space}`, "u");
 const trailingSpace = new RegExp(`${space}$`, "u");
 const moneyOperator = String.raw`[\p{Sc}+±∓⁺⁻₊₋﹢＋/]`;
-const wordSign = formattedWords(["plus", "minus", "positive", "negative"]);
 const leadingMoneyOperator = new RegExp(
   String.raw`(?:${moneyOperator}|(?![—―])${dash}|\b${wordSign})$`,
   "iu",

@@ -105,6 +105,36 @@ describe("extractTermProposals", () => {
     ]);
   });
 
+  it.each(["\u000b", "\u0085"])(
+    "uses %j as a line break only for scalar extraction",
+    async (separator) => {
+      const party = `Fictional 🧾${separator}Holdings`;
+      const governingLaw = `Fictional${separator}Province${separator}Notice Period: 30 calendar days`;
+      const page = {
+        page: 1,
+        text: [
+          `Signed agreement${separator}Company: An inline reference`,
+          `Party: ${party}`,
+          `Governing Law: ${governingLaw}`,
+          `${separator}Termination: An inline clause`,
+          `Scanned terms${separator}Amount: USD 125.00${separator}Effective Date: 2024-02-29`,
+        ].join("\n"),
+      };
+      const proposals = [
+        cited("party", party, page),
+        cited("governingLaw", governingLaw, page),
+        cited("amount", "USD 125.00", page),
+        cited("effectiveDate", "2024-02-29", page),
+      ];
+      const response = JSON.stringify(proposals);
+      expect(extractTermProposals([page])).toEqual(proposals);
+      expect(validateTermProposals([page], response)).toEqual(proposals);
+      await expect(
+        proposeTermsWithModel([page], () => response),
+      ).resolves.toEqual(proposals);
+    },
+  );
+
   it("skips missing, ambiguous, malformed and unsupported labelled values", () => {
     const page = {
       page: 1,
@@ -861,6 +891,9 @@ describe("scalar ranges and standalone values", () => {
     "\n2) (Renewal requires written consent.)",
     "\n2) “(Renewal requires written consent.)”",
     "\n2)\n“Renewal requires written consent.”",
+    "\n2) “\nRenewal requires written consent.”",
+    "\r\n2)\r\n(\u0085Renewal requires written consent.)",
+    "\n– 2. “\u000b(\u2028Renewal requires written consent.)”",
     "\n– 2.\r\n\u200B(May be renewed after signing.)",
     "\n– 2. May be renewed by written consent.",
     "\n– 2.\r\nMay be renewed by written consent.",
@@ -957,6 +990,8 @@ describe("scalar ranges and standalone values", () => {
         ".\r\n2.50 is due.",
         "\n.\n2. 50 is due.",
         "\r\n\u2060.\u20282)\n250 is due.",
+        "\n2) “\n250 is due.”",
+        "\n– 2. (\r\n250 is due.)",
         "\n- 30-05",
       ])("rejects the incomplete quote before %j", async (suffix) => {
         const page = { page: 1, text: label + ": " + quote + suffix };
@@ -1172,12 +1207,41 @@ describe("zero-width formatting inside boundary tokens", () => {
     },
   );
 
+  it.each(["plus", "minus", "positive", "negative"])(
+    "recognizes %s across every internal formatting position in range counterparts",
+    async (sign) => {
+      for (const token of [
+        sign,
+        sign.split("").join("\u2060"),
+        ...splits(sign),
+      ]) {
+        await rejectsCitations(
+          "amount",
+          `${firstAmount}\nthrough, and including, ${token} ${lastAmount}`,
+          firstAmount,
+          lastAmount,
+        );
+        await rejectsCitations(
+          "amount",
+          `between ${token}${separator}${firstAmount} and ${lastAmount}`,
+          firstAmount,
+          lastAmount,
+        );
+        await rejectsCitations(
+          "amount",
+          `USD ${token.toUpperCase()}\n125.00\nthrough ${lastAmount}`,
+          lastAmount,
+        );
+      }
+    },
+  );
+
   it("preserves standalone unsigned and signed amounts near similar words", async () => {
     const page = {
       page: 1,
       text:
         "🧾\u{E0100} Signed agreement\n" +
-        "Amount: USD 125.00\n" +
+        "Amount: USD 125.00\nthrough posi\u200Btive-leaning negotiations.\n" +
         "Liability Cap: USD -9,007,199,254,740,993.0500\n" +
         "The surplus USD 250.00 is payable after signing.",
     };

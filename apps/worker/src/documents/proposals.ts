@@ -144,27 +144,38 @@ export function extractTermProposals(pages: unknown): TermProposal[] {
   const proposals: TermProposal[] = [];
   for (const { page, text } of parsePages(pages)) {
     let boundaryPage: ReturnType<typeof scalarPage> | undefined;
-    for (const line of text.matchAll(/[^\r\n\v\f\u0085\u2028\u2029]+/gu)) {
-      const prefix = /^[ \t]*([a-z][a-z ]{0,31})[ \t]*:/iu.exec(line[0]);
-      if (!prefix) continue;
-      const field = labels.get(prefix[1].trim().toLowerCase());
-      if (!field) continue;
+    for (const line of text.matchAll(/[^\r\n\f\u2028\u2029]+/gu)) {
+      // Vertical tab and next line delimit scalar labels and values only.
+      for (const segment of line[0].matchAll(/[^\v\u0085]+/gu)) {
+        const prefix = /^[ \t]*([a-z][a-z ]{0,31})[ \t]*:/iu.exec(segment[0]);
+        if (!prefix) continue;
+        const field = labels.get(prefix[1].trim().toLowerCase());
+        if (!field) continue;
 
-      const rawValue = line[0].slice(prefix[0].length).trimStart();
-      const quote = rawValue.trimEnd();
-      const kind = scalarKind(field);
-      const value = valueFromQuote(quote, kind);
-      if (value === undefined) continue;
+        const kind = scalarKind(field);
+        if (!kind && segment.index !== 0) continue;
+        const content = kind ? segment[0] : line[0];
+        const rawValue = content.slice(prefix[0].length).trimStart();
+        const quote = rawValue.trimEnd();
+        const value = valueFromQuote(quote, kind);
+        if (value === undefined) continue;
 
-      const start = line.index + line[0].length - rawValue.length;
-      const source = { page, start, end: start + quote.length, quote };
-      if (
-        kind &&
-        !hasScalarBoundaries((boundaryPage ??= scalarPage(text)), source, kind)
-      )
-        continue;
-      proposals.push({ field, value, source });
-      if (proposals.length === TERM_PROPOSAL_LIMITS.proposals) return proposals;
+        const start =
+          line.index + segment.index + content.length - rawValue.length;
+        const source = { page, start, end: start + quote.length, quote };
+        if (
+          kind &&
+          !hasScalarBoundaries(
+            (boundaryPage ??= scalarPage(text)),
+            source,
+            kind,
+          )
+        )
+          continue;
+        proposals.push({ field, value, source });
+        if (proposals.length === TERM_PROPOSAL_LIMITS.proposals)
+          return proposals;
+      }
     }
   }
   return proposals;

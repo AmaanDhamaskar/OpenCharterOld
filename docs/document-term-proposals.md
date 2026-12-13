@@ -25,7 +25,9 @@ locations keep their own citations. Duplicate field-and-span pairs in an adapter
 to one. The validator checks the citation and normalized value. A reviewer still decides whether
 the cited text expresses the proposed field.
 
-Party names and clause values copy the cited text. Calendar dates accept `YYYY-MM-DD` or a full
+Party names and clause values copy the cited text. The label scanner splits those fields on CR,
+LF, form feed, and Unicode line or paragraph separators. Vertical tab (U+000B) and next line
+(U+0085) also delimit date and money labels and values. Calendar dates accept `YYYY-MM-DD` or a full
 English month name followed by a one- or two-digit day, comma, and four-digit year, as in
 `February 29, 2024`. Month names are case-insensitive. Dates must be valid, with a nonzero year,
 and return `YYYY-MM-DD`. Money accepts an uppercase currency code (USD,
@@ -57,7 +59,10 @@ counterparts can be separated by spaces, line breaks or U+200B. For example, `20
 `9` on the next line still counts as a counterpart. A wrapped day or year can also complete a
 dotted date before the checker considers whether the line is an ordinal bullet.
 Monetary counterparts can include currency symbols, currency codes, signs, parentheses, and
-written or abbreviated scales, including `250-million`. The six quote codes and CHF are
+written or abbreviated scales, including `250-million`. The same four word signs used for
+standalone boundary checks can precede a currency marker or number, or follow a currency marker
+with a separator on each side. For example, `minus USD 250.00` can complete either side of a range.
+The six quote codes and CHF are
 case-insensitive in boundary checks. The quantity can end with a complete
 currency name (`dollar`, `euro`, `pound`, their plurals, or `yen`, case-insensitively), with or
 without a preceding scale. Whitespace and a single optional dash can separate the name from the
@@ -83,7 +88,7 @@ letters attached before it. An attached symbol and its prefix may have U+200B be
 symbol from its prefix at a token boundary, as in `250 M US $`.
 
 A separate line starting with `1.` or `1)` and a prose word can be a numbered bullet. The prose
-may wrap to the next line after the marker and may start with opening quotes or brackets. A sentence
+may wrap to the next line after the marker or after an opening quote or bracket. A sentence
 period before the ordinal can follow the scalar on the same line or on a line of its own. Digits
 after the marker continue to look numeric, as in `2.50` or `2. 50`. After a date, an adjacent dotted
 day with a month and year counts as an endpoint, including after a line-leading dash. A month
