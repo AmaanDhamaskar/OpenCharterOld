@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T26-directory-storage |
 | Base | milestone/M1 |
 | Depends on | T03 |
@@ -34,3 +34,5 @@ Only the next migration after vault storage, matching SQL tests and docs/company
 - in_review — PR #26 at 1eccb82. Fresh reviewer assigned. The directory migration and all six suites passed the local rollback-only check.
 
 - changes_requested — First fix executor assigned. Restrict directory names to the shared Unicode repertoire and remove direct service-role reads and writes on events. May update the superseded tenancy fixture grants and docs. Keep all denials and membership checks.
+
+- in_review — PR #26 at f07b744. Fresh reviewer assigned to verify shared Unicode support and removal of direct service-role event grants.
