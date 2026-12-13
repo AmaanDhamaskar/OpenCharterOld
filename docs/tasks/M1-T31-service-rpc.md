@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T31-service-rpc |
 | Base | milestone/M1 |
 | Depends on | T05, T07 |
@@ -34,3 +34,5 @@ apps/worker/src/documents/service-rpc*.ts and docs/vault-rpc.md only. Use T07’
 - in_review — PR #35 at b8afe68. Fresh reviewer assigned to examine authorization, credential handling and the loopback checks. T09 owns integration.
 
 - in_review — PR #35 at b8afe68. Fresh review reassigned after restart. Hosted run 49054401695 passed.
+
+- changes_requested — Round 1. Queue the HTTP 500 and P0002 handling fix for the next executor slot. The reviewer confirmed the actual status on an isolated PostgREST 16.6 instance.
