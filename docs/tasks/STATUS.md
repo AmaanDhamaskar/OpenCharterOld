@@ -120,7 +120,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T57](M1-T57-obligation-history.md) | Replay manual obligations and their closing evidence | done | `task/M1-T57-obligation-history` | 1 | PR #64 squash-merged. T58 will load authorized history and T22 will verify exact evidence links. |
 | [M1-T58](M1-T58-history-reads.md) | Authorized event reads for workspace history | in_review | `task/M1-T58-history-reads` | 0 | PR #67 at b2f69d6. Fresh independent review assigned. |
 | [M1-T59](M1-T59-lumen-agreement.md) | Fictional Lumen Labs agreement and source expectations | done | `task/M1-T59-lumen-agreement` | 1 | PR #65 squash-merged. Two synthetic agreement versions and one separate privilege fixture available for T12, T17 and T23. |
-| [M1-T60](M1-T60-decision-payloads.md) | Seal and verify source-bound human review values | todo | `task/M1-T60-decision-payloads` | 0 | Wait for T04, T13, T43, T53. |
+| [M1-T60](M1-T60-decision-payloads.md) | Seal and verify source-bound human review values | in_progress | `task/M1-T60-decision-payloads` | 0 | Executor assigned authenticated decision payloads for T14. Keep T50 independent and preserve the actor and source binding. |
 
 ## Local verification environment
 
