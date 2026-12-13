@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T20-obligations-links |
 | Base | milestone/M1 |
 | Depends on | T10, T13, T39 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Follow [decision 0012](../decisions/0012-manual-obligations.md) for manual tracking, owner authority and evidence scope.
 
 - in_progress — Executor assigned the next migration after T39. Apply decision 0012 to owner eligibility, Compliance evidence and history. T21 owns user-facing operations.
+
+- in_review — PR #58 at bee6531. Fresh independent review assigned.
