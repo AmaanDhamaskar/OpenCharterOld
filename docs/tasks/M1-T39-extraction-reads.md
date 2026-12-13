@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T39-extraction-reads |
 | Base | milestone/M1 |
 | Depends on | T13 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Read up to 128 decisions for the exact version together, separately from large derivatives. T13 applies a 16 KiB limit per decision.
 
 - in_progress — Executor assigned the next migration after T13. Serve scoped status, auditable derivative and decision reads and keyset search candidates. Separate reads must fit T31 bounds.
+
+- in_review — PR #55 at e86e1b8. Fresh independent review assigned. The new T53 task handles worker transport on behalf of T14 and T15.
