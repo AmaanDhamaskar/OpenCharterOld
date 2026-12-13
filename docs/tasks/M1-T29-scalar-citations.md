@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -27,3 +27,5 @@ On the T04 branch candidate, change only apps/worker/src/documents/proposals*.ts
 ## Log
 
 - todo — Separate review of the scalar grammar after the T04 fix limit. Target the T04 branch before combined verification.
+
+- in_progress — Executor assigned against PR #24 at a40df84. Independent review precedes integration into M1-T04.

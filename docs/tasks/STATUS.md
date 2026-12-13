@@ -87,7 +87,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T26](M1-T26-directory-storage.md) | People and organizations in the shared directory | in_review | `task/M1-T26-directory-storage` | 1 | PR #26 at f07b744. Fresh reviewer assigned to verify shared Unicode support and removal of direct service-role event grants. |
 | [M1-T27](M1-T27-key-input.md) | Validate company-key input lengths consistently | done | `task/M1-T27-key-input` | 1 | PR #28 squash-merged. The M0 wrapper and document API now share private native byte validation. M0 format compatibility verified. |
 | [M1-T28](M1-T28-vault-client.md) | Server-side vault client for the web app | changes_requested | `task/M1-T28-vault-client` | 1 | First fix executor assigned. Bypass development response caching, stop the underlying transfer at the limit and check the verified token expiry after membership lookup. |
-| [M1-T29](M1-T29-scalar-citations.md) | Recognize complete date and amount citations | todo | `task/M1-T29-scalar-citations` | 0 | Separate review of the scalar grammar after the T04 fix limit. Target the T04 branch before combined verification. |
+| [M1-T29](M1-T29-scalar-citations.md) | Recognize complete date and amount citations | in_progress | `task/M1-T29-scalar-citations` | 0 | Executor assigned against PR #24 at a40df84. Independent review precedes integration into M1-T04. |
 
 ## Local verification environment
 
