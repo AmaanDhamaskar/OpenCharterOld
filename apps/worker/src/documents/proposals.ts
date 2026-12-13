@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  hasScalarBoundaries,
+  normalizeScalar,
+  scalarPage,
+} from "./proposals-scalars.ts";
+import type { ScalarKind } from "./proposals-scalars.ts";
 
 export const TERM_PROPOSAL_LIMITS = Object.freeze({
   pages: 256,
@@ -32,10 +38,15 @@ export const TERM_PROPOSAL_FIELDS = Object.freeze([
 const pageNumberSchema = z.int().positive();
 const pageSchema = z.strictObject({
   page: pageNumberSchema,
-  text: z.string().max(TERM_PROPOSAL_LIMITS.pageUnits),
+  text: z
+    .string()
+    .refine((text) => text.length <= TERM_PROPOSAL_LIMITS.pageUnits),
 });
 const pagesSchema = z.array(pageSchema);
-const quoteSchema = z.string().min(1).max(TERM_PROPOSAL_LIMITS.quoteUnits);
+const quoteSchema = z
+  .string()
+  .min(1)
+  .refine((text) => text.length <= TERM_PROPOSAL_LIMITS.quoteUnits);
 const sourceSchema = z.strictObject({
   page: pageNumberSchema,
   start: z.int().nonnegative(),
@@ -89,22 +100,6 @@ const labels = new Map<string, ProposalField>([
   ["discount", "discount"],
 ]);
 
-const months = [
-  "january",
-  "february",
-  "march",
-  "april",
-  "may",
-  "june",
-  "july",
-  "august",
-  "september",
-  "october",
-  "november",
-  "december",
-];
-const dateSchema = z.iso.date();
-
 function parsePages(pages: unknown): TermProposalPage[] {
   // Cap collection size before Zod visits its entries.
   if (!Array.isArray(pages) || pages.length > TERM_PROPOSAL_LIMITS.pages) {
@@ -125,119 +120,14 @@ function parsePages(pages: unknown): TermProposalPage[] {
   return parsed.data.sort((left, right) => left.page - right.page);
 }
 
-function normalizeDate(quote: string): string | undefined {
-  const named = /^([a-z]{3,9})[ \t]+(\d{1,2}),[ \t]+(\d{4})$/iu.exec(quote);
-  let isoDate = quote;
-  if (named) {
-    const month = months.indexOf(named[1].toLowerCase()) + 1;
-    if (month === 0) return;
-    isoDate = [
-      named[3],
-      String(month).padStart(2, "0"),
-      named[2].padStart(2, "0"),
-    ].join("-");
-  }
-  if (!isoDate.startsWith("0000") && dateSchema.safeParse(isoDate).success) {
-    return isoDate;
-  }
-}
-
-const currencyCodes = "USD|EUR|GBP|CAD|AUD|JPY";
-const moneyQuote = new RegExp(
-  String.raw`^(${currencyCodes})[ \t]+(-?(?:0|[1-9]\d{0,23}|[1-9]\d{0,2}(?:,\d{3}){1,7})(?:\.\d{1,12})?)$`,
-  "u",
-);
-
-function normalizeMoney(quote: string): string | undefined {
-  const amount = moneyQuote.exec(quote);
-  if (amount) return amount[1] + " " + amount[2].replaceAll(",", "");
-}
-
-const moneyScale =
-  "(?:hundreds?|thousands?|millions?|billions?|trillions?|quadrillions?|quintillions?|k|m|mn|mm|mln|mil|b|bn|bln|bil|t|tn)";
-const moneyOperator = String.raw`[\p{Sc}+±∓⁺⁻₊₋﹢＋/]`;
-const leadingMoneyOperator = new RegExp(
-  String.raw`(?:${moneyOperator}|(?![—―])[\p{Pd}−]|\b(?:plus|minus|positive|negative))$`,
-  "iu",
-);
-const trailingMoneyOperator = new RegExp(
-  String.raw`^(?:${moneyOperator}|[%‰‱×÷*^]|[eE][+\-−]?\p{Nd})`,
-  "u",
-);
-const scaledMoney = new RegExp(
-  String.raw`^${moneyScale}(?![\p{L}\p{M}\p{N}_])`,
-  "iu",
-);
-
-// These patterns recognize potential endpoints, including unsupported values
-// such as currency symbols, short dates and scaled amounts.
-const currency = String.raw`(?:[A-Za-z]{0,3}\p{Sc}|(?i:${currencyCodes})|[A-Z]{3})`;
-const sign = String.raw`[\p{Pd}+−±∓]`;
-const moneyEndpoint = String.raw`(?:\(\s*)?(?:${sign}\s*)?(?:${currency}\s*)?(?:${sign}\s*)?[.,]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:\s*(?i:${moneyScale}))?(?:\s*${currency})?(?:\s*\))?`;
-const dateNumber = String.raw`\p{Nd}+(?:[./-]\p{Nd}+)*`;
-const monthName = `(?i:${months.map((month) => `(?:${month}|${month.slice(0, 3)})`).join("|")}|sept)`;
-const dateEndpoint = String.raw`(?:${monthName}\.?\s*${dateNumber}(?:,\s*${dateNumber})?|${dateNumber}(?:\s*${monthName}\.?(?:\s*${dateNumber})?)?)`;
-
-function rangePatterns(endpoint: string) {
-  // Invisible formatting can disappear between a connector and its endpoint.
-  // Require endpoint syntax on the other side to recognize the connector.
-  const join = String.raw`(?:[\p{Pd}−~]|(?i:to|through|until|up\s*to))`;
-  return {
-    next: new RegExp(String.raw`^${join}\s*${endpoint}`, "u"),
-    previous: new RegExp(String.raw`(?<=${endpoint}\s*${join})`, "uy"),
-    betweenNext: new RegExp(String.raw`^(?i:and)\s*${endpoint}`, "u"),
-    betweenPrevious: new RegExp(
-      String.raw`(?<=\b(?i:between)\s*${endpoint}\s*(?i:and))`,
-      "uy",
-    ),
-  };
-}
-
-const moneyRanges = rangePatterns(moneyEndpoint);
-const dateRanges = rangePatterns(dateEndpoint);
-
-function hasRangeContext(
-  before: string,
-  after: string,
-  { next, previous, betweenNext, betweenPrevious }: typeof moneyRanges,
-): boolean {
-  // Sticky lookbehind checks only for an endpoint next to the connector.
-  previous.lastIndex = before.length;
-  betweenPrevious.lastIndex = before.length;
-  return (
-    next.test(after) ||
-    previous.test(before) ||
-    betweenPrevious.test(before) ||
-    (/\bbetween$/iu.test(before.slice(-8)) && betweenNext.test(after))
-  );
-}
-
-type BoundaryPage = { text: string; offsets?: Uint32Array };
-
-function scalarBoundaryPage(text: string): BoundaryPage {
-  const invisible = /\p{Default_Ignorable_Code_Point}/u;
-  if (!invisible.test(text)) return { text };
-
-  // Ignore invisible formatting only for boundary checks. Source ranges and
-  // quotes always refer to the original text, and never split a code point.
-  const offsets = new Uint32Array(text.length + 1);
-  let original = 0;
-  let visible = 0;
-  for (const point of text) {
-    offsets[original] = visible;
-    if (!invisible.test(point)) visible += point.length;
-    original += point.length;
-  }
-  offsets[original] = visible;
-  return {
-    text: text.replace(/\p{Default_Ignorable_Code_Point}+/gu, ""),
-    offsets,
-  };
+function scalarKind(field: ProposalField): ScalarKind | undefined {
+  if (dates.has(field)) return "date";
+  if (amounts.has(field)) return "money";
 }
 
 function valueFromQuote(
-  field: ProposalField,
   quote: string,
+  kind: ScalarKind | undefined,
 ): string | undefined {
   if (
     quote.length > TERM_PROPOSAL_LIMITS.quoteUnits ||
@@ -245,8 +135,7 @@ function valueFromQuote(
   ) {
     return;
   }
-  if (dates.has(field)) return normalizeDate(quote);
-  if (amounts.has(field)) return normalizeMoney(quote);
+  if (kind) return normalizeScalar(kind, quote);
   if (/[\p{L}\p{N}]/u.test(quote)) return quote;
 }
 
@@ -254,23 +143,39 @@ function valueFromQuote(
 export function extractTermProposals(pages: unknown): TermProposal[] {
   const proposals: TermProposal[] = [];
   for (const { page, text } of parsePages(pages)) {
-    const boundaryPage = scalarBoundaryPage(text);
+    let boundaryPage: ReturnType<typeof scalarPage> | undefined;
     for (const line of text.matchAll(/[^\r\n\f\u2028\u2029]+/gu)) {
-      const prefix = /^[ \t]*([a-z][a-z ]{0,31})[ \t]*:/iu.exec(line[0]);
-      if (!prefix) continue;
-      const field = labels.get(prefix[1].trim().toLowerCase());
-      if (!field) continue;
+      // Vertical tab and next line delimit scalar labels and values only.
+      for (const segment of line[0].matchAll(/[^\v\u0085]+/gu)) {
+        const prefix = /^[ \t]*([a-z][a-z ]{0,31})[ \t]*:/iu.exec(segment[0]);
+        if (!prefix) continue;
+        const field = labels.get(prefix[1].trim().toLowerCase());
+        if (!field) continue;
 
-      const rawValue = line[0].slice(prefix[0].length).trimStart();
-      const quote = rawValue.trimEnd();
-      const value = valueFromQuote(field, quote);
-      if (value === undefined) continue;
+        const kind = scalarKind(field);
+        if (!kind && segment.index !== 0) continue;
+        const content = kind ? segment[0] : line[0];
+        const rawValue = content.slice(prefix[0].length).trimStart();
+        const quote = rawValue.trimEnd();
+        const value = valueFromQuote(quote, kind);
+        if (value === undefined) continue;
 
-      const start = line.index + line[0].length - rawValue.length;
-      const source = { page, start, end: start + quote.length, quote };
-      if (!hasScalarBoundaries(boundaryPage, source, field)) continue;
-      proposals.push({ field, value, source });
-      if (proposals.length === TERM_PROPOSAL_LIMITS.proposals) return proposals;
+        const start =
+          line.index + segment.index + content.length - rawValue.length;
+        const source = { page, start, end: start + quote.length, quote };
+        if (
+          kind &&
+          !hasScalarBoundaries(
+            (boundaryPage ??= scalarPage(text)),
+            source,
+            kind,
+          )
+        )
+          continue;
+        proposals.push({ field, value, source });
+        if (proposals.length === TERM_PROPOSAL_LIMITS.proposals)
+          return proposals;
+      }
     }
   }
   return proposals;
@@ -288,43 +193,6 @@ function matchesSource(text: string, { start, end, quote }: Source): boolean {
   return (
     (text.codePointAt(start - 1) ?? 0) <= 0xffff &&
     (text.codePointAt(end - 1) ?? 0) <= 0xffff
-  );
-}
-
-function hasScalarBoundaries(
-  { text, offsets }: BoundaryPage,
-  { start, end }: Source,
-  field: ProposalField,
-): boolean {
-  const isAmount = amounts.has(field);
-  if (!isAmount && !dates.has(field)) return true;
-
-  const left = offsets?.[start] ?? start;
-  const right = offsets?.[end] ?? end;
-  const before = text.slice(0, left);
-  const after = text.slice(right);
-  // Reject a slice inside a token before looking for separated continuations.
-  if (
-    /[\p{L}\p{N}\p{M}\p{Sc}+/−-]$|\p{Nd}[.,]$/u.test(before.slice(-3)) ||
-    /^(?:[\p{L}\p{N}\p{M}\p{Sc}+/−-]|[.,]\p{Nd})/u.test(after)
-  ) {
-    return false;
-  }
-
-  const prefix = before.trimEnd();
-  const suffix = after.trimStart();
-  if (hasRangeContext(prefix, suffix, isAmount ? moneyRanges : dateRanges)) {
-    return false;
-  }
-  return (
-    !isAmount ||
-    !(
-      leadingMoneyOperator.test(prefix.slice(-16)) ||
-      (prefix.endsWith("(") && suffix.startsWith(")")) ||
-      trailingMoneyOperator.test(suffix) ||
-      scaledMoney.test(suffix) ||
-      /^[\p{Zs}\t]+[.,]?\p{Nd}/u.test(after)
-    )
   );
 }
 
@@ -350,25 +218,31 @@ function readResponse(
   const parsed = responseSchema.safeParse(json);
   if (!parsed.success) throw new Error("Invalid term proposal response");
 
-  const pageTexts = new Map(
-    pages.map(({ page, text }) => [
-      page,
-      { text, boundary: scalarBoundaryPage(text) },
-    ]),
-  );
+  const pageTexts = new Map(pages.map(({ page, text }) => [page, text]));
+  const boundaryPages = new Map<number, ReturnType<typeof scalarPage>>();
   const seen = new Set<string>();
   const proposals: TermProposal[] = [];
   for (const proposal of parsed.data) {
     const { field, value, source } = proposal;
-    const page = pageTexts.get(source.page);
-    const expected = valueFromQuote(field, source.quote);
+    const text = pageTexts.get(source.page);
+    const kind = scalarKind(field);
+    const expected = valueFromQuote(source.quote, kind);
     if (
-      page === undefined ||
-      !matchesSource(page.text, source) ||
-      expected !== value ||
-      !hasScalarBoundaries(page.boundary, source, field)
+      text === undefined ||
+      !matchesSource(text, source) ||
+      expected !== value
     ) {
       throw new Error("Invalid term proposal response");
+    }
+    if (kind) {
+      let boundary = boundaryPages.get(source.page);
+      if (!boundary) {
+        boundary = scalarPage(text);
+        boundaryPages.set(source.page, boundary);
+      }
+      if (!hasScalarBoundaries(boundary, source, kind)) {
+        throw new Error("Invalid term proposal response");
+      }
     }
     const key = [field, source.page, source.start, source.end].join(":");
     if (seen.has(key)) continue;
