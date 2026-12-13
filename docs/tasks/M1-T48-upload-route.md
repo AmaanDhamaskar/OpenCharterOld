@@ -28,8 +28,14 @@ Work only in these areas, their tests and directly related documentation. Follow
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
+## Internal transport integration
+
+The T28 and T41 helpers may receive optional cancellation and expected-identity preconditions for this route. Keep the current session checks and server deadlines, require the verified actor and company to match the upload target and reject changes before dispatch. A submitted ID is only a precondition. Never substitute browser values for the verified worker identity. Keep existing callers compatible, add no public package exports and cover cancellation and identity changes with regression tests. T58 uses existing read interfaces without modifying these helpers.
+
 ## Log
 
 - todo — Wait for T09, T28, T41, T45.
 
 - in_progress — Executor assigned same-origin uploads via T09. Preserve exact IDs and authenticated actor across ambiguous retries, cap both file and wire sizes, and verify receipts.
+
+- in_progress — Extended internal T28 and T41 scope for optional cancellation and identity checks. Preserve existing session checks and deadlines, including when a request retries an older predecessor.
