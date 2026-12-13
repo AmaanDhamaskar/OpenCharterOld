@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T02-vault-crypto |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #22 at c7daebb. Fresh security reviewer assigned after the serialized 270-test run passed. Verify envelope and context binding with the T01 format.
 
 - changes_requested — Round 1. Native byte-span validation needs a fixed-length view for key and payload checks. First fix executor assigned. Keep the T01 wire format.
+
+- in_review — PR #22 at 6da54e4. Fresh reviewer assigned to verify the fixed-length views and unchanged storage contract. Check the M0 key wrapper separately.
