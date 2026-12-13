@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -32,6 +32,14 @@ After the earlier direct fixes I split the punctuation work into T33. Combined r
 - [ ] Preserve numbered prose after a sentence period even when the period has wrapped. Distinguish a line-leading ordinal with prose from wrapped digits, genuine decimals, apparent range endpoints and numeric continuations. Preserve standalone date and amount citations with exact UTF-16 spans.
 - [ ] Treat duration prose such as 30-day consistently regardless of case. Document how to distinguish a currency from an uppercase word in a dash bullet, with explicit syntactic rules and controls for CHF and genuine scales. No need for arbitrary language inference.
 - [ ] Keep every earlier regression passing. Exercise all three entry points where applicable. Bound the work and document residual ambiguities in the finite grammar.
+
+## Rewritten scope after round 7
+
+The prior rewrite passed its targeted invisible-token and bullet checks. I read all four files in the diff at 2b7eb03. The leading money operator still uses separate literal words, and the date counterpart pattern allows invisible separators inside digits while dropping visible line wraps. A positive suggestion for a negative amount makes this unsafe to merge. Retain the existing source validation, scalar quote syntax and bounded windows. Rewrite the inconsistent sign and numeric counterpart rules as follows before a new independent review.
+
+- [ ] Include the existing four word signs in formatted-token matching. Preserve sign semantics around split tokens, including the two round 7 examples. Test all internal positions with the validators and maintain unsigned and valid signed controls.
+- [ ] Recognize wrapped digit runs in numeric and dotted date counterparts, including abbreviated years. Handle ordinary spaces, line breaks and invisible formatting in these numbers before classifying numbered prose. Test both directions, both round 7 cases, and existing duration, sentence and ordinal exceptions.
+- [ ] Use bounded, unambiguous matching. Preserve prior regressions and exact offsets. Check long runs of wrapped digits against the time and size bounds. This is limited to the documented token set and formats. Human review remains mandatory.
 
 ## Log
 
@@ -68,3 +76,5 @@ After the earlier direct fixes I split the punctuation work into T33. Combined r
 - changes_requested — Second fix of rewrite assigned. Preserve recognition of tokens split by invisible formatting and of real separators. Generate checks at all internal positions.
 
 - in_review — PR #30 at f087185. Fresh seventh review assigned on the full T29 diff. My four local checks confirmed standalone money and ordinary prose are preserved while the split multiplier and connector are rejected. The executor passed all 544 tests.
+
+- changes_requested — I read the full diff after the second fix. Rewrite the two remaining sign and digit checks on PR #30. A dropped negative sign can reverse the economic meaning. Executor assigned. Hosted run 49086067018 passed.
