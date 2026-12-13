@@ -73,9 +73,13 @@ that succeed record a new audit entry.
 
 ## Extensions
 
-T35 adds the T24 metadata procedure to the typed allowlist after review of its scoped SQL signature
-and authorization. T35 supplies the explicit input fields, strict result schema and any required
-failure mappings. T09 registers the metadata handler. Background work needs a reviewed procedure and
-a trusted, company-scoped job context that identifies the authorized actor or uses an authority model
-defined for that job. Recheck authority at execution, preserve any required approval and audit, and
-keep background procedures explicitly listed and scoped. [M1 integration decisions](decisions/0007-record-vault.md)
+`edit_vault_document_metadata` is allowlisted with exactly `p_document_id`,
+`p_expected_version_id`, `p_expected_metadata_revision`, `p_title`, `p_folder` and `p_tags`.
+The client adds `p_company_id` and `p_actor_id` from the verified identity as for the other calls.
+T35 validates the metadata receipt and uses the existing failure mapping. A serialization failure
+(`40001`) maps to unavailable. T09 registers the handler. [Vault metadata edits](vault-catalog.md)
+
+Background work needs a reviewed procedure and a trusted, company-scoped job context that
+identifies the authorized actor or uses an authority model defined for that job. Recheck authority
+at execution, preserve any required approval and audit, and keep background procedures explicitly
+listed and scoped. [M1 integration decisions](decisions/0007-record-vault.md)

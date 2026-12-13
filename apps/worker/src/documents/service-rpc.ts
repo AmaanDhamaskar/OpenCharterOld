@@ -6,6 +6,13 @@ import {
 import { request as requestHttps } from "node:https";
 import { z } from "zod";
 import type { VaultIdentity } from "../vault.ts";
+import {
+  catalogFolder,
+  catalogId,
+  catalogRevision,
+  catalogTags,
+  catalogTitle,
+} from "./catalog-schema.ts";
 
 const bodyLimit = 12 * 1024 * 1024;
 const errorBodyLimit = 64 * 1024;
@@ -58,6 +65,17 @@ const procedureInput = z.discriminatedUnion("procedure", [
     args: z.strictObject({
       ...versionIds,
       p_purpose: z.enum(["view", "download"]),
+    }),
+  }),
+  z.strictObject({
+    procedure: z.literal("edit_vault_document_metadata"),
+    args: z.strictObject({
+      p_document_id: catalogId,
+      p_expected_version_id: catalogId,
+      p_expected_metadata_revision: catalogRevision,
+      p_title: catalogTitle,
+      p_folder: catalogFolder,
+      p_tags: catalogTags,
     }),
   }),
 ]);
