@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix assigned for focus after forward and backward paging. Verify keyboard traversal into newly displayed controls in both lists.
 
 - in_review — PR #66 at 2748943. Round 2 assigned to verify focus on forward and backward navigation. The executor’s first Auth run timed out on an existing revocation notice and passed on retry.
+
+- in_review — PR #66 at 82a9f0e. Integrated the milestone’s task folder move to unblock GitHub CI. The same nine application and test files and 18 added task documentation lines were verified unchanged. Round 2 continues.
