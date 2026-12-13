@@ -174,7 +174,7 @@ const dismissal = decision(4, 2, "dismiss");
 const edit = catalogEvent(
   6,
   "metadata_edited",
-  tick(4),
+  tick(5),
   reviewer,
   revisionOne,
   revisionTwo,
@@ -340,18 +340,13 @@ describe("vault history", () => {
   it("links evidence by exact source when clock corrections put it before its prerequisites", () => {
     const skewedPublication = extraction(8, tick(4), nextReceipt);
     const skewedDecision = decision(10, 0, "confirm", tick(2), nextReceipt);
-    const result = replay([
-      creation,
-      edit,
-      append,
-      skewedPublication,
-      skewedDecision,
-    ]);
+    const events = [creation, edit, append, skewedPublication, skewedDecision];
+    const result = replay(events, tick(6));
 
     expect(result.timeline.slice(1)).toEqual([
       skewedDecision,
-      edit,
       skewedPublication,
+      edit,
       append,
     ]);
     expect(result.documents[0]?.versions[1]).toEqual({
@@ -359,10 +354,25 @@ describe("vault history", () => {
       extraction: skewedPublication,
       decisions: [skewedDecision],
     });
-    expect(() => replay([creation, skewedDecision], tick(2))).toThrow(invalid);
-    expect(() =>
-      replay([creation, edit, skewedPublication, skewedDecision], tick(4)),
-    ).toThrow(invalid);
+    expect(replay([...events, finalEdit], tick(6))).toEqual(result);
+  });
+
+  it("rejects a visible publication when the source catalog event falls after the cutoff", () => {
+    const skewedPublication = extraction(8, tick(4), nextReceipt);
+    const throughCutoff = [creation, edit, skewedPublication];
+
+    expect(() => replay(throughCutoff, tick(5))).toThrow(invalid);
+    expect(() => replay([...throughCutoff, append], tick(5))).toThrow(invalid);
+  });
+
+  it("rejects a visible decision when its publication falls after the cutoff", () => {
+    const skewedDecision = decision(10, 0, "confirm", tick(2));
+    const throughCutoff = [creation, skewedDecision];
+
+    expect(() => replay(throughCutoff, tick(2))).toThrow(invalid);
+    expect(() => replay([...throughCutoff, publication], tick(2))).toThrow(
+      invalid,
+    );
   });
 
   it("preserves stored identities when comparing equivalent UUIDs and instants", () => {
@@ -410,11 +420,18 @@ describe("vault history", () => {
     expect(replayVaultHistory(input).documents.map(({ id }) => id)).toEqual([
       uuid(503),
     ]);
-    expect(
-      replayVaultHistory({ ...input, includePrivileged: true }).documents.map(
-        ({ id }) => id,
-      ),
-    ).toEqual([uuid(501), uuid(503)]);
+    const privilegedHistory = replayVaultHistory({
+      ...input,
+      includePrivileged: true,
+    });
+    expect(privilegedHistory.documents.map(({ id }) => id)).toEqual([
+      uuid(501),
+      uuid(503),
+    ]);
+    expect(privilegedHistory.timeline.map(({ id }) => id)).toEqual([
+      confidential.id,
+      shared.id,
+    ]);
     expect(() =>
       replayVaultHistory({
         ...input,
@@ -447,6 +464,18 @@ describe("vault history", () => {
     ["missing metadata edit", [creation, append]],
     ["missing evidence version", [creation, nextPublication]],
     ["missing publication", [creation, confirmation]],
+    [
+      "legacy append with a later catalog time than its receipt",
+      [creation, { ...legacyAppend, created_at: tick(6) }],
+    ],
+    [
+      "metadata edit at the same instant as creation",
+      [currentCreation, { ...edit, created_at: tick(0) }],
+    ],
+    [
+      "current append at the same instant as the preceding edit",
+      [creation, edit, { ...append, created_at: tick(5) }],
+    ],
     [
       "decision source document mismatch",
       [

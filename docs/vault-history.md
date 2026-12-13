@@ -1,6 +1,6 @@
 # Point-in-time vault history
 
-T22 loads `public.events` with the verified caller's authenticated session and current workspace
+T58 loads `public.events` with the verified caller's authenticated session and current workspace
 access. Select `id, company_id, kind, workspace_scope, privileged, created_at, created_by, payload`
 and filter by the exact `company_id`, one authorized `workspace_scope`, and `kind` in
 `vaultHistoryEventKinds`. Filter by `privileged = false` unless the caller requests an authorized
@@ -21,9 +21,10 @@ events by instant with the event UUID as the tie-breaker. Each document has its 
 cutoff and a list of version receipts in version order. The catalog state includes the head
 receipt, title, folder, workspace scope, privilege, metadata revision and tags. Creation and append
 events written before T24 omit tags and revision. Replay fills those snapshots with empty tags and
-revision one. Both snapshots on an append use the same format. Once a document has a T24 catalog
-event, its later catalog events must include tags and revision. Metadata edits retain the exact head
-version, increment the revision, and preserve the before and after tags. The result includes
+revision one. A legacy append shares the receipt's exact timestamp. Both snapshots on an append use
+the same format. Once a document has a T24 catalog event, its later catalog events must include tags
+and revision. Each document's catalog event times advance strictly. Metadata edits retain the exact
+head version, increment the revision, and preserve the before and after tags. The result includes
 documents in creation order.
 
 Each version carries its extraction publication event when available and the human decision events
@@ -33,15 +34,17 @@ review decision. `vault.document.term_decided` records the decision UUID, `confi
 `dismiss`, and the zero-based proposal index for the exact version. A later version leaves that
 source and decision intact. The decision writer checks the version head under the document lock.
 Publication and decision events use the database wall clock, which can record their timestamps
-out of causal order after a correction. Replay validates the source chain by its exact version,
-publication and decision references, and uses the original event times for timeline order and the
-cutoff. If a through-cutoff read omits a required version or publication because its recorded time
-falls after the cutoff, replay rejects the incomplete history. T22 should report that the selected
-history is unavailable. [Decision provenance](term-decisions.md)
+out of causal order after a correction. Replay validates the exact source chain and uses the stored
+event times for timeline order and the cutoff. Each included publication requires its source catalog
+event at or before the cutoff, and each included decision requires its publication at or before the
+cutoff. Replay rejects an incomplete selection even when the supplied stream includes the required
+event after the cutoff. T58 reports the selection as unavailable to T22.
+[Decision provenance](term-decisions.md)
 
 The helper cannot infer an entirely absent document, a missing final catalog event, or an
-unreferenced missing publication or decision. T22 must check completeness when loading the stream
-and verify current access to the exact tenant, document and version before showing any source link.
+unreferenced missing publication or decision. T58 must check completeness when loading the stream.
+T22 displays the selection and verifies current access to the exact tenant, document and version
+before showing any source link.
 For a decision link, also verify the decision ID and proposal index under the current authorized
 read path. Use audited reads for original files, extraction evidence or decision content. The replay
 accepts only the event fields listed above and returns metadata and locators, with no keys, digests,

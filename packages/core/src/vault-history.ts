@@ -213,6 +213,7 @@ export type VaultHistory = {
 
 type VersionEntry = {
   history: VaultVersionHistory;
+  catalogTime: string;
   extraction: VaultVersionHistory["extraction"];
   decidedProposals: Set<number>;
 };
@@ -315,7 +316,7 @@ export function replayVaultHistory(input: {
   const cutoffKey = timestampKey(cutoff);
   const states = new Map<
     string,
-    { state: VaultDocumentHistoryState; legacy: boolean }
+    { state: VaultDocumentHistoryState; time: string; legacy: boolean }
   >();
   const versions = new Map<string, VersionEntry>();
   const documents = new Map<string, VaultHistory["documents"][number]>();
@@ -353,7 +354,12 @@ export function replayVaultHistory(input: {
       )
         invalidHistory();
     } else {
-      if (!previousEntry || (legacy && !previousEntry.legacy)) invalidHistory();
+      if (
+        !previousEntry ||
+        time <= previousEntry.time ||
+        (legacy && !previousEntry.legacy)
+      )
+        invalidHistory();
       const previous = previousEntry.state;
       if (
         previous.privileged !== event.privileged ||
@@ -378,13 +384,14 @@ export function replayVaultHistory(input: {
           receipt.version_number !== before.latest_version.version_number + 1 ||
           after.metadata_revision !== before.metadata_revision ||
           catalogKey(after) !== catalogKey(before) ||
-          versionTime <= timestampKey(before.latest_version.created_at)
+          versionTime <= timestampKey(before.latest_version.created_at) ||
+          (legacy && versionTime !== time)
         )
           invalidHistory();
       }
     }
 
-    states.set(documentId, { state: after, legacy });
+    states.set(documentId, { state: after, time, legacy });
     if (event.kind === "vault.document.metadata_edited") {
       if (time <= cutoffKey) documents.get(documentId)!.state = after;
       continue;
@@ -402,6 +409,7 @@ export function replayVaultHistory(input: {
     };
     versions.set(versionId, {
       history,
+      catalogTime: time,
       extraction: null,
       decidedProposals: new Set(),
     });
@@ -419,7 +427,7 @@ export function replayVaultHistory(input: {
     }
   }
 
-  // SQL binds evidence to its exact source. Wall-clock times can cross catalog and evidence writes.
+  // Evidence can precede its prerequisites by wall-clock time. A selection must include both.
   for (const { event, time } of ordered) {
     if (event.kind !== "vault.document.extraction_completed") continue;
     const { record_id, source, after } = event.payload;
@@ -427,6 +435,7 @@ export function replayVaultHistory(input: {
     const document = states.get(source.document_id.toLowerCase())?.state;
     if (
       !version ||
+      (time <= cutoffKey && version.catalogTime > cutoffKey) ||
       !document ||
       event.privileged ||
       document.privileged ||
@@ -456,6 +465,7 @@ export function replayVaultHistory(input: {
     const version = versions.get(source.document_version_id.toLowerCase());
     if (
       !version?.extraction ||
+      (time <= cutoffKey && !version.history.extraction) ||
       event.privileged ||
       !sameId(source.document_id, version.history.receipt.document_id) ||
       after.proposal_index >= version.extraction.payload.after.proposal_count ||
