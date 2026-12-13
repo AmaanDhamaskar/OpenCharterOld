@@ -16,15 +16,18 @@ Resolve the two outstanding [T29 findings](../reviews/tasks/M1-T29.md) without e
 
 ## Scope
 
-Only apps/worker/src/documents/proposals-scalars.ts, its proposal tests and docs/document-term-proposals.md on the T29 branch. No changes to public APIs, model or authorization boundaries. Preserve all earlier regressions.
+Only apps/worker/src/documents/proposals-scalars.ts, per-page and quote length checks in proposals.ts, proposal tests and docs/document-term-proposals.md on the T29 branch. No changes to public APIs, model or authorization boundaries. Preserve all earlier regressions.
 
 ## Acceptance criteria
 
 - [ ] Treat the same optional dash and whitespace between a number and a known monetary scale as part of the amount everywhere, including across a line break, Unicode dashes and invisible formatting. No citation for the unscaled part. Preserve separate prose bullets.
 - [ ] Use consistent optional comma and whitespace handling between endpoints and the supported word connectors, including between … and and inclusive variants. Check both directions for dates and money without classifying independent prose as a range. Retain bounded inspection, exact half-open UTF-16 offsets and decimal strings.
 - [ ] Exercise both findings in all three entry points. Supply a table or generated test matrix covering the punctuation boundaries, both endpoint positions, wrapped forms, and positive controls. State precisely what the grammar can and cannot disambiguate. Suggestions always need human review. No new endpoint formats or language support required.
+- [ ] Verify the documented UTF-16 page and quote limits in all entry points before boundary scanning or passing pages to a model. The orchestrator reproduced acceptance of 65,538 UTF-16 units on a single page with 32,769 supplementary characters. The pinned Zod max on a string counts code points. Test both sides of the limit including supplementary characters and assert the adapter never receives oversize input.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Apply SECURITY.md section 5. No live models, credentials or real data.
 
 ## Log
 
 - todo — Separate punctuation checks after T29 reached its direct fix limit. Target PR #30 before combined verification.
+
+- todo — Also enforce the original code-unit limits that bound punctuation inspection. The T08 converter check exposed a difference in Zod length semantics and I independently confirmed it on this branch.

@@ -91,7 +91,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T30](M1-T30-passage-ranking.md) | Offline ranking for authorized document passages | in_review | `task/M1-T30-passage-ranking` | 1 | PR #33 at 75e0653. Fresh reviewer assigned to recheck the cutoff, stable ordering and privilege exclusion. |
 | [M1-T31](M1-T31-service-rpc.md) | Private worker client for scoped vault procedures | in_progress | `task/M1-T31-service-rpc` | 0 | Executor assigned the service-role transport with mandatory company and actor scope and a fixed list of allowed procedures. |
 | [M1-T32](M1-T32-directory-ui.md) | People and organization directory in the Record workspace | in_progress | `task/M1-T32-directory-ui` | 0 | Executor assigned the directory and its isolated browser tests. The Record view is the only active UI task. |
-| [M1-T33](M1-T33-scalar-punctuation.md) | Consistent punctuation in monetary scales and range connectors | todo | `task/M1-T33-scalar-punctuation` | 0 | Separate punctuation checks after T29 reached its direct fix limit. Target PR #30 before combined verification. |
+| [M1-T33](M1-T33-scalar-punctuation.md) | Consistent punctuation in monetary scales and range connectors | todo | `task/M1-T33-scalar-punctuation` | 0 | Target PR #30 after the T29 fix limit. Check punctuation and enforce the UTF-16 page limit after an independent probe accepted 65,538 units. |
 
 ## Local verification environment
 
