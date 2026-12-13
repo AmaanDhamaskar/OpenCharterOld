@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T08-safe-conversion |
 | Base | milestone/M1 |
 | Depends on | T25 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #37 at 6dadd3d. Fresh second review assigned to check ZIP records and bounded image decoding with distribution Pillow. The executor passed 47 converter checks.
 
 - changes_requested — Round 2. Second fix executor assigned to enforce relationship path and MIME agreement and check PNG header methods before decoding. All 47 converter tests and hosted run 49061259092 passed on the prior candidate.
+
+- in_review — PR #37 at 095e0ec. Fresh third review assigned for the complete conversion branch, relationship paths and PNG headers. All 54 real converter tests passed for the executor.
