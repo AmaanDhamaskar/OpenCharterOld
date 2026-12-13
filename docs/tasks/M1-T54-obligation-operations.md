@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T54-obligation-operations |
 | Base | milestone/M1 |
 | Depends on | T20, T41 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned internal operations for the approved T20 manual obligation contract. Check current scope and precise evidence links on every operation.
 
 - in_review — PR #59 at 907657b. Fresh independent review assigned.
+
+- changes_requested — First fix assigned for bounded owner paging, an independent admin check and server-captured write targets. Hosted run 49097230076 passed.

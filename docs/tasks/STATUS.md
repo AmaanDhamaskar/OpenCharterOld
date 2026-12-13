@@ -114,7 +114,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T51](M1-T51-company-history.md) | Point-in-time company and directory history | done | `task/M1-T51-company-history` | 2 | PR #54 squash-merged. T52 follows the replay conventions for document metadata. T22 loads scoped events and rechecks permissions. |
 | [M1-T52](M1-T52-vault-history.md) | Point-in-time document metadata and version history | in_review | `task/M1-T52-vault-history` | 0 | PR #60 at adf3ae8. Fresh independent review assigned. |
 | [M1-T53](M1-T53-review-rpc.md) | Worker transport for authorized review, decisions and search | in_review | `task/M1-T53-review-rpc` | 0 | PR #61 at 7e7c8d2. Fresh independent review assigned. |
-| [M1-T54](M1-T54-obligation-operations.md) | Authorized obligation reads, saves and evidence checks | in_review | `task/M1-T54-obligation-operations` | 0 | PR #59 at 907657b. Fresh independent review assigned. |
+| [M1-T54](M1-T54-obligation-operations.md) | Authorized obligation reads, saves and evidence checks | changes_requested | `task/M1-T54-obligation-operations` | 1 | First fix assigned for bounded owner paging, an independent admin check and server-captured write targets. Hosted run 49097230076 passed. |
 | [M1-T55](M1-T55-vault-browsing.md) | Workspace document browsing and version links | in_progress | `task/M1-T55-vault-browsing` | 0 | Executor assigned scoped browsing, folder and version navigation, preserving T32. T16 will connect upload, editing and download. Reserve changes to authenticated browser discovery for this task until integrated. |
 
 ## Local verification environment
