@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T04-term-proposals |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -66,3 +66,5 @@ The prior fix limit led to the T29 split and independent approval. I reviewed th
 - in_review — PR #24 at dc4b3d1. Fifth review assigned for combined validation, including duplicate JSON member names and folded dotted dates. The executor passed 1,498 tests.
 
 - in_review — APPROVE. Hosted run 49120663615 passed. 1,498 unit tests passed. The combined review included 192 mirrored dotted-date cases, exact decimal strings and duplicate JSON key denials.
+
+- done — PR #24 squash-merged. Draft extraction and the injected adapter enforce exact source spans. No proposal is a confirmed value. T50 can validate stored payloads.
