@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T08-safe-conversion |
 | Base | milestone/M1 |
 | Depends on | T25 |
@@ -58,3 +58,5 @@ I reviewed all six changed files in the integrated branch at 4905917 after two f
 - in_review — PR #37 at 39b9400. Resolved the manifest and lockfile conflict using the approved milestone Zod pin and T34 signing dependency. Round 3 reviewer will verify the integrated result and repeat the frozen install.
 
 - changes_requested — Round 3. I read the full diff and rewrote the remaining work to specify PNG palette and XML failure handling. Executor assigned on PR #37. All 54 existing integration tests and hosted run 49066446553 passed.
+
+- in_review — PR #37 at 2a63e16. Fresh fourth review assigned following the Office input rewrite. All 68 real converter integration tests passed under the unchanged limits.
