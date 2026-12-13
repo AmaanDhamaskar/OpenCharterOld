@@ -32,9 +32,10 @@ source page, start, then end. Identical locators on different fields are allowed
 immutable relative order. Each source page is within `pageCount`. Source offsets are zero-based,
 half-open UTF-16 indices and the quote length equals `end - start`. Proposals on the requested
 page must match the exact slice. Proposals on other pages carry their quote and locator, and the
-client requests that exact page to verify a citation before highlighting it. A ready version may
-have no proposals across the entire document, and the requested page can have none even when
-other pages have proposals. Render the strings as text. [Extraction and review](decisions/0011-term-decisions.md)
+client requests that exact page to verify a citation before highlighting it. On every cited page,
+quotes must agree at every overlapping UTF-16 offset. A ready version may have no proposals
+across the entire document, and the requested page can have none even when other pages have
+proposals. Render the strings as text. [Extraction and review](decisions/0011-term-decisions.md)
 
 The `unavailable` state describes an authorized version without a usable extraction result.
 Missing or inaccessible resources use the transport's non-2xx errors. [Vault transport](decisions/0009-vault-transport.md)
@@ -49,20 +50,30 @@ suggested values and reviewed values are at most 512 UTF-16 units, with money pr
 
 ## Decide
 
-`decideRequestSchema` accepts `{ documentId, versionId, proposalIndex, action }` for `confirm`
-or `dismiss`. For `correct` it additionally requires `correction`, a nonblank string of up to
-512 UTF-16 units. Indices are 0–127 and the worker checks the actual proposal count. The caller
-supplies the action on explicit human submission. T14 derives the company, reviewer, source,
+`decideRequestSchema` accepts `{ documentId, versionId, proposalIndex, action, submissionId }`
+for `confirm` or `dismiss`. For `correct` it additionally requires `correction`, a nonblank
+string of up to 512 UTF-16 units. Indices are 0–127 and the worker checks the actual proposal count.
+T63 generates a fresh random UUIDv4 `submissionId` on the server for every explicit human
+submission and binds it to the exact request, including the correction when supplied. Treat
+`submissionId` as an ephemeral correlation value. T14 derives the company, reviewer, source,
 suggested value, decision ID and timestamp through the verified session, immutable evidence and
 decision write. T60 checks the correction's field semantics, including exact dates and decimal
 money strings. [Decision write and audit](term-decisions.md)
 
 `decideResponseSchema` accepts `{ companyId, documentId, versionId, decisionId, proposalIndex,
-action, actorId }`. The acknowledgement binds the persisted decision to the authenticated reviewer
-and request. Use a fresh exact-version review for recorded values or to recover from an ambiguous
-write. Omit raw errors, credentials and sealed material from every response.
+action, actorId, submissionId }`. T14 echoes `submissionId` from the parsed request after
+verifying its decision write receipt. The acknowledgement binds the persisted decision to the
+authenticated reviewer and exact submission. Keep `submissionId` out of persistence and use the
+worker-generated `decisionId` for the RPC and encrypted evidence. Omit raw errors, credentials and
+sealed material from every response.
 
 ## Checks at both ends
+
+All four schemas are Zod objects. Pass request schemas directly to the worker's
+`defineVaultHandler` and pass each request and response schema pair to the web server's
+`vaultJson`. The helpers call `.strict()`, which retains the action and status checks.
+`hasValidDecideAction` narrows a parsed handler payload to `DecideRequest` and
+`hasValidReviewState` narrows a parsed `vaultJson` result to `ReviewResponse`.
 
 - T14 parses the request after T07 authentication, authorizes and audits exact-version reads via
   T39, and binds each RPC result to the verified tenant and resource. Verify status, counts and
@@ -76,9 +87,12 @@ write. Omit raw errors, credentials and sealed material from every response.
 - T63 parses both directions and applies the same binding checks with the verified session and
   exact request. Recheck workspace visibility and privilege. Reject stale forms when the bound
   user, company or resource has changed. Recheck write authority and the current head before
-  submission. Treat an acknowledgement mismatch or ambiguous result as a failed confirmation and
-  recover through an authorized review read without retrying the write. `isCurrent` is a read
-  snapshot. Use it to disable historical review actions and rely on the write checks at submission.
+  submission. Treat an acknowledgement mismatch or ambiguous result as a failed confirmation.
+  Recover through an authorized exact-version review read without retrying the write. Match the
+  recorded decision's proposal index, actor and action to the request, and for a correction
+  compare its reviewed value with the submitted replacement. The review read establishes the
+  recorded outcome. `isCurrent` is a read snapshot. Use it to disable historical review actions
+  and rely on the write checks at submission.
 - T17 requests the citation's exact version and page, waits for the T63-validated response, and
   checks for `ready` and an exact UTF-16 slice match before focusing the citation. Compare the
   proposal at that index with the selected citation if it came from an earlier response. Show the
@@ -100,7 +114,7 @@ import { extractTermProposals } from "./src/documents/proposals.ts"
 const pageText = "Purchase Amount: USD 9,007,199,254,740,993.0500"
 const proposals = extractTermProposals([{ page: 1, text: pageText }])
 const id = "00000000-0000-4000-8000-000000000001"
-const response = reviewResponseSchema.parse({
+const response = reviewResponseSchema.strict().parse({
   companyId: id, userId: id, documentId: id, versionId: id, page: 1,
   status: "ready", isCurrent: true, hasPdf: false, pageCount: 1,
   proposalCount: proposals.length, pageText, proposals, decisions: [],

@@ -28,6 +28,7 @@ const decisionRequest = {
   ...target,
   action: "confirm" as const,
   proposalIndex: 0,
+  submissionId: id(4),
 };
 const createdAt = "2026-12-01T02:03:04.012345+00:00";
 const pageText = "📜 Purchase Amount: USD 9,007,199,254,740,993.0500";
@@ -141,7 +142,16 @@ describe("term review requests", () => {
       ...[-1, 128, 0.5, "0", undefined].map((proposalIndex) => ({
         proposalIndex,
       })),
+      { submissionId: undefined },
+      { submissionId: "arbitrary-string" },
+      { submissionId: "00000000-0000-1000-8000-000000000004" },
     ]);
+    expect(
+      decideRequestSchema.parse({
+        ...decisionRequest,
+        submissionId: id(10).toUpperCase(),
+      }).submissionId,
+    ).toBe(id(10));
   });
 });
 
@@ -228,6 +238,96 @@ describe("term review responses", () => {
       decisions: [],
     };
     expect(reviewResponseSchema.parse(tied)).toEqual(tied);
+  });
+
+  it("checks overlapping UTF-16 quotes across all cited pages", () => {
+    const withSource = (
+      field: ReviewProposal["field"],
+      page: number,
+      start: number,
+      quote: string,
+    ): ReviewProposal => ({
+      field,
+      value: "Fictional clause",
+      source: { page, start, end: start + quote.length, quote },
+    });
+    const earlier = withSource("assignment", 2, 0, "a📜bc");
+    const nested = withSource("renewal", 2, 1, "📜");
+    const crossing = withSource("termination", 2, 3, "bcd");
+    const touching = withSource("assignment", 2, 6, "e");
+    const anotherPage = withSource("renewal", 3, 0, "unrelated");
+    const sameSpan = { ...earlier, field: "termination" as const };
+    const response = {
+      ...ready,
+      proposalCount: 7,
+      proposals: [
+        amount,
+        earlier,
+        sameSpan,
+        nested,
+        crossing,
+        touching,
+        anotherPage,
+      ],
+      decisions: [],
+    };
+    const schema = reviewResponseSchema.strict();
+    expect(schema.parse(response)).toEqual(response);
+    rejectChanges(schema, response, [
+      // An identical locator for a different field still needs the same quote.
+      {
+        proposals: [
+          amount,
+          earlier,
+          withSource("termination", 2, 0, "a📄bc"),
+          nested,
+          crossing,
+          touching,
+          anotherPage,
+        ],
+      },
+      // Overlaps the long quote even though it only touches its predecessor.
+      {
+        proposals: [
+          amount,
+          earlier,
+          sameSpan,
+          nested,
+          withSource("termination", 2, 3, "Xcd"),
+          touching,
+          anotherPage,
+        ],
+      },
+      // The final UTF-16 unit of the common span is the disagreement.
+      {
+        proposals: [
+          amount,
+          earlier,
+          sameSpan,
+          nested,
+          withSource("termination", 2, 3, "bXd"),
+          touching,
+          anotherPage,
+        ],
+      },
+    ]);
+    const finalPage = {
+      ...response,
+      proposalCount: 8,
+      proposals: [
+        ...response.proposals,
+        withSource("assignment", 3, 1, "nrelated"),
+      ],
+    };
+    expect(schema.parse(finalPage)).toEqual(finalPage);
+    rejectChanges(schema, finalPage, [
+      {
+        proposals: [
+          ...response.proposals,
+          withSource("assignment", 3, 1, "Nrelated"),
+        ],
+      },
+    ]);
   });
 
   it("checks decision ordering, identity, action semantics and precise UTC timestamps", () => {
@@ -340,11 +440,11 @@ describe("term review responses", () => {
       ready,
       reviewExtras.map((field) => ({ [field]: "unexpected" })),
     );
-    rejectChanges(
-      decideResponseSchema,
-      ack,
-      decideExtras.map((field) => ({ [field]: "unexpected" })),
-    );
+    rejectChanges(decideResponseSchema, ack, [
+      ...decideExtras.map((field) => ({ [field]: "unexpected" })),
+      { submissionId: undefined },
+      { submissionId: id(10).toUpperCase() },
+    ]);
   });
 
   it("binds a review response and each acknowledgement action to the session and request", () => {
@@ -391,6 +491,7 @@ describe("term review responses", () => {
       { versionId: id(11) },
       { proposalIndex: 1 },
       { action: "dismiss" },
+      { submissionId: id(11) },
     ]) {
       expect(
         matchesDecideResponse(
@@ -400,5 +501,31 @@ describe("term review responses", () => {
         ),
       ).toBe(false);
     }
+  });
+
+  it("binds different corrections of the same proposal to their own submissions", () => {
+    const first = decideRequestSchema.parse({
+      ...decisionRequest,
+      action: "correct",
+      correction: "USD 5.00",
+    });
+    const second = decideRequestSchema.parse({
+      ...first,
+      submissionId: id(8),
+      correction: "USD 6.00",
+    });
+    const firstAck = decideResponseSchema.parse({
+      ...ack,
+      action: first.action,
+    });
+    const secondAck = decideResponseSchema.parse({
+      ...firstAck,
+      decisionId: id(9),
+      submissionId: second.submissionId,
+    });
+    expect(matchesDecideResponse(firstAck, first, identity)).toBe(true);
+    expect(matchesDecideResponse(firstAck, second, identity)).toBe(false);
+    expect(matchesDecideResponse(secondAck, second, identity)).toBe(true);
+    expect(matchesDecideResponse(secondAck, first, identity)).toBe(false);
   });
 });

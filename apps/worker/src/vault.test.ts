@@ -1,3 +1,12 @@
+import {
+  decideRequestSchema,
+  decideResponseSchema,
+  hasValidDecideAction,
+  reviewRequestSchema,
+  reviewResponseSchema,
+  type DecideRequest,
+  type ReviewRequest,
+} from "@opencharter/core";
 import { once } from "node:events";
 import {
   createServer,
@@ -37,6 +46,16 @@ const search = {
   payload: { text: "formation" },
 };
 const validBody = JSON.stringify(search);
+const version = { documentId: otherId, versionId: companyId };
+const decisionId = "dddddddd-0000-4000-a000-000000000001";
+const submissionId = "eeeeeeee-0000-4000-a000-000000000001";
+const correction = {
+  ...version,
+  proposalIndex: 0,
+  action: "correct",
+  correction: "USD 5.00",
+  submissionId,
+};
 const download = JSON.stringify({
   ...search,
   operation: "download",
@@ -126,6 +145,8 @@ describe("worker vault HTTP boundary", () => {
   const runDownload = vi.fn(
     async () => ({ status: 200, body: Uint8Array.of(0, 1, 128, 255) }) as const,
   );
+  const readReview = vi.fn<(payload: ReviewRequest) => void>();
+  const recordDecision = vi.fn<(payload: DecideRequest) => void>();
   let worker: Server;
   let endpoint: URL;
 
@@ -145,6 +166,44 @@ describe("worker vault HTTP boundary", () => {
       handlers: {
         search: defineVaultHandler(z.object({ text: z.string() }), runSearch),
         download: defineVaultHandler(z.object({}), runDownload),
+        review: defineVaultHandler(
+          reviewRequestSchema,
+          async (payload, identity) => {
+            readReview(payload);
+            const body = reviewResponseSchema.parse({
+              ...payload,
+              companyId: identity.companyId,
+              userId: identity.userId,
+              status: "queued",
+              isCurrent: true,
+              hasPdf: false,
+              pageCount: null,
+              proposalCount: null,
+              pageText: null,
+              proposals: [],
+              decisions: [],
+            });
+            return { status: 200, body };
+          },
+        ),
+        decide: defineVaultHandler(
+          decideRequestSchema,
+          async (payload, identity) => {
+            if (!hasValidDecideAction(payload))
+              throw new Error("Expected a valid decision");
+            recordDecision(payload);
+            const body = decideResponseSchema.parse({
+              ...version,
+              actorId: identity.userId,
+              companyId: identity.companyId,
+              action: payload.action,
+              proposalIndex: payload.proposalIndex,
+              submissionId: payload.submissionId,
+              decisionId,
+            });
+            return { status: 200, body };
+          },
+        ),
       },
     });
     endpoint = new URL("/vault", await listen(worker));
@@ -213,6 +272,67 @@ describe("worker vault HTTP boundary", () => {
     await expect(response.bytes()).resolves.toEqual(
       Uint8Array.of(0, 1, 128, 255),
     );
+  });
+
+  it("uses the shared review request schema before dispatch", async () => {
+    const payload = { ...version, page: 1 };
+    const input = { companyId, userId, operation: "review", payload };
+    const response = await post(JSON.stringify(input));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      ...payload,
+      status: "queued",
+    });
+    for (const change of [{ page: 0 }, { actorId: userId }]) {
+      await expectFailure(
+        await post(
+          JSON.stringify({
+            ...input,
+            payload: { ...payload, ...change },
+          }),
+        ),
+        400,
+      );
+    }
+    expect(readReview).toHaveBeenCalledExactlyOnceWith(payload);
+  });
+
+  it("uses the shared decision request schema without accepting caller authority", async () => {
+    const input = {
+      companyId,
+      userId,
+      operation: "decide",
+      payload: correction,
+    };
+    const response = await post(JSON.stringify(input));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      ...version,
+      companyId,
+      actorId: userId,
+      proposalIndex: correction.proposalIndex,
+      action: correction.action,
+      submissionId,
+      decisionId,
+    });
+    for (const change of [
+      { correction: undefined },
+      { action: "confirm" },
+      { submissionId: undefined },
+      { decisionId },
+      { actorId: otherId },
+    ]) {
+      await expectFailure(
+        await post(
+          JSON.stringify({
+            ...input,
+            payload: { ...correction, ...change },
+          }),
+        ),
+        400,
+      );
+    }
+    expect(recordDecision).toHaveBeenCalledExactlyOnceWith(correction);
   });
 
   it.each([undefined, "Basic token", "Bearer x, Bearer y", "Bearer"])(

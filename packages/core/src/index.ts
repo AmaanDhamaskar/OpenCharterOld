@@ -74,6 +74,8 @@ export type {
 export {
   decideRequestSchema,
   decideResponseSchema,
+  hasValidDecideAction,
+  hasValidReviewState,
   matchesDecideResponse,
   matchesReviewResponse,
   reviewRequestSchema,

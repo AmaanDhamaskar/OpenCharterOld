@@ -14,6 +14,7 @@ const id = z.guid().refine((value) => value === value.toLowerCase());
 const requestId = z.guid().toLowerCase();
 const requestVersion = { documentId: requestId, versionId: requestId };
 const responseVersion = { companyId: id, documentId: id, versionId: id };
+const submissionId = z.uuidv4();
 const action = z.enum(["confirm", "correct", "dismiss"]);
 const createdAt = z.iso
   .datetime({ offset: true })
@@ -42,12 +43,31 @@ export const reviewRequestSchema = z.strictObject({
   ...requestVersion,
   page: pageNumber,
 });
-const decideTarget = { ...requestVersion, proposalIndex };
-export const decideRequestSchema = z.discriminatedUnion("action", [
-  z.strictObject({ ...decideTarget, action: z.literal("confirm") }),
-  z.strictObject({ ...decideTarget, action: z.literal("correct"), correction }),
-  z.strictObject({ ...decideTarget, action: z.literal("dismiss") }),
-]);
+const decideRequest = z.strictObject({
+  ...requestVersion,
+  proposalIndex,
+  submissionId: submissionId.toLowerCase(),
+  action,
+  correction: correction.exactOptional(),
+});
+type DecidePayload = z.infer<typeof decideRequest>;
+export type DecideRequest = Omit<DecidePayload, "action" | "correction"> &
+  (
+    | { action: "confirm"; correction?: never }
+    | { action: "correct"; correction: string }
+    | { action: "dismiss"; correction?: never }
+  );
+
+/** Narrow an object parsed by defineVaultHandler's schema to its decision action. */
+export function hasValidDecideAction(
+  payload: DecidePayload,
+): payload is DecideRequest {
+  return payload.action === "correct"
+    ? payload.correction !== undefined
+    : !Object.hasOwn(payload, "correction");
+}
+
+export const decideRequestSchema = decideRequest.refine(hasValidDecideAction);
 
 const source = z
   .strictObject({
@@ -114,29 +134,67 @@ const reviewIdentity = {
   page: pageNumber,
   isCurrent: z.boolean(),
 };
-const noReviewContent = {
-  pageText: z.null(),
-  proposals: z.tuple([]),
-  decisions: z.tuple([]),
-};
-const readyReview = z.strictObject({
+const reviewResponse = z.strictObject({
   ...reviewIdentity,
-  status: z.literal("ready"),
+  status: z.enum(["queued", "failed", "unavailable", "empty", "ready"]),
   hasPdf: z.boolean(),
-  pageCount: pageNumber,
-  proposalCount: z.int().min(0).max(maxProposals),
-  pageText: boundedText(maxPageUnits),
+  pageCount: pageNumber.nullable(),
+  proposalCount: z.int().min(0).max(maxProposals).nullable(),
+  pageText: boundedText(maxPageUnits).nullable(),
   proposals: proposalList(proposal),
   decisions: proposalList(decision),
 });
 
-type ReadyReview = z.infer<typeof readyReview>;
+type ReviewBody = z.infer<typeof reviewResponse>;
+type ReadyReview = ReviewBody & {
+  status: "ready";
+  pageCount: number;
+  proposalCount: number;
+  pageText: string;
+};
+type NoReviewContent = { pageText: null; proposals: []; decisions: [] };
+export type ReviewResponse =
+  | ReadyReview
+  | (ReviewBody &
+      NoReviewContent & {
+        status: "empty";
+        pageCount: number;
+        proposalCount: 0;
+      })
+  | (ReviewBody &
+      NoReviewContent & {
+        status: "queued" | "failed" | "unavailable";
+        hasPdf: false;
+        pageCount: null;
+        proposalCount: null;
+      });
 type Source = z.infer<typeof source>;
 
 function compareLocators(left: Source, right: Source) {
   return (
     left.page - right.page || left.start - right.start || left.end - right.end
   );
+}
+
+function agreesWithEarlierQuotes(proposals: ReviewProposal[], index: number) {
+  const { page, start, end, quote } = proposals[index].source;
+  // Locators are sorted by page and start. An earlier quote can extend past
+  // the immediately preceding quote, so check every earlier span on this page.
+  for (let earlier = index - 1; earlier >= 0; earlier--) {
+    const previous = proposals[earlier].source;
+    if (previous.page !== page) break;
+    const overlapEnd = Math.min(end, previous.end);
+    if (
+      overlapEnd > start &&
+      quote.slice(0, overlapEnd - start) !==
+        previous.quote.slice(
+          start - previous.start,
+          overlapEnd - previous.start,
+        )
+    )
+      return false;
+  }
+  return true;
 }
 
 function validProposals({ page, pageCount, pageText, proposals }: ReadyReview) {
@@ -148,7 +206,8 @@ function validProposals({ page, pageCount, pageText, proposals }: ReadyReview) {
       (source.page === page &&
         pageText.slice(source.start, source.end) !== source.quote) ||
       (index > 0 && compareLocators(proposals[index - 1].source, source) > 0) ||
-      seen.has(key)
+      seen.has(key) ||
+      !agreesWithEarlierQuotes(proposals, index)
     )
       return false;
     seen.add(key);
@@ -174,44 +233,57 @@ function validDecisions({ proposals, decisions }: ReadyReview) {
   );
 }
 
-export const reviewResponseSchema = z.discriminatedUnion("status", [
-  z.strictObject({
-    ...reviewIdentity,
-    ...noReviewContent,
-    status: z.enum(["queued", "failed", "unavailable"]),
-    hasPdf: z.literal(false),
-    pageCount: z.null(),
-    proposalCount: z.null(),
-  }),
-  z
-    .strictObject({
-      ...reviewIdentity,
-      ...noReviewContent,
-      status: z.literal("empty"),
-      hasPdf: z.boolean(),
-      pageCount: pageNumber,
-      proposalCount: z.literal(0),
-    })
-    .refine((result) => result.page <= result.pageCount),
-  readyReview.refine(
-    (result) =>
+function hasReadyContent(result: ReviewBody): result is ReadyReview {
+  return (
+    result.status === "ready" &&
+    result.pageCount !== null &&
+    result.proposalCount !== null &&
+    result.pageText !== null
+  );
+}
+
+/** Narrow an object parsed by vaultJson's schema to its review state. */
+export function hasValidReviewState(
+  result: ReviewBody,
+): result is ReviewResponse {
+  if (result.status === "ready") {
+    return (
+      hasReadyContent(result) &&
       result.page <= result.pageCount &&
       (result.pageCount > 1 || result.pageText.trim().length > 0) &&
       result.proposalCount === result.proposals.length &&
       validProposals(result) &&
-      validDecisions(result),
-  ),
-]);
+      validDecisions(result)
+    );
+  }
+  if (
+    result.pageText !== null ||
+    result.proposals.length ||
+    result.decisions.length
+  )
+    return false;
+  if (result.status === "empty") {
+    return (
+      result.pageCount !== null &&
+      result.page <= result.pageCount &&
+      result.proposalCount === 0
+    );
+  }
+  return (
+    !result.hasPdf && result.pageCount === null && result.proposalCount === null
+  );
+}
+
+export const reviewResponseSchema = reviewResponse.refine(hasValidReviewState);
 
 export const decideResponseSchema = z.strictObject({
   ...responseVersion,
   ...decisionIdentity,
   action,
+  submissionId: submissionId.refine((value) => value === value.toLowerCase()),
 });
 
 export type ReviewRequest = z.infer<typeof reviewRequestSchema>;
-export type ReviewResponse = z.infer<typeof reviewResponseSchema>;
-export type DecideRequest = z.infer<typeof decideRequestSchema>;
 export type DecideResponse = z.infer<typeof decideResponseSchema>;
 export type ReviewProposal = z.infer<typeof proposal>;
 export type ReviewDecision = z.infer<typeof decision>;
@@ -245,6 +317,7 @@ export function matchesDecideResponse(
     response.documentId === request.documentId &&
     response.versionId === request.versionId &&
     response.proposalIndex === request.proposalIndex &&
-    response.action === request.action
+    response.action === request.action &&
+    response.submissionId === request.submissionId
   );
 }
