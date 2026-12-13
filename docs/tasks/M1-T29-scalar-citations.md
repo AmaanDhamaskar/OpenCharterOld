@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -78,3 +78,5 @@ The prior rewrite passed its targeted invisible-token and bullet checks. I read 
 - in_review — PR #30 at f087185. Fresh seventh review assigned on the full T29 diff. My four local checks confirmed standalone money and ordinary prose are preserved while the split multiplier and connector are rejected. The executor passed all 544 tests.
 
 - changes_requested — I read the full diff after the second fix. Rewrite the two remaining sign and digit checks on PR #30. A dropped negative sign can reverse the economic meaning. Executor assigned. Hosted run 49086067018 passed.
+
+- in_review — PR #30 at c8f98fe. Fresh eighth review assigned for the complete branch with formatted word signs and wrapped date digits. All 560 tests passed after the executor bounded connector work.
