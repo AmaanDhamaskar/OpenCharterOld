@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T28-vault-client |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -33,3 +33,5 @@ Only apps/web/lib/vault and its tests, a small server-only helper in apps/web/li
 - in_review — PR #27 at 9e03f70. Fresh reviewer assigned to verify the token, company and response checks against decision 0009. The client and its tests are separate from T07.
 
 - changes_requested — First fix executor assigned. Bypass development response caching, stop the underlying transfer at the limit and check the verified token expiry after membership lookup.
+
+- in_review — PR #27 at 8d7f926. Fresh reviewer assigned to verify expiry from the authenticated token and cancellation of oversized responses on the Node transport. Recovered the status write after verifying both branch heads.
