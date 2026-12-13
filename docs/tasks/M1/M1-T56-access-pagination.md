@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T56-access-pagination |
 | Base | milestone/M1 |
 | Depends on | M0-T07, T32 |
@@ -39,3 +39,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 found that paging did not reliably move keyboard focus to the new list. Queue heading focus and Tab-order tests for both lists at the next executor opening.
 
 - changes_requested — First fix assigned for focus after forward and backward paging. Verify keyboard traversal into newly displayed controls in both lists.
+
+- in_review — PR #66 at 2748943. Round 2 assigned to verify focus on forward and backward navigation. The executor’s first Auth run timed out on an existing revocation notice and passed on retry.
