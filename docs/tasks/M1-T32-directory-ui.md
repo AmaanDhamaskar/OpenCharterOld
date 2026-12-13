@@ -43,3 +43,5 @@ apps/web/app/(workspace)/record/directory, a link from [workspace]/workspace-con
 - in_review — PR #45 at ee6a7e2. Integrated the approved T44 diagnostic fix. Fresh second review assigned to verify the original version binding, duplicate errors and all browser stages.
 
 - changes_requested — Round 2. Stale revisions and T44 duplicate handling verified. All 47 browser checks and hosted run 49076899537 passed. Second fix queued to request UTC for all directory queries and saves, preserving microseconds.
+
+- changes_requested — Second fix assigned. I confirmed the GET and committed save_person failure through PostgreSQL 17.12 and PostgREST v16.6 in isolation with America/Los_Angeles. Both responses validated with Prefer timezone=UTC.
