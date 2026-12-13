@@ -49,3 +49,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #24 at da16c2c. Fresh independent review of the full integration after M1-T29.
 
 - in_review — PR #24 at 855ac5d. Integrated reviewed milestone dependencies, retaining the T34 signing pin alongside Zod. Fresh fourth review assigned for the combined proposal and citation diff.
+
+- in_review — Hosted run 49113897745 passed units and database checks, then stopped on the disposable gateway logging check before authenticated tests. Retrying the failed job with the guard intact.
