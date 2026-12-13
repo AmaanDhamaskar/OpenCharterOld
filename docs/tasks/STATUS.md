@@ -131,7 +131,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T66](M1/M1-T66-extraction-browser.md) | Exercise company-scoped extraction on the disposable browser stack | todo | `task/M1-T66-extraction-browser` | 0 | Wait for T47, T59, T64, T65. |
 | [M1-T67](M1/M1-T67-dev-traces.md) | Keep authorization callback queries out of development traces | done | `task/M1-T67-dev-traces` | 1 | PR #73 squash-merged. Use the two supported launch commands. Raw framework development commands can retain callback query values. Treat older traces as sensitive. |
 | [M1-T68](M1/M1-T68-session-redirects.md) | Reject unexpected redirects from configured Supabase endpoints | in_progress | `task/M1-T68-session-redirects` | 0 | Executor assigned redirect rejection on both shared server Supabase clients. Verify ordinary production sign-in on the isolated Auth runner. Preserve intended browser navigation and keep SDK requests on the configured service. |
-| [M1-T69](M1/M1-T69-appointments-ui.md) | Manage officer and director appointments from the directory | todo | `task/M1-T69-appointments-ui` | 0 | T16 upload controls are unnecessary for the independent directory view. Use the approved T55 version navigation and the existing isolated Auth fixtures. |
+| [M1-T69](M1/M1-T69-appointments-ui.md) | Manage officer and director appointments from the directory | in_progress | `task/M1-T69-appointments-ui` | 0 | Executor assigned leadership history under Record with a directory entry point. Reuse T46 and T55, keep the UI shell untouched and verify with disposable production Auth. |
 
 ## Local verification environment
 
