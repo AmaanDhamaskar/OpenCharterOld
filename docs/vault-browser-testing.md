@@ -9,9 +9,11 @@ OPENCHARTER_AUTH_BROWSER_WORKER=1 pnpm test:e2e:auth authenticated.vault-worker.
 ```
 
 The standard health, authenticated and UI browser stages continue to run on hosts without a
-document converter. The worker option adds tests named `*.vault-worker.spec.ts` to the authenticated
-configuration. All authenticated modes run against a production web build to keep callback queries out of the
-Next.js development trace. Existing commands with `OPENCHARTER_AUTH_BROWSER_PRODUCTION=1` continue
+document converter. The health stage launches the web app with an explicit process environment
+allowlist and fixed loopback settings. The worker option adds tests named `*.vault-worker.spec.ts`
+to the authenticated configuration. All authenticated modes run against a production web build to
+keep callback queries out of the Next.js development trace. Existing commands with
+`OPENCHARTER_AUTH_BROWSER_PRODUCTION=1` continue
 to work. Allow up to eight minutes for the web build.
 For suites that exercise Office conversion, set `OPENCHARTER_AUTH_BROWSER_OFFICE_ROOT` to the
 absolute path of a trusted local installation under `/opt/` or `/usr/lib/` with `program/soffice`.
