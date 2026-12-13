@@ -215,6 +215,21 @@ titles out of query parameters and raw database diagnostics out of UI messages a
 The helpers reuse `@supabase/supabase-js` 2.120.0 (MIT), Zod 4.6.7 (MIT) and `server-only` 0.0.1
 (MIT) already installed by the web app. They require no additional runtime configuration.
 
+## Leadership history in the web app
+
+The Record directory links to `/record/appointments`. The list includes active, prior and
+scheduled officer and director terms, ordered by start date and ID. The status uses today's UTC
+civil date, and an appointment remains current through its last day. The list includes exact
+directory links and uses `after` for its pagination cursor. Add, edit and end open a form with
+the corresponding `mode`. Edit and end take an appointment `id` in the route. The server captures
+the authorized company, appointment and displayed revision when opening the form.
+
+The person picker goes through the Record directory a page at a time. For optional evidence,
+choose a Record vault document and its exact version. Use the selected version link to review
+it before saving. Evidence remains on the change event so later edits preserve earlier sources.
+The route uses the existing directory, Record and vault operations. It requires no new
+configuration, dependency versions or licenses.
+
 ## Audit payload
 
 `recordEventPayloadSchema` and `RecordEventPayload` describe the domain value stored in

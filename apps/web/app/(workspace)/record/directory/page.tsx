@@ -55,6 +55,13 @@ export default async function DirectoryPage({
         >
           Organizations
         </Link>
+        <Link
+          href="/record/appointments"
+          className="oc-button"
+          data-variant="quiet"
+        >
+          Leadership history
+        </Link>
       </nav>
       {directory.status === "unavailable" ? (
         <EmptyState
