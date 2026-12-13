@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -54,3 +54,5 @@ After the earlier direct fixes I split the punctuation work into T33. Combined r
 - in_review — PR #30 at 8f2713b. Fresh independent review of the full integration after M1-T33.
 
 - changes_requested — Round 4. I reviewed the combined scalar grammar after T33. Rewrite the remaining endpoint and numbered-bullet rules on PR #30. A fresh executor will address all three integration findings with paired positive and negative controls. Hosted run 49069950022 passed.
+
+- in_review — PR #30 at 2a9d235. Fresh fifth review assigned to the revised endpoint and numbered prose classifier. The executor passed all 493 unit tests.
