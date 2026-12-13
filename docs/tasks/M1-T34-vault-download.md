@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T34-vault-download |
 | Base | milestone/M1 |
 | Depends on | T02, T06, T07, T31 |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T02, T06, T07, T31.
 
 - in_progress — Executor assigned audited download, signing dependency and reusable receipt schema. Also correct the T09 schema attribution in docs/vault-rpc.md line 47.
+
+- in_review — PR #43 at 9146679. Fresh independent review of version binding, audited receipt and authenticated decryption assigned.
