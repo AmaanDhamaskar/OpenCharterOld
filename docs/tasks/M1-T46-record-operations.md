@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T46-record-operations |
 | Base | milestone/M1 |
 | Depends on | T03, T10, T32, T36, T37, T41 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned server-only Record profile and appointment operations. Preserve displayed revisions, exact sources and UTC microseconds.
 
 - in_review — PR #63 at 4ae27b7. Fresh independent review assigned.
+
+- changes_requested — First fix assigned for edit receipt chronology, evidence-bearing revision changes and trusted server action closures. Hosted run 49108973400 passed.
