@@ -4,12 +4,7 @@
     "dev": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": [
-        "APP_URL",
-        "NEXT_PUBLIC_*",
-        "PORT",
-        "WORKER_HEALTH_PORT"
-      ]
+      "passThroughEnv": ["APP_URL", "NEXT_PUBLIC_*", "PORT"]
     },
     "typecheck": {
       "dependsOn": ["^typecheck"],
