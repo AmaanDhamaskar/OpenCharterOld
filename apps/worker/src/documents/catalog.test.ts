@@ -221,6 +221,37 @@ describe("vault metadata edit", () => {
     ]);
   });
 
+  it("preserves a title of one nonbreaking space when moving folders", async () => {
+    // PostgreSQL accepts this title under the C collation.
+    const title = "\u00A0";
+    const folder = "contracts";
+    const moved = { ...receipt, title, folder };
+    rpcReply = (response) => json(response, 200, moved);
+    const response = await post({ edit: { ...payload, title, folder } });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(moved);
+    expect(requests).toEqual([
+      expect.objectContaining({
+        body: expect.objectContaining({ p_title: title, p_folder: folder }),
+      }),
+    ]);
+  });
+
+  it("maps a whitespace-only title rejected by PostgreSQL to an empty 400", async () => {
+    const title = " \t\n";
+    rpcReply = (response) =>
+      json(response, 400, {
+        code: "22023",
+        message: "Invalid document metadata",
+      });
+    await expectFailure(await post({ edit: { ...payload, title } }), 400);
+    expect(requests).toEqual([
+      expect.objectContaining({
+        body: expect.objectContaining({ p_title: title }),
+      }),
+    ]);
+  });
+
   it("rejects each missing field, malformed input and authority overrides before RPC", async () => {
     const malformed = [
       ...Object.keys(payload).map((key) => ({ [key]: undefined })),
@@ -230,7 +261,7 @@ describe("vault metadata edit", () => {
       { expectedMetadataRevision: 0 },
       { expectedMetadataRevision: 4.5 },
       { expectedMetadataRevision: 2 ** 31 },
-      { title: " \t\n" },
+      { title: "" },
       { title: "NUL\0" },
       { title: "unpaired \uD800" },
       { folder: "legal" },
@@ -254,6 +285,7 @@ describe("vault metadata edit", () => {
 
   it("rejects fields beyond the SQL limits before RPC", async () => {
     for (const edit of [
+      { title: "a".repeat(256) },
       { title: "📑".repeat(256) },
       { tags: [" ".repeat(128) + "a"] },
       { tags: ["a".repeat(49)] },

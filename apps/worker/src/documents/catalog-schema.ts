@@ -14,13 +14,14 @@ export const catalogReceiptId = z
   .guid()
   .refine((id) => id === id.toLowerCase());
 export const catalogRevision = z.number().int().min(1).max(2_147_483_647);
+// PostgreSQL checks for a non-whitespace character using the database collation.
 export const catalogTitle = z
   .string()
+  .min(1)
   .refine(
     (title) =>
       title.length <= 510 &&
       [...title].length <= 255 &&
-      /[^\p{White_Space}]/u.test(title) &&
       !title.includes("\0") &&
       !/[\uD800-\uDFFF]/u.test(title),
   );

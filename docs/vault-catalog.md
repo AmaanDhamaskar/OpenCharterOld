@@ -15,7 +15,7 @@ Supply exactly these six fields inside the `editMetadata` payload.
 | `documentId` | Document UUID. |
 | `expectedVersionId` | UUID of the head version shown in the editor. |
 | `expectedMetadataRevision` | Exact current metadata revision, an integer from 1 to 2,147,483,647. |
-| `title` | Complete replacement title of up to 255 Unicode code points with at least one non-whitespace character. NUL and unpaired surrogates are invalid. The worker preserves title text, including whitespace. |
+| `title` | Complete replacement title of 1–255 Unicode code points. NUL and unpaired surrogates are invalid. The worker preserves title text, including whitespace. PostgreSQL uses the database collation to determine whether the title contains a non-whitespace character. |
 | `folder` | One of `formation`, `equity`, `financings`, `governance`, `contracts`, `ip`, `compliance`, `tax`, `audit` or `fundraising`. |
 | `tags` | Complete replacement array of up to 20 labels. Use `[]` to clear all tags. |
 
@@ -45,7 +45,7 @@ the current receipt with its existing timestamp and revision. It creates no even
 
 | Status | Handling |
 | --- | --- |
-| 400 | Invalid payload, including duplicates or field limits. Show a validation error. |
+| 400 | Invalid payload, including duplicate tags, exceeded field limits or a title that PostgreSQL rejects. Show a validation error. |
 | 401 | Caller credential is missing, invalid or expired. Reauthenticate. |
 | 403 | Identity, membership or actor authority was denied. |
 | 404 | The document is missing or unavailable for editing. Use one message for both cases. |
