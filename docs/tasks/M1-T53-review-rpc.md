@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T53-review-rpc |
 | Base | milestone/M1 |
 | Depends on | T13, T31, T34, T39, T42 |
@@ -43,3 +43,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #61 at 0a52a07. Round 2 assigned. The historical version now tests successful review and denied search in the same fixture.
 
 - in_review — APPROVE. Hosted run 49105103963 passed. 922 unit tests passed. The loopback review read succeeded for the historical version while search denied the same version.
+
+- done — PR #61 squash-merged. T14 and T15 can use the scoped worker transport with verified actor and company.
