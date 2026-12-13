@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T26-directory-storage |
 | Base | milestone/M1 |
 | Depends on | T03 |
@@ -30,3 +30,5 @@ Only the next migration after vault storage, matching SQL tests and docs/company
 - todo — Split from T10 for an independent migration and role review. T03 merged.
 
 - in_progress — Executor assigned the only active migration. Use T03 directory schemas and T01’s successor migration number.
+
+- in_review — PR #26 at 1eccb82. Fresh reviewer assigned. The directory migration and all six suites passed the local rollback-only check.
