@@ -255,8 +255,9 @@ const bulletMoneyQualifier = new RegExp(
   `^(?!${scaleCompound})(?:(?:${currencySymbol}|${knownCode}|${currencyName})${suffixEnd}|${scaleToken})`,
   "u",
 );
+const sentencePunctuation = "[.,;:!?)]";
 const standaloneBulletCode = new RegExp(
-  String.raw`^${genericCode}[.,;:!?)]*${inlineSpace}?(?:\n|$)`,
+  String.raw`^${genericCode}${sentencePunctuation}*${inlineSpace}?(?:\n|$)`,
   "u",
 );
 
@@ -297,8 +298,10 @@ const leadingMoneyOperator = new RegExp(
   String.raw`(?:${currencyOrSlash}|(?![—―])${sign}|\b${wordSign})$`,
   "iu",
 );
+// A dash before prose can introduce a bullet, even when the prose wraps.
+const trailingDashSign = `${dash}${gap}(?:${sentencePunctuation}|$)`;
 const trailingMoneyOperator = new RegExp(
-  String.raw`^(?:${currencyOrSlash}|${nondashSign}|[%‰‱×÷*^]|[eE]${gap}(?:[+\-−]${gap})?\p{Nd})`,
+  String.raw`^(?:${currencyOrSlash}|${nondashSign}|${trailingDashSign}|[%‰‱×÷*^]|[eE]${gap}(?:[+\-−]${gap})?\p{Nd})`,
   "u",
 );
 

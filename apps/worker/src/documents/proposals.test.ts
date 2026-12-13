@@ -395,6 +395,75 @@ describe("complete monetary expressions", () => {
   });
 });
 
+describe("trailing monetary signs", () => {
+  const prefix = "🧾\u2060 Signed agreement\nAmount: ";
+
+  it.each([..."-−‑–—―+±∓⁺⁻₊₋﹢＋"])(
+    "rejects the amount before isolated %j across separators",
+    async (sign) => {
+      const quote = "USD 125.00";
+      for (const separator of ["", " ", "\r\n", "\u200B", "\u2060", "\u2028"]) {
+        for (const ending of [
+          "",
+          "\r\n\u200B\u2060 ",
+          ".",
+          "\u200B, payable upon signing.",
+          "\n)",
+        ]) {
+          const page = {
+            page: 1,
+            text: prefix + quote + separator + sign + ending,
+          };
+          const response = JSON.stringify([cited("amount", quote, page)]);
+          const boundary = JSON.stringify(separator + sign + ending);
+          expect(extractTermProposals([page]), boundary).toEqual([]);
+          expect(
+            () => validateTermProposals([page], response),
+            boundary,
+          ).toThrow(/^Invalid term proposal response$/);
+          await expect(
+            proposeTermsWithModel([page], () => response),
+            boundary,
+          ).rejects.toThrow(/^Invalid term proposal response$/);
+        }
+      }
+    },
+  );
+
+  it.each([
+    ["", true],
+    ["\t", true],
+    [".", false],
+    ["\n− (Renewal requires written consent.)", true],
+    ["\r\n-\u2028Renewal requires written consent.", true],
+    ["\u2028\u200B– 30-DAY NOTICE IS REQUIRED.", true],
+    [".\r\n− 2)“\nRenewal requires written consent.”", false],
+    ["\n.\u0085− 2)“\nRenewal requires written consent.”", true],
+  ] as const)(
+    "preserves the signed amount and exact citation before %j",
+    async (ending, labeledLineHasExactQuote) => {
+      const quote = "USD -9,007,199,254,740,993.0500";
+      const page = { page: 1, text: prefix + quote + ending };
+      const proposal = cited(
+        "amount",
+        quote,
+        page,
+        "USD -9007199254740993.0500",
+      );
+      expect(proposal.source.start).toBe(prefix.length);
+      expect(proposal.source.end).toBe(prefix.length + quote.length);
+      const response = JSON.stringify([proposal]);
+      expect(extractTermProposals([page])).toEqual(
+        labeledLineHasExactQuote ? [proposal] : [],
+      );
+      expect(validateTermProposals([page], response)).toEqual([proposal]);
+      await expect(
+        proposeTermsWithModel([page], () => response),
+      ).resolves.toEqual([proposal]);
+    },
+  );
+});
+
 describe.each(["\n- ", "\n-\n ", "\u2028\u200B–\u0085 \u2060"])(
   "monetary scale tokens after %j",
   (bullet) => {

@@ -77,8 +77,13 @@ quote formats.
 For monetary citations, the boundary check also rejects external signs, accounting parentheses,
 and known scale suffixes. The words `plus`, `minus`, `positive` and `negative` immediately before
 a monetary quote count as external signs, case-insensitively and across internal invisible
-formatting. A scale can follow the number directly, across whitespace, or after a
-single dash (including Unicode dashes and the minus sign). Whitespace and line breaks are allowed
+formatting. The symbol signs listed above count as external signs after an amount, even across
+spaces, line breaks, or invisible formatting. With an intervening separator, a dash or minus
+counts as a sign at the end of the page or before `.` `,` `;` `:` `!` `?` or `)`. A dash
+introducing prose can still start a bullet, including when the prose wraps to the next line.
+The numbered bullet rules below also apply after sentence periods.
+A scale can follow the number directly, across whitespace, or after a single dash (including
+Unicode dashes and the minus sign). Whitespace and line breaks are allowed
 on either side of the dash, so `USD 125.00` followed by `-million` on the next line is incomplete.
 A scale ends before a visible separator or a character other than a Unicode letter, mark, number,
 or underscore, or at the end of the text. U+200B alone also marks a boundary when a supported
