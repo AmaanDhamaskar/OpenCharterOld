@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T61-health-runner |
 | Base | milestone/M1 |
 | Depends on | T09, T55, T47 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #80 at fa75fb5. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49174503457 passed. The reviewer repeated all three smoke checks twice, rebound both ports and passed 23 Auth and 25 UI tests. Interruption preserved an unrelated listener.
+
+- done — PR #80 squash-merged. Isolated smoke servers exclude deployment settings and release both ports after use, including interrupted runs.
