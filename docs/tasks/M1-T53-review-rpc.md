@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T53-review-rpc |
 | Base | milestone/M1 |
 | Depends on | T13, T31, T34, T39, T42 |
@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T13, T31, T34, T39, T42.
+
+- in_progress — Executor assigned T13 and T39 worker transport on the approved T31 user API. Update docs/extraction-reads.md to reflect this split. Avoid the lower-level T49 service-rpc-transport changes.

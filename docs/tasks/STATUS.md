@@ -113,7 +113,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T50](M1-T50-extraction-payloads.md) | Canonical page and proposal validation for storage and review | todo | `task/M1-T50-extraction-payloads` | 0 | Wait for T04, T38. |
 | [M1-T51](M1-T51-company-history.md) | Point-in-time company and directory history | done | `task/M1-T51-company-history` | 2 | PR #54 squash-merged. T52 follows the replay conventions for document metadata. T22 loads scoped events and rechecks permissions. |
 | [M1-T52](M1-T52-vault-history.md) | Point-in-time document metadata and version history | todo | `task/M1-T52-vault-history` | 0 | Wait for T05, T24, T38, T13, T51. |
-| [M1-T53](M1-T53-review-rpc.md) | Worker transport for authorized review, decisions and search | todo | `task/M1-T53-review-rpc` | 0 | Wait for T13, T31, T34, T39, T42. |
+| [M1-T53](M1-T53-review-rpc.md) | Worker transport for authorized review, decisions and search | in_progress | `task/M1-T53-review-rpc` | 0 | Executor assigned T13 and T39 worker transport on the approved T31 user API. Update docs/extraction-reads.md to reflect this split. Avoid the lower-level T49 service-rpc-transport changes. |
 | [M1-T54](M1-T54-obligation-operations.md) | Authorized obligation reads, saves and evidence checks | in_progress | `task/M1-T54-obligation-operations` | 0 | Executor assigned internal operations for the approved T20 manual obligation contract. Check current scope and precise evidence links on every operation. |
 | [M1-T55](M1-T55-vault-browsing.md) | Workspace document browsing and version links | todo | `task/M1-T55-vault-browsing` | 0 | Wait for T32, T41, T45. |
 
