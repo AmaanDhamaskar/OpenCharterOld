@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T26-directory-storage |
 | Base | milestone/M1 |
 | Depends on | T03 |
@@ -32,3 +32,5 @@ Only the next migration after vault storage, matching SQL tests and docs/company
 - in_progress — Executor assigned the only active migration. Use T03 directory schemas and T01’s successor migration number.
 
 - in_review — PR #26 at 1eccb82. Fresh reviewer assigned. The directory migration and all six suites passed the local rollback-only check.
+
+- changes_requested — First fix executor assigned. Restrict directory names to the shared Unicode repertoire and remove direct service-role reads and writes on events. May update the superseded tenancy fixture grants and docs. Keep all denials and membership checks.
