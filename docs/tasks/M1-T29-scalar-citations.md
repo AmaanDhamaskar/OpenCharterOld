@@ -1,0 +1,29 @@
+# M1-T29 Recognize complete date and amount citations
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T29-scalar-citations |
+| Base | task/M1-T04-term-proposals |
+| Depends on | T04 candidate f06b6a8 |
+| Requirements | REC-5, REC-6 |
+| Security-sensitive | yes |
+
+## Goal
+
+Rewrite the scalar recognition part of T04 as its own reviewable component. The third review of [T04](../reviews/tasks/M1-T04.md) found that the current expressions still split amounts and confuse bullets and date ranges. The proposal task stays open until this work passes separate review and then combined verification.
+
+## Scope
+
+On the T04 branch candidate, change only apps/worker/src/documents/proposals*.ts, a private scalar module and related unit tests, and docs/document-term-proposals.md. Preserve the existing external interfaces, security checks and regressions. No dependency or bootstrap changes.
+
+## Acceptance criteria
+
+- [ ] Apply a shared, bounded interpretation of the neighboring tokens for monetary and date citations in all three entry points. Do not accept a truncated numeric expression across a line or whitespace, or either endpoint of inclusive or abbreviated ranges. Keep valid standalone values next to numbered prose bullets and preserve exact original page offsets.
+- [ ] Address every blocking item in T04 round 3. Add negative and positive cases for wrapped digits and punctuation, inclusive range connectors in both directions, bullets, and invisible separators. Preserve exact decimal strings. Keep matching bounded for maximum page size and document the supported grammar and limits. The program proposes values for explicit human confirmation.
+- [ ] Frozen install, lint, typecheck and unit suite pass. Follow SECURITY.md section 5. No real data, live models, or logging of source content.
+
+## Log
+
+- todo — Separate review of the scalar grammar after the T04 fix limit. Target the T04 branch before combined verification.

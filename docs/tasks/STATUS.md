@@ -65,7 +65,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T04](M1-T04-term-proposals.md) | Source-bound extraction suggestions and model validation | changes_requested | `task/M1-T04-term-proposals` | 3 | After two fixes I reviewed the full proposal diff. The grammar can still truncate money across lines and mistake a numbered paragraph for a range. Split out scalar interpretation into T29 on this task branch. Keep PR #24 unmerged until independent combined approval. |
 | [M1-T05](M1-T05-vault-writes.md) | Atomic document and version writes | todo | `task/M1-T05-vault-writes` | 0 | Wait for T02 and the T26 migration. T01 merged. |
 | [M1-T06](M1-T06-vault-reads.md) | Authorize and audit sensitive content reads | todo | `task/M1-T06-vault-reads` | 0 | Wait for T05. |
-| [M1-T07](M1-T07-worker-boundary.md) | Authenticated web-to-worker vault transport | todo | `task/M1-T07-worker-boundary` | 0 | Wait for T04. |
+| [M1-T07](M1-T07-worker-boundary.md) | Authenticated web-to-worker vault transport | todo | `task/M1-T07-worker-boundary` | 0 | Ready with the agreed worker Zod pin. |
 | [M1-T08](M1-T08-safe-conversion.md) | Isolated file inspection, text extraction and conversion | todo | `task/M1-T08-safe-conversion` | 0 | Wait for T04 and T25. |
 | [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T05, T06, T07, T08 and T24. |
 | [M1-T10](M1-T10-record-tables.md) | Company profiles and role history persistence | todo | `task/M1-T10-record-tables` | 0 | Wait for T03, T24 and T26. |
@@ -87,6 +87,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T26](M1-T26-directory-storage.md) | People and organizations in the shared directory | in_review | `task/M1-T26-directory-storage` | 1 | PR #26 at f07b744. Fresh reviewer assigned to verify shared Unicode support and removal of direct service-role event grants. |
 | [M1-T27](M1-T27-key-input.md) | Validate company-key input lengths consistently | done | `task/M1-T27-key-input` | 1 | PR #28 squash-merged. The M0 wrapper and document API now share private native byte validation. M0 format compatibility verified. |
 | [M1-T28](M1-T28-vault-client.md) | Server-side vault client for the web app | changes_requested | `task/M1-T28-vault-client` | 1 | First fix executor assigned. Bypass development response caching, stop the underlying transfer at the limit and check the verified token expiry after membership lookup. |
+| [M1-T29](M1-T29-scalar-citations.md) | Recognize complete date and amount citations | todo | `task/M1-T29-scalar-citations` | 0 | Separate review of the scalar grammar after the T04 fix limit. Target the T04 branch before combined verification. |
 
 ## Local verification environment
 

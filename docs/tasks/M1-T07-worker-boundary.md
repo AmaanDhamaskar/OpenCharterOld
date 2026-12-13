@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T07-worker-boundary |
 | Base | milestone/M1 |
-| Depends on | T04 |
+| Depends on | none |
 | Requirements | REC-3, ADM-2, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -29,4 +29,4 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 ## Log
 
-- todo — Wait for T04. The client is split into T28. Keep worker-only credentials out of web environment passthrough.
+- todo — Use the existing worker Zod pin 4.6.7 identical to the T04 candidate. The transport has no dependency on the proposal grammar. Avoid editing proposal modules. The client is split into T28. Keep worker-only credentials out of web environment passthrough.
