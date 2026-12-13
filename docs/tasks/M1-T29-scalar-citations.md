@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -101,3 +101,5 @@ I previously read the full task at 2b7eb03 and have now read the intervening dif
 - changes_requested — After two fixes I reviewed the complete changes since 2b7eb03 and the final classifier. Rework trailing monetary operators to preserve sign semantics. Executor assigned. Hosted run 49101983110 passed.
 
 - in_review — PR #30 at c4deee7. Round 11 assigned after the isolated sign rewrite. All 637 tests passed for the executor.
+
+- changes_requested — First fix after the round 10 rewrite assigned. Use the same accounting sign treatment on range counterparts and permit inline whitespace alongside sentence punctuation after a currency code. Hosted run 49107765544 passed.
