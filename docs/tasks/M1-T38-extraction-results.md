@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T38-extraction-results |
 | Base | milestone/M1 |
-| Depends on | T11 |
+| Depends on | T11, T44 |
 | Requirements | REC-4, REC-5, ROLE-3, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Complete the database side of an extraction job. Follow decision 0010. The T12 w
 
 ## Scope
 
-Next migration after T11 and SQL tests, extraction contract documentation. Keep all previous migrations immutable.
+Next migration after T44 and SQL tests, extraction contract documentation. Keep all previous migrations immutable.
 
 Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
 
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T11.
 
 - todo — Store bounded page and proposal counts for T13 and T14 and publish the exact ordered derivatives together. See [decision 0011](../decisions/0011-term-decisions.md).
+
+- todo — T44 precedes T38 in the migration sequence so the directory UI can land with safe duplicate errors.

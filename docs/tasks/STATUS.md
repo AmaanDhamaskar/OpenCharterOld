@@ -98,12 +98,13 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T35](M1-T35-vault-catalog.md) | Document metadata worker handler | changes_requested | `task/M1-T35-vault-catalog` | 1 | Round 1. First fix executor assigned to preserve database-valid titles during edits. Keep encoding and size limits and cover the collation difference. Hosted run 49063427568 passed. |
 | [M1-T36](M1-T36-directory-length.md) | Align directory input length with SQL and documentation | done | `task/M1-T36-directory-length` | 1 | PR #40 squash-merged. The editable schemas enforce 1,024 UTF-16 units before normalization and 200 code points after. |
 | [M1-T37](M1-T37-leadership-history.md) | Dated officer and director appointments | done | `task/M1-T37-leadership-history` | 1 | PR #41 squash-merged. Independent review confirmed tenant-qualified people, inclusive dates, stale checks and replayable evidence. |
-| [M1-T38](M1-T38-extraction-results.md) | Authorize processing and seal immutable extraction results | todo | `task/M1-T38-extraction-results` | 0 | Store bounded page and proposal counts for T13 and T14 and publish the exact ordered derivatives together. See decision 0011. |
+| [M1-T38](M1-T38-extraction-results.md) | Authorize processing and seal immutable extraction results | todo | `task/M1-T38-extraction-results` | 0 | Wait for T44 in the migration sequence. Follow decision 0011. |
 | [M1-T39](M1-T39-extraction-reads.md) | Audited extraction reads and authorized search candidates | todo | `task/M1-T39-extraction-reads` | 0 | Use separately bounded reads for large results, including historical decisions. See decision 0011. |
 | [M1-T40](M1-T40-unwrap-cleanup.md) | Clear provisional company key material | todo | `task/M1-T40-unwrap-cleanup` | 0 | Ready for assignment. T34 found a provisional plaintext key copy retained by the M0 wrapper. |
 | [M1-T41](M1-T41-vault-listing.md) | User-scoped vault and version queries | todo | `task/M1-T41-vault-listing` | 0 | Split read-only server queries from T16. Independent of T32 UI and T09 worker registration. |
 | [M1-T42](M1-T42-extraction-rpc.md) | Company-bound background extraction transport | todo | `task/M1-T42-extraction-rpc` | 0 | Split background transport from T12. Wait for T38 and the reviewed T34 and T35 interfaces. |
 | [M1-T43](M1-T43-decision-encryption.md) | Authenticate each term decision independently | todo | `task/M1-T43-decision-encryption` | 0 | Wait for T40. T14 will seal and read human decisions with this context. |
+| [M1-T44](M1-T44-directory-conflicts.md) | Keep directory names out of conflict diagnostics | todo | `task/M1-T44-directory-conflicts` | 0 | T32 review exposed a native duplicate-name error path. Queue the next migration after T11. Require this fix before integrating T32. |
 
 ## Local verification environment
 

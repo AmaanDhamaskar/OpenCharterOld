@@ -1,0 +1,32 @@
+# M1-T44 Keep directory names out of conflict diagnostics
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T44-directory-conflicts |
+| Base | milestone/M1 |
+| Depends on | T11, T26, T36 |
+| Requirements | REC-2, REC-6, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Address the T32 privacy finding in the database layer before enabling the directory UI. PostgreSQL can include the conflicting name in a native unique violation. The local project uses default error verbosity and error logging.
+
+## Scope
+
+One new migration following T11, SQL regression tests and directory contract documentation. No edits to prior migrations, UI or grants beyond preserving existing restrictions.
+
+Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Return a fixed, name-free duplicate error with SQLSTATE 23505 for matching normalized names on create or rename of people and organizations. Preserve duplicate protection during concurrent writes and current authorization, tenant checks, revision handling and atomicity. Do not classify unrelated errors as name collisions.
+- [ ] Use synthetic data and caught exceptions to inspect diagnostic fields without printing them. Test duplicate create and rename for both RPCs and confirm no conflicting row change or event. Preserve ordinary success, stale and denied cases. Document the safe result and deployment logging prerequisites. Never log a credential or personal data.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — T32 review exposed a native duplicate-name error path. Queue the next migration after T11. Require this fix before integrating T32.
