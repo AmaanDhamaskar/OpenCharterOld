@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — T25 merged. The T04 source format is fixed independent of scalar recognition. Produce an array of {page, text} with one-based integer page numbers. Support up to 256 pages, 65,536 UTF-16 units per page and 1,048,576 per document. The T12 job calls T04 after T08. No direct T04 import. Use T25’s reviewed process isolation and exercise it with real converters. Supply separate inspect and convert operations. The former checks input safety for T09 without performing the slow conversion.
 
 - in_progress — Executor assigned conversion and content inspection using T25 isolation. Verify real Office files, synthetic PDFs and the fail-closed path.
+
+- in_progress — The real PDF, DOCX and PPTX paths passed the initial sandbox check. Calc stopped on XLSX. Retest under unchanged limits and decline XLSX explicitly if it cannot run safely.
