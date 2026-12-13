@@ -160,7 +160,21 @@ export function png(
   width = 2,
   height = 2,
   raster = deflateSync(Buffer.from([0, 84, 200, 0, 147, 30])),
-  { compression = 0, filter = 0, interlace = 0 } = {},
+  {
+    depth = 8,
+    colorType = 0,
+    compression = 0,
+    filter = 0,
+    interlace = 0,
+    palette,
+  }: {
+    depth?: number;
+    colorType?: number;
+    compression?: number;
+    filter?: number;
+    interlace?: number;
+    palette?: Buffer;
+  } = {},
 ) {
   function chunk(name: string, payload: Buffer) {
     const frame = Buffer.alloc(12 + payload.length);
@@ -173,13 +187,15 @@ export function png(
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width);
   header.writeUInt32BE(height, 4);
-  header[8] = 8; // 8-bit grayscale.
+  header[8] = depth;
+  header[9] = colorType;
   header[10] = compression;
   header[11] = filter;
   header[12] = interlace;
   return Buffer.concat([
     Buffer.from("89504e470d0a1a0a", "hex"),
     chunk("IHDR", header),
+    ...(palette ? [chunk("PLTE", palette)] : []),
     chunk("IDAT", raster),
     chunk("IEND", Buffer.alloc(0)),
   ]);

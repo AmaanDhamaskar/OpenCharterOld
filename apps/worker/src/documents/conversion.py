@@ -77,6 +77,15 @@ PART_NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.
 IMAGE_FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG"}
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PNG_CHUNK = struct.Struct(">I4s")
+PNG_HEADER = struct.Struct(">IIBBBBB")
+PNG_DIMENSION_LIMIT = (1 << 31) - 1
+PNG_DEPTHS = {
+    0: (1, 2, 4, 8, 16),  # Grayscale.
+    2: (8, 16),  # Truecolor.
+    3: (1, 2, 4, 8),  # Indexed color.
+    4: (8, 16),  # Grayscale with alpha.
+    6: (8, 16),  # Truecolor with alpha.
+}
 JPEG_FILL = re.compile(rb"\xff*")
 ZIP_LOCAL_HEADER = struct.Struct("<4s5H3I2H")
 ZIP_DIRECTORY_HEADER_SIZE = 46
@@ -122,7 +131,12 @@ class DocumentXML(ET.TreeBuilder):
 
 
 def xml(data):
-    return ET.fromstring(data, parser=ET.XMLParser(target=DocumentXML()))
+    parser = ET.XMLParser(target=DocumentXML())
+    try:
+        return ET.fromstring(data, parser=parser)
+    except (ET.ParseError, LookupError, ValueError):
+        # ElementTree raises LookupError or ValueError for some XML encoding declarations.
+        raise Rejected("invalid") from None
 
 
 def validate_zip_extra(extra):
@@ -355,11 +369,20 @@ def validate_png(data):
         if not re.fullmatch(rb"[A-Za-z]{2}[A-Z][A-Za-z]", kind):
             raise Rejected("invalid")
         if kind == b"IHDR":
-            if offset != len(PNG_SIGNATURE) or size != 13:
+            if offset != len(PNG_SIGNATURE) or size != PNG_HEADER.size:
                 raise Rejected("invalid")
-            compression, filter_method, interlace = view[payload_end - 3:payload_end]
+            width, height, depth, color_type, compression, filter_method, interlace = (
+                PNG_HEADER.unpack_from(view, offset + PNG_CHUNK.size)
+            )
+            if not 0 < width <= PNG_DIMENSION_LIMIT or not 0 < height <= PNG_DIMENSION_LIMIT:
+                raise Rejected("invalid")
+            if depth not in PNG_DEPTHS.get(color_type, ()):
+                raise Rejected("invalid")
             if compression != 0 or filter_method != 0 or interlace not in (0, 1):
                 raise Rejected("invalid")
+            if width * height > IMAGE_PIXEL_LIMIT:
+                raise Rejected("limit_exceeded")
+            palette_limit = 1 << depth if color_type == 3 else 256
         elif offset == len(PNG_SIGNATURE):
             raise Rejected("invalid")
         offset = payload_end + 4
@@ -371,11 +394,12 @@ def validate_png(data):
                 kind not in (b"IHDR", b"PLTE", b"IDAT")):
             raise Rejected("unsafe")
         if kind == b"PLTE":
-            if seen_palette or seen_data or not size or size > 768 or size % 3:
+            if (color_type in (0, 4) or seen_palette or seen_data or
+                    not 0 < size <= palette_limit * 3 or size % 3):
                 raise Rejected("invalid")
             seen_palette = True
         if kind == b"IDAT":
-            if data_ended:
+            if data_ended or (color_type == 3 and not seen_palette):
                 raise Rejected("invalid")
             seen_data = True
         elif seen_data:
@@ -629,8 +653,7 @@ def main():
         result, pdf = {"status": str(denial)}, b""
     except pikepdf.PasswordError:
         result, pdf = {"status": "unsafe"}, b""
-    except (pikepdf.PdfError, ET.ParseError, zipfile.BadZipFile, UnicodeError, struct.error,
-            zlib.error):
+    except (pikepdf.PdfError, zipfile.BadZipFile, UnicodeError, struct.error, zlib.error):
         result, pdf = {"status": "invalid"}, b""
     header = json.dumps(result, separators=(",", ":")).encode("ascii")
     sys.stdout.buffer.write(struct.pack(">I", len(header)))

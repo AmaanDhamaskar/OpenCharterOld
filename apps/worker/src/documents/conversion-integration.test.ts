@@ -22,6 +22,9 @@ const screen = [
   { page: 2, text: "Second fictional page\n\n" },
 ];
 const onePixel = deflateSync(Buffer.of(0, 84));
+const grayAlphaPixel = deflateSync(Buffer.of(0, 84, 255));
+const rgbPixel = deflateSync(Buffer.of(0, 84, 147, 200));
+const palette = Buffer.of(84, 10, 190, 200, 147, 30);
 
 describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
   "real isolated parser and converters",
@@ -139,6 +142,21 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
     it.each([
       ["PNG", "png", png()],
       ["Adam7 PNG", "png", png(1, 1, onePixel, { interlace: 1 })],
+      [
+        "one-bit indexed PNG with two palette entries",
+        "png",
+        png(1, 1, onePixel, { colorType: 3, depth: 1, palette }),
+      ],
+      [
+        "truecolor PNG with an optional palette",
+        "png",
+        png(1, 1, rgbPixel, { colorType: 2, palette }),
+      ],
+      [
+        "grayscale PNG with alpha",
+        "png",
+        png(1, 1, grayAlphaPixel, { colorType: 4 }),
+      ],
       ["JPEG", "jpeg", jpeg],
     ] as const)(
       "checks and converts a real DOCX with a %s image",
@@ -168,6 +186,24 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
       ["HTML", Buffer.from("<html><p>Fictional</p></html>"), "unsupported"],
       ["plain ZIP", zip([["notes.txt", "fictional notes"]]), "unsupported"],
       ["broken OOXML", docx("<broken"), "invalid"],
+      [
+        "Office document XML with an unknown encoding",
+        docx(
+          '<?xml version="1.0" encoding="x-fictional"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>',
+        ),
+        "invalid",
+      ],
+      [
+        "Office relationships XML with an unsupported multibyte encoding",
+        docx(undefined, "", [
+          [
+            "word/_rels/document.xml.rels",
+            '<?xml version="1.0" encoding="Shift_JIS"?>' + relationships(),
+            "",
+          ],
+        ]),
+        "invalid",
+      ],
       ["truncated PDF", pdf(["Fictional"]).subarray(0, -15), "invalid"],
       ["truncated ZIP", docx().subarray(0, -10), "invalid"],
       [
@@ -210,6 +246,53 @@ describe.skipIf(process.env.OPENCHARTER_CONVERSION_INTEGRATION !== "1")(
       [
         "PNG with a reserved interlace method",
         docxWithImage("png", png(1, 1, onePixel, { interlace: 2 })),
+        "invalid",
+      ],
+      ["PNG with zero width", docxWithImage("png", png(0, 1)), "invalid"],
+      ["PNG with zero height", docxWithImage("png", png(1, 0)), "invalid"],
+      [
+        "PNG with a dimension outside the header range",
+        docxWithImage("png", png(1, 2 ** 31)),
+        "invalid",
+      ],
+      [
+        "PNG with a reserved color type",
+        docxWithImage("png", png(1, 1, onePixel, { colorType: 1 })),
+        "invalid",
+      ],
+      [
+        "PNG with an invalid bit depth for truecolor",
+        docxWithImage("png", png(1, 1, rgbPixel, { colorType: 2, depth: 4 })),
+        "invalid",
+      ],
+      [
+        "indexed PNG missing its required palette",
+        docxWithImage("png", png(1, 1, onePixel, { colorType: 3 })),
+        "invalid",
+      ],
+      [
+        "grayscale PNG with a forbidden palette",
+        docxWithImage("png", png(1, 1, onePixel, { palette })),
+        "invalid",
+      ],
+      [
+        "grayscale PNG with alpha and a forbidden palette",
+        docxWithImage(
+          "png",
+          png(1, 1, grayAlphaPixel, { colorType: 4, palette }),
+        ),
+        "invalid",
+      ],
+      [
+        "indexed PNG with more palette entries than its bit depth allows",
+        docxWithImage(
+          "png",
+          png(1, 1, onePixel, {
+            colorType: 3,
+            depth: 1,
+            palette: Buffer.concat([palette, Buffer.of(0, 0, 0)]),
+          }),
+        ),
         "invalid",
       ],
       [

@@ -43,9 +43,15 @@ version as the anchor for page citations.
   and the single-volume ZIP must have consistent local and central entry records, including
   any streaming data descriptors. ZIP64 and alternate Unicode path records are excluded.
   Entries must have distinct safe paths, expand to their declared lengths and pass CRC checks.
+  Malformed Office XML declarations, including unknown or unsupported encodings, return `invalid`.
   Plain document text, slides and single-image PNG/JPEG resources are included. Images must
   pass format-specific framing checks and decode within a limit of 16,777,216 pixels per image.
-  PNG headers must declare supported compression, filter and interlace methods.
+  PNG dimensions must each be between 1 and 2,147,483,647. PNG compression and filter methods
+  must be 0, and interlace must be 0 or 1. Grayscale accepts bit depths 1, 2, 4, 8 and 16 and
+  grayscale with alpha accepts 8 and 16. Palettes are forbidden for both grayscale types.
+  Indexed color requires a palette before image data, with at least one entry and at most
+  2, 4, 16 or 256 entries at bit depths 1, 2, 4 or 8, respectively. Truecolor with or without
+  alpha accepts 8 and 16 bits per sample and permits an optional palette of 1 to 256 entries.
   Spreadsheet files, legacy Office, ODF, RTF, HTML, templates, macros, embedded packages and
   objects, external relationships, hyperlinks, Word field instructions and unrecognized
   extension parts are outside the accepted profile. Common files using excluded features need a safe
@@ -61,6 +67,9 @@ version as the anchor for page citations.
   up to 256 pages, 65,536 UTF-16 code units per page and 1,048,576 across all pages.
   Exceeding a limit rejects the document so a citation never points into truncated text.
   No operation returns HTML or a browser-ready preview.
+
+Acceptance indicates that the source met the bounded upload policy for the supported subset.
+Formal standards conformance and successful rendering require separate verification.
 
 The [converter sandbox](converter-sandbox.md) supplies the process, time, scratch, filesystem
 and network limits. The parser receives only the selected bytes and the operation name.
