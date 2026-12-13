@@ -116,6 +116,10 @@ export function replayCompanyRecordHistory(input: {
     const recordId = record_id.toLowerCase();
     const recordKey = `${record_type}:${recordId}`;
     const action = before === null ? "created" : "updated";
+    const beforeKey = stateKey(before);
+    const afterKey = stateKey(after);
+    const hasAppointmentEvidence =
+      record_type === "role_held" && source !== null;
     if (
       event.company_id.toLowerCase() !== tenant ||
       seen.has(id) ||
@@ -124,13 +128,14 @@ export function replayCompanyRecordHistory(input: {
       (record_type === "company_profile" && recordId !== tenant) ||
       ((record_type === "person" || record_type === "organization") &&
         source !== null) ||
-      (latest.get(recordKey) ?? "null") !== stateKey(before)
+      (latest.get(recordKey) ?? "null") !== beforeKey ||
+      (beforeKey === afterKey && !hasAppointmentEvidence)
     ) {
       throw new Error("Invalid company record history");
     }
 
     seen.add(id);
-    latest.set(recordKey, stateKey(after));
+    latest.set(recordKey, afterKey);
     if (time > cutoffKey) continue;
 
     timeline.push(event);

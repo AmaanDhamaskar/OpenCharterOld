@@ -210,11 +210,12 @@ Collections follow the order their create events appear in the timeline. An abse
 
 Creation requires a null `before`, and both actions require a canonical `after`. Directory events
 contain only `name` in each snapshot and always have `source: null`. Profile and appointment events
-can carry evidence with its exact document and version IDs. A valid appointment edit can add
-evidence while leaving its state unchanged. Each event must match its record type, tenant and
-nonprivileged Record scope. UUID identity comparisons ignore letter case and retain the projected
-values. Invalid projections, duplicate event IDs and inconsistent chains throw a fixed error that
-omits input details. Replay validates all supplied rows, including any later than the cutoff.
+can carry evidence with its exact document and version IDs. Updates require a change in the snapshot
+unless an appointment update carries evidence. Each event must match its record type, tenant and
+nonprivileged Record scope. Replay compares event, tenant and record IDs case-insensitively and
+retains the projected values. Snapshot comparisons use the exact stored field values, including UUID
+references. Invalid projections, duplicate event IDs and inconsistent chains throw a fixed error
+that omits input details. Replay validates all supplied rows, including any later than the cutoff.
 
 Choose the historical appointment snapshot using the event cutoff. Pass its `state` and an explicit
 `YYYY-MM-DD` date to `appointmentCoversDate` to test the term's inclusive civil dates. A null end

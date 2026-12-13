@@ -236,6 +236,65 @@ describe("company record history", () => {
     ).toEqual([upperCaseProfile, profileUpdate]);
   });
 
+  it("requires exact UUID reference values in before snapshots", () => {
+    const changedReference = event(6, third, {
+      record_type: "company_profile",
+      record_id: companyId,
+      source: null,
+      before: {
+        ...initialProfile,
+        registered_agent: {
+          kind: "organization",
+          id: directoryId.toUpperCase(),
+        },
+      },
+      after: updatedProfile,
+    });
+    expect(() => replay([profile, changedReference])).toThrow(
+      /^Invalid company record history$/u,
+    );
+  });
+
+  it.each([
+    ["person", person, personUpdate],
+    ["organization", organization, organizationUpdate],
+    [
+      "profile with evidence",
+      profile,
+      {
+        ...profileUpdate,
+        payload: { ...profileUpdate.payload, source: evidence },
+      },
+    ],
+    [
+      "appointment without evidence",
+      appointment,
+      {
+        ...appointmentUpdate,
+        payload: { ...appointmentUpdate.payload, source: null },
+      },
+    ],
+  ])("rejects an unchanged %s update", (_description, create, update) => {
+    const unchanged = {
+      ...update,
+      payload: { ...update.payload, after: create.payload.after },
+    };
+    expect(() => replay([create, unchanged])).toThrow(
+      /^Invalid company record history$/u,
+    );
+  });
+
+  it("accepts a changed appointment without evidence", () => {
+    const manualUpdate = {
+      ...appointmentUpdate,
+      payload: { ...appointmentUpdate.payload, source: null },
+    };
+    expect(replay([appointment, manualUpdate]).timeline).toEqual([
+      appointment,
+      manualUpdate,
+    ]);
+  });
+
   it.each([
     ["no time", "2024-02-29"],
     ["no seconds", "2024-02-29T10:30Z"],
