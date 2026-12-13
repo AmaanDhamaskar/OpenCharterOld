@@ -66,7 +66,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T05](M1-T05-vault-writes.md) | Atomic document and version writes | in_review | `task/M1-T05-vault-writes` | 1 | PR #31 at 5117a8c. Fresh reviewer assigned for lock order and the three reproducible two-session checks. |
 | [M1-T06](M1-T06-vault-reads.md) | Authorize and audit sensitive content reads | todo | `task/M1-T06-vault-reads` | 0 | Wait for T05. |
 | [M1-T07](M1-T07-worker-boundary.md) | Authenticated web-to-worker vault transport | changes_requested | `task/M1-T07-worker-boundary` | 1 | First fix executor assigned for response completion and cancellation at the worker deadline. |
-| [M1-T08](M1-T08-safe-conversion.md) | Isolated file inspection, text extraction and conversion | todo | `task/M1-T08-safe-conversion` | 0 | Wait for T04 and T25. |
+| [M1-T08](M1-T08-safe-conversion.md) | Isolated file inspection, text extraction and conversion | todo | `task/M1-T08-safe-conversion` | 0 | T25 merged. The T04 data format is fixed, so conversion can proceed independently. |
 | [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T05, T06, T07, T08 and T24. |
 | [M1-T10](M1-T10-record-tables.md) | Company profiles and role history persistence | todo | `task/M1-T10-record-tables` | 0 | Wait for T03, T24 and T26. |
 | [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | todo | `task/M1-T11-analysis-jobs` | 0 | Wait for T09, T10. |
