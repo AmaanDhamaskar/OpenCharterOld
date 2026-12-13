@@ -96,7 +96,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T33](M1-T33-scalar-punctuation.md) | Consistent punctuation in monetary scales and range connectors | changes_requested | `task/M1-T33-scalar-punctuation` | 1 | Round 1. First fix executor assigned to preserve distinct prose bullets beginning with Including. Limit inclusive qualifiers to word connectors. |
 | [M1-T34](M1-T34-vault-download.md) | Authenticated original version download handler | todo | `task/M1-T34-vault-download` | 0 | Wait for T02, T06, T07, T31. |
 | [M1-T35](M1-T35-vault-catalog.md) | Document metadata worker handler | todo | `task/M1-T35-vault-catalog` | 0 | Wait for T07, T24, T31. |
-| [M1-T36](M1-T36-directory-length.md) | Align directory input length with SQL and documentation | in_progress | `task/M1-T36-directory-length` | 0 | Executor assigned to match T26 Unicode input bounds without changing normalized stored names. |
+| [M1-T36](M1-T36-directory-length.md) | Align directory input length with SQL and documentation | in_review | `task/M1-T36-directory-length` | 0 | PR #40 at faa0113. Fresh reviewer assigned to verify agreement with SQL and the stored name limit. |
 | [M1-T37](M1-T37-leadership-history.md) | Dated officer and director appointments | todo | `task/M1-T37-leadership-history` | 0 | Split from T10 to keep the profile and leadership changes independently reviewable. Wait for T10. |
 
 ## Local verification environment
