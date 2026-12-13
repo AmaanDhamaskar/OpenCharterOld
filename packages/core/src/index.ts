@@ -9,6 +9,15 @@ export {
 } from "./roles.ts";
 export type { MembershipRole, Role, WorkspaceScope } from "./roles.ts";
 
+export {
+  compareVaultSearchResults,
+  matchesVaultSearchResponse,
+  vaultSearchLimits,
+  vaultSearchRequestSchema,
+  vaultSearchResponseSchema,
+} from "./vault-search.ts";
+export type { VaultSearchResult } from "./vault-search.ts";
+
 export { canViewPrivileged, roleViewSchema } from "./role-views.ts";
 export type { RoleView } from "./role-views.ts";
 
