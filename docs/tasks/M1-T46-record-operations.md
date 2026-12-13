@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T46-record-operations |
 | Base | milestone/M1 |
 | Depends on | T03, T10, T32, T36, T37, T41 |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #63 at 6433d2b. Second review assigned for revision validation and binding to authorized render targets. The executor passed 949 unit tests.
 
 - in_review — APPROVE. Hosted run 49112647555 passed. 949 unit tests passed. The reviewer verified exact revision checks and scoped references.
+
+- done — PR #63 squash-merged. T19 will use server-captured company and edit targets. A save with appointment evidence must advance the revision.
