@@ -36,3 +36,5 @@ apps/worker/src/documents/service-rpc*.ts and docs/vault-rpc.md only. Use T07’
 - in_review — PR #35 at b8afe68. Fresh review reassigned after restart. Hosted run 49054401695 passed.
 
 - changes_requested — Round 1. Queue the HTTP 500 and P0002 handling fix for the next executor slot. The reviewer confirmed the actual status on an isolated PostgREST 16.6 instance.
+
+- changes_requested — First fix executor assigned to map the measured PostgREST 500/P0002 response to inaccessible and keep other server failures unavailable.
