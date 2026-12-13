@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T56-access-pagination |
 | Base | milestone/M1 |
 | Depends on | M0-T07, T32 |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Queue after the current vault browser work. Fix truncation in the admin view found while checking the T54 owner selection issue.
 
 - in_progress — Executor assigned the isolated access page, helpers and existing auth spec only. T55 keeps vault and Playwright discovery. Serialize browser tests behind current work. The T54 membership cursor passed with a 97-row API cap.
+
+- in_review — PR #66 at 0185f5b. Fresh independent review assigned.
