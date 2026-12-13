@@ -111,7 +111,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T48](M1-T48-upload-route.md) | Same-origin web upload for documents and versions | todo | `task/M1-T48-upload-route` | 0 | Wait for T09, T28, T41, T45. |
 | [M1-T49](M1-T49-extraction-polling.md) | Lease-aware extraction polling and settlement | in_progress | `task/M1-T49-extraction-polling` | 0 | Executor assigned lease-aware polling, shutdown and settlement using the reviewed T42 client. Keep the T12 processing callback independent from worker startup and synchronous vault handlers. |
 | [M1-T50](M1-T50-extraction-payloads.md) | Canonical page and proposal validation for storage and review | todo | `task/M1-T50-extraction-payloads` | 0 | Wait for T04, T38. |
-| [M1-T51](M1-T51-company-history.md) | Point-in-time company and directory history | in_progress | `task/M1-T51-company-history` | 0 | Executor assigned company event reconstruction and tests. T22 retains current authorization checks, data loading and history presentation. |
+| [M1-T51](M1-T51-company-history.md) | Point-in-time company and directory history | in_review | `task/M1-T51-company-history` | 0 | PR #54 at d7dac4b. Fresh independent review assigned. |
 | [M1-T52](M1-T52-vault-history.md) | Point-in-time document metadata and version history | todo | `task/M1-T52-vault-history` | 0 | Wait for T05, T24, T38, T13, T51. |
 
 ## Local verification environment
