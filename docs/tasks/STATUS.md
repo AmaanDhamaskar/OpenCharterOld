@@ -67,7 +67,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T06](M1-T06-vault-reads.md) | Authorize and audit sensitive content reads | in_progress | `task/M1-T06-vault-reads` | 0 | Executor assigned the only active migration. Check authority before sensitive reads and audit atomically. Preserve the worker-only RPC boundary. |
 | [M1-T07](M1-T07-worker-boundary.md) | Authenticated web-to-worker vault transport | in_review | `task/M1-T07-worker-boundary` | 1 | PR #32 at a0cbb4a. Fresh reviewer assigned to verify response completion and cancellation. |
 | [M1-T08](M1-T08-safe-conversion.md) | Isolated file inspection, text extraction and conversion | in_progress | `task/M1-T08-safe-conversion` | 0 | Executor assigned conversion and content inspection using T25 isolation. Verify real Office files, synthetic PDFs and the fail-closed path. |
-| [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T05, T06, T07, T08 and T24. |
+| [M1-T09](M1-T09-vault-service.md) | Worker encryption, storage and audited version retrieval | todo | `task/M1-T09-vault-service` | 0 | Wait for T06, T07, T08, T24 and T31. |
 | [M1-T10](M1-T10-record-tables.md) | Company profiles and role history persistence | todo | `task/M1-T10-record-tables` | 0 | Wait for T03, T24 and T26. |
 | [M1-T11](M1-T11-analysis-jobs.md) | Durable extraction jobs and encrypted results | todo | `task/M1-T11-analysis-jobs` | 0 | Wait for T09, T10. |
 | [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Wait for T02, T04, T08, T09, T11. |
@@ -89,6 +89,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T28](M1-T28-vault-client.md) | Server-side vault client for the web app | done | `task/M1-T28-vault-client` | 3 | PR #27 squash-merged. Round 3 verified fresh membership and expiry checks, uncached transport and rejection of compressed responses. |
 | [M1-T29](M1-T29-scalar-citations.md) | Recognize complete date and amount citations | changes_requested | `task/M1-T29-scalar-citations` | 2 | Round 2. Second fix executor assigned to use consistent counterpart rules across all documented forms and preserve punctuated prose. Keep bounded matching and offsets. |
 | [M1-T30](M1-T30-passage-ranking.md) | Offline ranking for authorized document passages | changes_requested | `task/M1-T30-passage-ranking` | 1 | First fix executor assigned to preserve the inclusive cosine threshold at floating-point boundaries. |
+| [M1-T31](M1-T31-service-rpc.md) | Private worker client for scoped vault procedures | todo | `task/M1-T31-service-rpc` | 0 | Split the bounded PostgREST transport from T09. Integrate after the T07 worker dependency lands. |
 
 ## Local verification environment
 
