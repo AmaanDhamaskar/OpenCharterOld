@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T14-term-service |
 | Base | milestone/M1 |
 | Depends on | T12, T13, T39, T43, T50, T53, T60, T62 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T60 for each encrypted decision and T50 to verify the immutable source material first. Keep all RPC and authority checks in T14.
 
 - todo — Use T62 shared schemas for the review and decide handlers. Keep the browser response limited to one requested page of text and the bounded review list.
+
+- in_progress — Executor assigned worker review and decision operations using T53, T50, T60 and T62. Verify evidence from audited reads, allow historical reads under current authority, and keep decisions current-head only. Echo the submission UUID only on a matching receipt.
