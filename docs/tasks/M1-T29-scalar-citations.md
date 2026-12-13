@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T29-scalar-citations |
 | Base | task/M1-T04-term-proposals |
 | Depends on | T04 candidate f06b6a8 |
@@ -58,3 +58,5 @@ After the earlier direct fixes I split the punctuation work into T33. Combined r
 - in_review — PR #30 at 2a9d235. Fresh fifth review assigned to the revised endpoint and numbered prose classifier. The executor passed all 493 unit tests.
 
 - changes_requested — Round 5. First fix of the rewrite assigned for invisible separators at currency boundaries, consistent CHF recognition and dotted day endpoints. Hosted run 49074943287 passed. Preserve previous positive controls.
+
+- in_review — PR #30 at 3d788da. Fresh sixth review assigned for the combined boundary rules and prior regressions. All 514 unit tests passed for the executor.
