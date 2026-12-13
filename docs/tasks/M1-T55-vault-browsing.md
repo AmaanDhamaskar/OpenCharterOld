@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T55-vault-browsing |
 | Base | milestone/M1 |
 | Depends on | T32, T41, T45 |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T32, T41, T45.
 
 - in_progress — Executor assigned scoped browsing, folder and version navigation, preserving T32. T16 will connect upload, editing and download. Reserve changes to authenticated browser discovery for this task until integrated.
+
+- in_review — PR #62 at 4af94f3. Fresh independent review assigned.
