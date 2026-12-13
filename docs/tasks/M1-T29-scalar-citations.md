@@ -86,3 +86,5 @@ The prior rewrite passed its targeted invisible-token and bullet checks. I read 
 - in_review — PR #30 at 1d05e5f. Fresh ninth review assigned to the entire scalar diff. The executor passed 573 tests including signed ranges, wrapped numbered prose and non-scalar line handling.
 
 - changes_requested — Round 9. Second fix of the round 7 rewrite queued for consistency across supported signs and ordinal punctuation. Hosted run 49096426139 and all 573 tests passed.
+
+- changes_requested — Second fix of the round 7 rewrite assigned for a shared sign set and directly adjacent opening punctuation in numbered prose. Preserve numeric continuations and original spans.
