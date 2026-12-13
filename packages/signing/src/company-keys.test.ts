@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+/// <reference lib="es2024.arraybuffer" />
+
 import { Buffer } from "node:buffer";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { generateCompanyKey, loadMasterKey } from "./index.ts";
+import {
+  generateCompanyKey,
+  loadMasterKey,
+  openDocumentPayload,
+  sealDocumentPayload,
+  type DocumentEncryptionContext,
+} from "./index.ts";
 
 const companyId = "c3e77136-da77-4ff5-b92a-6a9e9aa998c3";
 const otherCompanyId = "d85fb06a-29d1-4dee-aa76-c493169f68cc";
@@ -40,6 +48,69 @@ describe("company key wrapping", () => {
         .unwrapCompanyKey(companyId, storedEnvelope)
         .equals(companyKey),
     ).toBe(true);
+  });
+
+  it("round-trips offset Uint8Array and Buffer subarrays through wrapping and document encryption", () => {
+    const wrapper = loadMasterKey();
+    const companyKey = generateCompanyKey();
+    const context: DocumentEncryptionContext = {
+      companyId,
+      documentId: randomUUID(),
+      versionId: randomUUID(),
+      purpose: "original",
+    };
+    const plaintext = Buffer.from("Synthetic document");
+
+    for (const backing of [new Uint8Array(40), Buffer.alloc(40)]) {
+      const view = backing.subarray(3, 35);
+      view.set(companyKey);
+
+      const wrapped = wrapper.wrapCompanyKey(companyId, view);
+      const unwrapped = wrapper.unwrapCompanyKey(companyId, wrapped);
+      const sealed = sealDocumentPayload(view, context, plaintext);
+
+      expect(unwrapped.equals(companyKey)).toBe(true);
+      expect(
+        openDocumentPayload(unwrapped, context, sealed).equals(plaintext),
+      ).toBe(true);
+    }
+  });
+
+  it.each([31, 33])(
+    "rejects %i native bytes when the byteLength property reports 32",
+    (length) => {
+      const wrapper = loadMasterKey();
+      const view = new Uint8Array(length);
+      Object.defineProperty(view, "byteLength", { value: 32 });
+
+      expect(() => wrapper.wrapCompanyKey(companyId, view)).toThrow(
+        "Unable to wrap company key.",
+      );
+    },
+  );
+
+  it("rejects a detached company key view", () => {
+    const wrapper = loadMasterKey();
+    const backing = new ArrayBuffer(32);
+    const view = new Uint8Array(backing);
+    Object.defineProperty(view, "byteLength", { value: 32 });
+    backing.transfer();
+
+    expect(() => wrapper.wrapCompanyKey(companyId, view)).toThrow(
+      "Unable to wrap company key.",
+    );
+  });
+
+  it("rejects a company key view whose backing buffer shrinks out of bounds", () => {
+    const wrapper = loadMasterKey();
+    const backing = new ArrayBuffer(33, { maxByteLength: 33 });
+    const view = new Uint8Array(backing, 1, 32);
+    Object.defineProperty(view, "byteLength", { value: 32 });
+    backing.resize(32);
+
+    expect(() => wrapper.wrapCompanyKey(companyId, view)).toThrow(
+      "Unable to wrap company key.",
+    );
   });
 
   it("generates independent company keys and uses a fresh nonce for every wrap", () => {

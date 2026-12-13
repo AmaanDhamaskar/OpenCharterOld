@@ -7,8 +7,8 @@ import {
   hkdfSync,
   randomBytes,
 } from "node:crypto";
-import { types } from "node:util";
 import { z } from "zod";
+import { companyKeySchema, fixedByteViewSchema } from "./byte-views.ts";
 
 export const MAX_DOCUMENT_PAYLOAD_BYTES = 8 * 1024 * 1024;
 
@@ -21,24 +21,6 @@ const nonceBytes = 12;
 const tagBytes = 16;
 const options = { authTagLength: tagBytes };
 
-const fixedByteViewSchema = z
-  .custom<Uint8Array>(types.isUint8Array)
-  .transform((value) => {
-    const prototype = Uint8Array.prototype;
-    // The iterator method checks for detached and out-of-bounds views.
-    prototype.values.call(value);
-
-    const buffer = Reflect.get(prototype, "buffer", value) as ArrayBufferLike;
-    const offset = Reflect.get(prototype, "byteOffset", value) as number;
-    const length = Reflect.get(prototype, "byteLength", value) as number;
-
-    // Capture the native span with an explicit length so backing-buffer growth
-    // cannot expand the validated input passed to crypto.
-    return new Uint8Array(buffer, offset, length);
-  });
-const companyKeySchema = fixedByteViewSchema.refine(
-  (value) => value.byteLength === keyBytes,
-);
 const plaintextSchema = fixedByteViewSchema.refine(
   (value) => value.byteLength <= MAX_DOCUMENT_PAYLOAD_BYTES,
 );
