@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T35-vault-catalog |
 | Base | milestone/M1 |
 | Depends on | T07, T24, T31 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #42 at 4fcfed2. Fresh second review assigned to check database-compatible title preservation and rejection handling.
 
 - in_review — APPROVE. Hosted run 49068949930 passed. The reviewer passed 572 unit tests and verified title preservation and rejection handling.
+
+- done — PR #42 squash-merged. Scoped catalog updates are ready for T09 registration. T16 will use the documented payload.
