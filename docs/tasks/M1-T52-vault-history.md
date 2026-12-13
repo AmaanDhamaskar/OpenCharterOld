@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T52-vault-history |
 | Base | milestone/M1 |
 | Depends on | T05, T24, T38, T13, T51 |
@@ -58,3 +58,5 @@ I read all four files at fec3531 and compared the replay to the catalog writers.
 - in_review — PR #60 at 4f240ea. Round 4 assigned for the complete replay, including exact append time and microsecond rollover. The executor passed 928 tests.
 
 - in_review — APPROVE. Hosted run 49114292632 passed. 928 tests passed. Independent review confirmed exact T05 and T24 clock rules, rollover and incomplete history rejection.
+
+- done — PR #60 squash-merged. T58 can replay authorized catalog and evidence metadata. T22 must recheck exact source links before display.
