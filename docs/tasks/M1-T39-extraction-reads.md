@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T39-extraction-reads |
 | Base | milestone/M1 |
 | Depends on | T13 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use separately bounded reads for large results, including historical decisions. See [decision 0011](../decisions/0011-term-decisions.md).
 
 - todo — Read up to 128 decisions for the exact version together, separately from large derivatives. T13 applies a 16 KiB limit per decision.
+
+- in_progress — Executor assigned the next migration after T13. Serve scoped status, auditable derivative and decision reads and keyset search candidates. Separate reads must fit T31 bounds.
