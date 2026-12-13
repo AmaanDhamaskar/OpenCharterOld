@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T15-vault-search |
 | Base | milestone/M1 |
 | Depends on | T12, T14, T30, T39, T50, T53 |
@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #77 at 9ed31ad. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49160006255 passed. The independent run passed 1,988 unit tests, checked exclusion before decryption and verified bounded continuation, exact locators and offline semantic scoring.
+
+- done — PR #77 squash-merged. T70 resolves the scoped version path. T18 orders matches across loaded two-document windows and shows when the search can continue.
