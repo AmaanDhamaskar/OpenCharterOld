@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T09-vault-service |
 | Base | milestone/M1 |
 | Depends on | T05, T06, T07, T08, T24, T31, T34, T35 |
@@ -31,6 +31,14 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 The reviewed T08 and T25 components lack a caller cancellation parameter. Extend their internal interfaces only as needed to thread an optional AbortSignal through inspection and conversion into the existing sandbox cleanup path. Preserve the fixed error model and all runtime restrictions. Use the upload request signal in T09 and document the optional argument for the T12 processor. Cover cancellation before startup, during active execution, cleanup and zero persistence on an interrupted inspection. Verify the real sandbox and converter integration suites as well as the worker suite.
 
+## Rewritten scope after round 3
+
+I read the entire 20-file diff at 7b385a5. The caller, company, original bytes, key, receipt and abort signal are bound through the upload. The default sample still breaks inspection because the sandbox receives an empty optional Office path even in inspect mode. Sorting all processes by descending PID also does not prevent a full scan before a new fixture starts. Keep PR #57 open and rewrite these two points before full independent review.
+
+- [ ] Separate inspection from the Office installation setting. Treat an empty optional path as absent during conversion. Preserve isolation and reject unsafe nonempty paths for conversion. Cover real PDF inspection and upload under the sample blank setting and preserve the configured conversion path.
+- [ ] Make the active cancellation test wait for the actual fixture without costly scans of unrelated processes. Keep assertions for termination, cleanup and interruption before persistence. Do not raise production timeouts or relax sandbox restrictions.
+- [ ] Run the worker checks, real sandbox and converter integration tests. Update the related setup documentation.
+
 ## Log
 
 - todo — Wait for T05, T06, T07, T08, T24.
@@ -52,3 +60,5 @@ The reviewed T08 and T25 components lack a caller cancellation parameter. Extend
 - changes_requested — Second fix assigned. Extend the sandbox cancellation path to cover active inspection and verify it with the real converter and isolation tests.
 
 - in_review — PR #57 at 7044cd1. Third review assigned after cancellation was extended to active conversion. The executor passed 93 real sandbox and conversion checks.
+
+- changes_requested — I reviewed the full diff at the fix limit. Rewrite the optional converter path and cancellation probe. The sample configuration must work for PDF uploads. Executor assigned. Hosted run 49105605487 passed.
