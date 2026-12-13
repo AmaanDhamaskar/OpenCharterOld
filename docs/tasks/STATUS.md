@@ -73,7 +73,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T12](M1-T12-analysis-worker.md) | Process version jobs and store source-bound suggestions | todo | `task/M1-T12-analysis-worker` | 0 | Wait for T02, T04, T08, T09, T11. |
 | [M1-T13](M1-T13-confirmed-terms.md) | Verified term decisions and immutable provenance | todo | `task/M1-T13-confirmed-terms` | 0 | Wait for T11. |
 | [M1-T14](M1-T14-term-service.md) | Audited page retrieval and term review operations | todo | `task/M1-T14-term-service` | 0 | Wait for T12, T13. |
-| [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Wait for T12, T14. |
+| [M1-T15](M1-T15-vault-search.md) | Authorized full-text and semantic document search | todo | `task/M1-T15-vault-search` | 0 | Wait for T12, T14 and T30. |
 | [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Wait for T07, T09 and T28. |
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
 | [M1-T18](M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
@@ -88,6 +88,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T27](M1-T27-key-input.md) | Validate company-key input lengths consistently | done | `task/M1-T27-key-input` | 1 | PR #28 squash-merged. The M0 wrapper and document API now share private native byte validation. M0 format compatibility verified. |
 | [M1-T28](M1-T28-vault-client.md) | Server-side vault client for the web app | changes_requested | `task/M1-T28-vault-client` | 2 | Second fix executor assigned. Keep vault authorization reads fresh in development, check expiry immediately before sending, and reject compressed transfer coding. May adjust the server client configuration and relevant tests. |
 | [M1-T29](M1-T29-scalar-citations.md) | Recognize complete date and amount citations | changes_requested | `task/M1-T29-scalar-citations` | 1 | First fix executor assigned to cover inclusive punctuation, abbreviated year endpoints and numbered prose. Keep the original citations and bounded matching. |
+| [M1-T30](M1-T30-passage-ranking.md) | Offline ranking for authorized document passages | todo | `task/M1-T30-passage-ranking` | 0 | Split from T15 so ranking quality and access control receive separate testing. |
 
 ## Local verification environment
 
