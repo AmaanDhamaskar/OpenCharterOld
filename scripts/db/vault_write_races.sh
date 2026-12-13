@@ -138,6 +138,7 @@ set lock_timeout = '250ms';
 select vault_race.require_append_error('member', 'legal-document', 'P0002', 'Document unavailable');
 select vault_race.require_append_error('counsel', 'legal-document', 'P0002', 'Document unavailable');
 select vault_race.require_append_error('member', 'missing-document', 'P0002', 'Document unavailable');
+select vault_race.require_edit_error('member', 'legal-document', 'legal-document-first', 1, 'P0002', 'Document unavailable');
 SQL
 commit_writer
 sql observer <<'SQL'
@@ -148,4 +149,69 @@ select vault_race.require((select document_id = md5('record-document')::uuid and
 select vault_race.require((select count(*) = 1 from public.events
   where kind = 'vault.document.version_appended' and payload #>> '{source,document_version_id}' = md5('winning-version')::uuid::text));
 SQL
-echo 'Restricted appends returned the missing-document error while the row remained locked.'
+echo 'Restricted writes returned the missing-document error while the row remained locked.'
+
+start_writer "set local role service_role;
+  select vault_race.require(vault_race.edit('admin', 'record-document', 'winning-version', 1, 'winning-tag') = 2);"
+sql contender 3>&- <<'SQL' &
+set role service_role;
+select vault_race.require_edit_error('member', 'record-document', 'winning-version', 1,
+  '23505', 'Document metadata or head changed');
+SQL
+contender_pid=$!
+assert_contender_waits "$contender_pid"
+commit_writer
+wait "$contender_pid"
+sql observer <<'SQL'
+select vault_race.require((select count(*) = 1 and bool_and(tag = 'winning-tag') from public.document_tags));
+select vault_race.require((select count(*) = 1 and bool_and(payload #>> '{after,metadata_revision}' = '2'
+  and payload #>> '{source,document_version_id}' = md5('winning-version')::uuid::text)
+  from public.events where kind = 'vault.document.metadata_edited'));
+SQL
+echo 'Only one concurrent edit advanced the metadata revision and stored its tag.'
+
+start_writer "set local role service_role;
+  select vault_race.require(vault_race.append('admin', 'record-document', 'new-head', 'winning-version') = 3);"
+sql contender 3>&- <<'SQL' &
+begin isolation level repeatable read;
+set local role service_role;
+select vault_race.require_edit_error('member', 'record-document', 'winning-version', 2,
+  '40001', 'could not serialize access due to concurrent update');
+rollback;
+SQL
+contender_pid=$!
+assert_contender_waits "$contender_pid"
+commit_writer
+wait "$contender_pid"
+echo 'A version append invalidated an edit waiting with a stale repeatable-read snapshot.'
+
+start_writer "with locked as (
+  select 1 from public.companies where company_id = md5('tenant')::uuid for update
+) select vault_race.require((select count(*) = 1 from locked));
+update public.memberships set workspace_scopes = '{}'
+  where company_id = md5('tenant')::uuid and user_id = md5('member')::uuid;"
+sql contender 3>&- <<'SQL' &
+set role service_role;
+select vault_race.require_edit_error('member', 'record-document', 'new-head', 2, 'P0002', 'Document unavailable');
+SQL
+contender_pid=$!
+assert_contender_waits "$contender_pid"
+commit_writer
+wait "$contender_pid"
+echo 'A waiting edit enforced the workspace revocation after it committed.'
+
+sql observer <<'SQL'
+select vault_race.require((
+  select d.metadata_revision = 2 and d.updated_at = max(e.created_at)
+    and count(distinct e.created_at) = 4
+    and array_agg(e.kind order by e.created_at) = array[
+      'vault.document.created', 'vault.document.version_appended',
+      'vault.document.metadata_edited', 'vault.document.version_appended'
+    ]
+  from public.documents as d
+  join public.events as e on e.company_id = d.company_id and e.payload ->> 'record_id' = d.id::text
+  where d.company_id = md5('tenant')::uuid and d.id = md5('record-document')::uuid
+  group by d.id
+));
+SQL
+echo 'The document timestamp matches its latest event and its event times are ordered.'
