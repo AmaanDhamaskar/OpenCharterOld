@@ -77,7 +77,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T16](M1-T16-vault-ui.md) | Vault browsing, upload and version history | todo | `task/M1-T16-vault-ui` | 0 | Wait for T07, T09 and T28. |
 | [M1-T17](M1-T17-review-ui.md) | Review document suggestions alongside their sources | todo | `task/M1-T17-review-ui` | 0 | Wait for T14, T16. |
 | [M1-T18](M1-T18-search-ui.md) | Document search and source navigation | todo | `task/M1-T18-search-ui` | 0 | Wait for T15, T17. |
-| [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Wait for T03, T10, T16. |
+| [M1-T19](M1-T19-record-ui.md) | Company profile, directory and leadership history | todo | `task/M1-T19-record-ui` | 0 | Wait for T10, T16 and T32. |
 | [M1-T20](M1-T20-obligations-links.md) | Obligation tracking and tenant-safe record links | todo | `task/M1-T20-obligations-links` | 0 | Wait for T10, T13. |
 | [M1-T21](M1-T21-obligation-ui.md) | Scoped obligations and evidence navigation | todo | `task/M1-T21-obligation-ui` | 0 | Wait for T19, T20. |
 | [M1-T22](M1-T22-record-history.md) | Point-in-time record reconstruction and event timeline | todo | `task/M1-T22-record-history` | 0 | Wait for T13, T19, T21. |
@@ -90,6 +90,7 @@ Only one task owns new migrations at a time. Use dedicated disposable Supabase p
 | [M1-T29](M1-T29-scalar-citations.md) | Recognize complete date and amount citations | in_review | `task/M1-T29-scalar-citations` | 2 | PR #30 at a2a6034. Fresh reviewer assigned after the second fix to verify exact citations, counterpart handling and the documented limits. |
 | [M1-T30](M1-T30-passage-ranking.md) | Offline ranking for authorized document passages | changes_requested | `task/M1-T30-passage-ranking` | 1 | First fix executor assigned to preserve the inclusive cosine threshold at floating-point boundaries. |
 | [M1-T31](M1-T31-service-rpc.md) | Private worker client for scoped vault procedures | todo | `task/M1-T31-service-rpc` | 0 | Split the bounded PostgREST transport from T09. Integrate after the T07 worker dependency lands. |
+| [M1-T32](M1-T32-directory-ui.md) | People and organization directory in the Record workspace | todo | `task/M1-T32-directory-ui` | 0 | Split directory views and edits from T19 using the approved T03 and T26 contracts. |
 
 ## Local verification environment
 

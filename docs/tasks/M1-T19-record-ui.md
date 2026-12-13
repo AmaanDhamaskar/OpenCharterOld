@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T19-record-ui |
 | Base | milestone/M1 |
-| Depends on | T03, T10, T16 |
+| Depends on | T03, T10, T16, T32 |
 | Requirements | REC-1, REC-2, REC-6, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T03, T10, T16.
+
+- todo — T32 delivers directory listing and editing first. Reuse its link, integration and identities in the profile and leadership views.
