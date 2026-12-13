@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T41-vault-listing |
 | Base | milestone/M1 |
 | Depends on | T01, T06, T24, T28 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned bounded server metadata reads for T16. Use the T28 verified session without introducing service credentials or shared cache.
 
 - in_review — PR #48 at d200672. Independent review assigned for tenant and privilege checks, pagination and revision consistency. Disposable PostgREST v16.6 verified the query shapes and denials.
+
+- changes_requested — Round 1. First fix executor assigned to request UTC responses from PostgREST, preserve microsecond ordering and reject year-zero cursors before any data request. Hosted run 49074595403 passed.
