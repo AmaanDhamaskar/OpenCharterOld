@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned bounded lexical and semantic search. Use T53 for current eligible heads and audited text retrieval, T50 to validate the pages and T30 to rank passages. Keep keyset pagination explicit and return exact version and page locators.
 
 - in_progress — T53 pages by eligible document ID. Merge all T30 passage batches within each bounded candidate window. Preserve comparable scores and an explicit continuation across windows, even when no passage matched. T18 must distinguish partial results and order the matches loaded so far.
+
+- in_progress — Scope includes shared pure search schemas, response binding, comparator, types and tests in packages/core for T18. Keep them compatible with both strict vault transports. No changes to the T62 contract or existing ranking weights.
