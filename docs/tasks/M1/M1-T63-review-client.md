@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T63-review-client |
 | Base | milestone/M1 |
 | Depends on | T28, T41, T48, T62 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T28, T41, T48, T62.
 
 - in_progress — Executor assigned the authenticated web caller using T62, T48 and the existing scoped catalog. Bind every receipt and require a unique server-generated submission identifier for each explicit decision.
+
+- in_review — PR #75 at b504eaf. Fresh independent review assigned.
