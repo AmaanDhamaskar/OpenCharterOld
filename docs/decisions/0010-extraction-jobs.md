@@ -19,3 +19,5 @@ T11 handles the job row and scheduling. T38 rechecks the current actor, scope, n
 Use the T02 envelopes separately for text, proposals and Office PDF derivatives. Retain the original for every supported format. Bind each derivative to the company, document, version and purpose. Complete the job only when all required results are persisted in the same transaction. The 8 MiB limit applies to each binary payload. Account for Base64 expansion and JSON overhead. If the combined write exceeds the synchronous vault transport budget, use a separately bounded, worker-only path. Never enlarge the public web or user request limits for background work.
 
 T39 supplies user-authorized status, review and search reads. Never expose ciphertext, wrapped keys or unaudited source text to a browser. Recheck current permissions before access even if a previous listing authorized the document. Keep search results and events free of privileged content. Human decisions remain separate and cannot be made by a processing job.
+
+For the deployed worker RPCs and integration points, see the [extraction queue contract](../extraction-jobs.md).
