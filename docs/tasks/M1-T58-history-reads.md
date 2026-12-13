@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #67 at b2f69d6. Fresh independent review assigned.
 
 - changes_requested — First fix queued for a membership change across the event read. An exact count can still be filtered by temporary loss of permission. Hosted run 49124308483 passed.
+
+- changes_requested — First fix assigned to compare membership identity and revision across a complete history snapshot. Reject temporary grant changes and preserve current denial handling.
