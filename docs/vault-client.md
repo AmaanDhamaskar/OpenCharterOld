@@ -3,7 +3,8 @@
 Use `apps/web/lib/vault` from a server action or a Node.js route handler. The module obtains the
 session from request cookies and verifies the exact access token with Supabase Auth. It discovers the
 user's default company and checks their current membership using that bearer. The worker verifies
-the bearer and applies operation-specific authorization independently.
+the bearer and applies operation-specific authorization independently. The web client checks the
+verified token's expiry again after the membership lookup.
 
 ```ts
 import { z } from "zod";
@@ -35,7 +36,9 @@ literal `http://127.0.0.1` with the listener's port. For cross-host operation co
 HTTPS origin routed to a trusted private TLS proxy. Private routing and disabling request and
 credential logging are deployment responsibilities. An absent or invalid origin disables calls.
 
-The client sends only `POST /vault` with the verified bearer and a UTF-8 JSON envelope. It rejects
+The client sends only `POST /vault` with the verified bearer and a UTF-8 JSON envelope. It uses Node's
+HTTP and HTTPS transport so Next.js response caching stays out of the request path. It rejects
 redirects and compressed or cacheable success responses. Its deadline is 30 seconds. The encoded
-request and streamed JSON response each have a 12 MiB limit. Streamed downloads have an 8 MiB
-limit. See [decision 0009](decisions/0009-vault-transport.md) for the worker contract.
+request and streamed JSON response each have a 12 MiB limit. Streamed downloads have an 8 MiB limit.
+The client closes rejected transfers. See [decision 0009](decisions/0009-vault-transport.md) for the
+worker contract.

@@ -67,8 +67,8 @@ const vaultCredentialSchema = z.object({
   access_token: z
     .string()
     .regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u),
-  expires_at: z.int().positive(),
 });
+const vaultTokenClaimsSchema = z.object({ exp: z.int().positive() });
 
 export async function getVaultSession() {
   const verified = await getVerifiedSession();
@@ -82,13 +82,23 @@ export async function getVaultSession() {
     return { status: "unauthenticated" } as const;
 
   // Cookie session data supplies the candidate token only. Auth verifies that exact token.
-  const { access_token: token, expires_at: expiry } = credential.data;
-  if (expiry * 1000 <= Date.now())
-    return { status: "unauthenticated" } as const;
+  const { access_token: token } = credential.data;
   const tokenUser = await verified.client.auth.getUser(token);
   if (tokenUser.error || tokenUser.data.user?.id !== verified.user.id) {
     return { status: "unauthenticated" } as const;
   }
+
+  let expiry: number;
+  try {
+    const payload = token.split(".")[1] ?? "";
+    const claims: unknown = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8"),
+    );
+    expiry = vaultTokenClaimsSchema.parse(claims).exp * 1000;
+  } catch {
+    return { status: "unauthenticated" } as const;
+  }
+  if (expiry <= Date.now()) return { status: "unauthenticated" } as const;
 
   // Use the verified bearer for both fresh database reads, including after cookie rotation.
   const bearer = `Bearer ${token}`;
@@ -97,8 +107,7 @@ export async function getVaultSession() {
   const membership = await loadSessionMembership(verified, companyId, bearer);
   if (membership?.company_id !== companyId)
     return { status: "forbidden" } as const;
-  if (expiry * 1000 <= Date.now())
-    return { status: "unauthenticated" } as const;
+  if (expiry <= Date.now()) return { status: "unauthenticated" } as const;
 
   return {
     status: "authorized",

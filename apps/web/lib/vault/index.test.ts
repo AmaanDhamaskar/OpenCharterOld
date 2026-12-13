@@ -1,15 +1,28 @@
+import { EventEmitter, once } from "node:events";
+import {
+  createServer,
+  IncomingMessage,
+  request as requestHttp,
+  type ClientRequest,
+} from "node:http";
+import { request as requestHttps } from "node:https";
+import { Socket } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { vaultDownload, vaultJson } from "./index";
 
 vi.mock("server-only", () => ({}));
+vi.mock("node:http", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:http")>()),
+  request: vi.fn(),
+}));
+vi.mock("node:https", () => ({ request: vi.fn() }));
 vi.mock("../auth/supabase", () => ({ createSessionClient: vi.fn() }));
 import { createSessionClient } from "../auth/supabase";
 
 const userId = "00000000-0000-4000-8000-000000000001";
 const companyId = "00000000-0000-4000-8000-000000000002";
 const anotherId = "00000000-0000-4000-8000-000000000003";
-const token = "synthetic.vault.test";
 const payloadSchema = z.object({
   query: z.string(),
   filters: z.strictObject({ tag: z.string() }).optional(),
@@ -28,24 +41,61 @@ const eq = vi.fn();
 const maybeSingle = vi.fn();
 const companyHeader = vi.fn();
 const membershipHeader = vi.fn();
-const fetchVault = vi.fn<typeof fetch>();
+const httpVault = vi.mocked(requestHttp);
+const httpsVault = vi.mocked(requestHttps);
+const frameworkFetch = vi.fn<typeof fetch>();
+let token: string;
 
 function search(input: unknown = payload) {
   return vaultJson("search", input, payloadSchema, responseSchema);
 }
 
 function response(
-  body: BodyInit,
+  body: string | Buffer | null,
   headers: Record<string, string> = {},
   status = 200,
 ) {
-  return new Response(body, {
-    headers: {
-      "Cache-Control": "no-store",
-      "Content-Type": "application/json; charset=utf-8",
-      ...headers,
+  const incoming = new IncomingMessage(new Socket());
+  incoming.statusCode = status;
+  incoming.headers = {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    ...headers,
+  };
+  if (body !== null) {
+    incoming.push(typeof body === "string" ? Buffer.from(body) : body);
+    incoming.push(null);
+  }
+  return incoming;
+}
+
+function serve(incoming: IncomingMessage, transport = httpVault) {
+  transport.mockImplementationOnce((_url, options, callback) => {
+    const outgoing = new EventEmitter();
+    const end = vi.fn(() => {
+      options.signal?.addEventListener("abort", () => incoming.destroy(), {
+        once: true,
+      });
+      callback?.(incoming);
+    });
+    return Object.assign(outgoing, { end }) as unknown as ClientRequest;
+  });
+}
+
+function setCredential(claims: Record<string, unknown>, cookieExpiry: number) {
+  const encodedClaims = Buffer.from(JSON.stringify(claims)).toString(
+    "base64url",
+  );
+  token = `synthetic.${encodedClaims}.test`;
+  getSession.mockResolvedValue({
+    data: {
+      session: {
+        access_token: token,
+        expires_at: cookieExpiry,
+        user: { id: anotherId },
+      },
     },
-    status,
+    error: null,
   });
 }
 
@@ -61,7 +111,7 @@ function membership(id: string) {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("VAULT_WORKER_ORIGIN", "http://127.0.0.1:54826");
-  vi.stubGlobal("fetch", fetchVault);
+  vi.stubGlobal("fetch", frameworkFetch);
   vi.mocked(createSessionClient).mockImplementation(
     async () =>
       ({
@@ -73,16 +123,8 @@ beforeEach(() => {
       >,
   );
   getUser.mockResolvedValue({ data: { user: { id: userId } }, error: null });
-  getSession.mockResolvedValue({
-    data: {
-      session: {
-        access_token: token,
-        expires_at: Math.floor(Date.now() / 1000) + 60,
-        user: { id: anotherId },
-      },
-    },
-    error: null,
-  });
+  const expiry = Math.floor(Date.now() / 1000) + 60;
+  setCredential({ sub: userId, exp: expiry }, expiry);
   rpc.mockReturnValue(
     Object.assign(Promise.resolve({ data: companyId, error: null }), {
       setHeader: companyHeader,
@@ -97,7 +139,12 @@ beforeEach(() => {
       { setHeader: membershipHeader },
     ),
   );
-  fetchVault.mockResolvedValue(response(JSON.stringify(fixture)));
+  httpVault.mockImplementation(() => {
+    throw new Error("Unexpected HTTP request in the vault fixture");
+  });
+  httpsVault.mockImplementation(() => {
+    throw new Error("Unexpected HTTPS request in the vault fixture");
+  });
 });
 
 afterEach(() => {
@@ -107,6 +154,7 @@ afterEach(() => {
 });
 
 it("checks the forwarded credential and reads the default company and current membership as that user", async () => {
+  serve(response(JSON.stringify(fixture)));
   await expect(search()).resolves.toEqual(fixture);
   expect(getUser.mock.calls).toEqual([[], [token]]);
   expect(getSession).toHaveBeenCalledBefore(rpc);
@@ -124,50 +172,63 @@ it("checks the forwarded credential and reads the default company and current me
     "Authorization",
     `Bearer ${token}`,
   );
-  expect(fetchVault).toHaveBeenCalledExactlyOnceWith(
+  const body = JSON.stringify({
+    companyId,
+    userId,
+    operation: "search",
+    payload,
+  });
+  expect(httpVault).toHaveBeenCalledExactlyOnceWith(
     new URL("http://127.0.0.1:54826/vault"),
     {
       method: "POST",
+      agent: false,
+      joinDuplicateHeaders: true,
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(body),
         Accept: "application/json",
         "Accept-Encoding": "identity",
         "Cache-Control": "no-store",
       },
-      body: JSON.stringify({ companyId, userId, operation: "search", payload }),
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "error",
       signal: expect.any(AbortSignal),
     },
+    expect.any(Function),
   );
+  expect(httpVault.mock.results[0]?.value.end).toHaveBeenCalledExactlyOnceWith(
+    body,
+  );
+  expect(frameworkFetch).not.toHaveBeenCalled();
 });
 
 it("returns raw download bytes through the configured private HTTPS endpoint", async () => {
   vi.stubEnv("VAULT_WORKER_ORIGIN", "https://vault.internal:8443/");
   const bytes = Uint8Array.of(0, 255, 128);
-  fetchVault.mockResolvedValue(
-    response(bytes, {
-      "Content-Type": "application/octet-stream",
-      "Content-Length": "3",
+  serve(
+    response(Buffer.from(bytes), {
+      "content-type": "application/octet-stream",
+      "content-length": "3",
     }),
+    httpsVault,
   );
   const input = z.strictObject({ versionId: z.uuid() });
   await expect(vaultDownload({ versionId: anotherId }, input)).resolves.toEqual(
     bytes,
   );
-  const [url, request] = fetchVault.mock.calls[0]!;
+  const [url, request] = httpsVault.mock.calls[0]!;
   expect(url).toEqual(new URL("https://vault.internal:8443/vault"));
   expect(request?.headers).toMatchObject({
     Accept: "application/octet-stream",
   });
-  expect(JSON.parse(String(request?.body))).toEqual({
-    companyId,
-    userId,
-    operation: "download",
-    payload: { versionId: anotherId },
-  });
+  expect(httpsVault.mock.results[0]?.value.end).toHaveBeenCalledExactlyOnceWith(
+    JSON.stringify({
+      companyId,
+      userId,
+      operation: "download",
+      payload: { versionId: anotherId },
+    }),
+  );
 });
 
 describe("session denials", () => {
@@ -192,10 +253,15 @@ describe("session denials", () => {
     [
       "expired token",
       () =>
-        getSession.mockResolvedValue({
-          data: { session: { access_token: token, expires_at: 1 } },
-          error: null,
-        }),
+        setCredential(
+          { sub: userId, exp: 1 },
+          Math.floor(Date.now() / 1000) + 60,
+        ),
+    ],
+    ["missing JWT expiry", () => setCredential({ sub: userId }, 1)],
+    [
+      "invalid JWT expiry",
+      () => setCredential({ sub: userId, exp: "future" }, 1),
     ],
     [
       "invalid token",
@@ -230,7 +296,45 @@ describe("session denials", () => {
       message: "Sign in to access the vault.",
     });
     expect(rpc).not.toHaveBeenCalled();
-    expect(fetchVault).not.toHaveBeenCalled();
+    expect(httpVault).not.toHaveBeenCalled();
+  });
+
+  it("uses the verified JWT expiry even when the cookie expiry disagrees", async () => {
+    const expiry = Math.floor(Date.now() / 1000) + 60;
+    setCredential({ sub: userId, exp: expiry }, 1);
+    serve(response(JSON.stringify(fixture)));
+    await expect(search()).resolves.toEqual(fixture);
+    expect(getUser).toHaveBeenLastCalledWith(token);
+  });
+
+  it("prevents forwarding when the verified JWT expires during membership lookup", async () => {
+    vi.useFakeTimers();
+    const now = Math.floor(Date.now() / 1000) * 1000;
+    vi.setSystemTime(now);
+    const expiry = now / 1000 + 1;
+    setCredential({ sub: userId, exp: expiry }, expiry + 60);
+    maybeSingle.mockImplementation(() =>
+      Object.assign(
+        new Promise((resolve) => {
+          setTimeout(
+            () => resolve({ data: membership(companyId), error: null }),
+            1000,
+          );
+        }),
+        { setHeader: membershipHeader },
+      ),
+    );
+
+    const denied = expect(search()).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    await denied;
+    expect(membershipHeader).toHaveBeenCalledExactlyOnceWith(
+      "Authorization",
+      `Bearer ${token}`,
+    );
+    expect(httpVault).not.toHaveBeenCalled();
   });
 
   it("denies a verified user without a default company", async () => {
@@ -241,7 +345,7 @@ describe("session denials", () => {
     );
     await expect(search()).rejects.toMatchObject({ code: "forbidden" });
     expect(from).not.toHaveBeenCalled();
-    expect(fetchVault).not.toHaveBeenCalled();
+    expect(httpVault).not.toHaveBeenCalled();
   });
 
   it.each([null, membership(anotherId)])(
@@ -253,7 +357,7 @@ describe("session denials", () => {
         }),
       );
       await expect(search()).rejects.toMatchObject({ code: "forbidden" });
-      expect(fetchVault).not.toHaveBeenCalled();
+      expect(httpVault).not.toHaveBeenCalled();
     },
   );
 });
@@ -285,7 +389,8 @@ it.each([
       message: "The vault is unavailable.",
     });
     expect(getUser).not.toHaveBeenCalled();
-    expect(fetchVault).not.toHaveBeenCalled();
+    expect(httpVault).not.toHaveBeenCalled();
+    expect(httpsVault).not.toHaveBeenCalled();
   },
 );
 
@@ -300,7 +405,7 @@ it.each([
       code: "invalid_request",
     });
     expect(getUser).not.toHaveBeenCalled();
-    expect(fetchVault).not.toHaveBeenCalled();
+    expect(httpVault).not.toHaveBeenCalled();
   },
 );
 
@@ -312,7 +417,7 @@ it("enforces the operation allowlist and measures the encoded request in bytes",
   await expect(search({ query: "é".repeat(6 * mib) })).rejects.toMatchObject({
     code: "too_large",
   });
-  expect(fetchVault).not.toHaveBeenCalled();
+  expect(httpVault).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -331,14 +436,27 @@ it.each([
 ])("maps status %d to %s without reading the body", async (status, code) => {
   const rawResponse = response(
     "private worker detail",
-    { Location: "https://fixture.invalid" },
+    { location: "https://fixture.invalid" },
     status,
   );
-  const read = vi.spyOn(rawResponse.body!, "getReader");
-  fetchVault.mockResolvedValue(rawResponse);
+  const read = vi.spyOn(rawResponse, Symbol.asyncIterator);
+  serve(rawResponse);
   await expect(search()).rejects.toMatchObject({ code });
   expect(read).not.toHaveBeenCalled();
-  expect(fetchVault).toHaveBeenCalledOnce();
+  expect(rawResponse.socket.destroyed).toBe(true);
+  expect(httpVault).toHaveBeenCalledOnce();
+  expect(httpsVault).not.toHaveBeenCalled();
+});
+
+it("closes the socket if the worker attempts a protocol upgrade", async () => {
+  const socket = new Socket();
+  httpVault.mockImplementationOnce(() => {
+    const outgoing = new EventEmitter();
+    const end = () => outgoing.emit("upgrade", response(null, {}, 101), socket);
+    return Object.assign(outgoing, { end }) as unknown as ClientRequest;
+  });
+  await expect(search()).rejects.toMatchObject({ code: "invalid_response" });
+  expect(socket.destroyed).toBe(true);
 });
 
 it.each([
@@ -352,32 +470,32 @@ it.each([
   [
     "wrong media type",
     response(JSON.stringify(fixture), {
-      "Content-Type": "application/octet-stream",
+      "content-type": "application/octet-stream",
     }),
   ],
   [
     "compression",
-    response(JSON.stringify(fixture), { "Content-Encoding": "gzip" }),
+    response(JSON.stringify(fixture), { "content-encoding": "gzip" }),
   ],
   [
     "cacheable response",
     response(JSON.stringify(fixture), {
-      "Cache-Control": "public, max-age=600",
+      "cache-control": "public, max-age=600",
     }),
   ],
   [
     "no-store inside an extension value",
     response(JSON.stringify(fixture), {
-      "Cache-Control": 'public, extension="a,no-store,b"',
+      "cache-control": 'public, extension="a,no-store,b"',
     }),
   ],
-  ["invalid UTF-8", response(Uint8Array.of(0xff, 0xff))],
+  ["invalid UTF-8", response(Buffer.from([0xff, 0xff]))],
   [
     "misreported length",
-    response(JSON.stringify(fixture), { "Content-Length": "1" }),
+    response(JSON.stringify(fixture), { "content-length": "1" }),
   ],
 ])("rejects %s with a fixed response error", async (_label, rawResponse) => {
-  fetchVault.mockResolvedValue(rawResponse);
+  serve(rawResponse);
   await expect(search()).rejects.toMatchObject({
     code: "invalid_response",
     message: "The vault returned an invalid response.",
@@ -385,58 +503,81 @@ it.each([
 });
 
 it("rejects a structured response to a binary download", async () => {
+  serve(response(JSON.stringify(fixture)));
   await expect(vaultDownload({}, z.strictObject({}))).rejects.toMatchObject({
     code: "invalid_response",
   });
 });
 
 it("rejects an oversized declared length before reading", async () => {
-  const large = response("", { "Content-Length": String(12 * mib + 1) });
-  const read = vi.spyOn(large.body!, "getReader");
-  fetchVault.mockResolvedValue(large);
+  const large = response(null, { "content-length": String(12 * mib + 1) });
+  const read = vi.spyOn(large, Symbol.asyncIterator);
+  serve(large);
   await expect(search()).rejects.toMatchObject({ code: "too_large" });
   expect(read).not.toHaveBeenCalled();
+  expect(large.socket.destroyed).toBe(true);
 });
 
 it.each([
   ["application/json", 12],
   ["application/octet-stream", 8],
-])("cancels an oversized %s stream", async (kind, maxMib) => {
-  const cancel = vi.fn();
-  const stream = new ReadableStream({
-    start(controller) {
-      controller.enqueue(new Uint8Array(maxMib * mib));
-      controller.enqueue(Uint8Array.of(0));
-    },
-    cancel,
+])("closes the socket on an oversized %s stream", async (kind, maxMib) => {
+  const { request } =
+    await vi.importActual<typeof import("node:http")>("node:http");
+  httpVault.mockImplementationOnce(request);
+  let finished: Promise<boolean> | undefined;
+  const server = createServer((_request, response) => {
+    finished = once(response, "close").then(() => response.writableFinished);
+    response.writeHead(200, {
+      "Content-Type": kind,
+      "Cache-Control": "no-store",
+    });
+    response.write(Buffer.alloc(maxMib * mib + 1));
   });
-  fetchVault.mockResolvedValue(response(stream, { "Content-Type": kind }));
-  const request =
-    kind === "application/json"
-      ? search()
-      : vaultDownload({}, z.strictObject({}));
-  await expect(request).rejects.toMatchObject({ code: "too_large" });
-  expect(cancel).toHaveBeenCalledOnce();
+  server.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") {
+      throw new Error("Expected a TCP address for the synthetic vault fixture");
+    }
+    vi.stubEnv("VAULT_WORKER_ORIGIN", `http://127.0.0.1:${address.port}`);
+    const pending =
+      kind === "application/json"
+        ? search()
+        : vaultDownload({}, z.strictObject({}));
+    await expect(pending).rejects.toMatchObject({ code: "too_large" });
+    await expect(finished).resolves.toBe(false);
+    expect(frameworkFetch).not.toHaveBeenCalled();
+  } finally {
+    const closed = once(server, "close");
+    server.close();
+    server.closeAllConnections();
+    await closed;
+  }
 });
 
-it("aborts the fetch and cancels a stalled response body at 30 seconds", async () => {
+it("aborts the request and closes a stalled response body at 30 seconds", async () => {
   vi.useFakeTimers();
-  const cancel = vi.fn();
-  fetchVault.mockResolvedValue(response(new ReadableStream({ cancel })));
+  const stalled = response(null);
+  serve(stalled);
   const result = expect(search()).rejects.toMatchObject({
     code: "timeout",
     message: "The vault request timed out.",
   });
   await vi.advanceTimersByTimeAsync(29_999);
-  expect(fetchVault.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+  expect(httpVault.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+  expect(stalled.socket.destroyed).toBe(false);
   await vi.advanceTimersByTimeAsync(1);
   await result;
-  expect(fetchVault.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
-  expect(cancel).toHaveBeenCalledOnce();
+  expect(httpVault.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  expect(stalled.socket.destroyed).toBe(true);
 });
 
 it("masks network and auth exceptions", async () => {
-  fetchVault.mockRejectedValueOnce(new Error("private network detail"));
+  httpVault.mockImplementationOnce(() => {
+    throw new Error("private network detail");
+  });
   await expect(search()).rejects.toMatchObject({
     code: "unavailable",
     message: "The vault is unavailable.",

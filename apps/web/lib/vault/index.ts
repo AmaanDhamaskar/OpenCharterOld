@@ -1,5 +1,7 @@
 import "server-only";
 
+import { request as requestHttp, type IncomingMessage } from "node:http";
+import { request as requestHttps } from "node:https";
 import { z } from "zod";
 import { getVaultSession } from "../auth/session";
 
@@ -69,81 +71,63 @@ function vaultEndpoint(): URL {
 }
 
 async function readBoundedBody(
-  response: Response,
+  response: IncomingMessage,
   kind: ResponseKind,
   signal: AbortSignal,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  if (
-    response.redirected ||
-    (response.status >= 300 && response.status < 400)
-  ) {
+  const status = response.statusCode ?? 0;
+  if (status >= 300 && status < 400) {
     throw new VaultError("invalid_response");
   }
-  if (response.status !== 200) {
+  if (status !== 200) {
     throw new VaultError(
-      statusErrors[response.status] ??
-        (response.ok ? "invalid_response" : "unavailable"),
+      statusErrors[status] ??
+        (status >= 200 && status < 300 ? "invalid_response" : "unavailable"),
     );
   }
 
-  const mime = response.headers.get("content-type")?.toLowerCase();
+  const mime = response.headers["content-type"]?.toLowerCase();
   const correctKind =
     mime === kind ||
     (kind === "application/json" &&
       /^application\/json\s*;\s*charset\s*=\s*(utf-8|"utf-8")$/u.test(
         mime ?? "",
       ));
-  const encoding = response.headers.get("content-encoding")?.toLowerCase();
+  const encoding = response.headers["content-encoding"]?.toLowerCase();
   const noStore =
-    response.headers.get("cache-control")?.toLowerCase() === "no-store";
-  if (
-    !correctKind ||
-    (encoding && encoding !== "identity") ||
-    !noStore ||
-    !response.body
-  ) {
+    response.headers["cache-control"]?.toLowerCase() === "no-store";
+  if (!correctKind || (encoding && encoding !== "identity") || !noStore) {
     throw new VaultError("invalid_response");
   }
 
   const limit = kind === "application/json" ? JSON_LIMIT : DOWNLOAD_LIMIT;
-  const length = response.headers.get("content-length");
-  if (length !== null && !/^[0-9]+$/u.test(length))
+  const length = response.headers["content-length"];
+  if (length !== undefined && !/^[0-9]+$/u.test(length))
     throw new VaultError("invalid_response");
-  if (length !== null && Number(length) > limit)
+  if (length !== undefined && Number(length) > limit)
     throw new VaultError("too_large");
 
-  const reader = response.body.getReader();
-  const cancel = () => {
-    void reader.cancel().catch(() => {});
-  };
-  signal.addEventListener("abort", cancel, { once: true });
-  try {
-    let size = 0;
-    let body = new Uint8Array(Math.min(64 * 1024, Number(length ?? limit)));
-    while (true) {
-      signal.throwIfAborted();
-      const { value, done } = await reader.read();
-      signal.throwIfAborted();
-      if (done) break;
-      const nextSize = size + value.byteLength;
-      if (nextSize > limit) throw new VaultError("too_large");
-      if (nextSize > body.byteLength) {
-        const larger = new Uint8Array(
-          Math.min(limit, Math.max(nextSize, body.byteLength * 2)),
-        );
-        larger.set(body);
-        body = larger;
-      }
-      body.set(value, size);
-      size = nextSize;
+  let size = 0;
+  let body = new Uint8Array(Math.min(64 * 1024, Number(length ?? limit)));
+  for await (const value of response) {
+    const chunk: Buffer = value;
+    signal.throwIfAborted();
+    const nextSize = size + chunk.byteLength;
+    if (nextSize > limit) throw new VaultError("too_large");
+    if (nextSize > body.byteLength) {
+      const larger = new Uint8Array(
+        Math.min(limit, Math.max(nextSize, body.byteLength * 2)),
+      );
+      larger.set(body);
+      body = larger;
     }
-    if (length !== null && size !== Number(length))
-      throw new VaultError("invalid_response");
-    return body.subarray(0, size);
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    reader.releaseLock();
+    body.set(chunk, size);
+    size = nextSize;
   }
+  signal.throwIfAborted();
+  if (length !== undefined && size !== Number(length))
+    throw new VaultError("invalid_response");
+  return body.subarray(0, size);
 }
 
 async function callVault(
@@ -175,29 +159,42 @@ async function callVault(
     } catch {
       throw new VaultError("invalid_request");
     }
-    if (Buffer.byteLength(body) > REQUEST_LIMIT)
-      throw new VaultError("too_large");
+    const length = Buffer.byteLength(body);
+    if (length > REQUEST_LIMIT) throw new VaultError("too_large");
 
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        Authorization: session.bearer,
-        "Content-Type": "application/json",
-        Accept: kind,
-        "Accept-Encoding": "identity",
-        "Cache-Control": "no-store",
-      },
-      body,
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "error",
-      signal,
+    // Node's transport bypasses the framework fetch cache, including in development.
+    const request = endpoint.protocol === "https:" ? requestHttps : requestHttp;
+    const response = await new Promise<IncomingMessage>((resolve, reject) => {
+      const outgoing = request(
+        endpoint,
+        {
+          method: "POST",
+          agent: false,
+          joinDuplicateHeaders: true,
+          headers: {
+            Authorization: session.bearer,
+            "Content-Type": "application/json",
+            "Content-Length": length,
+            Accept: kind,
+            "Accept-Encoding": "identity",
+            "Cache-Control": "no-store",
+          },
+          signal,
+        },
+        resolve,
+      );
+      outgoing.once("error", reject);
+      outgoing.once("upgrade", (_response, socket) => {
+        socket.destroy();
+        reject(new VaultError("invalid_response"));
+      });
+      outgoing.end(body);
     });
     try {
       signal.throwIfAborted();
       return await readBoundedBody(response, kind, signal);
     } catch (error) {
-      void response.body?.cancel().catch(() => {});
+      response.destroy();
       throw error;
     }
   }
