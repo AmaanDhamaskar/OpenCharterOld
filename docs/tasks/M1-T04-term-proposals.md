@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T04-term-proposals |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -39,3 +39,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1. Reject incomplete monetary expressions including signs, scaled amounts and ranges. First fix executor assigned.
 
 - in_review — PR #24 at 13cdc8c. Fresh reviewer assigned to recheck monetary context for both suggestion paths.
+
+- changes_requested — Round 2. Second fix executor assigned to distinguish wrapped ranges, invisible separators and unrelated bullets in amounts and dates. CI run 49043314735 passed on the prior fix.
