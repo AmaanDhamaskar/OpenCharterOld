@@ -135,7 +135,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T70](M1/M1-T70-search-client.md) | Resolve authorized search results to current vault versions | done | `task/M1-T70-search-client` | 2 | PR #79 squash-merged. Round 2 approved. Search verifies current nonprivileged versions before navigation. T18 owns browser coverage. |
 | [M1-T71](M1/M1-T71-vault-actions-ui.md) | Edit vault metadata and download exact originals | todo | `task/M1-T71-vault-actions-ui` | 0 | Wait for T16, T35, T41, T45, T47, T55. |
 | [M1-T72](M1/M1-T72-history-sources.md) | Verify exact source links for workspace history | done | `task/M1-T72-history-sources` | 2 | PR #84 squash-merged. The helper resolves exact source links for an explicitly selected event. T22 owns timeline integration. |
-| [M1-T73](M1/M1-T73-viewer-citations.md) | Show an exact citation on one authorized page at a time | todo | `task/M1-T73-viewer-citations` | 0 | Wait for T59, T62, T63. |
+| [M1-T73](M1/M1-T73-viewer-citations.md) | Show an exact citation on one authorized page at a time | in_progress | `task/M1-T73-viewer-citations` | 0 | Executor assigned the shared viewer update. Preserve existing consumers and test exact focus, repeated phrases and single-page navigation with synthetic content. |
 
 ## Local verification environment
 

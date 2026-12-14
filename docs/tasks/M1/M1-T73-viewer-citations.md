@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T73-viewer-citations |
 | Base | milestone/M1 |
 | Depends on | T59, T62, T63 |
@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T59, T62, T63.
+
+- in_progress — Executor assigned the shared viewer update. Preserve existing consumers and test exact focus, repeated phrases and single-page navigation with synthetic content.
