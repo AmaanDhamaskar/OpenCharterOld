@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T79-award-class-continuity |
 | Base | milestone/M2 |
 | Depends on | T15, T17 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T15, T17.
+
+- in_progress — Executor assigned T15 effective successor class checks and T17 integration tests. Keep code in internal security-relationships.ts or closely related plan helpers. Leave reference-index.ts to T18.
