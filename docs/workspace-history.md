@@ -44,12 +44,11 @@ events retain the exact actor and source identifiers and the replayed before and
 
 T22 calls `resolveWorkspaceHistorySources(history, { companyId, userId, workspaceScope, eventId },
 signal?)` from `apps/web/lib/history/sources.ts` only when the user explicitly selects an event.
-Pass the T58 result held on the server for that page's authenticated request. Derive company, user
-and workspace from the authenticated page. Accept only the selected event ID from the browser and
-verify its membership in the authorized timeline. Keep the history result and source references
-on the server. Loading the timeline, choosing a cutoff, prefetching and rendering unselected events
-require no source resolution or audited review reads. Recheck current authority separately for
-actor and owner links.
+Pass the history result and verified user from the current server action's authenticated read.
+Accept only the selected event ID from the browser and verify that it belongs to the authorized
+timeline. Keep the history result and source references on the server. Loading the timeline,
+choosing a cutoff, prefetching and rendering unselected events require no source resolution or
+audited review reads. Recheck current authority separately for actor and owner links.
 
 The helper checks the selected event's recorded source, its Record charter and bylaws versions in
 both snapshots, and any vault catalog versions in its before and after states. The recorded source
@@ -59,6 +58,7 @@ exact version under RLS in the selected workspace. Its parent and privilege must
 history. A newer head leaves the recorded version eligible. Missing, denied or conflicting sources
 have no link. Results contain only `{ versionId, href, citation? }`, with `href` built by the T55
 version path helper. The version ID associates a verified path with a displayed reference.
+Compare UUIDs in canonical lowercase and preserve the recorded spelling in the display.
 
 For a selected term decision, T63 makes an audited review read for page 1 of the exact version.
 That response carries all proposals and decisions. The recorded decision ID, proposal index,
@@ -73,8 +73,8 @@ no offsets or evidence text. [Vault metadata queries](vault-listing.md) ·
 [Review navigation](term-review-wire.md#exact-version-review)
 
 Each selection makes up to five exact metadata lookups and, for a verified decision source,
-one audited review call with its own T63 metadata recheck. A ten-second deadline covers the entire
-selection, including both readers, and caller cancellation also leaves links unavailable. Reads
+one audited review call with its own T63 metadata recheck. A ten-second deadline covers source
+resolution, including both readers, and caller cancellation also leaves links unavailable. Reads
 are uncached. This internal server API uses the existing Node.js 24 runtime, Zod 4.6.7 (MIT) and
 `server-only` 0.0.1 (MIT). It adds no configuration, dependencies or licences.
 
@@ -89,8 +89,11 @@ unless an admin or counsel checks **Include privileged events** and applies the 
 
 **View change** submits the event ID in a server action. The action reloads the authorized
 history at the displayed cutoff and checks that the event is still in the timeline before
-resolving its sources. The timeline and snapshot show version identifiers without retrieving
-source content. Selected changes show verified links to recorded vault versions or the exact
+resolving its sources. The server-only `withWorkspaceHistory` helper gets a fresh session and
+rechecks the same user, company, workspace, requested privilege and membership ID and revision
+after the selection finishes. That check has its own ten-second deadline and withholds all
+selected details if access changed. The timeline and snapshot show version identifiers without
+retrieving source content. Selected changes show verified links to recorded vault versions or the exact
 page and decision. A link that can no longer be verified is replaced by an unavailable
 message. The destination performs its own authorization. The timeline uses the existing
 Next.js 16.4.6, React 19.3.1 and Zod 4.6.7 dependencies under the MIT licence.

@@ -2,7 +2,6 @@ import { canViewPrivileged } from "@opencharter/core";
 import { EmptyState, PageHeader, Timeline } from "@opencharter/ui";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { getSessionUser } from "../../../../lib/auth/session";
 import {
   readWorkspaceHistory,
   WorkspaceHistoryError,
@@ -10,27 +9,17 @@ import {
 import {
   describeHistoryEvent,
   describeHistorySnapshot,
-  type HistoryValue,
 } from "../../../../lib/history/presentation";
-import { resolveWorkspaceHistorySources } from "../../../../lib/history/sources";
-import { vaultIdSchema } from "../../../../lib/vault/browse-inputs";
-import { vaultReviewPath } from "../../../../lib/vault/paths";
 import { requireWorkspaceMembership } from "../../../../lib/workspace/membership";
 import {
   getWorkspace,
   getWorkspaceScope,
   workspacePages,
 } from "../../../../lib/workspace/routes";
-import type { DisplayValue } from "./details";
 import { EventSelection, type SelectedEvent } from "./event-selection";
 import { historyQuery } from "./query";
+import { selectWorkspaceHistoryEvent } from "./selection";
 import { HistorySnapshot } from "./snapshot";
-
-function displayValue(value: HistoryValue): DisplayValue {
-  return value.kind === "date" || value.kind === "instant"
-    ? value
-    : { kind: "text", text: value.text };
-}
 
 export default async function WorkspaceTimelinePage({
   params,
@@ -69,68 +58,7 @@ export default async function WorkspaceTimelinePage({
     form: FormData,
   ): Promise<SelectedEvent | "unavailable"> {
     "use server";
-    const values = form.getAll("eventId");
-    const eventId = vaultIdSchema.safeParse(
-      values.length === 1 ? values[0] : null,
-    );
-    if (!request || !eventId.success) return "unavailable";
-
-    const user = await getSessionUser();
-    if (!user) return "unavailable";
-    const current = await readWorkspaceHistory(request).catch(
-      (error: unknown) => {
-        if (error instanceof WorkspaceHistoryError) return null;
-        throw error;
-      },
-    );
-    const selected = current?.timeline.find(({ id }) => id === eventId.data);
-    if (!current || !selected) return "unavailable";
-
-    const { title, occurredAt, actorId, accessLabel, changes } =
-      describeHistoryEvent(selected);
-    const links = await resolveWorkspaceHistorySources(current, {
-      companyId: request.companyId,
-      userId: user.id,
-      workspaceScope: request.workspaceScope,
-      eventId: eventId.data,
-    });
-    const source = selected.payload.source;
-    const sourceLinks = links.flatMap(({ versionId, href, citation }) => {
-      const isSource = source?.document_version_id === versionId;
-      if (selected.kind === "vault.document.term_decided") {
-        if (!isSource || !source || !citation) return [];
-        return [
-          {
-            href: vaultReviewPath(
-              request.workspaceScope,
-              { documentId: source.document_id, versionId },
-              citation.page,
-              selected.payload.record_id,
-            ),
-            label: `Open decision source on page ${citation.page}`,
-          },
-        ];
-      }
-      return [
-        {
-          href,
-          label: isSource ? "Open source version" : `Open version ${versionId}`,
-        },
-      ];
-    });
-    return {
-      event: { title, occurredAt, actorId, accessLabel },
-      changes: changes.map(({ label, before, after }) => ({
-        label,
-        before: displayValue(before),
-        after: displayValue(after),
-      })),
-      sourceVersionId: source?.document_version_id ?? null,
-      sourceLinks,
-      sourceAvailable: links.some(
-        ({ versionId }) => source?.document_version_id === versionId,
-      ),
-    };
+    return request ? selectWorkspaceHistoryEvent(request, form) : "unavailable";
   }
 
   const label = workspacePages[workspaceScope].label;
