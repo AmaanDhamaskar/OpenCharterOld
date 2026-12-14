@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #109 at 901bc6a. Fresh independent review assigned.
 
 - changes_requested — PR #109 round 1 found changing inputs, an iterator bypass of the 256-class limit and unused cap arithmetic overflowing on an exhausted 103-class shortfall. Fix queued for the next executor.
+
+- changes_requested — Fix 1 assigned. Snapshot bounded indexed values, skip the exhausted residual pass and include targeted regressions for all three findings.
