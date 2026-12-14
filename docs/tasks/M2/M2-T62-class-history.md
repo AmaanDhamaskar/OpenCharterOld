@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned dated issuer and class terms. Resolve limits and exact conversion or split ratios under the T15 snapshot. T16 applies them to quantities. No package exports.
 
 - in_review — PR #130 at aa060ab. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49304390445 passed. 19 focused tests and 35 independent permutations of 60 transactions passed.
