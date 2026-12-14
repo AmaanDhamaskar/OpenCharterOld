@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #127 at da36215. Fix 1 waits for transport completion and validates all bounded headers. Independent second review assigned.
 
 - changes_requested — Round 2 blocked. Node can discard a second response without a parser error.
+
+- changes_requested — Fix 2 assigned. Verify exactly one bounded worker response before confirming any receipt. Cover ambiguous framing with synthetic transports and retain fixed uncertainty after one POST.
