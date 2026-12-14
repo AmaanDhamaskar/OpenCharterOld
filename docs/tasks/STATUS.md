@@ -216,7 +216,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T71](M2/M2-T71-proposal-json.md) | Decode complete Equity proposal responses without losing JSON tokens | done | `task/M2-T71-proposal-json` | 1 | PR #136 squash-merged. Aggregate decoder accepts bounded multi-file proposals while preserving individual file limits. T72 and T60 verify the decoded shapes. |
 | [M2-T72](M2/M2-T72-review-metadata.md) | Verify admin queue pages and historical decision receipts | in_review | `task/M2-T72-review-metadata` | 0 | PR #139 at 761444b. Fresh independent review assigned. |
 | [M2-T73](M2/M2-T73-posted-evidence-reader.md) | Load authorized instrument and consent links with a ledger snapshot | todo | `task/M2-T73-posted-evidence-reader` | 0 | Wait for T24, T66, T71. |
-| [M2-T74](M2/M2-T74-warrant-replay.md) | Reconcile warrant exercises and outstanding rights | todo | `task/M2-T74-warrant-replay` | 0 | Wait for T02, T15, T16. |
+| [M2-T74](M2/M2-T74-warrant-replay.md) | Reconcile warrant exercises and outstanding rights | in_progress | `task/M2-T74-warrant-replay` | 0 | Executor assigned warrant replay. Preserve explicit uncertainty, use T15 and T16 and keep the internal result separate for T20. |
 
 ## Local verification environment
 
