@@ -1,0 +1,97 @@
+[
+  {
+    "name": "recurring financing price preserves a whole-share boundary",
+    "derivation": "Pre-money 2 divided by 3 pricing shares is 2/3. The note basis of 2 buys exactly 3 shares. Using the rounded price 0.67 first buys only 2 whole shares under floor rounding.",
+    "round": {
+      "valuation": { "basis": "pre-money", "amount": "2" },
+      "pricingShares": "3",
+      "baseCash": "2",
+      "currency": "USD"
+    },
+    "note": {
+      "principal": { "amount": "2", "currency": "USD" },
+      "cap": null,
+      "discountRate": null,
+      "priceChoice": "round",
+      "shareRounding": "floor"
+    },
+    "expected": {
+      "roundPrice": "2/3",
+      "conversionPrice": "2/3",
+      "priceSources": ["round"],
+      "exactShares": "3/1",
+      "shares": "3",
+      "shareResidual": "0/1",
+      "moneyResidual": "0/1"
+    },
+    "roundedFirst": {
+      "price": "0.67",
+      "shares": "2",
+      "priceSources": ["round"]
+    }
+  },
+  {
+    "name": "cap and discount tie on the exact post-money round price",
+    "derivation": "Post-money 5 less cash 3 gives pre-money 2. Dividing by 3 shares gives 2/3 and applying a 25% discount gives 1/2, exactly matching the cap of 3 divided by 6. Basis 11/10 buys 11/5 shares and ceil issues 3. The residuals are 11/5 - 3 = -4/5 shares and 11/10 - 3/2 = -2/5 USD. With 0.67 the discounted price rises to 0.5025 and only the cap wins.",
+    "round": {
+      "valuation": { "basis": "post-money", "amount": "5" },
+      "pricingShares": "3",
+      "baseCash": "3",
+      "currency": "USD"
+    },
+    "note": {
+      "principal": { "amount": "1.1", "currency": "USD" },
+      "cap": {
+        "valuation": { "amount": "3", "currency": "USD" },
+        "capitalizationShares": "6"
+      },
+      "discountRate": "0.25",
+      "priceChoice": "lowest",
+      "shareRounding": "ceil"
+    },
+    "expected": {
+      "roundPrice": "2/3",
+      "conversionPrice": "1/2",
+      "priceSources": ["cap", "discount"],
+      "exactShares": "11/5",
+      "shares": "3",
+      "shareResidual": "-4/5",
+      "moneyResidual": "-2/5"
+    },
+    "roundedFirst": { "price": "0.67", "shares": "3", "priceSources": ["cap"] }
+  },
+  {
+    "name": "exact cap undercuts discount while early rounding reverses the comparison",
+    "derivation": "Pre-money 1 divided by 3 gives 1/3. The 10% discount gives 3/10, above the cap price of 2999/10000. Basis of 1 buys 10000/2999 shares and floor issues 3, leaving 1003/2999 shares and 1003/10000 USD. Rounding 1/3 to 0.33 first gives 0.297 after discount and incorrectly selects the discount.",
+    "round": {
+      "valuation": { "basis": "pre-money", "amount": "1" },
+      "pricingShares": "3",
+      "baseCash": "1",
+      "currency": "USD"
+    },
+    "note": {
+      "principal": { "amount": "1", "currency": "USD" },
+      "cap": {
+        "valuation": { "amount": "2999", "currency": "USD" },
+        "capitalizationShares": "10000"
+      },
+      "discountRate": "0.1",
+      "priceChoice": "lowest",
+      "shareRounding": "floor"
+    },
+    "expected": {
+      "roundPrice": "1/3",
+      "conversionPrice": "2999/10000",
+      "priceSources": ["cap"],
+      "exactShares": "10000/2999",
+      "shares": "3",
+      "shareResidual": "1003/2999",
+      "moneyResidual": "1003/10000"
+    },
+    "roundedFirst": {
+      "price": "0.33",
+      "shares": "3",
+      "priceSources": ["discount"]
+    }
+  }
+]

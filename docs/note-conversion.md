@@ -1,9 +1,9 @@
 # Convertible note calculations
 
 The internal `convertNote` function in `packages/equity/src/note-conversion.ts` calculates one note's
-conversion for a simulation. Its input is an explicit set of confirmed terms. A caller supplies the
-contractual capitalization, selects the conversion rule and validates any OCF data before using it
-to build these terms.
+conversion for a simulation. Its input is an explicit set of confirmed terms. The simulation layer
+validates any OCF data before building the terms, resolves the pricing and contractual cap
+capitalizations, and selects the conversion rule before composing the round and note calculations.
 
 Use plain data objects for the conversion terms and their nested fields. The calculator rejects
 unsupported fields at every level, including additional properties on the capitalization date list.
@@ -43,6 +43,14 @@ is valuation divided by capitalization. The discounted price is financing price 
 one minus the supplied discount rate, which must be at least zero and less than one. Use `null`
 for an absent cap or discount. All amounts use the same three-letter uppercase currency code.
 
+For direct input, supply `roundPrice.amount` as a checked decimal string. Trusted simulation code
+can instead pass the exact `price` returned by `priceRound` as `roundPrice.amount`, alongside the
+explicit `roundPrice.currency` used to price the round. Keep that currency the same as the note
+principal and any cap valuation. The calculator validates the round price's type, sign and currency
+even when it selects a different price. Passing the `ExactValue` directly preserves recurring ratios
+through price comparisons and share calculation. Keep principal, cap valuation, interest rate and
+discount rate as checked decimal strings.
+
 Choose `round`, `cap` or `discount` to apply that price, or `lowest` to choose the minimum among
 the prices available. A tie under `lowest` reports every matching source in round, cap, discount
 order. Calculate exact share entitlement by dividing the conversion basis by the selected price.
@@ -53,5 +61,5 @@ Upward rounding can produce negative residuals. Interest, basis, price and resid
 ratios, subject to the [T02 arithmetic limits](../packages/equity/README.md#decimal-grammar-and-limits).
 
 The module uses the existing AGPL-3.0-or-later equity package, its T02 arithmetic and the pinned
-[workspace toolchain](decisions/0015-equity-arithmetic.md#toolchain-and-licence). It adds only an
-internal TypeScript interface and calculation, with zero runtime dependencies and settings.
+[workspace toolchain](decisions/0015-equity-arithmetic.md#toolchain-and-licence). The price type
+extension is internal to the note module and requires zero new dependencies or settings.
