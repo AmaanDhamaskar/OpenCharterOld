@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #148 at fe14a39. Fresh independent review assigned.
 
 - changes_requested — Review 1 found sensitive associations in shared audit rows despite separate checks on assignment lookups.
+
+- changes_requested — Fix 1 assigned in the unmerged 02600 migration. Keep associations only in the restricted decision journal. Use an opaque audit reference and test audit read isolation. Correct the fictional SQL records.
