@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T19-plans |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Use exact comparable share units for reserves, charges and credits when established, otherwise return a typed error. Verify forward and reverse splits, multi-class effects and preserved history.
 
 - in_review — PR #154 at e6a0649. Second independent review assigned for forward and reverse splits, explicit credit units, unresolved quantities and full reconciliation.
+
+- changes_requested — R2 requires compatible class units for a destination plan approved on or after a split and a common factor for classless awards with identical class histories.
