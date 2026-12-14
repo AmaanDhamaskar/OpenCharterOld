@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T54-ocf-json |
 | Base | milestone/M2 |
 | Depends on | T01, T02 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T01, T02.
+
+- in_progress — Executor assigned strict byte decoding for T12. Check duplicate keys and original numeric tokens before JSON loses information. Internal code only.
