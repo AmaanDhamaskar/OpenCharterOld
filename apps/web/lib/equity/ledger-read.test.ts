@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeProposalJsonBytes } from "../../../../packages/equity/src/ocf/json-bytes.ts";
-import { getVaultSession } from "../auth/session";
+import { getEquityLedgerSession } from "../auth/session";
 import {
   readBoundEquityLedger,
   readBoundEquityLedgerWithEvidence,
@@ -9,18 +9,21 @@ import {
   withBoundEquityLedger,
 } from "./ledger-read";
 
-const { createSessionClient, getUser } = vi.hoisted(() => ({
+const { cookies, createSessionClient, getUser } = vi.hoisted(() => ({
+  cookies: vi.fn(),
   createSessionClient: vi.fn(),
   getUser: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ cookies }));
 vi.mock("../auth/config", () => ({
   supabaseConfig: () => ({
     url: "https://synthetic.example",
     key: "fake-public-key",
   }),
+  secureAuthCookies: () => false,
 }));
-vi.mock("../auth/session", () => ({ getVaultSession: vi.fn() }));
+vi.mock("../auth/session", () => ({ getEquityLedgerSession: vi.fn() }));
 vi.mock("../auth/supabase", () => ({ createSessionClient }));
 
 const companyId = "10000000-0000-4000-8000-000000000001";
@@ -43,7 +46,7 @@ const session = {
   expiry: 0,
 };
 const fetchMock = vi.fn<typeof fetch>();
-const verify = vi.mocked(getVaultSession);
+const verify = vi.mocked(getEquityLedgerSession);
 
 function object(position: number, revision = 1) {
   const ocfId = `fictional-${revision}-${position}`;
@@ -128,11 +131,15 @@ beforeEach(() => {
   session.expiry = Date.now() + 60_000;
   verify.mockResolvedValue(session);
   createSessionClient.mockResolvedValue({ auth: { getUser } });
-  getUser.mockResolvedValue({ data: { user: { id: userId } }, error: null });
+  getUser.mockResolvedValue({
+    data: { user: { id: userId, is_anonymous: false } },
+    error: null,
+  });
   vi.stubGlobal("fetch", fetchMock);
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -196,6 +203,7 @@ describe("readEquityLedger", () => {
     expect(verify).toHaveBeenCalledTimes(2);
     expect(createSessionClient).toHaveBeenCalledExactlyOnceWith(
       verify.mock.calls[0][0],
+      verify.mock.calls[0][1],
     );
     expect(getUser).toHaveBeenCalledExactlyOnceWith("fake-caller-token");
     expect(fetchMock.mock.invocationCallOrder.at(-3)).toBeLessThan(
@@ -418,7 +426,7 @@ describe("readEquityLedger", () => {
     getUser.mockImplementation(async () =>
       revoked
         ? { data: { user: null }, error: new Error("Session revoked") }
-        : { data: { user: { id: userId } }, error: null },
+        : { data: { user: { id: userId, is_anonymous: false } }, error: null },
     );
     fetchMock
       .mockResolvedValueOnce(reply([grant]))
@@ -457,7 +465,10 @@ describe("readEquityLedger", () => {
     let activeGrants = [grant];
     getUser.mockImplementationOnce(async () => {
       activeGrants = rows;
-      return { data: { user: { id: userId } }, error: null };
+      return {
+        data: { user: { id: userId, is_anonymous: false } },
+        error: null,
+      };
     });
     fetchMock
       .mockImplementationOnce(async () =>
@@ -493,7 +504,10 @@ describe("readEquityLedger", () => {
     let activeGrants = [grant];
     getUser.mockImplementationOnce(async () => {
       activeGrants = withdrawn;
-      return { data: { user: { id: userId } }, error: null };
+      return {
+        data: { user: { id: userId, is_anonymous: false } },
+        error: null,
+      };
     });
     fetchMock
       .mockImplementationOnce(async () => {
@@ -545,7 +559,10 @@ describe("readEquityLedger", () => {
     successfulRead([object(1)]);
     getUser.mockImplementationOnce(async () => {
       vi.setSystemTime(session.expiry);
-      return { data: { user: { id: userId } }, error: null };
+      return {
+        data: { user: { id: userId, is_anonymous: false } },
+        error: null,
+      };
     });
     await expect(readEquityLedger(selection)).rejects.toMatchObject({
       code: "unauthenticated",
@@ -577,7 +594,10 @@ describe("readEquityLedger", () => {
         .mockResolvedValueOnce(reply([grant]));
       getUser.mockImplementationOnce(async () => {
         if (during === "final Auth") post();
-        return { data: { user: { id: userId } }, error: null };
+        return {
+          data: { user: { id: userId, is_anonymous: false } },
+          error: null,
+        };
       });
 
       await expect(readEquityLedger(selection)).rejects.toMatchObject({
@@ -756,7 +776,10 @@ describe("readEquityLedger", () => {
     vi.stubGlobal("performance", { now: () => elapsed });
     getUser.mockImplementationOnce(async () => {
       elapsed = 10_000;
-      return { data: { user: { id: userId } }, error: null };
+      return {
+        data: { user: { id: userId, is_anonymous: false } },
+        error: null,
+      };
     });
     await expect(readEquityLedger(selection)).rejects.toMatchObject({
       code: "timeout",
@@ -820,6 +843,108 @@ describe("bound Equity ledger reads", () => {
     revision: "0",
   };
   const continuation = { mode: "continuation", selection: emptySelection };
+
+  it("denies an anonymous cookie identity before opening a bound ledger operation", async () => {
+    const actualSession =
+      await vi.importActual<typeof import("../auth/session")>(
+        "../auth/session",
+      );
+    verify.mockImplementationOnce(actualSession.getEquityLedgerSession);
+    getUser.mockResolvedValueOnce({
+      data: { user: { id: userId, is_anonymous: true } },
+      error: null,
+    });
+    await expect(readBoundEquityLedger(initial)).rejects.toMatchObject({
+      code: "unauthenticated",
+      message: "Sign in to access the Equity ledger.",
+    });
+    expect(getUser).toHaveBeenCalledOnce();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("discards bound data when the exact bearer becomes anonymous at the Auth anchor", async () => {
+    readThroughPreAuth([object(1)]);
+    getUser.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: userId,
+          is_anonymous: true,
+          detail: "synthetic private diagnostic",
+        },
+      },
+      error: null,
+    });
+    const consume = vi.fn();
+    await expect(withBoundEquityLedger(initial, consume)).rejects.toMatchObject(
+      {
+        code: "unauthenticated",
+        message: "Sign in to access the Equity ledger.",
+      },
+    );
+    expect(consume).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it.each(["initial session", "final bearer"] as const)(
+    "prevents late Auth dispatch when the %s crosses the monotonic deadline waiting for cookies",
+    async (stage) => {
+      const actualSupabase =
+        await vi.importActual<typeof import("../auth/supabase")>(
+          "../auth/supabase",
+        );
+      createSessionClient.mockImplementationOnce(
+        actualSupabase.createSessionClient,
+      );
+      if (stage === "initial session") {
+        const actualSession =
+          await vi.importActual<typeof import("../auth/session")>(
+            "../auth/session",
+          );
+        verify.mockImplementationOnce(actualSession.getEquityLedgerSession);
+      } else {
+        readThroughPreAuth();
+      }
+      const expires = Math.floor(Date.now() / 1_000) + 3_600;
+      const accessToken = [
+        Buffer.from('{"alg":"HS256"}').toString("base64url"),
+        Buffer.from(
+          JSON.stringify({ exp: expires, role: "authenticated" }),
+        ).toString("base64url"),
+        "fixture",
+      ].join(".");
+      const cookie = Buffer.from(
+        JSON.stringify({
+          access_token: accessToken,
+          refresh_token: "synthetic-refresh-token",
+          expires_at: expires,
+          user: { id: userId },
+        }),
+      ).toString("base64url");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const now = vi.spyOn(performance, "now").mockReturnValue(0);
+      cookies.mockImplementationOnce(async () => {
+        now.mockReturnValue(10_000);
+        return {
+          getAll: () => [
+            { name: "sb-synthetic-auth-token", value: `base64-${cookie}` },
+          ],
+          set: () => {},
+        };
+      });
+      await expect(readBoundEquityLedger(initial)).rejects.toMatchObject({
+        code: "timeout",
+      });
+      expect(cookies).toHaveBeenCalledOnce();
+      expect(fetchMock).toHaveBeenCalledTimes(
+        stage === "initial session" ? 0 : 4,
+      );
+      expect(
+        fetchMock.mock.calls.every(([input]) =>
+          new URL(String(input)).pathname.startsWith("/rest/"),
+        ),
+      ).toBe(true);
+    },
+  );
 
   it("captures the exact empty selection without credentials and continues at revision zero", async () => {
     successfulRead();

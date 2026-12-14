@@ -1,10 +1,19 @@
 # Private worker Equity transport
 
 The authenticated web server sends an Equity command to the worker using the user's existing
-Supabase bearer. The worker verifies the bearer with Supabase Auth and retrieves the current
-membership using that same bearer. The membership lookup is scoped to the requested company and
-the verified user. The worker compares the membership UUID and the exact microsecond version
-against the command. An edited, revoked or replaced grant denies the request. The worker applies
+Supabase bearer. Web and worker Equity boundaries require Supabase Auth to verify the same user
+and report `is_anonymous: false` for the exact bearer. The web server also requires a verified
+non-anonymous cookie identity for the same user. An anonymous or malformed bearer claim denies
+access even when Auth reports a non-anonymous user. Older authenticated bearers may omit the
+anonymous claim when live Auth explicitly verifies a non-anonymous user. The local bearer claims
+can deny access or shorten the session lifetime. Current authority comes from Auth and a
+company- and user-scoped membership lookup using the verified bearer.
+
+The same identity checks apply to Equity ledger reads, evidence reads and web review reads,
+including the Auth rechecks before releasing results. The web ledger checks its operation's
+monotonic deadline before dispatching Auth requests. The worker compares the membership UUID
+and exact microsecond version against the command. An edited, revoked or replaced grant denies
+the request. The worker applies
 [T04 Equity permissions](equity-access.md) on every request. Admins and members with Equity scope
 can propose. Only a current admin can request execution of a recorded approval.
 
@@ -50,7 +59,7 @@ Keep body bytes, bearer tokens, lookup filters and upstream diagnostics out of o
 | Status | Meaning |
 | --- | --- |
 | 400 | Invalid path or framing, malformed command, or incorrect submission digest |
-| 401 | Missing, invalid or expired bearer |
+| 401 | Missing, invalid or expired bearer, or an anonymous or unverified Equity session |
 | 403 | Mismatched identity, grant or operation, or denied scope |
 | 404 | Unavailable or inaccessible operation resource |
 | 405 | Unsupported HTTP method, with `Allow: POST` |

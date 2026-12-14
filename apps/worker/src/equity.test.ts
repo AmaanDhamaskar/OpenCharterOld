@@ -30,7 +30,13 @@ const requestId = "aaaaaaaa-0000-4000-a000-000000000004";
 const decisionId = "aaaaaaaa-0000-4000-a000-000000000005";
 const postingId = "aaaaaaaa-0000-4000-a000-000000000006";
 const otherId = "aaaaaaaa-0000-4000-a000-000000000007";
-const accessToken = "fictional-equity-bearer";
+function bearer(claims: Record<string, unknown> = {}) {
+  const payload = Buffer.from(
+    JSON.stringify({ role: "authenticated", exp: 4_102_444_800, ...claims }),
+  ).toString("base64url");
+  return `synthetic.${payload}.fixture`;
+}
+const accessToken = bearer();
 const publicKey = "fictional-public-key";
 const batchDigest = "b".repeat(64);
 const reviewDigest = "c".repeat(64);
@@ -186,7 +192,7 @@ type Prepare = NonNullable<
 >;
 
 describe("private Equity worker receiver", () => {
-  let authReply = json(200, { id: actorId });
+  let authReply = json(200, { id: actorId, is_anonymous: false });
   let membershipReply = json(200, [membership]);
   const calls = vi.fn();
   const upstream = createServer((incoming, response) => {
@@ -236,7 +242,7 @@ describe("private Equity worker receiver", () => {
   });
 
   beforeEach(() => {
-    authReply = json(200, { id: actorId });
+    authReply = json(200, { id: actorId, is_anonymous: false });
     membershipReply = json(200, [membership]);
     vi.clearAllMocks();
   });
@@ -364,13 +370,79 @@ describe("private Equity worker receiver", () => {
     expect(calls).not.toHaveBeenCalled();
     authReply = json(401, { detail: "fictional private diagnostic" });
     await denied(await post(endpoint), 401);
-    authReply = json(200, { id: otherId });
+    authReply = json(200, { id: otherId, is_anonymous: false });
     await denied(await post(endpoint), 403);
     expect(calls.mock.calls.map(([path]) => path)).toEqual([
       "/auth/v1/user",
       "/auth/v1/user",
     ]);
     expect(prepareExecution).not.toHaveBeenCalled();
+  });
+
+  it("dispatches when both Auth and the authenticated bearer indicate a non-anonymous user", async () => {
+    const response = await post(endpoint, validBody, {
+      headers: {
+        ...headers,
+        Authorization: `Bearer ${bearer({ is_anonymous: false })}`,
+      },
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(executionReceipt);
+    expect(runExecution).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { auth: true, claim: false, authCalls: 1 },
+    { auth: "false", claim: false, authCalls: 1 },
+    { auth: undefined, claim: false, authCalls: 1 },
+    { auth: false, claim: true, authCalls: 0 },
+    { auth: false, claim: "false", authCalls: 0 },
+    { auth: false, claim: null, authCalls: 0 },
+  ])(
+    "denies an anonymous or unverified identity before any grant read or dispatch (%#)",
+    async ({ auth, claim, authCalls }) => {
+      authReply = json(200, {
+        id: actorId,
+        is_anonymous: auth,
+        detail: "fictional private diagnostic",
+      });
+      const token = bearer({ is_anonymous: claim });
+      await denied(
+        await post(endpoint, validBody, {
+          headers: { ...headers, Authorization: `Bearer ${token}` },
+        }),
+        401,
+      );
+      expect(calls.mock.calls.map(([path]) => path)).toEqual(
+        Array.from({ length: authCalls }, () => "/auth/v1/user"),
+      );
+      expect(prepareExecution).not.toHaveBeenCalled();
+      expect(runExecution).not.toHaveBeenCalled();
+    },
+  );
+
+  it("denies dispatch when a verified bearer expires during the current grant lookup", async () => {
+    const expires = Math.floor(Date.now() / 1_000) + 60;
+    const now = vi.spyOn(Date, "now");
+    membershipReply = (response) => {
+      now.mockReturnValue(expires * 1_000);
+      return json(200, [membership])(response);
+    };
+    try {
+      await denied(
+        await post(endpoint, validBody, {
+          headers: {
+            ...headers,
+            Authorization: `Bearer ${bearer({ exp: expires })}`,
+          },
+        }),
+        401,
+      );
+      expect(calls).toHaveBeenCalledTimes(2);
+      expect(prepareExecution).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it.each([

@@ -98,10 +98,13 @@ function setMembership(data: unknown) {
   );
 }
 
-function setToken(expiry = Math.floor(Date.now() / 1000) + 600) {
-  const claims = Buffer.from(JSON.stringify({ exp: expiry })).toString(
-    "base64url",
-  );
+function setToken(
+  expiry = Math.floor(Date.now() / 1000) + 600,
+  additionalClaims: Record<string, unknown> = {},
+) {
+  const claims = Buffer.from(
+    JSON.stringify({ role: "authenticated", exp: expiry, ...additionalClaims }),
+  ).toString("base64url");
   token = `synthetic.${claims}.fixture`;
   getSession.mockResolvedValue({
     data: { session: { access_token: token } },
@@ -193,7 +196,7 @@ beforeEach(() => {
     from,
   } as unknown as NonNullable<Awaited<ReturnType<typeof createSessionClient>>>);
   getUser.mockResolvedValue({
-    data: { user: { id: identity.actor_id } },
+    data: { user: { id: identity.actor_id, is_anonymous: false } },
     error: null,
   });
   setToken();
@@ -443,7 +446,7 @@ it.each([false, true])(
 );
 
 it.each([
-  { id: uuid("9") },
+  { id: uuid("9"), is_anonymous: false },
   { updated_at: "2026-12-14T11:12:13.123457+00:00" },
   { company_id: uuid("9") },
   { user_id: uuid("9") },
@@ -485,11 +488,11 @@ it.each([{ company_id: uuid("9") }, { actor_id: uuid("9") }])(
 
 it("rejects a session token verified for a different user", async () => {
   getUser.mockResolvedValueOnce({
-    data: { user: { id: identity.actor_id } },
+    data: { user: { id: identity.actor_id, is_anonymous: false } },
     error: null,
   });
   getUser.mockResolvedValueOnce({
-    data: { user: { id: uuid("9") } },
+    data: { user: { id: uuid("9"), is_anonymous: false } },
     error: null,
   });
   await expect(sendEquityCommand(execution)).rejects.toMatchObject({
@@ -498,6 +501,35 @@ it("rejects a session token verified for a different user", async () => {
   expect(rpc).not.toHaveBeenCalled();
   expect(http).not.toHaveBeenCalled();
 });
+
+it.each([
+  { cookieUser: true, bearerUser: false, claim: false, authCalls: 1 },
+  { cookieUser: false, bearerUser: true, claim: false, authCalls: 2 },
+  { cookieUser: undefined, bearerUser: false, claim: false, authCalls: 1 },
+  { cookieUser: false, bearerUser: "false", claim: false, authCalls: 2 },
+  { cookieUser: false, bearerUser: false, claim: true, authCalls: 2 },
+  { cookieUser: false, bearerUser: false, claim: null, authCalls: 2 },
+  { cookieUser: false, bearerUser: false, claim: "false", authCalls: 2 },
+])(
+  "denies an anonymous or unverified Equity identity despite a matching grant (%#)",
+  async ({ cookieUser, bearerUser, claim, authCalls }) => {
+    setToken(undefined, { is_anonymous: claim });
+    for (const is_anonymous of [cookieUser, bearerUser]) {
+      getUser.mockResolvedValueOnce({
+        data: { user: { id: identity.actor_id, is_anonymous } },
+        error: null,
+      });
+    }
+    await expect(sendEquityCommand(execution)).rejects.toMatchObject({
+      code: "unauthenticated",
+      message: "Sign in to access Equity.",
+    });
+    expect(getUser).toHaveBeenCalledTimes(authCalls);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(from).not.toHaveBeenCalled();
+    expect(http).not.toHaveBeenCalled();
+  },
+);
 
 it("rejects a token that expires during grant verification", async () => {
   vi.useFakeTimers();

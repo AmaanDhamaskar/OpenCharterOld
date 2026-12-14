@@ -50,12 +50,19 @@ const fetchMock = vi.fn<typeof fetch>();
 let grant: EquityGrant;
 let controller: AbortController;
 
-function token(exp: number, signature = "fictional") {
-  return `header.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.${signature}`;
+function token(
+  exp: number,
+  signature = "fictional",
+  claims: Record<string, unknown> = {},
+) {
+  const payload = Buffer.from(
+    JSON.stringify({ role: "authenticated", exp, ...claims }),
+  ).toString("base64url");
+  return `header.${payload}.${signature}`;
 }
 
 function authReply(id = userId) {
-  return Response.json({ id });
+  return Response.json({ id, is_anonymous: false });
 }
 
 function rowsReply(rows: unknown[], total = rows.length) {
@@ -272,6 +279,34 @@ describe("the private worker ledger reader", () => {
     fetchMock.mockResolvedValueOnce(authReply(otherId));
     await expect(read()).rejects.toMatchObject({ code: "forbidden" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an anonymous bearer even with a supplied matching grant", async () => {
+    const expires = Math.floor(Date.now() / 1_000) + 60;
+    const accessToken = token(expires, "fictional", { is_anonymous: true });
+    await expect(read({ ...grant, accessToken })).rejects.toMatchObject({
+      code: "unauthenticated",
+      message: "Sign in to access the Equity ledger.",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("discards the snapshot when Auth reports an anonymous user at the final anchor", async () => {
+    queueBeforeFinalAuth();
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        id: userId,
+        is_anonymous: true,
+        detail: "synthetic confidential diagnostic",
+      }),
+    );
+    const expires = Math.floor(Date.now() / 1_000) + 60;
+    const accessToken = token(expires, "fictional", { is_anonymous: false });
+    await expect(read({ ...grant, accessToken })).rejects.toMatchObject({
+      code: "unauthenticated",
+      message: "Sign in to access the Equity ledger.",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(7);
   });
 
   it.each([

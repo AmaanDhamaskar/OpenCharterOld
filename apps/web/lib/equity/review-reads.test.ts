@@ -10,7 +10,7 @@ import {
   type ProposalReviewSummary,
 } from "@opencharter/equity/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getPrivateWorkerSession } from "../auth/session";
+import { getEquityWorkerSession } from "../auth/session";
 import {
   readPendingEquityPage,
   readPendingEquityProposal,
@@ -24,7 +24,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ getAll: cookies, set: () => {} }),
 }));
-vi.mock("../auth/session", () => ({ getPrivateWorkerSession: vi.fn() }));
+vi.mock("../auth/session", () => ({ getEquityWorkerSession: vi.fn() }));
 
 const id = (value: number) =>
   `01000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
@@ -41,7 +41,7 @@ const selection = {
 };
 const identity = { ...selection, ...grant };
 const bearer = "Bearer synthetic-caller-bearer";
-const verify = vi.mocked(getPrivateWorkerSession);
+const verify = vi.mocked(getEquityWorkerSession);
 type Authorized = Extract<
   Awaited<ReturnType<typeof verify>>,
   { status: "authorized" }
@@ -52,7 +52,10 @@ const session: Authorized = {
   bearer,
   expiry: 0,
   verified: {
-    user: { id: actorId } as Authorized["verified"]["user"],
+    user: {
+      id: actorId,
+      is_anonymous: false,
+    } as Authorized["verified"]["user"],
     client: {} as Authorized["verified"]["client"],
   },
 };
@@ -203,6 +206,27 @@ afterEach(async () => {
 });
 
 const liveGrant = () => json([membership]);
+function setSessionCookie() {
+  const expiry = Math.floor(Date.now() / 1_000) + 3_600;
+  const header = Buffer.from('{"alg":"HS256"}').toString("base64url");
+  const claims = Buffer.from(
+    JSON.stringify({ role: "authenticated", exp: expiry }),
+  ).toString("base64url");
+  const accessToken = `${header}.${claims}.fixture`;
+  const cookie = Buffer.from(
+    JSON.stringify({
+      access_token: accessToken,
+      refresh_token: "synthetic-refresh-token",
+      expires_at: expiry,
+      user: { id: actorId },
+    }),
+  ).toString("base64url");
+  cookies.mockReturnValue([
+    { name: "sb-127-auth-token", value: `base64-${cookie}` },
+  ]);
+  return accessToken;
+}
+
 const rpcRequests = () =>
   requests.filter(({ url }) => url?.startsWith("/rest/v1/rpc/"));
 const rpcScope = {
@@ -601,24 +625,8 @@ describe("Equity review transport", () => {
         await vi.importActual<typeof import("../auth/session")>(
           "../auth/session",
         );
-      verify.mockImplementationOnce(actualSession.getPrivateWorkerSession);
-      const expiry = Math.floor(Date.now() / 1_000) + 3_600;
-      const header = Buffer.from('{"alg":"HS256"}').toString("base64url");
-      const claims = Buffer.from(JSON.stringify({ exp: expiry })).toString(
-        "base64url",
-      );
-      const accessToken = `${header}.${claims}.fixture`;
-      const cookie = Buffer.from(
-        JSON.stringify({
-          access_token: accessToken,
-          refresh_token: "synthetic-refresh-token",
-          expires_at: expiry,
-          user: { id: actorId },
-        }),
-      ).toString("base64url");
-      cookies.mockReturnValue([
-        { name: "sb-127-auth-token", value: `base64-${cookie}` },
-      ]);
+      verify.mockImplementationOnce(actualSession.getEquityWorkerSession);
+      const accessToken = setSessionCookie();
 
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       let now = 0;
@@ -629,7 +637,7 @@ describe("Equity review transport", () => {
         .mockImplementation(async (input) => {
           if (new URL(String(input)).pathname === "/auth/v1/user") {
             if (++authRequests === crossing) now = 10_000;
-            return Response.json({ id: actorId });
+            return Response.json({ id: actorId, is_anonymous: false });
           }
           return Response.json(companyId);
         });
@@ -651,6 +659,34 @@ describe("Equity review transport", () => {
       );
     },
   );
+
+  it("discards the review page when Auth reports an anonymous caller on the recheck", async () => {
+    const actualSession =
+      await vi.importActual<typeof import("../auth/session")>(
+        "../auth/session",
+      );
+    verify.mockImplementation(actualSession.getEquityWorkerSession);
+    setSessionCookie();
+    const fetcher = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json({ id: actorId, is_anonymous: false }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ id: actorId, is_anonymous: false }),
+      )
+      .mockResolvedValueOnce(Response.json(companyId))
+      .mockResolvedValueOnce(
+        Response.json({ id: actorId, is_anonymous: true }),
+      );
+    replies.push(liveGrant(), page([summary]), liveGrant());
+    await expect(readPendingEquityPage(selection)).rejects.toMatchObject({
+      code: "unauthenticated",
+      message: "Sign in to access Equity review.",
+    });
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(requests).toHaveLength(2);
+  });
 
   it("prevents authority rechecks when synchronous response verification crosses the deadline", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

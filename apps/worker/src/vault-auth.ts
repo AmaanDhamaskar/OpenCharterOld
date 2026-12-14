@@ -3,7 +3,10 @@ import type { VaultAuthorizer } from "./vault.ts";
 
 const originPattern = /^(https?):\/\/([a-z0-9.[\]:_-]+)\/?$/i;
 const authResponseLimit = 64 * 1024;
-const authUser = z.object({ id: z.guid().toLowerCase() });
+const authUser = z.object({
+  id: z.guid().toLowerCase(),
+  is_anonymous: z.unknown().optional(),
+});
 const memberships = z
   .array(
     z.strictObject({
@@ -159,6 +162,7 @@ export async function verifySupabaseUser(
   accessToken: string,
   claimedId: string,
   signal: AbortSignal,
+  requireNonAnonymous = false,
 ) {
   const response = await request("/auth/v1/user", accessToken, signal);
   signal.throwIfAborted();
@@ -166,6 +170,8 @@ export async function verifySupabaseUser(
     return { status: 401 } as const;
   const user = authUser.safeParse(response.data);
   if (response.status !== 200 || !user.success) return { status: 503 } as const;
+  if (requireNonAnonymous && user.data.is_anonymous !== false)
+    return { status: 401 } as const;
   if (user.data.id !== claimedId) return { status: 403 } as const;
   return { status: 200, id: user.data.id } as const;
 }

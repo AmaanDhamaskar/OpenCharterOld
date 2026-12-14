@@ -3,7 +3,7 @@ import "server-only";
 import { getEquityPermissions } from "@opencharter/core";
 import { z } from "zod";
 import { supabaseConfig } from "../auth/config";
-import { getPrivateWorkerSession } from "../auth/session";
+import { getEquityWorkerSession } from "../auth/session";
 import {
   reviewSelection,
   reviewTimestamp,
@@ -44,12 +44,10 @@ export async function openEquityReviewAuthority(
 
   async function verifySession() {
     check();
-    const session = await getPrivateWorkerSession(signal, check);
+    const session = await getEquityWorkerSession(signal, check);
     check();
     if (session.status !== "authorized")
       throw new EquityReviewError(session.status);
-    if (session.verified.user.is_anonymous)
-      throw new EquityReviewError("unauthenticated");
     if (
       session.companyId !== company_id ||
       session.verified.user.id !== actor_id

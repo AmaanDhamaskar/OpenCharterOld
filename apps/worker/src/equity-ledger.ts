@@ -5,28 +5,9 @@ import {
   type DecodeEquityEvidenceJson,
   type OpenEquityLedgerSession,
 } from "@opencharter/core/server/equity-ledger";
-import { z } from "zod";
 import type { EquityGrant } from "./equity-auth.ts";
-import { getVaultSessionTransport, verifySupabaseUser } from "./vault-auth.ts";
-
-const jwt = /^[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+$/u;
-const tokenClaims = z.object({ exp: z.int().positive() });
-
-function tokenExpiry(accessToken: string) {
-  const payload = jwt.exec(accessToken)?.[1];
-  if (!payload) throw new EquityLedgerReadError("unauthenticated");
-
-  try {
-    const decoded: unknown = JSON.parse(
-      Buffer.from(payload, "base64url").toString("utf8"),
-    );
-    const expiry = tokenClaims.parse(decoded).exp * 1000;
-    if (Number.isSafeInteger(expiry) && expiry > Date.now()) return expiry;
-  } catch {
-    // A malformed token is handled like an expired token.
-  }
-  throw new EquityLedgerReadError("unauthenticated");
-}
+import { verifyEquityUser } from "./equity-session.ts";
+import { getVaultSessionTransport } from "./vault-auth.ts";
 
 function createReader<Snapshot>(
   env: NodeJS.ProcessEnv,
@@ -52,11 +33,10 @@ function createReader<Snapshot>(
     };
     return readSnapshot(
       { companyId, userId },
-      async ({ userId }, readSignal) => {
-        // Claims can shorten the lifetime. Auth verifies the exact token and actor.
-        const expiry = tokenExpiry(accessToken);
+      async ({ userId }, readSignal, checkDeadline) => {
         async function verifyBearer() {
-          const user = await verifySupabaseUser(
+          checkDeadline();
+          const user = await verifyEquityUser(
             request,
             accessToken,
             userId,
@@ -67,15 +47,18 @@ function createReader<Snapshot>(
           if (user.status === 403) throw new EquityLedgerReadError("forbidden");
           if (user.status !== 200)
             throw new EquityLedgerReadError("unavailable");
+          return user.expiry;
         }
-        await verifyBearer();
+        const expiry = await verifyBearer();
         return {
           url,
           key,
           bearer: `Bearer ${accessToken}`,
           expiry,
           expectedGrant,
-          verifyBearer,
+          async verifyBearer() {
+            await verifyBearer();
+          },
         };
       },
       signal,
