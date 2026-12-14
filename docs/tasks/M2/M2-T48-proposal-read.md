@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T48-proposal-read |
 | Base | milestone/M2 |
 | Depends on | T22 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T22.
+
+- in_progress — Sole migration executor assigned scoped admin proposal and decision retrieval plus approved worker reads. Check exact current authority, distinguish a recoverable decision from an executable proposal, and protect the private journal.
