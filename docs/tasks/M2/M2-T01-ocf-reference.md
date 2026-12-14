@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the separately licensed official schema files, attribution and offline integrity checks. Keep the unmodified upstream material separate from application code.
 
 - in_review — PR #101 at 37403b9. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49259603276 passed. Independent release reproduction, licence, attribution and SHA-256 inventory passed. 2,362 tests passed.
