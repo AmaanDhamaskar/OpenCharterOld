@@ -55,3 +55,5 @@ I reviewed the complete implementation and tests through 3c19f09. The class set 
 - in_review — PR #141 at ed41eea. Third independent review assigned after the second fix. Orchestrator checked the whole diff including the inclusive election boundary. Future alternatives remain possible.
 
 - changes_requested — After two fixes the orchestrator read the complete diff through 3c19f09 and confirmed a possible class allocation error. Scope rewritten. No merge pending approval.
+
+- changes_requested — Rewritten implementation assigned. Verify the full remaining exercise interval and all trigger orderings, including equal dates and successor rights.
