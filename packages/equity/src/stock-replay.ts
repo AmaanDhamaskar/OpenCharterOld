@@ -19,6 +19,13 @@ type StockPosition = {
   split: OcfTransaction | undefined;
 };
 
+export type StockQuantityChange = {
+  readonly date: string;
+  readonly stockClassId: string;
+  readonly delta: bigint;
+  readonly sourceIds: readonly string[];
+};
+
 const failures = {
   invalid_stock_quantity: "Stock quantities must be positive whole shares.",
   numeric_limit: "A stock quantity exceeds the exact arithmetic limits.",
@@ -80,7 +87,44 @@ function replay(history: ClassHistory) {
   const outstanding = new Map<string, StockPosition>();
   const retiredOn = new Map<string, string>();
   const byClass = new Map<string, Set<StockPosition>>();
+  const quantityChanges: StockQuantityChange[] = [];
+  const dailyChanges = new Map<
+    string,
+    { delta: bigint; sourceIds: Set<string> }
+  >();
   let splitUpdates = 0;
+
+  function changeQuantity(
+    stockClassId: string,
+    delta: bigint,
+    sourceId: string,
+    parentId?: string,
+  ) {
+    if (delta === 0n) return;
+    let change = dailyChanges.get(stockClassId);
+    if (!change) {
+      change = { delta: 0n, sourceIds: new Set() };
+      dailyChanges.set(stockClassId, change);
+    }
+    change.delta += delta;
+    change.sourceIds.add(sourceId);
+    if (parentId !== undefined) change.sourceIds.add(parentId);
+  }
+
+  function closeDay(date: string) {
+    for (const [stockClassId, { delta, sourceIds }] of dailyChanges) {
+      if (delta !== 0n)
+        quantityChanges.push(
+          Object.freeze({
+            date,
+            stockClassId,
+            delta,
+            sourceIds: Object.freeze([...sourceIds].sort(compareText)),
+          }),
+        );
+    }
+    dailyChanges.clear();
+  }
 
   function sourcePosition(
     id: string,
@@ -122,12 +166,19 @@ function replay(history: ClassHistory) {
       byClass.set(stockClassId, classPositions);
     }
     classPositions.add(position);
+    changeQuantity(
+      stockClassId,
+      position.quantity,
+      issuance.id,
+      position.parent?.id,
+    );
   }
 
-  function retire(position: StockPosition, date: string) {
+  function retire(position: StockPosition, transaction: OcfTransaction) {
     outstanding.delete(position.securityId);
-    retiredOn.set(position.securityId, date);
+    retiredOn.set(position.securityId, transaction.date);
     byClass.get(position.stockClassId)!.delete(position);
+    changeQuantity(position.stockClassId, -position.quantity, transaction.id);
   }
 
   function splitClass(transaction: OcfTransaction) {
@@ -137,15 +188,18 @@ function replay(history: ClassHistory) {
     splitUpdates += classPositions.size;
     if (splitUpdates > MAX_SPLIT_POSITION_UPDATES)
       reject("stock_split_work_limit", transaction);
+    let delta = 0n;
     for (const position of classPositions) {
       const adjusted = exact(transaction, () =>
         ExactValue.fromInteger(position.quantity).multiply(split.ratio),
       );
       if (adjusted.denominator !== 1n)
         reject("fractional_stock_split", transaction);
+      delta += adjusted.numerator - position.quantity;
       position.quantity = adjusted.numerator;
       position.split = transaction;
     }
+    changeQuantity(split.stockClassId, delta, transaction.id);
   }
 
   function convertedQuantity(
@@ -222,7 +276,7 @@ function replay(history: ClassHistory) {
           reject("stock_result_mismatch", transaction);
         break;
     }
-    retire(source, transaction.date);
+    retire(source, transaction);
   }
 
   function consolidate(transaction: OcfTransaction) {
@@ -238,10 +292,13 @@ function replay(history: ClassHistory) {
     );
     if (stockQuantity(result) !== total)
       reject("stock_result_mismatch", transaction);
-    for (const position of sources) retire(position, transaction.date);
+    for (const position of sources) retire(position, transaction);
   }
 
+  let date: string | undefined;
   for (const transaction of snapshot.transactions) {
+    if (date !== undefined && date !== transaction.date) closeDay(date);
+    date = transaction.date;
     switch (transaction.object_type) {
       case "TX_STOCK_ISSUANCE":
         issue(issuanceById(textField(transaction, "security_id")!));
@@ -268,6 +325,7 @@ function replay(history: ClassHistory) {
         break;
     }
   }
+  if (date !== undefined) closeDay(date);
   const positions = [...outstanding.values()].sort((left, right) =>
     compareText(left.securityId, right.securityId),
   );
@@ -276,6 +334,7 @@ function replay(history: ClassHistory) {
     positions: Object.freeze(
       positions.map((position) => Object.freeze(position)),
     ),
+    quantityChanges: Object.freeze(quantityChanges),
   });
 }
 
