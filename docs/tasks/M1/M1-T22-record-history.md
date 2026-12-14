@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T22-record-history |
 | Base | milestone/M1 |
 | Depends on | T13, T19, T21, T51, T52, T57, T58, T72, T17, T74 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 found a missing authorization recheck after source resolution and case-sensitive comparisons of normalized version IDs. Hosted run 49238164727 passed.
 
 - changes_requested — First fix assigned. Recheck the same actor, company, scope, privilege and membership revision before returning any selected details. Include the authorized web history reader and source helper where necessary. Test revocation while awaiting links and mixed-case UUIDs.
+
+- in_review — PR #95 at 8821b5c. Fresh second review assigned to check the authority recheck after link resolution, mixed-case UUIDs and the complete timeline.
