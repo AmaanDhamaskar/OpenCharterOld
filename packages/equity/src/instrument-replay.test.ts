@@ -1,0 +1,615 @@
+import { describe, expect, it } from "vitest";
+import financings from "../test/fixtures/lumen-labs-ocf/financings.json";
+import manifest from "../test/fixtures/lumen-labs-ocf/manifest.json";
+import stakeholders from "../test/fixtures/lumen-labs-ocf/stakeholders.json";
+import classes from "../test/fixtures/lumen-labs-ocf/stock-classes.json";
+import legends from "../test/fixtures/lumen-labs-ocf/stock-legend-templates.json";
+import plans from "../test/fixtures/lumen-labs-ocf/stock-plans.json";
+import transactions from "../test/fixtures/lumen-labs-ocf/transactions.json";
+import valuations from "../test/fixtures/lumen-labs-ocf/valuations.json";
+import vesting from "../test/fixtures/lumen-labs-ocf/vesting-terms.json";
+import terms from "../test/golden/class-history.json";
+import golden from "../test/golden/instrument-replay.json";
+import { replayInstruments } from "./instrument-replay.ts";
+
+const first = "2024-03-01";
+const second = "2024-03-02";
+const third = "2024-03-03";
+const fifth = "2024-03-05";
+const [issuer, common, preferred] = terms.records;
+const price = { amount: "0.12500", currency: "USD" };
+const base = [
+  issuer,
+  common,
+  preferred,
+  ...["a", "b", "c"].map((id) => ({
+    id,
+    object_type: "STAKEHOLDER",
+    stakeholder_type: "INSTITUTION",
+    name: { legal_name: `Fictional holder ${id}` },
+  })),
+  {
+    id: "plan",
+    object_type: "STOCK_PLAN",
+    plan_name: "Fictional plan",
+    stock_class_ids: ["common"],
+    initial_shares_reserved: "9007199254741011",
+  },
+];
+
+function issueAward(
+  security_id: string,
+  quantity: string,
+  stockPlanId?: string,
+) {
+  return {
+    id: `issue-${security_id}`,
+    date: first,
+    security_id,
+    stakeholder_id: "a",
+    custom_id: security_id,
+    security_law_exemptions: [],
+    ...(stockPlanId === undefined ? {} : { stock_plan_id: stockPlanId }),
+    quantity,
+    early_exercisable: false,
+    termination_exercise_windows: [],
+  };
+}
+
+function issueOption(
+  securityId: string,
+  quantity: string,
+  stockPlanId: string | null = "plan",
+) {
+  return {
+    ...issueAward(securityId, quantity, stockPlanId ?? undefined),
+    object_type: "TX_PLAN_SECURITY_ISSUANCE",
+    compensation_type: "OPTION_ISO",
+    option_grant_type: "ISO",
+    exercise_price: price,
+    expiration_date: golden.option.expiry,
+  };
+}
+
+function issueStock(security_id: string, date: string, quantity: string) {
+  return {
+    id: `issue-${security_id}`,
+    object_type: "TX_STOCK_ISSUANCE",
+    date,
+    security_id,
+    stakeholder_id: "a",
+    stock_class_id: "common",
+    custom_id: security_id,
+    security_law_exemptions: [],
+    stock_legend_ids: [],
+    quantity,
+    share_price: price,
+  };
+}
+
+const option = issueOption("option", golden.option.quantity);
+const toB = {
+  ...issueOption("transfer-b", golden.transfer.recipients[0], null),
+  stakeholder_id: "b",
+};
+const toC = {
+  ...issueOption("transfer-c", golden.transfer.recipients[1]),
+  stakeholder_id: "c",
+  object_type: "TX_EQUITY_COMPENSATION_ISSUANCE",
+};
+const transfer = {
+  id: "transfer-option",
+  object_type: "TX_EQUITY_COMPENSATION_TRANSFER",
+  date: first,
+  security_id: "option",
+  quantity: golden.transfer.quantity,
+  resulting_security_ids: ["transfer-b", "transfer-c"],
+  balance_security_id: "transfer-balance",
+};
+const transferBalance = issueOption(
+  "transfer-balance",
+  golden.transfer.balance,
+);
+const cancellationWithoutBalance = {
+  id: "cancel-option",
+  object_type: "TX_PLAN_SECURITY_CANCELLATION",
+  date: first,
+  security_id: "transfer-balance",
+  quantity: golden.cancel.quantity,
+  reason_text: "Fictional partial cancellation.",
+};
+const cancellation = {
+  ...cancellationWithoutBalance,
+  balance_security_id: "cancel-balance",
+};
+const cancelBalance = issueOption("cancel-balance", golden.cancel.balance);
+const rsu = {
+  ...issueAward("rsu", golden.rsu.quantity, "plan"),
+  object_type: "TX_EQUITY_COMPENSATION_ISSUANCE",
+  compensation_type: "RSU",
+  expiration_date: golden.rsu.expiry,
+};
+const rsa = {
+  ...issueStock("rsa", first, golden.rsa),
+  issuance_type: "RSA",
+  stock_plan_id: "plan",
+  vestings: [{ date: "2025-03-01", amount: golden.rsa }],
+};
+const exercises = golden.exercises.map(({ date, quantity, issued }, index) => {
+  const stock = issued.map((shares, part) =>
+    issueStock(`exercise-${index}-stock-${part}`, date, shares),
+  );
+  return {
+    transaction: {
+      id: `exercise-${index}`,
+      object_type:
+        index === 0
+          ? "TX_PLAN_SECURITY_EXERCISE"
+          : "TX_EQUITY_COMPENSATION_EXERCISE",
+      date,
+      security_id: "cancel-balance",
+      quantity,
+      resulting_security_ids: stock.map(({ security_id }) => security_id),
+    },
+    stock,
+  };
+});
+const releases = golden.releases.map(
+  ({ date, settlement, quantity }, index) => {
+    const stock = issueStock(`release-${index}-stock`, settlement, quantity);
+    return {
+      transaction: {
+        id: `release-${index}`,
+        object_type:
+          index === 0
+            ? "TX_EQUITY_COMPENSATION_RELEASE"
+            : "TX_PLAN_SECURITY_RELEASE",
+        date,
+        security_id: "rsu",
+        quantity,
+        settlement_date: settlement,
+        release_price: price,
+        resulting_security_ids: [stock.security_id],
+      },
+      stock,
+    };
+  },
+);
+
+const awardRecords = [
+  ...base,
+  option,
+  toB,
+  toC,
+  transfer,
+  transferBalance,
+  cancellation,
+  cancelBalance,
+  rsa,
+  rsu,
+  ...exercises.flatMap(({ transaction, stock }) => [transaction, ...stock]),
+  ...releases.flatMap(({ transaction, stock }) => [transaction, stock]),
+];
+
+function accepted(input: unknown, asOf = fifth) {
+  const result = replayInstruments(input, asOf);
+  if (!result.ok) throw new Error(result.code);
+  return result.value;
+}
+
+function awardBalances(
+  positions: ReturnType<typeof accepted>["awards"]["outstanding"],
+) {
+  return Object.fromEntries(
+    positions.map(({ issuance, quantity }) => [
+      issuance.security_id,
+      String(quantity),
+    ]),
+  );
+}
+
+const lumenRecords = [
+  manifest.issuer,
+  ...financings.items,
+  ...stakeholders.items,
+  ...classes.items,
+  ...legends.items,
+  ...plans.items,
+  ...transactions.items,
+  ...valuations.items,
+  ...vesting.items,
+];
+
+function replace(record: { id: string }, changes: object) {
+  return awardRecords.map((item) =>
+    item.id === record.id ? { ...item, ...changes } : item,
+  );
+}
+
+describe("compensation and instrument replay", () => {
+  it.each(golden.checkpoints)(
+    "reconciles issued, pending, outstanding and expired holdings on $asOf",
+    ({ asOf, outstanding, expired, issued, pending }) => {
+      const { stock, awards } = accepted(awardRecords, asOf);
+      expect(awardBalances(awards.outstanding)).toEqual(outstanding);
+      expect(awardBalances(awards.expired)).toEqual(expired);
+      expect(
+        stock.positions.reduce((sum, position) => sum + position.quantity, 0n),
+      ).toBe(BigInt(issued));
+      const unsettled = awards.movements.reduce(
+        (sum, movement) =>
+          sum +
+          (movement.kind === "release" && movement.settlement.kind === "pending"
+            ? movement.quantity
+            : 0n),
+        0n,
+      );
+      expect(unsettled).toBe(BigInt(pending));
+      expect(accepted([...awardRecords].reverse(), asOf).awards).toEqual(
+        awards,
+      );
+    },
+  );
+
+  it("retains award lineage, terms, holder and settlement source identities", () => {
+    const { stock, awards } = accepted(awardRecords, second);
+    const { snapshot } = stock.history;
+    const remaining = awards.outstanding.find(
+      ({ issuance }) => issuance.security_id === "cancel-balance",
+    )!;
+    expect(remaining.originalIssuance).toBe(
+      snapshot.securityById("option")!.issuance,
+    );
+    expect(remaining.issuance).toEqual(cancelBalance);
+    expect(remaining).toMatchObject({
+      stockPlanId: "plan",
+      stockClassId: "common",
+      expiresOn: third,
+    });
+    expect(remaining.issuance.exercise_price).toEqual(price);
+    expect(
+      awards.outstanding.find(
+        ({ issuance }) => issuance.security_id === "transfer-b",
+      )?.issuance.stakeholder_id,
+    ).toBe("b");
+    const exercise = awards.movements.find(({ kind }) => kind === "exercise")!;
+    expect(exercise).toMatchObject({
+      balance: remaining,
+      quantity: 2n,
+      settlement: { kind: "issued", date: second },
+    });
+    for (const position of stock.positions.filter(({ securityId }) =>
+      securityId.startsWith("exercise-"),
+    )) {
+      expect(position.parent).toBe(exercise.transaction);
+      if (exercise.kind !== "exercise" || exercise.settlement.kind !== "issued")
+        throw new Error("Expected issued exercise");
+      expect(exercise.settlement.issuances).toContain(position.issuance);
+    }
+    const pending = awards.movements.find(({ kind }) => kind === "release")!;
+    expect(pending).toMatchObject({
+      settlement: {
+        kind: "pending",
+        date: fifth,
+        securityIds: ["release-0-stock"],
+      },
+    });
+    expect(snapshot.securityById("release-0-stock")).toBeUndefined();
+  });
+
+  it("keeps restricted shares in stock and reconciles note principal with dated issuance and repurchase", () => {
+    const beforeConversion = accepted(lumenRecords, "2025-03-14");
+    const afterConversion = accepted(lumenRecords, "2025-03-15");
+    const afterRepurchase = accepted(lumenRecords, "2025-05-01");
+    const afterExercise = accepted(lumenRecords, "2025-09-01");
+    const bridgeNote = "lumen-security-bridge-note";
+    const preferred = "lumen-security-bridge-preferred";
+    const note = beforeConversion.convertibles.outstanding.find(
+      ({ issuance }) => issuance.security_id === bridgeNote,
+    );
+    expect(note?.principal.amount.format(0, "exact")).toBe("100000");
+    expect(
+      afterConversion.convertibles.outstanding.some(
+        ({ issuance }) => issuance.security_id === bridgeNote,
+      ),
+    ).toBe(false);
+    const conversion = afterConversion.convertibles.movements.find(
+      ({ kind }) => kind === "conversion",
+    )!;
+    expect(conversion).toMatchObject({
+      stockResults: [
+        {
+          securityId: preferred,
+          issuanceId: "lumen-tx-issue-bridge-preferred",
+        },
+      ],
+    });
+    const convertedShares = afterConversion.stock.positions.find(
+      ({ securityId }) => securityId === preferred,
+    )!;
+    expect(convertedShares.quantity).toBe(106000n);
+    expect(convertedShares.parent).toBe(conversion.transaction);
+    expect(
+      afterRepurchase.stock.positions.some(
+        ({ securityId }) => securityId === preferred,
+      ),
+    ).toBe(false);
+    expect(afterRepurchase.convertibles.movements).toEqual(
+      afterConversion.convertibles.movements,
+    );
+    expect(
+      afterExercise.convertibles.outstanding.map(({ issuance, principal }) => [
+        issuance.security_id,
+        issuance.convertible_type,
+        principal.currency,
+        principal.amount.format(0, "exact"),
+      ]),
+    ).toEqual([
+      ["lumen-security-safe-a", "SAFE", "USD", "200000"],
+      ["lumen-security-safe-b", "SAFE", "USD", "800000"],
+    ]);
+    expect(awardBalances(afterExercise.awards.outstanding)).toEqual({
+      "lumen-security-active-option": "300000",
+    });
+    expect(
+      afterExercise.stock.positions.find(
+        ({ securityId }) => securityId === "lumen-security-from-option",
+      )?.quantity,
+    ).toBe(25000n);
+    const restricted = afterExercise.stock.positions.find(
+      ({ securityId }) => securityId === "lumen-security-restricted-award",
+    );
+    expect(restricted).toMatchObject({
+      quantity: 25000n,
+      issuance: { issuance_type: "RSA", vesting_terms_id: "lumen-cliff-terms" },
+    });
+  });
+
+  it("inherits plan terms when a successor omits the recorded plan", () => {
+    const { awards } = accepted(awardRecords, first);
+    expect(
+      awards.outstanding.find(
+        ({ issuance }) => issuance.security_id === "transfer-b",
+      ),
+    ).toMatchObject({ stockPlanId: "plan", stockClassId: "common" });
+  });
+
+  it("treats both acceptance aliases as quantity neutral with no within-day time assumption", () => {
+    const acceptedInput = [
+      ...awardRecords,
+      {
+        id: "zz-accept-legacy",
+        object_type: "TX_PLAN_SECURITY_ACCEPTANCE",
+        date: first,
+        security_id: "option",
+      },
+      {
+        id: "accept-current",
+        object_type: "TX_EQUITY_COMPENSATION_ACCEPTANCE",
+        date: first,
+        security_id: "rsu",
+      },
+    ];
+    expect(accepted(acceptedInput).awards).toEqual(
+      accepted(awardRecords).awards,
+    );
+    const lateAcceptance = {
+      id: "late-acceptance",
+      object_type: "TX_PLAN_SECURITY_ACCEPTANCE",
+      date: second,
+      security_id: "option",
+    };
+    expect(
+      replayInstruments([...awardRecords, lateAcceptance], fifth),
+    ).toMatchObject({
+      ok: false,
+      code: "inactive_award",
+      sourceId: lateAcceptance.id,
+    });
+  });
+
+  it.each([
+    [option, { quantity: "1.1" }, "invalid_award_quantity", option.id],
+    [option, { quantity: "9".repeat(129) }, "numeric_limit", option.id],
+    [
+      option,
+      { expiration_date: "2024-02-29" },
+      "invalid_award_expiration",
+      option.id,
+    ],
+    [
+      option,
+      { exercise_price: { ...price, amount: "-1" } },
+      "invalid_exercise_price",
+      option.id,
+    ],
+    [
+      option,
+      { compensation_type: "SSAR", base_price: price },
+      "unsupported_award_type",
+      option.id,
+    ],
+    [option, { option_grant_type: "NSO" }, "unsupported_award_type", option.id],
+    [
+      option,
+      { vestings: [{ date: third, amount: option.quantity }] },
+      "unsupported_award_allocation",
+      transfer.id,
+    ],
+    [transfer, { quantity: "0" }, "invalid_award_quantity", transfer.id],
+    [
+      transfer,
+      { quantity: "9007199254741004" },
+      "award_overspend",
+      transfer.id,
+    ],
+    [
+      transferBalance,
+      { quantity: "9007199254740998" },
+      "award_balance_mismatch",
+      transfer.id,
+    ],
+    [toC, { quantity: "3" }, "award_result_mismatch", transfer.id],
+    [
+      toC,
+      { exercise_price: { ...price, amount: "0.25" } },
+      "award_terms_mismatch",
+      transfer.id,
+    ],
+    [
+      cancelBalance,
+      { expiration_date: null },
+      "award_terms_mismatch",
+      cancellation.id,
+    ],
+    [
+      exercises[0].stock[0],
+      { quantity: "2" },
+      "award_result_mismatch",
+      exercises[0].transaction.id,
+    ],
+    [
+      exercises[0].transaction,
+      { security_id: "rsu" },
+      "unsupported_award_operation",
+      exercises[0].transaction.id,
+    ],
+    [
+      releases[0].transaction,
+      { security_id: "cancel-balance" },
+      "unsupported_award_operation",
+      releases[0].transaction.id,
+    ],
+  ] as const)(
+    "rejects invalid history involving %j with %j",
+    (record, changes, code, sourceId) => {
+      expect(replayInstruments(replace(record, changes), fifth)).toMatchObject({
+        ok: false,
+        code,
+        sourceId,
+      });
+    },
+  );
+
+  it("rejects a missing cancellation balance and operations on retired sources", () => {
+    const input = awardRecords.map((record) =>
+      record.id === cancellation.id ? cancellationWithoutBalance : record,
+    );
+    expect(replayInstruments(input, fifth)).toMatchObject({
+      ok: false,
+      code: "award_balance_mismatch",
+      sourceId: cancellation.id,
+    });
+    const reused = {
+      id: "reuse",
+      object_type: "TX_EQUITY_COMPENSATION_CANCELLATION",
+      date: second,
+      security_id: "option",
+      quantity: "1",
+      reason_text: "Fictional cancellation.",
+    };
+    expect(replayInstruments([...awardRecords, reused], fifth)).toMatchObject({
+      ok: false,
+      code: "inactive_award",
+      sourceId: reused.id,
+    });
+  });
+
+  it("keeps expiry inclusive but rejects a later exercise and permits recorded cancellation", () => {
+    const operation = {
+      id: "late-exercise",
+      object_type: "TX_PLAN_SECURITY_EXERCISE",
+      date: fifth,
+      security_id: "transfer-b",
+      quantity: "1",
+      resulting_security_ids: ["late-shares"],
+    };
+    const late = {
+      ...issueStock("late-shares", fifth, "1"),
+      stakeholder_id: "b",
+    };
+    expect(
+      replayInstruments([...awardRecords, operation, late], third).ok,
+    ).toBe(true);
+    expect(
+      replayInstruments([...awardRecords, operation, late], fifth),
+    ).toMatchObject({
+      ok: false,
+      code: "expired_award",
+      sourceId: operation.id,
+    });
+    const cancelExpired = {
+      id: "cleanup",
+      object_type: "TX_EQUITY_COMPENSATION_CANCELLATION",
+      date: fifth,
+      security_id: "transfer-b",
+      quantity: "2",
+      reason_text: "Fictional expiration cleanup.",
+    };
+    expect(
+      awardBalances(accepted([...awardRecords, cancelExpired]).awards.expired),
+    ).not.toHaveProperty("transfer-b");
+  });
+
+  it("validates settlement quantity on its issue date and preserves earlier pending evidence", () => {
+    const invalid = replace(releases[0].stock, { quantity: "4" });
+    expect(accepted(invalid, third).awards.movements).toContainEqual(
+      expect.objectContaining({
+        kind: "release",
+        quantity: 3n,
+        settlement: {
+          kind: "pending",
+          date: fifth,
+          securityIds: ["release-0-stock"],
+        },
+      }),
+    );
+    expect(replayInstruments(invalid, fifth)).toMatchObject({
+      ok: false,
+      code: "award_result_mismatch",
+      sourceId: releases[0].transaction.id,
+    });
+  });
+
+  it("rejects a stock issuance outside the single class in the award plan", () => {
+    const input = replace(exercises[0].stock[0], {
+      stock_class_id: "preferred",
+    });
+    expect(replayInstruments(input, fifth)).toMatchObject({
+      ok: false,
+      code: "inconsistent_edge",
+    });
+  });
+
+  it("keeps class unresolved for a plan-less grant and denies settlement without an explicit class", () => {
+    const grant = {
+      ...issueOption("unknown-class", "1", null),
+      expiration_date: null,
+    };
+    expect(
+      accepted([...base, grant]).awards.outstanding[0].stockClassId,
+    ).toBeUndefined();
+    const exercise = {
+      ...exercises[0].transaction,
+      security_id: grant.security_id,
+      quantity: "1",
+      resulting_security_ids: ["unknown-stock"],
+    };
+    const stock = issueStock("unknown-stock", second, "1");
+    expect(
+      replayInstruments([...base, grant, exercise, stock], fifth),
+    ).toMatchObject({
+      ok: false,
+      code: "unavailable_award_class",
+      sourceId: exercise.id,
+    });
+    expect(
+      accepted([
+        ...base,
+        { ...grant, stock_class_id: "common" },
+        exercise,
+        stock,
+      ]).awards.outstanding,
+    ).toEqual([]);
+  });
+});

@@ -1,0 +1,81 @@
+{
+  "derivation": "The option starts with 9007199254741003 shares. A transfer of four creates two awards of two and leaves 9007199254740999. Cancelling one and exercising three leaves 9007199254740995, which expires after March 3. An eight-unit RSU releases three on March 2 for delivery on March 5, then one on March 3 for same-day delivery. The other four expire after March 4. The seven restricted shares are issued from the start. March 2 stock is 7 + 2 = 9. March 3 stock is 9 + 1 + 1 = 11. March 5 stock is 11 + 3 = 14.",
+  "option": { "quantity": "9007199254741003", "expiry": "2024-03-03" },
+  "transfer": {
+    "quantity": "4",
+    "recipients": ["2", "2"],
+    "balance": "9007199254740999"
+  },
+  "cancel": { "quantity": "1", "balance": "9007199254740998" },
+  "exercises": [
+    { "date": "2024-03-02", "quantity": "2.000", "issued": ["1", "1"] },
+    { "date": "2024-03-03", "quantity": "1", "issued": ["1"] }
+  ],
+  "rsu": { "quantity": "8", "expiry": "2024-03-04" },
+  "releases": [
+    { "date": "2024-03-02", "settlement": "2024-03-05", "quantity": "3" },
+    { "date": "2024-03-03", "settlement": "2024-03-03", "quantity": "1" }
+  ],
+  "rsa": "7",
+  "checkpoints": [
+    {
+      "asOf": "2024-03-01",
+      "outstanding": {
+        "cancel-balance": "9007199254740998",
+        "rsu": "8",
+        "transfer-b": "2",
+        "transfer-c": "2"
+      },
+      "expired": {},
+      "issued": "7",
+      "pending": "0"
+    },
+    {
+      "asOf": "2024-03-02",
+      "outstanding": {
+        "cancel-balance": "9007199254740996",
+        "rsu": "5",
+        "transfer-b": "2",
+        "transfer-c": "2"
+      },
+      "expired": {},
+      "issued": "9",
+      "pending": "3"
+    },
+    {
+      "asOf": "2024-03-03",
+      "outstanding": {
+        "cancel-balance": "9007199254740995",
+        "rsu": "4",
+        "transfer-b": "2",
+        "transfer-c": "2"
+      },
+      "expired": {},
+      "issued": "11",
+      "pending": "3"
+    },
+    {
+      "asOf": "2024-03-04",
+      "outstanding": { "rsu": "4" },
+      "expired": {
+        "cancel-balance": "9007199254740995",
+        "transfer-b": "2",
+        "transfer-c": "2"
+      },
+      "issued": "11",
+      "pending": "3"
+    },
+    {
+      "asOf": "2024-03-05",
+      "outstanding": {},
+      "expired": {
+        "cancel-balance": "9007199254740995",
+        "rsu": "4",
+        "transfer-b": "2",
+        "transfer-c": "2"
+      },
+      "issued": "14",
+      "pending": "0"
+    }
+  ]
+}
