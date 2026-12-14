@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T16-vault-ui |
 | Base | milestone/M1 |
 | Depends on | T07, T09, T28, T41, T45, T47, T48, T55 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned upload and append UI with T48. Test creation, retries, privilege and historical navigation on T47. T71 separately owns metadata editing and original downloads. Keep existing navigation and launcher configuration unchanged.
 
 - in_review — PR #82 at 0319d0d. Fresh independent review assigned.
+
+- changes_requested — Round 1 found unsupported AbortSignal.any in target browsers and a locked form during cancellation of a pending file read.
