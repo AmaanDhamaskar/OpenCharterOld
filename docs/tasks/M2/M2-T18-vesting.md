@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T18-vesting |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T64, T65 |
@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #145 at 7de0f3f. Third independent review assigned for shared firing date feasibility, effective evidence at termination and complete vesting replay.
 
 - in_review — APPROVE. Hosted run 49347531581 passed. 1,584 independent schedule comparisons, 1,372 pending materialization cases and all eight Lumen balances matched.
+
+- done — PR #145 squash-merged. Approved in round 3. Verified 50,000 accelerated from 300,000, leaving 250,000 at the original cliff. T75 reconciles consumption.
