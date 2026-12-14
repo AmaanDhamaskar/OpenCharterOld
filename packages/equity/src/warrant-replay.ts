@@ -49,6 +49,7 @@ interface WarrantPosition {
 interface WarrantTerms {
   readonly position: WarrantPosition;
   readonly triggers: ReadonlyMap<string, Trigger>;
+  readonly automaticDate: string | undefined;
 }
 
 interface ExerciseResult {
@@ -99,6 +100,8 @@ const messages = {
     "The recorded trigger cannot establish an exact warrant exercise.",
   warrant_trigger_date_mismatch:
     "The exercise date falls outside the recorded trigger.",
+  unresolved_automatic_warrant_settlement:
+    "A dated automatic warrant trigger lacks recorded settlement.",
   unsupported_warrant_division:
     "Dividing a warrant requires fixed exercise rights.",
   unsupported_warrant_vesting:
@@ -179,8 +182,12 @@ function readTerms(
       : undefined;
   const triggers = new Map<string, Trigger>();
   const targets = new Set<string | undefined>();
+  const expiration = textField(issuance, "warrant_expiration_date");
+  // Successors carry the original terms, including any elapsed elective window.
+  const startOfLifetime = originalIssuance.date;
   let finalRangeEnd: string | undefined;
   let unbounded = false;
+  let automaticDate: string | undefined;
   for (const record of recordList(issuance, "exercise_triggers")) {
     const right = recordField(record, "conversion_right")!;
     const mechanism = recordField(right, "conversion_mechanism")!;
@@ -207,13 +214,29 @@ function readTerms(
     }
 
     if (record.type === "ELECTIVE_IN_RANGE") {
+      const start = textField(record, "start_date")!;
       const end = textField(record, "end_date")!;
-      if (textField(record, "start_date")! > end)
+      if (
+        start > end ||
+        end < startOfLifetime ||
+        (expiration !== undefined && start > expiration)
+      )
         reject("invalid_warrant_dates", issuance);
       if (finalRangeEnd === undefined || end > finalRangeEnd)
         finalRangeEnd = end;
     } else {
       unbounded = true;
+    }
+
+    if (record.type === "AUTOMATIC_ON_DATE") {
+      const date = textField(record, "trigger_date")!;
+      if (
+        date < startOfLifetime ||
+        (expiration !== undefined && date > expiration)
+      )
+        reject("invalid_warrant_dates", issuance);
+      if (automaticDate === undefined || date < automaticDate)
+        automaticDate = date;
     }
 
     triggers.set(textField(record, "trigger_id")!, {
@@ -224,7 +247,7 @@ function readTerms(
     });
   }
 
-  let eligibleThrough = textField(issuance, "warrant_expiration_date");
+  let eligibleThrough = expiration;
   if (
     !unbounded &&
     finalRangeEnd !== undefined &&
@@ -251,6 +274,7 @@ function readTerms(
       eligibleThrough,
     }),
     triggers,
+    automaticDate,
   };
 }
 
@@ -488,6 +512,11 @@ function replay(stock: StockReplay, asOf: string) {
         const id = textField(transaction, "security_id")!;
         const terms = active.get(id);
         if (!terms) reject("inactive_warrant", transaction);
+        if (
+          terms.automaticDate !== undefined &&
+          transaction.date > terms.automaticDate
+        )
+          reject("unresolved_automatic_warrant_settlement", transaction);
         if (isExpired(terms.position, transaction.date))
           reject("expired_warrant", transaction);
 
@@ -514,7 +543,10 @@ function replay(stock: StockReplay, asOf: string) {
   const outstanding: WarrantPosition[] = [];
   const expired: WarrantPosition[] = [];
   for (const id of [...active.keys()].sort(compareText)) {
-    const { position } = active.get(id)!;
+    const { position, automaticDate } = active.get(id)!;
+    // All recorded movements on the cutoff day have now been applied.
+    if (automaticDate !== undefined && automaticDate <= asOf)
+      reject("unresolved_automatic_warrant_settlement", position.issuance);
     (isExpired(position, asOf) ? expired : outstanding).push(position);
   }
   return Object.freeze({
@@ -527,13 +559,7 @@ function replay(stock: StockReplay, asOf: string) {
 
 /** Replay warrants and their linked stock through one checked, inclusive civil date. */
 export function replayWarrants(stock: StockReplay, asOf: string) {
-  try {
-    // A compatible stock snapshot has no later transactions and covers this date.
-    stock.history.issuerAt({ date: asOf });
-    const last = stock.history.snapshot.transactions.at(-1);
-    if (last && last.date > asOf) throw new RangeError();
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error;
+  if (stock.history.asOf !== asOf) {
     return {
       ok: false,
       code: "invalid_cutoff",

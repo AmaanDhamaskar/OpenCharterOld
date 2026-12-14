@@ -355,6 +355,30 @@ describe("dated warrant replay", () => {
       code: "invalid_cutoff",
     });
   });
+
+  it("requires the same cutoff across a class approval with no intervening transactions", () => {
+    const laterClass = {
+      ...classHistory.records[1],
+      id: "later-class",
+      board_approval_date: third,
+    };
+    const records = [...base, exactInitial, laterClass];
+    const before = success(replayStock(records, second));
+    const afterApproval = success(replayStock(records, third));
+    expect(before.history.snapshot.transactions).toEqual(
+      afterApproval.history.snapshot.transactions,
+    );
+    expect(before.history.stockClassAt(laterClass.id)).toBeUndefined();
+    expect(afterApproval.history.stockClassAt(laterClass.id)).toBeDefined();
+    expect(success(replayWarrants(before, second)).outstanding).toHaveLength(1);
+    expect(
+      success(replayWarrants(afterApproval, third)).outstanding,
+    ).toHaveLength(1);
+    expect(replayWarrants(afterApproval, second)).toMatchObject({
+      ok: false,
+      code: "invalid_cutoff",
+    });
+  });
 });
 
 describe("quantity provenance", () => {
@@ -545,32 +569,165 @@ describe("exercise timing and reference denials", () => {
     expect(success(run([open], fourth)).outstanding).toHaveLength(1);
   });
 
-  it.each([second, third, fourth])(
-    "requires an automatic-on-date exercise to match the trigger for %s",
-    (date) => {
-      const warrant = {
-        ...exactInitial,
-        exercise_triggers: [
-          { ...trigger("5", "AUTOMATIC_ON_DATE"), trigger_date: third },
-        ],
-      };
-      const result = run(
-        [
-          warrant,
+  const automatic = {
+    ...exactInitial,
+    exercise_triggers: [
+      { ...trigger("5", "AUTOMATIC_ON_DATE"), trigger_date: third },
+    ],
+  };
+
+  it("includes recorded automatic settlement on the cutoff and expiration day", () => {
+    const records = resultWith({
+      ...automatic,
+      warrant_expiration_date: third,
+    });
+    const before = success(replayStock([...base, ...records], second));
+    expect(before.positions).toEqual([]);
+    expect(success(replayWarrants(before, second)).outstanding).toHaveLength(1);
+
+    const closing = success(replayStock([...base, ...records], third));
+    expect(closing.positions).toMatchObject([
+      { securityId: "exercised", quantity: 5n },
+    ]);
+    const result = success(replayWarrants(closing, third));
+    expect(result.outstanding).toEqual([]);
+    expect(result.movements).toMatchObject([
+      {
+        kind: "exercise",
+        shares: 5n,
+        stockResults: [{ issuanceId: "issue-exercised", shares: 5n }],
+      },
+    ]);
+  });
+
+  it.each([
+    [second, "warrant_trigger_date_mismatch"],
+    [fourth, "unresolved_automatic_warrant_settlement"],
+  ])("denies automatic exercise on the wrong date %s", (date, code) => {
+    expect(
+      run(
+        resultWith(
+          automatic,
           { ...stocked, date },
           exercise("initial", ["exercised"], date),
-        ],
+        ),
         date,
-      );
-      if (date === third) expect(success(result).movements).toHaveLength(1);
-      else
-        expect(result).toMatchObject({
-          ok: false,
-          code: "warrant_trigger_date_mismatch",
-        });
-      expect(success(run([warrant], fourth)).outstanding).toHaveLength(1);
+      ),
+    ).toMatchObject({ ok: false, code, sourceId: "exercise" });
+  });
+
+  it("rejects missing automatic settlement on the cutoff and after expiration without creating stock", () => {
+    for (const date of [third, after]) {
+      const stock = success(replayStock([...base, automatic], date));
+      expect(stock.positions).toEqual([]);
+      expect(replayWarrants(stock, date)).toMatchObject({
+        ok: false,
+        code: "unresolved_automatic_warrant_settlement",
+        sourceId: "issue-initial",
+      });
+    }
+  });
+
+  it("rejects a later transfer or cancellation after a missed automatic trigger", () => {
+    const assignment = { ...transfer("5", ["assignee"]), date: fourth };
+    const assignee = {
+      ...issue("assignee", "5", fourth, "b"),
+      exercise_triggers: automatic.exercise_triggers,
+    };
+    expect(run([automatic, assignment, assignee], fourth)).toMatchObject({
+      ok: false,
+      code: "unresolved_automatic_warrant_settlement",
+      sourceId: "transfer",
+    });
+    expect(
+      run([automatic, cancel("5", "initial", fourth)], fourth),
+    ).toMatchObject({
+      ok: false,
+      code: "unresolved_automatic_warrant_settlement",
+      sourceId: "cancel",
+    });
+  });
+
+  it("carries the automatic obligation to a same-day transfer recipient", () => {
+    const records = [
+      automatic,
+      { ...transfer("5", ["assignee"]), date: third },
+      {
+        ...issue("assignee", "5", third, "b"),
+        exercise_triggers: automatic.exercise_triggers,
+      },
+    ];
+    expect(run(records)).toMatchObject({
+      ok: false,
+      code: "unresolved_automatic_warrant_settlement",
+      sourceId: "issue-assignee",
+    });
+    const settled = success(
+      run([
+        ...records,
+        stockIssue("exercised", "5", third, "b"),
+        exercise("assignee", ["exercised"]),
+      ]),
+    );
+    expect(settled.outstanding).toEqual([]);
+    expect(settled.movements.map(({ kind }) => kind)).toEqual([
+      "transfer",
+      "exercise",
+    ]);
+  });
+
+  it("uses the first automatic date while the warrant remains active", () => {
+    const warrant = {
+      ...automatic,
+      exercise_triggers: [
+        {
+          ...trigger("5", "AUTOMATIC_ON_DATE"),
+          trigger_id: "later",
+          trigger_date: fourth,
+        },
+        ...automatic.exercise_triggers,
+      ],
+    };
+    expect(run([warrant], third)).toMatchObject({
+      ok: false,
+      code: "unresolved_automatic_warrant_settlement",
+      sourceId: "issue-initial",
+    });
+    const cancelled = success(
+      run([warrant, cancel("5", "initial", third)], after),
+    );
+    expect(cancelled.outstanding).toEqual([]);
+    expect(cancelled.movements).toMatchObject([{ kind: "cancellation" }]);
+  });
+
+  it.each([
+    {
+      ...trigger("5", "ELECTIVE_IN_RANGE"),
+      start_date: fourth,
+      end_date: expiry,
     },
-  );
+    {
+      ...trigger("5", "ELECTIVE_IN_RANGE"),
+      start_date: "2024-02-28",
+      end_date: "2024-02-29",
+    },
+    { ...trigger("5", "AUTOMATIC_ON_DATE"), trigger_date: "2024-02-29" },
+    { ...trigger("5", "AUTOMATIC_ON_DATE"), trigger_date: fourth },
+  ])("rejects $type triggers outside the warrant's lifetime", (entry) => {
+    expect(
+      run([
+        {
+          ...exactInitial,
+          warrant_expiration_date: third,
+          exercise_triggers: [entry],
+        },
+      ]),
+    ).toMatchObject({
+      ok: false,
+      code: "invalid_warrant_dates",
+      sourceId: "issue-initial",
+    });
+  });
 
   it("rejects reversed dates and does not parse unstructured conditions", () => {
     expect(
@@ -779,6 +936,27 @@ describe("changes to warrant terms", () => {
         { ...assignee, quantity_source: "HUMAN_ESTIMATED" },
       ]),
     ).toMatchObject({ ok: false, code: "unresolved_warrant_quantity" });
+  });
+
+  it("preserves an elapsed elective window when another trigger allows a transfer", () => {
+    const exercise_triggers = [
+      trigger("5"),
+      {
+        ...trigger("5", "ELECTIVE_IN_RANGE"),
+        trigger_id: "initial-day",
+        start_date: first,
+        end_date: first,
+      },
+    ];
+    const warrant = { ...exactInitial, exercise_triggers };
+    const assignee = {
+      ...issue("assignee", "5", second, "b"),
+      exercise_triggers,
+    };
+    const result = success(
+      run([warrant, transfer("5", ["assignee"]), assignee]),
+    );
+    expect(result.outstanding).toMatchObject([{ issuance: assignee }]);
   });
 
   it("preserves unvested and nonfixed rights and rejects operations that cannot reconcile them", () => {
