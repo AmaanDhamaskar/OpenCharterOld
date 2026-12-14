@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #131 at 906bdeb. Fresh independent review assigned.
 
 - changes_requested — Round 1 identified incorrect sibling priority and impossible dates obscured by unresolved prerequisites.
+
+- changes_requested — Fix 1 assigned. Preserve declared sibling order among payable conditions, propagate date bounds through unresolved conditions, and test the ancestry limit.
