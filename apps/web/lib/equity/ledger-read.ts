@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  getEquityPermissions,
   membershipRoleSchema,
   workspaceAssignmentSchema,
   workspaceScopesSchema,
@@ -8,6 +9,7 @@ import {
 import { z } from "zod";
 import { supabaseConfig } from "../auth/config";
 import { getVaultSession } from "../auth/session";
+import { createSessionClient } from "../auth/supabase";
 import { storedId, utcTimestamp } from "../compliance/schemas";
 import {
   EquityLedgerReadError,
@@ -164,11 +166,11 @@ async function openRead({ companyId, userId }: Input, signal: AbortSignal) {
     if (!grant) throw new EquityLedgerReadError("forbidden");
     if (grant.company_id !== companyId || grant.user_id !== userId)
       throw unavailable();
-    const { role, workspace_scopes } = workspaceAssignmentSchema.parse({
+    const assignment = workspaceAssignmentSchema.parse({
       role: grant.role,
       workspace_scopes: grant.workspace_scopes,
     });
-    if (role !== "admin" && !workspace_scopes.includes("equity")) {
+    if (!getEquityPermissions(assignment).canReadLedger) {
       throw new EquityLedgerReadError("forbidden");
     }
     return grant;
@@ -251,7 +253,7 @@ async function openRead({ companyId, userId }: Input, signal: AbortSignal) {
   if (objects.length !== total || !sameIdentity(head, objects.at(-1)))
     throw unavailable();
 
-  // Confirm the same verified caller, head and grant before releasing rows or an empty result.
+  // Confirm the same workspace session, head and grant before the final Auth check.
   const currentSession = await verifySession();
   if (currentSession.bearer !== bearer || currentSession.expiry !== expiry) {
     throw new EquityLedgerReadError("unauthenticated");
@@ -268,6 +270,18 @@ async function openRead({ companyId, userId }: Input, signal: AbortSignal) {
   ) {
     throw new EquityLedgerReadError("changed");
   }
+
+  const client = await createSessionClient(signal);
+  if (!client) throw unavailable();
+  requireLiveSession();
+  // PostgREST can accept an unexpired bearer after Auth revokes its session.
+  const { data, error } = await client.auth.getUser(
+    bearer.slice("Bearer ".length),
+  );
+  requireLiveSession();
+  if (error || data.user?.id !== userId) {
+    throw new EquityLedgerReadError("unauthenticated");
+  }
   return { companyId, revision: head?.ledger_revision ?? "0", objects };
 }
 
@@ -277,15 +291,22 @@ export async function readEquityLedger(input: unknown) {
 
   const controller = new AbortController();
   const signal = controller.signal;
+  const deadline = performance.now() + deadlineMs;
+  const timedOut = new EquityLedgerReadError("timeout");
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        reject(new EquityLedgerReadError("timeout"));
+        reject(timedOut);
         controller.abort();
       }, deadlineMs);
     });
-    return await Promise.race([timeout, openRead(parsed.data, signal)]);
+    const result = await Promise.race([timeout, openRead(parsed.data, signal)]);
+    if (performance.now() >= deadline) {
+      controller.abort();
+      throw timedOut;
+    }
+    return result;
   } catch (error) {
     throw error instanceof EquityLedgerReadError ? error : unavailable();
   } finally {

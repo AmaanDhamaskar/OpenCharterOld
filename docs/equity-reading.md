@@ -23,12 +23,14 @@ truncation and PostgREST row caps, including on the final page. The database com
 with all its positions and keeps those rows immutable. The reader checks revision and position
 continuity, row and payload identities, and the same unfiltered head and count again before release.
 The same verified bearer and membership ID, microsecond `updated_at`, role and scopes must still
-be current. A replaced grant or concurrent posting yields `changed`. Missing authority yields
+be current. After the final PostgREST checks, Supabase Auth verifies the exact bearer used for
+the reads. A replaced grant or concurrent posting yields `changed`. Missing authority yields
 `unauthenticated` or `forbidden`. Invalid input yields `invalid_request`, integrity or transport
 failures yield `unavailable`, and the deadline yields `timeout`. Errors carry fixed messages.
 
 The reader allows up to 5,000 rows, 250 rows per page, 16 MiB of decoded page JSON in total, and
-8 KiB per head or membership response. A ten-second deadline covers authentication, reads and
-rechecks. PostgREST must allow at least 250 rows per response to read the full supported ledger
+8 KiB per head or membership response. JSON number tokens must encode exact safe integers.
+A ten-second monotonic deadline covers authentication, reads, parsing and rechecks. An abort timer
+bounds pending I/O. PostgREST must allow at least 250 rows per response to read the full supported ledger
 size. The adapter uses the existing Supabase URL and public API key, Node.js 24, Zod 4.6.7 (MIT),
 and `server-only` 0.0.1 (MIT). No configuration variables, dependencies or licences are added.

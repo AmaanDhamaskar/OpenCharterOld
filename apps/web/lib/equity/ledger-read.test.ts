@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getVaultSession } from "../auth/session";
 import { readEquityLedger } from "./ledger-read";
 
+const { createSessionClient, getUser } = vi.hoisted(() => ({
+  createSessionClient: vi.fn(),
+  getUser: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("../auth/config", () => ({
   supabaseConfig: () => ({
@@ -10,6 +14,7 @@ vi.mock("../auth/config", () => ({
   }),
 }));
 vi.mock("../auth/session", () => ({ getVaultSession: vi.fn() }));
+vi.mock("../auth/supabase", () => ({ createSessionClient }));
 
 const companyId = "10000000-0000-4000-8000-000000000001";
 const userId = "10000000-0000-4000-8000-000000000002";
@@ -102,6 +107,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   session.expiry = Date.now() + 60_000;
   verify.mockResolvedValue(session);
+  createSessionClient.mockResolvedValue({ auth: { getUser } });
+  getUser.mockResolvedValue({ data: { user: { id: userId } }, error: null });
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -123,6 +130,13 @@ describe("readEquityLedger", () => {
       objects,
     });
     expect(verify).toHaveBeenCalledTimes(2);
+    expect(createSessionClient).toHaveBeenCalledExactlyOnceWith(
+      verify.mock.calls[0][0],
+    );
+    expect(getUser).toHaveBeenCalledExactlyOnceWith("fake-caller-token");
+    expect(fetchMock.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      getUser.mock.invocationCallOrder[0],
+    );
     const queries = fetchMock.mock.calls.map(([url, init]) => {
       expect(init).toMatchObject({
         cache: "no-store",
@@ -190,6 +204,7 @@ describe("readEquityLedger", () => {
       });
       expect(fetchMock).toHaveBeenCalledTimes(4);
       expect(verify).toHaveBeenCalledTimes(2);
+      expect(getUser).toHaveBeenCalledExactlyOnceWith("fake-caller-token");
     },
   );
 
@@ -220,6 +235,7 @@ describe("readEquityLedger", () => {
           : state,
       );
       await expect(readEquityLedger(selection)).rejects.toMatchObject({ code });
+      expect(getUser).not.toHaveBeenCalled();
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
@@ -287,6 +303,52 @@ describe("readEquityLedger", () => {
         vi.setSystemTime(session.expiry);
         return reply([grant]);
       });
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+  });
+
+  it("rejects a bearer Auth revokes during the final grant request", async () => {
+    const first = object(1);
+    let revoked = false;
+    getUser.mockImplementation(async () =>
+      revoked
+        ? { data: { user: null }, error: new Error("Session revoked") }
+        : { data: { user: { id: userId } }, error: null },
+    );
+    fetchMock
+      .mockResolvedValueOnce(reply([grant]))
+      .mockResolvedValueOnce(reply([headOf(first)]))
+      .mockResolvedValueOnce(reply([first]))
+      .mockResolvedValueOnce(reply([headOf(first)]))
+      .mockImplementationOnce(async () => {
+        revoked = true;
+        return reply([grant]);
+      });
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    expect(getUser).toHaveBeenCalledExactlyOnceWith("fake-caller-token");
+  });
+
+  it("rejects a different user returned by the final Auth check", async () => {
+    successfulRead([object(1)]);
+    getUser.mockResolvedValueOnce({
+      data: { user: { id: otherId } },
+      error: null,
+    });
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+  });
+
+  it("rejects expiry while the final Auth response is in flight", async () => {
+    vi.useFakeTimers();
+    successfulRead([object(1)]);
+    getUser.mockImplementationOnce(async () => {
+      vi.setSystemTime(session.expiry);
+      return { data: { user: { id: userId } }, error: null };
+    });
     await expect(readEquityLedger(selection)).rejects.toMatchObject({
       code: "unauthenticated",
     });
@@ -401,6 +463,57 @@ describe("readEquityLedger", () => {
   ] as const)("reports safe errors for HTTP %s", async (status, code) => {
     fetchMock.mockResolvedValueOnce(new Response("private detail", { status }));
     await expect(readEquityLedger(selection)).rejects.toMatchObject({ code });
+  });
+
+  it.each([
+    ["9007199254740991", 9_007_199_254_740_991],
+    ["1.0000", 1],
+    ["1.0000000000000001", null],
+    ["9007199254740991.1", null],
+    ["9007199254740992", null],
+  ] as const)(
+    "requires an exactly represented integer for numeric token %s",
+    async (token, expected) => {
+      const first = object(1);
+      const sample = {
+        ...first,
+        payload: { ...first.payload, seniority: "token" },
+      };
+      const page = new Response(
+        JSON.stringify([sample]).replace('"token"', token),
+        {
+          headers: reply([sample]).headers,
+        },
+      );
+      fetchMock
+        .mockResolvedValueOnce(reply([grant]))
+        .mockResolvedValueOnce(reply([headOf(first)]))
+        .mockResolvedValueOnce(page)
+        .mockResolvedValueOnce(reply([headOf(first)]))
+        .mockResolvedValueOnce(reply([grant]));
+      const result = readEquityLedger(selection);
+      if (expected === null) {
+        await expect(result).rejects.toMatchObject({ code: "unavailable" });
+      } else {
+        await expect(result).resolves.toMatchObject({
+          objects: [{ payload: { seniority: expected } }],
+        });
+      }
+    },
+  );
+
+  it("rejects an overdue read before the abort timer can fire", async () => {
+    successfulRead([object(1)]);
+    let elapsed = 0;
+    vi.stubGlobal("performance", { now: () => elapsed });
+    getUser.mockImplementationOnce(async () => {
+      elapsed = 10_000;
+      return { data: { user: { id: userId } }, error: null };
+    });
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "timeout",
+    });
+    expect(verify.mock.calls[0][0].aborted).toBe(true);
   });
 
   it("enforces the deadline even when session verification is stalled", async () => {

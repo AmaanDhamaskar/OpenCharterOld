@@ -29,6 +29,9 @@ export type RowBounds = {
   bytes: number;
 };
 
+// PostgreSQL jsonb emits plain decimals and preserves trailing fractional zeros.
+const integerToken = /^-?(?:0|[1-9]\d*)(?:\.0+)?$/u;
+
 function expectedRows(
   response: Response,
   { offset, limit, totalLimit }: RowBounds,
@@ -114,12 +117,20 @@ export async function readExactRows<S extends z.ZodType>(
     }
 
     parts.push(decoder.decode());
-    const data: unknown = JSON.parse(parts.join(""), (_key, value: unknown) => {
-      // OCF decimals are strings. Numeric fields in the pinned schemas are integers.
-      if (typeof value === "number" && !Number.isSafeInteger(value))
-        throw unavailable();
-      return value;
-    });
+    const data: unknown = JSON.parse(
+      parts.join(""),
+      (_key, value: unknown, context?: { source?: string }) => {
+        // Check Node 24's original JSON token before accepting a parsed integer.
+        if (
+          typeof value === "number" &&
+          (!Number.isSafeInteger(value) ||
+            !integerToken.test(context?.source ?? ""))
+        ) {
+          throw unavailable();
+        }
+        return value;
+      },
+    );
     return { rows: z.array(shape).length(size).parse(data), bytes, total };
   } catch (error) {
     void response.body?.cancel().catch(() => {});
