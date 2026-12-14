@@ -165,13 +165,13 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T20](M2/M2-T20-cap-table.md) | Assemble point-in-time cap tables by class and stakeholder | todo | `task/M2-T20-cap-table` | 0 | Wait for T16, T17, T18, T19. |
 | [M2-T21](M2/M2-T21-ledger-checks.md) | Flag share, valuation, approval and evidence exceptions | todo | `task/M2-T21-ledger-checks` | 0 | Wait for T20. |
 | [M2-T22](M2/M2-T22-approval-requests.md) | Record immutable Equity proposals and explicit admin decisions | done | `task/M2-T22-approval-requests` | 2 | PR #112 squash-merged. One explicit admin decision per proposal with exact digest and grant versions. Decision and audit commit together. |
-| [M2-T23](M2/M2-T23-atomic-posting.md) | Commit one approved and validated OCF batch atomically | todo | `task/M2-T23-atomic-posting` | 0 | Preserve T25 readability. Check the cumulative 5,000-row and 16 MiB limits under the posting lock, including projected row overhead. Prove oversized writes cannot make the approved ledger unreadable. |
+| [M2-T23](M2/M2-T23-atomic-posting.md) | Commit one approved and validated OCF batch atomically | todo | `task/M2-T23-atomic-posting` | 0 | Keep execution receipts compatible with T56 while retaining the T25 limits and atomicity requirements. |
 | [M2-T24](M2/M2-T24-transaction-sources.md) | Bind transactions to exact instruments and consents | todo | `task/M2-T24-transaction-sources` | 0 | Wait for T23. |
 | [M2-T25](M2/M2-T25-ledger-read.md) | Read complete scoped OCF revisions with current authority | changes_requested | `task/M2-T25-ledger-read` | 2 | Round 2 confirmed prior fixes. A grant change or posting during Auth can escape the current comparison. Queue fix 2 to bracket the final validation point with matching head and grant reads and accurately specify the consistency guarantee. |
-| [M2-T26](M2/M2-T26-equity-transport.md) | Add authenticated private Equity request transport | todo | `task/M2-T26-equity-transport` | 0 | Wait for T04, T06. |
+| [M2-T26](M2/M2-T26-equity-transport.md) | Add authenticated private Equity request transport | todo | `task/M2-T26-equity-transport` | 0 | Worker receiver and authorization only. Use T56 contracts at POST /equity. T57 owns the caller. T28 enables the handlers. |
 | [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Check resulting ledger capacity before requesting review. Respect the T23 and T25 cumulative row and byte limits as well as the tighter of all applicable decoder and export limits. |
 | [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Wait for T27. |
-| [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Wait for T22, T25, T26, T28. |
+| [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Use the T57 server-only client with matching T56 request and receipt identities. |
 | [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Wait for T12, T28, T29. |
 | [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Use T53 for the authorized manifest metadata and audit record, then recheck the current grant and ledger revision before release. |
 | [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Wait for T28, T29. |
@@ -198,6 +198,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T53](M2/M2-T53-export-audit.md) | Authorize and audit a download of one ledger revision | todo | `task/M2-T53-export-audit` | 0 | Wait for T24, T25. |
 | [M2-T54](M2/M2-T54-ocf-json.md) | Decode strict lossless OCF JSON bytes | in_progress | `task/M2-T54-ocf-json` | 0 | Executor assigned strict byte decoding for T12. Check duplicate keys and original numeric tokens before JSON loses information. Internal code only. |
 | [M2-T55](M2/M2-T55-profile-navigation-test.md) | Wait for the company record before testing the leadership link | todo | `task/M2-T55-profile-navigation-test` | 0 | Ready for assignment. |
+| [M2-T56](M2/M2-T56-equity-wire.md) | Define the Equity worker command and receipt contracts | todo | `task/M2-T56-equity-wire` | 0 | Wait for T04, T22, T47. |
+| [M2-T57](M2/M2-T57-equity-client.md) | Send scoped Equity commands from the authenticated web server | todo | `task/M2-T57-equity-client` | 0 | Wait for T04, T56. |
 
 ## Local verification environment
 
