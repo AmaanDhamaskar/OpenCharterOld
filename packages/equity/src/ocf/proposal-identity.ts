@@ -62,7 +62,11 @@ function matches(pattern: RegExp, value: unknown): value is string {
   return typeof value === "string" && pattern.test(value);
 }
 
-function jsonbText(value: OcfJson, byteBudget: number): string | undefined {
+/** Encode already inspected JSON as PostgreSQL JSONB text within a UTF-8 budget. */
+export function jsonbText(
+  value: OcfJson,
+  byteBudget: number,
+): string | undefined {
   const parts: string[] = [];
   let remaining = byteBudget;
 
