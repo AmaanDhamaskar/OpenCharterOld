@@ -233,6 +233,9 @@ available options for the scenario. This split is an explicit simulation assumpt
 | Priced round | USD 15,000,000 pre-money, USD 5,000,000 new cash including the USD 4,000,000 lead target and SAFE B's purchase |
 | Pool increase | 1,695,000 whole shares added to the available pool |
 
+The source file records SAFE B’s pro rata as `0.10`. The simulation uses the exact pre-round
+ownership fraction. Both yield 448,656 whole shares for this purchase under the stated policy.
+
 Use the guide's cap-only terms and whole-share floor policy. Include both SAFE conversions in
 the conversion capitalization and the pool increase in the priced-round denominator. From the
 golden case, SAFE A receives 588,235 shares and SAFE B receives 1,176,470 shares. The priced
