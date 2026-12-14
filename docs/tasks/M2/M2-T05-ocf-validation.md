@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T05-ocf-validation |
 | Base | milestone/M2 |
 | Depends on | T01, T02 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned on PR #106. Enforce draft-07 format contracts and JSON stability with offline regressions.
 
 - in_review — PR #106 at 06a0809. Fix 1 checks RFC 3339, SMTP mailbox grammar and JSON stability. Independent second review assigned.
+
+- changes_requested — Round 2 confirmed prior JSON and timestamp fixes. Duplicate __proto__ string values evade AJV uniqueness, and the SMTP profile excludes RFC 5322 comments.
