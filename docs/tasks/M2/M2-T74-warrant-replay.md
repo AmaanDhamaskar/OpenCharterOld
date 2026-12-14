@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T74-warrant-replay |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T16 |
@@ -57,3 +57,5 @@ I reviewed the complete implementation and tests through 3c19f09. The class set 
 - changes_requested — After two fixes the orchestrator read the complete diff through 3c19f09 and confirmed a possible class allocation error. Scope rewritten. No merge pending approval.
 
 - changes_requested — Rewritten implementation assigned. Verify the full remaining exercise interval and all trigger orderings, including equal dates and successor rights.
+
+- in_review — PR #141 at 038e170. Fourth independent review assigned for the rewritten exercise window scope and complete warrant replay.
