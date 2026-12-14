@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T40-simulation-engine |
 | Base | milestone/M2 |
-| Depends on | T07, T08, T09, T10, T11, T20 |
+| Depends on | T07, T08, T09, T10, T11, T20, T49, T50 |
 | Requirements | EQ-12, EQ-13, EQ-16, EQ-17 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T07, T08, T09, T10, T11, T20.
+
+- todo — Use T49 for exact note prices and T50 for the combined SAFE and priced financing path. Verify every ownership snapshot.

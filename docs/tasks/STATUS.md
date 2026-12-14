@@ -182,7 +182,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T37](M2/M2-T37-grant-packets.md) | Prepare grant packets and an approval-bound signature handoff | todo | `task/M2-T37-grant-packets` | 0 | Wait for T36, T24. |
 | [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | todo | `task/M2-T38-holder-access` | 0 | Wait for T23, T24, T20. |
 | [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Wait for T38, T36. |
-| [M2-T40](M2/M2-T40-simulation-engine.md) | Compose deterministic dilution and exit scenarios | todo | `task/M2-T40-simulation-engine` | 0 | Wait for T07, T08, T09, T10, T11, T20. |
+| [M2-T40](M2/M2-T40-simulation-engine.md) | Compose deterministic dilution and exit scenarios | todo | `task/M2-T40-simulation-engine` | 0 | Use T49 for exact note prices and T50 for the combined SAFE and priced financing path. Verify every ownership snapshot. |
 | [M2-T41](M2/M2-T41-simulator-controls.md) | Build the interactive Equity simulator | todo | `task/M2-T41-simulator-controls` | 0 | Wait for T03, T35, T40. |
 | [M2-T42](M2/M2-T42-scenario-language.md) | Translate financing questions to confirmed simulator inputs | todo | `task/M2-T42-scenario-language` | 0 | Wait for T40, T41. |
 | [M2-T43](M2/M2-T43-scenario-storage.md) | Isolate saved simulations and approved read-only shares | todo | `task/M2-T43-scenario-storage` | 0 | Wait for T04, T40, T24. |
@@ -191,6 +191,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T46](M2/M2-T46-equity-exit.md) | Prove the M2 OCF and published SAFE exit tests | todo | `task/M2-T46-equity-exit` | 0 | Wait for T14, T30, T31, T34, T35, T36, T37, T39, T42, T45. |
 | [M2-T47](M2/M2-T47-proposal-storage.md) | Store immutable validated Equity proposals | in_progress | `task/M2-T47-proposal-storage` | 0 | Sole migration assignment after T06. Bind worker-validated proposals and source evidence immutably to the verified grant and ledger revision. No decisions or posting. |
 | [M2-T48](M2/M2-T48-proposal-read.md) | Retrieve exact Equity review and execution inputs | todo | `task/M2-T48-proposal-read` | 0 | Wait for T22. |
+| [M2-T49](M2/M2-T49-note-prices.md) | Preserve exact financing prices in note conversions | todo | `task/M2-T49-note-prices` | 0 | Wait for T07, T09. |
+| [M2-T50](M2/M2-T50-safe-financing.md) | Reconcile SAFE conversions and priced financing allocations | todo | `task/M2-T50-safe-financing` | 0 | Wait for T03, T07, T08. |
 
 ## Local verification environment
 
