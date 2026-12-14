@@ -198,7 +198,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T53](M2/M2-T53-export-audit.md) | Authorize and audit a download of one ledger revision | todo | `task/M2-T53-export-audit` | 0 | Wait for T24, T25. |
 | [M2-T54](M2/M2-T54-ocf-json.md) | Decode strict lossless OCF JSON bytes | done | `task/M2-T54-ocf-json` | 1 | PR #115 squash-merged. Bounded UTF-8 and JSON decoder before T05 application. T12 owns collection integrity. |
 | [M2-T55](M2/M2-T55-profile-navigation-test.md) | Wait for the company record before testing the leadership link | in_progress | `task/M2-T55-profile-navigation-test` | 0 | Executor assigned the shared leadership link race. Verify the directory to record to leadership transitions independently and keep all assertions. |
-| [M2-T56](M2/M2-T56-equity-wire.md) | Define the Equity worker command and receipt contracts | in_progress | `task/M2-T56-equity-wire` | 0 | Executor assigned the private command and receipt contracts. Preserve original bytes, bind exact current grants, revision and receipt identities, and keep decisions out of the worker protocol. |
+| [M2-T56](M2/M2-T56-equity-wire.md) | Define the Equity worker command and receipt contracts | in_review | `task/M2-T56-equity-wire` | 0 | PR #120 at 95d1a30. Fresh independent review assigned. |
 | [M2-T57](M2/M2-T57-equity-client.md) | Send scoped Equity commands from the authenticated web server | todo | `task/M2-T57-equity-client` | 0 | Wait for T04, T56. |
 | [M2-T58](M2/M2-T58-grant-version.md) | Prevent repeated membership versions after edits or reinstatement | todo | `task/M2-T58-grant-version` | 0 | Wait for T48 to finish the preceding migration. Resolves the access race in T25 round 3 across all exact-grant comparisons. |
 
