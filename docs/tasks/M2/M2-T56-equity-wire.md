@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T56-equity-wire |
 | Base | milestone/M2 |
 | Depends on | T04, T22, T47 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T04, T22, T47.
+
+- in_progress — Executor assigned the private command and receipt contracts. Preserve original bytes, bind exact current grants, revision and receipt identities, and keep decisions out of the worker protocol.
