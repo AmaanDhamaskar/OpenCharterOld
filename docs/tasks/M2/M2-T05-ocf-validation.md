@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T01, T02.
 
 - in_progress — Executor assigned offline validation and separate equity package entry. Check all 188 v1.2.1 schema registrations including versioned dispatchers. Document new dependency pins and licences.
+
+- in_progress — The official anyOf dispatcher permits shared v1 and v2 grant fields. Preserve common-shape grants without inferring a version. Reject conflicting schema choices and mixed incompatible variants. Cover both cases in tests.
