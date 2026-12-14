@@ -41,6 +41,27 @@ function text(value: ExactValue): string {
   return `${value.numerator}/${value.denominator}`;
 }
 
+function projectExactValues(value: unknown): unknown {
+  if (value instanceof ExactValue) {
+    return text(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(projectExactValues);
+  }
+  if (value !== null && typeof value === "object") {
+    if (Object.getPrototypeOf(value) !== Object.prototype) {
+      throw new TypeError("Expected a plain priced-round result record");
+    }
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        projectExactValues(entry),
+      ]),
+    );
+  }
+  return value;
+}
+
 describe("priced round golden cases", () => {
   it.each(golden.rounds)("$name", ({ input: fixture, expected }) => {
     const input = parseInput(fixture);
@@ -121,16 +142,17 @@ describe("priced round golden cases", () => {
     ).toBe(0);
 
     const participation = input.participation;
-    expect(
-      priceRound({
-        ...input,
-        checks: Object.freeze([...input.checks].reverse()),
-        participation: participation && {
-          ...participation,
-          holders: Object.freeze([...participation.holders].reverse()),
-        },
-      }),
-    ).toEqual(result);
+    const reordered = priceRound({
+      ...input,
+      checks: Object.freeze([...input.checks].reverse()),
+      participation: participation && {
+        ...participation,
+        holders: Object.freeze([...participation.holders].reverse()),
+      },
+    });
+    expect(projectExactValues(reordered)).toStrictEqual(
+      projectExactValues(result),
+    );
   });
 
   it.each(golden.invalidRounds)("$name", ({ input, error }) => {
@@ -152,6 +174,28 @@ const participation = {
 } as const;
 
 describe("priced round terms", () => {
+  it("detects a changed check amount with the same whole shares", () => {
+    const lead = { holderId: "lead", cash: "3" };
+    const small = { holderId: "small", cash: "0.5" };
+    const result = priceRound({ ...input, checks: [lead, small] });
+    const reordered = priceRound({ ...input, checks: [small, lead] });
+    const changed = priceRound({
+      ...input,
+      checks: [{ ...small, cash: "0.6" }, lead],
+    });
+
+    expect(projectExactValues(reordered)).toStrictEqual(
+      projectExactValues(result),
+    );
+    expect(changed.classDelta).toStrictEqual(result.classDelta);
+    expect(changed.holderDeltas.map(({ shares }) => shares)).toStrictEqual(
+      result.holderDeltas.map(({ shares }) => shares),
+    );
+    expect(projectExactValues(changed)).not.toStrictEqual(
+      projectExactValues(result),
+    );
+  });
+
   it("calculates extras on placed base shares and keeps zero fills visible", () => {
     const result = priceRound({
       ...input,
