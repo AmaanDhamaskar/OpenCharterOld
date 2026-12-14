@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T11-waterfall |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Snapshot bounded indexed values, skip the exhausted residual pass and include targeted regressions for all three findings.
 
 - in_review — PR #109 at 12c97d3. Fix 1 covers bounded reads and changing inputs, plus the exhausted 103-class shortfall. Independent second review assigned.
+
+- changes_requested — Round 2 confirmed correct results and the three previous fixes. Vitest object equality skips private ExactValue amounts in the golden assertions.
