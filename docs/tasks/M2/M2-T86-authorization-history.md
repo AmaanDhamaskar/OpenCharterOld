@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T86-authorization-history |
 | Base | milestone/M2 |
 | Depends on | T16, T62 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T16, T62.
+
+- in_progress — Executor assigned issuer and class overage history. Reuse T16 replay with current contracts preserved, evaluate each relevant date's closing balance, and avoid a full scan per day.
