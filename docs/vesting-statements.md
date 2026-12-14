@@ -67,14 +67,24 @@ amounts stable across snapshots. Pending portions aggregate the same rounded sta
 
 Expansion consumes one slot per milestone, scheduled occurrence and cliff, including pending
 statements. A single grant may use 10,000 slots. Durations and output dates are bounded to the
-four-digit civil calendar. Before returning contingent portions, the resolver checks whether
-the whole nominal schedule chain fits from the earliest civil date, `0000-01-01`. A chain
-that overflows from that date cannot fit from a later start. Cliff checks use Gregorian
-elapsed-day bounds when comparing days with calendar months or years. A twelve-month duration
-and a one-year duration use the same calendar rules. A partial cliff must leave a later
-installment within the bounds of its calendar policy. Once commencement is available,
-the resolver checks the actual cliff and installment dates. Failure returns a fixed code and
-message without the input contents or partial output.
+four-digit civil calendar. Before returning contingent portions, the resolver requires one
+possible commencement that satisfies every scheduled statement in order. It applies the same
+nominal advances, adjusted installment dates and independent cliff rules as for a known start.
+Each candidate checks the nominal end, the adjusted first and last installments, and the
+cliff if present. Within a segment the installments are nondecreasing, so those endpoints
+bound every installment and the last determines whether any follow the cliff. A twelve-month
+duration and a one-year duration use the same calendar rules.
+
+Candidate dates run from `0000-01-01` through `0400-01-01` because Gregorian date rules
+repeat every 400 years. Moving a candidate earlier by complete cycles preserves its calendar
+and cliff comparisons and gives it at least as much room before `9999-12-31`. The extra
+day covers the `0000-01-01` case where a minus-one installment can cross the lower bound.
+The search stops when a candidate fits, when a nominal advance exceeds the calendar and can
+only stay the same or advance for later starts, or when it uses 1,000,000 segment checks.
+This limit applies separately from the expansion slots. A search that exhausts the work
+budget returns `calculation_limit`. A feasible candidate establishes that the schedule can
+remain pending until a real start is supplied. Failure returns a fixed code and message
+without the input contents or partial output.
 
 The resolver operates on T15's validated snapshot and adds semantic validation for allocation,
 calendar terms and work bounds. It performs no I/O and makes no changes to the snapshot or

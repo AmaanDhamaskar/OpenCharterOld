@@ -8,9 +8,13 @@ import {
 import type { JsonFields, OcfTransaction } from "./ocf/relationship-types.ts";
 import { compareText } from "./ocf/replay-order.ts";
 import {
-  firstVestingStatementDate,
-  vestingStatementDate,
-  vestingStatementMonthBounds,
+  advanceVestingStatementDay,
+  firstVestingStatementDay,
+  formatVestingStatementDay,
+  isVestingStatementDay,
+  lastRepresentativeVestingStatementDay,
+  parseVestingStatementDay,
+  vestingStatementDayOfMonth,
 } from "./vesting-statement-dates.ts";
 import type {
   VestingStatementDayPolicy,
@@ -25,6 +29,7 @@ type OcfSnapshot = Extract<
 const zero = ExactValue.fromInteger(0n);
 const one = ExactValue.fromInteger(1n);
 const maxTranches = 10_000;
+const maxContingentScheduleChecks = 1_000_000;
 const contingentStart = "9999-12-31";
 const maxDuration = { DAYS: 3_652_424, MONTHS: 119_999, YEARS: 9_999 };
 
@@ -115,67 +120,11 @@ interface Schedule {
     readonly length: number;
     readonly unit: VestingStatementPeriod;
     readonly fraction: ExactValue;
+    readonly requiresLaterInstallment: boolean;
   };
 }
 
-function validateCliffDates(
-  duration: number,
-  unit: VestingStatementPeriod,
-  length: number,
-  cliffUnit: VestingStatementPeriod,
-  policy: VestingStatementDayPolicy,
-  partialCliff: boolean,
-  atCommencement: boolean,
-) {
-  const durationMonths = unit === "YEARS" ? 12 * duration : duration;
-  const cliffMonths = cliffUnit === "YEARS" ? 12 * length : length;
-  let earliestCliff = length;
-  let latestEnd = duration;
-  let latestInstallment = duration;
-
-  if (unit === "DAYS") {
-    if (cliffUnit !== "DAYS")
-      earliestCliff =
-        vestingStatementMonthBounds(cliffMonths).earliestNominalEnd;
-  } else if (cliffUnit === "DAYS") {
-    const { latestNominalEnd, latestMonthEnd } =
-      vestingStatementMonthBounds(durationMonths);
-    latestEnd = latestNominalEnd;
-    latestInstallment =
-      policy === "LAST_DAY_OF_MONTH" ||
-      (!atCommencement && policy !== "FIRST_DAY_OF_MONTH")
-        ? latestMonthEnd
-        : latestNominalEnd;
-    if (policy === "VESTING_START_DAY_MINUS_ONE") latestInstallment--;
-  } else {
-    // For two calendar durations, compare target months directly. The last
-    // installment can follow its nominal end when the grid uses month end or
-    // an original commencement day later than the chained anchor day.
-    const installmentCannotFollowNominalEnd =
-      policy === "FIRST_DAY_OF_MONTH" ||
-      (atCommencement && policy !== "LAST_DAY_OF_MONTH");
-    if (
-      cliffMonths > durationMonths ||
-      (cliffMonths === durationMonths &&
-        installmentCannotFollowNominalEnd &&
-        partialCliff)
-    )
-      reject("invalid_cliff");
-    return;
-  }
-
-  if (
-    earliestCliff > Math.max(latestEnd, latestInstallment) ||
-    (partialCliff && earliestCliff >= latestInstallment)
-  )
-    reject("invalid_cliff");
-}
-
-function readSchedule(
-  fields: JsonFields,
-  fraction: ExactValue,
-  atCommencement: boolean,
-): Schedule {
+function readSchedule(fields: JsonFields, fraction: ExactValue): Schedule {
   // These shapes and enumerations have already been checked by T05 through T15.
   const occurrences = fields.occurrences as number;
   const period = fields.period as number;
@@ -204,66 +153,134 @@ function readSchedule(
   const allocation = cliffFraction.compare(fraction);
   if (allocation > 0) reject("invalid_cliff");
 
-  validateCliffDates(
-    duration,
-    unit,
-    length,
-    cliffUnit,
-    common.policy,
-    allocation < 0,
-    atCommencement,
-  );
-
   return {
     ...common,
-    cliff: { length, unit: cliffUnit, fraction: cliffFraction },
+    cliff: {
+      length,
+      unit: cliffUnit,
+      fraction: cliffFraction,
+      requiresLaterInstallment: allocation < 0,
+    },
   };
 }
 
-function dateOrReject(date: string | undefined): string {
-  if (!date) reject("calculation_limit");
-  return date;
+function installmentDay(
+  schedule: Schedule,
+  anchor: number,
+  commencementDay: number,
+  installment: number,
+) {
+  return advanceVestingStatementDay(
+    anchor,
+    schedule.period * installment,
+    schedule.unit,
+    { commencementDay, dayOfMonth: schedule.policy },
+  );
+}
+
+interface ScheduleDays {
+  readonly end: number;
+  readonly first: number;
+  readonly last: number;
+  readonly cliffDay: number | undefined;
+}
+
+function scheduleDays(
+  schedule: Schedule,
+  anchor: number,
+  commencementDay: number,
+): ScheduleDays | "nominal_overflow" | "calculation_limit" | "invalid_cliff" {
+  const { occurrences, period, unit, cliff } = schedule;
+  const end = advanceVestingStatementDay(anchor, period * occurrences, unit);
+  if (!isVestingStatementDay(end)) return "nominal_overflow";
+
+  // Installments are nondecreasing for a fixed commencement and anchor.
+  const first = installmentDay(schedule, anchor, commencementDay, 1);
+  const last =
+    occurrences === 1 || period === 0
+      ? first
+      : installmentDay(schedule, anchor, commencementDay, occurrences);
+  if (!isVestingStatementDay(first) || !isVestingStatementDay(last))
+    return "calculation_limit";
+
+  let cliffDay;
+  if (cliff) {
+    cliffDay = advanceVestingStatementDay(anchor, cliff.length, cliff.unit);
+    if (!isVestingStatementDay(cliffDay)) return "calculation_limit";
+    if (
+      cliffDay > Math.max(end, last) ||
+      (cliff.requiresLaterInstallment && cliffDay >= last)
+    )
+      return "invalid_cliff";
+  }
+  return { end, first, last, cliffDay };
+}
+
+function validateContingentSchedules(schedules: readonly Schedule[]) {
+  let remainingChecks = maxContingentScheduleChecks;
+  let failure: "calculation_limit" | "invalid_cliff" = "calculation_limit";
+  // Every date in the chain shifts by 400 years when commencement does.
+  // Also check the first day of the next cycle in case the first calendar
+  // day of the initial cycle was rejected by a minus-one installment.
+  for (
+    let start = firstVestingStatementDay;
+    start <= lastRepresentativeVestingStatementDay;
+    start++
+  ) {
+    const commencementDay = vestingStatementDayOfMonth(start);
+    let anchor = start;
+    let feasible = true;
+    for (const schedule of schedules) {
+      if (remainingChecks-- === 0) reject("calculation_limit");
+      const days = scheduleDays(schedule, anchor, commencementDay);
+      // Each nominal advance is nondecreasing in its anchor, so no later
+      // candidate can fit once the nominal chain reaches past the calendar.
+      if (days === "nominal_overflow") reject(failure);
+      if (typeof days === "string") {
+        if (days === "invalid_cliff") failure = days;
+        feasible = false;
+        break;
+      }
+      anchor = days.end;
+    }
+    if (feasible) return;
+  }
+  reject(failure);
 }
 
 function expandSchedule(
   schedule: Schedule,
   fraction: ExactValue,
-  anchor: string,
-  commencement: string,
-  end: string,
+  anchor: number,
+  commencementDay: number,
+  { first, last, cliffDay }: ScheduleDays,
 ) {
-  const { occurrences, period, unit, policy, cliff } = schedule;
-  const dates = Array.from({ length: occurrences }, (_, index) =>
-    dateOrReject(
-      vestingStatementDate(anchor, period * (index + 1), unit, {
-        commencement,
-        dayOfMonth: policy,
-      }),
-    ),
-  );
-  const cliffDate = cliff
-    ? dateOrReject(vestingStatementDate(anchor, cliff.length, cliff.unit))
-    : undefined;
-  if (cliffDate && cliffDate > end && cliffDate > dates[dates.length - 1])
-    reject("invalid_cliff");
-
-  const installments = cliffDate
-    ? dates.filter((date) => date > cliffDate)
-    : dates;
-  const cliffFraction = cliff?.fraction ?? zero;
+  const installments: number[] = [];
+  for (let index = 1; index <= schedule.occurrences; index++) {
+    const day =
+      index === 1 || schedule.period === 0
+        ? first
+        : index === schedule.occurrences
+          ? last
+          : installmentDay(schedule, anchor, commencementDay, index);
+    if (cliffDay === undefined || day > cliffDay) installments.push(day);
+  }
+  const cliffFraction = schedule.cliff?.fraction ?? zero;
   const balance = fraction.subtract(cliffFraction);
-  if (installments.length === 0 && balance.compare(zero) > 0)
-    reject("invalid_cliff");
 
-  const points = installments.map((date, index) => ({
-    date,
+  const points = installments.map((day, index) => ({
+    date: formatVestingStatementDay(day),
     through: cliffFraction.add(
       balance.multiply(
         ExactValue.fromRatio(BigInt(index + 1), BigInt(installments.length)),
       ),
     ),
   }));
-  if (cliffDate) points.unshift({ date: cliffDate, through: cliffFraction });
+  if (cliffDay !== undefined)
+    points.unshift({
+      date: formatVestingStatementDay(cliffDay),
+      through: cliffFraction,
+    });
   return points;
 }
 
@@ -330,10 +347,8 @@ function resolve(
     reject("invalid_quantity");
   const start = textField(issuance, "vesting_start_date")!;
   const commencementDate = start === contingentStart ? undefined : start;
-  // Civil advances are nondecreasing in the anchor. A contingent nominal
-  // chain that overflows from the earliest date cannot fit from a later date.
-  let anchor = commencementDate ?? firstVestingStatementDate;
-  let atCommencement = true;
+  let anchor = parseVestingStatementDay(start);
+  const commencementDay = vestingStatementDayOfMonth(anchor);
   const events = eventsFor(snapshot, securityId);
   const records = recordList(terms, "statements");
   if (records.length > maxTranches) reject("calculation_limit");
@@ -343,6 +358,7 @@ function resolve(
 
   const tranches: VestingStatementTranche[] = [];
   const unresolved: UnresolvedVestingStatement[] = [];
+  const pendingSchedules: Schedule[] = [];
   let cumulative = zero;
   let allocated = 0n;
   let remainingWork = maxTranches;
@@ -372,8 +388,7 @@ function resolve(
       ...(event ? { eventTransactionId: event.id } : {}),
     };
     const fields = recordField(statement, "schedule");
-    const schedule = fields && readSchedule(fields, fraction, atCommencement);
-    if (schedule && schedule.period !== 0) atCommencement = false;
+    const schedule = fields && readSchedule(fields, fraction);
     remainingWork -= schedule
       ? schedule.occurrences + Number(!!schedule.cliff)
       : 1;
@@ -381,22 +396,21 @@ function resolve(
 
     let points;
     if (schedule) {
-      const end = dateOrReject(
-        vestingStatementDate(
-          anchor,
-          schedule.period * schedule.occurrences,
-          schedule.unit,
-        ),
-      );
-      if (commencementDate !== undefined)
+      if (commencementDate === undefined) {
+        pendingSchedules.push(schedule);
+      } else {
+        const days = scheduleDays(schedule, anchor, commencementDay);
+        if (typeof days === "string")
+          reject(days === "nominal_overflow" ? "calculation_limit" : days);
         points = expandSchedule(
           schedule,
           fraction,
           anchor,
-          commencementDate,
-          end,
+          commencementDay,
+          days,
         );
-      anchor = end;
+        anchor = days.end;
+      }
     }
     if ((schedule && !points) || (eventId !== undefined && !event)) {
       const reason = schedule && !points ? "contingent_start" : "missing_event";
@@ -415,6 +429,8 @@ function resolve(
     cumulative = next;
   }
   if (cumulative.compare(one) !== 0) reject("invalid_total_percentage");
+  if (pendingSchedules.length > 0)
+    validateContingentSchedules(pendingSchedules);
 
   tranches.sort(
     (left, right) =>

@@ -69,6 +69,16 @@ const monthly = {
   period_type: "MONTHS",
 };
 const scheduled = { order: 1, percentage: "1", schedule: monthly };
+const annualWithCliff = (order: number, length: number) => ({
+  order,
+  percentage: "0.5",
+  schedule: {
+    occurrences: 1,
+    period: 1,
+    period_type: "YEARS",
+    cliff: { length, period_type: "DAYS", percentage: "0.25" },
+  },
+});
 const milestone = {
   order: 1,
   percentage: "1",
@@ -810,6 +820,131 @@ describe("resolveVestingStatements", () => {
     expect(resolveVestingStatements(index, "pending")).toMatchObject({
       ok: false,
       code: "calculation_limit",
+    });
+  });
+
+  it("rejects consecutive annual segments that each need a leap-length year", () => {
+    const index = snapshot([
+      template([annualWithCliff(2, 365), annualWithCliff(1, 365)]),
+      grant("pending", "9999-12-31"),
+      grant("leap-first", "2024-01-01"),
+      grant("leap-second", "2023-01-01"),
+    ]);
+    for (const securityId of ["pending", "leap-first", "leap-second"]) {
+      expect(resolveVestingStatements(index, securityId)).toMatchObject({
+        ok: false,
+        code: "invalid_cliff",
+      });
+    }
+  });
+
+  it.each([
+    [
+      364,
+      365,
+      "2023-01-01",
+      ["2023-12-31", "2024-01-01", "2024-12-31", "2025-01-01"],
+    ],
+    [
+      365,
+      364,
+      "2024-01-01",
+      ["2024-12-31", "2025-01-01", "2025-12-31", "2026-01-01"],
+    ],
+  ])(
+    "finds one commencement for consecutive annual segments with cliffs of %i and %i days",
+    (first, second, start, dates) => {
+      const index = snapshot([
+        template([annualWithCliff(2, second), annualWithCliff(1, first)]),
+        grant("pending", "9999-12-31"),
+        grant("dated", start),
+      ]);
+      const pending = resolution(resolveVestingStatements(index, "pending"));
+      expect(pending.unresolved).toEqual(
+        [1, 2].map((statementOrder) => ({
+          statementOrder,
+          reason: "contingent_start",
+          quantity: ExactValue.fromInteger(50n),
+        })),
+      );
+      const dated = resolution(resolveVestingStatements(index, "dated"));
+      expect(amounts(dated.tranches)).toEqual(
+        dates.map((date, index) => ({
+          date,
+          statementOrder: index < 2 ? 1 : 2,
+          quantity: "25",
+        })),
+      );
+      assertConserved(pending);
+      assertConserved(dated);
+    },
+  );
+
+  it("rejects a chain when its only nominal start underflows the first adjusted date", () => {
+    function indexFor(days: number) {
+      return snapshot([
+        template([
+          {
+            order: 1,
+            percentage: "0.5",
+            schedule: {
+              occurrences: 1,
+              period: 0,
+              period_type: "MONTHS",
+              vesting_day_of_month: "VESTING_START_DAY_MINUS_ONE",
+            },
+          },
+          {
+            order: 2,
+            percentage: "0.5",
+            schedule: { occurrences: 1, period: days, period_type: "DAYS" },
+          },
+        ]),
+        grant("pending", "9999-12-31"),
+        grant("earliest", "0000-01-01"),
+        grant("next", "0000-01-02"),
+      ]);
+    }
+
+    const full = indexFor(3_652_424);
+    for (const securityId of ["pending", "earliest", "next"]) {
+      expect(resolveVestingStatements(full, securityId)).toMatchObject({
+        ok: false,
+        code: "calculation_limit",
+      });
+    }
+
+    const shorter = indexFor(3_652_423);
+    expect(
+      resolution(resolveVestingStatements(shorter, "pending")).unresolved,
+    ).toEqual(
+      [1, 2].map((statementOrder) => ({
+        statementOrder,
+        reason: "contingent_start",
+        quantity: ExactValue.fromInteger(50n),
+      })),
+    );
+    const dated = resolution(resolveVestingStatements(shorter, "next"));
+    expect(amounts(dated.tranches)).toEqual([
+      { statementOrder: 1, date: "0000-01-01", quantity: "50" },
+      { statementOrder: 2, date: "9999-12-31", quantity: "50" },
+    ]);
+  });
+
+  it("fails closed when the common commencement search exhausts its work budget", () => {
+    const prefix = Array.from({ length: 20 }, (_, index) => ({
+      order: index + 1,
+      percentage: "0",
+      schedule: { occurrences: 1, period: 0, period_type: "DAYS" },
+    }));
+    const index = snapshot([
+      template([...prefix, annualWithCliff(21, 365), annualWithCliff(22, 365)]),
+      grant("pending", "9999-12-31"),
+    ]);
+    expect(resolveVestingStatements(index, "pending")).toEqual({
+      ok: false,
+      code: "calculation_limit",
+      message: "The vesting calculation exceeds its supported bounds.",
     });
   });
 
