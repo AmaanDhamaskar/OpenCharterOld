@@ -5,6 +5,8 @@ import { validateOcfObject, type OcfObjectType } from "../validation.ts";
 import {
   inspectOcfJson,
   isOcfJsonObject,
+  measureOcfJson,
+  OCF_VALIDATION_LIMITS as jsonLimits,
   type OcfJson,
   type OcfJsonObject,
 } from "./json-input.ts";
@@ -67,36 +69,52 @@ function orderedJson(value: OcfJson): string {
   return `{${members.join(",")}}`;
 }
 
-type Item = Readonly<{ value: OcfJsonObject; json: string }>;
+type Item = Readonly<{
+  json: string;
+  bytes: number;
+  nodes: number;
+  textLength: number;
+}>;
+type FileReference = { filepath: string; md5: string };
+type References = Partial<Record<Collection, FileReference[]>>;
 
 function writeCollection(
   collection: Collection,
   items: Item[],
   files: OcfPackageFileInput[],
-): { ok: true; value: OcfJsonObject[] } | Failure {
-  const references: OcfJsonObject[] = [];
-  const pending = items.length === 0 ? [] : [items];
+): { ok: true; value: FileReference[] } | Failure {
+  const references: FileReference[] = [];
   const fileType = OCF_COLLECTION_TYPES[collection];
+  const prefix = `{"file_type":${JSON.stringify(fileType)},"items":[`;
+  const suffix = "]}";
   const basename = collection.replace(/_files$/, "").replaceAll("_", "-");
-  while (pending.length > 0) {
-    const group = pending.pop()!;
-    const issue = inspectOcfJson({
-      file_type: fileType,
-      items: group.map(({ value }) => value),
-    });
-    if (issue === "unsafe_input") return reject(issue);
-    const bytes = issue
-      ? undefined
-      : Buffer.from(
-          `{"file_type":${JSON.stringify(fileType)},"items":[${group.map(({ json }) => json).join(",")}]}`,
-        );
-    if (!bytes || bytes.length > limits.fileBytes) {
-      if (group.length === 1) return reject("input_limit");
-      const midpoint = Math.floor(group.length / 2);
-      pending.push(group.slice(midpoint), group.slice(0, midpoint));
-      continue;
-    }
+  for (let start = 0; start < items.length;) {
     if (files.length >= limits.files - 1) return reject("input_limit");
+    // The file contributes an object, the file type value and the items array.
+    let nodes = 3;
+    let textLength = "file_type".length + fileType.length + "items".length;
+    let byteLength = prefix.length + suffix.length;
+    let end = start;
+    for (; end < items.length && end - start < jsonLimits.arrayLength; end++) {
+      const item = items[end];
+      const itemBytes = item.bytes + (end === start ? 0 : 1);
+      if (
+        nodes + item.nodes > jsonLimits.nodes ||
+        textLength + item.textLength > jsonLimits.textLength ||
+        byteLength + itemBytes > limits.fileBytes
+      ) {
+        break;
+      }
+      nodes += item.nodes;
+      textLength += item.textLength;
+      byteLength += itemBytes;
+    }
+    if (end === start) return reject("input_limit");
+    const content = items
+      .slice(start, end)
+      .map(({ json }) => json)
+      .join(",");
+    const bytes = Buffer.from(`${prefix}${content}${suffix}`);
     const name = `${basename}-${references.length + 1}.json`;
     let md5: string;
     try {
@@ -106,8 +124,22 @@ function writeCollection(
     }
     files.push({ name, bytes });
     references.push({ filepath: name, md5 });
+    start = end;
   }
   return { ok: true, value: references };
+}
+
+function useCompactNames(files: OcfPackageFileInput[], references: References) {
+  let index = 0;
+  for (const list of Object.values(references)) {
+    for (const reference of list) {
+      // Case-insensitive ASCII names use one character for the first 36 files.
+      const name = index.toString(36);
+      files[index] = { name, bytes: files[index].bytes };
+      reference.filepath = name;
+      index++;
+    }
+  }
 }
 
 /** Encode the objects of one already authorized company revision. */
@@ -145,8 +177,9 @@ export function encodeOcfPackage(
     const value = validated.value;
     const type = value.object_type;
     const json = orderedJson(value);
+    const bytes = Buffer.byteLength(json);
     // Compact object bytes are a lower bound on T12's PostgreSQL JSONB size.
-    objectBytes += Buffer.byteLength(json);
+    objectBytes += bytes;
     if (objectBytes > limits.batchJsonbBytes) return reject("input_limit");
     if (type === "ISSUER") {
       if (issuer) return reject("issuer_count");
@@ -156,12 +189,17 @@ export function encodeOcfPackage(
     const collection = Object.hasOwn(standaloneCollections, type)
       ? standaloneCollections[type as StandaloneObject]
       : "transactions_files";
-    (grouped[collection] ??= []).push({ value, json });
+    const usage = measureOcfJson(value);
+    if (typeof usage === "string") return reject(usage);
+    // Each object sits inside the file object and its items array.
+    if (usage.depth + 2 > jsonLimits.depth) return reject("input_limit");
+    const { nodes, textLength } = usage;
+    (grouped[collection] ??= []).push({ json, bytes, nodes, textLength });
   }
   if (!issuer) return reject("issuer_count");
 
   const files: OcfPackageFileInput[] = [];
-  const references: OcfJsonObject = {};
+  const references: References = {};
   for (const collection of Object.keys(OCF_COLLECTION_TYPES) as Collection[]) {
     const items = grouped[collection] ?? [];
     if (
@@ -174,18 +212,25 @@ export function encodeOcfPackage(
     if (!written.ok) return written;
     references[collection] = written.value;
   }
-  files.unshift({
-    name: "ocf-manifest.json",
-    bytes: Buffer.from(
-      orderedJson({
-        ...fields,
-        ...references,
-        file_type: "OCF_MANIFEST_FILE",
-        ocf_version: "1.2.1",
-        issuer,
-      }),
-    ),
-  });
+  const manifest = {
+    ...fields,
+    ...references,
+    file_type: "OCF_MANIFEST_FILE",
+    ocf_version: "1.2.1",
+    issuer,
+  };
+  let bytes = Buffer.from(orderedJson(manifest));
+  const dataBytes = files.reduce((total, file) => total + file.bytes.length, 0);
+  if (
+    files.length > 0 &&
+    (bytes.length > limits.fileBytes ||
+      dataBytes + bytes.length > limits.packageBytes ||
+      inspectOcfJson(manifest) === "input_limit")
+  ) {
+    useCompactNames(files, references);
+    bytes = Buffer.from(orderedJson(manifest));
+  }
+  files.unshift({ name: "ocf-manifest.json", bytes });
   const decoded = decodeOcfPackage(files);
   return decoded.ok ? { ok: true, value: files } : decoded;
 }

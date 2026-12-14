@@ -85,12 +85,14 @@ authorizes and audits any delivery.
 
 Success returns `{ ok: true, value }` with named UTF-8 JSON byte views. The first file is
 `ocf-manifest.json`, followed by the sibling files in the collection order above. Each nonempty
-collection has one or more numbered files, such as `stock-classes-1.json`. When a collection
-exceeds a per-file limit, the encoder halves consecutive items until each file fits. Required
-empty collections have empty reference lists. Optional empty collections are omitted. References
-use the generated names and lowercase MD5 checksums of the actual bytes. The encoder validates
-the entire emitted file set through `decodeOcfPackage` before releasing bytes. Any failure returns
-only a fixed code and message. The same package and JSON limits apply in both directions.
+collection has one or more files. Each file holds the longest consecutive run of items that
+fits the per-file limits. File names are descriptive and numbered by default, such as
+`stock-classes-1.json`. If those names would exceed a size limit, the encoder uses short names
+in file order (`0` through `z`, then `10` and onward in base 36). Required empty collections
+have empty reference lists. Optional empty collections are omitted. References use the generated
+names and lowercase MD5 checksums of the actual bytes. The encoder validates the entire emitted
+file set through `decodeOcfPackage` before releasing bytes. Any failure returns only a fixed code
+and message. The same package and JSON limits apply in both directions.
 
 Within each collection and each nested array, item order follows the input. Interleaving objects
 from different collections and changing JSON member insertion order have no effect on bytes.

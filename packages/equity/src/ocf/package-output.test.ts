@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
+import { OCF_VALIDATION_LIMITS } from "./json-input.ts";
 import {
   decodeOcfPackage,
   OCF_PACKAGE_LIMITS,
@@ -59,10 +60,17 @@ const adjustment = {
   new_shares_authorized: "9007199254740993.0000000001",
 };
 
-function looseFile(name: string, fileType: string, items: unknown[]) {
+function looseFile(
+  name: string,
+  fileType: string,
+  items: unknown[],
+  spacing = 2,
+) {
   return {
     name,
-    bytes: Buffer.from(JSON.stringify({ items, file_type: fileType }, null, 2)),
+    bytes: Buffer.from(
+      JSON.stringify({ items, file_type: fileType }, null, spacing),
+    ),
   };
 }
 
@@ -70,6 +78,31 @@ function reference({ name, bytes }: OcfPackageFileInput) {
   return {
     filepath: name,
     md5: createHash("md5").update(bytes).digest("hex").toUpperCase(),
+  };
+}
+
+function manifestFile(
+  references: Record<string, ReturnType<typeof reference>[]>,
+  company = issuer,
+) {
+  return {
+    name: "Input.json",
+    bytes: Buffer.from(
+      JSON.stringify({
+        ...metadata,
+        file_type: "OCF_MANIFEST_FILE",
+        ocf_version: "1.2.1",
+        issuer: company,
+        stock_plans_files: [],
+        stock_legend_templates_files: [],
+        stock_classes_files: [],
+        vesting_terms_files: [],
+        valuations_files: [],
+        transactions_files: [],
+        stakeholders_files: [],
+        ...references,
+      }),
+    ),
   };
 }
 
@@ -296,6 +329,75 @@ it("splits a collection when its combined JSON exceeds per-file limits", () => {
   ]);
   expect(decode(files).objects).toEqual([issuer, ...holders]);
 });
+
+it("packs unevenly sized items into the longest fitting runs under the file count limit", () => {
+  const comments = Array<string>(OCF_VALIDATION_LIMITS.arrayLength).fill("");
+  const dataFiles = Array.from({ length: 16 }, (_, block) => {
+    // Each block has 11 large items, so midpoint splitting turns every block
+    // of 64 into four files. The original runs avoid the node limit in two files.
+    const items = Array.from({ length: 64 }, (_, index) => ({
+      ...holder,
+      id: `fixture-holder-${block}-${index}`,
+      ...(index < 11 ? { comments } : {}),
+    }));
+    return [items.slice(0, 5), items.slice(5)].map((items, index) =>
+      looseFile(`holders-${block}-${index}`, "OCF_STAKEHOLDERS_FILE", items, 0),
+    );
+  }).flat();
+  const manifest = manifestFile({
+    stakeholders_files: dataFiles.map(reference),
+  });
+  const source = decode([manifest, ...dataFiles]);
+  const roundTrip = decode(encode(source.objects));
+  expect(roundTrip.files).toHaveLength(20);
+  expect(
+    roundTrip.files.slice(0, 2).map(({ value }) => value.items.length),
+  ).toEqual([9, 62]);
+  expect(roundTrip.objects).toEqual(source.objects);
+}, 30_000);
+
+it("uses deterministic compact names at the inclusive manifest text limit", () => {
+  const classFile = looseFile("c", "OCF_STOCK_CLASSES_FILE", [stockClass]);
+  const holderFile = looseFile("s", "OCF_STAKEHOLDERS_FILE", [holder]);
+  const references = {
+    stock_classes_files: [reference(classFile)],
+    stakeholders_files: [reference(holderFile)],
+  };
+  const dataFiles = [classFile, holderFile];
+  const company = { ...issuer, comments: [] as string[] };
+  const emptyManifest = manifestFile(references, company);
+  let used = 0;
+  JSON.parse(emptyManifest.bytes.toString(), function (key, value: unknown) {
+    if (!Array.isArray(this)) used += key.length;
+    if (typeof value === "string") used += value.length;
+    return value;
+  });
+  const { textLength, stringLength } = OCF_VALIDATION_LIMITS;
+  const remaining = textLength - used;
+  company.comments = Array<string>(Math.floor(remaining / stringLength)).fill(
+    "x".repeat(stringLength),
+  );
+  company.comments.push("x".repeat(remaining % stringLength));
+
+  const source = decode([manifestFile(references, company), ...dataFiles]);
+  company.comments.push("x");
+  expect(
+    decodeOcfPackage([manifestFile(references, company), ...dataFiles]),
+  ).toMatchObject({
+    ok: false,
+    code: "input_limit",
+  });
+  const files = encode(source.objects);
+  expect(files.map(({ name }) => name)).toEqual([
+    "ocf-manifest.json",
+    "0",
+    "1",
+  ]);
+  const roundTrip = decode(files);
+  expect(roundTrip.objects).toEqual(source.objects);
+  expect(roundTrip.manifest).toMatchObject(metadata);
+  expect(encode(roundTrip.objects)).toEqual(files);
+}, 30_000);
 
 it("exports only the authorized caller's projection of synthetic storage rows", () => {
   const rows = [
