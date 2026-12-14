@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T57-equity-client |
 | Base | milestone/M2 |
 | Depends on | T04, T56 |
@@ -57,3 +57,5 @@ I read the full diff and both corrective changes through 1165972. The exact resp
 - changes_requested — Round 3 blocked. Rewritten after personal review to isolate authenticated TLS completion. Independent verification required.
 
 - changes_requested — Rewritten scope assigned. Prove the response stream ended cleanly on HTTPS, with one POST and a fixed uncertain result if proof is missing.
+
+- in_review — PR #127 at cdcb381. Rewritten HTTPS completion and Vault compatibility checked with synthetic loopback peers. Fourth independent review assigned.
