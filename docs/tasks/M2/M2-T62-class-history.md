@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T62-class-history |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T02, T15.
 
 - in_progress — Executor assigned dated issuer and class terms. Resolve limits and exact conversion or split ratios under the T15 snapshot. T16 applies them to quantities. No package exports.
+
+- in_review — PR #130 at aa060ab. Fresh independent review assigned.
