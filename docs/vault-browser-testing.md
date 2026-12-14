@@ -97,6 +97,12 @@ navigation. The polling case holds the sixth automatic read and checks that the 
 for manual refresh only after that read settles. Assertions use the isolated fixture database and
 audit events.
 
+`walkthrough.vault-extraction.spec.ts` uploads the signed agreement through the browser and
+follows recorded decisions, the point-in-time record and closing evidence to their exact
+versions. It also checks Legal privilege across roles and real search windows, failed PDF
+extraction and XLSX rejection. See the [M1 walkthrough](DEMO.md#m1-record-and-vault-walkthrough)
+for the commands and expected results.
+
 This option reuses the workspace's Node 24, Playwright 1.65.1 (Apache-2.0), Next.js 16.4.6 (MIT)
 and Supabase CLI 3.5.0 (MIT), plus the web workspace's Zod 4.6.7 (MIT). See the system parser and
 sandbox versions and licences in the [existing prerequisites](converter-sandbox.md#runtime-prerequisites).
