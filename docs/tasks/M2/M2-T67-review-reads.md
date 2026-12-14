@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T67-review-reads |
 | Base | milestone/M2 |
 | Depends on | T25, T57, T60, T66 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned authenticated web review reads and historical recovery. Use T60, exact admin grant and caller workspace. Isolate reusable verification for T78 without enabling decisions.
 
 - in_review — PR #146 at e66fe87. Fresh independent review assigned.
+
+- changes_requested — Review 1 found incorrect PostgREST error mapping and late requests after the operation deadline.
