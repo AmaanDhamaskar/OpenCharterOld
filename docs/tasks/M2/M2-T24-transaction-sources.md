@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T24-transaction-sources |
 | Base | milestone/M2 |
 | Depends on | T23 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Sole migration executor assigned exact transaction evidence. Preserve T23 atomicity and T25 read boundaries. Expose authorized version links and distinguish missing instruments from missing consents.
 
 - in_review — PR #137 at 6b01ca4. Fresh independent review assigned.
+
+- changes_requested — Round 1 requires the two CE stakeholder transaction types on submission and read, foreign-grant denial and per-version catalog removal coverage. Queued for the next executor.
