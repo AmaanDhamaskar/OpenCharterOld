@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T81-holder-mapping |
 | Base | milestone/M2 |
 | Depends on | T23, T58 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #148 at a246d30. Second independent review assigned for opaque audit entries, verification restrictions, realistic SQL fixtures and all three race suites.
 
 - in_review — APPROVE. Hosted run 49345265334 passed. 22 SQL suites, all nine new migrations and all three affected race suites passed. Verified opaque audit entries and pinned OCF fixtures.
+
+- done — PR #148 squash-merged. Grant-bound holder mapping, admin-only opaque audits and safe revocation for T38.
