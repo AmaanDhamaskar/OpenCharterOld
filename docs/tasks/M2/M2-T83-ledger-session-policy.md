@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T83-ledger-session-policy |
 | Base | milestone/M2 |
 | Depends on | T06, T24, T53, T81 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #152 at 3b17d84. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49352810282 passed. 81 T25 checks, 22 SQL suites across ten new migrations, confirmed rollback and holder mapping race checks.
+
+- done — PR #152 squash-merged. Direct RLS denies anonymous and malformed session flags. T88 aligns authenticated RPCs.
