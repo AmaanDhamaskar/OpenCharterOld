@@ -1,0 +1,32 @@
+# M2-T75 Reconcile award movements with vesting and exercise windows
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T75-award-vesting-balances |
+| Base | milestone/M2 |
+| Depends on | T17, T18 |
+| Requirements | EQ-3, EQ-4, EQ-7, EQ-9, EQ-10, EQ-17 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give T20 the remaining vested and unvested rights on each award after dated operations. Preserve the effect of an early exercise on the resulting stock.
+
+## Scope
+
+New internal packages/equity award vesting reconciliation and associated tests, goldens and docs/award-vesting-balances.md. Consume the T17 stock and awards and T18 vesting contract. No public exports or UI changes.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Reconcile exercised and released amounts by date against the correct grant, prior consumption and termination evidence. Apply explicit exercise terms and documented cutoffs. Distinguish vesting from remaining exercisability and expiration. Carry the originating schedule for an early exercise into the restriction evidence on resulting stock. Keep pending settlements visible without double counting shares. Reject unsupported cases explicitly, including ambiguous allocations to successors.
+- [ ] Verify exact conservation, repeated partial consumption, remaining and expired positions, both award aliases, exercise before and after a cliff, early exercise and repurchase restrictions, acceleration, explicit recorded termination and window boundaries. Confirm the fictional Lumen ledger and document the result expected by T20.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T17, T18.

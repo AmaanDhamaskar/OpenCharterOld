@@ -162,7 +162,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T17](M2/M2-T17-instrument-replay.md) | Replay grants, warrants and convertible instruments | in_review | `task/M2-T17-instrument-replay` | 0 | PR #140 at c835f67. Fresh independent review assigned. |
 | [M2-T18](M2/M2-T18-vesting.md) | Replay vesting dates, cliffs and acceleration | todo | `task/M2-T18-vesting` | 0 | Compose T64 condition graphs and T65 statements. Reconcile materialized dates, apply accelerations, termination and cutoffs, and expose the combined vesting calculation. |
 | [M2-T19](M2/M2-T19-plans.md) | Calculate equity plan commitments and reserves | todo | `task/M2-T19-plans` | 0 | Wait for T17, T18. |
-| [M2-T20](M2/M2-T20-cap-table.md) | Assemble point-in-time cap tables by class and stakeholder | todo | `task/M2-T20-cap-table` | 0 | Combine T74 warrant positions with T17 awards. Retain explicit uncertainty and never duplicate exercised stock or converted principal. |
+| [M2-T20](M2/M2-T20-cap-table.md) | Assemble point-in-time cap tables by class and stakeholder | todo | `task/M2-T20-cap-table` | 0 | Use T75 for remaining vested balances, pending releases and early-exercise restrictions. Include T74 warrant quantities and provenance. |
 | [M2-T21](M2/M2-T21-ledger-checks.md) | Flag share, valuation, approval and evidence exceptions | todo | `task/M2-T21-ledger-checks` | 0 | Wait for T20. |
 | [M2-T22](M2/M2-T22-approval-requests.md) | Record immutable Equity proposals and explicit admin decisions | done | `task/M2-T22-approval-requests` | 2 | PR #112 squash-merged. One explicit admin decision per proposal with exact digest and grant versions. Decision and audit commit together. |
 | [M2-T23](M2/M2-T23-atomic-posting.md) | Commit one approved and validated OCF batch atomically | done | `task/M2-T23-atomic-posting` | 1 | PR #133 squash-merged. One approved proposal per posting. T24 binds the instrument and consent versions. T27 must revalidate at the worker. |
@@ -217,6 +217,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T72](M2/M2-T72-review-metadata.md) | Verify admin queue pages and historical decision receipts | done | `task/M2-T72-review-metadata` | 1 | PR #139 squash-merged. Admin queue and historical receipt checks approved in round 1. T60 owns the full payloads and server export. |
 | [M2-T73](M2/M2-T73-posted-evidence-reader.md) | Load authorized instrument and consent links with a ledger snapshot | todo | `task/M2-T73-posted-evidence-reader` | 0 | Wait for T24, T66, T71. |
 | [M2-T74](M2/M2-T74-warrant-replay.md) | Reconcile warrant exercises and outstanding rights | in_progress | `task/M2-T74-warrant-replay` | 0 | Executor assigned warrant replay. Preserve explicit uncertainty, use T15 and T16 and keep the internal result separate for T20. |
+| [M2-T75](M2/M2-T75-award-vesting-balances.md) | Reconcile award movements with vesting and exercise windows | todo | `task/M2-T75-award-vesting-balances` | 0 | Wait for T17, T18. |
 
 ## Local verification environment
 
