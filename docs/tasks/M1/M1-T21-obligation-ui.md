@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T21-obligation-ui |
 | Base | milestone/M1 |
 | Depends on | T19, T20, T54 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #91 at 792bc80. Fresh independent review assigned.
 
 - in_review — PR #91 at 792bc80. Fresh reviewer assigned after interruption of round 1 before verdict. Recheck all stages on the unchanged task head.
+
+- changes_requested — Round 1 found that the form accepts overlong fields but does not identify which value to correct or explain the limit.
