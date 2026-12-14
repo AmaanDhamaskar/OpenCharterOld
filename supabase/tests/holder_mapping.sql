@@ -95,16 +95,18 @@ select pg_temp.holder_id(scope || '-doc'), pg_temp.holder_id('home'), 'Fictional
   scope, scope = 'legal', pg_temp.holder_id('admin')
 from unnest(array['record', 'equity', 'legal']) as docs(scope);
 
-create function pg_temp.holder_login(p_actor text, p_is_anonymous boolean default false)
+create function pg_temp.holder_login(p_actor text, p_is_anonymous jsonb default 'false')
 returns void language sql as $$
-  select set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.holder_id(p_actor),
-    'role', 'authenticated', 'is_anonymous', p_is_anonymous)::text, true);
+  select set_config('request.jwt.claims',
+    (jsonb_build_object('sub', pg_temp.holder_id(p_actor), 'role', 'authenticated')
+      || case when p_is_anonymous is null then '{}'::jsonb
+        else jsonb_build_object('is_anonymous', p_is_anonymous) end)::text, true);
 $$;
 
 create function pg_temp.holder_call(
   p_recipient text default 'member', p_stakeholder text default 'stakeholder-a', p_revision bigint default 0,
   p_actor text default 'admin', p_action text default 'assign', p_mapping uuid default null,
-  p_changes jsonb default '{}', p_is_anonymous boolean default false
+  p_changes jsonb default '{}', p_is_anonymous jsonb default 'false'
 )
 returns jsonb language plpgsql as $$
 declare
@@ -140,7 +142,7 @@ $$;
 
 create function pg_temp.holder_read(
   p_actor text, p_recipient text, p_grant text default null,
-  p_version timestamptz default null, p_company text default 'home', p_is_anonymous boolean default false
+  p_version timestamptz default null, p_company text default 'home', p_is_anonymous jsonb default 'false'
 )
 returns jsonb language plpgsql as $$
 declare
@@ -167,6 +169,8 @@ declare
   revoke_receipt jsonb;
   second_mapping uuid;
   fourth_mapping uuid;
+  invalid_flag jsonb;
+  invalid_flags constant jsonb[] := array['true', '"false"', '"true"', '0', '[]', '{}', 'null']::jsonb[];
   original_version constant timestamptz := '2026-02-03T04:05:06.123456Z';
 begin
   perform pg_temp.holder_assert((select relrowsecurity from pg_class where oid = 'public.holder_mapping_decisions'::regclass)
@@ -184,10 +188,13 @@ begin
       '42501', 'Holder mapping authority unavailable');
   end loop;
   perform pg_temp.holder_reject($q$select pg_temp.holder_read('unverified-member', 'unverified-member')$q$, '42501');
-  perform pg_temp.holder_reject($q$select pg_temp.holder_read('admin', 'member', p_is_anonymous => true)$q$, '42501');
+  foreach invalid_flag in array invalid_flags loop
+    perform pg_temp.holder_reject(
+      format('select pg_temp.holder_call(p_is_anonymous => %L)', invalid_flag),
+      '42501', 'Holder mapping approval unavailable');
+  end loop;
   perform pg_temp.holder_reject($q$select pg_temp.holder_read('admin', 'member', p_company => 'away')$q$, '42501');
   perform pg_temp.holder_reject($q$select pg_temp.holder_read('admin', 'member', p_grant => 'member-grant')$q$, '42501');
-  perform pg_temp.holder_reject($q$select pg_temp.holder_call(p_is_anonymous => true)$q$, '42501');
   perform pg_temp.holder_reject($q$select pg_temp.holder_call(p_changes => '{"approved":false}')$q$, '42501');
   perform pg_temp.holder_reject($q$select pg_temp.holder_call(p_changes => '{"approved":null}')$q$, '42501');
   perform pg_temp.holder_reject($q$select pg_temp.holder_call(p_changes =>
@@ -210,8 +217,10 @@ begin
       'P0002', 'Holder mapping stakeholder unavailable');
   end loop;
   perform pg_temp.holder_reject($q$select pg_temp.holder_call(p_action => 'revoke')$q$, '22023');
-  perform pg_temp.holder_assert(opencharter_private.holder_mapping_revision(pg_temp.holder_id('home')) = 0,
-    'denials recorded no decision');
+  perform pg_temp.holder_assert(opencharter_private.holder_mapping_revision(pg_temp.holder_id('home')) = 0
+    and not exists (select 1 from public.audit_log
+      where company_id = pg_temp.holder_id('home') and resource_type = 'holder_mapping'),
+    'denials recorded no holder decision or audit');
 
   first_receipt := pg_temp.holder_call();
   first_mapping := (first_receipt ->> 'mapping_id')::uuid;
@@ -224,6 +233,17 @@ begin
   ), 'holder sees only exact binding');
   perform pg_temp.holder_assert(pg_temp.holder_read('admin', 'member') = jsonb_build_object(
     'mapping', pg_temp.holder_read('member', 'member'), 'revision', '1'), 'scoped admin lookup');
+  perform pg_temp.holder_assert(
+    pg_temp.holder_read('member', 'member', p_is_anonymous => null) = pg_temp.holder_read('member', 'member'),
+    'legacy holder session reads its exact binding');
+  foreach invalid_flag in array invalid_flags loop
+    perform pg_temp.holder_reject(
+      format('select pg_temp.holder_read(%L, %L, p_is_anonymous => %L)', 'admin', 'member', invalid_flag),
+      '42501', 'Holder mapping authority unavailable');
+    perform pg_temp.holder_reject(
+      format('select pg_temp.holder_read(%L, %L, p_is_anonymous => %L)', 'member', 'member', invalid_flag),
+      '42501', 'Holder mapping authority unavailable');
+  end loop;
   perform pg_temp.holder_assert(pg_temp.holder_read('advisor', 'advisor') is null, 'unrelated caller sees no binding');
   perform pg_temp.holder_assert(pg_temp.holder_read('foreign-admin', 'member', p_company => 'away')
     = '{"mapping":null,"revision":"0"}', 'foreign admin cannot enumerate home assignments');
@@ -298,12 +318,21 @@ begin
     reset role;
   end loop;
 
-  perform pg_temp.holder_login('second-admin', true);
+  perform pg_temp.holder_login('second-admin', null);
   set local role authenticated;
-  perform pg_temp.holder_assert(not exists (select 1 from public.audit_log
+  perform pg_temp.holder_assert((select count(*) = 2 from public.audit_log
     where company_id = pg_temp.holder_id('home') and resource_type = 'holder_mapping'),
-    'anonymous JWT cannot read holder audits');
+    'verified legacy admin session sees holder audits');
   reset role;
+
+  foreach invalid_flag in array invalid_flags loop
+    perform pg_temp.holder_login('second-admin', invalid_flag);
+    set local role authenticated;
+    perform pg_temp.holder_assert(not exists (select 1 from public.audit_log
+      where company_id = pg_temp.holder_id('home') and resource_type = 'holder_mapping'),
+      'holder audits deny flag ' || invalid_flag::text);
+    reset role;
+  end loop;
   perform set_config('request.jwt.claims', '{}', true);
   set local role anon;
   perform pg_temp.holder_reject('select * from public.audit_log', '42501');
@@ -328,7 +357,7 @@ begin
     'P0002', 'Holder mapping revision changed');
   perform pg_temp.holder_reject('select pg_temp.holder_call()', 'P0002', 'Holder mapping revision changed');
 
-  second_mapping := (pg_temp.holder_call(p_revision => 2) ->> 'mapping_id')::uuid;
+  second_mapping := (pg_temp.holder_call(p_revision => 2, p_is_anonymous => null) ->> 'mapping_id')::uuid;
   perform pg_temp.holder_reject(format(
     'select pg_temp.holder_call(p_revision => 3, p_action => %L, p_mapping => %L)', 'revoke', first_mapping),
     'P0002', 'Holder mapping to revoke unavailable');

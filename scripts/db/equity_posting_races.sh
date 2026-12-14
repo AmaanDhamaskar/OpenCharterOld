@@ -6,6 +6,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 fail() { echo "$*" >&2; exit 1; }
 [[ $# -eq 0 ]] || fail 'Usage: bash scripts/db/equity_posting_races.sh'
 
+session_migration=supabase/migrations/20261201002800_equity_rpc_session.sql
+[[ -f "$session_migration" ]] || fail 'The Equity RPC session migration is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail "The local Docker image $image is required."
@@ -60,7 +62,10 @@ create role service_role bypassrls;
 create role supabase_auth_admin;
 create schema auth;
 grant usage on schema auth to authenticated, service_role;
-create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text);
+create table auth.users (
+  id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text,
+  is_anonymous boolean not null default false
+);
 create function auth.jwt() returns jsonb language sql stable as $$
   select nullif(current_setting('request.jwt.claims', true), '')::jsonb;
 $$;
@@ -71,7 +76,7 @@ SQL
   for migration in supabase/migrations/*.sql; do
     cat "$migration"
     printf '\n'
-    if [[ "$migration" == 'supabase/migrations/20261201002300_equity_atomic_posting.sql' ]]; then break; fi
+    if [[ "$migration" == "$session_migration" ]]; then break; fi
   done
   cat scripts/db/equity_posting_races.sql
 } 2>/dev/null | sql setup >/dev/null 2>&1 || fail 'Could not migrate or seed the disposable Equity posting database.'
