@@ -78,3 +78,5 @@ I will require a fresh reviewer for the full branch. The backend correctly rejec
 - in_review — PR #90 at cb59b23. Fresh fourth review assigned after rewriting review state transitions. The executor passed 72 browser tests and two polling repeats.
 
 - changes_requested — Round 4 verified current write checks and two polling repeats. Delayed successful citation reads can still override an intentional focus move, and the final refresh prompt needs live announcement.
+
+- changes_requested — First fix after the rewrite assigned for deliberate focus moves on delayed citation reads and accessible polling status. Preserve verified highlights and immediate keyboard focus when the user stays on the source button.
