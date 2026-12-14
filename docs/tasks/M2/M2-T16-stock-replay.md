@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T16-stock-replay |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T62 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned as-of stock replay. Account for all resulting shares, historical class changes and partial balances using T15 and T62.
 
 - in_review — PR #134 at a6973f8. Fresh independent review assigned.
+
+- changes_requested — Round 1 verified all five golden totals. Same-day acceptance can fail solely because of ID ordering.
