@@ -25,8 +25,9 @@ The worker reuses `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 the membership lookup. These requests also disallow redirects, compression and caching. The
 Supabase origin follows the same HTTPS or literal IPv4 loopback rule. Invalid or missing worker
 authorization configuration disables Equity. The route uses no additional credentials or
-configuration variables. Its production startup registers the authorization check. All three
-commands remain unavailable pending [T28 handler registration](tasks/M2/M2-T28-equity-storage-adapter.md).
+configuration variables. Its production startup registers the authorization check. Apply the [T58 membership migration](tasks/M2/M2-T58-grant-version.md)
+before enabling handlers. It prevents a revoked or changed grant from regaining an earlier
+identity and version. All three commands remain unavailable pending [T28 handler registration](tasks/M2/M2-T28-equity-storage-adapter.md).
 
 ## HTTP boundary
 
