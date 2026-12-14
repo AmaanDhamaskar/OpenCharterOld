@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #103 at 03678be. Fresh independent review assigned.
 
 - changes_requested — PR #103 round 1 identified ignored contractual terms and a missing Bond Basis end-day check. All six examples independently reproduced.
+
+- changes_requested — Fix 1 assigned on PR #103. Reject unsupported or inapplicable terms throughout the input, test the denials and the Bond Basis January boundary.
