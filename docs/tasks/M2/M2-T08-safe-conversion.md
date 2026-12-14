@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T08-safe-conversion |
 | Base | milestone/M2 |
 | Depends on | T02, T03 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T02, T03.
+
+- in_progress — Executor assigned the internal pre-money and post-money SAFE calculator. Use both verified T03 examples without editing expectations. T50 composes this with T07 cash allocation.
