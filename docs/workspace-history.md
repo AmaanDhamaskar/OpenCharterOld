@@ -40,9 +40,35 @@ events retain the exact actor and source identifiers and the replayed before and
 [Company record replay](company-record.md#point-in-time-history) ·
 [Vault replay](vault-history.md) · [Obligation replay](manual-obligations.md#obligation-history)
 
-T22 must separately check current access before rendering any actor, owner or evidence link. For
-vault sources, use the exact recorded version ID and verify the recorded document ID when present.
-Verify the tenant, workspace and privilege through the current metadata reader. If access or the
-exact version cannot be verified, leave the reference unlinked. Original and derived document
-contents still require the audited worker read paths. [Vault metadata queries](vault-listing.md) ·
-[Vault download](vault-download.md)
+## Links for a selected event
+
+T22 calls `resolveWorkspaceHistorySources(history, { companyId, userId, workspaceScope, eventId },
+signal?)` from `apps/web/lib/history/sources.ts` only when the user explicitly selects an event.
+Pass the T58 result held on the server for that page's authenticated request. Derive company, user
+and workspace from the authenticated page. Accept only the selected event ID from the browser and
+verify its membership in the authorized timeline. Keep the history result and source references
+on the server. Loading the timeline, choosing a cutoff, prefetching and rendering unselected events
+require no source resolution or audited review reads. Recheck current authority separately for
+actor and owner links.
+
+The helper checks the selected event's recorded source, its Record charter and bylaws versions in
+both snapshots, and any vault catalog versions in its before and after states. The recorded source
+also covers appointments and Compliance completion evidence. Repeated versions share one lookup
+and retain any recorded parent. T41 checks the expected current user and company and reads the
+exact version under RLS in the selected workspace. Its parent and privilege must agree with the
+history. A newer head leaves the recorded version eligible. Missing, denied or conflicting sources
+have no link. Results contain only `{ versionId, href, citation? }`, with `href` built by the T55
+version path helper. The version ID associates a verified path with a displayed reference.
+
+For a selected term decision, T63 makes an audited review read for page 1 of the exact version.
+That response carries all proposals and decisions. The recorded decision ID, proposal index,
+action, reviewer and UTC instant must match. The optional `citation` carries only its original
+page and half-open UTF-16 offsets `{ page, start, end }`. The destination still reauthorizes access.
+Before highlighting a span, use the destination's audited page read to validate the citation
+against that page. [Vault metadata queries](vault-listing.md) · [Review wire contract](term-review-wire.md)
+
+Each selection makes up to five exact metadata lookups and, for a verified decision source,
+one audited review call with its own T63 metadata recheck. A ten-second deadline covers the entire
+selection, including both readers, and caller cancellation also leaves links unavailable. Reads
+are uncached. This internal server API uses the existing Node.js 24 runtime, Zod 4.6.7 (MIT) and
+`server-only` 0.0.1 (MIT). It adds no configuration, dependencies or licences.
