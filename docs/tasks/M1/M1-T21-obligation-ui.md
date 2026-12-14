@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T21-obligation-ui |
 | Base | milestone/M1 |
 | Depends on | T19, T20, T54 |
@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #91 at 2a0b8d8 passed hosted run 49213748855. Fresh reviewer assigned to finish interrupted round 2 including worker-backed tests.
 
 - in_review — APPROVE. Hosted run 49213748855 passed. Reviewer verified keyboard recovery, evidence download and audit across 2,226 unit and 71 browser checks.
+
+- done — PR #91 squash-merged. Round 2 approved. Compliance tracks manual obligations and links exact completion evidence under current authority.
