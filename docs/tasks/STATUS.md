@@ -20,13 +20,13 @@ The [M1 review](../reviews/M1.md) passed on 2026-12-14. All 75 tasks merged afte
 
 The GitHub repository for this build is AmaanDhamaskar/OpenCharterOld. Local snapshots and published commits can have different commit IDs. Verify tree IDs and publish through the GitHub connector with expected branch heads. Do not touch the original Supabase project named stack. Use the development project opencharter on ports 54821/54822/54824/54825 only for approved migrations. Use isolated projects for task verification. Serialize browser builds on this host.
 
-[PR #97](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/97) is open against main. Wait for successful verification of the current head, then merge with a merge commit. Start M2 Equity from the updated main.
+[PR #97](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/97) merged into main at `af955e7` after [CI passed](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/49255091008). Next, start M2 Equity from the updated main.
 
 ## Current state
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M1 Record and vault (PR open, awaiting CI) |
+| Current milestone | M1 Record and vault (merged) |
 | Milestone branch | `milestone/M1` |
 | Last milestone review | [M1](../reviews/M1.md) · [PR #97](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/97) |
 
@@ -59,7 +59,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M0-T19](M0/M0-T19-enrollment.md) | Verify credential ownership across invitation enrollment | done | `task/M0-T19-enrollment` | 1 | PR #19 squash-merged after independent verification of PKCE invitation enrollment. T20 remains required for ordinary signup. |
 | [M0-T20](M0/M0-T20-first-confirmation.md) | Protect credential ownership at first email confirmation | done | `task/M0-T20-first-confirmation` | 1 | PR #20 squash-merged. First confirmation now clears the pre-verification password. Check the deployed Auth version and existing identities before admitting users. |
 
-### M1 Record and vault
+### M1 Record and vault (merged)
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
