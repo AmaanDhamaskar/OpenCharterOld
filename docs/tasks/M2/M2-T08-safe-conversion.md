@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T08-safe-conversion |
 | Base | milestone/M2 |
 | Depends on | T02, T03 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #108 at 356aa9e. Fix 2 rejects unsupported capitalization fields and sparse or inherited entries. Reordered results compare exact ratios. Independent third review assigned.
 
 - in_review — APPROVE. Hosted run 49273826116 passed. Both published cases and 800 independent synthetic cases verified. Explicit 128-step limit tested.
+
+- done — PR #108 squash-merged. Exact pre-money and post-money SAFE conversions, MFN and discount elections. T50 links pricing and participation.
