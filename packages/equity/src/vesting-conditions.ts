@@ -1,7 +1,12 @@
 import { ExactValue } from "./exact-value.ts";
 import type { buildOcfIndex } from "./ocf/reference-index.ts";
 import { compareText, orderByDependencies } from "./ocf/replay-order.ts";
-import { recordField, textField, textList } from "./ocf/relationship-types.ts";
+import {
+  addDependency,
+  recordField,
+  textField,
+  textList,
+} from "./ocf/relationship-types.ts";
 import type {
   JsonFields,
   OcfIssuance,
@@ -106,15 +111,24 @@ type Condition = {
   readonly anchor?: JsonFields;
 };
 
-type Installment = {
+type InstallmentRange = {
   readonly condition: Condition;
-  readonly rank: number;
   readonly first: number;
   readonly last: number;
-} & (
-  | { readonly date: string }
-  | { readonly reason: UnresolvedVestingCondition["reason"] }
-);
+};
+type DatedInstallment = InstallmentRange & {
+  readonly date: string;
+  readonly rank: number;
+};
+type UnresolvedInstallment = InstallmentRange & {
+  readonly reason: UnresolvedVestingCondition["reason"];
+};
+type Installment = DatedInstallment | UnresolvedInstallment;
+
+type ConditionTiming = {
+  readonly earliestCompletion: string;
+  readonly completion?: DatedInstallment;
+};
 
 function readAmount(fields: JsonFields): Amount {
   const portion = recordField(fields, "portion");
@@ -157,13 +171,14 @@ function recordedConditions(snapshot: OcfSnapshot, securityId: string) {
   return recorded;
 }
 
-function preferredOrder(graph: VestingGraph): JsonFields[] {
+function conditionOrders(graph: VestingGraph) {
   const byId = [...graph.conditions].sort(([left], [right]) =>
     compareText(left, right),
   );
   const roots = byId.filter(([, fields]) => !graph.prerequisites.has(fields));
   const visited = new Set<JsonFields>();
   const preferred: JsonFields[] = [];
+  const siblingPriority = new Map<JsonFields, Set<JsonFields>>();
   for (const [id] of [...roots, ...byId]) {
     const pending = [id];
     while (pending.length > 0) {
@@ -171,10 +186,23 @@ function preferredOrder(graph: VestingGraph): JsonFields[] {
       if (visited.has(fields)) continue;
       visited.add(fields);
       preferred.push(fields);
-      pending.push(...[...textList(fields, "next_condition_ids")].reverse());
+      const next = textList(fields, "next_condition_ids");
+      for (let index = next.length - 1; index >= 0; index--) {
+        pending.push(next[index]);
+        if (index > 0)
+          addDependency(
+            siblingPriority,
+            graph.conditions.get(next[index])!,
+            graph.conditions.get(next[index - 1])!,
+          );
+      }
     }
   }
-  return orderByDependencies(preferred, graph.prerequisites)!;
+  return {
+    evaluation: orderByDependencies(preferred, graph.prerequisites)!,
+    // A condition may appear in multiple lists with conflicting priorities.
+    priority: orderByDependencies(preferred, siblingPriority) ?? preferred,
+  };
 }
 
 function readConditions(
@@ -300,17 +328,27 @@ function scheduleInstallments(
   conditions: ReadonlyMap<JsonFields, Condition>,
   start: JsonFields | undefined,
 ) {
-  const installments: Installment[] = [];
-  const completion = new Map<JsonFields, string>();
-  for (const [rank, fields] of preferredOrder(graph).entries()) {
+  const dated: DatedInstallment[] = [];
+  const unresolved: UnresolvedInstallment[] = [];
+  const timing = new Map<JsonFields, ConditionTiming>();
+  const sameDayPrerequisites = new Map<
+    DatedInstallment,
+    Set<DatedInstallment>
+  >();
+  const { evaluation, priority } = conditionOrders(graph);
+  const ranks = new Map(priority.map((fields, rank) => [fields, rank]));
+  for (const fields of evaluation) {
     const condition = conditions.get(fields)!;
+    const rank = ranks.get(fields)!;
     const trigger = recordField(fields, "trigger")!;
+    const parents = graph.prerequisites.get(fields) ?? [];
     let prerequisiteDate = issuance.date;
     let blocked = false;
-    for (const parent of graph.prerequisites.get(fields) ?? []) {
-      const date = completion.get(parent);
-      if (date === undefined) blocked = true;
-      else if (date > prerequisiteDate) prerequisiteDate = date;
+    for (const parent of parents) {
+      const { earliestCompletion, completion } = timing.get(parent)!;
+      if (!completion) blocked = true;
+      if (earliestCompletion > prerequisiteDate)
+        prerequisiteDate = earliestCompletion;
     }
     const recordDate = condition.record?.date;
     const absoluteDate = textField(trigger, "date");
@@ -321,56 +359,49 @@ function scheduleInstallments(
     const { period, anchor } = condition;
     const occurrences = period?.occurrences ?? 1;
     if (blocked || (!period && fixedDate === undefined)) {
-      installments.push({
+      timing.set(fields, { earliestCompletion: fixedDate ?? prerequisiteDate });
+      unresolved.push({
         condition,
-        rank,
         first: 1,
         last: occurrences,
         reason: blocked ? "unresolved_prerequisite" : "missing_record",
       });
       continue;
     }
-    if (!period) {
-      completion.set(fields, fixedDate!);
-      installments.push({
-        condition,
-        rank,
-        first: 1,
-        last: 1,
-        date: fixedDate!,
-      });
-      continue;
-    }
-
-    const anchorDate = completion.get(anchor!)!;
-    const startDate = start && completion.get(start);
+    const anchorDate = anchor && timing.get(anchor)?.completion?.date;
+    const startDate = start && timing.get(start)?.completion?.date;
     let first = 1;
     for (
-      let last = Math.max(1, period.cliff_installment ?? 0);
+      let last = Math.max(1, period?.cliff_installment ?? 0);
       last <= occurrences;
       last++
     ) {
-      const date = installmentDate(anchorDate, period, last, startDate);
+      const date = period
+        ? installmentDate(anchorDate!, period, last, startDate)
+        : fixedDate;
       if (date === undefined) reject("calculation_limit");
       if (date < prerequisiteDate) reject("invalid_date_order");
-      installments.push({ condition, rank, first, last, date });
+      const item = { condition, rank, first, last, date };
+      dated.push(item);
+      if (first === 1) {
+        // Earlier dates have already satisfied their prerequisites by allocation.
+        for (const parent of parents) {
+          const completion = timing.get(parent)!.completion!;
+          if (completion.date === date)
+            addDependency(sameDayPrerequisites, item, completion);
+        }
+      }
       first = last + 1;
-      if (last === occurrences) completion.set(fields, date);
+      if (last === occurrences)
+        timing.set(fields, { earliestCompletion: date, completion: item });
     }
   }
 
-  return installments.sort((left, right) => {
-    if ("date" in left && "date" in right) {
-      return (
-        compareText(left.date, right.date) ||
-        left.rank - right.rank ||
-        left.first - right.first
-      );
-    }
-    if ("date" in left) return -1;
-    if ("date" in right) return 1;
-    return left.rank - right.rank;
-  });
+  dated.sort(
+    (left, right) =>
+      compareText(left.date, right.date) || left.rank - right.rank,
+  );
+  return [...orderByDependencies(dated, sameDayPrerequisites)!, ...unresolved];
 }
 
 function allocate(

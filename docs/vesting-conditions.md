@@ -27,9 +27,10 @@ The result contains three parts.
 Dependencies are the v1 `next_condition_ids` links and the explicit relative anchors checked by
 T15. Every predecessor must complete. A recurring predecessor completes on its final installment.
 An absent or blocked start or event leaves its dependents unresolved. Fixed dates and recorded
-dates must be on or after issuance and all known prerequisites. A relative occurrence uses the
-completion date of its explicit anchor. Its first payable installment must satisfy the same date
-ordering. Dates are civil dates in the four-digit year range, with UTC used for calendar
+dates must be on or after issuance and all known prerequisite dates, including dates inherited
+through unresolved conditions. A relative occurrence uses the completion date of its explicit
+anchor. Its first payable installment must satisfy the same date ordering. Dates are civil
+dates in the four-digit year range, with UTC used for calendar
 arithmetic. Days add elapsed calendar days. Months advance from the original anchor month by
 `length × installment`, then apply the specified day and clamp to the end of the target month.
 `VESTING_START_DAY_OR_LAST_DAY_OF_MONTH` requires a unique preceding start condition and uses
@@ -37,10 +38,11 @@ that recorded start's day even when the relative anchor differs. A zero-length p
 once. A cliff at installment two or later combines the first installments through the cliff on
 its scheduled date.
 
-Amounts are allocated in civil date order, with prerequisites first on the same date. For
-same-day siblings, the ordered `next_condition_ids` lists supply priority. Independent roots are
-visited by opaque ID, which also breaks ties between competing branches. Unresolved conditions
-are reserved after dated installments in the same prerequisite order.
+Amounts are allocated in civil date order. On the same date, the ordered `next_condition_ids`
+lists supply sibling priority once each installment's prerequisites have completed. The resolver
+visits independent roots by opaque ID and follows each root's declared links to break ties
+between branches or resolve conflicting priority lists. Unresolved conditions are reserved
+after dated installments in prerequisite order.
 
 ## Exact allocation
 

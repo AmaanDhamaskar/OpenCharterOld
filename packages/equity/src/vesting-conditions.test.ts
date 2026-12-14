@@ -468,6 +468,78 @@ describe("v1 vesting conditions by security", () => {
     ).toEqual(dated(result));
   });
 
+  it.each([
+    ["z-extra", "first"],
+    ["a-extra", "second"],
+  ])(
+    "applies same-day sibling priority after %s completes for %s",
+    (prerequisiteId, dependentId) => {
+      const half = { portion: { numerator: "1", denominator: "2" } };
+      const vestingDate = "2024-02-04";
+      const result = resolved(
+        resolveVestingConditions(
+          snapshot([
+            stock("award", "1"),
+            terms([
+              {
+                ...absolute(prerequisiteId, "2024-02-02", [dependentId]),
+                quantity: "0",
+              },
+              {
+                ...absolute("common-parent", issuedOn, ["first", "second"]),
+                quantity: "0",
+              },
+              { ...absolute("second", vestingDate), ...half },
+              { ...absolute("first", vestingDate), ...half },
+            ]),
+          ]),
+          "award",
+        ),
+      );
+      expect(dated(result)).toEqual([
+        ["common-parent", issuedOn, "0", "1"],
+        [prerequisiteId, "2024-02-02", "0", "1"],
+        ["first", vestingDate, "0", "1"],
+        ["second", vestingDate, "1", "1"],
+      ]);
+    },
+  );
+
+  it("orders recurring completion before a dependent's same-day installment", () => {
+    const result = resolved(
+      resolveVestingConditions(
+        snapshot([
+          stock("award", "3"),
+          terms([
+            {
+              ...absolute("root", issuedOn, ["first", "second", "recurring"]),
+              quantity: "0",
+            },
+            { ...absolute("first", "2024-01-03"), quantity: "1" },
+            { ...absolute("second", "2024-01-03"), quantity: "0" },
+            {
+              ...relative(
+                "recurring",
+                { type: "DAYS", length: 1, occurrences: 2 },
+                "root",
+                ["first"],
+              ),
+              quantity: "2",
+            },
+          ]),
+        ]),
+        "award",
+      ),
+    );
+    expect(dated(result)).toEqual([
+      ["root", issuedOn, "0", "1"],
+      ["recurring", "2024-01-02", "1", "1"],
+      ["second", "2024-01-03", "0", "1"],
+      ["recurring", "2024-01-03", "1", "1"],
+      ["first", "2024-01-03", "1", "1"],
+    ]);
+  });
+
   it("uses the allocated share balance for a remainder and retains the unallocated balance", () => {
     const result = resolved(
       resolveVestingConditions(
@@ -643,6 +715,78 @@ describe("v1 vesting conditions by security", () => {
         "award",
       ),
     ).toMatchObject({ ok: false, code: "invalid_date_order" });
+  });
+
+  it("rejects an absolute date before a known ancestor through an unrecorded event", () => {
+    expect(
+      resolveVestingConditions(
+        snapshot([
+          stock(),
+          terms([
+            {
+              ...absolute("ancestor", "2024-02-02", ["pending"]),
+              quantity: "2",
+            },
+            eventCondition("pending", "4", ["scheduled"]),
+            { ...absolute("scheduled", "2024-02-01"), quantity: "12" },
+          ]),
+        ]),
+        "award",
+      ),
+    ).toMatchObject({ ok: false, code: "invalid_date_order" });
+  });
+
+  it("uses the date of a blocked fixed condition as a lower bound for recorded dependents", () => {
+    const records = [
+      stock(),
+      terms([
+        eventCondition("pending", "2", ["scheduled"]),
+        {
+          ...absolute("scheduled", "2024-02-03", ["recorded"]),
+          quantity: "4",
+        },
+        eventCondition("recorded", "12"),
+      ]),
+    ];
+    expect(
+      resolveVestingConditions(
+        snapshot([...records, facts("recorded", "2024-02-02")]),
+        "award",
+      ),
+    ).toMatchObject({ ok: false, code: "invalid_date_order" });
+
+    const sameDay = resolved(
+      resolveVestingConditions(
+        snapshot([...records, facts("recorded", "2024-02-03")]),
+        "award",
+      ),
+    );
+    expect(sameDay.tranches).toEqual([]);
+    expect(sameDay.unresolved).toMatchObject([
+      { conditionId: "pending", reason: "missing_record" },
+      { conditionId: "scheduled", reason: "unresolved_prerequisite" },
+      {
+        conditionId: "recorded",
+        reason: "unresolved_prerequisite",
+        recordId: "record-award-recorded",
+      },
+    ]);
+  });
+
+  it("bounds ancestry traversals independently of the installment limit", () => {
+    const count = 320;
+    // Each remainder visits all other conditions across its two traversals.
+    const conditions = Array.from({ length: count }, (_, index) => ({
+      ...absolute(
+        `remainder-${index}`,
+        issuedOn,
+        index + 1 < count ? [`remainder-${index + 1}`] : [],
+      ),
+      portion: { ...full.portion, remainder: true },
+    }));
+    expect(
+      resolveVestingConditions(snapshot([stock(), terms(conditions)]), "award"),
+    ).toMatchObject({ ok: false, code: "calculation_limit" });
   });
 
   it("rejects unsupported start-day rules without one preceding explicit start", () => {
