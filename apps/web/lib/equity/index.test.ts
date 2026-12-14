@@ -1,0 +1,483 @@
+import {
+  equitySubmissionSha256,
+  equityWireLimits,
+  type EquityCommand,
+} from "@opencharter/core";
+import { EventEmitter } from "node:events";
+import {
+  IncomingMessage,
+  request as requestHttp,
+  type ClientRequest,
+} from "node:http";
+import { request as requestHttps } from "node:https";
+import { Socket } from "node:net";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createSessionClient } from "../auth/supabase";
+import { sendEquityCommand } from "./index";
+
+vi.mock("server-only", () => ({}));
+vi.mock("../auth/supabase", () => ({ createSessionClient: vi.fn() }));
+vi.mock("node:http", async (original) => ({
+  ...(await original<typeof import("node:http")>()),
+  request: vi.fn(),
+}));
+vi.mock("node:https", () => ({ request: vi.fn() }));
+
+const http = vi.mocked(requestHttp);
+const https = vi.mocked(requestHttps);
+const uuid = (last: string) => `00000000-0000-4000-8000-00000000000${last}`;
+const identity = {
+  company_id: uuid("1"),
+  actor_id: uuid("2"),
+  membership_id: uuid("3"),
+  membership_updated_at: "2026-12-14T11:12:13.123456+00:00",
+  expected_revision: "9007199254740993",
+};
+const execution = {
+  ...identity,
+  command: "execute_approved",
+  intent: "post_native",
+  request_id: uuid("4"),
+  decision_id: uuid("5"),
+  review_sha256: "a".repeat(64),
+  batch_sha256: "b".repeat(64),
+} as const satisfies EquityCommand;
+const { command: operation, ...approved } = execution;
+const confirmation = {
+  command: operation,
+  receipt: {
+    ...approved,
+    posting_id: uuid("6"),
+    posted_at: identity.membership_updated_at,
+    ledger_revision: "9007199254740994",
+  },
+};
+const membership = {
+  id: identity.membership_id,
+  company_id: identity.company_id,
+  user_id: identity.actor_id,
+  updated_at: identity.membership_updated_at,
+  role: "admin",
+  workspace_scopes: [],
+};
+const getSession = vi.fn();
+const getUser = vi.fn();
+const companyHeader = vi.fn();
+const membershipHeader = vi.fn();
+const rpc = vi.fn();
+const select = vi.fn();
+const eq = vi.fn();
+const maybeSingle = vi.fn();
+const from = vi.fn();
+let token: string;
+
+function setMembership(data: unknown) {
+  maybeSingle.mockReturnValue(
+    Object.assign(Promise.resolve({ data, error: null }), {
+      setHeader: membershipHeader,
+    }),
+  );
+}
+
+function setToken(expiry = Math.floor(Date.now() / 1000) + 600) {
+  const claims = Buffer.from(JSON.stringify({ exp: expiry })).toString(
+    "base64url",
+  );
+  token = `synthetic.${claims}.fixture`;
+  getSession.mockResolvedValue({
+    data: { session: { access_token: token } },
+    error: null,
+  });
+}
+
+function serve(
+  body: string | Buffer | null = JSON.stringify(confirmation),
+  options: {
+    headers?: Record<string, string>;
+    status?: number;
+    complete?: boolean;
+    tls?: boolean;
+  } = {},
+) {
+  const incoming = new IncomingMessage(new Socket());
+  incoming.statusCode = options.status ?? 200;
+  incoming.complete = options.complete ?? body !== null;
+  incoming.headers = {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    ...(body === null
+      ? {}
+      : { "content-length": String(Buffer.byteLength(body)) }),
+    ...options.headers,
+  };
+  const end = vi.fn();
+  (options.tls ? https : http).mockImplementationOnce((_url, config, reply) => {
+    end.mockImplementation(() => {
+      config.signal?.addEventListener("abort", () => incoming.destroy(), {
+        once: true,
+      });
+      if (body !== null) {
+        incoming.push(typeof body === "string" ? Buffer.from(body) : body);
+        incoming.push(null);
+      }
+      reply?.(incoming);
+    });
+    return Object.assign(new EventEmitter(), {
+      end,
+    }) as unknown as ClientRequest;
+  });
+  return { incoming, end };
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubEnv("VAULT_WORKER_ORIGIN", "http://127.0.0.1:4210");
+  vi.mocked(createSessionClient).mockResolvedValue({
+    auth: { getUser, getSession },
+    rpc,
+    from,
+  } as unknown as NonNullable<Awaited<ReturnType<typeof createSessionClient>>>);
+  getUser.mockResolvedValue({
+    data: { user: { id: identity.actor_id } },
+    error: null,
+  });
+  setToken();
+  rpc.mockReturnValue(
+    Object.assign(Promise.resolve({ data: identity.company_id, error: null }), {
+      setHeader: companyHeader,
+    }),
+  );
+  from.mockReturnValue({ select });
+  select.mockReturnValue({ eq, maybeSingle });
+  eq.mockReturnThis();
+  setMembership(membership);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+it("posts the validated command once using the exact verified bearer and current grant", async () => {
+  vi.stubEnv("VAULT_WORKER_ORIGIN", "https://worker.internal:8443/");
+  const { end } = serve(undefined, { tls: true });
+  await expect(sendEquityCommand(execution)).resolves.toEqual(confirmation);
+  const bearer = `Bearer ${token}`;
+  expect(getUser.mock.calls).toEqual([[], [token]]);
+  expect(companyHeader).toHaveBeenCalledExactlyOnceWith(
+    "Authorization",
+    bearer,
+  );
+  expect(membershipHeader).toHaveBeenCalledExactlyOnceWith(
+    "Authorization",
+    bearer,
+  );
+  expect(eq.mock.calls).toEqual([
+    ["company_id", identity.company_id],
+    ["user_id", identity.actor_id],
+  ]);
+  expect(https).toHaveBeenCalledExactlyOnceWith(
+    new URL("https://worker.internal:8443/equity"),
+    {
+      method: "POST",
+      agent: false,
+      joinDuplicateHeaders: true,
+      rejectUnauthorized: true,
+      headers: {
+        Authorization: bearer,
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(JSON.stringify(execution)),
+        "Cache-Control": "no-store",
+        Accept: "application/json",
+        "Accept-Encoding": "identity",
+      },
+      signal: expect.any(AbortSignal),
+    },
+    expect.any(Function),
+  );
+  expect(JSON.parse(end.mock.calls[0]?.[0].toString())).toEqual(execution);
+  expect(http).not.toHaveBeenCalled();
+});
+
+async function proposal(importing: boolean) {
+  const fields = { ...identity, submission_id: uuid("7"), evidence: [] };
+  const input = importing
+    ? {
+        ...fields,
+        command: "propose_import" as const,
+        intent: "import_ocf" as const,
+        files: [{ name: "manifest.json", bytes_base64url: "e30" }],
+      }
+    : {
+        ...fields,
+        command: "propose_native" as const,
+        intent: "post_native" as const,
+        objects_base64url: "W10",
+      };
+  return { ...input, submission_sha256: await equitySubmissionSha256(input) };
+}
+
+it.each([false, true])(
+  "binds the proposal command and acknowledgement (import=%s)",
+  async (importing) => {
+    setMembership({
+      ...membership,
+      role: "member",
+      workspace_scopes: ["equity"],
+    });
+    const command = await proposal(importing);
+    const receipt = {
+      command: command.command,
+      submission_sha256: command.submission_sha256,
+      receipt: {
+        ...identity,
+        request_id: uuid("8"),
+        submission_id: command.submission_id,
+        intent: command.intent,
+        review_sha256: approved.review_sha256,
+        batch_sha256: approved.batch_sha256,
+        proposed_at: identity.membership_updated_at,
+      },
+    };
+    const { end } = serve(JSON.stringify(receipt));
+    await expect(sendEquityCommand(command)).resolves.toEqual(receipt);
+    expect(JSON.parse(end.mock.calls[0]?.[0].toString())).toEqual(command);
+
+    serve(JSON.stringify({ ...receipt, submission_sha256: "e".repeat(64) }));
+    await expect(sendEquityCommand(command)).rejects.toMatchObject({
+      code: "uncertain",
+    });
+    expect(http).toHaveBeenCalledTimes(2);
+  },
+);
+
+it.each([
+  { id: uuid("9") },
+  { updated_at: "2026-12-14T11:12:13.123457+00:00" },
+  { company_id: uuid("9") },
+  { user_id: uuid("9") },
+  { role: "member", workspace_scopes: ["equity"] },
+  { role: "counsel", workspace_scopes: ["equity"] },
+])(
+  "denies a changed or unauthorized grant before dispatch (%j)",
+  async (change) => {
+    setMembership({ ...membership, ...change });
+    await expect(sendEquityCommand(execution)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    expect(http).not.toHaveBeenCalled();
+  },
+);
+
+it("denies proposals without current write scope", async () => {
+  setMembership({
+    ...membership,
+    role: "member",
+    workspace_scopes: ["record"],
+  });
+  await expect(sendEquityCommand(await proposal(false))).rejects.toMatchObject({
+    code: "forbidden",
+  });
+  expect(http).not.toHaveBeenCalled();
+});
+
+it.each([{ company_id: uuid("9") }, { actor_id: uuid("9") }])(
+  "denies a command for a different workspace or actor (%j)",
+  async (change) => {
+    await expect(
+      sendEquityCommand({ ...execution, ...change }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    expect(from).not.toHaveBeenCalled();
+    expect(http).not.toHaveBeenCalled();
+  },
+);
+
+it("rejects a session token verified for a different user", async () => {
+  getUser.mockResolvedValueOnce({
+    data: { user: { id: identity.actor_id } },
+    error: null,
+  });
+  getUser.mockResolvedValueOnce({
+    data: { user: { id: uuid("9") } },
+    error: null,
+  });
+  await expect(sendEquityCommand(execution)).rejects.toMatchObject({
+    code: "unauthenticated",
+  });
+  expect(rpc).not.toHaveBeenCalled();
+  expect(http).not.toHaveBeenCalled();
+});
+
+it("rejects a token that expires during grant verification", async () => {
+  vi.useFakeTimers();
+  const expires = Math.floor(Date.now() / 1000) + 1;
+  setToken(expires);
+  membershipHeader.mockImplementationOnce(() =>
+    vi.setSystemTime(expires * 1000),
+  );
+  await expect(sendEquityCommand(execution)).rejects.toMatchObject({
+    code: "unauthenticated",
+  });
+  expect(http).not.toHaveBeenCalled();
+});
+
+it.each([
+  undefined,
+  "http://localhost",
+  "http://127.1",
+  "http://0x7f000001",
+  "http://[::1]",
+  "https://@worker.internal",
+  "https://worker.internal/a",
+  "https://worker.internal?",
+  "https://worker.internal/#",
+  "https://worker.internal\\",
+  "https://worker.internal\n",
+])("rejects unsafe or missing origin %j", async (origin) => {
+  vi.stubEnv("VAULT_WORKER_ORIGIN", origin);
+  await expect(sendEquityCommand(execution)).rejects.toMatchObject({
+    code: "unavailable",
+  });
+  expect(getUser).not.toHaveBeenCalled();
+  expect(http).not.toHaveBeenCalled();
+  expect(https).not.toHaveBeenCalled();
+});
+
+it("rejects tampered submission digests and disallows opaque request fields", async () => {
+  const proposalCommand = await proposal(false);
+  await expect(
+    sendEquityCommand({
+      ...proposalCommand,
+      submission_sha256: "e".repeat(64),
+    }),
+  ).rejects.toMatchObject({ code: "invalid_request" });
+  const extra = { ...execution, approval: true };
+  await expect(sendEquityCommand(extra)).rejects.toMatchObject({
+    code: "invalid_request",
+  });
+  expect(getUser).not.toHaveBeenCalled();
+  expect(http).not.toHaveBeenCalled();
+});
+
+it.each([
+  [
+    "redirect",
+    undefined,
+    { status: 307, headers: { location: "https://other.invalid" } },
+  ],
+  ["other status", undefined, { status: 503 }],
+  ["compression", undefined, { headers: { "content-encoding": "gzip" } }],
+  ["cacheable reply", undefined, { headers: { "cache-control": "public" } }],
+  [
+    "duplicate content type",
+    undefined,
+    { headers: { "content-type": "application/json, application/json" } },
+  ],
+  [
+    "ambiguous framing",
+    undefined,
+    { headers: { "transfer-encoding": "chunked" } },
+  ],
+  ["partial response", undefined, { complete: false }],
+  ["length mismatch", undefined, { headers: { "content-length": "1" } }],
+  [
+    "oversized length",
+    undefined,
+    {
+      headers: { "content-length": String(equityWireLimits.responseBytes + 1) },
+    },
+  ],
+  ["malformed UTF-8", Buffer.of(0xff), {}],
+  [
+    "duplicate JSON member",
+    JSON.stringify(confirmation).replace("{", '{"command":"execute_approved",'),
+    {},
+  ],
+  [
+    "substituted acknowledgement",
+    JSON.stringify({
+      ...confirmation,
+      receipt: { ...confirmation.receipt, decision_id: uuid("9") },
+    }),
+    {},
+  ],
+] as const)(
+  "treats a %s as uncertain without retry",
+  async (_label, body, options) => {
+    const { incoming } = serve(body, options);
+    await expect(sendEquityCommand(execution)).rejects.toMatchObject({
+      code: "uncertain",
+    });
+    expect(incoming.destroyed).toBe(true);
+    expect(http).toHaveBeenCalledOnce();
+  },
+);
+
+it("rejects oversized streamed bytes without trusting the advertised length", async () => {
+  const { incoming } = serve(null, {
+    headers: { "transfer-encoding": "chunked" },
+  });
+  incoming.push(Buffer.alloc(equityWireLimits.responseBytes + 1));
+  await expect(sendEquityCommand(execution)).rejects.toMatchObject({
+    code: "uncertain",
+  });
+  expect(incoming.destroyed).toBe(true);
+});
+
+it("applies the deadline even when the timer cannot run before dispatch", async () => {
+  const now = vi.spyOn(performance, "now").mockReturnValue(0);
+  membershipHeader.mockImplementationOnce(() => now.mockReturnValue(30_001));
+  await expect(sendEquityCommand(execution)).rejects.toMatchObject({
+    code: "timeout",
+  });
+  expect(http).not.toHaveBeenCalled();
+});
+
+it("times out an authentication lookup that never settles", async () => {
+  vi.useFakeTimers();
+  getUser.mockReturnValue(new Promise(() => {}));
+  const result = expect(sendEquityCommand(execution)).rejects.toMatchObject({
+    code: "timeout",
+  });
+  await vi.advanceTimersByTimeAsync(30_000);
+  await result;
+  expect(vi.mocked(createSessionClient).mock.calls[0]?.[0]?.aborted).toBe(true);
+  expect(http).not.toHaveBeenCalled();
+});
+
+it("rejects cancellation before authentication", async () => {
+  await expect(
+    sendEquityCommand(execution, AbortSignal.abort("fixture detail")),
+  ).rejects.toMatchObject({
+    code: "cancelled",
+    message: "The Equity request was cancelled before dispatch.",
+  });
+  expect(getUser).not.toHaveBeenCalled();
+  expect(http).not.toHaveBeenCalled();
+});
+
+it.each(["deadline", "cancellation"])(
+  "closes the exchange on %s and never retries",
+  async (cause) => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const { incoming } = serve(null, {
+      headers: { "transfer-encoding": "chunked" },
+    });
+    const result = expect(
+      sendEquityCommand(execution, controller.signal),
+    ).rejects.toMatchObject({
+      code: "uncertain",
+      message:
+        "The Equity result is unconfirmed. Check the authoritative record.",
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(http).toHaveBeenCalledOnce();
+    if (cause === "deadline") await vi.advanceTimersByTimeAsync(30_000);
+    else controller.abort("fixture detail");
+    await result;
+    expect(incoming.destroyed).toBe(true);
+    expect(http).toHaveBeenCalledOnce();
+  },
+);
