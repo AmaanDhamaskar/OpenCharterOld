@@ -55,12 +55,11 @@ uses the offline term extractor. `SIGINT` and `SIGTERM` stop new claims, cancel 
 conversion, and let active work release its resources. A restarted worker can reclaim an
 unfinished job when its lease expires. [Polling limits and recovery](extraction-polling.md)
 
-For T66, pass `WORKER_EXTRACTION_COMPANY_ID` only to the opted-in worker subprocess, using the
-fictional company's UUID from the disposable Supabase project. Supply that project's synthetic
-settings and the test master key through the isolated worker environment. The health smoke
-launcher and the ordinary [disposable vault worker](vault-browser-testing.md) omit the extraction
-setting and ignore deployment environment files. Startup uses the existing Node.js 24 runtime,
-Zod 4.6.7 (MIT) in the RPC client, and the workspace signing package (AGPL-3.0-or-later).
+The [disposable extraction test runner](vault-browser-testing.md#company-scoped-extraction)
+sets the fictional company UUID in the opted-in worker environment. The health smoke runner
+and the ordinary disposable vault worker leave polling disabled. Startup uses the existing
+Node.js 24 runtime, Zod 4.6.7 (MIT) in the RPC client, and the workspace signing package
+(AGPL-3.0-or-later).
 
 ## Request and response contract
 

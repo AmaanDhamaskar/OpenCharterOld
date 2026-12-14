@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 import { authBrowserSettings } from "./apps/web/e2e/auth-environment";
 
 const webUrl = "http://127.0.0.1:3400";
-const { production, worker } = authBrowserSettings();
+const { production, worker, extractionCompanyId } = authBrowserSettings();
 
 export default defineConfig({
   testDir: "./apps/web/e2e",
@@ -12,6 +12,7 @@ export default defineConfig({
     "**/directory.spec.ts",
     "**/vault.spec.ts",
     ...(worker ? ["**/*.vault-worker.spec.ts"] : []),
+    ...(extractionCompanyId ? ["**/*.vault-extraction.spec.ts"] : []),
   ],
   metadata: { production },
   use: {
