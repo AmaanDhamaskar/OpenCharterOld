@@ -81,6 +81,22 @@ proposals, with one completion event. It verifies the authorized worker review a
 entries, a foreign company denial, an unclaimed job in that company, and a saved privileged
 version with no job, derivative or review audit.
 
+`review.vault-extraction.spec.ts` exercises keyboard review on the signed two-page agreement.
+It checks each accepted value against the fixture's exact UTF-16 source, including the second
+occurrence of the repeated notice phrase, and verifies the citation's visible label in its
+accessible name. The suite checks explicit confirmation, cancellation and focus recovery after
+validation errors and stale or denied decisions. It checks that a stale head updates both the
+version badge and review controls. Refresh keeps keyboard focus while loading. Successful page
+navigation keeps focus on the page control, and a failed navigation or citation read moves focus
+to the error when its control disappears. A delayed citation read highlights the verified span
+while preserving focus on the page search when the user tabs there. Two tabs for the same reviewer
+verify that a stale submission reports a conflict and displays the earlier decision's provenance. A lost
+acknowledgement recovers through one review read. The suite also checks provenance after reload,
+exact page and recorded decision links, and unauthenticated, foreign-company and privileged
+navigation. The polling case holds the sixth automatic read and checks that the live status prompts
+for manual refresh only after that read settles. Assertions use the isolated fixture database and
+audit events.
+
 This option reuses the workspace's Node 24, Playwright 1.65.1 (Apache-2.0), Next.js 16.4.6 (MIT)
 and Supabase CLI 3.5.0 (MIT), plus the web workspace's Zod 4.6.7 (MIT). See the system parser and
 sandbox versions and licences in the [existing prerequisites](converter-sandbox.md#runtime-prerequisites).

@@ -97,8 +97,9 @@ All four schemas are Zod objects. Pass request schemas directly to the worker's
   and rely on the write checks at submission.
 - T17 requests the citation's exact version and page, waits for the T63-validated response, and
   checks for `ready` and an exact UTF-16 slice match before focusing the citation. Compare the
-  proposal at that index with the selected citation if it came from an earlier response. Show the
-  recorded outcome only after a bound acknowledgement or a validated review read.
+  proposal at that index with the selected citation if it came from an earlier response. Report
+  submission success when the authorized review read finds the acknowledged decision, or finds
+  the matching recorded outcome after an ambiguous response.
 
 ## Server helpers for T17
 
@@ -112,6 +113,7 @@ in the server-bound target. Render text and corrections as text, and keep them o
 | Function | Result |
 | --- | --- |
 | `readVaultTermReview(target, page)` | `{ ok: true, review }` with a validated `ReviewResponse` for the exact page and version. Historical versions remain readable under current authorization. |
+| `readVaultTermReviewForDisplay(target, page)` | The same review with a web-only `canWrite` boolean. A current, ready review needs a fresh scoped membership check before the UI can offer decisions. An authorized read remains available if the write check fails. |
 | `decideVaultTerm(target, submitted)` | `{ ok: true, decisionId }` after a bound acknowledgement. `submitted` takes `proposalIndex` and `action`, plus `correction` for `correct`. Only the current head with write authority is eligible. |
 | `recoverVaultTermDecision(target, submitted)` | `{ ok: true, decision }` with the matching stored `ReviewDecision` or `null` when the read does not establish that outcome. It uses page 1 of the exact version because every review page carries the complete decision list. |
 
@@ -126,16 +128,58 @@ Invoke the write helper only for an explicit, authenticated human confirm, corre
 submission. Protect the action with same-origin POST checks. Require the configured public origin
 and an expected host, and reject a present `Sec-Fetch-Site` value other than `same-origin`, following
 T48's public-origin check. Preserve the captured target across submission and keep the response and
-review page uncached. On `conflict` or `ambiguous`, use an authorized review read to refresh the
-original version. `recoverVaultTermDecision` can additionally check the original submission's
-index, actor, action and exact correction against the stored outcome. A match establishes the
-recorded outcome. Never resend a decision automatically, including on timeout or cancellation.
+review page uncached. Use an authorized review read to refresh the original version after a conflict
+or denial and keep the submission error visible. Reserve lost-response recovery for `ambiguous`
+outcomes. `recoverVaultTermDecision` can check the original submission's index, actor, action and
+exact correction against the stored outcome. Never resend a decision automatically, including on
+timeout or cancellation.
 [Public-origin checks](vault-upload.md)
 
 The helpers use the existing vault configuration and Node.js 24 runtime. They add no environment
 variables or dependencies. The web app uses its existing `server-only` 0.0.1 (MIT), local
 `@opencharter/core` 0.0.0 (AGPL-3.0-or-later), Zod 4.6.7 (MIT), `@supabase/ssr` 0.12.7 (MIT)
 and `@supabase/supabase-js` 2.120.0 (MIT). The server uses Node's `randomUUID` for submission IDs.
+
+## Exact version review
+
+Open the selected version in its authorized workspace. The bare T55 version path opens page 1.
+`vaultReviewPath(scope, { documentId, versionId }, page, decisionId?)` in
+`apps/web/lib/vault/paths.ts` builds the same route with `?page=2` for a page selection, and
+optionally `&decision=<decision UUID>` for the verified source of a recorded decision. `page`
+is a canonical one-based integer from 1 through 256 and the worker verifies that the requested
+page exists. A decision selector requires its exact source page and is resolved from the
+authorized review's recorded decisions. The version renderer verifies the selected proposal's
+exact UTF-16 span against that page before focusing the highlight. An unavailable source shows
+a fixed message. Use `prefetch={false}` so that opening the link initiates the read. The URL carries
+only the scoped resource IDs, the page number and the optional decision ID.
+
+The signed original stays available through the exact-version download control. The review
+reads one extracted text page at a time and displays processing status and the immutable
+proposals and recorded decisions. Page search runs locally. An explicit page or source button
+loads its page through an uncached Server Action. Queued processing checks the selected version
+and page at most six times at 2.5-second intervals while the view stays open. If the sixth check
+still reports queued, the live status prompts for manual refresh once that read has settled. The
+refresh button requests the selected page on demand. Privileged versions have no extracted review
+or polling.
+
+Accept and Dismiss open a confirmation that states the effect and focuses Cancel. Cancel returns
+focus to the original button. The correction editor explains the effect of saving the replacement
+and returns focus to the input if validation fails. Each confirmed action submits one decision.
+Controls require a current version and write authority, and the write rechecks both. Each action
+checks the configured public origin, host and fetch site and uses the render-bound user, company,
+scope and version. Correction input stays in the POST body. After a conflict or denial, focus moves
+to the submission error while the review shows any provenance the user can still access. An access
+denial also removes the decision controls until a review read verifies current write authority.
+When a page read removes or disables the focused control, focus moves to the read error or review
+heading. A verified citation focuses and scrolls to the highlight when focus stays where it was
+at activation. If the user moves focus while the read is pending, the exact highlight appears in
+place. On reload, the page shows the original suggestion, reviewed value where applicable,
+reviewer, UTC time and source.
+
+The page uses the existing Next.js 16.4.6, React 19.3.1 and Zod 4.6.7 (MIT),
+`@opencharter/core` and `@opencharter/ui` 0.0.0 (AGPL-3.0-or-later), and the configured
+`APP_URL`. There are no new settings, dependencies or licence changes.
+[Disposable browser checks](vault-browser-testing.md#company-scoped-extraction)
 
 ## Dependency and runtime check
 

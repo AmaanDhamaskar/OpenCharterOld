@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { reviewResponseSchema } from "@opencharter/core";
+import { reviewResponseSchema, type WorkspaceScope } from "@opencharter/core";
 import { z } from "zod";
+import { pdf } from "../../worker/src/documents/conversion-fixtures";
 import {
   createLumenAgreementPdf,
   createLumenPrivilegedMemoPdf,
@@ -24,6 +25,7 @@ async function uploadPdf(
   source: Buffer,
   privileged: boolean,
   previous?: FixtureVersion,
+  workspaceScope: WorkspaceScope = privileged ? "legal" : "record",
 ): Promise<FixtureVersion> {
   try {
     if (previous && previous.companyId !== companyId)
@@ -43,7 +45,7 @@ async function uploadPdf(
             mode: "create",
             title,
             folder: "contracts",
-            workspaceScope: privileged ? "legal" : "record",
+            workspaceScope,
             privileged,
           }),
     });
@@ -69,6 +71,22 @@ async function uploadPdf(
   } finally {
     source.fill(0);
   }
+}
+
+export function uploadAgreementWithBlankPage(
+  user: AuthFixtureUser,
+  companyId: string,
+  workspaceScope: "equity" | "record",
+) {
+  return uploadPdf(
+    user,
+    companyId,
+    "Fictional agreement with a blank page",
+    pdf(["Company: Lumen Labs, Inc.", "", "Effective Date: March 14, 2026"]),
+    false,
+    undefined,
+    workspaceScope,
+  );
 }
 
 export function uploadLumenAgreement(

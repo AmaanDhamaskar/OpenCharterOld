@@ -17,8 +17,9 @@ import { readVaultRoute, vaultPath } from "../../../lib/vault/paths";
 import { requireWorkspaceMembership } from "../../../lib/workspace/membership";
 import { getWorkspace, workspacePages } from "../../../lib/workspace/routes";
 import { VaultCatalog } from "./vault-catalog";
-import { VaultHistory, VaultVersion } from "./vault-document";
+import { VaultHistory } from "./vault-document";
 import { VaultBackLink } from "./vault-links";
+import { VaultVersionReview } from "./vault-version-review";
 import { VaultUpload } from "./vault-upload";
 
 function canWriteVault(view: RoleView, scope: WorkspaceScope) {
@@ -79,11 +80,14 @@ export async function VaultPage({
     workspaceScope: scope,
     expectedCompanyId: membership.company_id,
   };
-  const user = canWriteVault(view, scope) ? await getSessionUser() : null;
-  const identity = user && {
-    expectedCompanyId: membership.company_id,
-    expectedUserId: user.id,
-  };
+  const canWrite = canWriteVault(view, scope);
+  const user =
+    canWrite || query.type === "version" ? await getSessionUser() : null;
+  const identity = canWrite &&
+    user && {
+      expectedCompanyId: membership.company_id,
+      expectedUserId: user.id,
+    };
   const uploadKey = user && `${membership.company_id}/${user.id}/${scope}`;
   switch (query.type) {
     case "catalog": {
@@ -162,14 +166,31 @@ export async function VaultPage({
       );
     }
     case "version": {
-      const result = await getVaultVersion({
-        ...selection,
-        documentId: query.documentId,
-        versionId: query.versionId,
-      }).catch(handleVaultReadError);
+      if (!user) redirect("/sign-in");
+      const result = await getVaultVersion(
+        {
+          ...selection,
+          documentId: query.documentId,
+          versionId: query.versionId,
+        },
+        { expectedUserId: user.id, signal: AbortSignal.timeout(10_000) },
+      ).catch(handleVaultReadError);
       if (result === undefined) break;
       if (!result) notFound();
-      return <VaultVersion scope={scope} result={result} />;
+      return (
+        <VaultVersionReview
+          result={result}
+          target={{
+            companyId: membership.company_id,
+            userId: user.id,
+            workspaceScope: scope,
+            documentId: result.document.id,
+            versionId: result.version.id,
+          }}
+          page={query.page ?? 1}
+          decisionId={query.decision}
+        />
+      );
     }
   }
 

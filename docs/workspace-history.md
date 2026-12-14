@@ -63,9 +63,14 @@ version path helper. The version ID associates a verified path with a displayed 
 For a selected term decision, T63 makes an audited review read for page 1 of the exact version.
 That response carries all proposals and decisions. The recorded decision ID, proposal index,
 action, reviewer and UTC instant must match. The optional `citation` carries only its original
-page and half-open UTF-16 offsets `{ page, start, end }`. The destination still reauthorizes access.
-Before highlighting a span, use the destination's audited page read to validate the citation
-against that page. [Vault metadata queries](vault-listing.md) · [Review wire contract](term-review-wire.md)
+page and half-open UTF-16 offsets `{ page, start, end }`. When T72 returns this verified citation
+for the selected event, build the T17 link with
+`vaultReviewPath(workspaceScope, { documentId, versionId }, citation.page, decisionId)`.
+Take the document and version IDs from that event's verified source and the decision ID from its
+`payload.record_id`. Disable link prefetch. The destination reauthorizes the exact version and
+matches the decision and source span to its audited page read before highlighting. The link carries
+no offsets or evidence text. [Vault metadata queries](vault-listing.md) ·
+[Review navigation](term-review-wire.md#exact-version-review)
 
 Each selection makes up to five exact metadata lookups and, for a verified decision source,
 one audited review call with its own T63 metadata recheck. A ten-second deadline covers the entire

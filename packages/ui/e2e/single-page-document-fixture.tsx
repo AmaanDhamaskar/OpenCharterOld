@@ -41,11 +41,13 @@ export function SinglePageDocumentFixture() {
     text: string;
   } | null>({ page: 3, text });
   const [selection, setSelection] = useState<DocumentSourceSpan | null>(null);
+  const [focusSelection, setFocusSelection] = useState<boolean>();
   const [focusRequest, setFocusRequest] = useState(0);
   const [requests, setRequests] = useState(0);
 
-  function showCitation(span: DocumentSourceSpan) {
+  function showCitation(span: DocumentSourceSpan, focus?: boolean) {
     setSelection(span);
+    setFocusSelection(focus);
     setFocusRequest((request) => request + 1);
   }
 
@@ -61,6 +63,7 @@ export function SinglePageDocumentFixture() {
           setPage(target);
         }}
         selection={selection}
+        focusSelection={focusSelection}
         focusRequest={focusRequest}
         fields={
           <>
@@ -84,6 +87,9 @@ export function SinglePageDocumentFixture() {
         }
       />
       <div className="mt-4 flex flex-wrap gap-2">
+        <Button onClick={() => showCitation(second, false)}>
+          Highlight in place
+        </Button>
         <Button
           onClick={() => {
             const pageText = fixturePages.get(page);

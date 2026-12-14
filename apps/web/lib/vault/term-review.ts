@@ -195,6 +195,26 @@ export async function readVaultTermReview(
   }
 }
 
+export async function readVaultTermReviewForDisplay(
+  displayed: VaultTermReviewTarget,
+  page: unknown,
+  signal = new AbortController().signal,
+) {
+  const target = targetSchema.safeParse(displayed);
+  if (!target.success) return { ok: false, code: "invalid_request" } as const;
+  const result = await readVaultTermReview(target.data, page, signal);
+  if (!result.ok) return result;
+  // A readable page may belong to a reviewer with no current write authority.
+  const canWrite =
+    result.review.status === "ready" &&
+    result.review.isCurrent &&
+    (await requireWriteAccess(target.data, signal).then(
+      () => true,
+      () => false,
+    ));
+  return { ...result, canWrite };
+}
+
 export async function decideVaultTerm(
   displayed: VaultTermReviewTarget,
   submitted: unknown,
