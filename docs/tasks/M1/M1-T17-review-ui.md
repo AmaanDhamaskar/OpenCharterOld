@@ -86,3 +86,5 @@ I will require a fresh reviewer for the full branch. The backend correctly rejec
 - in_review — PR #90 at 7bf0214. Fresh fifth review assigned for citation focus and polling status, including repeated production browser checks.
 
 - changes_requested — Round 5 verified the delayed citation and polling fixes. After confirmation the decision read still moved focus away from the page search.
+
+- changes_requested — Second fix after the rewrite assigned. Preserve deliberate focus moves during the decision and its follow-up read, including error paths. Retain status announcements and recovery for unavailable controls.
