@@ -16,7 +16,7 @@ Display an authenticated document page and review extracted terms with precise s
 
 ## Scope
 
-apps/web vault review UI, server actions and matching tests. Use the existing shared viewer. No mutation of UI package APIs or SQL.
+apps/web vault review UI, server actions and matching tests. Use the existing shared viewer. One narrow exception after round 4 allows the existing SinglePageDocumentViewer to preserve user focus on demand. Retain all default behavior and add focused viewer tests. No other changes to UI package APIs or SQL.
 
 Work only in these areas, their tests and directly related documentation. Follow the [M1 integration decisions](../../decisions/0007-record-vault.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
 
@@ -29,7 +29,7 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 ## Rewritten scope after round 3
 
-The earlier fixes now cover stale metadata, final confirmation and conflict feedback. The remaining failures all occur when a read or decision settles. Replace the assumption that the controls and write access from the initial render remain usable after every response. Keep the existing exact version route, verified citations and immutable decision writes. No new endpoints, worker changes or public APIs.
+The earlier fixes now cover stale metadata, final confirmation and conflict feedback. The remaining failures all occur when a read or decision settles. Replace the assumption that the controls and write access from the initial render remain usable after every response. Keep the existing exact version route, verified citations and immutable decision writes. No new endpoints, worker changes or public APIs beyond the backward-compatible viewer option in Scope.
 
 - [ ] After a definitive access denial, remove the decision controls even when a subsequent authorized read succeeds. Keep accessible provenance. Require fresh write authority to offer decisions again. Test an Equity writer downgraded to Finance and verify no new decision is recorded.
 - [ ] Recover keyboard focus when a read removes or disables the active control. Include an actual blank page in a mixed document and a pending read during which focus changes. Respect a focus move to another usable element.
@@ -80,3 +80,5 @@ I will require a fresh reviewer for the full branch. The backend correctly rejec
 - changes_requested — Round 4 verified current write checks and two polling repeats. Delayed successful citation reads can still override an intentional focus move, and the final refresh prompt needs live announcement.
 
 - changes_requested — First fix after the rewrite assigned for deliberate focus moves on delayed citation reads and accessible polling status. Preserve verified highlights and immediate keyboard focus when the user stays on the source button.
+
+- changes_requested — I checked T73’s FocusedCitation. Every new selection moves focus and scrolls, even without a focusRequest value. The first fix after the rewrite can add one optional, backward-compatible viewer setting to preserve an intentional focus change without briefly moving the user to the highlight. Include corresponding shared UI tests and documentation.
