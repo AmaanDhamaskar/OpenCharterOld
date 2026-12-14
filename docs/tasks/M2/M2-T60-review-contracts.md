@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T60-review-contracts |
 | Base | milestone/M2 |
-| Depends on | T48, T56, T59, T12, T15 |
+| Depends on | T48, T56, T59, T12, T15, T13 |
 | Requirements | EQ-1, EQ-2, EQ-4, EQ-5, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T48, T56, T59, T12, T15.
+
+- todo — Also expose the T13 encoder in the dedicated server subpath. Wire web and worker workspace dependencies for T67 and T68. Accept bounded full T48 envelopes above a single file size without weakening T54 file validation.

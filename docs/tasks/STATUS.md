@@ -169,9 +169,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T24](M2/M2-T24-transaction-sources.md) | Bind transactions to exact instruments and consents | todo | `task/M2-T24-transaction-sources` | 0 | Wait for T23. |
 | [M2-T25](M2/M2-T25-ledger-read.md) | Read complete scoped OCF revisions with current authority | changes_requested | `task/M2-T25-ledger-read` | 3 | Round 3 blocked. After two fixes and personal diff review, split out T58 to enforce distinct membership versions at storage. Resume the read adapter on that base. |
 | [M2-T26](M2/M2-T26-equity-transport.md) | Add authenticated private Equity request transport | in_review | `task/M2-T26-equity-transport` | 0 | PR #126 at 888036e. Fresh independent review assigned. |
-| [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Use shared verified inputs. Validate the complete resulting ledger, evidence and export capacity before proposal and execution. |
-| [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Wait for T27. |
-| [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Use shared verified proposal and receipt contracts. Independently verify the current grant for each read or decision. |
+| [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Compose T26 operations using shared snapshots, verified storage calls and the same deterministic preview as the reviewer. Recheck inputs at execution. |
+| [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Connect only the verified T68 adapter and T27 handlers. Own isolated end-to-end storage verification. |
+| [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Build on T67 for scoped review and recovery and T69 for authoritative effects. Never trust a browser-supplied summary. |
 | [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Wait for T12, T28, T29. |
 | [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Use T53 for the authorized manifest metadata and audit record, then recheck the current grant and ledger revision before release. |
 | [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Wait for T28, T29. |
@@ -202,12 +202,16 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T57](M2/M2-T57-equity-client.md) | Send scoped Equity commands from the authenticated web server | in_progress | `task/M2-T57-equity-client` | 0 | Executor assigned the web server client. Enforce T56, exact session and receipt identity, cancellation and no retries. No worker startup, UI or browser changes. |
 | [M2-T58](M2/M2-T58-grant-version.md) | Prevent repeated membership versions after edits or reinstatement | in_review | `task/M2-T58-grant-version` | 1 | Round 2 still running. CI 49292349380 now passes migrations. Auth browser fixture at auth.spec.ts line 550 tries to change existing membership identities. Extend test scope to seed stable IDs on creation and rerun this browser path. Keep production safeguards intact. |
 | [M2-T59](M2/M2-T59-proposal-identity.md) | Verify the exact database batch and proposal digests | done | `task/M2-T59-proposal-identity` | 2 | PR #122 squash-merged. Bounded exact digests matched 25 PostgreSQL vectors after round 2. |
-| [M2-T60](M2/M2-T60-review-contracts.md) | Validate and bind proposal detail and decision results | todo | `task/M2-T60-review-contracts` | 0 | Wait for T48, T56, T59, T12, T15. |
+| [M2-T60](M2/M2-T60-review-contracts.md) | Validate and bind proposal detail and decision results | todo | `task/M2-T60-review-contracts` | 0 | Also expose the T13 encoder in the dedicated server subpath. Wire web and worker workspace dependencies for T67 and T68. Accept bounded full T48 envelopes above a single file size without weakening T54 file validation. |
 | [M2-T61](M2/M2-T61-race-test-migrations.md) | Restore the vault and term race suites across Equity migrations | done | `task/M2-T61-race-test-migrations` | 1 | PR #125 squash-merged. Both race suites passed against 21 migrations. Repeat with T58 integrated. |
 | [M2-T62](M2/M2-T62-class-history.md) | Resolve dated authorization and stock conversion terms | todo | `task/M2-T62-class-history` | 0 | Wait for T02, T15. |
 | [M2-T63](M2/M2-T63-convertible-replay.md) | Reconcile outstanding SAFE and note amounts | todo | `task/M2-T63-convertible-replay` | 0 | Wait for T02, T15. |
 | [M2-T64](M2/M2-T64-vesting-conditions.md) | Resolve OCF v1 vesting conditions by security | todo | `task/M2-T64-vesting-conditions` | 0 | Wait for T02, T15. |
 | [M2-T65](M2/M2-T65-vesting-statements.md) | Evaluate OCF v2 vesting statements and event gates | todo | `task/M2-T65-vesting-statements` | 0 | Wait for T02, T15. |
+| [M2-T66](M2/M2-T66-shared-ledger-reader.md) | Reuse the verified ledger snapshot in the worker | todo | `task/M2-T66-shared-ledger-reader` | 0 | Wait for T25, T26. |
+| [M2-T67](M2/M2-T67-review-reads.md) | Load exact Equity proposals for admin review | todo | `task/M2-T67-review-reads` | 0 | Wait for T25, T57, T60, T66. |
+| [M2-T68](M2/M2-T68-posting-rpc.md) | Bind privileged Equity RPCs to verified worker inputs | todo | `task/M2-T68-posting-rpc` | 0 | Wait for T23, T24, T26, T60, T66. |
+| [M2-T69](M2/M2-T69-posting-preview.md) | Validate the complete proposed ledger for review and execution | todo | `task/M2-T69-posting-preview` | 0 | Wait for T13, T21, T24, T60. |
 
 ## Local verification environment
 
