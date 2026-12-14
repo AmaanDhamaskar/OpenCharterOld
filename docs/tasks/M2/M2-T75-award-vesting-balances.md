@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T75-award-vesting-balances |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 1 verified Lumen balances. Fractional rows, pre-cliff termination and aggregate legacy graph limits need correction.
 
 - changes_requested — Fix 1 assigned. Preserve supported vesting scales and whole-share exercise limits, require a termination window only when relevant and bound all graph traversals. Preserve documented rounding for existing schedules.
+
+- in_review — PR #155 at e3dd32a. Second independent review assigned for vesting precision, zero exercisable termination and aggregate work limits.
