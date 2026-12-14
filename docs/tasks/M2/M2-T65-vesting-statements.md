@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T65-vesting-statements |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 verified zero-period dates and chaining. The remaining blockers concern unknown starts with impossible mixed-unit cliffs or cumulative durations.
 
 - changes_requested — Fix 2 assigned. Check calendar duration bounds across units and the cumulative chain before returning any pending shares.
+
+- in_review — PR #132 at 13e0835. Fix 2 checks mixed calendar durations and the cumulative chain. Third independent review assigned.
