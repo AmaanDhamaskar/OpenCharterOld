@@ -12,8 +12,11 @@ const membershipSchema = z.object({
   companies: z.object({ name: z.string().min(1) }),
 });
 
-async function verifySession(signal?: AbortSignal) {
-  const client = await createSessionClient(signal);
+async function verifySession(
+  signal?: AbortSignal,
+  checkBeforeFetch?: () => void,
+) {
+  const client = await createSessionClient(signal, checkBeforeFetch);
   if (!client) return null;
   const { data, error } = await client.auth.getUser();
   return error || !data.user ? null : { client, user: data.user };
@@ -72,8 +75,11 @@ const workerCredentialSchema = z.object({
 });
 const workerTokenClaimsSchema = z.object({ exp: z.int().positive() });
 
-export async function getPrivateWorkerSession(signal: AbortSignal) {
-  const verified = await verifySession(signal);
+export async function getPrivateWorkerSession(
+  signal: AbortSignal,
+  checkBeforeFetch?: () => void,
+) {
+  const verified = await verifySession(signal, checkBeforeFetch);
   signal.throwIfAborted();
   if (!verified || !z.guid().safeParse(verified.user.id).success) {
     return { status: "unauthenticated" } as const;
