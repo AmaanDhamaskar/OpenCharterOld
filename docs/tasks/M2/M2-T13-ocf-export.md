@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T13-ocf-export |
 | Base | milestone/M2 |
 | Depends on | T12 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned deterministic OCF and safe CSV export. Respect T12 limits and exact metadata. Verify emitted packages through T12 and preserve fields across regrouping. T15 separately checks object relationships.
 
 - in_review — PR #124 at 1dd844a. Fresh independent review assigned.
+
+- changes_requested — Round 1 blocked on two T12 inputs that cannot be exported under the same limits.
