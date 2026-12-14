@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T47-proposal-storage |
 | Base | milestone/M2 |
 | Depends on | T04, T06 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Sole migration assignment after T06. Bind worker-validated proposals and source evidence immutably to the verified grant and ledger revision. No decisions or posting.
 
 - in_review — PR #107 at d38bdff. Fresh independent review assigned.
+
+- changes_requested — PR #107 round 1 found a positive SQL fixture missing issuer fields and linked class and stakeholder. T05 independently rejects the incomplete issuer.
