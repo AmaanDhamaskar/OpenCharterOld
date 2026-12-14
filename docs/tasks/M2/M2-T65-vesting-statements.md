@@ -52,3 +52,5 @@ I reviewed the diff through 39169bf after two fixes. The per-statement checks le
 - in_review — PR #132 at 13e0835. Fix 2 checks mixed calendar durations and the cumulative chain. Third independent review assigned.
 
 - changes_requested — Round 3 requires a shared feasible commencement across the full pending chain, including adjusted dates.
+
+- changes_requested — Rewritten scope assigned. Establish a common feasible chain within the supported calendar and retain pending portions only for feasible schedules.
