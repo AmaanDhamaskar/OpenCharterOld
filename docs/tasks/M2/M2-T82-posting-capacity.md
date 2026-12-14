@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T82-posting-capacity |
 | Base | milestone/M2 |
 | Depends on | T13, T15, T23, T59, T66 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T13, T15, T23, T59, T66.
 
 - in_progress — Executor assigned internal cumulative limits for T69, including PostgreSQL row bytes, T15 collection guard, manifest preservation and validated re-export. No package API change.
+
+- in_review — PR #151 at 5c8acdc. Fresh independent review assigned.
