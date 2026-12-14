@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T66-shared-ledger-reader |
 | Base | milestone/M2 |
 | Depends on | T25, T26 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T25, T26.
+
+- in_progress — Executor assigned shared server ledger snapshot checks and worker reader. Preserve the web session checks and exact T25 paging and verification. T73 adds evidence separately.
