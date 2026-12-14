@@ -203,6 +203,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T58](M2/M2-T58-grant-version.md) | Prevent repeated membership versions after edits or reinstatement | in_progress | `task/M2-T58-grant-version` | 0 | Sole migration executor assigned non-repeating grant identity. Cover revoke, same-ID replacement, simultaneous edits and stale decisions, preserving RLS and audit. |
 | [M2-T59](M2/M2-T59-proposal-identity.md) | Verify the exact database batch and proposal digests | in_review | `task/M2-T59-proposal-identity` | 0 | PR #122 at 14ac824. Fresh independent review assigned. |
 | [M2-T60](M2/M2-T60-review-contracts.md) | Validate and bind proposal detail and decision results | todo | `task/M2-T60-review-contracts` | 0 | Wait for T48, T56, T59, T12, T15. |
+| [M2-T61](M2/M2-T61-race-test-migrations.md) | Restore the vault and term race suites across Equity migrations | todo | `task/M2-T61-race-test-migrations` | 0 | Both scripts failed during setup on T48 with missing function SQLSTATE 42883. Preserve their coverage of every migration and transaction semantics. |
 
 ## Local verification environment
 
