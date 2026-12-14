@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T17-review-ui |
 | Base | milestone/M1 |
 | Depends on | T14, T16, T59, T62, T63, T66, T55, T71, T73 |
@@ -26,6 +26,16 @@ Work only in these areas, their tests and directly related documentation. Follow
 - [ ] Respect accessibility, direct route access, privilege, content redaction, bounded polling, empty and error states. Browser-test one complete signed fictional agreement and trace every confirmed value to its page and span.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Rewritten scope after round 3
+
+The earlier fixes now cover stale metadata, final confirmation and conflict feedback. The remaining failures all occur when a read or decision settles. Replace the assumption that the controls and write access from the initial render remain usable after every response. Keep the existing exact version route, verified citations and immutable decision writes. No new endpoints, worker changes or public APIs.
+
+- [ ] After a definitive access denial, remove the decision controls even when a subsequent authorized read succeeds. Keep accessible provenance. Require fresh write authority to offer decisions again. Test an Equity writer downgraded to Finance and verify no new decision is recorded.
+- [ ] Recover keyboard focus when a read removes or disables the active control. Include an actual blank page in a mixed document and a pending read during which focus changes. Respect a focus move to another usable element.
+- [ ] Make the end of automatic polling unambiguous. Wait for the sixth read to settle before testing manual refresh, check the bounded count and repeat the affected browser check.
+
+I will require a fresh reviewer for the full branch. The backend correctly rejects the unauthorized write. The remaining UI inconsistency would still mislead a read-only user.
 
 ## Log
 
@@ -62,3 +72,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Second fix assigned for keyboard focus on refresh and failed reads, and synchronized historical status in both the version heading and review controls.
 
 - in_review — PR #90 at f88e545. Fresh third review assigned for synchronized version indicators and keyboard focus on refresh, page and citation reads.
+
+- changes_requested — After the second fix I read the full diff through 268a74e. Hosted run 49218156588 passed but a local polling test needed a retry. Rework review state transitions on PR #90 before integration. Executor assigned.
