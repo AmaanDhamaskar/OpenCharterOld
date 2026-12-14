@@ -1,0 +1,33 @@
+# M1-T75 Check milestone folders and task links in CI
+
+| Field | Value |
+| --- | --- |
+| Milestone | M1 |
+| State | todo |
+| Branch | task/M1-T75-task-layout |
+| Base | milestone/M1 |
+| Depends on | none |
+| Requirements | Owner instruction on task organization, AGENTS.md §6 and ORCHESTRATION.md §3 |
+| Security-sensitive | no |
+
+## Goal
+
+Keep the owner’s milestone folder convention verifiable in a fresh checkout. Check the actual repository with the existing Vitest suite so future branches cannot accidentally add a flat task file or break navigation from the ledger. This is a build convention across all product requirements. It changes no product behavior.
+
+## Scope
+
+A small Vitest test under scripts/ and a short note in docs/CI.md only. Use Node built-ins. No dependencies, workflow changes, edits to task or review files or changes to runtime code.
+
+Work only in these areas, their tests and directly related documentation. Follow the [task file convention](../../agents/ORCHESTRATION.md#3-task-files). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Verify that task files under docs/tasks follow M<n>/M<n>-T<nn>-<slug>.md with the same milestone in the folder, filename, task heading and Milestone field. Keep STATUS.md and TEMPLATE.md at the shared root. Treat milestone and task numbers as variable, including multi-digit milestones. Do not hard-code existing task counts or restrict unrelated documentation.
+- [ ] Check a one-to-one match between task IDs in STATUS.md and task files, with relative paths that point to the exact file. Report the offending ID or path on failure. Leave historical review prose and external URLs alone.
+- [ ] Exercise representative failures using small in-memory examples or a temporary fixture without changing the checkout. Verify the current full ledger passes and document the existing command that runs the check.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Requested by owner. Independent of ongoing browser checks.
