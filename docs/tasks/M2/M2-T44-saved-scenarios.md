@@ -1,0 +1,32 @@
+# M2-T44 Save, duplicate and compare named scenarios
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T44-saved-scenarios |
+| Base | milestone/M2 |
+| Depends on | T41, T43 |
+| Requirements | EQ-13, EQ-15, EQ-16 |
+| Security-sensitive | yes |
+
+## Goal
+
+Let users save a private simulation, reopen it, make a separate copy and compare exact results.
+
+## Scope
+
+Server-only scenario data adapter, simulator library and comparison UI, tests and docs/saved-scenarios.md. No grant mutation or ledger posting.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Validate complete saved inputs, revision and owner in the server. Preserve the baseline and engine version. Show named private copies, explicit duplicate and comparison of two scenarios side by side with exact differences computed by packages/equity. Handle missing or superseded records without substituting a current ledger. Separate sharing and posting.
+- [ ] Use browser tests for reopen, edit a duplicate, compare, lost access, invalid data, keyboard support and narrow screens. Assert unchanged ledger and original snapshot.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T41, T43.

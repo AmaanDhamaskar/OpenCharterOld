@@ -1,0 +1,32 @@
+# M2-T40 Compose deterministic dilution and exit scenarios
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T40-simulation-engine |
+| Base | milestone/M2 |
+| Depends on | T07, T08, T09, T10, T11, T20 |
+| Requirements | EQ-12, EQ-13, EQ-16, EQ-17 |
+| Security-sensitive | yes |
+
+## Goal
+
+Expose a single pure simulation path for complete financing scenarios with traceable outputs.
+
+## Scope
+
+packages/equity simulation input contracts, orchestration and exports, golden tests and docs/equity-simulation.md. No persistence or network.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Connect the exact calculators, capitalization choices and holder/class balance changes to an immutable baseline. Support both valuation bases, round size, pool targets or fixed increases, investor allocations, MFN elections, notes, pro rata and optional waterfall. Show the exact price, conversion and allocation trace with assumptions and residuals. Guard mixed currencies, unsatisfiable terms and unsupported interactions.
+- [ ] Run every hand-verified case including both published T03 cases through production functions. Compare every expected share and price, conservation, immutable before and after snapshots and deterministic order. Expose display strings including ownership percentages without floats in the UI. No clock, I/O, model or ledger writes.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T07, T08, T09, T10, T11, T20.

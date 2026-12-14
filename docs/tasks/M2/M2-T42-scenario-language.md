@@ -1,0 +1,32 @@
+# M2-T42 Translate financing questions to confirmed simulator inputs
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T42-scenario-language |
+| Base | milestone/M2 |
+| Depends on | T40, T41 |
+| Requirements | EQ-14, EQ-16 |
+| Security-sensitive | yes |
+
+## Goal
+
+Add a natural-language simulation flow with an offline interpreter and a narrow injectable adapter for M3.
+
+## Scope
+
+Simulator question interpretation module, proposed-input UI, tests and docs/simulator-language.md. No live model calls, provider imports or ledger actions.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Handle representative round, valuation, pool and allocation questions with an offline path. Validate proposed inputs with strict schemas, mark incomplete or ambiguous terms and require explicit confirmation before evaluating. Run only the deterministic engine. Explain results from its actual output, never accept computed results, company IDs or approvals from an interpreter.
+- [ ] Test question to confirmation to result, edits, cancellation, unsupported instructions, prompt injection, no model arithmetic and no ledger writes. Include an offline browser test. Document the M3 handoff and current language limits.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T40, T41.

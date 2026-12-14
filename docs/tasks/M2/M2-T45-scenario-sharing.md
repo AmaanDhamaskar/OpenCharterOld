@@ -1,0 +1,32 @@
+# M2-T45 Approve and revoke read-only scenario links
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T45-scenario-sharing |
+| Base | milestone/M2 |
+| Depends on | T43, T44 |
+| Requirements | EQ-15, EQ-16, ROLE-3, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Support deliberate sharing with an authorized signed-in recipient and preserve a read-only snapshot.
+
+## Scope
+
+Scenario sharing, approval and recipient UI, server actions and tests, docs/scenario-security.md. No email send, public guest links or ledger writes.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Require admin approval for the exact snapshot, recipient and expiry with a clear confirmation. Reauthorize on approval, read and revocation. Never rely only on possession of the URL. Scope output to the approved snapshot and enforce the read-only boundary on the server. Support expired, denied and revoked states without data leaks.
+- [ ] Test separate owner, approver and recipient sessions, unauthorized forwarding, concurrent grant changes, revocation, same-title confusion, attempted edits and delivery-free copy of the link. Verify audit entries and unchanged ledger.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T43, T44.

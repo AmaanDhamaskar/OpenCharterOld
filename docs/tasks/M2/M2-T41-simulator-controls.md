@@ -1,0 +1,32 @@
+# M2-T41 Build the interactive Equity simulator
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T41-simulator-controls |
+| Base | milestone/M2 |
+| Depends on | T03, T35, T40 |
+| Requirements | EQ-12, EQ-13, EQ-16, EQ-17 |
+| Security-sensitive | yes |
+
+## Goal
+
+Run the real engine from the Equity workspace, compare ownership and reproduce the published example interactively.
+
+## Scope
+
+Simulator route, controls, result views, Equity workspace link, focused Playwright tests and docs/simulator.md. Own this shell while active. No independent math or transaction path.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Let users enter round size, pre- or post-money valuation, option pool target or fixed increase, investor allocations and instrument terms. Use a labeled fictional preset for the T03 exit case containing inputs only. Show assumptions, validation failures, exact before and after rows by stakeholder and class with traceable conversions and liquidation output. Keep scenarios visually separate from approved records.
+- [ ] Test the published SAFE example with exact production output and edits that change the result. Check keyboard and mobile operation, readable alternatives and reduced motion. Exercise live authorization and prove no ledger mutation, including after a failed simulation.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T03, T35, T40.
