@@ -43,3 +43,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #93 at 59f7824. Fresh second review assigned to check the repository, path normalization and hidden and emphasized rows.
 
 - changes_requested — All 95 task files passed round 2 checks. Two fixture cases revealed hidden metadata and literal comment markers affecting subsequent rows.
+
+- changes_requested — Second fix assigned. Read the visible heading and Field/Value table from each task. Keep a literal comment marker in a code span from hiding the next ledger entry.
