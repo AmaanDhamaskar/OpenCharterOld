@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T49-note-prices |
 | Base | milestone/M2 |
 | Depends on | T07, T09 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T07, T09.
+
+- in_progress — Executor assigned the exact T07 to T09 price path. Keep the string API and require explicit currency and trusted exact values. No changes to priced rounds or public exports.
