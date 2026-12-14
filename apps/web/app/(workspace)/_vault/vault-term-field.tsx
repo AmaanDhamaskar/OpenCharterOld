@@ -79,7 +79,10 @@ export function VaultTermField({
   decision: ReviewDecision | undefined;
   canDecide: boolean;
   busy: boolean;
-  focus?: { control: "recorded" | "replacement" };
+  focus?: {
+    control: "recorded" | "replacement";
+    move: (target: HTMLElement | null) => void;
+  };
   onSource: () => void;
   onDecide: (submission: TermSubmission) => void;
 }) {
@@ -111,8 +114,13 @@ export function VaultTermField({
     if (confirming) cancelConfirmation.current?.focus();
   }, [confirming]);
   useEffect(() => {
-    if (focus?.control === "replacement") correctionInput.current?.focus();
-    if (focus?.control === "recorded") recorded.current?.focus();
+    if (focus) {
+      focus.move(
+        focus.control === "replacement"
+          ? correctionInput.current
+          : recorded.current,
+      );
+    }
   }, [focus]);
 
   return (

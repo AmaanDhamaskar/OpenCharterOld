@@ -29,11 +29,15 @@ type DecideAction = (
 ) => ReturnType<typeof decideFromAction>;
 type Source = ReviewProposal["source"];
 type Selection = { index: number; proposal: ReviewProposal };
+type DecisionFocusTarget =
+  | { control: "feedback" }
+  | { proposalIndex: number; control: "recorded" | "replacement" };
 type Feedback = {
   message: string;
   error: boolean;
-  focus?:
-    "feedback" | { proposalIndex: number; control: "recorded" | "replacement" };
+  focus?: DecisionFocusTarget & {
+    move: (target: HTMLElement | null) => void;
+  };
 };
 
 const reviewMessages = {
@@ -85,6 +89,15 @@ async function requestPage(
   }
 }
 
+function focusWasLost(previous: Element | null) {
+  return (
+    previous &&
+    (document.activeElement === document.body ||
+      document.activeElement === previous) &&
+    (!previous.isConnected || previous.matches(":disabled"))
+  );
+}
+
 export function VaultTermReview({
   version,
   initial,
@@ -129,19 +142,15 @@ export function VaultTermReview({
   }, []);
 
   useEffect(() => {
-    if (feedback?.focus === "feedback") feedbackMessage.current?.focus();
+    if (feedback?.focus?.control === "feedback")
+      feedback.focus.move(feedbackMessage.current);
   }, [feedback]);
 
   useEffect(() => {
     const previous = focusBeforeReadResult.current;
     focusBeforeReadResult.current = null;
     // Identify the control focused at settlement, including a move during the read.
-    if (
-      previous &&
-      (document.activeElement === document.body ||
-        document.activeElement === previous) &&
-      (!previous.isConnected || previous.matches(":disabled"))
-    ) {
+    if (focusWasLost(previous)) {
       (readError.current ?? heading.current)?.focus();
     }
   }, [result]);
@@ -205,6 +214,26 @@ export function VaultTermReview({
 
   async function submit(submission: TermSubmission) {
     if (!canDecide || inFlight.current) return;
+    const trigger = document.activeElement;
+
+    function decisionFocus(target: DecisionFocusTarget) {
+      const previous = document.activeElement;
+      return {
+        ...target,
+        move(element: HTMLElement | null) {
+          // Check after rendering so a control removed by the result can
+          // recover focus while another usable control keeps it.
+          if (
+            (document.activeElement === previous &&
+              (previous === trigger || previous === document.body)) ||
+            focusWasLost(previous)
+          ) {
+            element?.focus();
+          }
+        },
+      };
+    }
+
     inFlight.current = true;
     setBusy("deciding");
     setFeedback(undefined);
@@ -217,13 +246,14 @@ export function VaultTermReview({
         setFeedback({
           message: decisionErrors.invalid_request,
           error: true,
-          focus:
+          focus: decisionFocus(
             submission.action === "correct"
               ? {
                   proposalIndex: submission.proposalIndex,
                   control: "replacement",
                 }
-              : "feedback",
+              : { control: "feedback" },
+          ),
         });
         return;
       }
@@ -231,6 +261,7 @@ export function VaultTermReview({
         !outcome.ok &&
         (outcome.code === "forbidden" || outcome.code === "unauthenticated");
       if (accessDenied) {
+        const focus = decisionFocus({ control: "feedback" });
         setReview((previous) =>
           previous.result.ok
             ? { ...previous, result: { ...previous.result, canWrite: false } }
@@ -239,7 +270,7 @@ export function VaultTermReview({
         setFeedback({
           message: decisionErrors[outcome.code],
           error: true,
-          focus: "feedback",
+          focus,
         });
       }
 
@@ -263,14 +294,17 @@ export function VaultTermReview({
         setFeedback({
           message: "Decision recorded.",
           error: false,
-          focus: { proposalIndex: recorded.proposalIndex, control: "recorded" },
+          focus: decisionFocus({
+            proposalIndex: recorded.proposalIndex,
+            control: "recorded",
+          }),
         });
       } else {
         const code = outcome.ok ? "ambiguous" : outcome.code;
         setFeedback({
           message: decisionErrors[code],
           error: true,
-          focus: "feedback",
+          focus: decisionFocus({ control: "feedback" }),
         });
       }
     } finally {
@@ -288,6 +322,8 @@ export function VaultTermReview({
     queued && polls >= pollLimit
       ? "Processing is still in progress. Refresh the review to check again."
       : review && reviewMessages[review.status];
+  const status =
+    feedback && !feedback.error ? feedback.message : processingStatus;
   return (
     <>
       <VersionStatus.Provider value={isCurrent}>
@@ -310,13 +346,13 @@ export function VaultTermReview({
             ? "Recording decision…"
             : busy === "reading"
               ? "Loading review…"
-              : processingStatus}
+              : status}
         </p>
-        {feedback && (
+        {feedback?.error && (
           <p
-            role={feedback.error ? "alert" : "status"}
+            role="alert"
             ref={feedbackMessage}
-            tabIndex={focus === "feedback" ? -1 : undefined}
+            tabIndex={focus?.control === "feedback" ? -1 : undefined}
           >
             {feedback.message}
           </p>
@@ -361,7 +397,8 @@ export function VaultTermReview({
                       canDecide={canDecide}
                       busy={busy !== null}
                       focus={
-                        typeof focus === "object" &&
+                        focus &&
+                        focus.control !== "feedback" &&
                         focus.proposalIndex === index
                           ? focus
                           : undefined

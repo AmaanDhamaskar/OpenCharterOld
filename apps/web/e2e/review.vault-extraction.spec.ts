@@ -65,7 +65,7 @@ async function openConfirmation(card: Locator, action: "Accept" | "Dismiss") {
   return confirmation;
 }
 
-function holdRead() {
+function holdResponse() {
   let release = () => {};
   const pending = new Promise<void>((resolve) => {
     release = resolve;
@@ -280,12 +280,33 @@ test("records exact corrections and dismissals, recovers a lost acknowledgement 
   ).toHaveText("Check the replacement value and its format before saving.");
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("   ");
+
+  const invalidResponse = holdResponse();
+  const matchingPath = (url: URL) => url.pathname === versionPath;
+  await page.route(matchingPath, async (route) => {
+    if (route.request().method() === "POST") await invalidResponse.pending;
+    await route.continue();
+  });
+  const search = page.getByRole("searchbox", { name: "Search this page" });
+  try {
+    await save.press("Enter");
+    await expect(save).toBeDisabled();
+    await search.focus();
+    await expect(search).toBeFocused();
+  } finally {
+    invalidResponse.release();
+  }
+  await expect(save).toBeEnabled();
+  await expect(
+    page.getByRole("region", { name: "Document review" }).getByRole("alert"),
+  ).toHaveText("Check the replacement value and its format before saving.");
+  await expect(search).toBeFocused();
+  await page.unroute(matchingPath);
   await field.fill(correction);
 
   // Lose the first action response after the server has processed the POST.
   // The second POST may only read the recorded outcome.
   let posts = 0;
-  const matchingPath = (url: URL) => url.pathname === versionPath;
   await page.route(matchingPath, async (route) => {
     if (route.request().method() === "POST" && ++posts === 1) {
       const response = await route.fetch();
@@ -345,14 +366,31 @@ test("records exact corrections and dismissals, recovers a lost acknowledgement 
     proposal(page, lumenAgreementExpectations[2][2]),
     "Accept",
   );
-  await denied
-    .getByRole("button", { name: "Confirm acceptance" })
-    .press("Enter");
-  await expect(page.getByText("Document review is unavailable.")).toBeVisible();
+  const deniedRead = holdResponse();
+  let deniedPosts = 0;
+  await page.route(matchingPath, async (route) => {
+    if (route.request().method() === "POST" && ++deniedPosts === 2)
+      await deniedRead.pending;
+    await route.continue();
+  });
+  try {
+    await denied
+      .getByRole("button", { name: "Confirm acceptance" })
+      .press("Enter");
+    await expect.poll(() => deniedPosts).toBe(2);
+    const denial = page.getByRole("alert").filter({
+      hasText: "Your current access does not allow this decision.",
+    });
+    await expect(denial).toBeFocused();
+    await search.focus();
+    await expect(search).toBeFocused();
+  } finally {
+    deniedRead.release();
+  }
   await expect(
     page
       .getByRole("alert")
-      .filter({ hasText: "Your current access does not allow this decision." }),
+      .filter({ hasText: /^Document review is unavailable\.$/u }),
   ).toBeFocused();
   await expect(page.getByRole("article")).toHaveCount(0);
   expect(
@@ -428,6 +466,72 @@ test("keeps a same-reviewer stale tab conflict visible while refreshing the earl
   expect(decisionCount()).toBe("1");
 });
 
+for (const moveDuring of ["write", "read"] as const) {
+  test(`preserves focus moved to page search during a delayed decision ${moveDuring}`, async ({
+    page,
+    createUser,
+    extraction,
+  }) => {
+    const { companyId } = extraction;
+    const reviewer = await createUser({
+      companyId,
+      role: "member",
+      workspaceScopes: ["record"],
+    });
+    const target = await uploadLumenAgreement(reviewer, companyId);
+    const path = vaultPath("record", target);
+    await extraction.waitForExtraction(target);
+    await signIn(page, reviewer);
+    await page.goto(path);
+
+    const write = holdResponse();
+    const read = holdResponse();
+    let posts = 0;
+    await page.route(
+      (url) => url.pathname === path,
+      async (route) => {
+        if (route.request().method() === "POST") {
+          await (++posts === 1 ? write : read).pending;
+        }
+        await route.continue();
+      },
+    );
+    const card = proposal(page, lumenAgreementExpectations[1][0]);
+    const confirmation = await openConfirmation(card, "Accept");
+    const confirm = confirmation.getByRole("button", {
+      name: "Confirm acceptance",
+    });
+    const status = page
+      .getByRole("region", { name: "Document review" })
+      .locator(':scope > [role="status"]');
+    const search = page.getByRole("searchbox", { name: "Search this page" });
+    const accepted = card.getByText("Accepted", { exact: true });
+    try {
+      await confirm.press("Enter");
+      await expect.poll(() => posts).toBe(1);
+      await expect(status).toHaveText("Recording decision…");
+      if (moveDuring === "write") await search.focus();
+      write.release();
+      await expect.poll(() => posts).toBe(2);
+      await expect(accepted).toHaveCount(0);
+      if (moveDuring === "read") {
+        await expect(confirm).toBeFocused();
+        await page.keyboard.press("Shift+Tab");
+        await page.keyboard.press("Shift+Tab");
+        await page.keyboard.press("Shift+Tab");
+      }
+      await expect(search).toBeFocused();
+    } finally {
+      write.release();
+      read.release();
+    }
+
+    await expect(accepted).toBeVisible();
+    await expect(status).toHaveText("Decision recorded.");
+    await expect(search).toBeFocused();
+  });
+}
+
 test("keeps Equity provenance readable after a write denial and requires renewed write authority", async ({
   page,
   createUser,
@@ -469,15 +573,33 @@ test("keeps Equity provenance readable after a write denial and requires renewed
   setRole("finance");
   const review = page.getByRole("region", { name: "Document review" });
   const refresh = review.getByRole("button", { name: "Refresh review" });
-  await stale
-    .getByRole("button", { name: "Confirm acceptance" })
-    .press("Enter");
+  const search = page.getByRole("searchbox", { name: "Search this page" });
+  const deniedWrite = holdResponse();
+  const matchingPath = (url: URL) => url.pathname === path;
+  let posts = 0;
+  await page.route(matchingPath, async (route) => {
+    if (route.request().method() === "POST" && ++posts === 1)
+      await deniedWrite.pending;
+    await route.continue();
+  });
+  try {
+    await stale
+      .getByRole("button", { name: "Confirm acceptance" })
+      .press("Enter");
+    await expect.poll(() => posts).toBe(1);
+    await search.focus();
+    await expect(search).toBeFocused();
+  } finally {
+    deniedWrite.release();
+  }
   const denial = review.getByRole("alert");
   await expect(denial).toHaveText(
     "Your current access does not allow this decision.",
   );
-  await expect(denial).toBeFocused();
   await expect(refresh).toBeEnabled();
+  await expect(search).toBeFocused();
+  expect(posts).toBe(2);
+  await page.unroute(matchingPath);
   await expect(stale).toHaveCount(0);
   const decisionControls = page.getByRole("button", {
     name: /^(Accept|Correct|Dismiss)$/u,
@@ -526,8 +648,8 @@ test("recovers focus from a search field disabled by a blank page and preserves 
   await signIn(page, reviewer);
   await page.goto(path);
 
-  const firstRead = holdRead();
-  const secondRead = holdRead();
+  const firstRead = holdResponse();
+  const secondRead = holdResponse();
   let reads = 0;
   await page.route(
     (url) => url.pathname === path,
@@ -590,7 +712,7 @@ test("highlights a delayed citation without taking focus from the page search", 
   await signIn(page, reviewer);
   await page.goto(path);
 
-  const read = holdRead();
+  const read = holdResponse();
   let readStarted = false;
   await page.route(
     (url) => url.pathname === vaultPath("record", target),
@@ -654,7 +776,7 @@ test("keeps keyboard focus through refresh and recovers it when a page or citati
     name: "Page 2",
     exact: true,
   });
-  const firstRead = holdRead();
+  const firstRead = holdResponse();
   let reads = 0;
   let failRead = false;
   await page.route(
@@ -809,8 +931,8 @@ test("bounds queued review polling to the selected version and allows an explici
   const target = await uploadLumenAgreement(member, companyId);
   const reviewPath = vaultPath("record", target);
   const reads: string[] = [];
-  const sixthRead = holdRead();
-  const manualRead = holdRead();
+  const sixthRead = holdResponse();
+  const manualRead = holdResponse();
   await page.route(
     (url) => url.pathname.startsWith("/vault/"),
     async (route) => {
