@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T17-instrument-replay |
 | Base | milestone/M2 |
 | Depends on | T16, T63 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Support native Node 24, order retained quantities before retirement and compare effective class and exact same-currency prices while preserving raw terms.
 
 - in_review — PR #140 at cdf9703. Second independent review assigned after fixing native imports, same-day movements and exact price and class comparisons. T79 covers the reverse representation in the T15 validator.
+
+- changes_requested — Review 2 found inconsistent option subtype equivalence and missing approval date checks on inferred classes.
