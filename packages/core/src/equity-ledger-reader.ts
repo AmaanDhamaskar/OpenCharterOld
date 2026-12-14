@@ -47,6 +47,20 @@ const revisionSchema = z
   .string()
   .regex(/^[1-9]\d{0,18}$/u)
   .refine((value) => value.length < 19 || value <= "9223372036854775807");
+const boundSelectionSchema = inputSchema.extend({
+  membershipId: storedId,
+  membershipUpdatedAt: membershipVersionSchema,
+  role: membershipRoleSchema,
+  workspaceScopes: workspaceScopesSchema,
+  revision: z.union([z.literal("0"), revisionSchema]),
+});
+const boundInputSchema = z.discriminatedUnion("mode", [
+  inputSchema.extend({ mode: z.literal("initial") }),
+  z.strictObject({
+    mode: z.literal("continuation"),
+    selection: boundSelectionSchema,
+  }),
+]);
 const identitySchema = z.strictObject({
   company_id: storedId,
   id: storedId,
@@ -75,6 +89,7 @@ const objectSchema = identitySchema
 type LedgerObject = z.infer<typeof objectSchema>;
 type Identity = z.infer<typeof identitySchema>;
 type Input = z.infer<typeof inputSchema>;
+type BoundSelection = z.infer<typeof boundSelectionSchema>;
 const identityColumns = "company_id,id,ledger_revision::text,position";
 const objectColumns = `${identityColumns},source,object_type,ocf_id,payload`;
 
@@ -104,6 +119,7 @@ function isNext(previous: LedgerObject | undefined, current: LedgerObject) {
 export type OpenEquityLedgerSession = (
   selection: Readonly<Input>,
   signal: AbortSignal,
+  checkDeadline: () => void,
 ) => Promise<{
   url: string;
   key: string;
@@ -134,7 +150,9 @@ async function openRead(
   signal: AbortSignal,
   checkDeadline: () => void,
   decodeEvidenceJson?: DecodeEquityEvidenceJson,
+  expected?: BoundSelection,
 ) {
+  checkDeadline();
   const { companyId, userId } = selection;
   const {
     url: origin,
@@ -144,7 +162,7 @@ async function openRead(
     expectedGrant,
     recheckSession,
     verifyBearer,
-  } = await openSession(selection, signal);
+  } = await openSession(selection, signal, checkDeadline);
   const boundGrant = expectedGrant && membershipSchema.parse(expectedGrant);
 
   function requireLiveSession() {
@@ -246,10 +264,25 @@ async function openRead(
   }
 
   const grant = await readGrant();
-  if (boundGrant && !sameGrant(grant, boundGrant)) {
+  if (
+    (boundGrant && !sameGrant(grant, boundGrant)) ||
+    (expected &&
+      !sameGrant(grant, {
+        company_id: companyId,
+        user_id: userId,
+        id: expected.membershipId,
+        updated_at: expected.membershipUpdatedAt,
+        role: expected.role,
+        workspace_scopes: expected.workspaceScopes,
+      }))
+  ) {
     throw new EquityLedgerReadError("changed");
   }
   const { head, total } = await readHead();
+  const revision = head?.ledger_revision ?? "0";
+  if (expected && revision !== expected.revision) {
+    throw new EquityLedgerReadError("changed");
+  }
   const objects: LedgerObject[] = [];
   const rowIds = new Set<string>();
   const ocfIds = new Set<string>();
@@ -303,8 +336,6 @@ async function openRead(
       requireLiveSession,
     }));
 
-  await recheckSession?.();
-
   async function confirmSnapshot() {
     const current = await readHead();
     const currentGrant = await readGrant();
@@ -317,27 +348,53 @@ async function openRead(
     }
   }
 
-  // The append-only ledger and M2-T58's non-repeating (id, updated_at) grant
-  // identity make matching reads on both sides of Auth evidence of one snapshot.
-  await confirmSnapshot();
-  requireLiveSession();
-  await verifyBearer();
-  requireLiveSession();
-  await confirmSnapshot();
+  async function recheckAuthority() {
+    requireLiveSession();
+    await recheckSession?.();
+    // The append-only ledger and M2-T58's non-repeating (id, updated_at) grant
+    // identity make matching reads on both sides of Auth evidence of one snapshot.
+    await confirmSnapshot();
+    requireLiveSession();
+    await verifyBearer();
+    requireLiveSession();
+    await confirmSnapshot();
+    requireLiveSession();
+  }
+
+  await recheckAuthority();
   return {
-    snapshot: { companyId, revision: head?.ledger_revision ?? "0", objects },
+    snapshot: { companyId, revision, objects },
+    selection: Object.freeze({
+      companyId,
+      userId,
+      membershipId: grant.id,
+      membershipUpdatedAt: grant.updated_at,
+      role: grant.role,
+      workspaceScopes: Object.freeze([...grant.workspace_scopes]),
+      revision,
+    }),
     postedEvidence,
+    recheckAuthority,
+    requireLiveSession,
   };
 }
 
-async function readSnapshot(
-  input: unknown,
-  openSession: OpenEquityLedgerSession,
-  parentSignal?: AbortSignal,
-  decodeEvidenceJson?: DecodeEquityEvidenceJson,
-) {
+type VerifiedRead = Awaited<ReturnType<typeof openRead>>;
+
+function parseSelection(input: unknown) {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) throw new EquityLedgerReadError("invalid_request");
+  return parsed.data;
+}
+
+async function readSnapshot<T>(
+  selection: Input,
+  openSession: OpenEquityLedgerSession,
+  complete: (read: VerifiedRead, signal: AbortSignal) => T | Promise<T>,
+  parentSignal?: AbortSignal,
+  decodeEvidenceJson?: DecodeEquityEvidenceJson,
+  expected?: BoundSelection,
+) {
   if (parentSignal?.aborted) throw unavailable();
 
   const controller = new AbortController();
@@ -348,11 +405,24 @@ async function readSnapshot(
   let onAbort: (() => void) | undefined;
 
   function checkDeadline() {
-    signal.throwIfAborted();
     if (performance.now() >= deadline) {
       controller.abort();
       throw timedOut;
     }
+    signal.throwIfAborted();
+  }
+
+  async function exchange() {
+    const read = await openRead(
+      selection,
+      openSession,
+      signal,
+      checkDeadline,
+      decodeEvidenceJson,
+      expected,
+    );
+    checkDeadline();
+    return complete(read, signal);
   }
 
   try {
@@ -367,19 +437,15 @@ async function readSnapshot(
         controller.abort();
       }, deadlineMs);
     });
-    const result = await Promise.race([
-      interrupted,
-      openRead(
-        parsed.data,
-        openSession,
-        signal,
-        checkDeadline,
-        decodeEvidenceJson,
-      ),
-    ]);
+    const result = await Promise.race([interrupted, exchange()]);
     checkDeadline();
     return result;
   } catch (error) {
+    if (parentSignal?.aborted) throw unavailable();
+    if (performance.now() >= deadline) {
+      controller.abort();
+      throw timedOut;
+    }
     throw error instanceof EquityLedgerReadError ? error : unavailable();
   } finally {
     clearTimeout(timer);
@@ -394,8 +460,12 @@ export async function readEquityLedgerSnapshot(
   openSession: OpenEquityLedgerSession,
   signal?: AbortSignal,
 ) {
-  const { snapshot } = await readSnapshot(input, openSession, signal);
-  return snapshot;
+  return readSnapshot(
+    parseSelection(input),
+    openSession,
+    ({ snapshot }) => snapshot,
+    signal,
+  );
 }
 
 export async function readEquityLedgerSnapshotWithEvidence(
@@ -405,12 +475,69 @@ export async function readEquityLedgerSnapshotWithEvidence(
   signal?: AbortSignal,
 ) {
   if (typeof decodeEvidenceJson !== "function") throw unavailable();
-  const { snapshot, postedEvidence } = await readSnapshot(
-    input,
+  return readSnapshot(
+    parseSelection(input),
     openSession,
+    ({ snapshot, postedEvidence }) => {
+      if (!postedEvidence) throw unavailable();
+      return { ...snapshot, postedEvidence };
+    },
     signal,
     decodeEvidenceJson,
   );
-  if (!postedEvidence) throw unavailable();
-  return { ...snapshot, postedEvidence };
+}
+
+type BoundRead = Pick<
+  VerifiedRead,
+  "snapshot" | "selection" | "postedEvidence"
+>;
+type ReadActivity = {
+  signal: AbortSignal;
+  checkActive: () => void;
+  recheckAuthority: () => Promise<void>;
+};
+
+// Server adapters supply the session and complete their work within the same deadline.
+export async function readBoundEquityLedgerSnapshot<T>(
+  input: unknown,
+  openSession: OpenEquityLedgerSession,
+  complete: (read: BoundRead, activity: ReadActivity) => T | Promise<T>,
+  signal?: AbortSignal,
+  decodeEvidenceJson?: DecodeEquityEvidenceJson,
+) {
+  const parsed = boundInputSchema.safeParse(input);
+  if (!parsed.success) throw new EquityLedgerReadError("invalid_request");
+  if (
+    decodeEvidenceJson !== undefined &&
+    typeof decodeEvidenceJson !== "function"
+  )
+    throw unavailable();
+  const selection =
+    parsed.data.mode === "initial" ? parsed.data : parsed.data.selection;
+  const { companyId, userId } = selection;
+  return readSnapshot(
+    { companyId, userId },
+    openSession,
+    (
+      {
+        snapshot,
+        selection,
+        postedEvidence,
+        recheckAuthority,
+        requireLiveSession,
+      },
+      readSignal,
+    ) =>
+      complete(
+        { snapshot, selection, postedEvidence },
+        {
+          signal: readSignal,
+          checkActive: requireLiveSession,
+          recheckAuthority,
+        },
+      ),
+    signal,
+    decodeEvidenceJson,
+    parsed.data.mode === "continuation" ? parsed.data.selection : undefined,
+  );
 }

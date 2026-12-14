@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeProposalJsonBytes } from "../../../../packages/equity/src/ocf/json-bytes.ts";
 import { getVaultSession } from "../auth/session";
-import { readEquityLedger, readEquityLedgerWithEvidence } from "./ledger-read";
+import {
+  readBoundEquityLedger,
+  readBoundEquityLedgerWithEvidence,
+  readEquityLedger,
+  readEquityLedgerWithEvidence,
+  withBoundEquityLedger,
+} from "./ledger-read";
 
 const { createSessionClient, getUser } = vi.hoisted(() => ({
   createSessionClient: vi.fn(),
@@ -801,4 +807,358 @@ describe("readEquityLedger", () => {
     expect(verify.mock.calls[0][0].aborted).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
+
+describe("bound Equity ledger reads", () => {
+  const initial = { mode: "initial", ...selection };
+  const emptySelection = {
+    ...selection,
+    membershipId: grant.id,
+    membershipUpdatedAt: grant.updated_at,
+    role: grant.role,
+    workspaceScopes: grant.workspace_scopes,
+    revision: "0",
+  };
+  const continuation = { mode: "continuation", selection: emptySelection };
+
+  it("captures the exact empty selection without credentials and continues at revision zero", async () => {
+    successfulRead();
+    successfulRead();
+    const result = await readBoundEquityLedger(initial);
+    expect(result).toEqual({
+      snapshot: { companyId, revision: "0", objects: [] },
+      selection: emptySelection,
+    });
+    expect(Object.isFrozen(result.selection)).toBe(true);
+    expect(Object.isFrozen(result.selection.workspaceScopes)).toBe(true);
+    await expect(
+      readBoundEquityLedger({
+        mode: "continuation",
+        selection: result.selection,
+      }),
+    ).resolves.toEqual(result);
+  });
+
+  it.each([{ companyId: otherId }, { userId: otherId }])(
+    "binds both selection IDs to the current authenticated workspace (%j)",
+    async (substitution) => {
+      await expect(
+        readBoundEquityLedger({
+          ...continuation,
+          selection: { ...emptySelection, ...substitution },
+        }),
+      ).rejects.toMatchObject({ code: "forbidden" });
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { membershipId: otherId },
+    { membershipUpdatedAt: "2026-12-01T12:00:00.123457+00:00" },
+    { role: "admin" },
+    { workspaceScopes: ["equity", "record"] },
+  ])(
+    "rejects a nonmatching expected grant before reading the head (%j)",
+    async (substitution) => {
+      fetchMock.mockResolvedValueOnce(reply([grant]));
+      await expect(
+        readBoundEquityLedger({
+          ...continuation,
+          selection: { ...emptySelection, ...substitution },
+        }),
+      ).rejects.toMatchObject({ code: "changed" });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    {},
+    { ...initial, expectedRevision: "0" },
+    { ...continuation, selection: { ...emptySelection, bearer: "synthetic" } },
+    {
+      ...continuation,
+      selection: { ...emptySelection, membershipId: undefined },
+    },
+    { ...continuation, selection: { ...emptySelection, revision: undefined } },
+    { ...continuation, selection: { ...emptySelection, revision: 0 } },
+    { ...continuation, selection: { ...emptySelection, revision: "00" } },
+    {
+      ...continuation,
+      selection: { ...emptySelection, revision: "9223372036854775808" },
+    },
+  ])(
+    "rejects incomplete or tampered selections before opening a session",
+    async (input) => {
+      await expect(readBoundEquityLedger(input)).rejects.toMatchObject({
+        code: "invalid_request",
+      });
+      expect(verify).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["0", "9007199254740993", "9223372036854775807"])(
+    "compares exact expected revision %s against the current head before paging",
+    async (revision) => {
+      fetchMock
+        .mockResolvedValueOnce(reply([grant]))
+        .mockResolvedValueOnce(reply([headOf(object(1))]));
+      await expect(
+        readBoundEquityLedger({
+          ...continuation,
+          selection: { ...emptySelection, revision },
+        }),
+      ).rejects.toMatchObject({ code: "changed" });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("uses the trusted decoder for the scoped evidence continuation and preserves exact payloads", async () => {
+    const base = object(1);
+    const object_type = "TX_STOCK_ISSUANCE";
+    const transaction = {
+      ...base,
+      object_type,
+      payload: { ...base.payload, object_type },
+    };
+    const item = {
+      transaction_row_id: transaction.id,
+      instrument: null,
+      consent: null,
+    };
+    const heads = readThroughPreAuth(
+      [transaction],
+      grant,
+      Response.json({
+        company_id: companyId,
+        actor_id: userId,
+        membership_id: grant.id,
+        membership_updated_at: grant.updated_at,
+        items: [item],
+      }),
+    );
+    fetchMock
+      .mockResolvedValueOnce(reply(heads))
+      .mockResolvedValueOnce(reply([grant]));
+    const decode = vi.fn(decodeProposalJsonBytes);
+    const selected = { ...emptySelection, revision: "1" };
+    await expect(
+      readBoundEquityLedgerWithEvidence(
+        { ...continuation, selection: selected },
+        decode,
+      ),
+    ).resolves.toEqual({
+      snapshot: {
+        companyId,
+        revision: "1",
+        objects: [transaction],
+        postedEvidence: [{ ...item, transaction_id: transaction.ocf_id }],
+      },
+      selection: selected,
+    });
+    expect(decode).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[3][1]?.headers).toMatchObject({
+      Authorization: session.bearer,
+    });
+  });
+
+  it("uses the captured bearer for a trusted RPC and rechecks the bound authority before returning the result", async () => {
+    successfulRead();
+    fetchMock.mockResolvedValueOnce(Response.json({ receipt: "synthetic" }));
+    for (let pass = 0; pass < 2; pass += 1) {
+      fetchMock
+        .mockResolvedValueOnce(reply([]))
+        .mockResolvedValueOnce(reply([grant]));
+    }
+    const use = vi.fn<Parameters<typeof withBoundEquityLedger>[1]>(
+      async (_read, { postRpc, checkActive }) => {
+        const args = {
+          p_format: "csv",
+          p_company_id: otherId,
+          p_actor_id: otherId,
+          p_membership_id: otherId,
+          p_membership_updated_at: "2026-12-01T12:00:00.123457+00:00",
+          p_ledger_revision: "1",
+        } as const;
+        const response = await postRpc("synthetic_equity_receipt", args);
+        const receipt: unknown = await response.json();
+        checkActive();
+        return receipt;
+      },
+    );
+    await expect(withBoundEquityLedger(continuation, use)).resolves.toEqual({
+      receipt: "synthetic",
+    });
+    expect(use.mock.calls[0][0]).toEqual({
+      snapshot: { companyId, revision: "0", objects: [] },
+      selection: emptySelection,
+    });
+    expect(fetchMock.mock.calls[6]).toMatchObject([
+      new URL("https://synthetic.example/rest/v1/rpc/synthetic_equity_receipt"),
+      {
+        method: "POST",
+        cache: "no-store",
+        redirect: "error",
+        signal: verify.mock.calls[0][0],
+        headers: { Authorization: session.bearer, apikey: "fake-public-key" },
+        body: JSON.stringify({
+          p_format: "csv",
+          p_company_id: companyId,
+          p_actor_id: userId,
+          p_membership_id: grant.id,
+          p_membership_updated_at: grant.updated_at,
+          p_ledger_revision: "0",
+        }),
+      },
+    ]);
+    expect(verify).toHaveBeenCalledTimes(3);
+    expect(getUser.mock.calls).toEqual([
+      ["fake-caller-token"],
+      ["fake-caller-token"],
+    ]);
+    const { postRpc } = use.mock.calls[0][1];
+    await expect(
+      postRpc("synthetic_equity_receipt", { p_format: "csv" }),
+    ).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(11);
+  });
+
+  it("keeps the credentials on the configured RPC origin", async () => {
+    successfulRead();
+    await expect(
+      withBoundEquityLedger(initial, (_read, { postRpc }) =>
+        postRpc("https://elsewhere.example/receipt", { p_format: "csv" }),
+      ),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it.each([
+    {
+      event: "workspace change",
+      current: { ...session, companyId: otherId },
+      code: "forbidden",
+    },
+    {
+      event: "bearer rotation",
+      current: { ...session, bearer: "Bearer rotated-caller" },
+      code: "unauthenticated",
+    },
+    {
+      event: "session revocation",
+      current: { status: "unauthenticated" } as const,
+      code: "unauthenticated",
+    },
+  ])("withholds the result after $event", async ({ current, code }) => {
+    successfulRead();
+    await expect(
+      withBoundEquityLedger(initial, async () => {
+        verify.mockResolvedValueOnce(
+          current.status === "authorized"
+            ? { ...current, expiry: session.expiry }
+            : current,
+        );
+        return "synthetic result";
+      }),
+    ).rejects.toMatchObject({ code });
+  });
+
+  it.each([
+    {
+      event: "grant revocation",
+      head: [],
+      count: 0,
+      rows: [],
+      code: "forbidden",
+    },
+    {
+      event: "grant rotation",
+      head: [],
+      count: 0,
+      rows: [{ ...grant, id: otherId }],
+      code: "changed",
+    },
+    {
+      event: "changed head",
+      head: [headOf(object(1))],
+      count: 1,
+      rows: [grant],
+      code: "changed",
+    },
+  ])(
+    "withholds the result after $event",
+    async ({ head, count, rows, code }) => {
+      successfulRead();
+      await expect(
+        withBoundEquityLedger(initial, async () => {
+          fetchMock
+            .mockResolvedValueOnce(reply(head, count))
+            .mockResolvedValueOnce(reply(rows));
+          return "synthetic result";
+        }),
+      ).rejects.toMatchObject({ code });
+    },
+  );
+
+  it("cancels pending work and strips the caller's abort reason", async () => {
+    successfulRead();
+    const controller = new AbortController();
+    const result = withBoundEquityLedger(
+      initial,
+      async (_read, { signal }) => {
+        controller.abort(new Error("synthetic private abort reason"));
+        expect(signal.aborted).toBe(true);
+        return new Promise(() => {});
+      },
+      controller.signal,
+    );
+    await expect(result).rejects.toMatchObject({
+      code: "unavailable",
+      message: "The Equity ledger is unavailable.",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it("times out pending trusted work under the same read deadline", async () => {
+    vi.useFakeTimers();
+    successfulRead();
+    const use = vi.fn(async () => new Promise(() => {}));
+    const result = withBoundEquityLedger(initial, use);
+    const rejected = expect(result).rejects.toMatchObject({ code: "timeout" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await rejected;
+    expect(use).toHaveBeenCalledTimes(1);
+    expect(verify.mock.calls[0][0].aborted).toBe(true);
+  });
+
+  it.each(["before dispatch", "after parsing"] as const)(
+    "enforces the monotonic deadline %s without waiting for the timer",
+    async (when) => {
+      let now = 0;
+      vi.stubGlobal("performance", { now: () => now });
+      successfulRead();
+      fetchMock.mockResolvedValueOnce(Response.json({ receipt: "synthetic" }));
+      const use: Parameters<typeof withBoundEquityLedger>[1] = async (
+        _read,
+        { postRpc },
+      ) => {
+        if (when === "before dispatch") now = 10_000;
+        const response = await postRpc("synthetic_equity_receipt", {
+          p_format: "csv",
+        });
+        const receipt: unknown = await response.json();
+        now = 10_000;
+        return receipt;
+      };
+      await expect(withBoundEquityLedger(initial, use)).rejects.toMatchObject({
+        code: "timeout",
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(
+        when === "before dispatch" ? 6 : 7,
+      );
+      expect(verify.mock.calls[0][0].aborted).toBe(true);
+    },
+  );
 });
