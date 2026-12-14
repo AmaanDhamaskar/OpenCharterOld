@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #132 at dbc803b. Fresh independent review assigned.
 
 - changes_requested — Round 1 verified all 103 shares. Correct zero-length calendar rules and reject impossible cliffs on contingent starts.
+
+- changes_requested — Fix 1 assigned. Apply or explicitly reject zero-period calendar policies. Validate cliff feasibility before returning pending amounts and clarify statement chaining.
