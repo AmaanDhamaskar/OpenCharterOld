@@ -1,0 +1,194 @@
+[
+  {
+    "name": "cap wins after two actual leap-year days",
+    "derivation": "3650 × 0.1 × 2/365 = 2. The cap gives 22500/10000 = 2.25 versus the discounted price of 2.40 and round price of 3. The basis of 3652 buys 14608/9 shares. Issuing 1623 uses 3651.75.",
+    "input": {
+      "principal": { "amount": "3650.00", "currency": "USD" },
+      "annualRate": "0.1",
+      "accrualStart": "2024-02-28",
+      "conversionDate": "2024-03-01",
+      "dayCount": { "convention": "ACTUAL_365" },
+      "accrual": { "method": "SIMPLE" },
+      "interestTreatment": "convert",
+      "roundPrice": { "amount": "3", "currency": "USD" },
+      "cap": {
+        "valuation": { "amount": "22500", "currency": "USD" },
+        "capitalizationShares": "10000"
+      },
+      "discountRate": "0.2",
+      "priceChoice": "lowest",
+      "shareRounding": "floor"
+    },
+    "expected": {
+      "accruedInterest": "2/1",
+      "unconvertedInterest": "0/1",
+      "conversionBasis": "3652/1",
+      "conversionPrice": "9/4",
+      "priceSources": ["cap"],
+      "exactShares": "14608/9",
+      "shares": "1623",
+      "shareResidual": "1/9",
+      "moneyResidual": "1/4"
+    }
+  },
+  {
+    "name": "same-day conversion at the explicitly selected discount",
+    "derivation": "No days elapse. The selected discount gives 4 × 0.5 = 2, even though the cap price is 1. The basis of 100.50 buys 50.25 shares, rounded to 50, leaving 0.50.",
+    "input": {
+      "principal": { "amount": "100.50", "currency": "EUR" },
+      "annualRate": "0.123",
+      "accrualStart": "2024-01-31",
+      "conversionDate": "2024-01-31",
+      "dayCount": { "convention": "30_360", "variant": "30E/360" },
+      "accrual": { "method": "SIMPLE" },
+      "interestTreatment": "convert",
+      "roundPrice": { "amount": "4", "currency": "EUR" },
+      "cap": {
+        "valuation": { "amount": "200", "currency": "EUR" },
+        "capitalizationShares": "200"
+      },
+      "discountRate": "0.50",
+      "priceChoice": "discount",
+      "shareRounding": "half-even"
+    },
+    "expected": {
+      "accruedInterest": "0/1",
+      "unconvertedInterest": "0/1",
+      "conversionBasis": "201/2",
+      "conversionPrice": "2/1",
+      "priceSources": ["discount"],
+      "exactShares": "201/4",
+      "shares": "50",
+      "shareResidual": "1/4",
+      "moneyResidual": "1/2"
+    }
+  },
+  {
+    "name": "Actual/360 accrual stays outside a tied-price conversion",
+    "derivation": "36000 × 0.06 × 2/360 = 12. All interest is excluded from conversion. Both the cap and the 25% discount imply 15 per share, so 36000 buys 2400 shares.",
+    "input": {
+      "principal": { "amount": "36000", "currency": "USD" },
+      "annualRate": "0.06",
+      "accrualStart": "2024-02-28",
+      "conversionDate": "2024-03-01",
+      "dayCount": { "convention": "ACTUAL_360" },
+      "accrual": { "method": "SIMPLE" },
+      "interestTreatment": "exclude",
+      "roundPrice": { "amount": "20", "currency": "USD" },
+      "cap": {
+        "valuation": { "amount": "1500", "currency": "USD" },
+        "capitalizationShares": "100"
+      },
+      "discountRate": "0.25",
+      "priceChoice": "lowest",
+      "shareRounding": "exact"
+    },
+    "expected": {
+      "accruedInterest": "12/1",
+      "unconvertedInterest": "12/1",
+      "conversionBasis": "36000/1",
+      "conversionPrice": "15/1",
+      "priceSources": ["cap", "discount"],
+      "exactShares": "2400/1",
+      "shares": "2400",
+      "shareResidual": "0/1",
+      "moneyResidual": "0/1"
+    }
+  },
+  {
+    "name": "European 30/360 partial month with upward rounding",
+    "derivation": "Clamp January 31 to 30 and keep February 29. The convention gives 29 days, so 12000 × 0.03 × 29/360 = 29. The round price of 3 beats the cap price of 4. Rounding 12029/3 up to 4010 allocates 1 more unit of currency than the basis.",
+    "input": {
+      "principal": { "amount": "12000", "currency": "USD" },
+      "annualRate": "0.03",
+      "accrualStart": "2024-01-31",
+      "conversionDate": "2024-02-29",
+      "dayCount": { "convention": "30_360", "variant": "30E/360" },
+      "accrual": { "method": "SIMPLE" },
+      "interestTreatment": "convert",
+      "roundPrice": { "amount": "3", "currency": "USD" },
+      "cap": {
+        "valuation": { "amount": "40000", "currency": "USD" },
+        "capitalizationShares": "10000"
+      },
+      "discountRate": null,
+      "priceChoice": "lowest",
+      "shareRounding": "ceil"
+    },
+    "expected": {
+      "accruedInterest": "29/1",
+      "unconvertedInterest": "0/1",
+      "conversionBasis": "12029/1",
+      "conversionPrice": "3/1",
+      "priceSources": ["round"],
+      "exactShares": "12029/3",
+      "shares": "4010",
+      "shareResidual": "-1/3",
+      "moneyResidual": "-1/1"
+    }
+  },
+  {
+    "name": "explicit annual capitalization and a ten-day stub period",
+    "derivation": "Each completed 365-day period increases the principal and accrued balance by 10%, first to 4015 and then to 4416.50. The final 10 days accrue 4416.50 × 0.1 × 10/365 = 12.10. Interest totals 778.60 and the basis of 4428.60 buys 738.1 shares at 6.",
+    "input": {
+      "principal": { "amount": "3650", "currency": "GBP" },
+      "annualRate": "0.10",
+      "accrualStart": "2021-01-01",
+      "conversionDate": "2023-01-11",
+      "dayCount": { "convention": "ACTUAL_365" },
+      "accrual": {
+        "method": "COMPOUNDING",
+        "capitalizationDates": ["2022-01-01", "2023-01-01"]
+      },
+      "interestTreatment": "convert",
+      "roundPrice": { "amount": "6", "currency": "GBP" },
+      "cap": null,
+      "discountRate": null,
+      "priceChoice": "round",
+      "shareRounding": "toward-zero"
+    },
+    "expected": {
+      "accruedInterest": "3893/5",
+      "unconvertedInterest": "0/1",
+      "conversionBasis": "22143/5",
+      "conversionPrice": "6/1",
+      "priceSources": ["round"],
+      "exactShares": "7381/10",
+      "shares": "738",
+      "shareResidual": "1/10",
+      "moneyResidual": "3/5"
+    }
+  },
+  {
+    "name": "recurring cap price reaches an exact half-share tie",
+    "derivation": "At zero interest, the basis is 0.50. The selected cap price of 1/3 yields 1.5 shares even though the round price is lower. Rounding the tie upward to 2 shares values the issued shares at 2/3 and produces a money residual of -1/6.",
+    "input": {
+      "principal": { "amount": "0.5000", "currency": "USD" },
+      "annualRate": "0",
+      "accrualStart": "2025-11-01",
+      "conversionDate": "2025-12-01",
+      "dayCount": { "convention": "ACTUAL_365" },
+      "accrual": { "method": "SIMPLE" },
+      "interestTreatment": "convert",
+      "roundPrice": { "amount": "0.25", "currency": "USD" },
+      "cap": {
+        "valuation": { "amount": "1", "currency": "USD" },
+        "capitalizationShares": "3"
+      },
+      "discountRate": null,
+      "priceChoice": "cap",
+      "shareRounding": "half-away-from-zero"
+    },
+    "expected": {
+      "accruedInterest": "0/1",
+      "unconvertedInterest": "0/1",
+      "conversionBasis": "1/2",
+      "conversionPrice": "1/3",
+      "priceSources": ["cap"],
+      "exactShares": "3/2",
+      "shares": "2",
+      "shareResidual": "-1/2",
+      "moneyResidual": "-1/6"
+    }
+  }
+]
