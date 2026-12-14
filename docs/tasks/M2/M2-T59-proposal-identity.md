@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 confirmed all PostgreSQL digests but found aggregate validation rejected valid boundary and multi-file proposals.
 
 - changes_requested — Fix 1 assigned. Apply independent limits to each section without losing validation or bounding work too late. Test maximum native input and multi-file import with PostgreSQL answers.
+
+- changes_requested — PR #122 at 0b0e24a. Integrated T12 for the multi-file package regression. Fix 1 assigned on this base.
