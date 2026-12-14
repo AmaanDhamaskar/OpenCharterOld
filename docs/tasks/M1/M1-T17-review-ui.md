@@ -90,3 +90,5 @@ I will require a fresh reviewer for the full branch. The backend correctly rejec
 - changes_requested — Second fix after the rewrite assigned. Preserve deliberate focus moves during the decision and its follow-up read, including error paths. Retain status announcements and recovery for unavailable controls.
 
 - in_review — PR #90 at 75c8877. Fresh sixth review assigned to verify the full review UI, accessible announcements, focus recovery through the write and read, and access controls.
+
+- in_review — APPROVE. Hosted run 49231266463 passed. Independent checks passed with 2,232 unit and 76 browser tests plus six repeats. I read the full diff through the decision focus fix.
