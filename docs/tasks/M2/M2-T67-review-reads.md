@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T67-review-reads |
 | Base | milestone/M2 |
 | Depends on | T25, T57, T60, T66 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #146 at ae651ce. Third independent review assigned for full read and recovery protocol, monotonic Auth guard and browser compatibility.
 
 - in_review — APPROVE. Hosted run 49349770167 passed. 45 review client checks and 95 browser tests passed. The reviewer verified both prior findings including the pre-fetch Auth deadline.
+
+- done — PR #146 squash-merged. Verified review reads and decision recovery. T78 owns the explicit decision and T84 applies the deadline guard to T80.
