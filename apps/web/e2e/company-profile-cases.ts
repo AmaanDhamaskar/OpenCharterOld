@@ -225,10 +225,8 @@ test("a Record member sets up and edits a company profile at compact width", asy
     "2024-02-29",
   );
   const agent = page.getByRole("link", { name: "Fictional Agent Company" });
-  await expect(agent).toHaveAttribute(
-    "href",
-    `/record/directory?kind=organization&edit=${organization}`,
-  );
+  const agentDirectoryPath = `/record/directory?kind=organization&edit=${organization}`;
+  await expect(agent).toHaveAttribute("href", agentDirectoryPath);
   for (const instrument of [charter, bylaws]) {
     await expect(
       page.getByRole("link", {
@@ -238,6 +236,7 @@ test("a Record member sets up and edits a company profile at compact width", asy
     ).toHaveAttribute("href", instrument.href);
   }
   await agent.press("Enter");
+  await expect(page).toHaveURL(agentDirectoryPath);
   await expect(page.getByLabel("New name")).toHaveValue(
     "Fictional Agent Company",
   );
@@ -245,7 +244,15 @@ test("a Record member sets up and edits a company profile at compact width", asy
     .locator("main")
     .getByRole("link", { name: "Company record", exact: true })
     .press("Enter");
+  await expect(page).toHaveURL("/record");
+  await expect(
+    page.getByRole("heading", { name: "Company profile", exact: true }),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Leadership history" }).press("Enter");
+  await expect(page).toHaveURL("/record/appointments");
+  await expect(
+    page.getByRole("heading", { name: "No appointments yet", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Leadership history" }),
   ).toBeVisible();
