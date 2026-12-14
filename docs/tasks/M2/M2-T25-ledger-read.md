@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T25-ledger-read |
 | Base | milestone/M2 |
 | Depends on | T06, T04 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Verify exact bearer after final REST calls, validate original integer tokens, enforce monotonic deadline and use shared T04 eligibility.
 
 - in_review — PR #111 at 564245b. Fix 1 adds final Auth verification, original numeric token and monotonic deadline checks, and shared T04 permissions. Independent second review assigned.
+
+- changes_requested — Round 2 confirmed prior fixes. A grant change or posting during Auth can escape the current comparison. Queue fix 2 to bracket the final validation point with matching head and grant reads and accurately specify the consistency guarantee.
