@@ -1,0 +1,133 @@
+{
+  "id": "series-seed",
+  "simulatorExitCase": false,
+  "source": {
+    "url": "https://bookface-static.ycombinator.com/assets/ycdc/SAFE%20User%20Guide-a47c6588327d73aa2799e61ed7c2cae9f1a0ee9acfa9c43b62039dc06e715832.pdf#page=22",
+    "edition": "Linked 33-page Post-Money SAFE User Guide with February 2023 v1.2 changelog",
+    "location": "Appendix II, Example 1, question 5, PDF pages 22\u201324",
+    "reported": {
+      "roundPriceUsd": "0.6577",
+      "safeAShares": "590334",
+      "safeBShares": "1216360",
+      "wholeNewShares": "3344990",
+      "leadShares": "2508742",
+      "proRataShares": "344533",
+      "otherNewShares": "491715",
+      "fullyDilutedClosingShares": "16724684"
+    }
+  },
+  "inputs": {
+    "currency": "USD",
+    "capitalization": {
+      "commonShares": "9250000",
+      "grantedOptions": "300000",
+      "promisedOptions": "350000",
+      "availableOptions": "100000"
+    },
+    "safes": {
+      "safe-a": {
+        "purchaseUsd": "200000",
+        "postMoneyCapUsd": "4000000"
+      },
+      "safe-b": {
+        "purchaseUsd": "800000",
+        "postMoneyCapUsd": "8000000"
+      }
+    },
+    "financing": {
+      "preMoneyValuationUsd": "8800000",
+      "newCashTargetUsd": "2200000",
+      "leadCashTargetUsd": "1650000",
+      "publishedAvailablePoolTargetRate": "0.10",
+      "poolIncreaseShares": "1573000",
+      "proRataParticipant": "safe-b"
+    }
+  },
+  "expected": {
+    "fractionalConversionCapitalizationShares": "35420000/3",
+    "safes": {
+      "safe-a": {
+        "conversionBasis": "cap",
+        "stockClass": "safe-a-preferred",
+        "capPriceUsd": "2000000/5903333",
+        "wholeShares": "590333",
+        "unissuedFractionalShares": "3/10"
+      },
+      "safe-b": {
+        "conversionBasis": "round",
+        "stockClass": "round-preferred",
+        "capPriceUsd": "4000000/5903333",
+        "wholeShares": "1216333",
+        "unissuedFractionalShares": "3/11"
+      }
+    },
+    "financing": {
+      "roundPriceUsd": "4400000/6689833",
+      "wholeNewShares": "3344916",
+      "leadShares": "2508687",
+      "proRataShares": "344596",
+      "otherNewShares": "491633",
+      "unissuedFractionalShares": "1/2",
+      "unacceptedCashUsd": "2200000/6689833"
+    },
+    "ownership": {
+      "before": {
+        "byParticipant": {
+          "founders": "9250000/10000000",
+          "safe-a": "0/10000000",
+          "safe-b": "0/10000000",
+          "lead": "0/10000000",
+          "other-new": "0/10000000",
+          "granted-options": "300000/10000000",
+          "promised-options": "350000/10000000",
+          "available-options": "100000/10000000"
+        },
+        "byClass": {
+          "common": "9250000/10000000",
+          "safe-a-preferred": "0/10000000",
+          "safe-b-preferred": "0/10000000",
+          "round-preferred": "0/10000000",
+          "option-plan": "750000/10000000"
+        }
+      },
+      "afterConversion": {
+        "byParticipant": {
+          "founders": "9250000/11806666",
+          "safe-a": "590333/11806666",
+          "safe-b": "1216333/11806666",
+          "lead": "0/11806666",
+          "other-new": "0/11806666",
+          "granted-options": "300000/11806666",
+          "promised-options": "350000/11806666",
+          "available-options": "100000/11806666"
+        },
+        "byClass": {
+          "common": "9250000/11806666",
+          "safe-a-preferred": "590333/11806666",
+          "safe-b-preferred": "0/11806666",
+          "round-preferred": "1216333/11806666",
+          "option-plan": "750000/11806666"
+        }
+      },
+      "afterFinancing": {
+        "byParticipant": {
+          "founders": "9250000/16724582",
+          "safe-a": "590333/16724582",
+          "safe-b": "1560929/16724582",
+          "lead": "2508687/16724582",
+          "other-new": "491633/16724582",
+          "granted-options": "300000/16724582",
+          "promised-options": "350000/16724582",
+          "available-options": "1673000/16724582"
+        },
+        "byClass": {
+          "common": "9250000/16724582",
+          "safe-a-preferred": "590333/16724582",
+          "safe-b-preferred": "0/16724582",
+          "round-preferred": "4561249/16724582",
+          "option-plan": "2323000/16724582"
+        }
+      }
+    }
+  }
+}
