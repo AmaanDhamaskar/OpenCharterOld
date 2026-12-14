@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #146 at e66fe87. Fresh independent review assigned.
 
 - changes_requested — Review 1 found incorrect PostgREST error mapping and late requests after the operation deadline.
+
+- changes_requested — Fix 1 assigned. Verify bounded PostgREST errors and check time before every dispatch and after synchronous decoding.
