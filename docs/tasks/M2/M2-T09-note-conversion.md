@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned on PR #103. Reject unsupported or inapplicable terms throughout the input, test the denials and the Bond Basis January boundary.
 
 - in_review — PR #103 at da443ee. Fix 1 enforces the supported terms and Bond Basis boundary. Independent second review assigned.
+
+- in_review — APPROVE. Hosted run 49264997015 passed. Six golden fixtures and the Bond Basis boundary reproduced. Unsupported terms denied. 2,462 tests passed.
