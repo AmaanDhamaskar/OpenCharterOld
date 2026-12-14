@@ -31,13 +31,14 @@ dates must be on or after issuance and all known prerequisite dates, including d
 through unresolved conditions. A relative occurrence uses the completion date of its explicit
 anchor. Its first payable installment must satisfy the same date ordering, even when another
 prerequisite is unresolved. A blocked condition with a fixed date keeps that date in the timing
-calculation. An unknown anchor supplies an earliest possible completion date. The resolver
-applies the installment spacing and cliff to that bound, including any later prerequisite that
-constrains the first payable installment. It uses the resulting completion bound to reject
-downstream dates that are too early. Bounds describe the earliest dates permitted by the
-available evidence. The resolver keeps a lower bound for uncertain anchor dates. Later evidence can
-expose additional constraints, including overlaps between the possible dates of unresolved
-branches. Dates are civil dates in the four-digit year range,
+calculation. Timing validation propagates an earliest and a latest possible date through prerequisites.
+Fixed and recorded descendants can narrow the latest date of an unrecorded anchor, including
+through intervening events and relative schedules. The first payable installment must fall on
+or after every prerequisite, and the final installment must fit the completion range. The
+resolver rejects empty ranges. A condition awaiting evidence remains unresolved even if its
+range contains a single date. For a monthly rule that uses an unrecorded start's day of month,
+each trial uses one shared day across all branches and restricts the start to actual occurrences
+of that day. Dates are civil dates in the four-digit year range,
 with UTC used for calendar arithmetic. Days add elapsed calendar days. Months advance from the original anchor month by
 `length × installment`, then apply the specified day and clamp to the end of the target month.
 `VESTING_START_DAY_OR_LAST_DAY_OF_MONTH` requires a unique preceding start condition and uses
@@ -46,11 +47,13 @@ once. A cliff at installment two or later combines the first installments throug
 its scheduled date.
 
 Amounts are allocated in civil date order. On the same date, the ordered `next_condition_ids`
-lists supply sibling priority among installments on that date, even when intervening siblings
-vest on other dates. Completion of a prerequisite takes precedence over sibling priority. When
-same-day preferences conflict, the resolver considers preferences in prerequisite order and
-keeps each preference that can coexist with the required order and earlier preferences. It
-visits independent roots by opaque ID and follows their declared links to break ties.
+lists supply sibling priority among installments on that date, including nonadjacent siblings.
+Completion of a prerequisite takes precedence over sibling priority. The resolver first tries
+each list's adjacent preferences, which imply the full order when they can coexist. For a date
+with a conflict, it considers all earlier-to-later pairs in the same-day lists, using
+prerequisite order for the earlier sibling and declared list order for competing preferences.
+It retains each pair that can coexist with the required order and preferences it already kept.
+It visits independent roots by opaque ID and follows their declared links to break ties.
 Unresolved conditions are reserved after dated installments in prerequisite order.
 
 ## Exact allocation
@@ -83,9 +86,12 @@ impossible dates, inverted or excessive ratios, fractional quantities incompatib
 allocation, over-allocation, or ambiguous remainder bases. T15 rejects malformed references,
 cycles, and schema errors before this function runs. The resolver checks at most 10,000 nominal
 installments per security, including cliff installments and unresolved occurrences, with at most
-100,000 traversed edges in the additional ancestry checks. The same-day ordering pass has a
-separate 100,000-visit budget for installment comparisons and conflict traversal. A monthly
-schedule whose start day is unknown considers at most 31 possible days. T02 bounds exact arithmetic.
+100,000 traversed edges in the additional ancestry checks. The date-range pass uses a separate
+budget of 100,000 condition and prerequisite visits across forward and backward passes and up to
+31 unknown start-day trials. Bounds on relative dates use binary searches over four-digit civil
+dates. A graph requiring more visits to converge is unsupported. The same-day ordering pass
+allows 100,000 visits for installment comparisons, sibling pairs and conflict traversal. Dense
+conflicting lists can exceed this budget. T02 bounds exact arithmetic.
 Unsupported timing and calculation limits return errors without a partial result.
 
 This is an internal API using the existing pinned OCF v1.2.1 schemas and exact arithmetic.

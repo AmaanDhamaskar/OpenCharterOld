@@ -545,6 +545,47 @@ describe("v1 vesting conditions by security", () => {
     },
   );
 
+  it("preserves a feasible nonadjacent sibling preference across a hard conflict", () => {
+    const half = { portion: { numerator: "1", denominator: "2" } };
+    const date = "2024-02-04";
+    const siblings = [
+      { ...absolute("first", date), ...half },
+      { ...absolute("second", date), quantity: "0" },
+      { ...absolute("third", date, ["second"]), ...half },
+    ];
+    for (const permutation of [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ]) {
+      const records = [
+        stock("award", "1"),
+        terms([
+          ...permutation.map((index) => siblings[index]),
+          { ...absolute("a-extra", issuedOn, ["third"]), quantity: "0" },
+          {
+            ...absolute("b-parent", issuedOn, ["first", "second", "third"]),
+            quantity: "0",
+          },
+        ]),
+      ];
+      if (permutation[0] === 1) records.reverse();
+      const result = resolved(
+        resolveVestingConditions(snapshot(records), "award"),
+      );
+      expect(dated(result)).toEqual([
+        ["a-extra", issuedOn, "0", "1"],
+        ["b-parent", issuedOn, "0", "1"],
+        ["first", date, "0", "1"],
+        ["third", date, "1", "1"],
+        ["second", date, "0", "1"],
+      ]);
+    }
+  });
+
   it("orders recurring completion before a dependent's same-day installment", () => {
     const result = resolved(
       resolveVestingConditions(
@@ -962,6 +1003,157 @@ describe("v1 vesting conditions by security", () => {
       ).toEqual(["start", "cliff", "dependent"]);
     },
   );
+
+  it.each([
+    ["absolute", "2024-01-01", "2024-01-10", false],
+    ["recorded", "2024-01-01", "2024-01-10", false],
+    ["absolute", "2024-01-01", "2024-01-08", true],
+    ["recorded", "2024-01-03", "2024-01-10", true],
+  ])(
+    "uses the %s descendant at %s to check an unknown weekly start with a gate at %s",
+    (kind, deadline, gate, possible) => {
+      const records = [
+        stock(),
+        terms([
+          commencement(["pending"]),
+          eventCondition("pending", "0", ["deadline"]),
+          kind === "recorded"
+            ? eventCondition("deadline", "0")
+            : { ...absolute("deadline", deadline), quantity: "0" },
+          { ...absolute("gate", gate, ["weekly"]), quantity: "0" },
+          {
+            ...relative("weekly", { type: "DAYS", length: 7, occurrences: 2 }),
+            ...full,
+          },
+        ]),
+        ...(kind === "recorded" ? [facts("deadline", deadline)] : []),
+      ];
+      const result = resolveVestingConditions(snapshot(records), "award");
+      if (!possible) {
+        expect(result).toMatchObject({ ok: false, code: "invalid_date_order" });
+        return;
+      }
+      expect(resolved(result).unresolved).toHaveLength(4);
+      expect(resolved(result).unresolved).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            conditionId: "start",
+            reason: "missing_record",
+          }),
+          expect.objectContaining({
+            conditionId: "pending",
+            reason: "unresolved_prerequisite",
+          }),
+          expect.objectContaining({
+            conditionId: "deadline",
+            reason: "unresolved_prerequisite",
+          }),
+          expect.objectContaining({
+            conditionId: "weekly",
+            reason: "unresolved_prerequisite",
+          }),
+        ]),
+      );
+    },
+  );
+
+  it("propagates a fixed deadline back through a relative cliff", () => {
+    const records = [
+      stock(),
+      terms([
+        commencement(),
+        {
+          ...relative(
+            "cliff",
+            { type: "DAYS", length: 7, occurrences: 3, cliff_installment: 2 },
+            "start",
+            ["deadline"],
+          ),
+          quantity: "0",
+        },
+        { ...absolute("deadline", "2024-01-22"), quantity: "0" },
+        { ...absolute("gate", "2024-01-10", ["weekly"]), quantity: "0" },
+        {
+          ...relative("weekly", { type: "DAYS", length: 7, occurrences: 2 }),
+          ...full,
+        },
+      ]),
+    ];
+    expect(resolveVestingConditions(snapshot(records), "award")).toMatchObject({
+      ok: false,
+      code: "invalid_date_order",
+    });
+  });
+
+  it.each([
+    ["2024-03-30", false],
+    ["2024-03-31", true],
+  ])(
+    "uses one unknown start day across separate monthly branches checked against %s",
+    (deadline, possible) => {
+      const period = {
+        type: "MONTHS",
+        length: 2,
+        occurrences: 1,
+        day_of_month: "VESTING_START_DAY_OR_LAST_DAY_OF_MONTH",
+      };
+      const result = resolveVestingConditions(
+        snapshot([
+          stock("award", "18", "2024-01-30"),
+          terms([
+            commencement(["anchor"]),
+            { ...absolute("anchor", "2024-01-31"), quantity: "0" },
+            { ...absolute("gate", "2024-03-31", ["left"]), quantity: "0" },
+            { ...relative("left", period, "anchor"), quantity: "0" },
+            { ...relative("right", period, "anchor", ["deadline"]), ...full },
+            { ...absolute("deadline", deadline), quantity: "0" },
+          ]),
+        ]),
+        "award",
+      );
+      if (!possible) {
+        expect(result).toMatchObject({ ok: false, code: "invalid_date_order" });
+        return;
+      }
+      expect(resolved(result).unresolved).toContainEqual(
+        expect.objectContaining({
+          conditionId: "start",
+          reason: "missing_record",
+        }),
+      );
+    },
+  );
+
+  it("rejects relative constraints that cannot be settled within the date budget", () => {
+    const independent = Array.from({ length: 320 }, (_, index) => ({
+      ...absolute(`independent-${index}`, issuedOn),
+      quantity: "0",
+    }));
+    // The later relative prerequisite is always one day after the dependent.
+    // Each pass tightens the shared anchor, whose initial range spans millennia.
+    const precedent = {
+      ...relative(
+        "precedent",
+        { type: "DAYS", length: 2, occurrences: 1 },
+        "start",
+        ["early"],
+      ),
+      quantity: "0",
+    };
+    const early = {
+      ...relative("early", { type: "DAYS", length: 1, occurrences: 1 }),
+      ...full,
+    };
+    expect(
+      resolveVestingConditions(
+        snapshot([
+          stock(),
+          terms([commencement(), precedent, early, ...independent]),
+        ]),
+        "award",
+      ),
+    ).toMatchObject({ ok: false, code: "calculation_limit" });
+  });
 
   it("bounds ancestry traversals independently of the installment limit", () => {
     const count = 320;
