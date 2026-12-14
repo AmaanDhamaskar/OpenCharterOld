@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T17-review-ui |
 | Base | milestone/M1 |
 | Depends on | T14, T16, T59, T62, T63, T66, T55, T71, T73 |
@@ -92,3 +92,5 @@ I will require a fresh reviewer for the full branch. The backend correctly rejec
 - in_review — PR #90 at 75c8877. Fresh sixth review assigned to verify the full review UI, accessible announcements, focus recovery through the write and read, and access controls.
 
 - in_review — APPROVE. Hosted run 49231266463 passed. Independent checks passed with 2,232 unit and 76 browser tests plus six repeats. I read the full diff through the decision focus fix.
+
+- done — PR #90 squash-merged. Exact-version review, explicit decisions and citation navigation verified. The remaining focus note is a documentation clarification.
