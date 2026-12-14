@@ -1,13 +1,31 @@
 import { types } from "node:util";
 import {
   inspectOcfJson,
-  OCF_VALIDATION_LIMITS as limits,
+  isForbiddenOcfKey,
+  isUnsafeOcfText,
+  OCF_VALIDATION_LIMITS as fileLimits,
   type OcfJson,
 } from "./json-input.ts";
 
 export const OCF_JSON_MAX_BYTES = 8 * 1024 * 1024;
 
-const diagnostics = {
+// T47 section ceilings plus room for T48 response metadata and framing.
+export const PROPOSAL_JSON_MAX_BYTES =
+  8 * 1024 * 1024 + 2 * 1024 * 1024 + 64 * 1024 + 64 * 1024;
+
+type Limits = Record<keyof typeof fileLimits, number>;
+
+const proposalLimits: Limits = {
+  ...fileLimits,
+  depth: fileLimits.depth + 2, // Response root and the objects array.
+  // At least two JSON bytes per value, apart from the single root token.
+  // The 8 MiB objects section dominates. T59 caps evidence at 100,000
+  // values and the remaining two allowances are 64 KiB each.
+  nodes: 4_400_000,
+  textLength: PROPOSAL_JSON_MAX_BYTES,
+};
+
+const fileDiagnostics = {
   invalid_utf8: "OCF file must contain valid UTF-8.",
   invalid_json: "OCF file must contain one valid JSON value.",
   duplicate_key: "OCF JSON contains a duplicate object key.",
@@ -15,7 +33,16 @@ const diagnostics = {
   input_limit: "OCF JSON exceeds an input limit.",
 } as const;
 
-type Code = keyof typeof diagnostics;
+type Code = keyof typeof fileDiagnostics;
+
+const proposalDiagnostics: Record<Code, string> = {
+  invalid_utf8: "Equity response must contain valid UTF-8.",
+  invalid_json: "Equity response must contain one valid JSON value.",
+  duplicate_key: "Equity response contains a duplicate object key.",
+  unsafe_input: "Equity response contains an unsupported key or value.",
+  input_limit: "Equity response exceeds an input limit.",
+};
+
 type Result =
   { ok: true; value: OcfJson } | { ok: false; code: Code; message: string };
 
@@ -31,6 +58,18 @@ class ScanFailure {
 
 /** Decode one file before selecting and applying its official OCF schema. */
 export function decodeOcfJsonBytes(bytes: Uint8Array): Result {
+  return decodeJsonBytes(bytes, "file");
+}
+
+/** Decode one scalar Equity RPC response before applying its read contract. */
+export function decodeProposalJsonBytes(bytes: Uint8Array): Result {
+  return decodeJsonBytes(bytes, "proposal");
+}
+
+function decodeJsonBytes(bytes: Uint8Array, kind: "file" | "proposal"): Result {
+  const isProposal = kind === "proposal";
+  const diagnostics = isProposal ? proposalDiagnostics : fileDiagnostics;
+  const maxBytes = isProposal ? PROPOSAL_JSON_MAX_BYTES : OCF_JSON_MAX_BYTES;
   const fail = (code: Code): Result => ({
     ok: false,
     code,
@@ -44,9 +83,7 @@ export function decodeOcfJsonBytes(bytes: Uint8Array): Result {
   ) {
     return fail("unsafe_input");
   }
-  if (
-    Reflect.get(typedArrayPrototype, "byteLength", bytes) > OCF_JSON_MAX_BYTES
-  ) {
+  if (Reflect.get(typedArrayPrototype, "byteLength", bytes) > maxBytes) {
     return fail("input_limit");
   }
 
@@ -61,9 +98,10 @@ export function decodeOcfJsonBytes(bytes: Uint8Array): Result {
   }
 
   try {
-    scanJson(source);
+    scanJson(source, isProposal ? proposalLimits : fileLimits, isProposal);
     const value = JSON.parse(source) as OcfJson;
-    const issue = inspectOcfJson(value);
+    // Preserve the order of diagnostics from the original OCF file guard.
+    const issue = isProposal ? undefined : inspectOcfJson(value);
     return issue ? fail(issue) : { ok: true, value };
   } catch (error) {
     if (error instanceof ScanFailure) return fail(error.code);
@@ -90,10 +128,11 @@ function exactSafeInteger(match: RegExpExecArray): boolean {
   return Number.isSafeInteger(value) && !Object.is(value, -0);
 }
 
-function scanJson(source: string): void {
+function scanJson(source: string, limits: Limits, checkDecodedText: boolean) {
   const whitespace = /[ \t\r\n]*/y;
   const number = /-?(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?/y;
   const hexEscape = /[0-9a-fA-F]{4}/y;
+  const literals = ["true", "false", "null"];
   let cursor = 0;
   let nodes = 0;
   let textLength = 0;
@@ -117,12 +156,14 @@ function scanJson(source: string): void {
   function scanString() {
     expect('"');
     let length = 0;
+    let hasUnicodeEscape = false;
     while (!take('"')) {
       if (cursor >= source.length || source.charCodeAt(cursor) < 32) {
         throw new ScanFailure("invalid_json");
       }
       if (take("\\")) {
         if (take("u")) {
+          hasUnicodeEscape = true;
           hexEscape.lastIndex = cursor;
           if (!hexEscape.test(source)) throw new ScanFailure("invalid_json");
           cursor = hexEscape.lastIndex;
@@ -139,6 +180,7 @@ function scanJson(source: string): void {
         throw new ScanFailure("input_limit");
       }
     }
+    return hasUnicodeEscape;
   }
 
   function scanObject(depth: number) {
@@ -152,6 +194,12 @@ function scanJson(source: string): void {
       scanString();
       const key = JSON.parse(source.slice(start, cursor)) as string;
       if (keys.has(key)) throw new ScanFailure("duplicate_key");
+      if (
+        checkDecodedText &&
+        (isForbiddenOcfKey(key) || isUnsafeOcfText(key))
+      ) {
+        throw new ScanFailure("unsafe_input");
+      }
       keys.add(key);
       skipWhitespace();
       expect(":");
@@ -180,8 +228,21 @@ function scanJson(source: string): void {
     skipWhitespace();
     if (take("{")) return scanObject(depth);
     if (take("[")) return scanArray(depth);
-    if (source[cursor] === '"') return scanString();
-    for (const literal of ["true", "false", "null"]) {
+    if (source[cursor] === '"') {
+      const start = cursor;
+      const hasUnicodeEscape = scanString();
+      // Fatal UTF-8 and the JSON grammar already exclude raw surrogates and
+      // NUL. Only Unicode escapes can introduce them in a string value.
+      if (
+        checkDecodedText &&
+        hasUnicodeEscape &&
+        isUnsafeOcfText(JSON.parse(source.slice(start, cursor)) as string)
+      ) {
+        throw new ScanFailure("unsafe_input");
+      }
+      return;
+    }
+    for (const literal of literals) {
       if (source.startsWith(literal, cursor)) {
         cursor += literal.length;
         return;

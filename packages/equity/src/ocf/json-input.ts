@@ -30,6 +30,14 @@ const { isRawJSON } = JSON as JSON & {
 type JsonIssue = "unsafe_input" | "input_limit";
 type JsonUsage = { nodes: number; depth: number; textLength: number };
 
+export function isForbiddenOcfKey(key: string): boolean {
+  return forbiddenKeys.has(key);
+}
+
+export function isUnsafeOcfText(value: string): boolean {
+  return value.includes("\0") || unpairedSurrogate.test(value);
+}
+
 /** Inspect only ordinary JSON values before allowing a schema to read them. */
 export function inspectOcfJson(input: unknown): JsonIssue | undefined {
   const measured = measureOcfJson(input);
@@ -48,8 +56,7 @@ export function measureOcfJson(input: unknown): JsonUsage | JsonIssue {
     textLength += value.length;
     if (value.length > limits.stringLength || textLength > limits.textLength)
       return "input_limit";
-    if (value.includes("\0") || unpairedSurrogate.test(value))
-      return "unsafe_input";
+    if (isUnsafeOcfText(value)) return "unsafe_input";
   }
 
   function visit(value: unknown, depth: number): JsonIssue | undefined {
@@ -94,7 +101,7 @@ export function measureOcfJson(input: unknown): JsonUsage | JsonIssue {
       }
       if (
         typeof key !== "string" ||
-        forbiddenKeys.has(key) ||
+        isForbiddenOcfKey(key) ||
         (array && key !== String(index))
       ) {
         return "unsafe_input";
