@@ -136,7 +136,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T71](M1/M1-T71-vault-actions-ui.md) | Edit vault metadata and download exact originals | done | `task/M1-T71-vault-actions-ui` | 1 | PR #88 squash-merged. Metadata editing and exact original downloads are available under current authority. |
 | [M1-T72](M1/M1-T72-history-sources.md) | Verify exact source links for workspace history | done | `task/M1-T72-history-sources` | 2 | PR #84 squash-merged. The helper resolves exact source links for an explicitly selected event. T22 owns timeline integration. |
 | [M1-T73](M1/M1-T73-viewer-citations.md) | Show an exact citation on one authorized page at a time | done | `task/M1-T73-viewer-citations` | 1 | PR #86 squash-merged. T17 can present one authorized page and focus the exact occurrence without preloading the entire file. |
-| [M1-T74](M1/M1-T74-history-presentation.md) | Describe historical states and event changes for the timeline | in_review | `task/M1-T74-history-presentation` | 1 | PR #92 at 7ceb85c. Fresh second review assigned for cross-company isolation and manual citations. |
+| [M1-T74](M1/M1-T74-history-presentation.md) | Describe historical states and event changes for the timeline | in_review | `task/M1-T74-history-presentation` | 2 | APPROVE. Hosted run 49212241185 passed. Reviewer passed 2,228 unit tests, including cross-company result isolation. |
 
 ## Local verification environment
 
