@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T02-exact-arithmetic |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Ready for assignment.
+
+- in_progress — Executor assigned the new package manifest and exact arithmetic. Work independently of T01 reference files and T03 fixture data.

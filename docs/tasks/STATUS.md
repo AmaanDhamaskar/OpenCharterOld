@@ -144,7 +144,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
 | [M2-T01](M2/M2-T01-ocf-reference.md) | Pin and verify official Open Cap Format schemas | in_progress | `task/M2-T01-ocf-reference` | 0 | Executor assigned the separately licensed official schema files, attribution and offline integrity checks. Keep the unmodified upstream material separate from application code. |
-| [M2-T02](M2/M2-T02-exact-arithmetic.md) | Create the equity package and exact arithmetic primitives | todo | `task/M2-T02-exact-arithmetic` | 0 | Ready for assignment. |
+| [M2-T02](M2/M2-T02-exact-arithmetic.md) | Create the equity package and exact arithmetic primitives | in_progress | `task/M2-T02-exact-arithmetic` | 0 | Executor assigned the new package manifest and exact arithmetic. Work independently of T01 reference files and T03 fixture data. |
 | [M2-T03](M2/M2-T03-safe-examples.md) | Independently derive published SAFE conversion golden cases | todo | `task/M2-T03-safe-examples` | 0 | Ready for assignment. |
 | [M2-T04](M2/M2-T04-equity-permissions.md) | Define and test company-scoped Equity permissions | todo | `task/M2-T04-equity-permissions` | 0 | Ready for assignment. |
 
