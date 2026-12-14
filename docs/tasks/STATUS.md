@@ -170,7 +170,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T25](M2/M2-T25-ledger-read.md) | Read complete scoped OCF revisions with current authority | done | `task/M2-T25-ledger-read` | 4 | PR #111 squash-merged. Round 4 verified complete RLS-scoped reads around the final bearer verification instant. |
 | [M2-T26](M2/M2-T26-equity-transport.md) | Add authenticated private Equity request transport | done | `task/M2-T26-equity-transport` | 1 | PR #126 squash-merged. Receiver verified with all operations disabled pending T58 and T28. |
 | [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Read existing transaction evidence via T73 alongside T66 before validating a proposal or its execution. |
-| [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Connect only the verified T68 adapter and T27 handlers. Own isolated end-to-end storage verification. |
+| [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Require T83 and T84 before enabling production handlers. Confirm anonymous Auth callers receive no ledger access and cannot initiate a posting even with an otherwise eligible grant. |
 | [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Use the verified T80 grant and revision for T67 and the T73 review snapshot. |
 | [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Use T77 for authenticated proposal submission. The browser must preserve exact package bytes. |
 | [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Use T76 for the exact authorized export and audit receipt. T31 owns assembly, final check and protected delivery. |
@@ -225,6 +225,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T80](M2/M2-T80-bound-ledger-read.md) | Bind web ledger reads to an exact grant and revision | todo | `task/M2-T80-bound-ledger-read` | 0 | Wait for T60, T66, T73. |
 | [M2-T81](M2/M2-T81-holder-mapping.md) | Bind an authenticated member to an approved stakeholder record | in_review | `task/M2-T81-holder-mapping` | 0 | PR #148 at fe14a39. Fresh independent review assigned. |
 | [M2-T82](M2/M2-T82-posting-capacity.md) | Check cumulative ledger read and export capacity before posting | todo | `task/M2-T82-posting-capacity` | 0 | Wait for T13, T15, T23, T59, T66. |
+| [M2-T83](M2/M2-T83-ledger-session-policy.md) | Require a non-anonymous Auth session for direct Equity reads | todo | `task/M2-T83-ledger-session-policy` | 0 | Wait for T06, T24, T53, T81. |
+| [M2-T84](M2/M2-T84-equity-session-checks.md) | Reject anonymous Auth users at the web and worker boundaries | todo | `task/M2-T84-equity-session-checks` | 0 | Wait for T26, T57, T68, T73, T80. |
 
 ## Local verification environment
 

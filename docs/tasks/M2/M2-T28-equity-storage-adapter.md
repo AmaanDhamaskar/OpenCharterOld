@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T28-equity-storage-adapter |
 | Base | milestone/M2 |
-| Depends on | T27, T68 |
+| Depends on | T27, T68, T83, T84 |
 | Requirements | EQ-1, EQ-2, EQ-4, EQ-11, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T27.
 
 - todo — Connect only the verified T68 adapter and T27 handlers. Own isolated end-to-end storage verification.
+
+- todo — Require T83 and T84 before enabling production handlers. Confirm anonymous Auth callers receive no ledger access and cannot initiate a posting even with an otherwise eligible grant.
