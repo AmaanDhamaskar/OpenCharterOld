@@ -214,7 +214,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T69](M2/M2-T69-posting-preview.md) | Validate the complete proposed ledger for review and execution | todo | `task/M2-T69-posting-preview` | 0 | Wait for T13, T21, T24, T60. |
 | [M2-T70](M2/M2-T70-worker-restart-test.md) | Make extraction restart checks observe the bound listener | done | `task/M2-T70-worker-restart-test` | 2 | PR #129 squash-merged. Worker fixture uses distinct ports and checks readiness before each claim. No runtime change. |
 | [M2-T71](M2/M2-T71-proposal-json.md) | Decode complete Equity proposal responses without losing JSON tokens | done | `task/M2-T71-proposal-json` | 1 | PR #136 squash-merged. Aggregate decoder accepts bounded multi-file proposals while preserving individual file limits. T72 and T60 verify the decoded shapes. |
-| [M2-T72](M2/M2-T72-review-metadata.md) | Verify admin queue pages and historical decision receipts | in_progress | `task/M2-T72-review-metadata` | 0 | Executor assigned exact administration queue and decision metadata checks with the T71 decoder. Keep summary and receipt verification separate from authority to execute. |
+| [M2-T72](M2/M2-T72-review-metadata.md) | Verify admin queue pages and historical decision receipts | in_review | `task/M2-T72-review-metadata` | 0 | PR #139 at 761444b. Fresh independent review assigned. |
 | [M2-T73](M2/M2-T73-posted-evidence-reader.md) | Load authorized instrument and consent links with a ledger snapshot | todo | `task/M2-T73-posted-evidence-reader` | 0 | Wait for T24, T66, T71. |
 | [M2-T74](M2/M2-T74-warrant-replay.md) | Reconcile warrant exercises and outstanding rights | todo | `task/M2-T74-warrant-replay` | 0 | Wait for T02, T15, T16. |
 

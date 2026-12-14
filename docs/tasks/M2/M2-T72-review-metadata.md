@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T72-review-metadata |
 | Base | milestone/M2 |
 | Depends on | T22, T48, T56, T71 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T22, T48, T56, T71.
 
 - in_progress — Executor assigned exact administration queue and decision metadata checks with the T71 decoder. Keep summary and receipt verification separate from authority to execute.
+
+- in_review — PR #139 at 761444b. Fresh independent review assigned.
