@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T15-ocf-relationships |
 | Base | milestone/M2 |
 | Depends on | T05 |
@@ -56,3 +56,5 @@ Limit the next implementation to conversion and award outputs and their tests an
 - changes_requested — Round 3 blocked. After personal review of both fixes and pinned schemas, rewrote the remaining scope for output relationships. Retain the existing reference and replay checks.
 
 - changes_requested — Rewritten task assigned for round 4. Check capitalization evidence separately from parentage, settlement plan continuity and determinate conversion classes.
+
+- in_review — PR #114 at df171e8. Rewritten scope covers same-day conversion evidence, plan continuity and determinate class targets. All 50 index tests passed. Independent fourth review assigned.
