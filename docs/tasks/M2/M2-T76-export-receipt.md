@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T76-export-receipt |
 | Base | milestone/M2 |
-| Depends on | T53, T60, T66 |
+| Depends on | T53, T60, T66, T80 |
 | Requirements | EQ-1, EQ-2, EQ-11, REC-9, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T53, T60, T66.
+
+- todo — Use T80 to bind export to the exact read and recheck before release. Clarify the direct caller in docs/equity-export-authorization.md.

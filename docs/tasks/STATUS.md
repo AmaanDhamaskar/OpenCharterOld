@@ -171,7 +171,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T26](M2/M2-T26-equity-transport.md) | Add authenticated private Equity request transport | done | `task/M2-T26-equity-transport` | 1 | PR #126 squash-merged. Receiver verified with all operations disabled pending T58 and T28. |
 | [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Read existing transaction evidence via T73 alongside T66 before validating a proposal or its execution. |
 | [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Connect only the verified T68 adapter and T27 handlers. Own isolated end-to-end storage verification. |
-| [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Use T78 for the decision and posting handoff. Require explicit review of T69 effects, keep recovery separate from confirmation and verify via real browser tests. |
+| [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Use the verified T80 grant and revision for T67 and the T73 review snapshot. |
 | [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Use T77 for authenticated proposal submission. The browser must preserve exact package bytes. |
 | [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Use T76 for the exact authorized export and audit receipt. T31 owns assembly, final check and protected delivery. |
 | [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Use T77 for validated native submission. Keep authority and evidence out of URLs. |
@@ -218,10 +218,11 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T73](M2/M2-T73-posted-evidence-reader.md) | Load authorized instrument and consent links with a ledger snapshot | in_review | `task/M2-T73-posted-evidence-reader` | 0 | PR #144 at a2a083f. Fresh independent review assigned. |
 | [M2-T74](M2/M2-T74-warrant-replay.md) | Reconcile warrant exercises and outstanding rights | in_review | `task/M2-T74-warrant-replay` | 1 | PR #141 at 4493f8f. Second independent review assigned for trigger dates, automatic settlement and stock cutoff binding. |
 | [M2-T75](M2/M2-T75-award-vesting-balances.md) | Reconcile award movements with vesting and exercise windows | todo | `task/M2-T75-award-vesting-balances` | 0 | Reconcile award successors using T79 effective classes. Retain source restrictions through early exercise. |
-| [M2-T76](M2/M2-T76-export-receipt.md) | Verify an authorized export receipt and manifest context | todo | `task/M2-T76-export-receipt` | 0 | Wait for T53, T60, T66. |
-| [M2-T77](M2/M2-T77-proposal-submission.md) | Stage native and import proposals from the web server | todo | `task/M2-T77-proposal-submission` | 0 | Wait for T57, T60, T66. |
+| [M2-T76](M2/M2-T76-export-receipt.md) | Verify an authorized export receipt and manifest context | todo | `task/M2-T76-export-receipt` | 0 | Use T80 to bind export to the exact read and recheck before release. Clarify the direct caller in docs/equity-export-authorization.md. |
+| [M2-T77](M2/M2-T77-proposal-submission.md) | Stage native and import proposals from the web server | todo | `task/M2-T77-proposal-submission` | 0 | Use T80 to pin the actor, grant and revision before proposal dispatch. |
 | [M2-T78](M2/M2-T78-decision-client.md) | Bind an explicit admin decision to an exact reviewed proposal | todo | `task/M2-T78-decision-client` | 0 | Wait for T22, T57, T60, T67. |
 | [M2-T79](M2/M2-T79-award-class-continuity.md) | Resolve effective classes on award successors | todo | `task/M2-T79-award-class-continuity` | 0 | Wait for T15, T17. |
+| [M2-T80](M2/M2-T80-bound-ledger-read.md) | Bind web ledger reads to an exact grant and revision | todo | `task/M2-T80-bound-ledger-read` | 0 | Wait for T60, T66, T73. |
 
 ## Local verification environment
 

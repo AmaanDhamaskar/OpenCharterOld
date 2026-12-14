@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T77-proposal-submission |
 | Base | milestone/M2 |
-| Depends on | T57, T60, T66 |
+| Depends on | T57, T60, T66, T80 |
 | Requirements | EQ-1, EQ-2, EQ-4, EQ-5, REC-8, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T57, T60, T66.
+
+- todo — Use T80 to pin the actor, grant and revision before proposal dispatch.
