@@ -165,7 +165,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T20](M2/M2-T20-cap-table.md) | Assemble point-in-time cap tables by class and stakeholder | todo | `task/M2-T20-cap-table` | 0 | Wait for T16, T17, T18, T19. |
 | [M2-T21](M2/M2-T21-ledger-checks.md) | Flag share, valuation, approval and evidence exceptions | todo | `task/M2-T21-ledger-checks` | 0 | Wait for T20. |
 | [M2-T22](M2/M2-T22-approval-requests.md) | Record immutable Equity proposals and explicit admin decisions | done | `task/M2-T22-approval-requests` | 2 | PR #112 squash-merged. One explicit admin decision per proposal with exact digest and grant versions. Decision and audit commit together. |
-| [M2-T23](M2/M2-T23-atomic-posting.md) | Commit one approved and validated OCF batch atomically | todo | `task/M2-T23-atomic-posting` | 0 | Keep execution receipts compatible with T56 while retaining the T25 limits and atomicity requirements. |
+| [M2-T23](M2/M2-T23-atomic-posting.md) | Commit one approved and validated OCF batch atomically | todo | `task/M2-T23-atomic-posting` | 0 | Require the non-repeating grant version before consuming any approval. Preserve T25 capacity constraints and T56 receipts. |
 | [M2-T24](M2/M2-T24-transaction-sources.md) | Bind transactions to exact instruments and consents | todo | `task/M2-T24-transaction-sources` | 0 | Wait for T23. |
 | [M2-T25](M2/M2-T25-ledger-read.md) | Read complete scoped OCF revisions with current authority | changes_requested | `task/M2-T25-ledger-read` | 3 | Round 3 blocked. After two fixes and personal diff review, split out T58 to enforce distinct membership versions at storage. Resume the read adapter on that base. |
 | [M2-T26](M2/M2-T26-equity-transport.md) | Add authenticated private Equity request transport | todo | `task/M2-T26-equity-transport` | 0 | Worker receiver and authorization only. Use T56 contracts at POST /equity. T57 owns the caller. T28 enables the handlers. |
@@ -200,6 +200,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T55](M2/M2-T55-profile-navigation-test.md) | Wait for the company record before testing the leadership link | in_progress | `task/M2-T55-profile-navigation-test` | 0 | Executor assigned the shared leadership link race. Verify the directory to record to leadership transitions independently and keep all assertions. |
 | [M2-T56](M2/M2-T56-equity-wire.md) | Define the Equity worker command and receipt contracts | in_progress | `task/M2-T56-equity-wire` | 0 | Executor assigned the private command and receipt contracts. Preserve original bytes, bind exact current grants, revision and receipt identities, and keep decisions out of the worker protocol. |
 | [M2-T57](M2/M2-T57-equity-client.md) | Send scoped Equity commands from the authenticated web server | todo | `task/M2-T57-equity-client` | 0 | Wait for T04, T56. |
+| [M2-T58](M2/M2-T58-grant-version.md) | Prevent repeated membership versions after edits or reinstatement | todo | `task/M2-T58-grant-version` | 0 | Wait for T48 to finish the preceding migration. Resolves the access race in T25 round 3 across all exact-grant comparisons. |
 
 ## Local verification environment
 

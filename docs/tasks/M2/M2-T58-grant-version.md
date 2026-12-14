@@ -1,0 +1,32 @@
+# M2-T58 Prevent repeated membership versions after edits or reinstatement
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T58-grant-version |
+| Base | milestone/M2 |
+| Depends on | T48 |
+| Requirements | ROLE-3, ROLE-5, EQ-1, EQ-2, EQ-9, EQ-11 |
+| Security-sensitive | yes |
+
+## Goal
+
+Close M2-T25 round 3 at the source. Database clients and approval records identify one exact grant by its membership id and unrounded updated_at value. Guarantee this identity cannot recur across committed grant changes, including removal and restoration.
+
+## Scope
+
+One forward migration after T48, SQL tests, directly related disposable race tests and docs/membership-versions.md. Preserve API and authorization, RLS, audit and existing migration history. Do not modify the read adapter or approval functions.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Enforce a strictly advancing finite database version per membership even if time repeats or goes backwards. Prevent reuse of a deleted membership identity with the old timestamp, including privileged service inserts and concurrent replacement. Cover existing grants and relevant historical identities. A private durable record of used ids with monotonic updates is one option. Fail closed without expanding privileges. Preserve existing caller-visible timestamp precision and public contracts.
+- [ ] Demonstrate repeated statement times, edit and revert in one statement context, removal and attempted same-id replacement with original timestamp, a valid re-invite, stale proposal and decision checks, role denials, concurrent changes and audit evidence. Run all SQL suites and explain the transaction and migration guarantees. Preserve isolation and never reset a persistent project.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T48 to finish the preceding migration. Resolves the access race in T25 round 3 across all exact-grant comparisons.
