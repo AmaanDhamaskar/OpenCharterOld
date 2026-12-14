@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T69-appointments-ui |
 | Base | milestone/M1 |
 | Depends on | T03, T32, T37, T41, T46, T55 |
@@ -45,3 +45,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #83 at d97d901. Fresh second review assigned for same-title evidence choices and the exact version recorded on each event.
 
 - in_review — APPROVE. Hosted run 49190110554 passed. Independent checks passed with 2,088 unit and 53 browser tests. Same-title source selection retains the exact evidence on the original appointment event.
+
+- done — PR #83 squash-merged. Round 2 approved. Dated leadership terms link directory entries and immutable evidence.
