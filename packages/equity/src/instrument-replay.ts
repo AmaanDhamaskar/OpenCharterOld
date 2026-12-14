@@ -1,8 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
 import { replayConvertibles } from "./convertible-replay.ts";
 import { ExactValue } from "./exact-value.ts";
-import { compareText } from "./ocf/replay-order.ts";
-import { recordField, textField, textList } from "./ocf/relationship-types.ts";
+import { compareText, orderByDependencies } from "./ocf/replay-order.ts";
+import {
+  addDependency,
+  recordField,
+  textField,
+  textList,
+} from "./ocf/relationship-types.ts";
 import type { OcfIssuance, OcfTransaction } from "./ocf/relationship-types.ts";
 import { replayStock } from "./stock-replay.ts";
 
@@ -59,11 +64,13 @@ const messages = {
 } as const;
 
 class ReplayError extends Error {
-  constructor(
-    readonly code: keyof typeof messages,
-    readonly sourceId: OcfTransaction["id"],
-  ) {
+  readonly code: keyof typeof messages;
+  readonly sourceId: OcfTransaction["id"];
+
+  constructor(code: keyof typeof messages, sourceId: OcfTransaction["id"]) {
     super(messages[code]);
+    this.code = code;
+    this.sourceId = sourceId;
   }
 }
 
@@ -105,6 +112,20 @@ function awardKind(issuance: OcfIssuance): AwardPosition["kind"] {
   reject("unsupported_award_type", issuance);
 }
 
+function effectiveClass(
+  snapshot: OcfSnapshot,
+  issuance: OcfIssuance,
+  stockPlanId: string | undefined,
+): string | undefined {
+  const explicitClass = textField(issuance, "stock_class_id");
+  if (explicitClass !== undefined || stockPlanId === undefined)
+    return explicitClass;
+  const plan = snapshot.objectById(stockPlanId);
+  if (!plan) return;
+  const classes = textList(plan, "stock_class_ids");
+  return classes.length === 1 ? classes[0] : textField(plan, "stock_class_id");
+}
+
 function initialPosition(
   snapshot: OcfSnapshot,
   issuance: OcfIssuance,
@@ -120,31 +141,20 @@ function initialPosition(
     reject("invalid_award_expiration", issuance);
 
   const stockPlanId = textField(issuance, "stock_plan_id");
-  const plan =
-    stockPlanId === undefined ? undefined : snapshot.objectById(stockPlanId)!;
-  const planClasses = plan ? textList(plan, "stock_class_ids") : [];
-  const soleClass =
-    plan &&
-    (planClasses.length === 1
-      ? planClasses[0]
-      : textField(plan, "stock_class_id"));
   return Object.freeze({
     issuance,
     originalIssuance: issuance,
     quantity: quantityOf(issuance),
     kind,
     stockPlanId,
-    stockClassId: textField(issuance, "stock_class_id") ?? soleClass,
+    stockClassId: effectiveClass(snapshot, issuance, stockPlanId),
     expiresOn,
   });
 }
 
 const termFields = [
-  "stock_class_id",
   "compensation_type",
   "option_grant_type",
-  "exercise_price",
-  "base_price",
   "early_exercisable",
   "vesting_terms_id",
   "vesting_template_id",
@@ -155,15 +165,38 @@ const termFields = [
   "security_law_exemptions",
 ] as const;
 
+function samePrice(
+  source: OcfIssuance,
+  successor: OcfIssuance,
+  field: "exercise_price" | "base_price",
+): boolean {
+  const previous = recordField(source, field);
+  const next = recordField(successor, field);
+  if (!previous || !next) return previous === next;
+  return (
+    textField(previous, "currency") === textField(next, "currency") &&
+    exact(source, textField(previous, "amount")!).compare(
+      exact(successor, textField(next, "amount")!),
+    ) === 0
+  );
+}
+
 function successor(
+  snapshot: OcfSnapshot,
   issuance: OcfIssuance,
   source: AwardPosition,
   transaction: OcfTransaction,
 ): AwardPosition {
-  for (const field of termFields) {
-    if (!isDeepStrictEqual(issuance[field], source.issuance[field]))
-      reject("award_terms_mismatch", transaction);
-  }
+  if (
+    effectiveClass(snapshot, issuance, source.stockPlanId) !==
+      source.stockClassId ||
+    !samePrice(source.issuance, issuance, "exercise_price") ||
+    !samePrice(source.issuance, issuance, "base_price") ||
+    termFields.some(
+      (field) => !isDeepStrictEqual(issuance[field], source.issuance[field]),
+    )
+  )
+    reject("award_terms_mismatch", transaction);
   return Object.freeze({ ...source, issuance, quantity: quantityOf(issuance) });
 }
 
@@ -248,7 +281,12 @@ function replayMovement(
     reject("unsupported_award_allocation", transaction);
 
   const replacement = (id: string) =>
-    successor(snapshot.securityById(id)!.issuance, source, transaction);
+    successor(
+      snapshot,
+      snapshot.securityById(id)!.issuance,
+      source,
+      transaction,
+    );
   const balance = balanceId === undefined ? undefined : replacement(balanceId);
   if (balance && balance.quantity !== remainder)
     reject("award_balance_mismatch", transaction);
@@ -287,12 +325,51 @@ const movementKinds = new Map<
   ["TX_EQUITY_COMPENSATION_TRANSFER", "transfer"],
 ]);
 
+function orderAwards(snapshot: OcfSnapshot): readonly OcfTransaction[] {
+  const preferred = snapshot.transactions.filter(
+    ({ object_type }) =>
+      object_type.startsWith("TX_PLAN_SECURITY_") ||
+      object_type.startsWith("TX_EQUITY_COMPENSATION_"),
+  );
+  const prerequisites = new Map<OcfTransaction, Set<OcfTransaction>>();
+  const retirements = new Map<OcfTransaction, string>();
+  const lastRetention = new Map<string, OcfTransaction>();
+
+  for (const transaction of preferred) {
+    const id = textField(transaction, "security_id")!;
+    const predecessor = transaction.object_type.endsWith("_ISSUANCE")
+      ? snapshot.resultParentBySecurityId(id)
+      : snapshot.securityById(id)!.issuance;
+    if (predecessor?.date === transaction.date)
+      addDependency(prerequisites, transaction, predecessor);
+
+    const kind = movementKinds.get(transaction.object_type);
+    if (!kind) continue;
+    const key = `${transaction.date}/${id}`;
+    if (kind === "exercise" || kind === "release") {
+      // A chain preserves their relative order with one edge per movement.
+      const previous = lastRetention.get(key);
+      if (previous) addDependency(prerequisites, transaction, previous);
+      lastRetention.set(key, transaction);
+    } else {
+      retirements.set(transaction, key);
+    }
+  }
+  for (const [retirement, key] of retirements) {
+    const retention = lastRetention.get(key);
+    if (retention) addDependency(prerequisites, retirement, retention);
+  }
+  // T15 checks award lineage for cycles. The extra edges share a source and
+  // lead from operations that create only stock to award retirements.
+  return orderByDependencies(preferred, prerequisites)!;
+}
+
 function replayAwards(snapshot: OcfSnapshot, asOf: string) {
   const active = new Map<string, AwardPosition>();
   const retiredOn = new Map<string, string>();
   const movements: AwardMovement[] = [];
 
-  for (const transaction of snapshot.transactions) {
+  for (const transaction of orderAwards(snapshot)) {
     switch (transaction.object_type) {
       case "TX_PLAN_SECURITY_ISSUANCE":
       case "TX_EQUITY_COMPENSATION_ISSUANCE": {

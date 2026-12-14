@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import financings from "../test/fixtures/lumen-labs-ocf/financings.json";
 import manifest from "../test/fixtures/lumen-labs-ocf/manifest.json";
@@ -227,6 +228,23 @@ function replace(record: { id: string }, changes: object) {
 }
 
 describe("compensation and instrument replay", () => {
+  it("loads and replays through Node's native TypeScript support", () => {
+    const entry = new URL("./instrument-replay.ts", import.meta.url).href;
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `import { replayInstruments } from ${JSON.stringify(entry)};
+         const replay = replayInstruments(${JSON.stringify([...base, option])}, ${JSON.stringify(first)});
+         if (!replay.ok || replay.value.awards.outstanding[0].quantity !== ${option.quantity}n) process.exitCode = 1;`,
+      ],
+      { env: {}, encoding: "utf8", timeout: 10_000 },
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.status, result.stderr).toBe(0);
+  });
+
   it.each(golden.checkpoints)(
     "reconciles issued, pending, outstanding and expired holdings on $asOf",
     ({ asOf, outstanding, expired, issued, pending }) => {
@@ -374,6 +392,151 @@ describe("compensation and instrument replay", () => {
     ).toMatchObject({ stockPlanId: "plan", stockClassId: "common" });
   });
 
+  it.each([
+    ["PLAN_SECURITY", "exercise", "cancellation"],
+    ["EQUITY_COMPENSATION", "exercise", "cancellation"],
+    ["PLAN_SECURITY", "release", "transfer"],
+    ["EQUITY_COMPENSATION", "release", "transfer"],
+  ] as const)(
+    "replays %s %s before a same-day %s in either transaction ID order",
+    (alias, retained, retired) => {
+      const grant =
+        retained === "exercise"
+          ? issueOption("same-day-award", "10")
+          : { ...rsu, quantity: "10" };
+      const balance = {
+        ...grant,
+        id: "issue-same-day-balance",
+        security_id: "same-day-balance",
+        date: second,
+        quantity: "3",
+      };
+      const recipient = {
+        ...balance,
+        id: "issue-same-day-recipient",
+        security_id: "same-day-recipient",
+        stakeholder_id: "b",
+        quantity: "4",
+      };
+      const stock = issueStock("same-day-stock", second, "3");
+
+      for (const [retainedId, retiredId] of [
+        ["a-op", "z-op"],
+        ["z-op", "a-op"],
+      ]) {
+        const retaining = {
+          id: retainedId,
+          object_type: `TX_${alias}_${retained.toUpperCase()}`,
+          date: second,
+          security_id: grant.security_id,
+          quantity: "3",
+          resulting_security_ids: [stock.security_id],
+          ...(retained === "release"
+            ? { settlement_date: second, release_price: price }
+            : {}),
+        };
+        const retiring = {
+          id: retiredId,
+          object_type: `TX_${alias}_${retired.toUpperCase()}`,
+          date: second,
+          security_id: grant.security_id,
+          quantity: "4",
+          balance_security_id: balance.security_id,
+          ...(retired === "transfer"
+            ? { resulting_security_ids: [recipient.security_id] }
+            : { reason_text: "Fictional same-day cancellation." }),
+        };
+        const input = [
+          ...base,
+          grant,
+          retaining,
+          stock,
+          balance,
+          ...(retired === "transfer" ? [recipient] : []),
+        ];
+        const { awards, stock: settled } = accepted(
+          [...input, retiring],
+          second,
+        );
+        expect(awards.movements.map(({ kind }) => kind)).toEqual([
+          retained,
+          retired,
+        ]);
+        expect(awards.movements[0].balance).toMatchObject({
+          issuance: { security_id: grant.security_id },
+          quantity: 7n,
+        });
+        expect(awardBalances(awards.outstanding)).toEqual({
+          [balance.security_id]: "3",
+          ...(retired === "transfer" ? { [recipient.security_id]: "4" } : {}),
+        });
+        expect(settled.positions).toMatchObject([{ quantity: 3n }]);
+        expect(
+          replayInstruments([...input, { ...retiring, quantity: "8" }], second),
+        ).toMatchObject({
+          ok: false,
+          code: "award_overspend",
+          sourceId: retiredId,
+        });
+      }
+    },
+  );
+
+  it("accepts an explicit successor class from its inherited sole-class plan", () => {
+    const successor = {
+      ...issueOption(cancelBalance.security_id, cancelBalance.quantity, null),
+      stock_class_id: "common",
+    };
+    const input = awardRecords.map((record) =>
+      record.id === cancelBalance.id ? successor : record,
+    );
+    expect(accepted(input, first).awards.outstanding).toContainEqual(
+      expect.objectContaining({
+        issuance: successor,
+        originalIssuance: option,
+        stockPlanId: "plan",
+        stockClassId: "common",
+      }),
+    );
+  });
+
+  it("rejects a successor that selects a class the original terms leave unresolved", () => {
+    const input = base.map((record) =>
+      record.id === "plan"
+        ? { ...record, stock_class_ids: ["common", "preferred"] }
+        : record,
+    );
+    expect(
+      replayInstruments(
+        [
+          ...input,
+          transferBalance,
+          cancellation,
+          { ...cancelBalance, stock_class_id: "preferred" },
+        ],
+        first,
+      ),
+    ).toMatchObject({
+      ok: false,
+      code: "award_terms_mismatch",
+      sourceId: cancellation.id,
+    });
+  });
+
+  it("compares monetary terms exactly and retains their recorded decimal strings", () => {
+    const alternative = { amount: "+00.1250", currency: "USD" };
+    const source = { ...transferBalance, base_price: price };
+    const balance = {
+      ...cancelBalance,
+      exercise_price: alternative,
+      base_price: alternative,
+    };
+    expect(
+      accepted([...base, source, cancellation, balance], first).awards
+        .outstanding,
+    ).toMatchObject([{ issuance: balance, originalIssuance: source }]);
+  });
+
   it("treats both acceptance aliases as quantity neutral with no within-day time assumption", () => {
     const acceptedInput = [
       ...awardRecords,
@@ -453,6 +616,12 @@ describe("compensation and instrument replay", () => {
     [
       toC,
       { exercise_price: { ...price, amount: "0.25" } },
+      "award_terms_mismatch",
+      transfer.id,
+    ],
+    [
+      toC,
+      { exercise_price: { ...price, currency: "EUR" } },
       "award_terms_mismatch",
       transfer.id,
     ],
