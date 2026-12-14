@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #140 at c835f67. Fresh independent review assigned.
 
 - changes_requested — Round 1 verified all five golden totals. Node import, same-day consumption order and equivalent class and price representations need correction.
+
+- changes_requested — Fix 1 assigned. Support native Node 24, order retained quantities before retirement and compare effective class and exact same-currency prices while preserving raw terms.
