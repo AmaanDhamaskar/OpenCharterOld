@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T50-safe-financing |
 | Base | milestone/M2 |
 | Depends on | T03, T07, T08, T51 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T03, T07, T08.
 
 - todo — Use the hardened T07 calculator after T51. Test the two T03 examples and changing inputs without reading live terms after validation.
+
+- in_progress — Executor assigned the T07 and T08 financing composition. Verify all T03 outputs using actual ratio components and unchanged independent expectations. No public exports.
