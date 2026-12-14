@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T74-warrant-replay |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T16 |
@@ -61,3 +61,5 @@ I reviewed the complete implementation and tests through 3c19f09. The class set 
 - in_review — PR #141 at 038e170. Fourth independent review assigned for the rewritten exercise window scope and complete warrant replay.
 
 - in_review — APPROVE. Hosted run 49346508694 passed. 49,980 cutoff and trigger comparisons, 180 successor and 1,800 settlement checks. Seven independent golden cutoffs passed.
+
+- done — PR #141 squash-merged. Rewritten exercise windows and stock reconciliation approved in round 4. Seven outstanding rights through expiration in the exact golden.
