@@ -93,15 +93,14 @@ function checkTaskLayout(files: ReadonlyMap<string, string>) {
   const linked = new Set<string>();
   for (const cell of ledgerTaskCells(status)) {
     const taskCell = cell.trim();
-    const content = taskCell.replace(/^[*_]+|[*_]+$/g, "");
-    const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(content);
-    const label = (link?.[1] ?? content).replace(/^[*_`]+|[*_`]+$/g, "");
-    const id = /^M\d+-T\d{2,}$/i.exec(label)?.[0];
-    if (!id || id !== id.toUpperCase())
+    const link = /^(\*{1,2}|_{1,2})?\[([^\]]+)\]\(([^)]+)\)\1$/.exec(taskCell);
+    const label = link?.[2] ?? taskCell;
+    const id = /^(\*{1,2}|_{1,2}|`)?(M\d+-T\d{2,})\1$/.exec(label)?.[2];
+    if (!id)
       throw new Error(
         `Expected one linked uppercase task ID in the STATUS.md Task column. Found ${JSON.stringify(taskCell)}`,
       );
-    const path = link?.[2];
+    const path = link?.[3];
     if (!path) throw new Error(`Missing relative STATUS.md link for ${id}`);
     if (linked.has(id)) throw new Error(`Duplicate STATUS.md entry for ${id}`);
     const expected = tasks.get(id);
@@ -191,6 +190,37 @@ test.each([`./${taskPath}`, `M10/../${taskPath}`])(
   (path) =>
     checkTaskLayout(fixture(taskPath, task, row.replace(taskPath, path))),
 );
+
+test.each([
+  `*[M10-T123](${taskPath})*`,
+  `**[M10-T123](${taskPath})**`,
+  `_[M10-T123](${taskPath})_`,
+  `__[M10-T123](${taskPath})__`,
+  `[*M10-T123*](${taskPath})`,
+  `[**M10-T123**](${taskPath})`,
+  `[_M10-T123_](${taskPath})`,
+  `[__M10-T123__](${taskPath})`,
+  `**[\`M10-T123\`](${taskPath})**`,
+])("accepts a task link with paired formatting in %s", (cell) => {
+  checkTaskLayout(fixture(taskPath, task, `| ${cell} | Example | |`));
+});
+
+test.each([
+  `[M10-T123_](${taskPath})`,
+  `[*M10-T123](${taskPath})`,
+  `[*M10-T123_](${taskPath})`,
+  `[**M10-T123*](${taskPath})`,
+  `[\`M10-T123](${taskPath})`,
+  `*[M10-T123](${taskPath})`,
+  `[M10-T123](${taskPath})_`,
+  `_[M10-T123](${taskPath})*`,
+  `**[M10-T123](${taskPath})*`,
+])("rejects a task link with stray punctuation in %s", (cell) => {
+  const rows = `| ${cell} | Example | |`;
+  expect(() => checkTaskLayout(fixture(taskPath, task, rows))).toThrow(
+    `Expected one linked uppercase task ID in the STATUS.md Task column. Found ${JSON.stringify(cell)}`,
+  );
+});
 
 const hiddenTables = [
   `<!--\n${tableHeader}\n${row}\n-->`,
