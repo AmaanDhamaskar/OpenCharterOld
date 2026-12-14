@@ -2,7 +2,11 @@ import "server-only";
 
 import { request as http, type IncomingMessage } from "node:http";
 import { request as https } from "node:https";
-import { decodeProposalJsonBytes } from "@opencharter/equity/server";
+import {
+  decodeProposalJsonBytes,
+  equityReviewMetadataLimits,
+  type EquityDecisionExpectation,
+} from "@opencharter/equity/server";
 import { z } from "zod";
 import type { supabaseConfig } from "../auth/config";
 
@@ -36,25 +40,33 @@ const rpcProcedures = {
   recovery: "/rest/v1/rpc/read_equity_decision_status",
 } as const;
 const errorBytes = 2 * 1024;
-const changedError = z.object({
-  code: z.literal("P0002"),
+const rpcError = z.object({
+  code: z.string(),
   message: z.string(),
   details: z.string().nullish(),
   hint: z.string().nullish(),
 });
+
+type DecisionDispatch = {
+  before: () => void;
+  onDispatch: () => void;
+};
 
 async function requestJson(
   { url, key, bearer }: ReviewConnection,
   path: string,
   { signal, check }: ReviewRequest,
   limit: number,
-  rpc?: { body: string; pending: boolean },
+  rpc?: { body: string; pending: boolean; decision?: DecisionDispatch },
 ) {
   const body = rpc?.body;
+  const decision = rpc?.decision;
   const endpoint = new URL(path, url);
   // Use Node transport directly so the request cannot enter a framework cache.
   const request = endpoint.protocol === "https:" ? https : http;
+  let exchangeFailed = false;
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
+    decision?.before();
     check();
     const outgoing = request(
       endpoint,
@@ -79,24 +91,31 @@ async function requestJson(
       },
       resolve,
     );
-    outgoing.once("error", reject);
+    outgoing.once("error", (error) => {
+      exchangeFailed = true;
+      reject(error);
+    });
     outgoing.once("upgrade", (_response, socket) => {
       socket.destroy();
       reject(new EquityReviewError("unavailable"));
     });
+    decision?.onDispatch();
     outgoing.end(body);
   });
 
   try {
     check();
     const status = response.statusCode;
-    if (status === 401) throw new EquityReviewError("unauthenticated");
-    if (status === 403) throw new EquityReviewError("forbidden");
+    if (!decision && status === 401)
+      throw new EquityReviewError("unauthenticated");
+    if (!decision && status === 403) throw new EquityReviewError("forbidden");
     // PostgREST uses 500 for P0002 and 404 when the RPC is missing.
     const checkForChange = status === 500 && rpc?.pending;
-    if (status !== 200 && !checkForChange)
+    const checkForDenial = status === 403 && decision !== undefined;
+    const checkError = checkForChange || checkForDenial;
+    if (status !== 200 && !checkError)
       throw new EquityReviewError("unavailable");
-    const responseLimit = checkForChange ? errorBytes : limit;
+    const responseLimit = checkError ? errorBytes : limit;
     const {
       "content-type": mime = "",
       "content-length": length,
@@ -108,6 +127,9 @@ async function requestJson(
       ) ||
       (encoding !== undefined && encoding.toLowerCase() !== "identity") ||
       response.headersDistinct["content-type"]?.length !== 1 ||
+      (decision &&
+        (response.headers["content-range"] !== undefined ||
+          (response.headersDistinct["content-encoding"]?.length ?? 0) > 1)) ||
       (length !== undefined &&
         (!/^[0-9]+$/u.test(length) || Number(length) > responseLimit))
     ) {
@@ -133,20 +155,54 @@ async function requestJson(
       size = nextSize;
     }
     check();
-    if (!response.complete || (length !== undefined && size !== Number(length)))
+    if (
+      !response.complete ||
+      (decision && (exchangeFailed || response.rawTrailers.length !== 0)) ||
+      (length !== undefined && size !== Number(length))
+    )
       throw new EquityReviewError("unavailable");
     const payload = bytes.subarray(0, size);
-    if (checkForChange) {
+    if (checkError) {
       const decoded = decodeProposalJsonBytes(payload);
-      const changed =
-        decoded.ok && changedError.safeParse(decoded.value).success;
+      const error = decoded.ok ? rpcError.safeParse(decoded.value) : undefined;
       check();
-      throw new EquityReviewError(changed ? "changed" : "unavailable");
+      const code = error?.data?.code;
+      if (checkForChange && code === "P0002")
+        throw new EquityReviewError("changed");
+      if (checkForDenial && code === "42501")
+        throw new EquityReviewError("forbidden");
+      throw new EquityReviewError("unavailable");
     }
     return payload;
   } finally {
     response.destroy();
   }
+}
+
+export function postReviewDecision(
+  connection: ReviewConnection,
+  attempt: EquityDecisionExpectation,
+  request: ReviewRequest,
+  decision: DecisionDispatch,
+) {
+  return requestJson(
+    connection,
+    "/rest/v1/rpc/record_equity_decision",
+    request,
+    equityReviewMetadataLimits.receiptBytes,
+    {
+      body: JSON.stringify({
+        p_company_id: attempt.company_id,
+        p_request_id: attempt.request_id,
+        p_review_sha256: attempt.review_sha256,
+        p_decision: attempt.decision,
+        p_membership_id: attempt.membership_id,
+        p_membership_updated_at: attempt.membership_updated_at,
+      }),
+      pending: true,
+      decision,
+    },
+  );
 }
 
 export function readReviewRpc(
