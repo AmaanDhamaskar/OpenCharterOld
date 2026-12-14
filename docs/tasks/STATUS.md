@@ -158,11 +158,11 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T13](M2/M2-T13-ocf-export.md) | Produce a validating deterministic OCF package and safe CSV | changes_requested | `task/M2-T13-ocf-export` | 1 | Fix 1 assigned. Pack consecutive records efficiently and preserve the inclusive manifest boundary using deterministic compact names. Add both round trips. |
 | [M2-T14](M2/M2-T14-ocf-fixture.md) | Create the fictional Lumen Labs OCF package and CI round trip | todo | `task/M2-T14-ocf-fixture` | 0 | Wait for T05, T12, T13. |
 | [M2-T15](M2/M2-T15-ocf-relationships.md) | Verify ledger object references and deterministic replay order | changes_requested | `task/M2-T15-ocf-relationships` | 4 | Rewritten scope fix 1 assigned. Check the documented entry with native Node 24 and permit explicit future-round rights on a trigger that also names a known class. Retain fixed-only denial. |
-| [M2-T16](M2/M2-T16-stock-replay.md) | Replay stock issues and changes in ownership | todo | `task/M2-T16-stock-replay` | 0 | Wait for T02, T15. |
-| [M2-T17](M2/M2-T17-instrument-replay.md) | Replay grants, warrants and convertible instruments | todo | `task/M2-T17-instrument-replay` | 0 | Wait for T16. |
-| [M2-T18](M2/M2-T18-vesting.md) | Replay vesting dates, cliffs and acceleration | todo | `task/M2-T18-vesting` | 0 | Wait for T02, T15. |
+| [M2-T16](M2/M2-T16-stock-replay.md) | Replay stock issues and changes in ownership | todo | `task/M2-T16-stock-replay` | 0 | Use dated class terms from T62. T16 owns stock quantities and checks split and conversion outputs against those terms. |
+| [M2-T17](M2/M2-T17-instrument-replay.md) | Replay grants, warrants and convertible instruments | todo | `task/M2-T17-instrument-replay` | 0 | Implement awards and warrants. Compose T63 convertible history and T16 issued shares to prove reconciliation without duplicating their calculations. |
+| [M2-T18](M2/M2-T18-vesting.md) | Replay vesting dates, cliffs and acceleration | todo | `task/M2-T18-vesting` | 0 | Compose T64 condition graphs and T65 statements. Reconcile materialized dates, apply accelerations, termination and cutoffs, and expose the combined vesting calculation. |
 | [M2-T19](M2/M2-T19-plans.md) | Calculate equity plan commitments and reserves | todo | `task/M2-T19-plans` | 0 | Wait for T17, T18. |
-| [M2-T20](M2/M2-T20-cap-table.md) | Assemble point-in-time cap tables by class and stakeholder | todo | `task/M2-T20-cap-table` | 0 | Wait for T16, T17, T18, T19. |
+| [M2-T20](M2/M2-T20-cap-table.md) | Assemble point-in-time cap tables by class and stakeholder | todo | `task/M2-T20-cap-table` | 0 | Reuse T62 history for authorized and as-converted views, and T17 for both monetary and share instruments. |
 | [M2-T21](M2/M2-T21-ledger-checks.md) | Flag share, valuation, approval and evidence exceptions | todo | `task/M2-T21-ledger-checks` | 0 | Wait for T20. |
 | [M2-T22](M2/M2-T22-approval-requests.md) | Record immutable Equity proposals and explicit admin decisions | done | `task/M2-T22-approval-requests` | 2 | PR #112 squash-merged. One explicit admin decision per proposal with exact digest and grant versions. Decision and audit commit together. |
 | [M2-T23](M2/M2-T23-atomic-posting.md) | Commit one approved and validated OCF batch atomically | todo | `task/M2-T23-atomic-posting` | 0 | Require the non-repeating grant version before consuming any approval. Preserve T25 capacity constraints and T56 receipts. |
@@ -204,6 +204,10 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T59](M2/M2-T59-proposal-identity.md) | Verify the exact database batch and proposal digests | in_review | `task/M2-T59-proposal-identity` | 1 | PR #122 at 0d1b837. Fix 1 verified 25 PostgreSQL digest pairs, including the text limit and a multi-file import. Independent second review assigned. |
 | [M2-T60](M2/M2-T60-review-contracts.md) | Validate and bind proposal detail and decision results | todo | `task/M2-T60-review-contracts` | 0 | Wait for T48, T56, T59, T12, T15. |
 | [M2-T61](M2/M2-T61-race-test-migrations.md) | Restore the vault and term race suites across Equity migrations | in_review | `task/M2-T61-race-test-migrations` | 0 | PR #125 at 157477b. Fresh independent review assigned. |
+| [M2-T62](M2/M2-T62-class-history.md) | Resolve dated authorization and stock conversion terms | todo | `task/M2-T62-class-history` | 0 | Wait for T02, T15. |
+| [M2-T63](M2/M2-T63-convertible-replay.md) | Reconcile outstanding SAFE and note amounts | todo | `task/M2-T63-convertible-replay` | 0 | Wait for T02, T15. |
+| [M2-T64](M2/M2-T64-vesting-conditions.md) | Resolve OCF v1 vesting conditions by security | todo | `task/M2-T64-vesting-conditions` | 0 | Wait for T02, T15. |
+| [M2-T65](M2/M2-T65-vesting-statements.md) | Evaluate OCF v2 vesting statements and event gates | todo | `task/M2-T65-vesting-statements` | 0 | Wait for T02, T15. |
 
 ## Local verification environment
 

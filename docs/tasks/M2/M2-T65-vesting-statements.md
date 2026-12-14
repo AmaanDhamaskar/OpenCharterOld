@@ -1,0 +1,32 @@
+# M2-T65 Evaluate OCF v2 vesting statements and event gates
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T65-vesting-statements |
+| Base | milestone/M2 |
+| Depends on | T02, T15 |
+| Requirements | EQ-4, EQ-7, EQ-10, EQ-17 |
+| Security-sensitive | yes |
+
+## Goal
+
+Resolve statement-based schedules separately from legacy condition graphs.
+
+## Scope
+
+New internal packages/equity v2 vesting statements module, its fixtures and tests and docs/vesting-statements.md. No package exports, v1 conditions, acceleration or app changes.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use T15 snapshots, the grant commencement date, explicit statement order, scheduled and milestone statements, hybrid gates, calendar policies and independent cliff periods. Preserve exact quantities and residuals under documented allocation rules. Return dated tranches, source IDs and pending portions to T18. Never assume a milestone or substitute the issuance date for a contingent start. Reject unsupported or excessive expansion explicitly.
+- [ ] Hand-check independent starts sharing a template, unordered statements, cliffs, monthly end dates, leap years, event gates and unresolved milestones, malformed percentages, placeholder dates, and conservation across the final tranche. Document the internal contract for T18.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T02, T15.

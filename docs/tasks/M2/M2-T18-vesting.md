@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T18-vesting |
 | Base | milestone/M2 |
-| Depends on | T02, T15 |
+| Depends on | T02, T15, T64, T65 |
 | Requirements | EQ-4, EQ-7, EQ-10, EQ-17 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T02, T15.
+
+- todo — Compose T64 condition graphs and T65 statements. Reconcile materialized dates, apply accelerations, termination and cutoffs, and expose the combined vesting calculation.
