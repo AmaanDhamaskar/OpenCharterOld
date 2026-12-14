@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #93 at 71ca824. Fresh independent review assigned.
 
 - changes_requested — Round 1 identified gaps with hidden or formatted ledger entries, uppercase file extensions and equivalent relative paths.
+
+- changes_requested — First fix assigned to cover all three findings with small fixtures. Keep validation specific to the documented task tables and avoid new dependencies.
