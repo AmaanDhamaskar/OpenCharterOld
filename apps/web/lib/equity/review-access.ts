@@ -44,7 +44,7 @@ export async function openEquityReviewAuthority(
 
   async function verifySession() {
     check();
-    const session = await getPrivateWorkerSession(signal);
+    const session = await getPrivateWorkerSession(signal, check);
     check();
     if (session.status !== "authorized")
       throw new EquityReviewError(session.status);

@@ -17,9 +17,13 @@ import {
   recoverEquityDecision,
 } from "./review-reads";
 
-const mock = vi.hoisted(() => ({ config: vi.fn() }));
+const cookies = vi.hoisted(() =>
+  vi.fn<() => { name: string; value: string }[]>(),
+);
 vi.mock("server-only", () => ({}));
-vi.mock("../auth/config", () => ({ supabaseConfig: mock.config }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ getAll: cookies, set: () => {} }),
+}));
 vi.mock("../auth/session", () => ({ getPrivateWorkerSession: vi.fn() }));
 
 const id = (value: number) =>
@@ -186,7 +190,8 @@ beforeEach(async () => {
   if (!address || typeof address === "string")
     throw new Error("Missing test listener");
   origin = `http://127.0.0.1:${address.port}`;
-  mock.config.mockReturnValue({ url: origin, key: "synthetic-public-key" });
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", origin);
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "synthetic-public-key");
 });
 
 afterEach(async () => {
@@ -194,6 +199,7 @@ afterEach(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 const liveGrant = () => json([membership]);
@@ -587,6 +593,64 @@ describe("Equity review transport", () => {
     expect(verify.mock.calls[0]?.[0].aborted).toBe(true);
     expect(requests).toHaveLength(0);
   });
+
+  it.each([1, 2])(
+    "prevents further session dispatch when Auth response %i crosses the deadline before the timer runs",
+    async (crossing) => {
+      const actualSession =
+        await vi.importActual<typeof import("../auth/session")>(
+          "../auth/session",
+        );
+      verify.mockImplementationOnce(actualSession.getPrivateWorkerSession);
+      const expiry = Math.floor(Date.now() / 1_000) + 3_600;
+      const header = Buffer.from('{"alg":"HS256"}').toString("base64url");
+      const claims = Buffer.from(JSON.stringify({ exp: expiry })).toString(
+        "base64url",
+      );
+      const accessToken = `${header}.${claims}.fixture`;
+      const cookie = Buffer.from(
+        JSON.stringify({
+          access_token: accessToken,
+          refresh_token: "synthetic-refresh-token",
+          expires_at: expiry,
+          user: { id: actorId },
+        }),
+      ).toString("base64url");
+      cookies.mockReturnValue([
+        { name: "sb-127-auth-token", value: `base64-${cookie}` },
+      ]);
+
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      let now = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      let authRequests = 0;
+      const fetcher = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async (input) => {
+          if (new URL(String(input)).pathname === "/auth/v1/user") {
+            if (++authRequests === crossing) now = 10_000;
+            return Response.json({ id: actorId });
+          }
+          return Response.json(companyId);
+        });
+
+      await expect(readPendingEquityPage(selection)).rejects.toMatchObject({
+        code: "timeout",
+        message: "The Equity review request timed out.",
+      });
+      expect(
+        fetcher.mock.calls.map(([input, init]) => [
+          new URL(String(input)).pathname,
+          new Headers(init?.headers).get("authorization"),
+        ]),
+      ).toEqual(
+        Array.from({ length: crossing }, () => [
+          "/auth/v1/user",
+          `Bearer ${accessToken}`,
+        ]),
+      );
+    },
+  );
 
   it("prevents authority rechecks when synchronous response verification crosses the deadline", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

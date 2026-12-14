@@ -33,8 +33,9 @@ Each database read has its own statement snapshot.
 
 All three entry points accept an optional cancellation signal and share a
 10-second deadline across session verification, transport, parsing and authority
-rechecks. They check the monotonic deadline before dispatch and after response
-verification. They use POST with fixed RPC paths and request bodies. The Node.js
+rechecks. They check the monotonic deadline before each network dispatch,
+including Auth and selected-company requests, and after response verification.
+They use POST with fixed RPC paths and request bodies. The Node.js
 Data API transport bypasses the framework cache, sends no-store and no-cache
 directives, and rejects redirects, partial responses and bodies over the
 contract limits. The limits are 48 KiB for a page, 10,616,832 bytes for detail,

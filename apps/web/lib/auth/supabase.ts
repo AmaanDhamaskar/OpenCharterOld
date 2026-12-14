@@ -14,17 +14,27 @@ export function authCookieOptions() {
 export const fetchFromSupabase: typeof fetch = (input, init) =>
   fetch(input, { ...init, redirect: "error" });
 
-export async function createSessionClient(signal?: AbortSignal) {
+export async function createSessionClient(
+  signal?: AbortSignal,
+  checkBeforeFetch?: () => void,
+) {
   const config = supabaseConfig();
   if (!config) return null;
   const store = await cookies();
   return createServerClient(config.url, config.key, {
     global: {
-      // The vault deadline also opts these reads out of fetch memoization.
-      fetch: signal
-        ? (input, init) =>
-            fetchFromSupabase(input, { ...init, cache: "no-store", signal })
-        : fetchFromSupabase,
+      // Deadline-bound calls bypass fetch memoization.
+      fetch:
+        signal || checkBeforeFetch
+          ? (input, init) => {
+              checkBeforeFetch?.();
+              return fetchFromSupabase(input, {
+                ...init,
+                cache: "no-store",
+                ...(signal && { signal }),
+              });
+            }
+          : fetchFromSupabase,
     },
     cookieOptions: authCookieOptions(),
     cookies: {
