@@ -23,3 +23,16 @@ Preserve historical read access under current authorization. Recheck source auth
 ### Bound for reading a version’s decisions
 
 Limit a single decision ciphertext to 16 KiB in T13 and T14. Use at most 512 UTF-16 code units for each quote, suggested value and reviewed value. Even at six UTF-8 bytes per unit after JSON escaping, those three strings need at most 9,216 bytes, leaving room for the fixed proposal fields and source locators. T43 still supports the general envelope limit. This narrower storage contract lets T39 return all 128 decisions for one version within one 12 MiB response, with no more than 2 MiB of ciphertext before encoding. Read the decision envelopes separately from page text, proposals and any generated PDF.
+
+## Audited page navigation
+
+Accepted on 2026-12-14 for M1 vault review (T73 and T17).
+
+A thumbnail strip would require reading other pages before the reviewer requests them. In the
+vault, show one page of extracted text at a time and label the search field “Search this page”.
+Keep the title, page number, page count and navigation controls visible alongside the suggestions.
+A citation opens the specified version and page. Highlight only the exact span after verifying the
+quote. A repeated phrase elsewhere on the page cannot stand in for the cited occurrence.
+
+The shared viewer still supports thumbnails for documents already loaded in full. Revisit vault
+thumbnails when the worker can serve authorized page previews with explicit audit semantics.

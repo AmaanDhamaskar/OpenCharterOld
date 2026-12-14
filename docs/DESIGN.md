@@ -82,7 +82,9 @@ Product-specific components and their rules:
 - **Simulator:** inputs at the left, before and after ownership at the right, changes animated by
   rolling only the digits that change.
 - **Document viewer:** page thumbnails, search, extracted fields in a side panel with source
-  highlights.
+  highlights. For [audited vault review](decisions/0011-term-decisions.md#audited-page-navigation),
+  show the page number, total and previous and next controls. Search only the loaded page.
+  Open citations at the exact highlighted passage without preloading thumbnails.
 
 Icons: one open-licensed set (for example Lucide), 1.5 px stroke, used consistently. Do not use
 Apple's SF Symbols or other proprietary icon sets.
