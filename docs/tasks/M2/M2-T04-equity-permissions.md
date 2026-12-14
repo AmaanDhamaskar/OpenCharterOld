@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T04-equity-permissions |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #100 at 6ef29ad. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49258933887 passed. Frozen install, lint, types, units and diff checks passed. Role, scope and current authority checks verified.
+
+- done — PR #100 squash-merged. Company-scoped eligibility helper. Server authorization, RLS and recorded approvals remain mandatory.
