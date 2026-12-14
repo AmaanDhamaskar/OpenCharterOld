@@ -96,3 +96,50 @@ T24 page reflects the vault catalog at its own database statement snapshot. A li
 eligible catalog can be null on a later read. Any denial, malformed response, interruption or
 failed page rejects the full read. This API uses the existing server dependencies and licences
 listed above and requires migration `20261201002400_equity_transaction_sources.sql` for evidence.
+
+## Carry an exact grant and revision into a web operation
+
+Use the server-only `readBoundEquityLedger(input, signal?)` entry when a later operation needs
+the exact authority for the read. Input takes one of these forms.
+
+- `{ mode: "initial", companyId, userId }` selects the authenticated user in the current workspace.
+- `{ mode: "continuation", selection }` requires every field from a previous selection. The
+  expected IDs, eligible grant and revision must match the live read before any ledger pages
+  are loaded. An empty ledger uses the same continuation with revision `"0"`.
+
+The result contains `snapshot` in the ordinary read shape and `selection` with `companyId`,
+`userId`, `membershipId`, `membershipUpdatedAt`, `role`, `workspaceScopes` and `revision`.
+The grant comes from the exact RLS membership read, with the original timestamp and scopes.
+The selection carries no session material. Treat any selection returned from a client as
+untrusted input. Server code that requires an exact previous selection constructs the
+`"continuation"` input itself. A continuation establishes authority afresh with the current
+web session. Use the verified selection for the operation's own permission and revision checks.
+
+`readBoundEquityLedgerWithEvidence(input, decodeProposalJsonBytes, signal?)` uses the same input
+and selection contract and adds `postedEvidence` to its snapshot. Import the trusted T71 decoder
+from `@opencharter/equity/server`. Both bound reads use the same limits, denial messages, and
+ten-second deadline as the ordinary read. The optional signal aborts the entire read.
+
+### Use the same bearer for an export authorization
+
+Trusted T76 server code calls `withBoundEquityLedger(input, use, signal?)`. The callback receives
+the verified `{ snapshot, selection }` and a temporary operation context with `postRpc`,
+`signal` and `checkActive`. Pass the server-chosen RPC name and validated format in
+`postRpc(name, { p_format })`. The helper sets the company, actor, membership ID, membership
+timestamp and revision arguments from the verified selection. It uses the original bearer and
+public API key in an uncached POST to the configured Supabase origin, with redirects rejected
+and the same deadline signal. The callback never receives the bearer.
+[Export authorization](equity-export-authorization.md)
+
+Read and validate the complete receipt within the callback, check the deadline after parsing,
+and return only the verified result. The helper re-verifies the current workspace and original
+bearer, then confirms the same exact grant and head around Auth before returning that result.
+A changed workspace, revoked or rotated session, changed grant or head, cancellation, or a
+deadline stops release. Once the callback exits, `postRpc` cannot dispatch again. The operation
+must interpret ambiguous RPC responses according to its own contract.
+
+T31 should recheck the exact authority again at delivery if it performs additional preparation
+after T76 returns. To cover preparation inside the same bounded operation, finish it in the
+callback before the final check. As with the ordinary read, authority and the head can change
+after the final verification. The new server entries add no configuration or dependencies and
+use the existing versions and licences listed above.
