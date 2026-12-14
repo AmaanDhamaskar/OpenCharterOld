@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T75-task-layout |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -63,3 +63,5 @@ The task is to enforce the repository’s file layout and links. Keep validation
 - changes_requested — Round 4 verified all 95 task files and previous regressions. The Task column still skips a lowercase duplicate or dangling ID.
 
 - changes_requested — First fix after the rewrite assigned. Apply the canonical ID check to every task cell, including lowercase duplicates and missing targets.
+
+- in_review — PR #93 at b1cb65e. Fresh fifth review assigned to check the documented layout and ledger format, including lowercase duplicate and dangling IDs.
