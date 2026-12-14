@@ -45,7 +45,7 @@ function ledgerTaskCells(markdown: string) {
     /^ {0,3}\|[ \t]*Task[ \t]*\|[^\n]*\n {0,3}\|[ \t]*:?-+:?[ \t]*\|[^\n]*\n((?: {0,3}\|[^\n]*\n?)*)/gm,
   );
   return Array.from(tables).flatMap(([, rows]) =>
-    Array.from(rows.matchAll(/^ {0,3}\|([^|\n]+)\|/gm), ([, cell]) => cell),
+    Array.from(rows.matchAll(/^ {0,3}\|([^|\n]*)/gm), ([, cell]) => cell),
   );
 }
 
@@ -92,14 +92,17 @@ function checkTaskLayout(files: ReadonlyMap<string, string>) {
 
   const linked = new Set<string>();
   for (const cell of ledgerTaskCells(status)) {
-    const content = cell.trim().replace(/^[*_]+|[*_]+$/g, "");
+    const taskCell = cell.trim();
+    const content = taskCell.replace(/^[*_]+|[*_]+$/g, "");
     const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(content);
     const label = (link?.[1] ?? content).replace(/^[*_`]+|[*_`]+$/g, "");
-    const id = /^\[?(M\d+-T\d+)\b/.exec(label)?.[1];
-    if (!id) continue;
+    const id = /^M\d+-T\d{2,}$/i.exec(label)?.[0];
+    if (!id || id !== id.toUpperCase())
+      throw new Error(
+        `Expected one linked uppercase task ID in the STATUS.md Task column. Found ${JSON.stringify(taskCell)}`,
+      );
     const path = link?.[2];
-    if (!path || label !== id)
-      throw new Error(`Missing relative STATUS.md link for ${id}`);
+    if (!path) throw new Error(`Missing relative STATUS.md link for ${id}`);
     if (linked.has(id)) throw new Error(`Duplicate STATUS.md entry for ${id}`);
     const expected = tasks.get(id);
     if (!expected)
@@ -316,4 +319,16 @@ test.each([
   ],
 ])("rejects %s in the build ledger", (_name, rows, error) => {
   expect(() => checkTaskLayout(fixture(taskPath, task, rows))).toThrow(error);
+});
+
+test.each([
+  ["a lowercase duplicate", `[m10-t123](${taskPath})`],
+  ["a lowercase dangling ID", "[m10-t124](M10/M10-T124-missing.md)"],
+  ["an unrelated label", `[Example](${taskPath})`],
+  ["an empty cell", ""],
+])("rejects %s alongside a valid ledger row", (_name, cell) => {
+  const rows = `${row}\n|${cell}| Example | |`;
+  expect(() => checkTaskLayout(fixture(taskPath, task, rows))).toThrow(
+    `Expected one linked uppercase task ID in the STATUS.md Task column. Found ${JSON.stringify(cell)}`,
+  );
 });
