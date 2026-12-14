@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T17-instrument-replay |
 | Base | milestone/M2 |
 | Depends on | T16, T63 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 2 found inconsistent option subtype equivalence and missing approval date checks on inferred classes.
 
 - changes_requested — Fix 2 assigned. Resolve effective subtype and enforce dates for inherited classes in the T17 replay with regressions. Leave T15 successor validation to T79.
+
+- in_review — PR #140 at 45bc6f2. Third independent review assigned after the second fix. Orchestrator read the full diff and subtype and approval date changes. T79 retains T15 successor checks.
