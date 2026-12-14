@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T66-extraction-browser |
 | Base | milestone/M1 |
 | Depends on | T47, T59, T64, T65 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T47, T59, T64, T65.
+
+- in_progress — Executor assigned opt-in extraction fixtures on the disposable production Auth stack. Use T65’s trusted company only for the dedicated worker and T64 for preflight. Keep normal Auth and worker uploads usable without conversion dependencies. Coordinate helpers for T17, T18 and T23.
