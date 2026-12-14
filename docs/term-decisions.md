@@ -111,5 +111,7 @@ permissions.
 The rollback suite tests direct grants, all four RLS policies, scoped decision writes,
 malformed inputs, replays, stale versions and atomic failure of the event or audit append.
 Run `bash scripts/db/term_decision_races.sh` with the local Supabase database container running
-to verify simultaneous decisions and a version append racing a decision. That script uses an
-isolated PostgreSQL cluster with Unix-socket access and removes the cluster after the tests.
+to verify simultaneous decisions and a version append racing a decision. The script uses the
+local Docker socket at `/var/run/docker.sock`. It applies each migration in its own transaction
+before loading synthetic fixtures in a disposable PostgreSQL cluster with private Unix-socket
+access. It removes the cluster on exit.
