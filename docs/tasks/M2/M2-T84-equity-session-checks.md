@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T84-equity-session-checks |
 | Base | milestone/M2 |
 | Depends on | T26, T57, T68, T73, T80, T67 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #156 at 908d8d5. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49359719076 passed. All three browser suites and Node 24 worker imports passed. Verified exact bearer checks and the T80 Auth deadline.
+
+- done — PR #156 squash-merged. Web and worker paths deny anonymous identities. Legacy bearer support requires live explicit non-anonymous Auth verification.
