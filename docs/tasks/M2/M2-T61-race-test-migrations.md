@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T61-race-test-migrations |
 | Base | milestone/M2 |
 | Depends on | T48 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Both scripts failed during setup on T48 with missing function SQLSTATE 42883. Preserve their coverage of every migration and transaction semantics.
+
+- in_progress — Executor assigned disposable harness setup after reproducing SQLSTATE 42883 in both scripts. Keep the full migration chain, transaction boundaries, existing races and synthetic-only fixture data.
