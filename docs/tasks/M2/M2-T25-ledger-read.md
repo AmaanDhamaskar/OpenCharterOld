@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T25-ledger-read |
 | Base | milestone/M2 |
 | Depends on | T06, T04 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T06, T04.
 
 - in_progress — Executor assigned the scoped read adapter. Check exact page counts and head consistency, current membership id and version, caller RLS and restricted column grants.
+
+- in_review — PR #111 at 8b698be. Fresh independent review assigned.
