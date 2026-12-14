@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T15-ocf-relationships |
 | Base | milestone/M2 |
 | Depends on | T05 |
@@ -27,6 +27,12 @@ Work only in these areas, their tests and directly related documentation. Follow
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
+## Rewritten scope after round 3
+
+I read the original diff and both fixes through 7a392ce. The explicit include_this_security rule means an output can be part of its own conversion basis. An unconditional dependency creates a false cycle. Plan eligibility alone does not establish that a settlement belongs to its source plan, and TX_STOCK_CONVERSION currently bypasses every result target check. No merge until these issues have independent approval.
+
+Limit the next implementation to conversion and award outputs and their tests and documentation. Treat a conversion's included resulting shares as recorded capitalization evidence. Retain date checks and independent same-day issuance dependencies. Consider simultaneous conversions when include_other_converting_securities applies. Never suppress a genuine ancestry cycle. Replace the false cycle fixture with a genuine cycle and prove the post-money case from the review. Preserve the effective plan on settlement without requiring an omitted field. Reject conflicting plans even if both allow the class. Check explicit conversion targets whenever determinate without inventing future-round rights. Exercise inherited plans, release, exercise and allowed and forbidden stock conversion classes. Keep all prior guarantees. T16 and T17 own quantities.
+
 ## Log
 
 - todo — Wait for T05.
@@ -46,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 assigned. Preserve absence of a plan on balances, enforce plan class eligibility for both exercise and release including inherited plans, and order explicitly included capitalization securities before conversion.
 
 - in_review — PR #114 at a41c46f. Fix 2 preserves planless balances, validates settlement class eligibility and orders explicitly included capitalization. All 46 index tests passed. Independent third review assigned.
+
+- changes_requested — Round 3 blocked. After personal review of both fixes and pinned schemas, rewrote the remaining scope for output relationships. Retain the existing reference and replay checks.
