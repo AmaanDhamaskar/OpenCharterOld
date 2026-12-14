@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T80-bound-ledger-read |
 | Base | milestone/M2 |
 | Depends on | T60, T66, T73 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #150 at 4dc4342. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49350782516 passed. Verified 3,678 tests and native Node 24. Exact grant, revision and workspace rechecked under one deadline.
+
+- done — PR #150 squash-merged. Bound reads support continuation and trusted authorization. T76 validates receipts and T84 applies shared Auth safeguards.
