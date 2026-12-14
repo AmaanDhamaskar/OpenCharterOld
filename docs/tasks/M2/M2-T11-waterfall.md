@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T11-waterfall |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T02.
+
+- in_progress — Executor assigned the internal liquidation waterfall. Model pari passu shortfalls, higher OCF stock class seniority first, participation caps and explicit conversion choices with traceable residuals.
