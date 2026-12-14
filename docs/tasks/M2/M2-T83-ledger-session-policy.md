@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned migration 02700 for direct ledger policy checks on non-anonymous sessions. Preserve legacy ordinary reads and deny malformed claims.
 
 - in_review — PR #152 at 3b17d84. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49352810282 passed. 81 T25 checks, 22 SQL suites across ten new migrations, confirmed rollback and holder mapping race checks.
