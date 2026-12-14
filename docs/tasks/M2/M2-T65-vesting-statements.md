@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T65-vesting-statements |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -54,3 +54,5 @@ I reviewed the diff through 39169bf after two fixes. The per-statement checks le
 - changes_requested — Round 3 requires a shared feasible commencement across the full pending chain, including adjusted dates.
 
 - changes_requested — Rewritten scope assigned. Establish a common feasible chain within the supported calendar and retain pending portions only for feasible schedules.
+
+- in_review — PR #132 at e4d3c80. Rewritten scope submitted for independent review. Shared calendar and cliff checks now cover the complete pending chain.
