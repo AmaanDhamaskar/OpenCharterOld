@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #92 at 3f52077. Fresh independent review assigned.
 
 - changes_requested — Round 1 found mutable placeholder objects shared across independent history results. A reviewer reproduced cross-company display contamination in synthetic calls.
+
+- changes_requested — First fix assigned for isolated placeholder values, cross-company regression tests and plain-text citation documentation.
