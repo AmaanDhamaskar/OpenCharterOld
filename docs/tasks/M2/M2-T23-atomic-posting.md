@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T23-atomic-posting |
 | Base | milestone/M2 |
 | Depends on | T22, T48, T25, T56, T58 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Require the non-repeating grant version before consuming any approval. Preserve T25 capacity constraints and T56 receipts.
 
 - in_progress — Sole migration executor assigned atomic posting. Recheck approved identities and capacity under lock, consume once, permit safe receipt recovery. Include T56 receipt, T25 cumulative page bounds and rollback and race tests.
+
+- in_review — PR #133 at 4867776. Fresh independent review assigned.
