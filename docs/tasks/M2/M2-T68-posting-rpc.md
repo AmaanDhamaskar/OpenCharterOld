@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T68-posting-rpc |
 | Base | milestone/M2 |
 | Depends on | T23, T24, T26, T60, T66 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned internal worker proposal, execution input, recovery and commit RPCs. Use T60 and separate exact sender and approver checks. Do not enable production operations.
 
 - in_review — PR #147 at ba154d4. Fresh independent review assigned including the one-line named Ajv import required by worker NodeNext. T28 alone enables runtime operations.
+
+- changes_requested — Review 1 found a matching grant could let an anonymous Auth caller reach the privileged adapter.
