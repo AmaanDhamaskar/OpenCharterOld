@@ -1,0 +1,225 @@
+{
+  "rounds": [
+    {
+      "name": "pre-money, fixed participation and remaining allocation",
+      "derivation": "30 divided by 9 gives 10/3. Base cash buys 7.5 shares and the lead targets 3.6 shares. Each 2/8 owner targets 7/4 shares after flooring the round size. Floors allocate 3 to the lead and 1 to each participating owner, leaving 2 to the remainder buyer. The 7 shares cost 70/3.",
+      "input": {
+        "classId": "preferred",
+        "pricingShares": "9",
+        "baseCash": "25",
+        "valuation": { "basis": "pre-money", "amount": "30" },
+        "checks": [{ "holderId": "lead", "cash": "12" }],
+        "participation": {
+          "mode": "included",
+          "capitalization": "8",
+          "holders": [
+            { "holderId": "holder-b", "ownershipShares": "2" },
+            { "holderId": "holder-a", "ownershipShares": "2" }
+          ]
+        },
+        "remainderHolderId": "buyers"
+      },
+      "expected": {
+        "price": "10/3",
+        "preMoney": "30/1",
+        "basePostMoney": "55/1",
+        "realizedPostMoney": "160/3",
+        "cashPaid": "70/3",
+        "unspentCash": "5/3",
+        "baseShareTarget": "7",
+        "baseShares": "7",
+        "unallocatedShares": "0",
+        "baseCashPaid": "70/3",
+        "baseUnspentCash": "5/3",
+        "extraCashTarget": "0/1",
+        "extraShares": "0",
+        "extraCashPaid": "0/1",
+        "extraUnspentCash": "0/1",
+        "classDelta": { "classId": "preferred", "shares": "7" },
+        "holderDeltas": [
+          {
+            "holderId": "buyers",
+            "source": "remainder",
+            "targetShares": "2/1",
+            "shares": "2",
+            "cashPaid": "20/3",
+            "unspentCash": "0/1"
+          },
+          {
+            "holderId": "holder-a",
+            "source": "included",
+            "ownershipFraction": "1/4",
+            "targetShares": "7/4",
+            "shares": "1",
+            "cashPaid": "10/3",
+            "unspentCash": "5/2"
+          },
+          {
+            "holderId": "holder-b",
+            "source": "included",
+            "ownershipFraction": "1/4",
+            "targetShares": "7/4",
+            "shares": "1",
+            "cashPaid": "10/3",
+            "unspentCash": "5/2"
+          },
+          {
+            "holderId": "lead",
+            "source": "check",
+            "targetShares": "18/5",
+            "shares": "3",
+            "cashPaid": "10/1",
+            "unspentCash": "2/1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "post-money, joint extra participation at the base round price",
+      "derivation": "34.5 less 13.5 is 21. Divide by 7 to price at 3. The lead targets 31/15 shares and receives 2, leaving 2 for the remainder buyer. The two 2/9 owners each target (2/9) × 4 / (1 − 4/9) = 8/5 new shares. Each purchases 1, so 6 shares cost 18. Extra rounding leaves 18/5 unspent and the base leaves 3/2.",
+      "input": {
+        "classId": "preferred",
+        "pricingShares": "7",
+        "baseCash": "13.5",
+        "valuation": { "basis": "post-money", "amount": "34.5" },
+        "checks": [{ "holderId": "lead", "cash": "6.2" }],
+        "participation": {
+          "mode": "extra",
+          "capitalization": "9",
+          "holders": [
+            { "holderId": "holder-b", "ownershipShares": "2" },
+            { "holderId": "holder-a", "ownershipShares": "2" }
+          ]
+        },
+        "remainderHolderId": "buyers"
+      },
+      "expected": {
+        "price": "3/1",
+        "preMoney": "21/1",
+        "basePostMoney": "69/2",
+        "realizedPostMoney": "39/1",
+        "cashPaid": "18/1",
+        "unspentCash": "51/10",
+        "baseShareTarget": "4",
+        "baseShares": "4",
+        "unallocatedShares": "0",
+        "baseCashPaid": "12/1",
+        "baseUnspentCash": "3/2",
+        "extraCashTarget": "48/5",
+        "extraShares": "2",
+        "extraCashPaid": "6/1",
+        "extraUnspentCash": "18/5",
+        "classDelta": { "classId": "preferred", "shares": "6" },
+        "holderDeltas": [
+          {
+            "holderId": "buyers",
+            "source": "remainder",
+            "targetShares": "2/1",
+            "shares": "2",
+            "cashPaid": "6/1",
+            "unspentCash": "0/1"
+          },
+          {
+            "holderId": "holder-a",
+            "source": "extra",
+            "ownershipFraction": "2/9",
+            "targetShares": "8/5",
+            "shares": "1",
+            "cashPaid": "3/1",
+            "unspentCash": "9/5"
+          },
+          {
+            "holderId": "holder-b",
+            "source": "extra",
+            "ownershipFraction": "2/9",
+            "targetShares": "8/5",
+            "shares": "1",
+            "cashPaid": "3/1",
+            "unspentCash": "9/5"
+          },
+          {
+            "holderId": "lead",
+            "source": "check",
+            "targetShares": "31/15",
+            "shares": "2",
+            "cashPaid": "6/1",
+            "unspentCash": "1/5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "large balances with an unplaced whole share",
+      "derivation": "10^24 / 10^25 = 1/10 per share. Multiplying the base budget by 10 gives a target of 90071992547409931.5 shares. The check multiplied by 10 gives 90071992547409930.3 shares. Only that check is placed. The base leaves 1.5 shares' worth of cash unspent and the check itself leaves 3/100.",
+      "input": {
+        "classId": "preferred",
+        "pricingShares": "10000000000000000000000000",
+        "baseCash": "9007199254740993.15",
+        "valuation": {
+          "basis": "pre-money",
+          "amount": "1000000000000000000000000"
+        },
+        "checks": [{ "holderId": "lead", "cash": "9007199254740993.03" }]
+      },
+      "expected": {
+        "price": "1/10",
+        "preMoney": "1000000000000000000000000/1",
+        "basePostMoney": "20000000180143985094819863/20",
+        "realizedPostMoney": "1000000009007199254740993/1",
+        "cashPaid": "9007199254740993/1",
+        "unspentCash": "3/20",
+        "baseShareTarget": "90071992547409931",
+        "baseShares": "90071992547409930",
+        "unallocatedShares": "1",
+        "baseCashPaid": "9007199254740993/1",
+        "baseUnspentCash": "3/20",
+        "extraCashTarget": "0/1",
+        "extraShares": "0",
+        "extraCashPaid": "0/1",
+        "extraUnspentCash": "0/1",
+        "classDelta": { "classId": "preferred", "shares": "90071992547409930" },
+        "holderDeltas": [
+          {
+            "holderId": "lead",
+            "source": "check",
+            "targetShares": "900719925474099303/10",
+            "shares": "90071992547409930",
+            "cashPaid": "9007199254740993/1",
+            "unspentCash": "3/100"
+          }
+        ]
+      }
+    }
+  ],
+  "invalidRounds": [
+    {
+      "name": "post-money valuation is fully consumed by the base target",
+      "derivation": "30 less 30 gives a zero pre-money valuation and hence a zero share price.",
+      "input": {
+        "classId": "preferred",
+        "pricingShares": "9",
+        "baseCash": "30",
+        "valuation": { "basis": "post-money", "amount": "30" },
+        "checks": []
+      },
+      "error": "Post-money valuation must exceed base cash"
+    },
+    {
+      "name": "fixed pro rata and cash checks overallocate a fixed round",
+      "derivation": "Price is 10/2 = 5 and the base can buy 2 shares. The 10 cash check claims both shares. The 1/2 pro rata holder claims a third share, exceeding the fixed round.",
+      "input": {
+        "classId": "preferred",
+        "pricingShares": "2",
+        "baseCash": "10",
+        "valuation": { "basis": "pre-money", "amount": "10" },
+        "checks": [{ "holderId": "lead", "cash": "10" }],
+        "participation": {
+          "mode": "included",
+          "capitalization": "2",
+          "holders": [{ "holderId": "holder-a", "ownershipShares": "1" }]
+        }
+      },
+      "error": "Checks and included participation exceed base shares"
+    }
+  ]
+}
