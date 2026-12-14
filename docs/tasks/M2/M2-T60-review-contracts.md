@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T60-review-contracts |
 | Base | milestone/M2 |
 | Depends on | T48, T56, T59, T12, T15, T13, T71, T72 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #142 at 7840a73. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49328916681 passed. Independent recalculation of both PostgreSQL digests for native and imported fixtures passed. Node imports verified in both apps.
+
+- done — PR #142 squash-merged. Full payload contracts approved in round 1. Server-only export supports admin review and worker execution checks.
