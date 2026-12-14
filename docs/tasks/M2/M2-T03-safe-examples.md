@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #99 at c9b054a. Fresh independent review assigned.
 
 - changes_requested — PR #99 round 1 requests the correct Series Seed pages and checks for pro rata recipient and conversion basis. Numerical results verified independently.
+
+- changes_requested — Fix 1 assigned on PR #99. Correct Series Seed citation and enforce recipient and basis in fixture checks.
