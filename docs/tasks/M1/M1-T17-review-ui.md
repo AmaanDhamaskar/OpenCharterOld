@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T17-review-ui |
 | Base | milestone/M1 |
 | Depends on | T14, T16, T59, T62, T63, T66, T55, T71, T73 |
@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned interactive review. Use T73 exact page focus and T63 bound actions in T71’s exact-version view. Verify human decisions and provenance on T66’s disposable worker. Support T18 one-based page links and T22 selected citations without embedding content in URLs.
 
 - in_review — PR #90 at 17563ee. Fresh independent review assigned.
+
+- changes_requested — Round 1 found misleading success on stale decisions, missing final confirmation, an accessible label mismatch and lost keyboard focus after rejection.
