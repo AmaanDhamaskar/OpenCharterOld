@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T24-transaction-sources |
 | Base | milestone/M2 |
 | Depends on | T23 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 requires the two CE stakeholder transaction types on submission and read, foreign-grant denial and per-version catalog removal coverage. Queued for the next executor.
 
 - changes_requested — Fix 1 assigned. Align proposal and read transaction classification in the new migration and prove the read-side denials under grant and catalog changes.
+
+- in_review — PR #137 at 445dd3f. Submission and retrieval cover both stakeholder change events. Rollback tests exercise foreign grants and catalog changes. Second independent review assigned.
