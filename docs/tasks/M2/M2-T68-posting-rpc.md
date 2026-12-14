@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T68-posting-rpc |
 | Base | milestone/M2 |
 | Depends on | T23, T24, T26, T60, T66 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #147 at 2d56601. Second independent review assigned. Confirm all privileged calls reject anonymous and malformed claims even with a matching membership.
 
 - in_review — APPROVE. Hosted run 49344100233 passed. Independent checks verified four storage operations, grant changes and anonymous caller denial. Native Node 24 import passed.
+
+- done — PR #147 squash-merged. Worker RPCs remain internal and disabled pending T27, T28, T83 and T84.
