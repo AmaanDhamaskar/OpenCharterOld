@@ -13,7 +13,7 @@ import { expect, test } from "vitest";
 const taskNameStart = /^M\d+-T\d+/;
 const ledgerUrl = new URL("../docs/tasks/STATUS.md", import.meta.url);
 
-function visibleLedger(markdown: string) {
+function visibleMarkdown(markdown: string) {
   let fence = "";
   let inComment = false;
   return markdown
@@ -29,18 +29,25 @@ function visibleLedger(markdown: string) {
         if (fence) return "";
       }
 
+      // A code span ends with a backtick run of the same length.
+      const commentOrCode = /<!--|(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g;
       let visible = "";
       let offset = 0;
       while (offset < line.length) {
-        const marker = inComment ? "-->" : "<!--";
-        const next = line.indexOf(marker, offset);
-        if (next === -1) {
-          if (!inComment) visible += line.slice(offset);
-          break;
+        if (inComment) {
+          const close = line.indexOf("-->", offset);
+          if (close === -1) break;
+          offset = close + "-->".length;
+          inComment = false;
+        } else {
+          commentOrCode.lastIndex = offset;
+          const token = commentOrCode.exec(line);
+          if (!token) return visible + line.slice(offset);
+          inComment = token[0] === "<!--";
+          const end = inComment ? token.index : commentOrCode.lastIndex;
+          visible += line.slice(offset, end);
+          offset = commentOrCode.lastIndex;
         }
-        if (!inComment) visible += line.slice(offset, next);
-        inComment = !inComment;
-        offset = next + marker.length;
       }
       return visible;
     })
@@ -49,7 +56,7 @@ function visibleLedger(markdown: string) {
 
 function ledgerTaskCells(markdown: string) {
   const section =
-    visibleLedger(markdown)
+    visibleMarkdown(markdown)
       .split(/^## Tasks[ \t]*$/m)[1]
       ?.split(/^## /m)[0] ?? "";
   const tables = section.matchAll(
@@ -68,8 +75,9 @@ function checkTaskLayout(files: ReadonlyMap<string, string>) {
 
   const tasks = new Map<string, string>();
   for (const [path, markdown] of files) {
-    const heading = /^#[ \t]+(.*)$/m.exec(markdown)?.[1] ?? "";
-    const headingId = /^(M\d+-T\d+)(?=[ \t]|$)/.exec(heading)?.[1];
+    const visible = visibleMarkdown(markdown);
+    const heading = /^ {0,3}#[ \t]+(.*)$/m.exec(visible);
+    const headingId = /^(M\d+-T\d+)(?=[ \t]|$)/.exec(heading?.[1] ?? "")?.[1];
     if (!taskNameStart.test(basename(path)) && !headingId) continue;
 
     const match =
@@ -78,10 +86,17 @@ function checkTaskLayout(files: ReadonlyMap<string, string>) {
     const [, folder, id, milestone] = match;
     if (folder !== milestone)
       throw new Error(`Folder milestone does not match: ${path}`);
-    if (headingId !== id)
+    if (!heading || headingId !== id)
       throw new Error(`Expected heading for ${id} in ${path}`);
-    const field = /^\|[ \t]*Milestone[ \t]*\|([^|\r\n]*)\|/m.exec(
-      markdown,
+    const introduction = visible
+      .slice(heading.index + heading[0].length)
+      .split(/^ {0,3}#{1,6}[ \t]+/m, 1)[0];
+    const rows =
+      /^ {0,3}\|[ \t]*Field[ \t]*\|[ \t]*Value[ \t]*\|[ \t]*\n {0,3}\|[ \t]*:?-+:?[ \t]*\|[ \t]*:?-+:?[ \t]*\|[ \t]*\n((?: {0,3}\|[^\n]*\n?)*)/m.exec(
+        introduction,
+      )?.[1] ?? "";
+    const field = /^ {0,3}\|[ \t]*Milestone[ \t]*\|([^|\n]*)\|/m.exec(
+      rows,
     )?.[1];
     if (field?.trim() !== milestone)
       throw new Error(`Expected Milestone ${milestone} in ${path}`);
@@ -144,7 +159,9 @@ test("repository task files match the build ledger", () => {
 });
 
 const taskPath = "M10/M10-T123-example.md";
-const task = "# M10-T123 Example\n\n| Milestone | M10 |";
+const taskHeading = "# M10-T123 Example";
+const metadata = "| Field | Value |\n| --- | --- |\n| Milestone | M10 |";
+const task = `${taskHeading}\n\n${metadata}`;
 const row = `| [M10-T123](${taskPath}) | Example | [PR](https://example.test/pr) |`;
 const tableHeader = "| Task | Title | Notes |\n| --- | --- | --- |";
 
@@ -196,6 +213,37 @@ test.each(hiddenTables)("ignores hidden task tables\n%s", (hidden) => {
   );
   checkTaskLayout(
     fixture(taskPath, task, `\n${hidden}\n\n${tableHeader}\n${row}`),
+  );
+});
+
+test.each(["`<!--`", "`` `<!--` ``"])(
+  "keeps a later ledger row visible after %s in a Notes cell",
+  (marker) => {
+    const nextPath = taskPath.replace("T123", "T124");
+    const firstRow = row.replace("[PR](https://example.test/pr)", marker);
+    const nextRow = row.replaceAll("T123", "T124");
+    const files = fixture(taskPath, task, `${firstRow}\n${nextRow}`);
+    files.set(nextPath, task.replace("T123", "T124"));
+    checkTaskLayout(files);
+  },
+);
+
+test("rejects a task ID in a commented-out heading", () => {
+  const markdown = `<!--\n${taskHeading}\n-->\n# Example\n\n${metadata}`;
+  expect(() => checkTaskLayout(fixture(taskPath, markdown))).toThrow(
+    "Expected heading for M10-T123",
+  );
+});
+
+test.each([
+  ["a commented-out table", `<!--\n${metadata}\n-->`],
+  ["a fenced example", `## Notes\n\n\`\`\`markdown\n${metadata}\n\`\`\``],
+  ["a different table", metadata.replace("| Field |", "| Item |")],
+  ["a table in Notes", `## Notes\n\n${metadata}`],
+])("rejects a Milestone field in %s", (_name, body) => {
+  const markdown = `${taskHeading}\n\n${body}`;
+  expect(() => checkTaskLayout(fixture(taskPath, markdown))).toThrow(
+    "Expected Milestone M10",
   );
 });
 
