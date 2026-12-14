@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T64-gateway-readiness |
 | Base | milestone/M1 |
 | Depends on | T47 |
@@ -39,3 +39,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 requires a deadline for reload and positive checks for worker turnover and log collection before local verification requests.
 
 - changes_requested — First fix assigned to bound both launchers and prove reload completion and log visibility. Keep all diagnostics fixed and use only disposable loopback projects.
+
+- in_review — PR #81 at b3a60af. Fresh second review assigned for bounded reload, active worker checks and confirmation of log collection with a fixed synthetic record.
