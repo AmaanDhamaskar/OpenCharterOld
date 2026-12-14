@@ -124,96 +124,119 @@ function requireCompleteResponse(response: Response, length: number) {
   }
 }
 
-export async function readWorkspaceHistory(input: unknown) {
+async function openWorkspaceHistoryRead(
+  {
+    companyId,
+    workspaceScope,
+    includePrivileged,
+  }: z.output<typeof inputSchema>,
+  expectedUserId?: string,
+) {
+  const signal = AbortSignal.timeout(deadlineMs);
+  const config = supabaseConfig();
+  if (!config) throw new WorkspaceHistoryError("unavailable");
+  const { url: origin, key } = config;
+  const session = await getVaultSession(signal);
+  if (session.status !== "authorized")
+    throw new WorkspaceHistoryError(session.status);
+  if (
+    session.companyId !== companyId ||
+    (expectedUserId !== undefined && session.userId !== expectedUserId)
+  )
+    throw new WorkspaceHistoryError("forbidden");
+  const { bearer, expiry } = session;
+  const userId = storedId.parse(session.userId);
+
+  function requireLiveSession() {
+    signal.throwIfAborted();
+    if (expiry <= Date.now())
+      throw new WorkspaceHistoryError("unauthenticated");
+  }
+
+  async function request(
+    resource: "memberships" | "events",
+    params: URLSearchParams,
+  ) {
+    requireLiveSession();
+    const url = new URL(`/rest/v1/${resource}`, origin);
+    url.search = params.toString();
+    const response = await fetch(url, {
+      cache: "no-store",
+      redirect: "error",
+      headers: {
+        Accept: "application/json",
+        apikey: key,
+        Authorization: bearer,
+        "Cache-Control": "no-store",
+        Prefer:
+          resource === "events"
+            ? "handling=strict, timezone=UTC, count=exact"
+            : "handling=strict, timezone=UTC",
+      },
+      signal,
+    });
+    // PostgREST returns 206 for a limited selection whose exact total exceeds the page.
+    if (response.status !== 200) {
+      void response.body?.cancel().catch(() => {});
+      if (response.status === 401)
+        throw new WorkspaceHistoryError("unauthenticated");
+      if (response.status === 403) throw new WorkspaceHistoryError("forbidden");
+      throw new WorkspaceHistoryError("unavailable");
+    }
+    return response;
+  }
+
+  async function requireWorkspaceAccess() {
+    const response = await request(
+      "memberships",
+      new URLSearchParams({
+        select: "id,company_id,user_id,role,workspace_scopes,updated_at",
+        company_id: `eq.${companyId}`,
+        user_id: `eq.${userId}`,
+        limit: "2",
+      }),
+    );
+    const [membership] = z
+      .array(historyMembershipRow)
+      .parse(await responseRows(response, { bytes: 8 * 1024, rows: 1 }));
+    requireLiveSession();
+    if (!membership) throw new WorkspaceHistoryError("forbidden");
+    if (membership.company_id !== companyId || membership.user_id !== userId)
+      throw new WorkspaceHistoryError("unavailable");
+    const view = roleViewSchema.parse({
+      role: membership.role,
+      workspace_scopes: membership.workspace_scopes,
+    });
+    if (
+      !getWorkspace(view, workspaceScope) ||
+      (includePrivileged &&
+        (workspaceScope !== "legal" || !canViewPrivileged(view, "legal")))
+    ) {
+      throw new WorkspaceHistoryError("forbidden");
+    }
+    return membership;
+  }
+
+  return { userId, request, requireWorkspaceAccess };
+}
+
+function requireSameGrant(
+  initial: z.output<typeof historyMembershipRow>,
+  current: z.output<typeof historyMembershipRow>,
+) {
+  if (initial.id !== current.id || initial.updated_at !== current.updated_at)
+    throw new WorkspaceHistoryError("unavailable");
+}
+
+async function readAuthorizedWorkspaceHistory(input: unknown) {
   const selection = inputSchema.safeParse(input);
   if (!selection.success) throw new WorkspaceHistoryError("invalid_request");
   const { companyId, workspaceScope, cutoff, includePrivileged } =
     selection.data;
 
   try {
-    const signal = AbortSignal.timeout(deadlineMs);
-    const config = supabaseConfig();
-    if (!config) throw new WorkspaceHistoryError("unavailable");
-    const { url: origin, key } = config;
-    const session = await getVaultSession(signal);
-    if (session.status !== "authorized")
-      throw new WorkspaceHistoryError(session.status);
-    if (session.companyId !== companyId)
-      throw new WorkspaceHistoryError("forbidden");
-    const { bearer, expiry } = session;
-    const userId = storedId.parse(session.userId);
-
-    function requireLiveSession() {
-      signal.throwIfAborted();
-      if (expiry <= Date.now())
-        throw new WorkspaceHistoryError("unauthenticated");
-    }
-
-    async function request(
-      resource: "memberships" | "events",
-      params: URLSearchParams,
-    ) {
-      requireLiveSession();
-      const url = new URL(`/rest/v1/${resource}`, origin);
-      url.search = params.toString();
-      const response = await fetch(url, {
-        cache: "no-store",
-        redirect: "error",
-        headers: {
-          Accept: "application/json",
-          apikey: key,
-          Authorization: bearer,
-          "Cache-Control": "no-store",
-          Prefer:
-            resource === "events"
-              ? "handling=strict, timezone=UTC, count=exact"
-              : "handling=strict, timezone=UTC",
-        },
-        signal,
-      });
-      // PostgREST returns 206 for a limited selection whose exact total exceeds the page.
-      if (response.status !== 200) {
-        void response.body?.cancel().catch(() => {});
-        if (response.status === 401)
-          throw new WorkspaceHistoryError("unauthenticated");
-        if (response.status === 403)
-          throw new WorkspaceHistoryError("forbidden");
-        throw new WorkspaceHistoryError("unavailable");
-      }
-      return response;
-    }
-
-    async function requireWorkspaceAccess() {
-      const response = await request(
-        "memberships",
-        new URLSearchParams({
-          select: "id,company_id,user_id,role,workspace_scopes,updated_at",
-          company_id: `eq.${companyId}`,
-          user_id: `eq.${userId}`,
-          limit: "2",
-        }),
-      );
-      const [membership] = z
-        .array(historyMembershipRow)
-        .parse(await responseRows(response, { bytes: 8 * 1024, rows: 1 }));
-      requireLiveSession();
-      if (!membership) throw new WorkspaceHistoryError("forbidden");
-      if (membership.company_id !== companyId || membership.user_id !== userId)
-        throw new WorkspaceHistoryError("unavailable");
-      const view = roleViewSchema.parse({
-        role: membership.role,
-        workspace_scopes: membership.workspace_scopes,
-      });
-      if (
-        !getWorkspace(view, workspaceScope) ||
-        (includePrivileged &&
-          (workspaceScope !== "legal" || !canViewPrivileged(view, "legal")))
-      ) {
-        throw new WorkspaceHistoryError("forbidden");
-      }
-      return membership;
-    }
-
+    const { userId, request, requireWorkspaceAccess } =
+      await openWorkspaceHistoryRead(selection.data);
     const initialMembership = await requireWorkspaceAccess();
 
     const kinds = [
@@ -294,24 +317,55 @@ export async function readWorkspaceHistory(input: unknown) {
       )
       .map(({ event }) => event);
     // An exact total can omit rows if RLS saw a reduced grant during the event read.
-    const finalMembership = await requireWorkspaceAccess();
-    if (
-      initialMembership.id !== finalMembership.id ||
-      initialMembership.updated_at !== finalMembership.updated_at
-    ) {
-      throw new WorkspaceHistoryError("unavailable");
-    }
+    requireSameGrant(initialMembership, await requireWorkspaceAccess());
     return {
-      companyId,
-      workspaceScope,
-      cutoff,
-      timeline,
-      vault,
-      companyRecord,
-      compliance,
+      history: {
+        companyId,
+        workspaceScope,
+        cutoff,
+        timeline,
+        vault,
+        companyRecord,
+        compliance,
+      },
+      userId,
+      async recheckAccess() {
+        try {
+          const current = await openWorkspaceHistoryRead(
+            selection.data,
+            userId,
+          );
+          requireSameGrant(
+            initialMembership,
+            await current.requireWorkspaceAccess(),
+          );
+        } catch (error) {
+          if (error instanceof WorkspaceHistoryError) throw error;
+          throw new WorkspaceHistoryError("unavailable");
+        }
+      },
     };
   } catch (error) {
     if (error instanceof WorkspaceHistoryError) throw error;
     throw new WorkspaceHistoryError("unavailable");
   }
+}
+
+export async function readWorkspaceHistory(input: unknown) {
+  return (await readAuthorizedWorkspaceHistory(input)).history;
+}
+
+/** Keep derived details server-side until the original grant is verified again. */
+export async function withWorkspaceHistory<T>(
+  input: unknown,
+  select: (
+    history: Awaited<ReturnType<typeof readWorkspaceHistory>>,
+    userId: string,
+  ) => Promise<T>,
+): Promise<T> {
+  const { history, userId, recheckAccess } =
+    await readAuthorizedWorkspaceHistory(input);
+  const result = await select(history, userId);
+  await recheckAccess();
+  return result;
 }

@@ -74,13 +74,16 @@ async function decisionCitation(
   if (!result.ok || result.review.status !== "ready") return null;
 
   const { decisions, proposals } = result.review;
-  const decision = decisions.find((item) => item.decisionId === decisionId);
+  const normalizedDecisionId = vaultIdSchema.parse(decisionId);
+  const decision = decisions.find(
+    (item) => vaultIdSchema.parse(item.decisionId) === normalizedDecisionId,
+  );
   const proposal = proposals[after.proposal_index];
   if (
     !decision ||
     !proposal ||
     decision.proposalIndex !== after.proposal_index ||
-    decision.actorId !== event.created_by ||
+    vaultIdSchema.parse(decision.actorId) !== event.created_by ||
     decision.action !== after.action ||
     vaultTimestampSchema.parse(decision.createdAt) !==
       vaultTimestampSchema.parse(event.created_at)
