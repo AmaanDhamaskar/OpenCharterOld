@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T14-ocf-fixture |
 | Base | milestone/M2 |
 | Depends on | T05, T12, T13 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T05, T12, T13.
 
 - in_progress — Executor assigned the fictional Lumen Labs package. Use only synthetic people and entities, with independent expected holdings and official offline validation. Include the SAFE case and CI round trip.
+
+- in_review — PR #128 at 68e3424. Fresh independent review assigned.
