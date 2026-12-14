@@ -56,3 +56,5 @@ I reviewed the diff through 39169bf after two fixes. The per-statement checks le
 - changes_requested — Rewritten scope assigned. Establish a common feasible chain within the supported calendar and retain pending portions only for feasible schedules.
 
 - in_review — PR #132 at e4d3c80. Rewritten scope submitted for independent review. Shared calendar and cliff checks now cover the complete pending chain.
+
+- in_review — APPROVE. Hosted run 49323367237 passed. Independent Gregorian cycle and native Node 24 checks passed for both OCF issuance aliases. Six tranches reconcile exactly to 103 shares.
