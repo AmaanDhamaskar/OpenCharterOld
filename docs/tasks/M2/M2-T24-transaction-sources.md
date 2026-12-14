@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T24-transaction-sources |
 | Base | milestone/M2 |
 | Depends on | T23 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #137 at 445dd3f. Submission and retrieval cover both stakeholder change events. Rollback tests exercise foreign grants and catalog changes. Second independent review assigned.
 
 - in_review — APPROVE. Hosted run 49324428881 passed. Rollback-only database checks, 47 OCF transaction types, foreign and stale grants and independent version suppression verified.
+
+- done — PR #137 squash-merged. Evidence read approved in round 2. Includes both stakeholder change events and separate instrument and consent checks.
