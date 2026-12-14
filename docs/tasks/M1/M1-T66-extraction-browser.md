@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T66-extraction-browser |
 | Base | milestone/M1 |
 | Depends on | T47, T59, T64, T65 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #89 at 3626037. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49203303826 passed. Independent checks passed with 62 browser tests, including real worker extraction, exact-version audit and privilege exclusion.
+
+- done — PR #89 squash-merged. Use OPENCHARTER_AUTH_BROWSER_EXTRACTION=1 with the production Auth runner for T17, T18 and T23.
