@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #109 at 12c97d3. Fix 1 covers bounded reads and changing inputs, plus the exhausted 103-class shortfall. Independent second review assigned.
 
 - changes_requested — Round 2 confirmed correct results and the three previous fixes. Vitest object equality skips private ExactValue amounts in the golden assertions.
+
+- changes_requested — Fix 2 assigned. Compare exact scalar values and project nested values for complete golden, conservation, trace and determinism coverage. Retain independent expectations.
