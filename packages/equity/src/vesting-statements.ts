@@ -85,6 +85,9 @@ export interface UnresolvedVestingStatement extends StatementSource {
 
 interface PendingVestingDateBound {
   readonly earliestDate: string | undefined;
+  readonly nominalDate: string | undefined;
+  readonly reason: UnresolvedVestingStatement["reason"];
+  readonly eventId: string | undefined;
   readonly quantity: ExactValue;
 }
 
@@ -438,7 +441,13 @@ function resolve(
           : point.date;
       if (reason) {
         pendingQuantity = pendingQuantity.add(quantity);
-        pendingDateBounds.push({ earliestDate: date, quantity });
+        pendingDateBounds.push({
+          earliestDate: date,
+          nominalDate: point.date,
+          reason,
+          eventId,
+          quantity,
+        });
       } else {
         tranches.push({ ...source, date: date!, quantity });
       }

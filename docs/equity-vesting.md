@@ -15,14 +15,20 @@ internal contract with no package export or dependency changes.
   over the legacy schedule. A row is a positive exact amount on a civil date. The total
   may be less than the issuance, with the remainder reported as unallocated.
 - A `vesting_template_id` uses [T65 statement resolution](vesting-statements.md). If exact
-  rows also exist, compare their aggregate per civil date with the dated projection before
-  applying adjustments. Row order, splitting one day's amount into several rows and trailing
-  decimal zeros are immaterial. Every resolved date's amount must be covered. After covering
-  those amounts, the running total of extra rows through any date must fit within the
-  unresolved shares whose known calendar and event bounds allow vesting by that date.
+  rows also exist, compare their aggregate per civil date with the dated projection at the
+  effective cutoff before applying adjustments. Row order, splitting one day's amount into
+  several rows and trailing decimal zeros are immaterial. Every resolved date's amount must
+  be covered. Extra amounts can be checked when all positive pending portions share one
+  unresolved event and the nominal dates of its installments and cliffs are known. The
+  earliest extra date must be on or after issuance. A hypothetical firing on that date
+  releases the largest possible amount there and leaves the amounts on later dates fixed
+  by the template. Each day's extra amount must fit the resulting quantity
+  for that day. The check takes linear time in the bounded rows and tranches after sorting.
+  Extra amounts alongside multiple unresolved events or a positive contingent-start portion
+  return `unsupported_pending_materialization`.
   Reconciliation returns `materialization: "pending"` while any positive share amount is
   unresolved. The template must agree exactly with the rows once all positive quantities
-  resolve. Use recorded events and the contractual commencement date as evidence.
+  resolve. Only recorded events and the contractual commencement date supply vesting evidence.
 - Without terms or rows, the issuance vests on its issue date. Explicit or v2 commencement
   dates may describe vesting before issuance. The security enters the calculation on issuance.
 - `shareScale` defaults to zero and accepts integer decimal scales from zero through ten.
@@ -51,9 +57,10 @@ reason? }` from a verified, authorized record for that issuance. OCF `CE_STAKEHO
 records describe the holder. To use one as evidence, the caller verifies the grant-specific
 rule and the authority that makes it effective, and supplies the security-specific decision
 as `evidenceId`. The replay validates the security, date and optional OCF exercise-window
-reason, such as `INVOLUNTARY_WITH_CAUSE`. The cutoff includes scheduled vesting and acceleration
-on the termination date. Vesting scheduled later stops and a recorded acceleration after
-termination is an error.
+reason, such as `INVOLUNTARY_WITH_CAUSE`. Effective vesting uses schedule evidence through the
+termination date, including events and accelerations on that date. Later evidence leaves the
+stopped balance and original acceleration donors unchanged. Vesting scheduled later stops
+and a recorded acceleration after termination is an error.
 
 The result carries source IDs, the original issued quantity, the effective dated tranches
 and the unresolved and unallocated schedule quantities. Before a termination, future

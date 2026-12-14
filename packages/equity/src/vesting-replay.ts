@@ -45,6 +45,8 @@ const messages = {
   overallocated: "Materialized vesting exceeds the issued quantity.",
   materialization_mismatch:
     "Materialized vesting disagrees with the template tranches.",
+  unsupported_pending_materialization:
+    "Pending materialized rows require a known schedule grid and a single unresolved event.",
   calculation_limit: "Vesting replay exceeds the supported calculation bounds.",
 } as const;
 
@@ -176,24 +178,41 @@ function checkMaterialization(
       throw new ReplayError("materialization_mismatch", issued.id);
   }
 
-  const bounds = pendingDateBounds
-    .slice()
-    .sort((left, right) =>
-      compareText(left.earliestDate ?? "", right.earliestDate ?? ""),
-    );
-  let next = 0;
-  let available = zero;
-  // Consume each date's excess only from pending shares that could vest by then.
+  const excess = new Map<string, ExactValue>();
   for (const [date, quantity] of actual) {
-    while (next < bounds.length && (bounds[next].earliestDate ?? "") <= date)
-      available = available.add(bounds[next++].quantity);
-    available = available.subtract(
-      quantity.subtract(expected.get(date) ?? zero),
-    );
-    if (available.compare(zero) < 0)
+    const extra = quantity.subtract(expected.get(date) ?? zero);
+    if (extra.compare(zero) > 0) excess.set(date, extra);
+  }
+  if (excess.size === 0)
+    return pendingDateBounds.length === 0 ? "matched" : "pending";
+  if (pendingDateBounds.length === 0)
+    throw new ReplayError("materialization_mismatch", issued.id);
+
+  const eventId = pendingDateBounds[0].eventId;
+  if (
+    pendingDateBounds.some(
+      (bound) => bound.reason !== "missing_event" || bound.eventId !== eventId,
+    )
+  )
+    throw new ReplayError("unsupported_pending_materialization", issued.id);
+
+  // Materialized dates were sorted before aggregation. The event must fire
+  // by the first excess date. Firing then maximizes its shares on that date
+  // and leaves every later installment on its nominal date.
+  const firingDate = excess.keys().next().value!;
+  if (firingDate < issued.date)
+    throw new ReplayError("materialization_mismatch", issued.id);
+  const available = dateTotals(
+    pendingDateBounds.map(({ nominalDate, quantity }) => ({
+      date: nominalDate && nominalDate > firingDate ? nominalDate : firingDate,
+      quantity,
+    })),
+  );
+  for (const [date, quantity] of excess) {
+    if ((available.get(date) ?? zero).compare(quantity) < 0)
       throw new ReplayError("materialization_mismatch", issued.id);
   }
-  return bounds.length === 0 ? "matched" : "pending";
+  return "pending";
 }
 
 function resolveSchedule(
@@ -201,11 +220,15 @@ function resolveSchedule(
   issued: OcfIssuance,
   shareScale: number,
   grantQuantity: ExactValue,
+  { reconcileRows = true } = {},
 ): { ok: true; value: VestingSchedule } | ScheduleFailure {
   const v1Terms = textField(issued, "vesting_terms_id");
   const v2Terms = textField(issued, "vesting_template_id");
   const precision = 10n ** BigInt(shareScale);
-  const rows = recordList(issued, "vestings");
+  const rows =
+    v2Terms !== undefined && !reconcileRows
+      ? []
+      : recordList(issued, "vestings");
 
   if (rows.length > MAX_ROWS)
     throw new ReplayError("calculation_limit", issued.id);
@@ -302,7 +325,6 @@ function resolveSchedule(
 function applyAccelerations(
   scheduled: DatedTranche[],
   adjustments: readonly OcfTransaction[],
-  termination: VestingTermination | undefined,
   precision: bigint | undefined,
   accelerated: AccelerationTranche[],
 ) {
@@ -312,7 +334,7 @@ function applyAccelerations(
     const quantity = ExactValue.fromDecimal(
       textField(transaction, "quantity")!,
     );
-    if (quantity.compare(zero) <= 0 || (termination && date > termination.date))
+    if (quantity.compare(zero) <= 0)
       throw new ReplayError("invalid_acceleration", id);
     positiveQuantity(quantity, precision, id);
     while (next < scheduled.length && scheduled[next].date <= date) next++;
@@ -405,7 +427,6 @@ function accelerationWindows(
 function replayAccelerations(
   transactions: readonly OcfTransaction[],
   finalSchedule: VestingSchedule,
-  termination: VestingTermination | undefined,
   resolveBefore: (asOf: string) => ReturnType<typeof resolveSchedule>,
 ) {
   const adjustments = transactions.filter(
@@ -426,7 +447,6 @@ function replayAccelerations(
       applyAccelerations(
         remainingSchedule(result.value.tranches, accelerated),
         adjustments.slice(start, end),
-        termination,
         result.value.precision,
         accelerated,
       );
@@ -437,7 +457,6 @@ function replayAccelerations(
   applyAccelerations(
     scheduled,
     adjustments.slice(start),
-    termination,
     finalSchedule.precision,
     accelerated,
   );
@@ -468,15 +487,26 @@ export function replayVesting(
     if (!terminationResult.ok)
       throw new ReplayError("invalid_termination", issuance.id);
     const termination = terminationResult.value;
-    const transactions = snapshot.transactions.filter(
-      (transaction) => transaction.security_id === securityId,
-    );
+    const transactions: OcfTransaction[] = [];
+    for (const transaction of snapshot.transactions) {
+      if (transaction.security_id !== securityId) continue;
+      if (termination && transaction.date > termination.date) {
+        if (transaction.object_type === "TX_VESTING_ACCELERATION")
+          throw new ReplayError("invalid_acceleration", transaction.id);
+        continue;
+      }
+      transactions.push(transaction);
+    }
     const grantQuantity = positiveQuantity(
       ExactValue.fromDecimal(textField(issuance, "quantity")!),
       undefined,
       issuance.id,
     );
-    const scopedSnapshot = { ...snapshot, transactions };
+    const scopedSnapshot = {
+      ...snapshot,
+      asOf: termination?.date ?? asOf,
+      transactions,
+    };
     const result = resolveSchedule(
       scopedSnapshot,
       issuance,
@@ -485,23 +515,20 @@ export function replayVesting(
     );
     if (!result.ok) return { ...result, sourceId: issuance.id };
     const { unresolved, unallocatedQuantity, materialization } = result.value;
-    const adjusted = replayAccelerations(
-      transactions,
-      result.value,
-      termination,
-      (date) =>
-        resolveSchedule(
-          {
-            ...scopedSnapshot,
-            asOf: date,
-            transactions: transactions.filter(
-              (transaction) => transaction.date <= date,
-            ),
-          },
-          issuance,
-          shareScale,
-          grantQuantity,
-        ),
+    const adjusted = replayAccelerations(transactions, result.value, (date) =>
+      resolveSchedule(
+        {
+          ...scopedSnapshot,
+          asOf: date,
+          transactions: transactions.filter(
+            (transaction) => transaction.date <= date,
+          ),
+        },
+        issuance,
+        shareScale,
+        grantQuantity,
+        { reconcileRows: false },
+      ),
     );
     if (!adjusted.ok) return { ...adjusted, sourceId: issuance.id };
     const tranches = [...adjusted.scheduled, ...adjusted.accelerated]

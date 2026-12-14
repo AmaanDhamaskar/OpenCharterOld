@@ -302,6 +302,21 @@ describe("dated vesting replay", () => {
       });
   });
 
+  it("rejects materialized shares split across dates for one pending milestone", () => {
+    const grant = {
+      ...v2Award,
+      vestings: [
+        { date: "2024-03-01", amount: "50" },
+        { date: "2024-03-02", amount: "53" },
+      ],
+    };
+    expect(vest([...base, milestone, grant], "2024-02-29")).toMatchObject({
+      ok: false,
+      code: "materialization_mismatch",
+      sourceId: "issuance",
+    });
+  });
+
   it("checks pending materialized quantities against each known installment date", () => {
     const gatedTemplate = {
       ...template,
@@ -315,6 +330,11 @@ describe("dated vesting replay", () => {
       [
         { date: "2024-02-29", amount: "34" },
         { date: "2024-03-30", amount: "1" },
+      ],
+      [
+        { date: "2024-03-01", amount: "34" },
+        { date: "2024-04-01", amount: "34" },
+        { date: "2024-05-01", amount: "35" },
       ],
     ]) {
       expect(
@@ -339,6 +359,79 @@ describe("dated vesting replay", () => {
     const resolved = accepted(vest(records, "2024-04-30"));
     expect(resolved.materialization).toBe("matched");
     expect(resolved.vestedQuantity).toEqual(quantity("103"));
+  });
+
+  it("uses one firing date for a milestone and a monthly schedule sharing a gate", () => {
+    const sharedTemplate = {
+      ...template,
+      statements: [
+        { ...milestone.statements[0], percentage: "0.5" },
+        {
+          order: 2,
+          percentage: "0.5",
+          schedule: { period_type: "MONTHS", period: 1, occurrences: 2 },
+          event_condition: { event_id: "gate" },
+        },
+      ],
+    };
+    // The gate combines the 51-share milestone and the 26-share February
+    // installment on March 1. The 26-share March installment stays in place.
+    const grant = {
+      ...v2Award,
+      vestings: [
+        { date: "2024-03-31", amount: "26" },
+        { date: "2024-03-01", amount: "77" },
+      ],
+    };
+    const records = [...base, sharedTemplate, grant, firing];
+    const pending = accepted(vest(records, "2024-02-29"));
+    expect(pending.materialization).toBe("pending");
+    expect(pending.vestedQuantity).toEqual(quantity("0"));
+    const matched = accepted(vest(records, "2024-03-01"));
+    expect(matched.materialization).toBe("matched");
+    expect(matched.vestedQuantity).toEqual(quantity("77"));
+    expect(matched.unvestedQuantity).toEqual(quantity("26"));
+    const wronglySplitGrant = {
+      ...grant,
+      vestings: [
+        { date: "2024-02-29", amount: "26" },
+        { date: "2024-03-01", amount: "51" },
+        { date: "2024-03-31", amount: "26" },
+      ],
+    };
+    expect(
+      vest([...base, sharedTemplate, wronglySplitGrant], "2024-02-28"),
+    ).toMatchObject({
+      ok: false,
+      code: "materialization_mismatch",
+      sourceId: "issuance",
+    });
+  });
+
+  it("rejects pending rows that require guessing multiple events or a contingent start", () => {
+    const twoEventTemplate = {
+      ...template,
+      statements: [
+        { ...milestone.statements[0], percentage: "0.5" },
+        { order: 2, percentage: "0.5", event_condition: { event_id: "other" } },
+      ],
+    };
+    const cases = [
+      [twoEventTemplate, v2Award],
+      [template, { ...v2Award, vesting_start_date: "9999-12-31" }],
+    ] as const;
+    for (const [terms, grant] of cases) {
+      expect(
+        accepted(vest([...base, terms, grant], "2024-02-28")).tranches,
+      ).toEqual([]);
+      expect(
+        vest([...base, terms, { ...grant, vestings: rows }], "2024-02-28"),
+      ).toMatchObject({
+        ok: false,
+        code: "unsupported_pending_materialization",
+        sourceId: "issuance",
+      });
+    }
   });
 
   it("keeps a historical donor when a later milestone adds earlier vesting", () => {
@@ -425,7 +518,62 @@ describe("dated vesting replay", () => {
     });
   });
 
-  it("rejects later v1 evidence that removes a rounded share already accelerated", () => {
+  it("reconciles materialized rows at the effective cutoff and resolves earlier donors from dated evidence", () => {
+    const mixedTemplate = {
+      ...template,
+      statements: [
+        {
+          order: 1,
+          percentage: "0.5",
+          schedule: { period_type: "MONTHS", period: 2, occurrences: 1 },
+        },
+        { ...milestone.statements[0], order: 2, percentage: "0.25" },
+        {
+          order: 3,
+          percentage: "0.25",
+          event_condition: { event_id: "other" },
+        },
+      ],
+    };
+    const grant = {
+      ...v2Award,
+      vestings: [
+        { date: "2024-03-31", amount: "51" },
+        { date: "2024-03-01", amount: "26" },
+        { date: "2024-03-02", amount: "26" },
+      ],
+    };
+    const records = [
+      ...base,
+      mixedTemplate,
+      grant,
+      acceleration("early", "2024-02-28", "1"),
+      firing,
+      { ...firing, id: "other-firing", event_id: "other", date: "2024-03-02" },
+    ];
+    const pending = accepted(vest(records, "2024-03-01"));
+    expect(pending.materialization).toBe("pending");
+    expect(pending.vestedQuantity).toEqual(quantity("27"));
+    const matched = accepted(vest(records, "2024-03-02"));
+    expect(matched.materialization).toBe("matched");
+    expect(matched.vestedQuantity).toEqual(quantity("53"));
+    expect(matched.unvestedQuantity).toEqual(quantity("50"));
+    expect(matched.tranches[0]).toMatchObject({
+      date: "2024-02-28",
+      source: {
+        transactionId: "early",
+        allocations: [
+          {
+            date: "2024-03-31",
+            source: { statementOrder: 1 },
+            quantity: quantity("1"),
+          },
+        ],
+      },
+    });
+  });
+
+  it("freezes the acceleration basis at termination even when later v1 evidence changes rounding", () => {
     function condition(id: string, date: string, numerator: string) {
       return {
         id,
@@ -477,6 +625,34 @@ describe("dated vesting replay", () => {
       code: "changed_acceleration_basis",
       sourceId: "early",
     });
+    const termination = {
+      securityId: "award",
+      date: "2024-02-29",
+      evidenceId: "fictional-termination",
+    };
+    const on = accepted(vest(records, "2024-02-29", "award", { termination }));
+    const after = accepted(
+      vest(records, "2024-03-01", "award", { termination }),
+    );
+    expect(after).toEqual({ ...on, asOf: "2024-03-01" });
+    expect(after.vestedQuantity).toEqual(quantity("1"));
+    expect(after.unvestedQuantity).toEqual(quantity("2"));
+    expect(after.stoppedQuantity).toEqual(quantity("2"));
+    expect(after.tranches).toMatchObject([
+      {
+        date: "2024-02-28",
+        source: {
+          transactionId: "early",
+          allocations: [
+            {
+              date: "2024-03-31",
+              source: { conditionId: "donor" },
+              quantity: quantity("1"),
+            },
+          ],
+        },
+      },
+    ]);
   });
 
   it("moves the earliest strictly future dated shares and conserves multiple accelerations", () => {
@@ -667,6 +843,33 @@ describe("dated vesting replay", () => {
       }),
     ).toMatchObject({ ok: false, code: "invalid_termination" });
   });
+
+  it.each([
+    ["2024-02-29", "103", "0"],
+    ["2024-03-01", "0", "103"],
+  ])(
+    "uses a firing dated %s only if visible at termination",
+    (date, vested, stopped) => {
+      const termination = {
+        securityId: "award",
+        date: "2024-02-29",
+        evidenceId: "fictional-termination",
+      };
+      const result = accepted(
+        vest(
+          [...base, milestone, v2Award, { ...firing, date }],
+          "2024-03-01",
+          "award",
+          {
+            termination,
+          },
+        ),
+      );
+      expect(result.vestedQuantity).toEqual(quantity(vested));
+      expect(result.unvestedQuantity).toEqual(quantity(stopped));
+      expect(result.stoppedQuantity).toEqual(quantity(stopped));
+    },
+  );
 
   it.each([
     [acceleration("too-large", "2024-03-31", "36"), "over_acceleration"],

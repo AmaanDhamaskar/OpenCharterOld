@@ -160,8 +160,20 @@ describe("resolveVestingStatements", () => {
     );
     const pendingAmount = ExactValue.fromInteger(26n);
     expect(result.pendingDateBounds).toEqual([
-      { earliestDate: "2024-01-10", quantity: pendingAmount },
-      { earliestDate: "2024-06-01", quantity: pendingAmount },
+      {
+        earliestDate: "2024-01-10",
+        nominalDate: undefined,
+        reason: "missing_event",
+        eventId: "milestone",
+        quantity: pendingAmount,
+      },
+      {
+        earliestDate: "2024-06-01",
+        nominalDate: "2024-06-01",
+        reason: "missing_event",
+        eventId: "gate",
+        quantity: pendingAmount,
+      },
     ]);
     expect(amounts(result.tranches)).toEqual(
       golden.expected.filter(({ statementOrder }) => statementOrder === 1),
@@ -448,7 +460,13 @@ describe("resolveVestingStatements", () => {
       },
     ]);
     expect(result.pendingDateBounds).toEqual([
-      { earliestDate: "2024-02-01", quantity: ExactValue.fromInteger(50n) },
+      {
+        earliestDate: "2024-02-01",
+        nominalDate: undefined,
+        reason: "contingent_start",
+        eventId: "gate",
+        quantity: ExactValue.fromInteger(50n),
+      },
     ]);
     assertConserved(result);
   });
