@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T12-ocf-input |
 | Base | milestone/M2 |
 | Depends on | T05, T54 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned offline file set integrity and manifest validation. Use T54 and T05. Preserve the exact OCF fields, only verify MD5 as legacy file metadata, and never resolve network or filesystem names.
 
 - in_review — PR #119 at 092817b. Fresh independent review assigned.
+
+- changes_requested — Round 1 found issuer adjustments can name an issuer other than the manifest issuer. Queue fix 1 to enforce exact package identity.
