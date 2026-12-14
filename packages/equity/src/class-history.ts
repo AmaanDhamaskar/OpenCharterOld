@@ -316,6 +316,7 @@ function indexClassTerms(snapshot: OcfSnapshot, asOf: string) {
   }
 
   return Object.freeze({
+    asOf,
     snapshot,
     issuerAt(cutoff?: ClassHistoryCutoff): Authorization | undefined {
       const { date, index } = position(cutoff);
