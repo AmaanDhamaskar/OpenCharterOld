@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T09-note-conversion |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the internal convertible note calculation module with exact interest and explicit day counts. No shared API or other engine edits.
 
 - in_review — PR #103 at 03678be. Fresh independent review assigned.
+
+- changes_requested — PR #103 round 1 identified ignored contractual terms and a missing Bond Basis end-day check. All six examples independently reproduced.
