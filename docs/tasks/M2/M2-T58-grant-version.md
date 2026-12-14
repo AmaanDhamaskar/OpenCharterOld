@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #123 at d42f53d. Hosted run 49287445222 failed twice during startup. Reproduced SQLSTATE 25P01 on a fresh isolated stack at migration 02200. Top-level LOCK TABLE requires an explicit transaction. Await round 1 verdict and retain atomicity in the fix.
 
 - changes_requested — Round 1 confirmed failed installation and a stale equal-version approval after pre-migration reinstatement. Fix 1 queued. Require a fresh Supabase start and invalidate legacy matches without verifiable continuity.
+
+- changes_requested — Fix 1 assigned. Install the full change atomically without an external transaction. Advance grants past any legacy journal identities with uncertain continuity. Add equal-version upgrade tests and a fresh isolated CLI check.
