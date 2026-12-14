@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T09-note-conversion |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — PR #103 round 1 identified ignored contractual terms and a missing Bond Basis end-day check. All six examples independently reproduced.
 
 - changes_requested — Fix 1 assigned on PR #103. Reject unsupported or inapplicable terms throughout the input, test the denials and the Bond Basis January boundary.
+
+- in_review — PR #103 at da443ee. Fix 1 enforces the supported terms and Bond Basis boundary. Independent second review assigned.
