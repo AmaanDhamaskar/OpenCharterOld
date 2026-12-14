@@ -110,7 +110,7 @@ async function callVault(
 
     signal.throwIfAborted();
     if (session.expiry <= Date.now()) throw new VaultError("unauthenticated");
-    const response = await postPrivateWorker(
+    const { response } = await postPrivateWorker(
       endpoint,
       session.bearer,
       body,

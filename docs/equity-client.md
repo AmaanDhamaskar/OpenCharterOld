@@ -23,9 +23,13 @@ Set the existing server-only `VAULT_WORKER_ORIGIN` to the worker's private HTTPS
 with a trusted certificate and request logging disabled. The client posts compact UTF-8 JSON to
 `/equity` with the verified bearer in `Authorization`. It accepts HTTP 200 and `Cache-Control: no-store`
 with an uncompressed UTF-8 JSON body framed by `Content-Length` or chunked transfer encoding.
-Requests are limited to 24 MiB and responses to 4 KiB. A 30-second monotonic deadline and the optional
-abort signal apply to session verification, dispatch and receipt validation. Credentials, source
-bytes, receipts and raw errors stay out of URLs and logs.
+Requests are limited to 24 MiB. Response headers are limited to 16 KiB and response bodies to 4 KiB.
+The client requires the transport to finish without an error before accepting a receipt. A 30-second
+monotonic deadline and the optional abort signal apply to session verification, dispatch and receipt
+validation. Credentials, source bytes, receipts and raw errors stay out of URLs and logs. Follow
+the [T26 deployment instructions](equity-transport.md#deployment). Production handlers stay disabled
+until [T28 registers them](tasks/M2/M2-T28-equity-storage-adapter.md). Apply the
+[T58 membership migration](tasks/M2/M2-T58-grant-version.md) before enabling the handlers.
 
 `EquityWorkerError.code` identifies fixed validation, authority, availability, timeout and cancellation
 errors before dispatch. After attempted dispatch, a timeout, cancellation, transport failure or

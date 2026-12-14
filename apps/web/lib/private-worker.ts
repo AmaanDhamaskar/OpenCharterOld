@@ -6,6 +6,8 @@ import { request as requestHttps } from "node:https";
 export type PrivateWorkerResponseKind =
   "application/json" | "application/octet-stream";
 
+const EQUITY_RESPONSE_HEADER_BYTES = 16 * 1024;
+
 export class PrivateWorkerResponseError extends Error {
   constructor(readonly code: "invalid_response" | "too_large") {
     super("The private worker returned an invalid response.");
@@ -36,18 +38,34 @@ export function postPrivateWorker(
   length: number,
   kind: PrivateWorkerResponseKind,
   signal: AbortSignal,
-): Promise<IncomingMessage> {
+): Promise<{
+  response: IncomingMessage;
+  transportCompleted: Promise<boolean>;
+}> {
   // Node's transport bypasses the framework fetch cache, including in development.
   const request = endpoint.protocol === "https:" ? requestHttps : requestHttp;
   const isEquity = endpoint.pathname === "/equity";
-  return new Promise<IncomingMessage>((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     signal.throwIfAborted();
+    let finishTransport!: (completed: boolean) => void;
+    const transportCompleted = new Promise<boolean>((finish) => {
+      finishTransport = finish;
+    });
+    let received: IncomingMessage | undefined;
+
+    function fail(error: unknown) {
+      finishTransport(false);
+      if (isEquity) received?.destroy();
+      reject(error);
+    }
+
     const outgoing = request(
       endpoint,
       {
         method: "POST",
         agent: false,
         joinDuplicateHeaders: true,
+        ...(isEquity ? { maxHeaderSize: EQUITY_RESPONSE_HEADER_BYTES } : {}),
         ...(isEquity && endpoint.protocol === "https:"
           ? { rejectUnauthorized: true }
           : {}),
@@ -61,16 +79,29 @@ export function postPrivateWorker(
         },
         signal,
       },
-      resolve,
+      (response) => {
+        received = response;
+        resolve({ response, transportCompleted });
+      },
     );
-    outgoing.once("error", reject);
+    outgoing.once("error", fail);
     outgoing.once("upgrade", (_response, socket) => {
       socket.destroy();
-      reject(new PrivateWorkerResponseError("invalid_response"));
+      fail(new PrivateWorkerResponseError("invalid_response"));
     });
     if (isEquity) {
+      // Check every header field within the parser's byte bound.
+      outgoing.maxHeadersCount = 0;
+      const abort = () => outgoing.destroy();
+      signal.addEventListener("abort", abort, { once: true });
+      outgoing.once("close", () => {
+        signal.removeEventListener("abort", abort);
+        // The request can report a parser error after the response body has ended.
+        if (received) finishTransport(true);
+        else fail(new PrivateWorkerResponseError("invalid_response"));
+      });
       outgoing.once("information", () => {
-        reject(new PrivateWorkerResponseError("invalid_response"));
+        fail(new PrivateWorkerResponseError("invalid_response"));
         outgoing.destroy();
       });
     }

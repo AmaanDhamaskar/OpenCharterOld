@@ -129,7 +129,7 @@ export async function sendEquityCommand(
     if (expiry <= Date.now()) throw new EquityWorkerError("unauthenticated");
 
     dispatched = true;
-    const response = await postPrivateWorker(
+    const { response, transportCompleted } = await postPrivateWorker(
       endpoint,
       bearer,
       body,
@@ -158,7 +158,11 @@ export async function sendEquityCommand(
         signal,
         equityWireLimits.responseBytes,
       );
-      if (!response.complete || response.rawTrailers.length > 0)
+      if (
+        !response.complete ||
+        response.rawTrailers.length > 0 ||
+        !(await transportCompleted)
+      )
         throw new EquityWorkerError("uncertain");
       const receipt = parseEquityResponse(bytes);
       checkActive();

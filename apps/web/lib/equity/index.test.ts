@@ -25,6 +25,7 @@ vi.mock("node:https", () => ({ request: vi.fn() }));
 
 const http = vi.mocked(requestHttp);
 const https = vi.mocked(requestHttps);
+const DEFAULT_RESPONSE_HEADER_COUNT = 1_000;
 const uuid = (last: string) => `00000000-0000-4000-8000-00000000000${last}`;
 const identity = {
   company_id: uuid("1"),
@@ -94,6 +95,8 @@ function serve(
   body: string | Buffer | null = JSON.stringify(confirmation),
   options: {
     headers?: Record<string, string>;
+    extraHeaders?: ReadonlyArray<readonly [string, string]>;
+    requestError?: Error;
     status?: number;
     complete?: boolean;
     tls?: boolean;
@@ -112,19 +115,56 @@ function serve(
   };
   const end = vi.fn();
   (options.tls ? https : http).mockImplementationOnce((_url, config, reply) => {
+    const outgoing = Object.assign(new EventEmitter(), {
+      end,
+      destroy: () => incoming.destroy(),
+    }) as unknown as ClientRequest;
+    incoming.once("close", () => {
+      setImmediate(() => {
+        if (options.requestError) outgoing.emit("error", options.requestError);
+        outgoing.emit("close");
+      });
+    });
     end.mockImplementation(() => {
       config.signal?.addEventListener("abort", () => incoming.destroy(), {
         once: true,
       });
+      if (options.extraHeaders) {
+        const initialHeaders = Object.entries(incoming.headers);
+        const countLimit =
+          outgoing.maxHeadersCount ?? DEFAULT_RESPONSE_HEADER_COUNT;
+        const extraHeaders = countLimit
+          ? options.extraHeaders.slice(0, countLimit - initialHeaders.length)
+          : options.extraHeaders;
+        const headerBytes = Buffer.byteLength(
+          [...initialHeaders, ...options.extraHeaders]
+            .map(([name, value]) => `${name}: ${value}\r\n`)
+            .join(""),
+        );
+        if (
+          config.maxHeaderSize !== undefined &&
+          headerBytes > config.maxHeaderSize
+        ) {
+          outgoing.emit(
+            "error",
+            new Error("Header block exceeds parser limit"),
+          );
+          incoming.destroy();
+          return;
+        }
+        for (const [name, value] of extraHeaders) {
+          const previous = incoming.headers[name];
+          incoming.headers[name] =
+            previous === undefined ? value : `${previous}, ${value}`;
+        }
+      }
       if (body !== null) {
         incoming.push(typeof body === "string" ? Buffer.from(body) : body);
         incoming.push(null);
       }
       reply?.(incoming);
     });
-    return Object.assign(new EventEmitter(), {
-      end,
-    }) as unknown as ClientRequest;
+    return outgoing;
   });
   return { incoming, end };
 }
@@ -183,6 +223,7 @@ it("posts the validated command once using the exact verified bearer and current
       method: "POST",
       agent: false,
       joinDuplicateHeaders: true,
+      maxHeaderSize: 16 * 1024,
       rejectUnauthorized: true,
       headers: {
         Authorization: bearer,
@@ -413,6 +454,44 @@ it.each([
     expect(http).toHaveBeenCalledOnce();
   },
 );
+
+it("treats a request error after the complete receipt as uncertain", async () => {
+  const { incoming, end } = serve(undefined, {
+    requestError: new Error("Parser rejected response framing"),
+  });
+  await expect(sendEquityCommand(execution)).rejects.toMatchObject({
+    code: "uncertain",
+    message:
+      "The Equity result is unconfirmed. Check the authoritative record.",
+  });
+  expect(incoming.complete).toBe(true);
+  expect(incoming.readableEnded).toBe(true);
+  expect(end).toHaveBeenCalledOnce();
+  expect(http).toHaveBeenCalledOnce();
+});
+
+it("validates response headers past Node's default field count", async () => {
+  const padding = Array.from(
+    { length: DEFAULT_RESPONSE_HEADER_COUNT },
+    () => ["x", "1"] as const,
+  );
+  serve(undefined, { extraHeaders: padding });
+  await expect(sendEquityCommand(execution)).resolves.toEqual(confirmation);
+
+  serve(undefined, { extraHeaders: [...padding, ["cache-control", "public"]] });
+  await expect(sendEquityCommand(execution)).rejects.toMatchObject({
+    code: "uncertain",
+  });
+  expect(http).toHaveBeenCalledTimes(2);
+});
+
+it("treats a response header block above the byte limit as uncertain", async () => {
+  serve(undefined, { extraHeaders: [["x", "1".repeat(16 * 1024)]] });
+  await expect(sendEquityCommand(execution)).rejects.toMatchObject({
+    code: "uncertain",
+  });
+  expect(http).toHaveBeenCalledOnce();
+});
 
 it("rejects oversized streamed bytes without trusting the advertised length", async () => {
   const { incoming } = serve(null, {
