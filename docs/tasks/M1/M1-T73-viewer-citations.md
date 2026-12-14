@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T73-viewer-citations |
 | Base | milestone/M1 |
 | Depends on | T59, T62, T63 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #86 at 05cddf4. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49197828559 passed. Independent checks passed with 2,180 unit and 29 shared UI tests. Keyboard and narrow-screen tests covered precise focus and invalid spans.
+
+- done — PR #86 squash-merged. T17 can present one authorized page and focus the exact occurrence without preloading the entire file.
