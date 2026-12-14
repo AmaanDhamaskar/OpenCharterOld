@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T73-posted-evidence-reader |
 | Base | milestone/M2 |
 | Depends on | T24, T66, T71 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #144 at a2a083f. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49332637334 passed. The first run timed out in the existing Vault scope browser test. Rerunning the failed job on the same commit passed. Independent checks covered exact caller, grant, head and evidence pages with the T71 decoder.
+
+- done — PR #144 squash-merged. The ordinary snapshot keeps its shape. T80 will bind web operations to the precise verified grant.
