@@ -25,10 +25,12 @@ once each when they belong to that base. A financing can specify zero SAFEs.
   Use `mfn: null` for an instrument without MFN. An MFN election explicitly declines
   or adopts a complete confirmed term set. Adoption replaces the original terms as a
   unit. The caller confirms the election and the terms available under it.
-- Supply terms, cap definitions and elections as plain records containing the stated
-  fields. The calculator rejects additional fields in both original and adopted term
-  sets, including selective inclusion of other converters. Pool targeting, conversion
-  of notes and legal interpretation belong to other calculations or caller review.
+- Supply the scenario, its round and each instrument as plain records with the stated
+  fields. The same requirement applies to original terms, adopted terms, cap definitions
+  and elections. The calculator rejects additional fields, including lists that select
+  which converters to include in a financing or cap basis. Each instrument must be an
+  own array entry. Pool targeting, conversion of notes and legal interpretation belong
+  to other calculations or caller review.
 
 ## Exact solution and whole-share issuance
 

@@ -37,6 +37,22 @@ function ratio(value: ExactValue) {
   return `${value.numerator}/${value.denominator}`;
 }
 
+function comparableResult(result: ReturnType<typeof convertSafes>) {
+  return {
+    ...result,
+    fractionalConversionCapitalizationShares: ratio(
+      result.fractionalConversionCapitalizationShares,
+    ),
+    roundPrice: ratio(result.roundPrice),
+    conversions: result.conversions.map((grant) => ({
+      ...grant,
+      price: ratio(grant.price),
+      capPrice: grant.capPrice === null ? null : ratio(grant.capPrice),
+      unissuedFractionalShares: ratio(grant.unissuedFractionalShares),
+    })),
+  };
+}
+
 describe("published SAFE conversions", () => {
   it.each([seriesA, seriesSeed])(
     "reproduces $id from terms alone",
@@ -105,12 +121,11 @@ describe("synthetic SAFE conversions", () => {
       const snapshot = structuredClone(input);
       const result = convertSafes(typed);
       expect(input).toEqual(snapshot);
-      expect(
-        convertSafes({
-          ...typed,
-          instruments: [...typed.instruments].reverse(),
-        }),
-      ).toEqual(result);
+      const reordered = convertSafes({
+        ...typed,
+        instruments: [...typed.instruments].reverse(),
+      });
+      expect(comparableResult(reordered)).toEqual(comparableResult(result));
       expect({
         fractionalConversionCapitalizationShares: ratio(
           result.fractionalConversionCapitalizationShares,
@@ -365,6 +380,70 @@ it("captures the bounded list and each identifier once", () => {
   expect([listReads, idReads]).toEqual([1, 1]);
 });
 
+it("rejects a selective financing basis in an otherwise valid round", () => {
+  const instruments = [instrument, { ...instrument, id: "second" }];
+  const round = { ...scenario.round, includeSafeConversions: true };
+  const input = { ...scenario, round, instruments };
+  expect(
+    convertSafes(input).conversions.map(({ wholeShares }) => wholeShares),
+  ).toEqual([12n, 12n]);
+
+  const selectiveRound = { ...round, conversionIds: ["first"] };
+  expect(() => convertSafes({ ...input, round: selectiveRound })).toThrow(
+    "Unsupported or missing SAFE round fields",
+  );
+});
+
+it.each([
+  {
+    input: { ...scenario, financingConversionIds: ["first"] },
+    message: "Unsupported or missing SAFE scenario fields",
+  },
+  {
+    input: {
+      ...scenario,
+      instruments: [{ ...instrument, financingConversionExcluded: true }],
+    },
+    message: "Unsupported or missing SAFE instrument fields",
+  },
+])(
+  "rejects extra scenario and instrument keys ($message)",
+  ({ input, message }) => {
+    expect(() => convertSafes(input)).toThrow(message);
+  },
+);
+
+it("rejects inherited scenario, financing and instrument fields", () => {
+  const input = {
+    ...scenario,
+    round: { ...scenario.round },
+    instruments: [{ ...instrument }],
+  };
+  for (const [record, field, message] of [
+    [input, "tieBreak", "SAFE scenario fields"],
+    [input.round, "includeSafeConversions", "SAFE round fields"],
+    [input.instruments[0], "id", "SAFE instrument fields"],
+  ] as const) {
+    const property = Object.getOwnPropertyDescriptor(record, field)!;
+    Reflect.deleteProperty(record, field);
+    Object.setPrototypeOf(record, Object.defineProperty({}, field, property));
+    expect(() => convertSafes(input)).toThrow(message);
+    Object.setPrototypeOf(record, Object.prototype);
+    Object.defineProperty(record, field, property);
+  }
+});
+
+it("rejects sparse and inherited instrument entries", () => {
+  const instruments: SafeConversionInput["instruments"][number][] = [
+    instrument,
+  ];
+  instruments.length = 2;
+  expect(() => convertSafes({ ...scenario, instruments })).toThrow("own entry");
+
+  Object.setPrototypeOf(instruments, { 1: { ...instrument, id: "second" } });
+  expect(() => convertSafes({ ...scenario, instruments })).toThrow("own entry");
+});
+
 it("uses the captured MFN decision, cap basis and discount for adopted terms", () => {
   let decisionReads = 0;
   let basisReads = 0;
@@ -407,6 +486,18 @@ it.each([
   expect(() => convertSafes({ ...scenario, instruments: [invalid] })).toThrow(
     "MFN election",
   );
+});
+
+it("rejects an inherited MFN decision without reading it", () => {
+  const mfn = {} as { decision: "decline" };
+  Object.setPrototypeOf(mfn, {
+    get decision() {
+      throw new Error("Unexpected read of inherited election");
+    },
+  });
+  expect(() =>
+    convertSafes({ ...scenario, instruments: [{ ...instrument, mfn }] }),
+  ).toThrow("Invalid SAFE MFN election");
 });
 
 it.each([

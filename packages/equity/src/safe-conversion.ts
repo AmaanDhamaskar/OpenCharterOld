@@ -164,6 +164,11 @@ function prepareInstrument(
   pool: ExactValue,
   round: Price,
 ): PreparedInstrument {
+  validateFields(
+    instrument,
+    ["id", "purchaseAmount", "terms", "mfn"],
+    "Unsupported or missing SAFE instrument fields",
+  );
   const { id, purchaseAmount, terms, mfn } = instrument;
   if (typeof id !== "string" || id.length > 128 || !id.trim() || seen.has(id)) {
     throw new TypeError("Invalid or duplicate SAFE identifier");
@@ -173,6 +178,9 @@ function prepareInstrument(
   let preparedTerms = prepareTerms(terms, base, pool, round);
   let decision: PreparedInstrument["mfnElection"] = null;
   if (mfn !== null) {
+    if (typeof mfn !== "object" || !Object.hasOwn(mfn, "decision")) {
+      throw new TypeError("Invalid SAFE MFN election");
+    }
     const { decision: requested } = mfn;
     if (requested === "adopt") {
       validateFields(mfn, ["decision", "terms"], "Invalid SAFE MFN election");
@@ -278,6 +286,17 @@ function sumGrants(grants: ReturnType<typeof conversionGrants>): ExactValue {
 
 /** Computes the deterministic SAFE conversions and exact financing quote for a scenario. */
 export function convertSafes(input: SafeConversionInput) {
+  validateFields(
+    input,
+    [
+      "existingFullyDilutedShares",
+      "round",
+      "instruments",
+      "rounding",
+      "tieBreak",
+    ],
+    "Unsupported or missing SAFE scenario fields",
+  );
   const { instruments: supplied, rounding, tieBreak } = input;
   const instrumentCount = Array.isArray(supplied) ? supplied.length : -1;
   if (
@@ -290,6 +309,11 @@ export function convertSafes(input: SafeConversionInput) {
     throw new TypeError("Invalid SAFE scenario options");
   }
   const { existingFullyDilutedShares, round: suppliedRound } = input;
+  validateFields(
+    suppliedRound,
+    ["preMoneyValuation", "poolIncreaseShares", "includeSafeConversions"],
+    "Unsupported or missing SAFE round fields",
+  );
   const { preMoneyValuation, poolIncreaseShares, includeSafeConversions } =
     suppliedRound;
   if (typeof includeSafeConversions !== "boolean") {
@@ -309,6 +333,11 @@ export function convertSafes(input: SafeConversionInput) {
   const instruments: PreparedInstrument[] = [];
   // Bound reads by the captured length even when the input defines an iterator.
   for (let index = 0; index < instrumentCount; index++) {
+    if (!Object.hasOwn(supplied, index)) {
+      throw new TypeError(
+        "The SAFE instrument list must have an own entry at each index",
+      );
+    }
     instruments.push(
       prepareInstrument(supplied[index], seen, base, pool, round),
     );
