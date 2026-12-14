@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T56-equity-wire |
 | Base | milestone/M2 |
 | Depends on | T04, T22, T47 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the private command and receipt contracts. Preserve original bytes, bind exact current grants, revision and receipt identities, and keep decisions out of the worker protocol.
 
 - in_review — PR #120 at 95d1a30. Fresh independent review assigned.
+
+- changes_requested — Round 1 found excessive JSON expansion possible before validation and a prior revision one higher than T47 permits. Align filenames with T12. Fix 1 queued.
