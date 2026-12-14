@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T50-safe-financing |
 | Base | milestone/M2 |
 | Depends on | T03, T07, T08, T51 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #117 at ecfead2. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49277902390 passed. Both published examples verified end to end with SAFE B allocated 448,656 and 344,596 additional shares, respectively.
+
+- done — PR #117 squash-merged. T07 and T08 use the same exact quote and the pre-increase participation basis. Holder and class deltas reconciled.
