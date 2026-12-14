@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T76-export-receipt |
 | Base | milestone/M2 |
 | Depends on | T53, T60, T66, T80 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T53, T60, T66.
 
 - todo — Use T80 to bind export to the exact read and recheck before release. Clarify the direct caller in docs/equity-export-authorization.md.
+
+- in_progress — Executor assigned exact T53 receipt validation using T80 and T84 and bounded server-side reads. Recheck the original session, grant and revision before release. T31 handles delivery.
