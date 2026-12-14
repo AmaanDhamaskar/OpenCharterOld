@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T14-ocf-fixture |
 | Base | milestone/M2 |
 | Depends on | T05, T12, T13 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #128 at 68e3424. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49301333011 passed. Independent T15 replay of 42 objects passed and capitalization reconciled. T46 covers the UI.
+
+- done — PR #128 squash-merged. Lumen Labs round trip and 10,000,000 fully diluted opening shares verified.
