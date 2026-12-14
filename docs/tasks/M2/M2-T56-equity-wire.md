@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T56-equity-wire |
 | Base | milestone/M2 |
 | Depends on | T04, T22, T47 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 found excessive JSON expansion possible before validation and a prior revision one higher than T47 permits. Align filenames with T12. Fix 1 queued.
 
 - changes_requested — Fix 1 assigned. Bound structural work before parsing, split prior and resulting revision maxima and accept the same portable filenames as T12.
+
+- in_review — PR #120 at 66d2e5d. Fix 1 caps outer JSON structure before materializing data. File naming agrees with T12 and prior revisions with T47. Independent second review assigned.
