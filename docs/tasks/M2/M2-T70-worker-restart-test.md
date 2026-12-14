@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Assert calls.length and compare redacted method, path and body projections. Keep raw response objects and headers out of failed test output.
 
 - in_review — PR #129 at 5362c53. Fixed diagnostics and request assertions. Independent second review assigned.
+
+- in_review — APPROVE. Hosted run 49308436142 passed. Independent review confirmed all ten repeated restart checks and safe failure output.
