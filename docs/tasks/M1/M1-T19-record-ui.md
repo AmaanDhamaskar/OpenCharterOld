@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T19-record-ui |
 | Base | milestone/M1 |
 | Depends on | T03, T10, T32, T36, T37, T46, T55, T69 |
@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #87 at 2bf28c1. Fresh second review assigned for native POST fallback, retained evidence on unchanged facts and disambiguated saved labels.
 
 - in_review — APPROVE. Hosted run 49204918342 passed. Round 2 independent verification passed 2,153 unit and 58 browser tests including evidence-only submission and native POST fallback.
+
+- done — PR #87 squash-merged. The profile links current directory, leadership and exact charter and bylaws versions. Authorized shares await M2 OCF records.
