@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #147 at ba154d4. Fresh independent review assigned including the one-line named Ajv import required by worker NodeNext. T28 alone enables runtime operations.
 
 - changes_requested — Review 1 found a matching grant could let an anonymous Auth caller reach the privileged adapter.
+
+- changes_requested — Fix 1 assigned. Reject anonymous and malformed anonymous claims on the verified caller token before any privileged operation. Cover all four operations. Production remains disabled.
