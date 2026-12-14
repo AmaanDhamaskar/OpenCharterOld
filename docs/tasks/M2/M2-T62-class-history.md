@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T62-class-history |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #130 at aa060ab. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49304390445 passed. 19 focused tests and 35 independent permutations of 60 transactions passed.
+
+- done — PR #130 squash-merged. Exact class history verified at transaction and civil cutoffs. Unbound or ambiguous rights supply no rate.
