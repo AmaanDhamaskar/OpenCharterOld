@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T67-review-reads |
 | Base | milestone/M2 |
 | Depends on | T25, T57, T60, T66 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T25, T57, T60, T66.
 
 - in_progress — Executor assigned authenticated web review reads and historical recovery. Use T60, exact admin grant and caller workspace. Isolate reusable verification for T78 without enabling decisions.
+
+- in_review — PR #146 at e66fe87. Fresh independent review assigned.
