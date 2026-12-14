@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T63-convertible-replay |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #135 at 0526891. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49313660187 passed. Independent arithmetic confirmed SAFE residuals and 106,000 note shares. All 36 additional synthetic histories passed.
+
+- done — PR #135 squash-merged. T17 can join result IDs to stock history while preserving outstanding principal separately for each currency.
