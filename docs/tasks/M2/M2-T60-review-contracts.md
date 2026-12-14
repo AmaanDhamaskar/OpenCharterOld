@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T60-review-contracts |
 | Base | milestone/M2 |
 | Depends on | T48, T56, T59, T12, T15, T13, T71, T72 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Also expose the T13 encoder in the dedicated server subpath. Wire web and worker workspace dependencies for T67 and T68. Accept bounded full T48 envelopes above a single file size without weakening T54 file validation.
 
 - todo — Use T71 for bounded exact response decoding and T72 for metadata and decision checks. Own full pending and approved payload verification, T59 identities, server exports and workspace integration.
+
+- in_progress — Executor assigned full pending and approved response checks and server exports. Reuse T72 and T59. Include both stakeholder change events in evidence handling. Coordinate web and worker workspace dependencies.
