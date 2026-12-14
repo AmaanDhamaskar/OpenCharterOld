@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #87 at f1d6577. Fresh independent review assigned.
 
 - changes_requested — Round 1 found a native GET fallback for profile data, a false confirmation on evidence-only submissions and ambiguous saved link labels.
+
+- changes_requested — First fix assigned for a safe native form method, preserving evidence when no profile changes were saved and disambiguating saved references after reload.
