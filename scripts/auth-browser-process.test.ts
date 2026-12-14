@@ -29,6 +29,7 @@ describe("authenticated browser process isolation", () => {
       NEXT_PUBLIC_SUPABASE_URL: "https://deployment.example.test",
       SUPABASE_SERVICE_ROLE_KEY: "fictional deployment service credential",
       APP_ENCRYPTION_KEY: "fictional deployment master key",
+      WORKER_EXTRACTION_COMPANY_ID: "a1000000-0000-4000-8000-000000000001",
       VAULT_WORKER_ORIGIN: "https://worker.example.test",
       OPENAI_API_KEY: "fictional model key",
       OPENCHARTER_CONVERTER_LIBREOFFICE: "/opt/deployment",
@@ -68,6 +69,7 @@ describe("authenticated browser process isolation", () => {
       worker?.SUPABASE_SERVICE_ROLE_KEY === credentials.SERVICE_ROLE_KEY,
     ).toBe(true);
     expect(worker?.WORKER_HEALTH_PORT).toBe("3401");
+    expect(worker).not.toHaveProperty("WORKER_EXTRACTION_COMPANY_ID");
     expect(Object.hasOwn(worker ?? {}, "SMTP_PASSWORD")).toBe(false);
     expect(worker?.OPENCHARTER_CONVERTER_LIBREOFFICE).toBeUndefined();
     const other = serverEnvironments(env, {

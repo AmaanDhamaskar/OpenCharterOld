@@ -1,12 +1,11 @@
 # Worker extraction polling
 
 `apps/worker/src/documents/extraction-worker.ts` exports the internal entry
-point `runDocumentExtraction({ rpc, companyKeys, signal })`. T65 owns calling
-it once after worker readiness. Create one client with
-`createExtractionRpc(configuredCompanyId)` using the company UUID from trusted
-worker configuration. If the factory returns `null`, leave extraction stopped.
-Supply the worker's company-key unwrapper and its shutdown signal. On shutdown,
-abort that signal and await the loop.
+point `runDocumentExtraction({ rpc, companyKeys, signal })`. Worker startup calls
+it once after the listener binds when `WORKER_EXTRACTION_COMPANY_ID` is enabled.
+Startup validates the configuration and creates one company-scoped client and
+company-key unwrapper. On shutdown, it aborts the signal and the loop drains
+before the process exits. [Operator and disposable test configuration](worker-vault.md#start-extraction-for-one-company)
 
 ```ts
 const extractionDone = runDocumentExtraction({
@@ -73,4 +72,4 @@ across restarts.
 
 This entry point uses the existing Node.js 24 runtime, T42 client with
 Zod 4.6.7 (MIT), T02 signing helpers and the T08 Linux conversion runtime.
-It adds no environment variable, package or licence. [Converter runtime](document-conversion.md)
+[Converter runtime](document-conversion.md)

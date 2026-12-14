@@ -72,10 +72,12 @@ The worker reads `.env.local` in the repository root. Next.js reads `apps/web/.e
 public Supabase URL and client key for each service that uses Supabase. Keep worker credentials in the
 root file. Root `pnpm dev` runs Turbo in strict mode. Both tasks receive `APP_URL`, `NEXT_PUBLIC_*`
 and `PORT` from the shell. The web task also receives SMTP settings and `VAULT_WORKER_ORIGIN`.
-The worker task also receives `WORKER_HEALTH_PORT`, `APP_ENCRYPTION_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-and `OPENCHARTER_CONVERTER_LIBREOFFICE`. For other settings use the service's `.env.local` file or
-launch it directly with `pnpm --filter @opencharter/web dev` or `pnpm --filter @opencharter/worker dev`.
-See the [private vault transport setup](docs/worker-vault.md) for local and cross-host configuration.
+The worker task also receives `WORKER_HEALTH_PORT`, `WORKER_EXTRACTION_COMPANY_ID`,
+`APP_ENCRYPTION_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `OPENCHARTER_CONVERTER_LIBREOFFICE`.
+For other settings use the service's `.env.local` file or launch it directly with
+`pnpm --filter @opencharter/web dev` or `pnpm --filter @opencharter/worker dev`.
+Extraction polling is off by default. See the [worker setup](docs/worker-vault.md) to enable it
+for one company and configure the private vault transport.
 
 Run `pnpm db:start` before requesting or opening a local sign-in link and after restarting the
 local Kong container. The command starts Postgres, Kong, Auth, PostgREST and Mailpit, disables
