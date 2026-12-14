@@ -29,9 +29,16 @@ T15. Every predecessor must complete. A recurring predecessor completes on its f
 An absent or blocked start or event leaves its dependents unresolved. Fixed dates and recorded
 dates must be on or after issuance and all known prerequisite dates, including dates inherited
 through unresolved conditions. A relative occurrence uses the completion date of its explicit
-anchor. Its first payable installment must satisfy the same date ordering. Dates are civil
-dates in the four-digit year range, with UTC used for calendar
-arithmetic. Days add elapsed calendar days. Months advance from the original anchor month by
+anchor. Its first payable installment must satisfy the same date ordering, even when another
+prerequisite is unresolved. A blocked condition with a fixed date keeps that date in the timing
+calculation. An unknown anchor supplies an earliest possible completion date. The resolver
+applies the installment spacing and cliff to that bound, including any later prerequisite that
+constrains the first payable installment. It uses the resulting completion bound to reject
+downstream dates that are too early. Bounds describe the earliest dates permitted by the
+available evidence. The resolver keeps a lower bound for uncertain anchor dates. Later evidence can
+expose additional constraints, including overlaps between the possible dates of unresolved
+branches. Dates are civil dates in the four-digit year range,
+with UTC used for calendar arithmetic. Days add elapsed calendar days. Months advance from the original anchor month by
 `length × installment`, then apply the specified day and clamp to the end of the target month.
 `VESTING_START_DAY_OR_LAST_DAY_OF_MONTH` requires a unique preceding start condition and uses
 that recorded start's day even when the relative anchor differs. A zero-length period can occur
@@ -39,10 +46,12 @@ once. A cliff at installment two or later combines the first installments throug
 its scheduled date.
 
 Amounts are allocated in civil date order. On the same date, the ordered `next_condition_ids`
-lists supply sibling priority once each installment's prerequisites have completed. The resolver
-visits independent roots by opaque ID and follows each root's declared links to break ties
-between branches or resolve conflicting priority lists. Unresolved conditions are reserved
-after dated installments in prerequisite order.
+lists supply sibling priority among installments on that date, even when intervening siblings
+vest on other dates. Completion of a prerequisite takes precedence over sibling priority. When
+same-day preferences conflict, the resolver considers preferences in prerequisite order and
+keeps each preference that can coexist with the required order and earlier preferences. It
+visits independent roots by opaque ID and follows their declared links to break ties.
+Unresolved conditions are reserved after dated installments in prerequisite order.
 
 ## Exact allocation
 
@@ -74,7 +83,9 @@ impossible dates, inverted or excessive ratios, fractional quantities incompatib
 allocation, over-allocation, or ambiguous remainder bases. T15 rejects malformed references,
 cycles, and schema errors before this function runs. The resolver checks at most 10,000 nominal
 installments per security, including cliff installments and unresolved occurrences, with at most
-100,000 traversed edges in the additional ancestry checks. T02 bounds exact arithmetic.
+100,000 traversed edges in the additional ancestry checks. The same-day ordering pass has a
+separate 100,000-visit budget for installment comparisons and conflict traversal. A monthly
+schedule whose start day is unknown considers at most 31 possible days. T02 bounds exact arithmetic.
 Unsupported timing and calculation limits return errors without a partial result.
 
 This is an internal API using the existing pinned OCF v1.2.1 schemas and exact arithmetic.

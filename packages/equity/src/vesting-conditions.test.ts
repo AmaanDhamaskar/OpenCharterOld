@@ -505,6 +505,46 @@ describe("v1 vesting conditions by security", () => {
     },
   );
 
+  it.each([
+    ["2024-02-04", "2024-02-04"],
+    ["2024-02-05", "2024-02-06"],
+  ])(
+    "preserves sibling order when other siblings have conflicting lists on %s and %s",
+    (leftDate, rightDate) => {
+      const half = { portion: { numerator: "1", denominator: "2" } };
+      const vestingDate = "2024-02-04";
+      const zeroOn = (id: string, date: string, children: string[] = []) => ({
+        ...absolute(id, date, children),
+        quantity: "0",
+      });
+      const result = resolved(
+        resolveVestingConditions(
+          snapshot([
+            stock("award", "1"),
+            terms([
+              zeroOn("a-extra", issuedOn, ["second"]),
+              zeroOn("b-parent", issuedOn, ["first", "later", "second"]),
+              zeroOn("c-conflict", issuedOn, ["left", "right"]),
+              zeroOn("d-conflict", issuedOn, ["right", "left"]),
+              zeroOn("later", "2024-02-07"),
+              zeroOn("left", leftDate),
+              zeroOn("right", rightDate),
+              { ...absolute("second", vestingDate), ...half },
+              { ...absolute("first", vestingDate), ...half },
+            ]),
+          ]),
+          "award",
+        ),
+      );
+      expect(
+        dated(result).filter(([id]) => id === "first" || id === "second"),
+      ).toEqual([
+        ["first", vestingDate, "0", "1"],
+        ["second", vestingDate, "1", "1"],
+      ]);
+    },
+  );
+
   it("orders recurring completion before a dependent's same-day installment", () => {
     const result = resolved(
       resolveVestingConditions(
@@ -773,6 +813,156 @@ describe("v1 vesting conditions by security", () => {
     ]);
   });
 
+  it.each([
+    ["2024-02-14", false],
+    ["2024-02-15", true],
+  ])(
+    "checks a blocked weekly schedule completing February 15 against a %s dependent",
+    (dependentDate, possible) => {
+      const result = resolveVestingConditions(
+        snapshot([
+          stock(),
+          facts("start", "2024-02-01", "TX_VESTING_START"),
+          terms([
+            eventCondition("pending", "0", ["weekly"]),
+            commencement(),
+            {
+              ...relative(
+                "weekly",
+                { type: "DAYS", length: 7, occurrences: 2 },
+                "start",
+                ["dependent"],
+              ),
+              quantity: "8",
+            },
+            { ...absolute("dependent", dependentDate), quantity: "10" },
+          ]),
+        ]),
+        "award",
+      );
+      if (!possible) {
+        expect(result).toMatchObject({ ok: false, code: "invalid_date_order" });
+        return;
+      }
+      expect(
+        resolved(result).unresolved.map(({ conditionId }) => conditionId),
+      ).toEqual(["pending", "weekly", "dependent"]);
+    },
+  );
+
+  it("rejects the first installment before a known prerequisite of a blocked schedule", () => {
+    expect(
+      resolveVestingConditions(
+        snapshot([
+          stock(),
+          facts("start", "2024-02-01", "TX_VESTING_START"),
+          terms([
+            eventCondition("missing-start-gate", "0", ["start"]),
+            commencement(),
+            {
+              ...absolute("other-gate", "2024-02-10", ["weekly"]),
+              quantity: "0",
+            },
+            {
+              ...relative("weekly", {
+                type: "DAYS",
+                length: 7,
+                occurrences: 2,
+              }),
+              ...full,
+            },
+          ]),
+        ]),
+        "award",
+      ),
+    ).toMatchObject({ ok: false, code: "invalid_date_order" });
+  });
+
+  it.each([
+    ["2024-02-16", false],
+    ["2024-02-17", true],
+  ])(
+    "carries a known gate and the remaining weekly duration through an unrecorded anchor to %s",
+    (dependentDate, possible) => {
+      const result = resolveVestingConditions(
+        snapshot([
+          stock(),
+          terms([
+            {
+              ...absolute("ancestor", "2024-02-01", ["anchor"]),
+              quantity: "0",
+            },
+            eventCondition("anchor", "0"),
+            {
+              ...absolute("other-gate", "2024-02-10", ["weekly"]),
+              quantity: "0",
+            },
+            {
+              ...relative(
+                "weekly",
+                { type: "DAYS", length: 7, occurrences: 2 },
+                "anchor",
+                ["dependent"],
+              ),
+              quantity: "8",
+            },
+            { ...absolute("dependent", dependentDate), quantity: "10" },
+          ]),
+        ]),
+        "award",
+      );
+      if (!possible) {
+        expect(result).toMatchObject({ ok: false, code: "invalid_date_order" });
+        return;
+      }
+      expect(
+        resolved(result).unresolved.map(({ conditionId }) => conditionId),
+      ).toEqual(["anchor", "weekly", "dependent"]);
+    },
+  );
+
+  it.each([
+    ["2024-03-30", false],
+    ["2024-03-31", true],
+  ])(
+    "uses January 31 as the earliest unrecorded start for a monthly cliff with a %s dependent",
+    (dependentDate, possible) => {
+      const result = resolveVestingConditions(
+        snapshot([
+          stock(),
+          terms([
+            { ...absolute("ancestor", "2024-01-31", ["start"]), quantity: "0" },
+            commencement(),
+            {
+              ...relative(
+                "cliff",
+                {
+                  type: "MONTHS",
+                  length: 1,
+                  occurrences: 2,
+                  cliff_installment: 2,
+                  day_of_month: "VESTING_START_DAY_OR_LAST_DAY_OF_MONTH",
+                },
+                "start",
+                ["dependent"],
+              ),
+              quantity: "8",
+            },
+            { ...absolute("dependent", dependentDate), quantity: "10" },
+          ]),
+        ]),
+        "award",
+      );
+      if (!possible) {
+        expect(result).toMatchObject({ ok: false, code: "invalid_date_order" });
+        return;
+      }
+      expect(
+        resolved(result).unresolved.map(({ conditionId }) => conditionId),
+      ).toEqual(["start", "cliff", "dependent"]);
+    },
+  );
+
   it("bounds ancestry traversals independently of the installment limit", () => {
     const count = 320;
     // Each remainder visits all other conditions across its two traversals.
@@ -786,6 +976,27 @@ describe("v1 vesting conditions by security", () => {
     }));
     expect(
       resolveVestingConditions(snapshot([stock(), terms(conditions)]), "award"),
+    ).toMatchObject({ ok: false, code: "calculation_limit" });
+  });
+
+  it("bounds repeated installment comparisons across overlapping sibling lists", () => {
+    const parents = Array.from({ length: 101 }, (_, index) => ({
+      ...absolute(`parent-${index}`, issuedOn, ["daily"]),
+      quantity: "0",
+    }));
+    const daily = {
+      ...relative("daily", { type: "DAYS", length: 1, occurrences: 1_000 }),
+      ...full,
+    };
+    expect(
+      resolveVestingConditions(
+        snapshot([
+          stock(),
+          facts("start", issuedOn, "TX_VESTING_START"),
+          terms([commencement(), ...parents, daily]),
+        ]),
+        "award",
+      ),
     ).toMatchObject({ ok: false, code: "calculation_limit" });
   });
 
