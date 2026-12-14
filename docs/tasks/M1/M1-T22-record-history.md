@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T22-record-history |
 | Base | milestone/M1 |
 | Depends on | T13, T19, T21, T51, T52, T57, T58, T72, T17, T74 |
@@ -58,3 +58,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #95 at 11e1b0a. Fresh third review assigned for the complete timeline, including distinct appointments with identical changes.
 
 - in_review — APPROVE. Hosted run 49246650014 passed. The independent reviewer passed 2,337 unit tests and 88 browser checks. I read all changes through 840ffad, including both authorization and record identity regressions.
+
+- done — PR #95 squash-merged. Timeline verified with current permissions, UTC boundaries, affected record IDs and exact cited versions. Both earlier review rounds are resolved.
