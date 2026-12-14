@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #111 at 8b698be. Fresh independent review assigned.
 
 - changes_requested — Round 1 reproduced revocation during the final grant read, numeric token rounding and synchronous work beyond the timeout.
+
+- changes_requested — Fix 1 assigned. Verify exact bearer after final REST calls, validate original integer tokens, enforce monotonic deadline and use shared T04 eligibility.
