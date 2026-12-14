@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T69-appointments-ui |
 | Base | milestone/M1 |
 | Depends on | T03, T32, T37, T41, T46, T55 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #83 at 27f3a88. Fresh independent review assigned.
 
 - in_review — PR #83 at e5bd116. Integrated the approved T47 production-only Auth runner, T67 trace controls and T68 redirect checks before the independent review. The twelve-file task diff is unchanged.
+
+- changes_requested — Round 1 found that two same-title evidence sources may have identical labels. Verify a deliberate selection persists the exact version.
