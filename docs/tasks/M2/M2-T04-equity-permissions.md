@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T04-equity-permissions |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Ready for assignment.
 
 - in_progress — Executor assigned the shared permission mapping for Equity in packages/core. Tests must check all roles and invalid or downgraded grants.
+
+- in_review — PR #100 at 6ef29ad. Fresh independent review assigned.
