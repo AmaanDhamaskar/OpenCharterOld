@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T75-task-layout |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -69,3 +69,5 @@ The task is to enforce the repository’s file layout and links. Keep validation
 - changes_requested — Round 5 confirmed the current layout and uppercase checks. An unmatched trailing underscore in a link label passed validation.
 
 - changes_requested — Second fix after the rewrite assigned. Require an exact label with only paired optional formatting. Keep the supported syntax narrow and test stray punctuation.
+
+- in_review — PR #93 at dda0b47. Fresh sixth review assigned to verify task paths, canonical labels and all previous findings against the documented format.
