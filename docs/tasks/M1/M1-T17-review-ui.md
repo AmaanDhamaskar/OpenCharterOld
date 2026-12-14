@@ -58,3 +58,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #90 at 0318121. Fresh second review assigned for explicit confirmation, truthful conflict notices and keyboard recovery. All three browser stages passed after the interrupted run’s ports were released.
 
 - changes_requested — Round 2 verified the four previous fixes. New findings concern focus during refresh or failed page reads and a stale Current badge after version changes.
+
+- changes_requested — Second fix assigned for keyboard focus on refresh and failed reads, and synchronized historical status in both the version heading and review controls.
