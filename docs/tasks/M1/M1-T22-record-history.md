@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #95 at 1bb75c0. Fresh independent review assigned.
 
 - changes_requested — Round 1 found a missing authorization recheck after source resolution and case-sensitive comparisons of normalized version IDs. Hosted run 49238164727 passed.
+
+- changes_requested — First fix assigned. Recheck the same actor, company, scope, privilege and membership revision before returning any selected details. Include the authorized web history reader and source helper where necessary. Test revocation while awaiting links and mixed-case UUIDs.
