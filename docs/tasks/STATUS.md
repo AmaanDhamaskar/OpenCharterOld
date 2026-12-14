@@ -213,7 +213,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T68](M2/M2-T68-posting-rpc.md) | Bind privileged Equity RPCs to verified worker inputs | todo | `task/M2-T68-posting-rpc` | 0 | Wait for T23, T24, T26, T60, T66. |
 | [M2-T69](M2/M2-T69-posting-preview.md) | Validate the complete proposed ledger for review and execution | todo | `task/M2-T69-posting-preview` | 0 | Wait for T13, T21, T24, T60. |
 | [M2-T70](M2/M2-T70-worker-restart-test.md) | Make extraction restart checks observe the bound listener | done | `task/M2-T70-worker-restart-test` | 2 | PR #129 squash-merged. Worker fixture uses distinct ports and checks readiness before each claim. No runtime change. |
-| [M2-T71](M2/M2-T71-proposal-json.md) | Decode complete Equity proposal responses without losing JSON tokens | in_review | `task/M2-T71-proposal-json` | 0 | PR #136 at ae6ce3e. Fresh independent review assigned. |
+| [M2-T71](M2/M2-T71-proposal-json.md) | Decode complete Equity proposal responses without losing JSON tokens | in_review | `task/M2-T71-proposal-json` | 1 | APPROVE. Hosted run 49317089252 passed. Verified 16,000 numeric tokens against independent integer results and both full response envelopes at T47 limits. |
 | [M2-T72](M2/M2-T72-review-metadata.md) | Verify admin queue pages and historical decision receipts | todo | `task/M2-T72-review-metadata` | 0 | Wait for T22, T48, T56, T71. |
 | [M2-T73](M2/M2-T73-posted-evidence-reader.md) | Load authorized instrument and consent links with a ledger snapshot | todo | `task/M2-T73-posted-evidence-reader` | 0 | Wait for T24, T66, T71. |
 
