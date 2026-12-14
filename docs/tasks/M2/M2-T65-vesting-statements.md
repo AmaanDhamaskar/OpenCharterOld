@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T65-vesting-statements |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -58,3 +58,5 @@ I reviewed the diff through 39169bf after two fixes. The per-statement checks le
 - in_review — PR #132 at e4d3c80. Rewritten scope submitted for independent review. Shared calendar and cliff checks now cover the complete pending chain.
 
 - in_review — APPROVE. Hosted run 49323367237 passed. Independent Gregorian cycle and native Node 24 checks passed for both OCF issuance aliases. Six tranches reconcile exactly to 103 shares.
+
+- done — PR #132 squash-merged. Statement schedules approved in round 4. Contingent chains require a common possible start. T18 handles vesting adjustments.
