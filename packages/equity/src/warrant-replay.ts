@@ -30,9 +30,15 @@ type WarrantQuantity =
     }
   | { readonly kind: "missing"; readonly source: string | undefined };
 
+interface ExerciseWindow {
+  readonly startsOn?: string;
+  readonly endsOn?: string;
+}
+
 interface Trigger {
   readonly record: JsonFields;
   readonly mechanism: JsonFields;
+  readonly window: ExerciseWindow;
   readonly fixedShares: bigint | undefined;
   readonly stockClassId: string | undefined;
 }
@@ -180,6 +186,19 @@ function resolveTarget(
     : undefined;
 }
 
+function overlapsExerciseWindow(
+  window: ExerciseWindow,
+  from: string,
+  through: string | undefined,
+): boolean {
+  return (
+    (window.endsOn === undefined || window.endsOn >= from) &&
+    (window.startsOn === undefined ||
+      through === undefined ||
+      window.startsOn <= through)
+  );
+}
+
 function readTerms(
   issuance: OcfIssuance,
   stock: StockReplay,
@@ -205,6 +224,7 @@ function readTerms(
     const right = recordField(record, "conversion_right")!;
     const mechanism = recordField(right, "conversion_mechanism")!;
     const stockClassId = knownTarget(right);
+    let window: ExerciseWindow = {};
     targets.add(stockClassId);
     const fixedShares =
       right.type === "WARRANT_CONVERSION_RIGHT" &&
@@ -229,12 +249,8 @@ function readTerms(
     if (record.type === "ELECTIVE_IN_RANGE") {
       const start = textField(record, "start_date")!;
       const end = textField(record, "end_date")!;
-      if (
-        start > end ||
-        end < startOfLifetime ||
-        (expiration !== undefined && start > expiration)
-      )
-        reject("invalid_warrant_dates", issuance);
+      if (start > end) reject("invalid_warrant_dates", issuance);
+      window = { startsOn: start, endsOn: end };
       if (finalRangeEnd === undefined || end > finalRangeEnd)
         finalRangeEnd = end;
     } else {
@@ -243,18 +259,17 @@ function readTerms(
 
     if (record.type === "AUTOMATIC_ON_DATE") {
       const date = textField(record, "trigger_date")!;
-      if (
-        date < startOfLifetime ||
-        (expiration !== undefined && date > expiration)
-      )
-        reject("invalid_warrant_dates", issuance);
+      window = { startsOn: date, endsOn: date };
       if (automaticDate === undefined || date < automaticDate)
         automaticDate = date;
     }
+    if (!overlapsExerciseWindow(window, startOfLifetime, expiration))
+      reject("invalid_warrant_dates", issuance);
 
     triggers.set(textField(record, "trigger_id")!, {
       record,
       mechanism,
+      window,
       stockClassId,
       fixedShares,
     });
@@ -364,20 +379,18 @@ function exercise(
 
   const trigger = source.triggers.get(textField(transaction, "trigger_id")!)!;
   const { record, fixedShares, stockClassId } = trigger;
-  if (stockClassId === undefined || fixedShares === undefined)
+  if (
+    stockClassId === undefined ||
+    fixedShares === undefined ||
+    (record.type !== "ELECTIVE_IN_RANGE" &&
+      record.type !== "AUTOMATIC_ON_DATE" &&
+      record.type !== "ELECTIVE_AT_WILL")
+  )
     reject("unsupported_warrant_trigger", transaction);
-  if (record.type === "ELECTIVE_IN_RANGE") {
-    if (
-      transaction.date < textField(record, "start_date")! ||
-      transaction.date > textField(record, "end_date")!
-    )
-      reject("warrant_trigger_date_mismatch", transaction);
-  } else if (record.type === "AUTOMATIC_ON_DATE") {
-    if (transaction.date !== textField(record, "trigger_date"))
-      reject("warrant_trigger_date_mismatch", transaction);
-  } else if (record.type !== "ELECTIVE_AT_WILL") {
-    reject("unsupported_warrant_trigger", transaction);
-  }
+  if (
+    !overlapsExerciseWindow(trigger.window, transaction.date, transaction.date)
+  )
+    reject("warrant_trigger_date_mismatch", transaction);
 
   // T15 checks exclusive parentage and settlement date. T16 has already replayed
   // each linked issuance exactly once, which may have moved since settlement.
@@ -558,12 +571,12 @@ function replay(stock: StockReplay, asOf: string) {
       continue;
     }
 
+    // A dated automatic trigger is within the original lifetime and takes
+    // precedence over any later expiration for the remaining rights.
+    const lastExerciseDay = automaticDate ?? position.eligibleThrough;
     const targets = new Set<string | undefined>();
-    for (const { record, stockClassId } of triggers.values()) {
-      if (
-        record.type !== "ELECTIVE_IN_RANGE" ||
-        textField(record, "end_date")! >= asOf
-      )
+    for (const { window, stockClassId } of triggers.values()) {
+      if (overlapsExerciseWindow(window, asOf, lastExerciseDay))
         targets.add(stockClassId);
     }
     const targetStockClassId = resolveTarget(targets, stock, asOf);

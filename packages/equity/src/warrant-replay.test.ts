@@ -891,6 +891,246 @@ describe("exercise timing and reference denials", () => {
   });
 });
 
+describe("remaining exercise window", () => {
+  const days = [first, second, third, fourth, expiry, after];
+  const boundaryDays = [second, third, fourth];
+  const ranges = boundaryDays.flatMap((start, index) =>
+    boundaryDays
+      .slice(index)
+      .map((end) => ({ start, end, type: "ELECTIVE_IN_RANGE" })),
+  );
+  const dates = boundaryDays.map((date) => ({
+    start: date,
+    end: date,
+    type: "AUTOMATIC_ON_DATE",
+  }));
+  const scenarios = ["automatic", "expiration"].flatMap((limit) =>
+    (limit === "automatic" ? [...ranges, ...dates] : ranges).flatMap((entry) =>
+      ["preferred", undefined].map((target) => ({ ...entry, limit, target })),
+    ),
+  );
+
+  it.each(scenarios)(
+    "matches enumerated exercise days for $type from $start to $end targeting $target with an $limit limit",
+    ({ limit, start, end, type, target }) => {
+      const withAutomatic = limit === "automatic";
+      const automatic = type === "AUTOMATIC_ON_DATE";
+      const primary = withAutomatic
+        ? { ...trigger("5", "AUTOMATIC_ON_DATE"), trigger_date: third }
+        : trigger("5");
+      const expiration = withAutomatic ? expiry : third;
+      const right = trigger("5", type, target);
+      const alternative = {
+        ...right,
+        trigger_id: "alternative",
+        conversion_right:
+          target === undefined
+            ? { ...right.conversion_right, converts_to_future_round: true }
+            : right.conversion_right,
+        ...(automatic
+          ? { trigger_date: start }
+          : { start_date: start, end_date: end }),
+      };
+      const automaticDays = withAutomatic ? [third] : [];
+      if (automatic) automaticDays.push(start);
+      const alternativeDays = days.slice(
+        days.indexOf(start),
+        days.indexOf(end) + 1,
+      );
+      const permitted = new Map<string, Set<string | undefined>>();
+      for (const day of days) {
+        const targets = new Set<string | undefined>();
+        if (!withAutomatic || day === third) targets.add("common");
+        if (alternativeDays.includes(day)) targets.add(target);
+        permitted.set(day, targets);
+        if (automaticDays.includes(day) || day === expiration) break;
+      }
+      const lastDay = [...permitted.keys()].at(-1)!;
+      const invalidTerms = !withAutomatic && start === fourth;
+
+      for (const exercise_triggers of [
+        [primary, alternative],
+        [alternative, primary],
+      ]) {
+        const warrant = {
+          ...exactInitial,
+          warrant_expiration_date: expiration,
+          exercise_triggers,
+        };
+        for (const [index, cutoff] of days.entries()) {
+          const result = run([warrant], cutoff);
+          if (invalidTerms) {
+            expect(result, cutoff).toMatchObject({
+              ok: false,
+              code: "invalid_warrant_dates",
+            });
+          } else if (
+            withAutomatic &&
+            (cutoff === lastDay || !permitted.has(cutoff))
+          ) {
+            expect(result, cutoff).toMatchObject({
+              ok: false,
+              code: "unresolved_automatic_warrant_settlement",
+            });
+          } else if (!permitted.has(cutoff)) {
+            expect(success(result).expired, cutoff).toHaveLength(1);
+          } else {
+            const possible = new Set(
+              days
+                .slice(index)
+                .flatMap((day) => [...(permitted.get(day) ?? [])]),
+            );
+            expect(success(result).outstanding, cutoff).toMatchObject([
+              {
+                issuance: warrant,
+                originalIssuance: warrant,
+                quantity: { kind: "exact", shares: 5n },
+                targetStockClassId:
+                  possible.size === 1 ? [...possible][0] : undefined,
+              },
+            ]);
+          }
+        }
+
+        if (target === undefined || invalidTerms) continue;
+        for (const day of boundaryDays) {
+          const outcome = run(
+            resultWith(
+              warrant,
+              stockIssue("exercised", "5", day, "a", target),
+              {
+                ...exercise("initial", ["exercised"], day),
+                trigger_id: "alternative",
+              },
+            ),
+            day,
+          );
+          if (permitted.get(day)?.has(target)) {
+            expect(success(outcome).movements, day).toMatchObject([
+              { kind: "exercise", stockClassId: target, shares: 5n },
+            ]);
+          } else {
+            expect(outcome, day).toMatchObject({
+              ok: false,
+              code: permitted.has(day)
+                ? "warrant_trigger_date_mismatch"
+                : withAutomatic
+                  ? "unresolved_automatic_warrant_settlement"
+                  : "expired_warrant",
+            });
+          }
+        }
+      }
+    },
+  );
+
+  it.each([
+    "ELECTIVE_AT_WILL",
+    "ELECTIVE_ON_CONDITION",
+    "AUTOMATIC_ON_CONDITION",
+    "UNSPECIFIED",
+  ])("retains an eligible undated %s alternative", (type) => {
+    const choice = trigger("5", type);
+    const warrant = {
+      ...exactInitial,
+      exercise_triggers: [
+        { ...trigger("5", "AUTOMATIC_ON_DATE"), trigger_date: third },
+        {
+          ...choice,
+          trigger_id: "unknown",
+          ...(type.endsWith("_ON_CONDITION")
+            ? { trigger_condition: "Fictional milestone" }
+            : {}),
+          conversion_right: {
+            ...choice.conversion_right,
+            converts_to_future_round: true,
+          },
+        },
+      ],
+    };
+    expect(success(run([warrant], second)).outstanding).toMatchObject([
+      { issuance: warrant, targetStockClassId: undefined },
+    ]);
+  });
+
+  it("uses the same window for split successors carrying differently ordered terms", () => {
+    const terms = (quantity: string) => [
+      {
+        ...trigger(quantity, "ELECTIVE_IN_RANGE", "preferred"),
+        trigger_id: "elapsed",
+        start_date: first,
+        end_date: first,
+      },
+      { ...trigger(quantity, "AUTOMATIC_ON_DATE"), trigger_date: fourth },
+      {
+        ...trigger(quantity, "AUTOMATIC_ON_DATE", "preferred"),
+        trigger_id: "later",
+        trigger_date: expiry,
+      },
+    ];
+    const warrant = { ...exactInitial, exercise_triggers: terms("5") };
+    const balance = {
+      ...issue("balance", "3", second),
+      exercise_triggers: terms("3").reverse(),
+    };
+    const assignee = {
+      ...issue("assignee", "2", second, "b"),
+      exercise_triggers: terms("2").reverse(),
+    };
+    const records = [
+      warrant,
+      transfer("2", ["assignee"], "balance"),
+      balance,
+      assignee,
+    ];
+    expect(success(run(records, first)).outstanding).toMatchObject([
+      { issuance: warrant, targetStockClassId: undefined },
+    ]);
+    for (const cutoff of [second, third]) {
+      expect(
+        success(run([...records].reverse(), cutoff)).outstanding,
+      ).toMatchObject([
+        {
+          issuance: assignee,
+          originalIssuance: warrant,
+          holderId: "b",
+          targetStockClassId: "common",
+          quantity: { kind: "exact", shares: 2n },
+        },
+        {
+          issuance: balance,
+          originalIssuance: warrant,
+          holderId: "a",
+          targetStockClassId: "common",
+          quantity: { kind: "exact", shares: 3n },
+        },
+      ]);
+    }
+    expect(run(records, fourth)).toMatchObject({
+      ok: false,
+      code: "unresolved_automatic_warrant_settlement",
+      sourceId: "issue-assignee",
+    });
+    const settled = success(
+      run(
+        [
+          ...records,
+          stockIssue("to-b", "2", fourth, "b"),
+          stockIssue("to-a", "3", fourth),
+          exercise("assignee", ["to-b"], fourth),
+          { ...exercise("balance", ["to-a"], fourth), id: "exercise-balance" },
+        ],
+        expiry,
+      ),
+    );
+    expect(settled.outstanding).toEqual([]);
+    expect(settled.movements.slice(1)).toMatchObject([
+      { kind: "exercise", stockClassId: "common", shares: 2n },
+      { kind: "exercise", stockClassId: "common", shares: 3n },
+    ]);
+  });
+});
+
 describe("changes to warrant terms", () => {
   it("replays a full cancellation and denies reuse", () => {
     expect(success(run([exactInitial, cancel("5")])).outstanding).toEqual([]);
