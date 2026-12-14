@@ -22,14 +22,17 @@ import type {
 import { isDate } from "./schema-formats.ts";
 import {
   checkSecurityRelationships,
+  checkStockPlanRelationships,
   issuanceTriggers,
   transactionPolicies,
 } from "./security-relationships.ts";
 import {
+  addVestingDependencies,
   checkVestingEvent,
   checkVestingReferences,
   indexVestingReferences,
 } from "./vesting-references.ts";
+import type { RecordedVesting, ReplayNode } from "./vesting-references.ts";
 
 type Failure =
   | Extract<OcfValidationResult<never>, { ok: false }>
@@ -102,7 +105,8 @@ function indexRecords(
   const planClasses = new Map<string, Set<string>>();
   const dates = new Map<OcfRecord, string>();
   const resultParents = new Map<OcfIssuance, OcfTransaction>();
-  const prerequisites = new Map<OcfTransaction, Set<OcfTransaction>>();
+  const prerequisites = new Map<ReplayNode, Set<ReplayNode>>();
+  const recordedVesting = new Map<OcfIssuance, RecordedVesting>();
   const transactions: OcfTransaction[] = [];
   let issuer: OcfRecord | undefined;
 
@@ -204,7 +208,19 @@ function indexRecords(
       resultParents.set(issuance, parent);
     },
     vestingEvent(event: OcfTransaction, issuance: OcfIssuance) {
-      checkVestingEvent(event, checkVestingReferences(issuance, terms));
+      const match = checkVestingEvent(
+        event,
+        checkVestingReferences(issuance, terms),
+      );
+      if (!match) return;
+      let recorded = recordedVesting.get(issuance);
+      if (!recorded) {
+        recorded = { graph: match.graph, events: new Map() };
+        recordedVesting.set(issuance, recorded);
+      }
+      const events = recorded.events.get(match.condition);
+      if (events) events.push(event);
+      else recorded.events.set(match.condition, [event]);
     },
     triggerById(issuance: OcfIssuance, id: string) {
       return triggers.get(issuance)?.get(id);
@@ -229,8 +245,20 @@ function indexRecords(
         (transactionPolicies[right.object_type]?.priority ?? 4) ||
       compareText(left.id, right.id),
   );
-  const ordered = orderByDependencies(transactions, prerequisites);
+  // Ready barriers unblock transactions before the next transaction is chosen.
+  const barriers = addVestingDependencies(
+    recordedVesting.values(),
+    prerequisites,
+  );
+  const ordered = orderByDependencies(
+    [...barriers, ...transactions],
+    prerequisites,
+  );
   if (!ordered) rejectRelationship("cyclic_relationship");
+  const replay = ordered.filter(
+    (node): node is OcfTransaction => "object_type" in node,
+  );
+  checkStockPlanRelationships(replay, securityById);
 
   function visible(record: OcfRecord | undefined): record is OcfRecord {
     if (!record) return false;
@@ -245,7 +273,7 @@ function indexRecords(
         .sort((left, right) => compareText(left.id, right.id)),
     ),
     transactions: Object.freeze(
-      ordered.filter((transaction) => transaction.date <= asOf),
+      replay.filter((transaction) => transaction.date <= asOf),
     ),
     objectById(id: string) {
       const record = objects.get(id);

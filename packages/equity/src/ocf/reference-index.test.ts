@@ -36,6 +36,11 @@ const plan = {
   stock_class_ids: [stockClass.id],
   initial_shares_reserved: "20",
 };
+const otherPlan = {
+  ...plan,
+  id: "other-plan",
+  plan_name: "Fictional Other Plan",
+};
 const valuation = {
   object_type: "VALUATION",
   id: "409a",
@@ -125,14 +130,13 @@ const terms = {
     },
   ],
 };
-const grant = {
+const planlessAward = {
   object_type: "TX_PLAN_SECURITY_ISSUANCE",
   date: day,
   id: "z-grant",
   security_id: "grant",
   custom_id: "grant-label",
   stakeholder_id: holder.id,
-  stock_plan_id: plan.id,
   stock_class_id: stockClass.id,
   vesting_terms_id: terms.id,
   compensation_type: "RSU",
@@ -141,6 +145,7 @@ const grant = {
   security_law_exemptions: [],
   termination_exercise_windows: [],
 };
+const grant = { ...planlessAward, stock_plan_id: plan.id };
 const start = {
   object_type: "TX_VESTING_START",
   id: "z-start",
@@ -446,6 +451,110 @@ describe("OCF reference and replay index", () => {
     ]);
   });
 
+  it("orders a plan-backed award cancellation before its same-day return to a different pool", () => {
+    const cancellation = {
+      ...cancel,
+      object_type: "TX_PLAN_SECURITY_CANCELLATION",
+      security_id: grant.security_id,
+    };
+    const returnToPool = {
+      ...cancel,
+      object_type: "TX_STOCK_PLAN_RETURN_TO_POOL",
+      id: "0-return-award",
+      security_id: grant.security_id,
+      stock_plan_id: otherPlan.id,
+    };
+    const records = [...base, terms, otherPlan, returnToPool, cancellation];
+    expect(
+      snapshot([...records, grant]).transactions.map(({ id }) => id),
+    ).toEqual([grant.id, cancellation.id, returnToPool.id]);
+    expect(buildOcfIndex([...records, planlessAward], day)).toMatchObject({
+      code: "wrong_reference_type",
+    });
+  });
+
+  it.each([
+    ["stock", { ...original, stock_plan_id: plan.id }, cancel],
+    [
+      "award",
+      grant,
+      { ...cancel, object_type: "TX_PLAN_SECURITY_CANCELLATION" },
+    ],
+  ])("preserves the plan on a %s balance", (_kind, source, cancellation) => {
+    const remainder = {
+      ...source,
+      id: "remainder-issue",
+      security_id: "remainder",
+    };
+    const partial = {
+      ...cancellation,
+      security_id: source.security_id,
+      balance_security_id: remainder.security_id,
+    };
+    const records = [...base, terms, otherPlan, source, partial];
+    expect(
+      snapshot([...records, remainder]).resultParentBySecurityId(
+        remainder.security_id,
+      ),
+    ).toEqual(partial);
+    expect(
+      buildOcfIndex(
+        [...records, { ...remainder, stock_plan_id: otherPlan.id }],
+        day,
+      ),
+    ).toMatchObject({
+      code: "inconsistent_edge",
+    });
+
+    const { stock_plan_id, ...implicitRemainder } = remainder;
+    const secondBalance = {
+      ...implicitRemainder,
+      stock_plan_id,
+      id: "second-issue",
+      security_id: "second-balance",
+    };
+    const secondPartial = {
+      ...partial,
+      id: "second-cancel",
+      security_id: remainder.security_id,
+      balance_security_id: secondBalance.security_id,
+    };
+    const chain = [...records, implicitRemainder, secondPartial];
+    expect(
+      snapshot([...chain, secondBalance]).securityById(remainder.security_id)
+        ?.issuance,
+    ).toEqual(implicitRemainder);
+    expect(
+      buildOcfIndex(
+        [...chain, { ...secondBalance, stock_plan_id: otherPlan.id }],
+        day,
+      ),
+    ).toMatchObject({
+      code: "inconsistent_edge",
+    });
+    const returnToPool = {
+      object_type: "TX_STOCK_PLAN_RETURN_TO_POOL",
+      id: "0-return-remainder",
+      date: day,
+      security_id: remainder.security_id,
+      reason_text: "Synthetic return",
+      quantity: "1",
+      stock_plan_id: otherPlan.id,
+    };
+    expect(
+      snapshot([...chain, returnToPool, secondBalance]).transactions.map(
+        ({ id }) => id,
+      ),
+    ).toEqual([
+      source.id,
+      partial.id,
+      remainder.id,
+      secondPartial.id,
+      secondBalance.id,
+      returnToPool.id,
+    ]);
+  });
+
   it("checks named vesting events against a v2 template on the same grant", () => {
     const template = {
       object_type: "VESTING_TERMS",
@@ -693,6 +802,109 @@ describe("OCF reference and replay index", () => {
         day,
       ),
     ).toMatchObject({ code: "wrong_reference_type" });
+  });
+
+  it("orders recorded vesting prerequisites across an intervening condition on the same security", () => {
+    const final = { ...event, vesting_condition_id: "final" };
+    const first = { ...event, id: "z-first" };
+    const parallel = {
+      ...event,
+      id: "y-parallel",
+      vesting_condition_id: "parallel",
+    };
+    const [, eventCondition] = terms.vesting_conditions;
+    const graph = {
+      ...terms,
+      vesting_conditions: [
+        { ...eventCondition, id: "final" },
+        {
+          ...eventCondition,
+          id: "intervening",
+          trigger: {
+            type: "VESTING_SCHEDULE_RELATIVE",
+            relative_to_condition_id: "event",
+            period: { length: 0, type: "DAYS", occurrences: 1 },
+          },
+          next_condition_ids: ["final"],
+        },
+        { ...eventCondition, id: "parallel", next_condition_ids: ["final"] },
+        eventCondition,
+      ],
+    };
+    const otherGrant = {
+      ...grant,
+      id: "0-other-grant",
+      security_id: "other-grant",
+    };
+    const otherFinal = {
+      ...final,
+      id: "other-final",
+      security_id: otherGrant.security_id,
+    };
+    const records = [...base, graph, grant, parallel, otherGrant, otherFinal];
+    const sameDay = [...records, final, first];
+    const expected = [
+      otherGrant.id,
+      otherFinal.id,
+      grant.id,
+      parallel.id,
+      first.id,
+      final.id,
+    ];
+    expect(snapshot(sameDay).transactions.map(({ id }) => id)).toEqual(
+      expected,
+    );
+    expect(
+      snapshot([...sameDay].reverse()).transactions.map(({ id }) => id),
+    ).toEqual(expected);
+    expect(
+      buildOcfIndex([...records, final, { ...first, date: later }], day),
+    ).toMatchObject({
+      code: "invalid_date_order",
+    });
+    const history = [...records, first, { ...final, date: later }];
+    expect(snapshot(history).transactions.map(({ id }) => id)).toEqual(
+      expected.slice(0, -1),
+    );
+    expect(snapshot(history, later).transactions.map(({ id }) => id)).toEqual(
+      expected,
+    );
+  });
+
+  it("bounds repeated expansion of vesting terms shared by many securities", () => {
+    const [, eventCondition] = terms.vesting_conditions;
+    const graph = {
+      ...terms,
+      vesting_conditions: Array.from({ length: 501 }, (_, index) => ({
+        ...eventCondition,
+        id: `condition-${index}`,
+        next_condition_ids: index < 500 ? [`condition-${index + 1}`] : [],
+      })),
+    };
+    const groups = Array.from({ length: 100 }, (_, index) => {
+      const security_id = `grant-${index}`;
+      return [
+        { ...grant, security_id, id: `${security_id}-issue` },
+        {
+          ...event,
+          security_id,
+          id: `${security_id}-first`,
+          vesting_condition_id: "condition-0",
+        },
+        {
+          ...event,
+          security_id,
+          id: `${security_id}-last`,
+          vesting_condition_id: "condition-500",
+        },
+      ];
+    });
+    expect(
+      snapshot([...base, graph, ...groups.slice(0, 99).flat()]).transactions,
+    ).toHaveLength(297);
+    expect(
+      buildOcfIndex([...base, graph, ...groups.flat()], day),
+    ).toMatchObject({ code: "input_limit" });
   });
 
   it("enforces inclusive civil dates, full-input safety and aggregate bounds", () => {

@@ -16,7 +16,7 @@ import type {
 
 interface TransactionPolicy {
   issuance?: SecurityKind;
-  subject?: SecurityKind | "vesting";
+  subject?: SecurityKind | "vesting" | "pool_return";
   result?: SecurityKind;
   priority?: number;
 }
@@ -38,7 +38,7 @@ export const transactionPolicies: Record<
   TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT: { priority: 0 },
   TX_STOCK_CLASS_SPLIT: { priority: 0 },
   TX_STOCK_PLAN_POOL_ADJUSTMENT: { priority: 0 },
-  TX_STOCK_PLAN_RETURN_TO_POOL: { ...stock, priority: 5 },
+  TX_STOCK_PLAN_RETURN_TO_POOL: { subject: "pool_return", priority: 5 },
   TX_STOCK_ISSUANCE: { issuance: "stock" },
   TX_STOCK_ACCEPTANCE: stock,
   TX_STOCK_CANCELLATION: stock,
@@ -117,9 +117,10 @@ export function checkSecurityRelationships(
   for (const sourceId of sourceIds) {
     const source = lookup.securityById(sourceId);
     const validKind =
-      policy.subject === "vesting"
-        ? source.kind !== "convertible"
-        : source.kind === policy.subject;
+      source.kind === policy.subject ||
+      (policy.subject === "vesting" && source.kind !== "convertible") ||
+      (policy.subject === "pool_return" &&
+        (source.kind === "stock" || source.kind === "compensation"));
     if (!validKind) rejectRelationship("wrong_reference_type");
     if (sources.has(source.issuance)) rejectRelationship("duplicate_edge");
     sources.add(source.issuance);
@@ -209,5 +210,32 @@ export function checkSecurityRelationships(
     }
     lookup.claimResult(child, transaction);
     lookup.depend(child, transaction);
+  }
+}
+
+// A balance's parent precedes all operations on the balance in replay order.
+export function checkStockPlanRelationships(
+  ordered: readonly OcfTransaction[],
+  securityById: SecurityRelationships["securityById"],
+) {
+  const inheritedPlans = new Map<OcfIssuance, string>();
+  for (const transaction of ordered) {
+    const balanceId = textField(transaction, "balance_security_id");
+    const isReturn = transaction.object_type === "TX_STOCK_PLAN_RETURN_TO_POOL";
+    if (balanceId === undefined && !isReturn) continue;
+
+    const source = securityById(textField(transaction, "security_id")!);
+    const plan =
+      textField(source.issuance, "stock_plan_id") ??
+      inheritedPlans.get(source.issuance);
+    if (isReturn && source.kind === "compensation" && plan === undefined)
+      rejectRelationship("wrong_reference_type");
+    if (balanceId === undefined || plan === undefined) continue;
+
+    const balance = securityById(balanceId).issuance;
+    const explicitPlan = textField(balance, "stock_plan_id");
+    if (explicitPlan !== undefined && explicitPlan !== plan)
+      rejectRelationship("inconsistent_edge");
+    inheritedPlans.set(balance, plan);
   }
 }

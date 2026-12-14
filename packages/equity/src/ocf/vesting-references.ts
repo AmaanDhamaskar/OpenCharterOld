@@ -1,3 +1,4 @@
+import { OCF_VALIDATION_LIMITS } from "./json-input.ts";
 import { orderByDependencies } from "./replay-order.ts";
 import {
   addDependency,
@@ -14,9 +15,28 @@ import type {
   OcfTransaction,
 } from "./relationship-types.ts";
 
+interface VestingGraph {
+  version: 1;
+  conditions: ReadonlyMap<string, JsonFields>;
+  ordered: readonly JsonFields[];
+  prerequisites: ReadonlyMap<JsonFields, ReadonlySet<JsonFields>>;
+  size: number;
+}
+
 type VestingReferences =
-  | { version: 1; conditions: ReadonlyMap<string, JsonFields> }
-  | { version: 2; events: ReadonlySet<string> };
+  VestingGraph | { version: 2; events: ReadonlySet<string> };
+
+interface VestingBarrier {
+  readonly date: string;
+  readonly kind: "vesting_barrier";
+}
+
+export type ReplayNode = OcfTransaction | VestingBarrier;
+
+export interface RecordedVesting {
+  graph: VestingGraph;
+  events: Map<JsonFields, OcfTransaction[]>;
+}
 
 export function indexVestingReferences(terms: OcfRecord): VestingReferences {
   if (terms.statements !== undefined) {
@@ -53,9 +73,11 @@ export function indexVestingReferences(terms: OcfRecord): VestingReferences {
     }
   }
 
-  if (!orderByDependencies([...conditions.values()], prerequisites))
-    rejectRelationship("cyclic_relationship");
-  return { version: 1, conditions };
+  const ordered = orderByDependencies([...conditions.values()], prerequisites);
+  if (!ordered) rejectRelationship("cyclic_relationship");
+  let size = ordered.length;
+  for (const edges of prerequisites.values()) size += edges.size;
+  return { version: 1, conditions, ordered, prerequisites, size };
 }
 
 export function checkVestingReferences(
@@ -99,4 +121,51 @@ export function checkVestingEvent(
       : "VESTING_EVENT";
   if (textField(trigger, "type") !== expected)
     rejectRelationship("wrong_reference_type");
+  return { graph: references, condition };
+}
+
+export function addVestingDependencies(
+  recorded: Iterable<RecordedVesting>,
+  prerequisites: Map<ReplayNode, Set<ReplayNode>>,
+): VestingBarrier[] {
+  const barriers: VestingBarrier[] = [];
+  let workRemaining = OCF_VALIDATION_LIMITS.nodes;
+
+  // A shared barrier joins prerequisites without a pairwise expansion of events.
+  function join(nodes: readonly ReplayNode[]): ReplayNode | undefined {
+    if (nodes.length < 2) return nodes[0];
+    let date = nodes[0].date;
+    for (const node of nodes) if (node.date > date) date = node.date;
+    const barrier: VestingBarrier = { kind: "vesting_barrier", date };
+    barriers.push(barrier);
+    prerequisites.set(barrier, new Set(nodes));
+    return barrier;
+  }
+
+  for (const { graph, events } of recorded) {
+    if (events.size < 2) continue;
+    workRemaining -= graph.size;
+    if (workRemaining < 0) rejectRelationship("input_limit");
+
+    const completed = new Map<JsonFields, ReplayNode>();
+    for (const condition of graph.ordered) {
+      const ancestors: ReplayNode[] = [];
+      for (const parent of graph.prerequisites.get(condition) ?? []) {
+        const completion = completed.get(parent);
+        if (completion) ancestors.push(completion);
+      }
+      const prerequisite = join(ancestors);
+      const conditionEvents = events.get(condition);
+      if (conditionEvents && prerequisite) {
+        for (const event of conditionEvents) {
+          if (event.date < prerequisite.date)
+            rejectRelationship("invalid_date_order");
+          addDependency(prerequisites, event, prerequisite);
+        }
+      }
+      const completion = conditionEvents ? join(conditionEvents) : prerequisite;
+      if (completion) completed.set(condition, completion);
+    }
+  }
+  return barriers;
 }
