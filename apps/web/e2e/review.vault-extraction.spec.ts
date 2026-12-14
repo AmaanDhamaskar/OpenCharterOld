@@ -8,6 +8,7 @@ import { vaultPath, vaultReviewPath } from "../lib/vault/paths";
 import { expect, signIn } from "./auth.fixture";
 import {
   test,
+  uploadAgreementWithBlankPage,
   uploadLumenAgreement,
   uploadLumenPrivilegedMemo,
 } from "./extraction.fixture";
@@ -62,6 +63,14 @@ async function openConfirmation(card: Locator, action: "Accept" | "Dismiss") {
     confirmation.getByRole("button", { name: "Cancel", exact: true }),
   ).toBeFocused();
   return confirmation;
+}
+
+function holdRead() {
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { pending, release };
 }
 
 test("accepts every term on the signed agreement and reloads its exact recorded evidence", async ({
@@ -419,6 +428,151 @@ test("keeps a same-reviewer stale tab conflict visible while refreshing the earl
   expect(decisionCount()).toBe("1");
 });
 
+test("keeps Equity provenance readable after a write denial and requires renewed write authority", async ({
+  page,
+  createUser,
+  authEnvironment,
+  extraction,
+}) => {
+  const { companyId } = extraction;
+  const reviewer = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["equity"],
+  });
+  const target = await uploadAgreementWithBlankPage(
+    reviewer,
+    companyId,
+    "equity",
+  );
+  await extraction.waitForExtraction(target);
+  await signIn(page, reviewer);
+  const path = vaultPath("equity", target);
+  await page.goto(path);
+
+  const recordedTerm = lumenAgreementExpectations[1][0];
+  const recorded = proposal(page, recordedTerm);
+  const confirmation = await openConfirmation(recorded, "Accept");
+  await confirmation
+    .getByRole("button", { name: "Confirm acceptance" })
+    .press("Enter");
+  await expect(recorded.getByText("Accepted", { exact: true })).toBeFocused();
+  const suggestion = proposal(page, { value: "2026-03-14" });
+  const stale = await openConfirmation(suggestion, "Accept");
+
+  function setRole(role: "finance" | "member") {
+    authEnvironment.query(`
+      update public.memberships set role = '${role}'
+      where company_id = '${companyId}' and user_id = '${reviewer.id}';
+    `);
+  }
+  setRole("finance");
+  const review = page.getByRole("region", { name: "Document review" });
+  const refresh = review.getByRole("button", { name: "Refresh review" });
+  await stale
+    .getByRole("button", { name: "Confirm acceptance" })
+    .press("Enter");
+  const denial = review.getByRole("alert");
+  await expect(denial).toHaveText(
+    "Your current access does not allow this decision.",
+  );
+  await expect(denial).toBeFocused();
+  await expect(refresh).toBeEnabled();
+  await expect(stale).toHaveCount(0);
+  const decisionControls = page.getByRole("button", {
+    name: /^(Accept|Correct|Dismiss)$/u,
+  });
+  await expect(decisionControls).toHaveCount(0);
+  await expect(suggestion).toBeVisible();
+  await expect(recorded.getByText("Accepted", { exact: true })).toBeVisible();
+  await expect(recorded).toContainText(`Reviewer ${reviewer.id}`);
+  await verifySource(page, recorded, recordedTerm);
+  await expect(decisionControls).toHaveCount(0);
+  expect(
+    authEnvironment.query(`
+      select proposal_index from public.document_term_decisions
+      where company_id = '${companyId}' and document_version_id = '${target.versionId}';
+    `),
+  ).toBe("0");
+
+  setRole("member");
+  await expect(decisionControls).toHaveCount(0);
+  await refresh.press("Enter");
+  await expect(
+    suggestion.getByRole("button", { name: "Accept", exact: true }),
+  ).toBeEnabled();
+  await expect(stale).toHaveCount(0);
+  await expect(page).toHaveURL(path);
+});
+
+test("recovers focus from a search field disabled by a blank page and preserves a usable focus move", async ({
+  page,
+  createUser,
+  extraction,
+}) => {
+  const { companyId } = extraction;
+  const reviewer = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["record"],
+  });
+  const target = await uploadAgreementWithBlankPage(
+    reviewer,
+    companyId,
+    "record",
+  );
+  const path = vaultPath("record", target);
+  await extraction.waitForExtraction(target);
+  await signIn(page, reviewer);
+  await page.goto(path);
+
+  const firstRead = holdRead();
+  const secondRead = holdRead();
+  let reads = 0;
+  await page.route(
+    (url) => url.pathname === path,
+    async (route) => {
+      if (route.request().method() === "POST") {
+        const pending = ++reads === 1 ? firstRead : secondRead;
+        await pending.pending;
+      }
+      await route.continue();
+    },
+  );
+  const next = page.getByRole("button", { name: "Next page" });
+  const search = page.getByRole("searchbox", { name: "Search this page" });
+  const refresh = page.getByRole("button", { name: "Refresh review" });
+  const review = page.getByRole("region", { name: "Document review" });
+  try {
+    await next.press("Enter");
+    await expect(refresh).toBeDisabled();
+    await page.keyboard.press("Tab");
+    await expect(search).toBeFocused();
+  } finally {
+    firstRead.release();
+  }
+  const blank = page.getByRole("region", { name: "Page 2", exact: true });
+  await expect(blank).toHaveText("This page has no extracted text.");
+  await expect(search).toBeDisabled();
+  await expect(
+    review.getByRole("heading", { name: "Document review" }),
+  ).toBeFocused();
+
+  try {
+    await next.press("Enter");
+    await expect(refresh).toBeDisabled();
+    await page.keyboard.press("Tab");
+    await expect(blank).toBeFocused();
+  } finally {
+    secondRead.release();
+  }
+  const third = page.getByRole("region", { name: "Page 3", exact: true });
+  await expect(third).toContainText("Effective Date: March 14, 2026");
+  await expect(third).toBeFocused();
+  await expect(search).toBeEnabled();
+  expect(reads).toBe(2);
+});
+
 test("keeps keyboard focus through refresh and recovers it when a page or citation read fails", async ({
   page,
   createUser,
@@ -444,17 +598,14 @@ test("keeps keyboard focus through refresh and recovers it when a page or citati
     name: "Page 2",
     exact: true,
   });
-  let releaseFirstRead: () => void = () => {};
-  const firstRead = new Promise<void>((resolve) => {
-    releaseFirstRead = resolve;
-  });
+  const firstRead = holdRead();
   let reads = 0;
   let failRead = false;
   await page.route(
     (url) => url.pathname === path,
     async (route) => {
       if (route.request().method() === "POST") {
-        if (++reads === 1) await firstRead;
+        if (++reads === 1) await firstRead.pending;
         if (failRead) {
           await route.abort();
           return;
@@ -470,7 +621,7 @@ test("keeps keyboard focus through refresh and recovers it when a page or citati
     await expect(refresh).toBeFocused();
     await page.keyboard.press("Enter");
   } finally {
-    releaseFirstRead();
+    firstRead.release();
   }
   await expect(refresh).toBeEnabled();
   await expect(refresh).toBeFocused();
@@ -602,32 +753,46 @@ test("bounds queued review polling to the selected version and allows an explici
   const target = await uploadLumenAgreement(member, companyId);
   const reviewPath = vaultPath("record", target);
   const reads: string[] = [];
-  page.on("request", (request) => {
-    if (
-      request.method() === "POST" &&
-      new URL(request.url()).pathname.startsWith("/vault/")
-    ) {
-      reads.push(new URL(request.url()).pathname);
-    }
-  });
+  const sixthRead = holdRead();
+  await page.route(
+    (url) => url.pathname.startsWith("/vault/"),
+    async (route) => {
+      if (route.request().method() === "POST") {
+        reads.push(new URL(route.request().url()).pathname);
+        if (reads.length === 6) await sixthRead.pending;
+      }
+      await route.continue();
+    },
+  );
   await signIn(page, member);
   await page.clock.install();
   await page.goto(reviewPath);
   await expect(
     page.getByText("Document processing is in progress."),
   ).toBeVisible();
-  await expect(
-    page.getByText(
-      "Processing is still in progress. Refresh the review to check again.",
-    ),
-  ).toBeVisible({ timeout: 35_000 });
+  const refresh = page.getByRole("button", { name: "Refresh review" });
+  const prompt = page.getByText(
+    "Processing is still in progress. Refresh the review to check again.",
+  );
+  try {
+    await expect.poll(() => reads.length, { timeout: 35_000 }).toBe(6);
+    await expect(refresh).toBeDisabled();
+    await expect(prompt).toHaveCount(0);
+  } finally {
+    sixthRead.release();
+  }
+  await expect(prompt).toBeVisible();
+  await expect(refresh).toBeEnabled();
   expect(reads).toEqual(Array.from({ length: 6 }, () => reviewPath));
   await page.clock.fastForward(30_000);
   await expect(page.getByRole("article")).toHaveCount(0);
   expect(reads).toHaveLength(6);
-  await page.getByRole("button", { name: "Refresh review" }).press("Enter");
+  await refresh.press("Enter");
   await expect.poll(() => reads.length).toBe(7);
+  await expect(refresh).toBeEnabled();
   await expect(
     page.getByText("Document processing is in progress."),
   ).toBeVisible();
+  await page.clock.fastForward(30_000);
+  expect(reads).toEqual(Array.from({ length: 7 }, () => reviewPath));
 });

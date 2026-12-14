@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { appOrigin } from "../auth/config";
 import {
   decideVaultTerm,
-  readVaultTermReview,
+  readVaultTermReviewForDisplay,
   type VaultTermReviewTarget,
 } from "./term-review";
 
@@ -30,7 +30,7 @@ export async function readReviewFromAction(
   page: unknown,
 ) {
   const origin = await checkReviewOrigin();
-  return origin.ok ? readVaultTermReview(target, page) : origin;
+  return origin.ok ? readVaultTermReviewForDisplay(target, page) : origin;
 }
 
 export async function decideFromAction(

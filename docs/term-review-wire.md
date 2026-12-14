@@ -113,6 +113,7 @@ in the server-bound target. Render text and corrections as text, and keep them o
 | Function | Result |
 | --- | --- |
 | `readVaultTermReview(target, page)` | `{ ok: true, review }` with a validated `ReviewResponse` for the exact page and version. Historical versions remain readable under current authorization. |
+| `readVaultTermReviewForDisplay(target, page)` | The same review with a web-only `canWrite` boolean. A current, ready review needs a fresh scoped membership check before the UI can offer decisions. An authorized read remains available if the write check fails. |
 | `decideVaultTerm(target, submitted)` | `{ ok: true, decisionId }` after a bound acknowledgement. `submitted` takes `proposalIndex` and `action`, plus `correction` for `correct`. Only the current head with write authority is eligible. |
 | `recoverVaultTermDecision(target, submitted)` | `{ ok: true, decision }` with the matching stored `ReviewDecision` or `null` when the read does not establish that outcome. It uses page 1 of the exact version because every review page carries the complete decision list. |
 
@@ -156,8 +157,10 @@ The signed original stays available through the exact-version download control. 
 reads one extracted text page at a time and displays processing status and the immutable
 proposals and recorded decisions. Page search runs locally. An explicit page or source button
 loads its page through an uncached Server Action. Queued processing checks the selected version
-and page at most six times at 2.5-second intervals while the view stays open. The refresh button
-requests the selected page on demand. Privileged versions have no extracted review or polling.
+and page at most six times at 2.5-second intervals while the view stays open. If the sixth check
+still reports queued, the review prompts for manual refresh once that read has settled. The
+refresh button requests the selected page on demand. Privileged versions have no extracted review
+or polling.
 
 Accept and Dismiss open a confirmation that states the effect and focuses Cancel. Cancel returns
 focus to the original button. The correction editor explains the effect of saving the replacement
@@ -165,9 +168,11 @@ and returns focus to the input if validation fails. Each confirmed action submit
 Controls require a current version and write authority, and the write rechecks both. Each action
 checks the configured public origin, host and fetch site and uses the render-bound user, company,
 scope and version. Correction input stays in the POST body. After a conflict or denial, focus moves
-to the submission error while the review shows any provenance the user can still access. On reload,
-the page shows the original suggestion, reviewed value where applicable, reviewer, UTC time and
-source.
+to the submission error while the review shows any provenance the user can still access. An access
+denial also removes the decision controls until a review read verifies current write authority.
+When a page read removes or disables the focused control, focus moves to the read error or review
+heading. On reload, the page shows the original suggestion, reviewed value where applicable,
+reviewer, UTC time and source.
 
 The page uses the existing Next.js 16.4.6, React 19.3.1 and Zod 4.6.7 (MIT),
 `@opencharter/core` and `@opencharter/ui` 0.0.0 (AGPL-3.0-or-later), and the configured

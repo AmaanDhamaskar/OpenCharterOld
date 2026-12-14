@@ -13,6 +13,7 @@ import { getVaultSession } from "../auth/session";
 import {
   decideVaultTerm,
   readVaultTermReview,
+  readVaultTermReviewForDisplay,
   recoverVaultTermDecision,
   type VaultTermReviewTarget,
 } from "./term-review";
@@ -286,6 +287,28 @@ it("returns authorized extraction states without inventing content", async () =>
     ok: true,
     review: queued,
   });
+});
+
+it("keeps readable provenance and recalculates decision capability from each live Equity membership", async () => {
+  const equity = { ...target, workspaceScope: "equity" } as const;
+  catalogRows = [{ ...catalogRow, workspace_scope: "equity" }];
+  for (const [role, canWrite] of [
+    ["member", true],
+    ["finance", false],
+    ["member", true],
+  ] as const) {
+    membershipRows = [{ ...membership, role, workspace_scopes: ["equity"] }];
+    await expect(readVaultTermReviewForDisplay(equity, 2)).resolves.toEqual({
+      ok: true,
+      review,
+      canWrite,
+    });
+  }
+  expect(calls.map(({ body }) => body.operation)).toEqual([
+    "review",
+    "review",
+    "review",
+  ]);
 });
 
 it.each(["companyId", "userId", "documentId", "versionId", "page"] as const)(

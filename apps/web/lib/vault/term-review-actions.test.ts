@@ -1,13 +1,13 @@
 import { headers } from "next/headers";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { decideVaultTerm, readVaultTermReview } from "./term-review";
+import { decideVaultTerm, readVaultTermReviewForDisplay } from "./term-review";
 import { decideFromAction, readReviewFromAction } from "./term-review-actions";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
 vi.mock("./term-review", () => ({
   decideVaultTerm: vi.fn(),
-  readVaultTermReview: vi.fn(),
+  readVaultTermReviewForDisplay: vi.fn(),
 }));
 
 const origin = "https://example.test";
@@ -56,7 +56,10 @@ it.each(["same-origin", null])(
     await decideFromAction(target, submitted);
     expect(decideVaultTerm).toHaveBeenCalledExactlyOnceWith(target, submitted);
     await readReviewFromAction(target, 2);
-    expect(readVaultTermReview).toHaveBeenCalledExactlyOnceWith(target, 2);
+    expect(readVaultTermReviewForDisplay).toHaveBeenCalledExactlyOnceWith(
+      target,
+      2,
+    );
   },
 );
 
@@ -82,7 +85,7 @@ it.each(rejectedHeaders)(
       ok: false,
       code: "forbidden",
     });
-    expect(readVaultTermReview).not.toHaveBeenCalled();
+    expect(readVaultTermReviewForDisplay).not.toHaveBeenCalled();
     expect(decideVaultTerm).not.toHaveBeenCalled();
   },
 );

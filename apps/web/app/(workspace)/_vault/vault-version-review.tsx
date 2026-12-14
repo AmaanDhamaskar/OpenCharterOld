@@ -5,7 +5,7 @@ import {
 } from "../../../lib/vault/term-review-actions";
 import { verifiedDecisionSource } from "../../../lib/vault/term-review-presentation";
 import {
-  readVaultTermReview,
+  readVaultTermReviewForDisplay,
   type VaultTermReviewTarget,
 } from "../../../lib/vault/term-review";
 import { VaultVersion } from "./vault-document";
@@ -14,13 +14,11 @@ import { VaultTermReview } from "./vault-term-review";
 export async function VaultVersionReview({
   result,
   target,
-  canWrite,
   page,
   decisionId,
 }: {
   result: ComponentProps<typeof VaultVersion>["result"];
   target: VaultTermReviewTarget;
-  canWrite: boolean;
   page: number;
   decisionId?: string;
 }) {
@@ -41,7 +39,7 @@ export async function VaultVersionReview({
     );
   }
 
-  const initial = await readVaultTermReview(target, page);
+  const initial = await readVaultTermReviewForDisplay(target, page);
   const version = (
     <VaultVersion
       scope={scope}
@@ -94,7 +92,7 @@ export async function VaultVersionReview({
       initialPage={page}
       initialSource={source}
       readPageAction={readPageAction}
-      decideAction={canWrite ? decideAction : undefined}
+      decideAction={decideAction}
     />
   );
 }

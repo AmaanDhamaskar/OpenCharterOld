@@ -95,6 +95,10 @@ export function VaultTermField({
   const cancelConfirmation = useRef<HTMLButtonElement>(null);
   const recorded = useRef<HTMLParagraphElement>(null);
   const undecided = canDecide && !decision;
+  if (!undecided && (correction !== null || pending !== null)) {
+    setCorrection(null);
+    setPending(null);
+  }
   const editing = undecided && correction !== null;
   const confirming = undecided ? pending : null;
   const label = labels[proposal.field];

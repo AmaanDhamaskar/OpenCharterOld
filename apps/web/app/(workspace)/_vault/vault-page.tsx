@@ -187,7 +187,6 @@ export async function VaultPage({
             documentId: result.document.id,
             versionId: result.version.id,
           }}
-          canWrite={canWrite}
           page={query.page ?? 1}
           decisionId={query.decision}
         />

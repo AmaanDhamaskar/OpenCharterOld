@@ -98,7 +98,7 @@ export function VaultTermReview({
   initialPage: number;
   initialSource: Source | null;
   readPageAction: ReadAction;
-  decideAction?: DecideAction;
+  decideAction: DecideAction;
 }) {
   const [{ result, isCurrent }, setReview] = useState({
     result: initial,
@@ -117,7 +117,7 @@ export function VaultTermReview({
   const inFlight = useRef(false);
   const mounted = useRef(true);
   const review = result.ok ? result.review : null;
-  const canDecide = Boolean(decideAction && review?.isCurrent);
+  const canDecide = result.ok && result.canWrite;
   const queued = review?.status === "queued";
 
   useEffect(() => {
@@ -134,11 +134,12 @@ export function VaultTermReview({
   useEffect(() => {
     const previous = focusBeforeReadResult.current;
     focusBeforeReadResult.current = null;
-    // Keep focus where the user left it unless the read removed that control.
+    // Identify the control focused at settlement, including a move during the read.
     if (
       previous &&
-      !previous.isConnected &&
-      document.activeElement === document.body
+      (document.activeElement === document.body ||
+        document.activeElement === previous) &&
+      (!previous.isConnected || previous.matches(":disabled"))
     ) {
       (readError.current ?? heading.current)?.focus();
     }
@@ -191,6 +192,7 @@ export function VaultTermReview({
   useEffect(() => {
     if (!queued || busy || polls >= pollLimit) return;
     const timer = setTimeout(() => {
+      if (inFlight.current) return;
       setPolls((attempts) => attempts + 1);
       void readPage(page);
     }, pollDelayMs);
@@ -198,7 +200,7 @@ export function VaultTermReview({
   }, [queued, busy, polls, readPage, page]);
 
   async function submit(submission: TermSubmission) {
-    if (!decideAction || !canDecide || inFlight.current) return;
+    if (!canDecide || inFlight.current) return;
     inFlight.current = true;
     setBusy("deciding");
     setFeedback(undefined);
@@ -221,13 +223,30 @@ export function VaultTermReview({
         });
         return;
       }
+      const accessDenied =
+        !outcome.ok &&
+        (outcome.code === "forbidden" || outcome.code === "unauthenticated");
+      if (accessDenied) {
+        setReview((previous) =>
+          previous.result.ok
+            ? { ...previous, result: { ...previous.result, canWrite: false } }
+            : previous,
+        );
+        setFeedback({
+          message: decisionErrors[outcome.code],
+          error: true,
+          focus: "feedback",
+        });
+      }
 
       // Refresh provenance, head and access even when the write was rejected.
       // Only an ambiguous response can recover without a bound acknowledgement.
       const next = await requestPage(readPageAction, page);
       if (!mounted.current) return;
+      if (accessDenied) focusBeforeReadResult.current = document.activeElement;
       applyReview(next);
       setSource(null);
+      if (accessDenied) return;
       const recorded =
         next.ok &&
         (outcome.ok || outcome.code === "ambiguous") &&
@@ -306,7 +325,7 @@ export function VaultTermReview({
             This historical version is read-only.
           </p>
         )}
-        {queued && polls >= pollLimit && (
+        {queued && busy === null && polls >= pollLimit && (
           <p className="text-text-secondary">
             Processing is still in progress. Refresh the review to check again.
           </p>
