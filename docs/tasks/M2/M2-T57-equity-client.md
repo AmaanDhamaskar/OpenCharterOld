@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T57-equity-client |
 | Base | milestone/M2 |
 | Depends on | T04, T56 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 blocked. Node can discard a second response without a parser error.
 
 - changes_requested — Fix 2 assigned. Verify exactly one bounded worker response before confirming any receipt. Cover ambiguous framing with synthetic transports and retain fixed uncertainty after one POST.
+
+- in_review — PR #127 at bb6ff87. Fix 2 requires one response ending at the declared length. Independent third review assigned.
