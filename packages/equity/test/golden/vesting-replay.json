@@ -1,0 +1,53 @@
+{
+  "derivation": "The fictional Lumen active option grants 300,000 shares with a single June 1, 2026 cliff. The December 1, 2025 acceleration moves 50,000 from that installment, leaving 250,000 there. The separate RSA uses the same one-year template, but its own start is August 1, 2024, which vests all 25,000 on August 1, 2025.",
+  "cases": [
+    {
+      "security": "lumen-security-active-option",
+      "cutoff": "2025-11-30",
+      "vested": "0",
+      "unvested": "300000"
+    },
+    {
+      "security": "lumen-security-active-option",
+      "cutoff": "2025-12-01",
+      "vested": "50000",
+      "unvested": "250000"
+    },
+    {
+      "security": "lumen-security-active-option",
+      "cutoff": "2026-05-31",
+      "vested": "50000",
+      "unvested": "250000"
+    },
+    {
+      "security": "lumen-security-active-option",
+      "cutoff": "2026-06-01",
+      "vested": "300000",
+      "unvested": "0"
+    },
+    {
+      "security": "lumen-security-active-option",
+      "cutoff": "2026-06-02",
+      "vested": "300000",
+      "unvested": "0"
+    },
+    {
+      "security": "lumen-security-restricted-award",
+      "cutoff": "2025-07-31",
+      "vested": "0",
+      "unvested": "25000"
+    },
+    {
+      "security": "lumen-security-restricted-award",
+      "cutoff": "2025-08-01",
+      "vested": "25000",
+      "unvested": "0"
+    },
+    {
+      "security": "lumen-security-restricted-award",
+      "cutoff": "2025-08-02",
+      "vested": "25000",
+      "unvested": "0"
+    }
+  ]
+}
