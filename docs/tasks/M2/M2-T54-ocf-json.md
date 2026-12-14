@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T54-ocf-json |
 | Base | milestone/M2 |
 | Depends on | T01, T02 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #115 at 070559c. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49277625414 passed. Independent checks included 16,000 exact numeric tokens, decoding limits, UTF-8 and escaped duplicate keys.
+
+- done — PR #115 squash-merged. Bounded UTF-8 and JSON decoder before T05 application. T12 owns collection integrity.
