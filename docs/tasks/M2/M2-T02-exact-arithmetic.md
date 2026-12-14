@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T02-exact-arithmetic |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #98 at 3f0773f. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49258047013 passed. Lint, types and unit suite passed. Independent Fraction reference verified 252 ratio pairs and 7,560 rounding cases.
+
+- done — PR #98 squash-merged. Bounded exact equity arithmetic and explicit rounding. No runtime dependencies.
