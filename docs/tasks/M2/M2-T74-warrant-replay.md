@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #141 at 4493f8f. Second independent review assigned for trigger dates, automatic settlement and stock cutoff binding.
 
 - changes_requested — Review 2 verified the prior fixes and found a stale class alternative after a warrant election elapsed.
+
+- changes_requested — Fix 2 assigned. Exclude elapsed targets when resolving the remaining class, keep recorded terms and test both days.
