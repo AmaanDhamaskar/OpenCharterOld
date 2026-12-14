@@ -67,3 +67,5 @@ The task is to enforce the repository’s file layout and links. Keep validation
 - in_review — PR #93 at b1cb65e. Fresh fifth review assigned to check the documented layout and ledger format, including lowercase duplicate and dangling IDs.
 
 - changes_requested — Round 5 confirmed the current layout and uppercase checks. An unmatched trailing underscore in a link label passed validation.
+
+- changes_requested — Second fix after the rewrite assigned. Require an exact label with only paired optional formatting. Keep the supported syntax narrow and test stray punctuation.
