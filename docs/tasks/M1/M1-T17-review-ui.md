@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T17-review-ui |
 | Base | milestone/M1 |
 | Depends on | T14, T16, T59, T62, T63, T66, T55, T71, T73 |
@@ -82,3 +82,5 @@ I will require a fresh reviewer for the full branch. The backend correctly rejec
 - changes_requested — First fix after the rewrite assigned for deliberate focus moves on delayed citation reads and accessible polling status. Preserve verified highlights and immediate keyboard focus when the user stays on the source button.
 
 - changes_requested — I checked T73’s FocusedCitation. Every new selection moves focus and scrolls, even without a focusRequest value. The first fix after the rewrite can add one optional, backward-compatible viewer setting to preserve an intentional focus change without briefly moving the user to the highlight. Include corresponding shared UI tests and documentation.
+
+- in_review — PR #90 at 7bf0214. Fresh fifth review assigned for citation focus and polling status, including repeated production browser checks.
