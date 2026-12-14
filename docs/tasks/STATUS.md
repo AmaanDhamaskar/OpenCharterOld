@@ -202,7 +202,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T57](M2/M2-T57-equity-client.md) | Send scoped Equity commands from the authenticated web server | changes_requested | `task/M2-T57-equity-client` | 2 | Fix 2 assigned. Verify exactly one bounded worker response before confirming any receipt. Cover ambiguous framing with synthetic transports and retain fixed uncertainty after one POST. |
 | [M2-T58](M2/M2-T58-grant-version.md) | Prevent repeated membership versions after edits or reinstatement | done | `task/M2-T58-grant-version` | 3 | PR #123 squash-merged. Grant ID rotation approved after two fixes. Cutover invalidates stale forms, proposals and decisions and preserves permissions and audit history. |
 | [M2-T59](M2/M2-T59-proposal-identity.md) | Verify the exact database batch and proposal digests | done | `task/M2-T59-proposal-identity` | 2 | PR #122 squash-merged. Bounded exact digests matched 25 PostgreSQL vectors after round 2. |
-| [M2-T60](M2/M2-T60-review-contracts.md) | Validate and bind proposal detail and decision results | todo | `task/M2-T60-review-contracts` | 0 | Also expose the T13 encoder in the dedicated server subpath. Wire web and worker workspace dependencies for T67 and T68. Accept bounded full T48 envelopes above a single file size without weakening T54 file validation. |
+| [M2-T60](M2/M2-T60-review-contracts.md) | Validate and bind proposal detail and decision results | todo | `task/M2-T60-review-contracts` | 0 | Use T71 for bounded exact response decoding and T72 for metadata and decision checks. Own full pending and approved payload verification, T59 identities, server exports and workspace integration. |
 | [M2-T61](M2/M2-T61-race-test-migrations.md) | Restore the vault and term race suites across Equity migrations | done | `task/M2-T61-race-test-migrations` | 1 | PR #125 squash-merged. Both race suites passed against 21 migrations. Repeat with T58 integrated. |
 | [M2-T62](M2/M2-T62-class-history.md) | Resolve dated authorization and stock conversion terms | done | `task/M2-T62-class-history` | 1 | PR #130 squash-merged. Exact class history verified at transaction and civil cutoffs. Unbound or ambiguous rights supply no rate. |
 | [M2-T63](M2/M2-T63-convertible-replay.md) | Reconcile outstanding SAFE and note amounts | todo | `task/M2-T63-convertible-replay` | 0 | Wait for T02, T15. |
@@ -213,6 +213,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T68](M2/M2-T68-posting-rpc.md) | Bind privileged Equity RPCs to verified worker inputs | todo | `task/M2-T68-posting-rpc` | 0 | Wait for T23, T24, T26, T60, T66. |
 | [M2-T69](M2/M2-T69-posting-preview.md) | Validate the complete proposed ledger for review and execution | todo | `task/M2-T69-posting-preview` | 0 | Wait for T13, T21, T24, T60. |
 | [M2-T70](M2/M2-T70-worker-restart-test.md) | Make extraction restart checks observe the bound listener | in_review | `task/M2-T70-worker-restart-test` | 1 | PR #129 at 5362c53. Fixed diagnostics and request assertions. Independent second review assigned. |
+| [M2-T71](M2/M2-T71-proposal-json.md) | Decode complete Equity proposal responses without losing JSON tokens | todo | `task/M2-T71-proposal-json` | 0 | Wait for T54, T48, T59. |
+| [M2-T72](M2/M2-T72-review-metadata.md) | Verify admin queue pages and historical decision receipts | todo | `task/M2-T72-review-metadata` | 0 | Wait for T22, T48, T56, T71. |
 
 ## Local verification environment
 
