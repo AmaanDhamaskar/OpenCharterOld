@@ -1,12 +1,18 @@
 import type { WorkspaceScope } from "@opencharter/core";
-import { Badge, EmptyState, PageHeader } from "@opencharter/ui";
+import { Badge, Button, EmptyState, PageHeader } from "@opencharter/ui";
+import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import {
+  editVaultMetadata,
+  type EditVaultMetadataTarget,
+} from "../../../lib/vault/catalog-edit";
 import type {
   getVaultVersion,
   listVaultVersions,
 } from "../../../lib/vault/listing";
 import { vaultHistoryPath, vaultPath } from "../../../lib/vault/paths";
+import { VaultEditForm } from "./vault-edit-form";
 import { VaultBackLink, VaultPagination } from "./vault-links";
 import { folderLabels, VaultDate, VaultLabels } from "./vault-metadata";
 
@@ -35,15 +41,44 @@ function DocumentHeading({
   );
 }
 
+function VaultMetadataEditor({ document }: { document: History["document"] }) {
+  const displayed: EditVaultMetadataTarget = {
+    companyId: document.company_id,
+    documentId: document.id,
+    workspaceScope: document.workspace_scope,
+    expectedVersionId: document.head.id,
+    expectedMetadataRevision: document.metadata_revision,
+  };
+  const historyPath = vaultHistoryPath(document.workspace_scope, document.id);
+
+  async function saveMetadata(fields: unknown) {
+    "use server";
+    const result = await editVaultMetadata(displayed, fields);
+    if (result.ok) revalidatePath(historyPath);
+    return result;
+  }
+
+  return (
+    <VaultEditForm
+      title={document.title}
+      folder={document.folder}
+      tags={document.tags}
+      saveAction={saveMetadata}
+    />
+  );
+}
+
 export function VaultHistory({
   scope,
   page: { document, items, nextCursor },
   before,
+  canEdit,
   uploadAction,
 }: {
   scope: WorkspaceScope;
   page: History;
   before?: number;
+  canEdit: boolean;
   uploadAction?: ReactNode;
 }) {
   const documentId = document.id;
@@ -54,6 +89,9 @@ export function VaultHistory({
         action={
           <div className="flex flex-wrap gap-2">
             <VaultBackLink href={vaultPath(scope)}>Back to vault</VaultBackLink>
+            {canEdit && (
+              <VaultMetadataEditor key={document.id} document={document} />
+            )}
             {uploadAction}
           </div>
         }
@@ -161,6 +199,12 @@ export function VaultVersion({
             </dd>
           </div>
         </dl>
+        <form className="mt-4" method="post" action="/api/vault/download">
+          <input type="hidden" name="workspaceScope" value={scope} />
+          <input type="hidden" name="documentId" value={document.id} />
+          <input type="hidden" name="versionId" value={version.id} />
+          <Button type="submit">Download original</Button>
+        </form>
       </section>
     </>
   );

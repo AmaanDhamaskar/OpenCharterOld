@@ -22,13 +22,9 @@ const displayed: EditVaultMetadataTarget = {
   expectedMetadataRevision: document.metadata_revision,
 };
 
-async function saveMetadata(formData: FormData) {
+async function saveMetadata(fields: unknown) {
   "use server";
-  return editVaultMetadata(displayed, {
-    title: formData.get("title"),
-    folder: formData.get("folder"),
-    tags: formData.getAll("tag"),
-  });
+  return editVaultMetadata(displayed, fields);
 }
 ```
 
@@ -40,7 +36,7 @@ T35 `editMetadata` payload with canonical tags. The worker rechecks current writ
 and applies the head and revision checks in the write transaction. The helper checks the
 receipt against the submitted fields and the scoped snapshot. [Worker edit contract](vault-catalog.md)
 
-| Result | Handling in T16 |
+| Result | Handling in the vault editor |
 | --- | --- |
 | `{ ok: true, metadataRevision }` | Refresh the scoped view after a save. A canonical no-op retains the captured revision. |
 | `{ ok: false, code: "invalid_request" }` | Show validation feedback and let the user correct the form. |
@@ -48,6 +44,11 @@ receipt against the submitted fields and the scoped snapshot. [Worker edit contr
 | `{ ok: false, code: "not_found" }` | Show one message for an unavailable or inaccessible document. |
 | `{ ok: false, code: "conflict" }` | Reload the scoped view and have the user confirm any edits against the current version and revision. |
 | `{ ok: false, code: "unavailable" }` | Show a generic failure. Reload the scoped view before saving again because a failed response may follow a committed edit. |
+
+The document's version history opens the editor. Enter one tag per line and clear the field to
+remove all tags. The refreshed document shows the saved folder and canonical tags. For a conflict
+or an unconfirmed save, use **Reload document** to check the current state before starting a new
+edit.
 
 ## Download the original file
 
@@ -83,7 +84,11 @@ session returns 401. An origin mismatch returns 403. Missing and inaccessible fi
 A stalled body, oversized body and unsupported media format return 408, 413 and 415. Service and
 response validation failures return 503.
 
+The vault UI uses this form on the selected version page, including historical versions. The
+metadata editor and download button use existing configuration, APIs and dependencies.
+
 The helper and route run on the web server and use the existing `APP_URL`, Supabase public Auth
 and Data API configuration, and `VAULT_WORKER_ORIGIN`. They use the existing Node.js 24 LTS,
 Next.js 16.4.6 (MIT), Zod 4.6.7 (MIT) and in-repository `@opencharter/core` 0.0.0
-(AGPL-3.0-or-later). T16 owns browser coverage for the integrated workspace. [Vault client configuration](vault-client.md)
+(AGPL-3.0-or-later). Disposable worker-backed Playwright tests exercise the metadata editor
+and compare the current and historical original bytes in memory. [Vault client configuration](vault-client.md)
