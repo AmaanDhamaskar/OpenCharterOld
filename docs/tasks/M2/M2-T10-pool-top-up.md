@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T10-pool-top-up |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the internal option pool top-up solver. Cover both timings, exact price, minimal whole-share top-up and financing rounding.
 
 - in_review — PR #105 at fea6fad. Fresh independent review assigned.
+
+- changes_requested — PR #105 round 1 verified 4,000 synthetic cases. Re-reading a changing timing or rounding field can violate the target and budget.
