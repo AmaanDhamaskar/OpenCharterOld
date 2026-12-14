@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T25-ledger-read |
 | Base | milestone/M2 |
 | Depends on | T06, T04 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 confirmed prior fixes. A grant change or posting during Auth can escape the current comparison. Queue fix 2 to bracket the final validation point with matching head and grant reads and accurately specify the consistency guarantee.
 
 - changes_requested — Fix 2 assigned. Confirm one consistent snapshot at the last Auth verification by comparing the exact grant and immutable ledger head and count before and after. Cover delayed changes and explain the point-in-time boundary.
+
+- in_review — PR #111 at 4f865b9. Fix 2 checks the exact grant and revision around the final bearer verification. Concurrent changes covered in 72 reader tests. Independent third review assigned.
