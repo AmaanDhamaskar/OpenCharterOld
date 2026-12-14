@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { decodeProposalJsonBytes } from "../../../../packages/equity/src/ocf/json-bytes.ts";
 import { getVaultSession } from "../auth/session";
-import { readEquityLedger } from "./ledger-read";
+import { readEquityLedger, readEquityLedgerWithEvidence } from "./ledger-read";
 
 const { createSessionClient, getUser } = vi.hoisted(() => ({
   createSessionClient: vi.fn(),
@@ -88,6 +89,7 @@ function reply(
 function readThroughPreAuth(
   objects: ReturnType<typeof object>[] = [],
   membership = grant,
+  evidence?: Response,
 ) {
   const heads = objects.length ? [headOf(objects.at(-1)!)] : [];
   fetchMock
@@ -98,6 +100,7 @@ function readThroughPreAuth(
       reply(objects.slice(offset, offset + 250), objects.length, offset),
     );
   }
+  if (evidence) fetchMock.mockResolvedValueOnce(evidence);
   fetchMock
     .mockResolvedValueOnce(reply(heads, objects.length))
     .mockResolvedValueOnce(reply([membership]));
@@ -129,6 +132,50 @@ afterEach(() => {
 });
 
 describe("readEquityLedger", () => {
+  it("loads posted evidence through the same server-only workspace session", async () => {
+    const base = object(1);
+    const object_type = "TX_STOCK_ISSUANCE";
+    const transaction = {
+      ...base,
+      object_type,
+      payload: { ...base.payload, object_type },
+    };
+    const item = {
+      transaction_row_id: transaction.id,
+      instrument: { document_id: otherId, document_version_id: grant.id },
+      consent: null,
+    };
+    const heads = readThroughPreAuth(
+      [transaction],
+      grant,
+      Response.json({
+        company_id: companyId,
+        actor_id: userId,
+        membership_id: grant.id,
+        membership_updated_at: grant.updated_at,
+        items: [item],
+      }),
+    );
+    fetchMock
+      .mockResolvedValueOnce(reply(heads))
+      .mockResolvedValueOnce(reply([grant]));
+
+    await expect(
+      readEquityLedgerWithEvidence(selection, decodeProposalJsonBytes),
+    ).resolves.toEqual({
+      companyId,
+      revision: "1",
+      objects: [transaction],
+      postedEvidence: [{ ...item, transaction_id: transaction.ocf_id }],
+    });
+    expect(verify).toHaveBeenCalledTimes(2);
+    expect(getUser).toHaveBeenCalledExactlyOnceWith("fake-caller-token");
+    expect(fetchMock.mock.calls[3][1]?.headers).toMatchObject({
+      Authorization: session.bearer,
+      apikey: "fake-public-key",
+    });
+  });
+
   it("reads across an exact page boundary in authoritative batch order with original payloads", async () => {
     const objects = [
       ...Array.from({ length: 251 }, (_, index) => object(index + 1)),

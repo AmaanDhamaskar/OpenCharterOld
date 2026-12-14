@@ -1,10 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { decodeProposalJsonBytes } from "../../../packages/equity/src/ocf/json-bytes.ts";
 import {
   createSupabaseEquityAuthorizer,
   type EquityGrant,
 } from "./equity-auth.ts";
-import { createSupabaseEquityLedgerReader } from "./equity-ledger.ts";
+import {
+  createSupabaseEquityLedgerReader,
+  createSupabaseEquityLedgerReaderWithEvidence,
+} from "./equity-ledger.ts";
 
 const companyId = "20000000-0000-4000-8000-000000000001";
 const userId = "20000000-0000-4000-8000-000000000002";
@@ -100,6 +104,55 @@ afterEach(() => {
 });
 
 describe("the private worker ledger reader", () => {
+  it("loads evidence with the T26 grant and verifies the same bearer at the anchor", async () => {
+    const object_type = "CE_STAKEHOLDER_STATUS";
+    const transaction = {
+      ...row,
+      object_type,
+      payload: { ...row.payload, object_type },
+    };
+    const item = {
+      transaction_row_id: transaction.id,
+      instrument: null,
+      consent: { document_id: otherId, document_version_id: grantId },
+    };
+    fetchMock
+      .mockResolvedValueOnce(authReply())
+      .mockResolvedValueOnce(rowsReply([membership]))
+      .mockResolvedValueOnce(rowsReply([head]))
+      .mockResolvedValueOnce(rowsReply([transaction]))
+      .mockResolvedValueOnce(
+        Response.json({
+          ...actor,
+          membership_id: grantId,
+          membership_updated_at: membership.updated_at,
+          items: [item],
+        }),
+      )
+      .mockResolvedValueOnce(rowsReply([head]))
+      .mockResolvedValueOnce(rowsReply([membership]))
+      .mockResolvedValueOnce(authReply())
+      .mockResolvedValueOnce(rowsReply([head]))
+      .mockResolvedValueOnce(rowsReply([membership]));
+
+    const reader = createSupabaseEquityLedgerReaderWithEvidence(
+      config,
+      decodeProposalJsonBytes,
+    );
+    if (!reader) throw new Error("Expected synthetic reader configuration");
+    await expect(reader(grant, controller.signal)).resolves.toEqual({
+      companyId,
+      revision: "1",
+      objects: [transaction],
+      postedEvidence: [{ ...item, transaction_id: transaction.ocf_id }],
+    });
+    for (const index of [0, 4, 7]) {
+      expect(fetchMock.mock.calls[index][1]?.headers).toMatchObject({
+        Authorization: `Bearer ${grant.accessToken}`,
+      });
+    }
+  });
+
   it("reads under a T26 grant and uses its exact bearer for Auth and every RLS query", async () => {
     fetchMock
       .mockResolvedValueOnce(authReply())
@@ -365,6 +418,7 @@ describe("the private worker ledger reader", () => {
       `
         const reader = await import(${JSON.stringify(worker)});
         if (typeof reader.createSupabaseEquityLedgerReader !== "function") process.exit(1);
+        if (typeof reader.createSupabaseEquityLedgerReaderWithEvidence !== "function") process.exit(1);
       `,
     ]);
   });
