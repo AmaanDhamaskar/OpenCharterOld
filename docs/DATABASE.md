@@ -23,6 +23,34 @@ The test runner applies pending local migrations and rolls back all test fixture
 the `supabase_db_opencharter` Docker container and discover its published PostgreSQL port. Set
 `OPENCHARTER_LOCAL_PROJECT_ID` for both commands if your stack has a different project ID.
 
+### Verification logging preflight
+
+One 30-second deadline covers Kong's reload, Auth health, the verification probes and log
+collection. The launcher checks the current Kong workers and waits for a startup record from the
+new configuration for each worker before sending a verification probe. The Auth browser runner's
+cancellation also stops preflight work.
+
+The launcher allows up to ten synthetic verification attempts. Each request uses a fresh invalid
+marker, a two-second timeout and a dedicated connection. The launcher does not follow redirects.
+Before retrying an unexpected status or accepting HTTP 303, it waits for Docker to collect the
+specific request's fixed completion record on both stdout and stderr and checks both streams for
+probe markers. Kong emits each record with a launcher-generated check ID when the verification
+path and attempt header match. A refused connection can be retried because the request did not
+reach Kong. Uncertain delivery, logged probes, unreadable logs, unconfirmed worker turnover and
+missing log records fail preflight with fixed diagnostics. The Auth browser runner checks for
+logged verification requests again after the tests finish or are interrupted.
+
+Kong keeps the Docker stderr pipe open for completion records across reloads while ordinary error
+logging stays disabled. If an older launcher already discarded that pipe, preflight fails closed
+until the gateway container restarts.
+
+A disposable loopback run injected a connection failure and HTTP 503 after Auth passed its health
+check. The preflight recovered when the running gateway returned a clean redirect. Synthetic tests
+cover stalled reloads, overlapping worker generations, either log stream falling behind the other,
+and a logged probe from a failed response appearing after a delay. The specific cause of the
+earlier hosted failures is unknown. The preflight uses the workspace's Supabase CLI 3.5.0, its Kong
+2.8.1 gateway and Node 24 APIs. The launcher configures the checks inside the running Kong container.
+
 ### Existing local projects
 
 Use `pnpm db:start` again to reuse an existing stack that passes these checks. The launcher uses
