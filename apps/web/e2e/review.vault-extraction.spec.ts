@@ -21,9 +21,12 @@ function proposal(page: Page, term: { value: string }) {
 }
 
 async function verifySource(page: Page, card: Locator, term: Term) {
-  await card
-    .getByRole("button", { name: /^Show .* source on page/u })
-    .press("Enter");
+  const label = `Show source on page ${term.page}`;
+  const sourceButton = card.getByRole("button", {
+    name: new RegExp(`^${label} for .+$`, "u"),
+  });
+  await expect(sourceButton).toHaveText(label);
+  await sourceButton.press("Enter");
   const region = page.getByRole("region", {
     name: `Page ${term.page}`,
     exact: true,
@@ -48,6 +51,17 @@ async function verifySource(page: Page, card: Locator, term: Term) {
   expect(start).toBe(expectedStart);
   expect(end).toBe(expectedStart + term.quote.length);
   return text;
+}
+
+async function openConfirmation(card: Locator, action: "Accept" | "Dismiss") {
+  await card.getByRole("button", { name: action, exact: true }).press("Enter");
+  const confirmation = card.getByRole("group", {
+    name: `${action} suggestion?`,
+  });
+  await expect(
+    confirmation.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeFocused();
+  return confirmation;
 }
 
 test("accepts every term on the signed agreement and reloads its exact recorded evidence", async ({
@@ -122,8 +136,9 @@ test("accepts every term on the signed agreement and reloads its exact recorded 
       expect(text).toContain("Delivery example");
     if (term.field === "executionDate")
       expect(text).toContain("/s/ Elin Raymere");
-    await card
-      .getByRole("button", { name: "Accept", exact: true })
+    const confirmation = await openConfirmation(card, "Accept");
+    await confirmation
+      .getByRole("button", { name: "Confirm acceptance" })
       .press("Enter");
     await expect(card.getByText("Accepted", { exact: true })).toBeFocused();
   }
@@ -211,13 +226,17 @@ test("records exact corrections and dismissals, recovers a lost acknowledgement 
   const card = proposal(page, term);
   await page.goto(vaultPath("record", original));
   const staleButton = card.getByRole("button", { name: "Accept", exact: true });
-  await expect(staleButton).toBeVisible();
+  const staleConfirmation = await openConfirmation(card, "Accept");
 
   const current = await uploadLumenAgreement(reviewer, companyId, 2, original);
-  await staleButton.press("Enter");
+  await staleConfirmation
+    .getByRole("button", { name: "Confirm acceptance" })
+    .press("Enter");
   await expect(
-    page.getByText("The version or decision changed.", { exact: false }),
-  ).toBeVisible();
+    page
+      .getByRole("alert")
+      .filter({ hasText: "The version or decision changed." }),
+  ).toBeFocused();
   await expect(
     page.getByText("This historical version is read-only."),
   ).toBeVisible();
@@ -239,6 +258,8 @@ test("records exact corrections and dismissals, recovers a lost acknowledgement 
   await expect(
     page.getByRole("region", { name: "Document review" }).getByRole("alert"),
   ).toHaveText("Check the replacement value and its format before saving.");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("   ");
   await field.fill(correction);
 
   // Lose the first action response after the server has processed the POST.
@@ -256,13 +277,30 @@ test("records exact corrections and dismissals, recovers a lost acknowledgement 
   });
   await save.press("Enter");
   await expect(card.getByText("Corrected", { exact: true })).toBeFocused();
+  await expect(
+    page.getByText("Decision recorded.", { exact: true }),
+  ).toBeVisible();
   expect(posts).toBe(2);
   expect(page.url()).toMatch(new RegExp(`${versionPath}$`, "u"));
   await page.unroute(matchingPath);
   const dismissed = proposal(page, lumenAgreementExpectations[2][3]);
-  await dismissed
-    .getByRole("button", { name: "Dismiss", exact: true })
-    .press("Enter");
+  const dismissButton = dismissed.getByRole("button", {
+    name: "Dismiss",
+    exact: true,
+  });
+  const dismissal = await openConfirmation(dismissed, "Dismiss");
+  await expect(dismissal).toContainText(
+    "Close this suggestion without recording a reviewed value.",
+  );
+  await page.keyboard.press("Enter");
+  await expect(dismissButton).toBeFocused();
+  await expect(dismissal).toHaveCount(0);
+  await openConfirmation(dismissed, "Dismiss");
+  await page.keyboard.press("Tab");
+  await expect(
+    dismissal.getByRole("button", { name: "Confirm dismissal" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(dismissed.getByText("Dismissed", { exact: true })).toBeFocused();
 
   await page.reload();
@@ -283,10 +321,19 @@ test("records exact corrections and dismissals, recovers a lost acknowledgement 
   authEnvironment.query(`
     delete from public.memberships where company_id = '${companyId}' and user_id = '${reviewer.id}';
   `);
-  await proposal(page, lumenAgreementExpectations[2][2])
-    .getByRole("button", { name: "Accept", exact: true })
+  const denied = await openConfirmation(
+    proposal(page, lumenAgreementExpectations[2][2]),
+    "Accept",
+  );
+  await denied
+    .getByRole("button", { name: "Confirm acceptance" })
     .press("Enter");
   await expect(page.getByText("Document review is unavailable.")).toBeVisible();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "Your current access does not allow this decision." }),
+  ).toBeFocused();
   await expect(page.getByRole("article")).toHaveCount(0);
   expect(
     authEnvironment.query(`
@@ -294,6 +341,71 @@ test("records exact corrections and dismissals, recovers a lost acknowledgement 
     where company_id = '${companyId}' and document_id = '${original.documentId}';
   `),
   ).toBe("2");
+});
+
+test("keeps a same-reviewer stale tab conflict visible while refreshing the earlier decision", async ({
+  page,
+  context,
+  createUser,
+  authEnvironment,
+  extraction,
+}) => {
+  const { companyId } = extraction;
+  const reviewer = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["record"],
+  });
+  const target = await uploadLumenAgreement(reviewer, companyId);
+  const path = vaultPath("record", target);
+  const term = lumenAgreementExpectations[1][0];
+  await extraction.waitForExtraction(target);
+  await signIn(page, reviewer);
+  const otherTab = await context.newPage();
+  await page.goto(path);
+  await otherTab.goto(path);
+  const staleCard = proposal(page, term);
+  const acceptButton = staleCard.getByRole("button", {
+    name: "Accept",
+    exact: true,
+  });
+  const staleConfirmation = await openConfirmation(staleCard, "Accept");
+  await expect(staleConfirmation).toContainText(
+    "Record the suggested value as the reviewed value and close this suggestion.",
+  );
+  await page.keyboard.press("Enter");
+  await expect(acceptButton).toBeFocused();
+  await expect(staleConfirmation).toHaveCount(0);
+  await openConfirmation(staleCard, "Accept");
+  const decisionCount = () =>
+    authEnvironment.query(`
+    select count(*) from public.document_term_decisions
+    where company_id = '${companyId}' and document_version_id = '${target.versionId}';
+  `);
+  expect(decisionCount()).toBe("0");
+
+  const otherCard = proposal(otherTab, term);
+  const firstConfirmation = await openConfirmation(otherCard, "Accept");
+  await firstConfirmation
+    .getByRole("button", { name: "Confirm acceptance" })
+    .press("Enter");
+  await expect(otherCard.getByText("Accepted", { exact: true })).toBeFocused();
+
+  await staleConfirmation
+    .getByRole("button", { name: "Confirm acceptance" })
+    .press("Enter");
+  const conflict = page
+    .getByRole("region", { name: "Document review" })
+    .getByRole("alert");
+  await expect(conflict).toHaveText("The version or decision changed.");
+  await expect(conflict).toBeFocused();
+  await expect(
+    page.getByText("Decision recorded.", { exact: true }),
+  ).toHaveCount(0);
+  await expect(staleCard.getByText("Accepted", { exact: true })).toBeVisible();
+  await expect(staleCard).toContainText(`Reviewer ${reviewer.id}`);
+  await expect(staleConfirmation).toHaveCount(0);
+  expect(decisionCount()).toBe("1");
 });
 
 test("keeps foreign and privileged content out of exact review navigation", async ({

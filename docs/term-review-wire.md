@@ -97,8 +97,9 @@ All four schemas are Zod objects. Pass request schemas directly to the worker's
   and rely on the write checks at submission.
 - T17 requests the citation's exact version and page, waits for the T63-validated response, and
   checks for `ready` and an exact UTF-16 slice match before focusing the citation. Compare the
-  proposal at that index with the selected citation if it came from an earlier response. Show the
-  recorded outcome only after a bound acknowledgement or a validated review read.
+  proposal at that index with the selected citation if it came from an earlier response. Report
+  submission success when the authorized review read finds the acknowledged decision, or finds
+  the matching recorded outcome after an ambiguous response.
 
 ## Server helpers for T17
 
@@ -126,10 +127,11 @@ Invoke the write helper only for an explicit, authenticated human confirm, corre
 submission. Protect the action with same-origin POST checks. Require the configured public origin
 and an expected host, and reject a present `Sec-Fetch-Site` value other than `same-origin`, following
 T48's public-origin check. Preserve the captured target across submission and keep the response and
-review page uncached. On `conflict` or `ambiguous`, use an authorized review read to refresh the
-original version. `recoverVaultTermDecision` can additionally check the original submission's
-index, actor, action and exact correction against the stored outcome. A match establishes the
-recorded outcome. Never resend a decision automatically, including on timeout or cancellation.
+review page uncached. Use an authorized review read to refresh the original version after a conflict
+or denial and keep the submission error visible. Reserve lost-response recovery for `ambiguous`
+outcomes. `recoverVaultTermDecision` can check the original submission's index, actor, action and
+exact correction against the stored outcome. Never resend a decision automatically, including on
+timeout or cancellation.
 [Public-origin checks](vault-upload.md)
 
 The helpers use the existing vault configuration and Node.js 24 runtime. They add no environment
@@ -157,13 +159,15 @@ loads its page through an uncached Server Action. Queued processing checks the s
 and page at most six times at 2.5-second intervals while the view stays open. The refresh button
 requests the selected page on demand. Privileged versions have no extracted review or polling.
 
-Accept, correct and dismiss each submit one explicit decision. Controls require a current
-version and write authority, and the write rechecks both. Each action checks the configured
-public origin, host and fetch site and uses the render-bound user, company, scope and version.
-Correction input stays in the POST body. A subsequent authorized review read refreshes
-provenance and checks the recorded outcome after a lost response. No write is retried
-automatically. The page shows the original suggestion, reviewed value where applicable,
-reviewer, UTC time and source on reload.
+Accept and Dismiss open a confirmation that states the effect and focuses Cancel. Cancel returns
+focus to the original button. The correction editor explains the effect of saving the replacement
+and returns focus to the input if validation fails. Each confirmed action submits one decision.
+Controls require a current version and write authority, and the write rechecks both. Each action
+checks the configured public origin, host and fetch site and uses the render-bound user, company,
+scope and version. Correction input stays in the POST body. After a conflict or denial, focus moves
+to the submission error while the review shows any provenance the user can still access. On reload,
+the page shows the original suggestion, reviewed value where applicable, reviewer, UTC time and
+source.
 
 The page uses the existing Next.js 16.4.6, React 19.3.1 and Zod 4.6.7 (MIT),
 `@opencharter/core` and `@opencharter/ui` 0.0.0 (AGPL-3.0-or-later), and the configured

@@ -21,6 +21,12 @@ type DecideAction = (
 ) => ReturnType<typeof decideFromAction>;
 type Source = ReviewProposal["source"];
 type Selection = { index: number; proposal: ReviewProposal };
+type Feedback = {
+  message: string;
+  error: boolean;
+  focus?:
+    "feedback" | { proposalIndex: number; control: "recorded" | "replacement" };
+};
 
 const reviewMessages = {
   queued: "Document processing is in progress.",
@@ -43,8 +49,7 @@ const decisionErrors = {
   not_found: "This term is no longer available for review.",
   unavailable:
     "The decision service is unavailable. Refresh the review to check its status.",
-  conflict:
-    "The version or decision changed. The latest available review is shown.",
+  conflict: "The version or decision changed.",
   ambiguous:
     "The decision could not be confirmed. Refresh the review to check its outcome.",
 };
@@ -79,13 +84,10 @@ export function VaultTermReview({
   const [page, setPage] = useState(initialPage);
   const [source, setSource] = useState(initialSource);
   const [focusRequest, setFocusRequest] = useState(0);
-  const [focusDecision, setFocusDecision] = useState<number>();
   const [busy, setBusy] = useState<"reading" | "deciding" | null>(null);
-  const [feedback, setFeedback] = useState<{
-    message: string;
-    error: boolean;
-  }>();
+  const [feedback, setFeedback] = useState<Feedback>();
   const [polls, setPolls] = useState(0);
+  const feedbackMessage = useRef<HTMLParagraphElement>(null);
   const inFlight = useRef(false);
   const mounted = useRef(true);
   const review = result.ok ? result.review : null;
@@ -99,13 +101,16 @@ export function VaultTermReview({
     };
   }, []);
 
+  useEffect(() => {
+    if (feedback?.focus === "feedback") feedbackMessage.current?.focus();
+  }, [feedback]);
+
   const readPage = useCallback(
     async (requestedPage: number, selected?: Selection) => {
       if (inFlight.current) return;
       inFlight.current = true;
       setBusy("reading");
       setFeedback(undefined);
-      setFocusDecision(undefined);
       setSource(null);
       try {
         const next = await requestPage(readPageAction, requestedPage);
@@ -150,36 +155,53 @@ export function VaultTermReview({
     inFlight.current = true;
     setBusy("deciding");
     setFeedback(undefined);
-    setFocusDecision(undefined);
     try {
       const outcome = await decideAction(submission).catch(
         () => ({ ok: false, code: "ambiguous" }) as const,
       );
       if (!mounted.current) return;
       if (!outcome.ok && outcome.code === "invalid_request") {
-        setFeedback({ message: decisionErrors.invalid_request, error: true });
+        setFeedback({
+          message: decisionErrors.invalid_request,
+          error: true,
+          focus:
+            submission.action === "correct"
+              ? {
+                  proposalIndex: submission.proposalIndex,
+                  control: "replacement",
+                }
+              : "feedback",
+        });
         return;
       }
 
-      // Obtain the recorded provenance and refresh head/access on this exact version.
-      // A failed or lost acknowledgement is recovered through a read only.
+      // Refresh provenance, head and access even when the write was rejected.
+      // Only an ambiguous response can recover without a bound acknowledgement.
       const next = await requestPage(readPageAction, page);
       if (!mounted.current) return;
       setResult(next);
       setSource(null);
       const recorded =
         next.ok &&
+        (outcome.ok || outcome.code === "ambiguous") &&
         findSubmittedDecision(
           next.review,
           submission,
           outcome.ok ? outcome.decisionId : undefined,
         );
       if (recorded) {
-        setFocusDecision(recorded.proposalIndex);
-        setFeedback({ message: "Decision recorded.", error: false });
+        setFeedback({
+          message: "Decision recorded.",
+          error: false,
+          focus: { proposalIndex: recorded.proposalIndex, control: "recorded" },
+        });
       } else {
         const code = outcome.ok ? "ambiguous" : outcome.code;
-        setFeedback({ message: decisionErrors[code], error: true });
+        setFeedback({
+          message: decisionErrors[code],
+          error: true,
+          focus: "feedback",
+        });
       }
     } finally {
       inFlight.current = false;
@@ -191,6 +213,7 @@ export function VaultTermReview({
     review?.decisions.map((decision) => [decision.proposalIndex, decision]),
   );
   const ready = review?.status === "ready";
+  const focus = feedback?.focus;
   return (
     <section
       className="mt-6 grid gap-3"
@@ -209,7 +232,13 @@ export function VaultTermReview({
               : null}
       </p>
       {feedback && (
-        <p role={feedback.error ? "alert" : "status"}>{feedback.message}</p>
+        <p
+          role={feedback.error ? "alert" : "status"}
+          ref={feedbackMessage}
+          tabIndex={focus === "feedback" ? -1 : undefined}
+        >
+          {feedback.message}
+        </p>
       )}
       {!result.ok && <p role="alert">{readErrors[result.code]}</p>}
       {review && !review.isCurrent && (
@@ -247,7 +276,11 @@ export function VaultTermReview({
                     decision={decisions.get(index)}
                     canDecide={canDecide}
                     busy={busy !== null}
-                    focusDecision={focusDecision === index}
+                    focus={
+                      typeof focus === "object" && focus.proposalIndex === index
+                        ? focus
+                        : undefined
+                    }
                     onSource={() =>
                       void readPage(proposal.source.page, { index, proposal })
                     }

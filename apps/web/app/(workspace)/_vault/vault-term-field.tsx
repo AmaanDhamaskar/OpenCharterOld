@@ -28,6 +28,20 @@ const outcomes = {
   dismiss: "Dismissed",
 } satisfies Record<ReviewDecision["action"], string>;
 
+const confirmations = {
+  confirm: {
+    title: "Accept suggestion?",
+    effect:
+      "Record the suggested value as the reviewed value and close this suggestion.",
+    button: "Confirm acceptance",
+  },
+  dismiss: {
+    title: "Dismiss suggestion?",
+    effect: "Close this suggestion without recording a reviewed value.",
+    button: "Confirm dismissal",
+  },
+};
+
 const decisionDate = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",
   timeStyle: "medium",
@@ -56,7 +70,7 @@ export function VaultTermField({
   decision,
   canDecide,
   busy,
-  focusDecision,
+  focus,
   onSource,
   onDecide,
 }: {
@@ -65,24 +79,37 @@ export function VaultTermField({
   decision: ReviewDecision | undefined;
   canDecide: boolean;
   busy: boolean;
-  focusDecision: boolean;
+  focus?: { control: "recorded" | "replacement" };
   onSource: () => void;
   onDecide: (submission: TermSubmission) => void;
 }) {
   const id = useId();
   const [correction, setCorrection] = useState<string | null>(null);
+  const [pending, setPending] = useState<keyof typeof confirmations | null>(
+    null,
+  );
   const correctionInput = useRef<HTMLTextAreaElement>(null);
   const correctButton = useRef<HTMLButtonElement>(null);
+  const acceptButton = useRef<HTMLButtonElement>(null);
+  const dismissButton = useRef<HTMLButtonElement>(null);
+  const cancelConfirmation = useRef<HTMLButtonElement>(null);
   const recorded = useRef<HTMLParagraphElement>(null);
-  const editing = correction !== null && canDecide && !decision;
+  const undecided = canDecide && !decision;
+  const editing = undecided && correction !== null;
+  const confirming = undecided ? pending : null;
   const label = labels[proposal.field];
+  const sourceLabel = `Show source on page ${proposal.source.page}`;
 
   useEffect(() => {
     if (editing) correctionInput.current?.focus();
   }, [editing]);
   useEffect(() => {
-    if (focusDecision && decision) recorded.current?.focus();
-  }, [focusDecision, decision]);
+    if (confirming) cancelConfirmation.current?.focus();
+  }, [confirming]);
+  useEffect(() => {
+    if (focus?.control === "replacement") correctionInput.current?.focus();
+    if (focus?.control === "recorded") recorded.current?.focus();
+  }, [focus]);
 
   return (
     <article className="grid gap-2 py-4" aria-labelledby={id}>
@@ -109,9 +136,9 @@ export function VaultTermField({
         variant="quiet"
         disabled={busy}
         onClick={onSource}
-        aria-label={`Show ${label.toLowerCase()} source on page ${proposal.source.page}`}
+        aria-label={`${sourceLabel} for ${label.toLowerCase()}`}
       >
-        Show source on page {proposal.source.page}
+        {sourceLabel}
       </Button>
       {decision && (
         <div>
@@ -128,7 +155,7 @@ export function VaultTermField({
           </p>
         </div>
       )}
-      {canDecide && !decision && (
+      {undecided && (
         <div className="grid gap-2">
           {editing ? (
             <>
@@ -145,16 +172,25 @@ export function VaultTermField({
                 readOnly={busy}
                 onChange={(event) => setCorrection(event.currentTarget.value)}
               />
+              <p
+                id={`${id}-correction-effect`}
+                className="text-sm text-text-secondary"
+              >
+                Save this replacement as the reviewed value and close this
+                suggestion.
+              </p>
               <Button
                 variant="primary"
-                disabled={busy}
-                onClick={() =>
+                aria-disabled={busy || undefined}
+                aria-describedby={`${id}-correction-effect`}
+                onClick={() => {
+                  if (busy) return;
                   onDecide({
                     proposalIndex: index,
                     action: "correct",
                     correction,
-                  })
-                }
+                  });
+                }}
               >
                 Save correction
               </Button>
@@ -170,13 +206,52 @@ export function VaultTermField({
                 Cancel correction
               </Button>
             </>
+          ) : confirming ? (
+            <div
+              className="grid gap-2"
+              role="group"
+              aria-labelledby={`${id}-confirmation`}
+            >
+              <p id={`${id}-confirmation`} className="font-semibold">
+                {confirmations[confirming].title}
+              </p>
+              <p
+                id={`${id}-confirmation-effect`}
+                className="text-sm text-text-secondary"
+              >
+                {confirmations[confirming].effect}
+              </p>
+              <Button
+                ref={cancelConfirmation}
+                variant="quiet"
+                disabled={busy}
+                onClick={() => {
+                  const trigger =
+                    confirming === "confirm" ? acceptButton : dismissButton;
+                  setPending(null);
+                  requestAnimationFrame(() => trigger.current?.focus());
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                aria-disabled={busy || undefined}
+                aria-describedby={`${id}-confirmation-effect`}
+                onClick={() => {
+                  if (!busy)
+                    onDecide({ proposalIndex: index, action: confirming });
+                }}
+              >
+                {confirmations[confirming].button}
+              </Button>
+            </div>
           ) : (
             <>
               <Button
+                ref={acceptButton}
                 disabled={busy}
-                onClick={() =>
-                  onDecide({ proposalIndex: index, action: "confirm" })
-                }
+                onClick={() => setPending("confirm")}
               >
                 Accept
               </Button>
@@ -188,10 +263,9 @@ export function VaultTermField({
                 Correct
               </Button>
               <Button
+                ref={dismissButton}
                 disabled={busy}
-                onClick={() =>
-                  onDecide({ proposalIndex: index, action: "dismiss" })
-                }
+                onClick={() => setPending("dismiss")}
               >
                 Dismiss
               </Button>
