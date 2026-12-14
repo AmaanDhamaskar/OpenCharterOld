@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T74-warrant-replay |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T16 |
@@ -27,6 +27,13 @@ Work only in these areas, their tests and directly related documentation. Follow
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
+## Rewritten scope after round 3
+
+I reviewed the complete implementation and tests through 3c19f09. The class set only excludes elapsed elections. Movement validation also forbids later settlements after the first automatic date. Those rules give inconsistent answers for the same five-share warrant. This affects the cap table. Keep the verified replay and replace the outstanding class selection rule with the following requirement before merging.
+
+- [ ] Include a trigger in potential dilution only if its possible exercise dates intersect the remaining lifetime through the earliest automatic exercise or expiration, including that day. Apply this to dated elections and automatic triggers, and keep eligible undated alternatives. Use the same timing rules as movement validation, preserve the recorded terms and retain uncertainty when there is more than one feasible outcome.
+- [ ] Check all combinations immediately before, on and after the limiting day, tied and later automatic dates, successor rights, permutations, and unknown targets. Compare the possible classes against independently enumerated days in short histories. Keep all earlier regressions and seek independent approval of the full diff.
+
 ## Log
 
 - todo — Wait for T02, T15, T16.
@@ -46,3 +53,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 assigned. Exclude elapsed targets when resolving the remaining class, keep recorded terms and test both days.
 
 - in_review — PR #141 at ed41eea. Third independent review assigned after the second fix. Orchestrator checked the whole diff including the inclusive election boundary. Future alternatives remain possible.
+
+- changes_requested — After two fixes the orchestrator read the complete diff through 3c19f09 and confirmed a possible class allocation error. Scope rewritten. No merge pending approval.
