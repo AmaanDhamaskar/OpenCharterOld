@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #145 at 701be62. Second independent review assigned for historical accelerations, security-specific termination and calendar bounds on pending statements.
 
 - changes_requested — Review 2 verified all prior examples and found impossible shared event dates and evidence after termination.
+
+- changes_requested — Fix 2 assigned. Check feasibility of pending materialized rows under shared event and calendar constraints. Bound the work and explicitly reject unsupported combinations. Freeze effective evidence at termination while denying subsequent accelerations.
