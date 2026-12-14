@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T08-safe-conversion |
 | Base | milestone/M2 |
 | Depends on | T02, T03 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 matched both published cases and the first fixes. Selective financing capitalization is still silently ignored at round level. Fix 2 queued for next executor.
 
 - changes_requested — Fix 2 assigned. Reject unsupported keys throughout the round, scenario and instrument definitions. Cover selective financing and reject sparse or inherited entries.
+
+- in_review — PR #108 at 356aa9e. Fix 2 rejects unsupported capitalization fields and sparse or inherited entries. Reordered results compare exact ratios. Independent third review assigned.
