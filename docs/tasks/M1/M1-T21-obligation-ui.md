@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T21-obligation-ui |
 | Base | milestone/M1 |
 | Depends on | T19, T20, T54 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Follow [decision 0012](../../decisions/0012-manual-obligations.md) for manual tracking, owner authority and evidence scope.
 
 - todo — Use T54 for scoped manual operations. Verify the full evidence and stale-edit flows in the browser.
+
+- in_progress — Executor assigned manual obligations in Compliance with T54 and decision 0012. Distinguish same-title evidence at selection and after reload. Preserve exact versions, safe POST transport and current authorization. Do not touch T17 vault pages or shared UI APIs.
