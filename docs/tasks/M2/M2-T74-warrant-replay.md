@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T74-warrant-replay |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T16 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 verified 48 histories over six cutoffs. Correct impossible windows, unresolved automatic settlement and cutoff matching.
 
 - changes_requested — Fix 1 assigned. Also allow the internal class-history.ts result to expose its original asOf date for exact comparison. Keep the package surface unchanged and preserve stock behavior.
+
+- in_review — PR #141 at 4493f8f. Second independent review assigned for trigger dates, automatic settlement and stock cutoff binding.
