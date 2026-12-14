@@ -180,8 +180,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T35](M2/M2-T35-equity-dashboard.md) | Show as-of cap tables, checks and completed financings | todo | `task/M2-T35-equity-dashboard` | 0 | Show T73 authorized exact evidence and individual missing-link findings. Keep the whole view unavailable on incomplete reads. |
 | [M2-T36](M2/M2-T36-plans-and-grants.md) | Present vesting, equity pools and grant review | todo | `task/M2-T36-plans-and-grants` | 0 | Wait for T18, T19, T21, T35. |
 | [M2-T37](M2/M2-T37-grant-packets.md) | Prepare grant packets and an approval-bound signature handoff | todo | `task/M2-T37-grant-packets` | 0 | Wait for T36, T24. |
-| [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | todo | `task/M2-T38-holder-access` | 0 | Wait for T23, T24, T20. |
-| [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Wait for T38, T36. |
+| [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | todo | `task/M2-T38-holder-access` | 0 | T81 owns mapping, authority and revocation. Limit this migration to the restricted projection and final authorization checks against T81. Reuse T20 for arithmetic. |
+| [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Use T81 for explicit admin decisions and current mapping checks. Recheck the exact grant at delivery. |
 | [M2-T40](M2/M2-T40-simulation-engine.md) | Compose deterministic dilution and exit scenarios | todo | `task/M2-T40-simulation-engine` | 0 | Use T49 for exact note prices and T50 for the combined SAFE and priced financing path. Verify every ownership snapshot. |
 | [M2-T41](M2/M2-T41-simulator-controls.md) | Build the interactive Equity simulator | todo | `task/M2-T41-simulator-controls` | 0 | Wait for T03, T35, T40. |
 | [M2-T42](M2/M2-T42-scenario-language.md) | Translate financing questions to confirmed simulator inputs | todo | `task/M2-T42-scenario-language` | 0 | Wait for T40, T41. |
@@ -223,6 +223,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T78](M2/M2-T78-decision-client.md) | Bind an explicit admin decision to an exact reviewed proposal | todo | `task/M2-T78-decision-client` | 0 | Wait for T22, T57, T60, T67. |
 | [M2-T79](M2/M2-T79-award-class-continuity.md) | Resolve effective classes on award successors | todo | `task/M2-T79-award-class-continuity` | 0 | Wait for T15, T17. |
 | [M2-T80](M2/M2-T80-bound-ledger-read.md) | Bind web ledger reads to an exact grant and revision | todo | `task/M2-T80-bound-ledger-read` | 0 | Wait for T60, T66, T73. |
+| [M2-T81](M2/M2-T81-holder-mapping.md) | Bind an authenticated member to an approved stakeholder record | todo | `task/M2-T81-holder-mapping` | 0 | Wait for T23, T58. |
 
 ## Local verification environment
 

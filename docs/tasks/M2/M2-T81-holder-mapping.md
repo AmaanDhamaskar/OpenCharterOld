@@ -1,0 +1,32 @@
+# M2-T81 Bind an authenticated member to an approved stakeholder record
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T81-holder-mapping |
+| Base | milestone/M2 |
+| Depends on | T23, T58 |
+| Requirements | EQ-10, ROLE-3, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Let an administrator explicitly assign and revoke a holder mapping without changing workspace or document access. T38 consumes the current mapping.
+
+## Scope
+
+One new Supabase migration after 02500, SQL policy and concurrency tests, scripts/db for a local rollback-only race test if necessary and docs/holder-mapping.md. No projection data, general Equity grant, guest access, worker or UI changes.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Bind a single existing tenant-local posted STAKEHOLDER row to a verified user with a current membership. Require an explicit current authenticated admin approval with exact actor, recipient grant and stakeholder identity. Record the decision and audit assignment and revocation atomically. Support safe current-authority lookup by an admin and the holder, with no enumeration of unrelated mappings. Use an unambiguous one-to-one mapping within a company. Reject conflicting assignments, stale requests and revocation of replacements. Never reactivate an old mapping after grant edits, removal or rejoining. Do not prevent existing membership changes or revocation.
+- [ ] Test all roles and all four database operations, anonymous and unverified users, foreign tenant, stale grants, non-stakeholder targets, repeat and concurrent decisions, permission changes, audit failure and reinstatement. Verify a mapped user still cannot read the ledger or any extra documents. Document exact grant and mapping identity checks required for T38.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T23, T58.
