@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T56-equity-wire |
 | Base | milestone/M2 |
 | Depends on | T04, T22, T47 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #120 at 66d2e5d. Fix 1 caps outer JSON structure before materializing data. File naming agrees with T12 and prior revisions with T47. Independent second review assigned.
 
 - in_review — APPROVE. Hosted run 49286206910 passed. Independent submission identity, revision ceilings and cumulative bounds verified.
+
+- done — PR #120 squash-merged. Bounded Equity command and response parsers approved. Decisions remain separate. T26 and T57 may consume these contracts.
