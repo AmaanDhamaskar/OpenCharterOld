@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #107 at d38bdff. Fresh independent review assigned.
 
 - changes_requested — PR #107 round 1 found a positive SQL fixture missing issuer fields and linked class and stakeholder. T05 independently rejects the incomplete issuer.
+
+- changes_requested — Fix 1 assigned. Verify the positive synthetic batches and complete references at both ledger heads without losing the denial or retry coverage.
