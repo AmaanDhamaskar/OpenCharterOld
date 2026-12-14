@@ -164,12 +164,16 @@ or polling.
 
 Accept and Dismiss open a confirmation that states the effect and focuses Cancel. Cancel returns
 focus to the original button. The correction editor explains the effect of saving the replacement
-and returns focus to the input if validation fails. Each confirmed action submits one decision.
-Controls require a current version and write authority, and the write rechecks both. Each action
-checks the configured public origin, host and fetch site and uses the render-bound user, company,
-scope and version. Correction input stays in the POST body. After a conflict or denial, focus moves
-to the submission error while the review shows any provenance the user can still access. An access
-denial also removes the decision controls until a review read verifies current write authority.
+and each confirmed action submits one decision. Controls require a current version and write
+authority, and the write rechecks both. Each action checks the configured public origin, host and
+fetch site and uses the render-bound user, company, scope and version. Correction input stays in
+the POST body.
+
+The live status announces a recorded decision. Normally, focus moves to that decision, to the
+correction input on a validation failure, or to the submission error after a conflict or denial.
+If the reviewer moves focus during the write or the follow-up read, a control that stays usable
+keeps focus. The review shows any provenance the user can still access. An access denial removes
+the decision controls until a review read verifies current write authority.
 When a page read removes or disables the focused control, focus moves to the read error or review
 heading. A verified citation focuses and scrolls to the highlight when focus stays where it was
 at activation. If the user moves focus while the read is pending, the exact highlight appears in
