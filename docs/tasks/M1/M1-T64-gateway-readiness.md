@@ -43,3 +43,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #81 at b3a60af. Fresh second review assigned for bounded reload, active worker checks and confirmation of log collection with a fixed synthetic record.
 
 - changes_requested — Round 2 found that the successful stdout record alone does not establish stderr or earlier request completion. The reviewer reproduced both delays with synthetic fixtures.
+
+- changes_requested — Second fix assigned to require completion on both streams for each attempt which could have reached Kong. Fail closed on ambiguous transport. Exercise both delayed-log orderings.
