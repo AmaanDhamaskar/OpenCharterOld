@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T15-ocf-relationships |
 | Base | milestone/M2 |
 | Depends on | T05 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T05.
+
+- in_progress — Executor assigned the internal reference and replay index. Keep one issuer, distinct ID domains, typed links and deterministic ordering. No shared API or arithmetic changes.
