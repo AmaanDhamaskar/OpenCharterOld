@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T69-posting-preview |
 | Base | milestone/M2 |
-| Depends on | T13, T21, T24, T60 |
+| Depends on | T13, T21, T24, T60, T82 |
 | Requirements | EQ-1, EQ-2, EQ-4, EQ-5, EQ-8, EQ-11, REC-9 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T13, T21, T24, T60.
+
+- todo — Use T82 for cumulative ledger and validated export capacity. Require full T15 and engine replay and transaction evidence checks for both preview and execution.

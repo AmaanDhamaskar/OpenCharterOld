@@ -211,7 +211,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T66](M2/M2-T66-shared-ledger-reader.md) | Reuse the verified ledger snapshot in the worker | done | `task/M2-T66-shared-ledger-reader` | 1 | PR #138 squash-merged. Shared ledger reader approved in round 1. Worker checks exact bearer and grant. T73 covers posted evidence. |
 | [M2-T67](M2/M2-T67-review-reads.md) | Load exact Equity proposals for admin review | in_review | `task/M2-T67-review-reads` | 0 | PR #146 at e66fe87. Fresh independent review assigned. |
 | [M2-T68](M2/M2-T68-posting-rpc.md) | Bind privileged Equity RPCs to verified worker inputs | in_review | `task/M2-T68-posting-rpc` | 0 | PR #147 at ba154d4. Fresh independent review assigned including the one-line named Ajv import required by worker NodeNext. T28 alone enables runtime operations. |
-| [M2-T69](M2/M2-T69-posting-preview.md) | Validate the complete proposed ledger for review and execution | todo | `task/M2-T69-posting-preview` | 0 | Wait for T13, T21, T24, T60. |
+| [M2-T69](M2/M2-T69-posting-preview.md) | Validate the complete proposed ledger for review and execution | todo | `task/M2-T69-posting-preview` | 0 | Use T82 for cumulative ledger and validated export capacity. Require full T15 and engine replay and transaction evidence checks for both preview and execution. |
 | [M2-T70](M2/M2-T70-worker-restart-test.md) | Make extraction restart checks observe the bound listener | done | `task/M2-T70-worker-restart-test` | 2 | PR #129 squash-merged. Worker fixture uses distinct ports and checks readiness before each claim. No runtime change. |
 | [M2-T71](M2/M2-T71-proposal-json.md) | Decode complete Equity proposal responses without losing JSON tokens | done | `task/M2-T71-proposal-json` | 1 | PR #136 squash-merged. Aggregate decoder accepts bounded multi-file proposals while preserving individual file limits. T72 and T60 verify the decoded shapes. |
 | [M2-T72](M2/M2-T72-review-metadata.md) | Verify admin queue pages and historical decision receipts | done | `task/M2-T72-review-metadata` | 1 | PR #139 squash-merged. Admin queue and historical receipt checks approved in round 1. T60 owns the full payloads and server export. |
@@ -224,6 +224,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T79](M2/M2-T79-award-class-continuity.md) | Resolve effective classes on award successors | todo | `task/M2-T79-award-class-continuity` | 0 | Wait for T15, T17. |
 | [M2-T80](M2/M2-T80-bound-ledger-read.md) | Bind web ledger reads to an exact grant and revision | todo | `task/M2-T80-bound-ledger-read` | 0 | Wait for T60, T66, T73. |
 | [M2-T81](M2/M2-T81-holder-mapping.md) | Bind an authenticated member to an approved stakeholder record | in_review | `task/M2-T81-holder-mapping` | 0 | PR #148 at fe14a39. Fresh independent review assigned. |
+| [M2-T82](M2/M2-T82-posting-capacity.md) | Check cumulative ledger read and export capacity before posting | todo | `task/M2-T82-posting-capacity` | 0 | Wait for T13, T15, T23, T59, T66. |
 
 ## Local verification environment
 
