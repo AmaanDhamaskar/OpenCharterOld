@@ -143,7 +143,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
-| [M2-T01](M2/M2-T01-ocf-reference.md) | Pin and verify official Open Cap Format schemas | in_progress | `task/M2-T01-ocf-reference` | 0 | Executor assigned the separately licensed official schema files, attribution and offline integrity checks. Keep the unmodified upstream material separate from application code. |
+| [M2-T01](M2/M2-T01-ocf-reference.md) | Pin and verify official Open Cap Format schemas | in_review | `task/M2-T01-ocf-reference` | 0 | PR #101 at 37403b9. Fresh independent review assigned. |
 | [M2-T02](M2/M2-T02-exact-arithmetic.md) | Create the equity package and exact arithmetic primitives | done | `task/M2-T02-exact-arithmetic` | 1 | PR #98 squash-merged. Bounded exact equity arithmetic and explicit rounding. No runtime dependencies. |
 | [M2-T03](M2/M2-T03-safe-examples.md) | Independently derive published SAFE conversion golden cases | changes_requested | `task/M2-T03-safe-examples` | 1 | Fix 1 assigned on PR #99. Correct Series Seed citation and enforce recipient and basis in fixture checks. |
 | [M2-T04](M2/M2-T04-equity-permissions.md) | Define and test company-scoped Equity permissions | in_review | `task/M2-T04-equity-permissions` | 0 | PR #100 at 6ef29ad. Fresh independent review assigned. |

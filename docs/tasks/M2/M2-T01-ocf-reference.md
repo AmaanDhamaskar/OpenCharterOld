@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T01-ocf-reference |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Ready for assignment.
 
 - in_progress — Executor assigned the separately licensed official schema files, attribution and offline integrity checks. Keep the unmodified upstream material separate from application code.
+
+- in_review — PR #101 at 37403b9. Fresh independent review assigned.
