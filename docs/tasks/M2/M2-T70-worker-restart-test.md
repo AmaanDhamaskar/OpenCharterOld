@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T70-worker-restart-test |
 | Base | milestone/M2 |
 | Depends on | T26 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 verified ten consecutive restarts. Remove raw HTTP objects from assertion operands before merge. Fix 1 queued.
 
 - changes_requested — Fix 1 assigned. Assert calls.length and compare redacted method, path and body projections. Keep raw response objects and headers out of failed test output.
+
+- in_review — PR #129 at 5362c53. Fixed diagnostics and request assertions. Independent second review assigned.
