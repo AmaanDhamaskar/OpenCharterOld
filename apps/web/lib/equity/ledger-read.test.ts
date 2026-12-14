@@ -1,0 +1,417 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getVaultSession } from "../auth/session";
+import { readEquityLedger } from "./ledger-read";
+
+vi.mock("server-only", () => ({}));
+vi.mock("../auth/config", () => ({
+  supabaseConfig: () => ({
+    url: "https://synthetic.example",
+    key: "fake-public-key",
+  }),
+}));
+vi.mock("../auth/session", () => ({ getVaultSession: vi.fn() }));
+
+const companyId = "10000000-0000-4000-8000-000000000001";
+const userId = "10000000-0000-4000-8000-000000000002";
+const otherId = "10000000-0000-4000-8000-000000000003";
+const selection = { companyId, userId };
+const grant = {
+  company_id: companyId,
+  user_id: userId,
+  id: "10000000-0000-4000-8000-000000000004",
+  role: "member",
+  workspace_scopes: ["equity"],
+  updated_at: "2026-12-01T12:00:00.123456+00:00",
+};
+const session = {
+  status: "authorized" as const,
+  companyId,
+  userId,
+  bearer: "Bearer fake-caller-token",
+  expiry: 0,
+};
+const fetchMock = vi.fn<typeof fetch>();
+const verify = vi.mocked(getVaultSession);
+
+function object(position: number, revision = 1) {
+  const ocfId = `fictional-${revision}-${position}`;
+  return {
+    company_id: companyId,
+    id: `a0000000-0000-4000-8000-${String(revision * 1_000 + position).padStart(12, "0")}`,
+    ledger_revision: String(revision),
+    position,
+    source: revision === 1 ? "native" : "external",
+    object_type: "STOCK_ISSUANCE",
+    ocf_id: ocfId,
+    payload: {
+      id: ocfId,
+      object_type: "STOCK_ISSUANCE",
+      quantity: "9007199254740993.00000000001",
+      date: "2026-12-01",
+    },
+  };
+}
+
+function headOf({
+  company_id,
+  id,
+  ledger_revision,
+  position,
+}: ReturnType<typeof object>) {
+  return { company_id, id, ledger_revision, position };
+}
+
+function reply(
+  rows: unknown[],
+  total = rows.length,
+  offset = 0,
+  headers?: HeadersInit,
+) {
+  return new Response(JSON.stringify(rows), {
+    status: rows.length < total ? 206 : 200,
+    headers: {
+      "Content-Type": "application/json",
+      "Preference-Applied": "handling=strict, count=exact, timezone=UTC",
+      "Content-Range": rows.length
+        ? `${offset}-${offset + rows.length - 1}/${total}`
+        : `*/${total}`,
+      ...headers,
+    },
+  });
+}
+
+function successfulRead(
+  objects: ReturnType<typeof object>[] = [],
+  membership = grant,
+) {
+  const heads = objects.length ? [headOf(objects.at(-1)!)] : [];
+  fetchMock
+    .mockResolvedValueOnce(reply([membership]))
+    .mockResolvedValueOnce(reply(heads, objects.length));
+  for (let offset = 0; offset < objects.length; offset += 250) {
+    fetchMock.mockResolvedValueOnce(
+      reply(objects.slice(offset, offset + 250), objects.length, offset),
+    );
+  }
+  fetchMock
+    .mockResolvedValueOnce(reply(heads, objects.length))
+    .mockResolvedValueOnce(reply([membership]));
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  session.expiry = Date.now() + 60_000;
+  verify.mockResolvedValue(session);
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("readEquityLedger", () => {
+  it("reads across an exact page boundary in authoritative batch order with original payloads", async () => {
+    const objects = [
+      ...Array.from({ length: 251 }, (_, index) => object(index + 1)),
+      object(1, 2),
+    ];
+    successfulRead(objects);
+    await expect(readEquityLedger(selection)).resolves.toEqual({
+      companyId,
+      revision: "2",
+      objects,
+    });
+    expect(verify).toHaveBeenCalledTimes(2);
+    const queries = fetchMock.mock.calls.map(([url, init]) => {
+      expect(init).toMatchObject({
+        cache: "no-store",
+        redirect: "error",
+        signal: verify.mock.calls[0][0],
+        headers: {
+          Authorization: session.bearer,
+          apikey: "fake-public-key",
+          "Cache-Control": "no-store",
+          Prefer: "handling=strict, timezone=UTC, count=exact",
+        },
+      });
+      const query = new URL(String(url));
+      expect(query.origin).toBe("https://synthetic.example");
+      expect(query.searchParams.get("company_id")).toBe(`eq.${companyId}`);
+      return {
+        path: query.pathname,
+        ...Object.fromEntries(query.searchParams),
+      };
+    });
+    expect(queries).toMatchObject([
+      { path: "/rest/v1/memberships", user_id: `eq.${userId}` },
+      {
+        path: "/rest/v1/ocf_objects",
+        select: "company_id,id,ledger_revision::text,position",
+        order: "ledger_revision.desc,position.desc",
+        limit: "1",
+      },
+      {
+        path: "/rest/v1/ocf_objects",
+        select:
+          "company_id,id,ledger_revision::text,position,source,object_type,ocf_id,payload",
+        order: "ledger_revision.asc,position.asc",
+        offset: "0",
+        limit: "250",
+        ledger_revision: "lte.2",
+      },
+      {
+        path: "/rest/v1/ocf_objects",
+        offset: "250",
+        limit: "250",
+        ledger_revision: "lte.2",
+      },
+      {
+        path: "/rest/v1/ocf_objects",
+        order: "ledger_revision.desc,position.desc",
+      },
+      { path: "/rest/v1/memberships", user_id: `eq.${userId}` },
+    ]);
+  });
+
+  it.each([
+    ["admin", []],
+    ["member", ["equity"]],
+    ["counsel", ["equity", "legal"]],
+    ["finance", ["compliance", "equity"]],
+  ] as const)(
+    "allows an empty ledger for current %s access",
+    async (role, scopes) => {
+      successfulRead([], { ...grant, role, workspace_scopes: [...scopes] });
+      await expect(readEquityLedger(selection)).resolves.toEqual({
+        companyId,
+        revision: "0",
+        objects: [],
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(verify).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each(["member", "counsel", "finance", "advisor"])(
+    "denies %s without Equity",
+    async (role) => {
+      fetchMock.mockResolvedValueOnce(
+        reply([{ ...grant, role, workspace_scopes: [] }]),
+      );
+      await expect(readEquityLedger(selection)).rejects.toMatchObject({
+        code: "forbidden",
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    { status: "unauthenticated", code: "unauthenticated" },
+    { status: "forbidden", code: "forbidden" },
+    { ...session, userId: otherId, code: "forbidden" },
+    { ...session, companyId: otherId, code: "forbidden" },
+  ] as const)(
+    "rejects wrong, anonymous or denied sessions before REST ($code)",
+    async ({ code, ...state }) => {
+      verify.mockResolvedValueOnce(
+        state.status === "authorized"
+          ? { ...state, expiry: session.expiry }
+          : state,
+      );
+      await expect(readEquityLedger(selection)).rejects.toMatchObject({ code });
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects input that attempts to control the fetch or bypass scoping", async () => {
+    await expect(
+      readEquityLedger({ companyId, userId, bearer: "fake" }),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+    expect(verify).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { user_id: otherId },
+    { company_id: otherId },
+    { role: "guest" },
+    { role: "advisor" },
+  ])("rejects unexpected grant rows (%j)", async (change) => {
+    fetchMock.mockResolvedValueOnce(reply([{ ...grant, ...change }]));
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [[], "forbidden"],
+    [[{ ...grant, workspace_scopes: [] }], "forbidden"],
+    [[{ ...grant, id: otherId }], "changed"],
+    [[{ ...grant, updated_at: "2026-12-01T12:00:00.123457+00:00" }], "changed"],
+  ] as const)(
+    "rejects removed, replaced or edited grants on the final check",
+    async (rows, code) => {
+      const first = object(1);
+      fetchMock
+        .mockResolvedValueOnce(reply([grant]))
+        .mockResolvedValueOnce(reply([headOf(first)]))
+        .mockResolvedValueOnce(reply([first]))
+        .mockResolvedValueOnce(reply([headOf(first)]))
+        .mockResolvedValueOnce(reply([...rows]));
+      await expect(readEquityLedger(selection)).rejects.toMatchObject({ code });
+    },
+  );
+
+  it.each([
+    { status: "unauthenticated" as const },
+    { ...session, bearer: "Bearer rotated-caller" },
+  ])("rejects a stale or rotated session at the recheck", async (current) => {
+    successfulRead();
+    verify.mockResolvedValueOnce(session).mockResolvedValueOnce(current);
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects post-read expiry while the final grant response is in flight", async () => {
+    const now = Date.now();
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    fetchMock
+      .mockResolvedValueOnce(reply([grant]))
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(reply([]))
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(session.expiry);
+        return reply([grant]);
+      });
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+  });
+
+  it.each([false, true])(
+    "rejects a new head appearing during the read (empty initially: %s)",
+    async (empty) => {
+      const first = object(1);
+      const next = empty ? first : object(1, 2);
+      fetchMock
+        .mockResolvedValueOnce(reply([grant]))
+        .mockResolvedValueOnce(reply(empty ? [] : [headOf(first)]));
+      if (!empty) fetchMock.mockResolvedValueOnce(reply([first]));
+      fetchMock
+        .mockResolvedValueOnce(reply([headOf(next)], empty ? 1 : 2))
+        .mockResolvedValueOnce(reply([grant]));
+      await expect(readEquityLedger(selection)).rejects.toMatchObject({
+        code: "changed",
+      });
+    },
+  );
+
+  it.each(
+    (
+      [
+        [object(2, 2), "position gap"],
+        [object(1, 3), "revision gap"],
+        [{ ...object(2), id: object(1).id }, "duplicate row id"],
+        [
+          {
+            ...object(2),
+            ocf_id: object(1).ocf_id,
+            payload: object(1).payload,
+          },
+          "duplicate OCF id",
+        ],
+        [{ ...object(2), source: "external" }, "inconsistent source"],
+        [
+          { ...object(2), payload: { ...object(2).payload, id: "mismatched" } },
+          "inconsistent payload identity",
+        ],
+        [{ ...object(2), company_id: otherId }, "unexpected company"],
+        [{ ...object(2), approval_id: otherId }, "private field"],
+      ] as const
+    ).map(([row, description]) => ({ row, description })),
+  )(
+    "rejects malformed order or rows ($description)",
+    async ({ row: second }) => {
+      const first = object(1);
+      fetchMock
+        .mockResolvedValueOnce(reply([grant]))
+        .mockResolvedValueOnce(reply([headOf(object(2))], 2))
+        .mockResolvedValueOnce(reply([first, second]));
+      await expect(readEquityLedger(selection)).rejects.toMatchObject({
+        code: "unavailable",
+      });
+    },
+  );
+
+  it.each([
+    { revision: 1, total: 5_001 },
+    { revision: 9_007_199_254_740_992, total: 1 },
+    { revision: "9007199254740993", total: 1 },
+    { revision: "9223372036854775808", total: 1 },
+  ])(
+    "rejects out-of-bound totals or bigint heads (%j)",
+    async ({ revision, total }) => {
+      fetchMock
+        .mockResolvedValueOnce(reply([grant]))
+        .mockResolvedValueOnce(
+          reply([{ ...headOf(object(1)), ledger_revision: revision }], total),
+        );
+      await expect(readEquityLedger(selection)).rejects.toMatchObject({
+        code: "unavailable",
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each([
+    () => reply([object(1)]),
+    () => reply([object(1)], 2),
+    () => reply([object(1)], 1, 0, { "Content-Range": "0-0/2" }),
+    () => reply([object(1)], 1, 0, { "Content-Range": "0-0/*" }),
+    () => reply([object(1)], 1, 0, { "Preference-Applied": "timezone=UTC" }),
+    () => reply([object(1)], 1, 0, { "Content-Length": "99999" }),
+    () => reply([object(1)], 1, 0, { "Content-Length": "16777217" }),
+    () => reply([object(1)], 1, 0, { "Content-Range": "0-1/2" }),
+    () =>
+      new Response('{"truncated":', {
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Range": "0-0/1",
+          "Preference-Applied": "count=exact, timezone=UTC",
+        },
+      }),
+  ])("rejects capped, incomplete or malformed pages", async (page) => {
+    fetchMock
+      .mockResolvedValueOnce(reply([grant]))
+      .mockResolvedValueOnce(reply([headOf(object(1))], 2))
+      .mockResolvedValueOnce(page());
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "unavailable",
+    });
+  });
+
+  it.each([
+    [401, "unauthenticated"],
+    [403, "forbidden"],
+    [500, "unavailable"],
+  ] as const)("reports safe errors for HTTP %s", async (status, code) => {
+    fetchMock.mockResolvedValueOnce(new Response("private detail", { status }));
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({ code });
+  });
+
+  it("enforces the deadline even when session verification is stalled", async () => {
+    vi.useFakeTimers();
+    verify.mockImplementationOnce(() => new Promise(() => {}));
+    const expected = expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "timeout",
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expected;
+    expect(verify.mock.calls[0][0].aborted).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
