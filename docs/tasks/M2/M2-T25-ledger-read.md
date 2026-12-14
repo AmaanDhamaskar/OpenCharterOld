@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T25-ledger-read |
 | Base | milestone/M2 |
 | Depends on | T06, T04, T58 |
@@ -58,3 +58,5 @@ I read the original diff and both fixes through e79c8ef. The before and after co
 - in_review — PR #111 at 478ad5f. Rewritten task verified all 80 reader tests after migration integration. Independent fourth review assigned.
 
 - in_review — APPROVE. Hosted run 49303417356 passed. 80 reader tests passed under the non-repeating grant identity contract.
+
+- done — PR #111 squash-merged. Round 4 verified complete RLS-scoped reads around the final bearer verification instant.
