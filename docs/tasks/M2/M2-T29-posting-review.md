@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T29-posting-review |
 | Base | milestone/M2 |
-| Depends on | T22, T25, T26, T28, T57 |
+| Depends on | T22, T25, T26, T28, T57, T60 |
 | Requirements | EQ-1, EQ-2, EQ-4, EQ-5, EQ-8, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T22, T25, T26, T28.
 
 - todo — Use the T57 server-only client with matching T56 request and receipt identities.
+
+- todo — Use shared verified proposal and receipt contracts. Independently verify the current grant for each read or decision.

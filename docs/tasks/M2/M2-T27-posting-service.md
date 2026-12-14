@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T27-posting-service |
 | Base | milestone/M2 |
-| Depends on | T12, T15, T21, T24, T26, T25 |
+| Depends on | T12, T15, T21, T24, T26, T25, T60 |
 | Requirements | EQ-1, EQ-2, EQ-4, EQ-5, EQ-8, EQ-11, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T12, T15, T21, T24, T26.
 
 - todo — Check resulting ledger capacity before requesting review. Respect the T23 and T25 cumulative row and byte limits as well as the tighter of all applicable decoder and export limits.
+
+- todo — Use shared verified inputs. Validate the complete resulting ledger, evidence and export capacity before proposal and execution.

@@ -169,9 +169,9 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T24](M2/M2-T24-transaction-sources.md) | Bind transactions to exact instruments and consents | todo | `task/M2-T24-transaction-sources` | 0 | Wait for T23. |
 | [M2-T25](M2/M2-T25-ledger-read.md) | Read complete scoped OCF revisions with current authority | changes_requested | `task/M2-T25-ledger-read` | 3 | Round 3 blocked. After two fixes and personal diff review, split out T58 to enforce distinct membership versions at storage. Resume the read adapter on that base. |
 | [M2-T26](M2/M2-T26-equity-transport.md) | Add authenticated private Equity request transport | todo | `task/M2-T26-equity-transport` | 0 | Worker receiver and authorization only. Use T56 contracts at POST /equity. T57 owns the caller. T28 enables the handlers. |
-| [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Check resulting ledger capacity before requesting review. Respect the T23 and T25 cumulative row and byte limits as well as the tighter of all applicable decoder and export limits. |
+| [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Use shared verified inputs. Validate the complete resulting ledger, evidence and export capacity before proposal and execution. |
 | [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Wait for T27. |
-| [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Use the T57 server-only client with matching T56 request and receipt identities. |
+| [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Use shared verified proposal and receipt contracts. Independently verify the current grant for each read or decision. |
 | [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Wait for T12, T28, T29. |
 | [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Use T53 for the authorized manifest metadata and audit record, then recheck the current grant and ledger revision before release. |
 | [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Wait for T28, T29. |
@@ -201,6 +201,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T56](M2/M2-T56-equity-wire.md) | Define the Equity worker command and receipt contracts | in_review | `task/M2-T56-equity-wire` | 0 | PR #120 at 95d1a30. Fresh independent review assigned. |
 | [M2-T57](M2/M2-T57-equity-client.md) | Send scoped Equity commands from the authenticated web server | todo | `task/M2-T57-equity-client` | 0 | Wait for T04, T56. |
 | [M2-T58](M2/M2-T58-grant-version.md) | Prevent repeated membership versions after edits or reinstatement | todo | `task/M2-T58-grant-version` | 0 | Wait for T48 to finish the preceding migration. Resolves the access race in T25 round 3 across all exact-grant comparisons. |
+| [M2-T59](M2/M2-T59-proposal-identity.md) | Verify the exact database batch and proposal digests | todo | `task/M2-T59-proposal-identity` | 0 | Wait for T06, T47, T54. |
+| [M2-T60](M2/M2-T60-review-contracts.md) | Validate and bind proposal detail and decision results | todo | `task/M2-T60-review-contracts` | 0 | Wait for T48, T56, T59, T12, T15. |
 
 ## Local verification environment
 
