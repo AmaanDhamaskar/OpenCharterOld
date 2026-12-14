@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T70-worker-restart-test |
 | Base | milestone/M2 |
 | Depends on | T26 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T26.
 
 - in_progress — Executor assigned the worker restart fixture only. Ensure the fake RPC and worker loopback ports are distinct, preserve all denial checks and verify repeated restarts.
+
+- in_review — PR #129 at 78212b9. Fresh independent review assigned.
