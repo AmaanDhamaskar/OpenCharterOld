@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Align proposal and read transaction classification in the new migration and prove the read-side denials under grant and catalog changes.
 
 - in_review — PR #137 at 445dd3f. Submission and retrieval cover both stakeholder change events. Rollback tests exercise foreign grants and catalog changes. Second independent review assigned.
+
+- in_review — APPROVE. Hosted run 49324428881 passed. Rollback-only database checks, 47 OCF transaction types, foreign and stale grants and independent version suppression verified.
