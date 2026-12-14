@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T75-task-layout |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Requested by owner. Independent of ongoing browser checks.
 
 - in_progress — Executor assigned a small repository test for the owner’s folder convention and relative task links. Keep the check independent of milestone and task counts.
+
+- in_review — PR #93 at 71ca824. Fresh independent review assigned.
