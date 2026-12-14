@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T17-instrument-replay |
 | Base | milestone/M2 |
 | Depends on | T16, T63 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Implement awards and warrants. Compose T63 convertible history and T16 issued shares to prove reconciliation without duplicating their calculations.
 
 - todo — T74 now owns warrants and T20 composes them. T17 focuses on award and option transitions, RSA treatment and reconciliation with T16 and T63.
+
+- in_progress — Executor assigned award and option replay. Reconcile stock results and principal using T16 and T63. T74 handles warrants separately. Preserve exact quantities and reject unsupported terms.
