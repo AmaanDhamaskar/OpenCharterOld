@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T72-history-sources |
 | Base | milestone/M1 |
 | Depends on | T41, T51, T52, T55, T57, T58, T63 |
@@ -39,3 +39,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 requires a test of the shared deadline during an audited T63 read that follows a successful metadata lookup.
 
 - changes_requested — First fix assigned to cover expiry during the second stage of a decision source check.
+
+- in_review — PR #84 at d32f861. Fresh second review assigned after adding a regression for the shared ten-second selection deadline across metadata and the audited read.
