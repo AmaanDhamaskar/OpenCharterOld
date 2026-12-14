@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T16-vault-ui |
 | Base | milestone/M1 |
 | Depends on | T07, T09, T28, T41, T45, T47, T48, T55 |
@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #82 at ab92936. Fresh second review assigned for request deadlines without AbortSignal.any, cancellation during a delayed file read and retry identity.
 
 - in_review — APPROVE. Hosted run 49195266983 passed. Independent checks passed with 2,066 unit and 53 browser tests. The reviewer verified cancellation, timer cleanup and identical retry payloads.
+
+- done — PR #82 squash-merged. Round 2 approved. Vault users can create documents and append versions with explicit scope and privilege controls.
