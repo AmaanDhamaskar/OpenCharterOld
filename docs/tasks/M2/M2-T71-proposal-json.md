@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T71-proposal-json |
 | Base | milestone/M2 |
 | Depends on | T54, T48, T59 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T54, T48, T59.
 
 - in_progress — Executor assigned the T48 and T22 byte decoder. Preserve T54 file limits separately and test multi-file proposal envelopes near capacity.
+
+- in_review — PR #136 at ae6ce3e. Fresh independent review assigned.
