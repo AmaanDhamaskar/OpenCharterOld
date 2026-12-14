@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T81-holder-mapping |
 | Base | milestone/M2 |
 | Depends on | T23, T58 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned in the unmerged 02600 migration. Keep associations only in the restricted decision journal. Use an opaque audit reference and test audit read isolation. Correct the fictional SQL records.
 
 - changes_requested — Fix 1 includes the private journal and audit isolation plus the is_anonymous field on the Auth test doubles in vault_write_races.sh and term_decision_races.sh as needed. Both scripts apply the entire migration sequence. Recheck all three race suites.
+
+- in_review — PR #148 at a246d30. Second independent review assigned for opaque audit entries, verification restrictions, realistic SQL fixtures and all three race suites.
