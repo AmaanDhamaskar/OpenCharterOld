@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — Round 2 still running. CI 49292349380 now passes migrations. Auth browser fixture at auth.spec.ts line 550 tries to change existing membership identities. Extend test scope to seed stable IDs on creation and rerun this browser path. Keep production safeguards intact.
 
 - changes_requested — Round 2 blocked. Unjournaled legacy grant versions can recur, and the access pagination fixture mutates membership IDs.
+
+- changes_requested — Fix 2 assigned. Rotate uncertain legacy grant IDs atomically and preserve the audit trail and obsolete IDs. Test stale access forms. Assign deterministic fixture IDs on insert and rerun authenticated browser coverage.
