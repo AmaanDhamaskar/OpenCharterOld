@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T22-approval-requests |
 | Base | milestone/M2 |
 | Depends on | T04, T06, T47 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Sole migration executor assigned after T47. Require explicit authorized human approval or rejection of the exact review digest. Serialize against grant and ledger changes. No posting.
 
 - in_review — PR #112 at 198a2ab. Fresh independent review assigned.
+
+- changes_requested — Round 1 found contention on the company row before authorization and no concurrency proof of the grant and revision rechecks.
