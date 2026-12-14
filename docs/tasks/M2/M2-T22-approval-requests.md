@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T22-approval-requests |
 | Base | milestone/M2 |
 | Depends on | T04, T06, T47 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #112 at 35f5c96. Fix 1 checks admin before locking and after waiting. Isolated races exercise foreign denial and grant and revision changes. Independent second review assigned.
 
 - in_review — APPROVE. Hosted run 49275144051 passed. 18 rollback suites and disposable races passed. Independent rerun verified authorization before lock wait and both grant and revision checks.
+
+- done — PR #112 squash-merged. One explicit admin decision per proposal with exact digest and grant versions. Decision and audit commit together.
