@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #91 at 792bc80. Fresh reviewer assigned after interruption of round 1 before verdict. Recheck all stages on the unchanged task head.
 
 - changes_requested — Round 1 found that the form accepts overlong fields but does not identify which value to correct or explain the limit.
+
+- changes_requested — First fix assigned for field-specific, accessible guidance on rejected inputs. Preserve valid Unicode values and prove correction and resubmission in the browser.
