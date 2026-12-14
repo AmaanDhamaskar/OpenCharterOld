@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #106 at 98e636e. Fresh independent review assigned.
 
 - changes_requested — PR #106 round 1 requests precise date-time and email formats, and rejection of boxed primitive values whose serialization can change the validated payload.
+
+- changes_requested — Fix 1 assigned on PR #106. Enforce draft-07 format contracts and JSON stability with offline regressions.
