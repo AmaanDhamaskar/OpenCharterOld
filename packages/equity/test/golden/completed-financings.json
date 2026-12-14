@@ -1,0 +1,172 @@
+{
+  "derivation": {
+    "lumen": "The bridge note records USD 100000.00 on 2024-03-15. Its maturity conversion yields 106000 shares at USD 1.0000, or USD 106000.0000 by multiplication. The repurchase retires all 106000 shares and its price is disposition evidence. Each SAFE records its own investment amount, USD 200000.00 and USD 800000.00 respectively.",
+    "stock": "9007199254740993 shares at EUR 0.1250 each are worth one eighth of the share count at the recorded unit price. The quotient is 1125899906842624 with remainder 1, giving EUR 1125899906842624.1250. The stated consideration is equipment and the separate USD cost basis is USD 15.00."
+  },
+  "lumen": {
+    "cutoff": "2025-12-31",
+    "asOfCounts": [
+      { "date": "2024-03-14", "financings": 0, "links": 0 },
+      { "date": "2024-03-15", "financings": 1, "links": 0 },
+      { "date": "2025-03-14", "financings": 1, "links": 0 },
+      { "date": "2025-03-15", "financings": 2, "links": 1 },
+      { "date": "2025-04-30", "financings": 2, "links": 1 },
+      { "date": "2025-05-01", "financings": 2, "links": 2 },
+      { "date": "2025-08-31", "financings": 2, "links": 2 },
+      { "date": "2025-09-01", "financings": 3, "links": 2 }
+    ],
+    "financings": [
+      {
+        "financingId": "lumen-financing-bridge-note",
+        "name": "Bridge note financing",
+        "date": "2024-03-15",
+        "issuanceIds": ["lumen-tx-issue-bridge-note"]
+      },
+      {
+        "financingId": "lumen-financing-bridge-preferred",
+        "name": "Bridge preferred conversion",
+        "date": "2025-03-15",
+        "issuanceIds": ["lumen-tx-issue-bridge-preferred"]
+      },
+      {
+        "financingId": "lumen-financing-safe",
+        "name": "Post-money SAFE financing",
+        "date": "2025-09-01",
+        "issuanceIds": ["lumen-tx-issue-safe-a", "lumen-tx-issue-safe-b"]
+      }
+    ],
+    "issuances": [
+      {
+        "issuanceId": "lumen-tx-issue-bridge-note",
+        "securityId": "lumen-security-bridge-note",
+        "date": "2024-03-15",
+        "objectType": "TX_CONVERTIBLE_ISSUANCE",
+        "investor": {
+          "id": "lumen-holder-bridge",
+          "legalName": "Glass Lantern Bridge Fund"
+        },
+        "instrument": { "convertibleType": "NOTE" },
+        "recordedAmounts": [
+          {
+            "field": "investment_amount",
+            "amount": "100000.00",
+            "currency": "USD"
+          }
+        ]
+      },
+      {
+        "issuanceId": "lumen-tx-issue-bridge-preferred",
+        "securityId": "lumen-security-bridge-preferred",
+        "date": "2025-03-15",
+        "objectType": "TX_STOCK_ISSUANCE",
+        "investor": {
+          "id": "lumen-holder-bridge",
+          "legalName": "Glass Lantern Bridge Fund"
+        },
+        "instrument": {
+          "stockClass": {
+            "id": "lumen-bridge-preferred",
+            "name": "Bridge Preferred",
+            "type": "PREFERRED"
+          }
+        },
+        "quantity": "106000",
+        "considerationText": "USD 100,000 principal and USD 6,000 accrued interest.",
+        "recordedAmounts": [
+          { "field": "share_price", "amount": "1.0000", "currency": "USD" }
+        ],
+        "sharePriceTimesQuantity": {
+          "amount": "106000.0000",
+          "currency": "USD"
+        },
+        "parent": {
+          "transactionId": "lumen-tx-convert-bridge-note",
+          "objectType": "TX_CONVERTIBLE_CONVERSION",
+          "role": "result"
+        }
+      },
+      {
+        "issuanceId": "lumen-tx-issue-safe-a",
+        "securityId": "lumen-security-safe-a",
+        "date": "2025-09-01",
+        "objectType": "TX_CONVERTIBLE_ISSUANCE",
+        "investor": {
+          "id": "lumen-holder-safe-a",
+          "legalName": "Paper Comet Capital"
+        },
+        "instrument": { "convertibleType": "SAFE" },
+        "recordedAmounts": [
+          {
+            "field": "investment_amount",
+            "amount": "200000.00",
+            "currency": "USD"
+          }
+        ]
+      },
+      {
+        "issuanceId": "lumen-tx-issue-safe-b",
+        "securityId": "lumen-security-safe-b",
+        "date": "2025-09-01",
+        "objectType": "TX_CONVERTIBLE_ISSUANCE",
+        "investor": {
+          "id": "lumen-holder-safe-b",
+          "legalName": "Copper Sundial Partners"
+        },
+        "instrument": { "convertibleType": "SAFE" },
+        "recordedAmounts": [
+          {
+            "field": "investment_amount",
+            "amount": "800000.00",
+            "currency": "USD"
+          }
+        ]
+      }
+    ],
+    "linkedTransactions": [
+      {
+        "transactionId": "lumen-tx-convert-bridge-note",
+        "objectType": "TX_CONVERTIBLE_CONVERSION",
+        "date": "2025-03-15",
+        "sources": [
+          {
+            "issuanceId": "lumen-tx-issue-bridge-note",
+            "securityId": "lumen-security-bridge-note",
+            "date": "2024-03-15"
+          }
+        ],
+        "results": [
+          {
+            "issuanceId": "lumen-tx-issue-bridge-preferred",
+            "securityId": "lumen-security-bridge-preferred",
+            "date": "2025-03-15"
+          }
+        ]
+      },
+      {
+        "transactionId": "lumen-tx-repurchase-preferred",
+        "objectType": "TX_STOCK_REPURCHASE",
+        "date": "2025-05-01",
+        "sources": [
+          {
+            "issuanceId": "lumen-tx-issue-bridge-preferred",
+            "securityId": "lumen-security-bridge-preferred",
+            "date": "2025-03-15"
+          }
+        ],
+        "results": []
+      }
+    ]
+  },
+  "stock": {
+    "quantity": "9007199254740993",
+    "considerationText": "Laboratory equipment contributed in kind.",
+    "recordedAmounts": [
+      { "field": "share_price", "amount": "+0.1250", "currency": "EUR" },
+      { "field": "cost_basis", "amount": "15.00", "currency": "USD" }
+    ],
+    "sharePriceTimesQuantity": {
+      "amount": "1125899906842624.1250",
+      "currency": "EUR"
+    }
+  }
+}
