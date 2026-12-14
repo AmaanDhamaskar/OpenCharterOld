@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T47-proposal-storage |
 | Base | milestone/M2 |
 | Depends on | T04, T06 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — PR #107 round 1 found a positive SQL fixture missing issuer fields and linked class and stakeholder. T05 independently rejects the incomplete issuer.
 
 - changes_requested — Fix 1 assigned. Verify the positive synthetic batches and complete references at both ledger heads without losing the denial or retry coverage.
+
+- in_review — PR #107 at 79e4a52. Fix 1 completes references at both heads. Orchestrator confirmed T05 accepts all four positive objects. Independent second review assigned.
