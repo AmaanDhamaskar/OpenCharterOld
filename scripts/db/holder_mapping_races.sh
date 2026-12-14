@@ -6,8 +6,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 fail() { echo "$*" >&2; exit 1; }
 [[ $# -eq 0 ]] || fail 'Usage: bash scripts/db/holder_mapping_races.sh'
 
-mapping_migration=supabase/migrations/20261201002600_holder_mapping.sql
-[[ -f "$mapping_migration" ]] || fail 'The holder mapping migration is missing.'
+session_migration=supabase/migrations/20261201002800_equity_rpc_session.sql
+[[ -f "$session_migration" ]] || fail 'The Equity RPC session migration is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail "The local Docker image $image is required."
@@ -74,7 +74,7 @@ SQL
   for migration in supabase/migrations/*.sql; do
     cat "$migration"
     printf '\n'
-    if [[ "$migration" == "$mapping_migration" ]]; then break; fi
+    if [[ "$migration" == "$session_migration" ]]; then break; fi
   done
   cat <<'SQL'
 create schema holder_race;

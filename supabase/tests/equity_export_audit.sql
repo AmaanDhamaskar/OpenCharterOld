@@ -89,7 +89,7 @@ $$;
 create function pg_temp.export_call(
   p_grant_label text, p_revision bigint, p_format text default 'ocf',
   p_changes jsonb default '{}', p_role text default 'authenticated',
-  p_is_anonymous boolean default false
+  p_is_anonymous jsonb default 'false'
 )
 returns jsonb language plpgsql as $$
 declare
@@ -103,9 +103,9 @@ begin
     'membership_id', original.id, 'membership_updated_at', original.updated_at,
     'ledger_revision', p_revision, 'format', p_format
   ) || p_changes;
-  perform set_config('request.jwt.claims', jsonb_build_object(
-    'sub', args ->> 'jwt_actor', 'role', p_role, 'is_anonymous', p_is_anonymous
-  )::text, true);
+  perform set_config('request.jwt.claims', (jsonb_build_object('sub', args ->> 'jwt_actor', 'role', p_role)
+    || case when p_is_anonymous is null then '{}'::jsonb
+      else jsonb_build_object('is_anonymous', p_is_anonymous) end)::text, true);
   execute format('set local role %I', p_role);
   receipt := public.authorize_equity_export(
     (args ->> 'company_id')::uuid, (args ->> 'actor_id')::uuid, (args ->> 'membership_id')::uuid,
@@ -192,7 +192,7 @@ begin
   perform pg_temp.export_assert(pg_temp.export_audit_count() = before_count + 4,
     'one audit per authorized role request');
 
-  perform pg_temp.export_verify(pg_temp.export_call('home-member-grant', 1, 'csv'),
+  perform pg_temp.export_verify(pg_temp.export_call('home-member-grant', 1, 'csv', p_is_anonymous => null),
     'home-member-grant', 1, 'csv', null);
   perform pg_temp.export_verify(pg_temp.export_call('away-admin-grant', 1),
     'away-admin-grant', 1, 'ocf', jsonb_build_object('ledger_revision', '1', 'metadata', away_metadata));
@@ -229,6 +229,7 @@ declare
   field_name text;
   output_format text;
   former_grant export_original_grants;
+  invalid_flag jsonb;
 begin
   foreach role_name in array array['advisor', 'unscoped-member', 'unscoped-counsel', 'unscoped-finance'] loop
     perform pg_temp.export_denied(format('select pg_temp.export_call(%L, 3, ''csv'')',
@@ -239,9 +240,11 @@ begin
       'select pg_temp.export_call(''home-admin-grant'', 3, ''csv'', ''{}'', %L)', role_name),
       '42501', role_name || ' has no execute permission');
   end loop;
-  perform pg_temp.export_denied(
-    'select pg_temp.export_call(''home-admin-grant'', 3, ''csv'', ''{}'', ''authenticated'', true)',
-    '42501', 'anonymous Auth user denied even with matching grant');
+  foreach invalid_flag in array array['true', '"false"', '"true"', '0', '[]', '{}', 'null']::jsonb[] loop
+    perform pg_temp.export_denied(format(
+      'select pg_temp.export_call(''home-admin-grant'', 3, ''csv'', p_is_anonymous => %L)', invalid_flag),
+      '42501', 'export denies flag ' || invalid_flag::text, 'Equity export authority unavailable');
+  end loop;
   perform pg_temp.export_denied($sql$
     select pg_temp.export_call('home-admin-grant', 3, 'csv', '{"jwt_actor":null}')
   $sql$, '42501', 'missing authenticated subject');

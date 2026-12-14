@@ -135,23 +135,26 @@ begin
 end;
 $$;
 
-create function pg_temp.equity_read_claims(p_actor text, p_is_anonymous boolean default false)
+create function pg_temp.equity_read_claims(p_actor text, p_is_anonymous jsonb default 'false')
 returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claim.sub', '', true);
-  perform set_config('request.jwt.claims', jsonb_build_object(
+  perform set_config('request.jwt.claims', (jsonb_build_object(
     'sub', case when p_actor is not null then pg_temp.equity_read_id(p_actor) end,
-    'role', 'authenticated', 'is_anonymous', p_is_anonymous
-  )::text, true);
+    'role', 'authenticated'
+  ) || case when p_is_anonymous is null then '{}'::jsonb
+    else jsonb_build_object('is_anonymous', p_is_anonymous) end)::text, true);
 end;
 $$;
 
-create function pg_temp.equity_read_decide(p_request jsonb, p_choice text)
+create function pg_temp.equity_read_decide(
+  p_request jsonb, p_choice text, p_is_anonymous jsonb default 'false'
+)
 returns jsonb language plpgsql as $$
 declare
   receipt jsonb;
 begin
-  perform pg_temp.equity_read_claims('admin');
+  perform pg_temp.equity_read_claims('admin', p_is_anonymous);
   set local role authenticated;
   receipt := public.record_equity_decision((p_request ->> 'company_id')::uuid, (p_request ->> 'request_id')::uuid,
     p_request ->> 'review_sha256', p_choice, pg_temp.equity_read_id('homeadmin-grant'), pg_temp.equity_read_version());
@@ -218,6 +221,8 @@ begin
     end if;
     perform pg_temp.equity_read_denied('select opencharter_private.equity_read_head(null)',
       '42501', 'private helper execute denied');
+    perform pg_temp.equity_read_denied('select opencharter_private.equity_review_actor()',
+      '42501', 'private session actor execute denied');
     reset role;
   end loop;
 
@@ -236,12 +241,6 @@ begin
     reset role;
   end loop;
 
-  perform pg_temp.equity_read_claims('admin', true);
-  set local role authenticated;
-  perform pg_temp.equity_read_denied(format('select public.list_pending_equity_proposals(%L,%L,%L,0)',
-    home, pg_temp.equity_read_id('homeadmin-grant'), grant_version),
-    '42501', 'anonymous Auth token rejected despite matching grant', 'Equity read authority unavailable');
-  reset role;
 end;
 $$;
 
@@ -268,6 +267,9 @@ declare
   worker_result jsonb;
   changed jsonb;
   initial_audit_count bigint;
+  initial_event_count bigint;
+  invalid_flag jsonb;
+  invalid_flags constant jsonb[] := array['true', '"false"', '"true"', '0', '[]', '{}', 'null']::jsonb[];
 begin
   perform pg_temp.equity_read_claims('admin');
   set local role authenticated;
@@ -348,10 +350,53 @@ begin
     '22023', 'digest must have canonical syntax', 'Invalid Equity read');
   reset role;
 
-  approval := pg_temp.equity_read_decide(approve_target, 'approve');
-  rejected := pg_temp.equity_read_decide(reject_target, 'reject');
-  select count(*) into initial_audit_count from public.audit_log where company_id = home;
+  perform pg_temp.equity_read_claims('admin', null);
+  set local role authenticated;
+  perform pg_temp.equity_read_assert(
+    public.list_pending_equity_proposals(home, admin_grant, grant_version, 0, 2) = first_page
+    and pg_temp.equity_read_pending(imported) = detail, 'legacy sessions get the same pending list and exact proposal');
+  reset role;
 
+  select count(*) into initial_audit_count from public.audit_log where company_id = home;
+  select count(*) into initial_event_count from public.events where company_id = home;
+  foreach invalid_flag in array invalid_flags loop
+    perform pg_temp.equity_read_claims('admin', invalid_flag);
+    set local role authenticated;
+    perform pg_temp.equity_read_denied(format('select public.list_pending_equity_proposals(%L,%L,%L,0)',
+      home, admin_grant, grant_version), '42501', 'list denies flag ' || invalid_flag::text,
+      'Equity read authority unavailable');
+    perform pg_temp.equity_read_denied(format('select pg_temp.equity_read_pending(%L)', approve_target),
+      '42501', 'exact pending read denies flag ' || invalid_flag::text, 'Equity read authority unavailable');
+    reset role;
+    perform pg_temp.equity_read_denied(
+      format('select pg_temp.equity_read_decide(%L, %L, %L)', approve_target, 'approve', invalid_flag),
+      '42501', 'decision denies flag ' || invalid_flag::text, 'Equity decision authority unavailable');
+  end loop;
+  perform pg_temp.equity_read_assert(
+    initial_audit_count = (select count(*) from public.audit_log where company_id = home)
+    and initial_event_count = (select count(*) from public.events where company_id = home)
+    and not exists (select 1 from public.equity_decisions where company_id = home),
+    'denied reads and decisions leave no decision, event or audit');
+
+  approval := pg_temp.equity_read_decide(approve_target, 'approve');
+  rejected := pg_temp.equity_read_decide(reject_target, 'reject', null);
+  select count(*) into initial_audit_count from public.audit_log where company_id = home;
+  select count(*) into initial_event_count from public.events where company_id = home;
+
+  foreach invalid_flag in array invalid_flags loop
+    perform pg_temp.equity_read_claims('admin', invalid_flag);
+    set local role authenticated;
+    perform pg_temp.equity_read_denied(format('select pg_temp.equity_read_status(%L)', approve_target),
+      '42501', 'recovery denies flag ' || invalid_flag::text, 'Equity read authority unavailable');
+    reset role;
+  end loop;
+  perform pg_temp.equity_read_claims('admin', null);
+  set local role authenticated;
+  perform pg_temp.equity_read_assert(pg_temp.equity_read_status(reject_target) = rejected,
+    'legacy session recovers the exact rejection receipt');
+  reset role;
+
+  perform pg_temp.equity_read_claims('admin');
   set local role authenticated;
   perform pg_temp.equity_read_assert(
     pg_temp.equity_read_status(approve_target) = approval and pg_temp.equity_read_status(reject_target) = rejected,
@@ -427,6 +472,7 @@ begin
 
   perform pg_temp.equity_read_assert(
     initial_audit_count + 1 = (select count(*) from public.audit_log where company_id = home)
+    and initial_event_count + 1 = (select count(*) from public.events where company_id = home)
     and (select count(*) = 3 from public.equity_decisions where company_id = home)
     and not exists (select 1 from public.equity_postings where company_id = home),
     'reads leave decisions, audit and ledger unchanged');

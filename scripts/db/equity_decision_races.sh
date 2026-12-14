@@ -9,6 +9,8 @@ fail() { echo "$*" >&2; exit 1; }
 read_migration=supabase/migrations/20261201002100_equity_proposal_reads.sql
 version_migration=supabase/migrations/20261201002200_membership_versions.sql
 [[ -f "$read_migration" && -f "$version_migration" ]] || fail 'The Equity read or membership version migration is missing.'
+session_migration=supabase/migrations/20261201002800_equity_rpc_session.sql
+[[ -f "$session_migration" ]] || fail 'The Equity RPC session migration is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail "The local Docker image $image is required."
@@ -63,7 +65,10 @@ create role service_role bypassrls;
 create role supabase_auth_admin;
 create schema auth;
 grant usage on schema auth to authenticated, service_role;
-create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text);
+create table auth.users (
+  id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text,
+  is_anonymous boolean not null default false
+);
 create function auth.jwt() returns jsonb language sql stable as $$
   select nullif(current_setting('request.jwt.claims', true), '')::jsonb;
 $$;
@@ -83,6 +88,12 @@ SQL
   done
   cat scripts/db/membership_version_upgrade.sql "$version_migration"
   printf '%s\n' 'select equity_race.check_reinstated_grants(true);' 'select equity_race.check_rotated_grants();'
+  for migration in supabase/migrations/*.sql; do
+    [[ "$migration" > "$version_migration" ]] || continue
+    cat "$migration"
+    printf '\n'
+    if [[ "$migration" == "$session_migration" ]]; then break; fi
+  done
   cat scripts/db/equity_decision_races.sql
 } 2>/dev/null | sql setup >/dev/null 2>&1 || fail 'Could not migrate or seed the disposable Equity decision database.'
 
@@ -126,6 +137,8 @@ select equity_race.expect_denial('admin-request', 'admin', '42501', 'Equity deci
   p_grant => md5('reviewer-grant')::uuid);
 select equity_race.expect_denial('admin-request', 'admin', '42501', 'Equity decision authority unavailable',
   p_version => equity_race.grant_version() - interval '1 microsecond');
+select equity_race.expect_denial('admin-request', 'admin', '42501', 'Equity decision authority unavailable',
+  p_is_anonymous => 'null'::jsonb);
 SQL
 finish_writer
 

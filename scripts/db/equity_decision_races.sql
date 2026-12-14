@@ -33,7 +33,8 @@ reset role;
 
 create function equity_race.expect_denial(
   p_request text, p_actor text, p_state text, p_message text,
-  p_grant uuid default null, p_version timestamptz default equity_race.grant_version()
+  p_grant uuid default null, p_version timestamptz default equity_race.grant_version(),
+  p_is_anonymous jsonb default 'false'
 )
 returns void language plpgsql as $$
 declare
@@ -43,7 +44,7 @@ begin
   select * into strict proposal from public.equity_proposals
   where company_id = md5('home')::uuid and submission_id = md5(p_request)::uuid;
   perform set_config('request.jwt.claims', jsonb_build_object('sub', md5(p_actor)::uuid,
-    'role', 'authenticated', 'is_anonymous', false)::text, true);
+    'role', 'authenticated', 'is_anonymous', p_is_anonymous)::text, true);
 
   set local role authenticated;
   perform public.record_equity_decision(proposal.company_id, proposal.id, encode(proposal.review_sha256, 'hex'),

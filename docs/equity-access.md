@@ -28,17 +28,24 @@ private operations.
 
 After migration `20261201002700_equity_ledger_session.sql`, reads of the OCF projection require
 the `authenticated` database role, a signed-in Supabase Auth subject, and a current membership with
-effective Equity scope in the row's company. As with the transaction-evidence and export RPCs,
-Supabase anonymous Auth sessions are denied even if they have a matching membership.
-
-The direct policy accepts signed claims with JSON boolean `is_anonymous: false` or with
-`is_anonymous` omitted for legacy sessions. Boolean `true`, JSON null, strings, numbers, arrays and
-objects are denied. Keep anonymous sign-ins disabled in Supabase Auth as required for
-[membership enrollment](decisions/0006-membership-invitations.md#credential-ownership-at-enrollment).
+effective Equity scope in the row's company.
 
 The read projection exposes `company_id`, `id`, `ledger_revision`, `source`, `position`,
 `object_type`, `ocf_id` and `payload`. SQL `anon` and `service_role` have no direct read access.
 Direct writes are denied. This policy uses the existing PostgreSQL 17 runtime.
+
+## Authenticated Equity RPCs
+
+Migration `20261201002800_equity_rpc_session.sql` applies the direct ledger session check to pending
+and exact proposal reads, decision recording and recovery, transaction-evidence reads, export
+authorization, holder mapping reads and decisions, and access to protected holder audit entries.
+Each accepts a signed-in subject with a JSON boolean `is_anonymous: false` or with the flag omitted
+for legacy sessions. Boolean `true`, JSON null, strings, numbers, arrays and objects are denied even
+when the subject has a matching grant. Holder mapping and audit access still require the applicable
+verified Auth user and current membership checks.
+
+Keep anonymous sign-ins disabled in Supabase Auth as required for
+[membership enrollment](decisions/0006-membership-invitations.md#credential-ownership-at-enrollment).
 
 ## Ledger changes and scenario sharing
 

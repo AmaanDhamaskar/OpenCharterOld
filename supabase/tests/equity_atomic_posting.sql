@@ -519,7 +519,7 @@ select pg_temp.post_assert((pg_temp.post_attempt('stakeholder-change-sources') -
   'approved stakeholder change events post with or without exact evidence');
 
 create function pg_temp.post_evidence_items(p_actor text, p_ids uuid[], p_tenant text default 'home',
-  p_at timestamptz default null, p_database_role text default 'authenticated', p_auth_anon boolean default false,
+  p_at timestamptz default null, p_database_role text default 'authenticated', p_is_anonymous jsonb default 'false',
   p_grant_actor text default null)
 returns jsonb language plpgsql as $$
 declare
@@ -530,8 +530,9 @@ declare
 begin
   select * into grant_row from public.memberships
   where company_id = company and user_id = pg_temp.post_id(coalesce(p_grant_actor, p_actor));
-  perform set_config('request.jwt.claims', jsonb_build_object('sub', actor, 'role', p_database_role,
-    'is_anonymous', p_auth_anon)::text, true);
+  perform set_config('request.jwt.claims', (jsonb_build_object('sub', actor, 'role', p_database_role)
+    || case when p_is_anonymous is null then '{}'::jsonb
+      else jsonb_build_object('is_anonymous', p_is_anonymous) end)::text, true);
   execute format('set local role %I', p_database_role);
   result := public.read_posted_equity_evidence(company, coalesce(grant_row.id, gen_random_uuid()),
     coalesce(p_at, grant_row.updated_at, now()), p_ids);
@@ -569,6 +570,7 @@ declare
   actor text;
   role_name text;
   original_grant timestamptz;
+  invalid_flag jsonb;
   request uuid[] := array[home_neither, home_both, home_instrument, home_consent];
   expected jsonb := jsonb_build_array(
     jsonb_build_object('transaction_row_id', home_neither, 'instrument', null, 'consent', null),
@@ -589,8 +591,13 @@ begin
     perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L, p_database_role => %L)',
       'admin', request, role_name), '42501', 'function execution denied to ' || role_name);
   end loop;
-  perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L, p_auth_anon => true)', 'admin', request),
-    '42501', 'anonymous authenticated user cannot borrow a grant');
+  perform pg_temp.post_assert(pg_temp.post_evidence_items('counsel', request, p_is_anonymous => null) = expected,
+    'legacy session receives the same exact transaction evidence');
+  foreach invalid_flag in array array['true', '"false"', '"true"', '0', '[]', '{}', 'null']::jsonb[] loop
+    perform pg_temp.post_denied(
+      format('select pg_temp.post_evidence_items(%L, %L, p_is_anonymous => %L)', 'counsel', request, invalid_flag),
+      '42501', 'transaction evidence denies flag ' || invalid_flag::text);
+  end loop;
   perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L, p_grant_actor => %L)',
     'counsel', request, 'finance'), '42501', 'eligible reader cannot use another eligible reader''s current grant');
 
