@@ -85,7 +85,7 @@ function reply(
   });
 }
 
-function successfulRead(
+function readThroughPreAuth(
   objects: ReturnType<typeof object>[] = [],
   membership = grant,
 ) {
@@ -98,6 +98,17 @@ function successfulRead(
       reply(objects.slice(offset, offset + 250), objects.length, offset),
     );
   }
+  fetchMock
+    .mockResolvedValueOnce(reply(heads, objects.length))
+    .mockResolvedValueOnce(reply([membership]));
+  return heads;
+}
+
+function successfulRead(
+  objects: ReturnType<typeof object>[] = [],
+  membership = grant,
+) {
+  const heads = readThroughPreAuth(objects, membership);
   fetchMock
     .mockResolvedValueOnce(reply(heads, objects.length))
     .mockResolvedValueOnce(reply([membership]));
@@ -134,7 +145,10 @@ describe("readEquityLedger", () => {
       verify.mock.calls[0][0],
     );
     expect(getUser).toHaveBeenCalledExactlyOnceWith("fake-caller-token");
-    expect(fetchMock.mock.invocationCallOrder.at(-1)).toBeLessThan(
+    expect(fetchMock.mock.invocationCallOrder.at(-3)).toBeLessThan(
+      getUser.mock.invocationCallOrder[0],
+    );
+    expect(fetchMock.mock.invocationCallOrder.at(-2)).toBeGreaterThan(
       getUser.mock.invocationCallOrder[0],
     );
     const queries = fetchMock.mock.calls.map(([url, init]) => {
@@ -182,7 +196,16 @@ describe("readEquityLedger", () => {
       },
       {
         path: "/rest/v1/ocf_objects",
+        select: "company_id,id,ledger_revision::text,position",
         order: "ledger_revision.desc,position.desc",
+        limit: "1",
+      },
+      { path: "/rest/v1/memberships", user_id: `eq.${userId}` },
+      {
+        path: "/rest/v1/ocf_objects",
+        select: "company_id,id,ledger_revision::text,position",
+        order: "ledger_revision.desc,position.desc",
+        limit: "1",
       },
       { path: "/rest/v1/memberships", user_id: `eq.${userId}` },
     ]);
@@ -202,7 +225,7 @@ describe("readEquityLedger", () => {
         revision: "0",
         objects: [],
       });
-      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(fetchMock).toHaveBeenCalledTimes(6);
       expect(verify).toHaveBeenCalledTimes(2);
       expect(getUser).toHaveBeenCalledExactlyOnceWith("fake-caller-token");
     },
@@ -266,7 +289,7 @@ describe("readEquityLedger", () => {
     [[{ ...grant, id: otherId }], "changed"],
     [[{ ...grant, updated_at: "2026-12-01T12:00:00.123457+00:00" }], "changed"],
   ] as const)(
-    "rejects removed, replaced or edited grants on the final check",
+    "rejects removed, replaced or edited grants before final Auth",
     async (rows, code) => {
       const first = object(1);
       fetchMock
@@ -291,7 +314,7 @@ describe("readEquityLedger", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("rejects post-read expiry while the final grant response is in flight", async () => {
+  it("rejects post-read expiry while the pre-Auth grant response is in flight", async () => {
     const now = Date.now();
     vi.useFakeTimers();
     vi.setSystemTime(now);
@@ -308,7 +331,7 @@ describe("readEquityLedger", () => {
     });
   });
 
-  it("rejects a bearer Auth revokes during the final grant request", async () => {
+  it("rejects a bearer Auth revokes during the pre-Auth grant request", async () => {
     const first = object(1);
     let revoked = false;
     getUser.mockImplementation(async () =>
@@ -331,6 +354,58 @@ describe("readEquityLedger", () => {
     expect(getUser).toHaveBeenCalledExactlyOnceWith("fake-caller-token");
   });
 
+  it.each([
+    { change: "removal", rows: [], code: "forbidden" },
+    {
+      change: "scope revocation",
+      rows: [{ ...grant, workspace_scopes: [] }],
+      code: "forbidden",
+    },
+    {
+      change: "removal and replacement",
+      rows: [{ ...grant, id: otherId }],
+      code: "changed",
+    },
+    {
+      change: "a microsecond version change",
+      rows: [{ ...grant, updated_at: "2026-12-01T12:00:00.123457+00:00" }],
+      code: "changed",
+    },
+  ])("rejects $change during final Auth", async ({ rows, code }) => {
+    const heads = readThroughPreAuth([object(1)]);
+    let activeGrants = [grant];
+    getUser.mockImplementationOnce(async () => {
+      activeGrants = rows;
+      return { data: { user: { id: userId } }, error: null };
+    });
+    fetchMock
+      .mockImplementationOnce(async () =>
+        reply(
+          activeGrants[0]?.workspace_scopes.includes("equity") ? heads : [],
+        ),
+      )
+      .mockImplementationOnce(async () => reply(activeGrants));
+
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({ code });
+    expect(getUser).toHaveBeenCalledExactlyOnceWith("fake-caller-token");
+  });
+
+  it("rejects grant removal during the post-Auth head recheck", async () => {
+    const heads = readThroughPreAuth([object(1)]);
+    let activeGrants = [grant];
+    fetchMock
+      .mockImplementationOnce(async () => {
+        const response = reply(heads);
+        activeGrants = [];
+        return response;
+      })
+      .mockImplementationOnce(async () => reply(activeGrants));
+
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+  });
+
   it("rejects a different user returned by the final Auth check", async () => {
     successfulRead([object(1)]);
     getUser.mockResolvedValueOnce({
@@ -351,6 +426,54 @@ describe("readEquityLedger", () => {
     });
     await expect(readEquityLedger(selection)).rejects.toMatchObject({
       code: "unauthenticated",
+    });
+  });
+
+  it.each(["pre-Auth grant read", "final Auth"] as const)(
+    "rejects a posting committed during the %s",
+    async (during) => {
+      const first = object(1);
+      const next = object(1, 2);
+      let latest = first;
+      let total = 1;
+      function post() {
+        latest = next;
+        total += 1;
+      }
+
+      fetchMock
+        .mockResolvedValueOnce(reply([grant]))
+        .mockResolvedValueOnce(reply([headOf(first)]))
+        .mockResolvedValueOnce(reply([first]))
+        .mockResolvedValueOnce(reply([headOf(first)]))
+        .mockImplementationOnce(async () => {
+          if (during === "pre-Auth grant read") post();
+          return reply([grant]);
+        })
+        .mockImplementationOnce(async () => reply([headOf(latest)], total))
+        .mockResolvedValueOnce(reply([grant]));
+      getUser.mockImplementationOnce(async () => {
+        if (during === "final Auth") post();
+        return { data: { user: { id: userId } }, error: null };
+      });
+
+      await expect(readEquityLedger(selection)).rejects.toMatchObject({
+        code: "changed",
+      });
+    },
+  );
+
+  it.each([
+    { change: "head identity", id: otherId, total: 1 },
+    { change: "exact count", id: object(1).id, total: 2 },
+  ])("rejects a changed $change after Auth", async ({ id, total }) => {
+    const [head] = readThroughPreAuth([object(1)]);
+    fetchMock
+      .mockResolvedValueOnce(reply([{ ...head, id }], total))
+      .mockResolvedValueOnce(reply([grant]));
+
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "changed",
     });
   });
 
@@ -490,6 +613,8 @@ describe("readEquityLedger", () => {
         .mockResolvedValueOnce(reply([headOf(first)]))
         .mockResolvedValueOnce(page)
         .mockResolvedValueOnce(reply([headOf(first)]))
+        .mockResolvedValueOnce(reply([grant]))
+        .mockResolvedValueOnce(reply([headOf(first)]))
         .mockResolvedValueOnce(reply([grant]));
       const result = readEquityLedger(selection);
       if (expected === null) {
@@ -510,6 +635,38 @@ describe("readEquityLedger", () => {
       elapsed = 10_000;
       return { data: { user: { id: userId } }, error: null };
     });
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "timeout",
+    });
+    expect(verify.mock.calls[0][0].aborted).toBe(true);
+  });
+
+  it("rejects expiry while the post-Auth grant response is in flight", async () => {
+    vi.useFakeTimers();
+    const heads = readThroughPreAuth([object(1)]);
+    fetchMock
+      .mockResolvedValueOnce(reply(heads))
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(session.expiry);
+        return reply([grant]);
+      });
+
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+  });
+
+  it("rejects a post-Auth recheck that runs beyond the monotonic deadline", async () => {
+    const heads = readThroughPreAuth([object(1)]);
+    let elapsed = 0;
+    vi.stubGlobal("performance", { now: () => elapsed });
+    fetchMock
+      .mockResolvedValueOnce(reply(heads))
+      .mockImplementationOnce(async () => {
+        elapsed = 10_000;
+        return reply([grant]);
+      });
+
     await expect(readEquityLedger(selection)).rejects.toMatchObject({
       code: "timeout",
     });

@@ -253,24 +253,28 @@ async function openRead({ companyId, userId }: Input, signal: AbortSignal) {
   if (objects.length !== total || !sameIdentity(head, objects.at(-1)))
     throw unavailable();
 
-  // Confirm the same workspace session, head and grant before the final Auth check.
   const currentSession = await verifySession();
   if (currentSession.bearer !== bearer || currentSession.expiry !== expiry) {
     throw new EquityLedgerReadError("unauthenticated");
   }
-  const current = await readHead();
-  const currentGrant = await readGrant();
-  if (
-    current.total !== total ||
-    !sameIdentity(current.head, head) ||
-    currentGrant.id !== grant.id ||
-    currentGrant.updated_at !== grant.updated_at ||
-    currentGrant.role !== grant.role ||
-    currentGrant.workspace_scopes.join() !== grant.workspace_scopes.join()
-  ) {
-    throw new EquityLedgerReadError("changed");
+
+  async function confirmSnapshot() {
+    const current = await readHead();
+    const currentGrant = await readGrant();
+    if (
+      current.total !== total ||
+      !sameIdentity(current.head, head) ||
+      currentGrant.id !== grant.id ||
+      currentGrant.updated_at !== grant.updated_at ||
+      currentGrant.role !== grant.role ||
+      currentGrant.workspace_scopes.join() !== grant.workspace_scopes.join()
+    ) {
+      throw new EquityLedgerReadError("changed");
+    }
   }
 
+  // Bracket Auth's verification instant with matching head, count and grant reads.
+  await confirmSnapshot();
   const client = await createSessionClient(signal);
   if (!client) throw unavailable();
   requireLiveSession();
@@ -282,6 +286,7 @@ async function openRead({ companyId, userId }: Input, signal: AbortSignal) {
   if (error || data.user?.id !== userId) {
     throw new EquityLedgerReadError("unauthenticated");
   }
+  await confirmSnapshot();
   return { companyId, revision: head?.ledger_revision ?? "0", objects };
 }
 
