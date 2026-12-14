@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T15-ocf-relationships |
 | Base | milestone/M2 |
 | Depends on | T05 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the internal reference and replay index. Keep one issuer, distinct ID domains, typed links and deterministic ordering. No shared API or arithmetic changes.
 
 - in_review — PR #114 at 36d1de0. Fresh independent review assigned.
+
+- changes_requested — Round 1 found rejected award returns, missing concrete vesting dependencies and a balance changing plans without an explicit return.
