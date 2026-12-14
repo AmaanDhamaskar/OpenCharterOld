@@ -23,6 +23,8 @@ function getBreadcrumb(pathname: string, groups: readonly SidebarGroup[]) {
       : pathname === `${href}/vault` || pathname.startsWith(`${href}/vault/`),
   );
 
+  if (pathname === "/search") return [{ label: "Search documents" }];
+
   if (access && pathname.startsWith("/settings/access/")) {
     return [access, { label: "Company access" }];
   }
@@ -41,10 +43,12 @@ function getBreadcrumb(pathname: string, groups: readonly SidebarGroup[]) {
 export function WorkspaceShell({
   company,
   groups,
+  canSearch,
   children,
 }: {
   company: string;
   groups: readonly SidebarGroup[];
+  canSearch: boolean;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -101,6 +105,16 @@ export function WorkspaceShell({
         <>
           <Breadcrumb items={getBreadcrumb(pathname, groups)} />
           <div className="ml-auto flex flex-wrap items-center gap-2 max-md:[&_kbd]:hidden">
+            {canSearch && pathname !== "/search" && (
+              <Link
+                href="/search"
+                prefetch={false}
+                className="oc-button"
+                data-variant="quiet"
+              >
+                Search documents
+              </Link>
+            )}
             <CommandPalette
               commands={groups.flatMap((group) =>
                 group.items.map((item) => ({

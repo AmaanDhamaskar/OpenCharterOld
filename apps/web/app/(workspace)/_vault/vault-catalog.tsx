@@ -22,20 +22,30 @@ export function VaultCatalog({
 }) {
   return (
     <>
-      <nav aria-label="Folders" className="mb-5 flex flex-wrap gap-2">
-        {[undefined, ...vaultFolderSchema.options].map((value) => (
-          <Link
-            key={value ?? "all"}
-            href={vaultCatalogPath(scope, value)}
-            prefetch={false}
-            aria-current={folder === value ? "page" : undefined}
-            className="oc-button"
-            data-variant="quiet"
-          >
-            {value ? folderLabels[value] : "All folders"}
-          </Link>
-        ))}
-      </nav>
+      <div className="mb-5 flex flex-wrap justify-between gap-2">
+        <nav aria-label="Folders" className="flex flex-wrap gap-2">
+          {[undefined, ...vaultFolderSchema.options].map((value) => (
+            <Link
+              key={value ?? "all"}
+              href={vaultCatalogPath(scope, value)}
+              prefetch={false}
+              aria-current={folder === value ? "page" : undefined}
+              className="oc-button"
+              data-variant="quiet"
+            >
+              {value ? folderLabels[value] : "All folders"}
+            </Link>
+          ))}
+        </nav>
+        <Link
+          href="/search"
+          prefetch={false}
+          className="oc-button"
+          data-variant="secondary"
+        >
+          Search vault
+        </Link>
+      </div>
       {items.length === 0 ? (
         <EmptyState
           title="No documents"

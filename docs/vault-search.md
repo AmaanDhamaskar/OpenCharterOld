@@ -56,7 +56,7 @@ Zod 4.6.7 is MIT. Search adds no settings, dependencies or provider calls.
 
 ## Calling search from the web server
 
-T18 calls `searchVault(expectedIdentity, input, signal?)` from
+The web search route calls `searchVault(expectedIdentity, input, signal?)` from
 `apps/web/lib/vault/search.ts`. Capture `expectedIdentity` (`companyId` and `userId`)
 from the authenticated server context. Use a same-origin POST or a protected Server
 Action. A route should verify the origin against the configured app URL, send
@@ -83,3 +83,24 @@ distinguish a partial search from a completed search. The helper rejects a denie
 invalid or unavailable request with a fixed `VaultError` code. Show failure separately
 from a successful empty window and omit upstream diagnostics from the browser response.
 The helper reuses the existing web and worker configuration and dependency pins.
+
+## Using search in the workspace
+
+Open **Search documents** in the toolbar or **Search vault** in the vault catalog.
+Search covers the current company’s accessible nonprivileged documents with ready
+extracted text, across the workspaces assigned to the caller. One query uses both
+lexical and offline semantic ranking. Each match shows its document title, page
+and snippet. Select the match to open that page of the exact cited version.
+Select **Search more documents** to include another window. The result status
+indicates when more documents remain, even if the loaded windows have no matches.
+
+The form submits to `POST /api/vault/search`. The hydrated client sends an
+`application/json` body containing the query, optional `afterDocumentId`,
+`expectedCompanyId` and `expectedUserId`. The expected IDs bind the form to
+its authenticated session, and the server independently verifies both before
+searching. The route checks the configured `APP_URL` origin and host. Results
+and fixed error codes are uncached. A native form submission receives a static
+JavaScript requirement notice with a link back to search. The hydrated client keeps query text, results
+and pagination in page memory without putting them in URLs. The web integration
+uses the existing configuration and the pinned Next.js 16.4.6, React 19.3.1 and
+Zod 4.6.7 packages (MIT).
