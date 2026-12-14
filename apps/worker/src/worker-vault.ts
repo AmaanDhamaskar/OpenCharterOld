@@ -1,4 +1,4 @@
-import { loadMasterKey } from "@opencharter/signing";
+import { loadMasterKey, type CompanyKeyWrapper } from "@opencharter/signing";
 import { createEditMetadataHandler } from "./documents/catalog.ts";
 import { createVaultDownloadHandler } from "./documents/download.ts";
 import { createVaultServiceRpc } from "./documents/service-rpc.ts";
@@ -9,7 +9,9 @@ import { createVaultSearchHandler } from "./documents/vault-search.ts";
 import { createSupabaseVaultAuthorizer } from "./vault-auth.ts";
 import type { VaultRouteOptions } from "./vault.ts";
 
-export function createWorkerVaultOptions(): VaultRouteOptions {
+export function createWorkerVaultOptions(
+  companyKeys?: CompanyKeyWrapper,
+): VaultRouteOptions {
   const authorize = createSupabaseVaultAuthorizer(process.env);
   const rpc = createVaultServiceRpc();
   if (!authorize || !rpc) return { authorize };
@@ -17,9 +19,8 @@ export function createWorkerVaultOptions(): VaultRouteOptions {
   const handlers: NonNullable<VaultRouteOptions["handlers"]> = {
     editMetadata: createEditMetadataHandler(rpc),
   };
-  let companyKeys;
   try {
-    companyKeys = loadMasterKey();
+    companyKeys ??= loadMasterKey();
   } catch {
     return { authorize, handlers };
   }

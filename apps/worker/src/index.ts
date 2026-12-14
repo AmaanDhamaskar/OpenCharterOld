@@ -1,3 +1,6 @@
+import { loadMasterKey, type CompanyKeyWrapper } from "@opencharter/signing";
+import { createExtractionRpc } from "./documents/extraction-rpc.ts";
+import { runDocumentExtraction } from "./documents/extraction-worker.ts";
 import { createHealthServer } from "./health.ts";
 import { createWorkerVaultOptions } from "./worker-vault.ts";
 
@@ -9,17 +12,52 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
   process.exit(1);
 }
 
-const server = createHealthServer(createWorkerVaultOptions());
+const companyId = process.env.WORKER_EXTRACTION_COMPANY_ID;
+const rpc = companyId ? createExtractionRpc(companyId) : null;
+if (companyId && !rpc) {
+  console.error(
+    "Extraction requires a valid WORKER_EXTRACTION_COMPANY_ID, NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.",
+  );
+  process.exit(1);
+}
+
+let companyKeys: CompanyKeyWrapper | undefined;
+if (rpc) {
+  try {
+    companyKeys = loadMasterKey();
+  } catch {
+    console.error("Extraction requires a valid APP_ENCRYPTION_KEY.");
+    process.exit(1);
+  }
+}
+
+const server = createHealthServer(createWorkerVaultOptions(companyKeys));
+const shutdown = new AbortController();
+function stop() {
+  if (shutdown.signal.aborted) return;
+  shutdown.abort();
+  server.close();
+}
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, stop);
+}
 server.on("error", () => {
   console.error("Worker health server could not start.");
   process.exitCode = 1;
+  stop();
 });
-server.listen(port, host, () => {
+server.listen(port, host, async () => {
+  if (shutdown.signal.aborted) return;
   console.info(
     `Worker health server listening at http://${host}:${port}/health`,
   );
+  if (!rpc || !companyKeys) return;
+  try {
+    await runDocumentExtraction({ rpc, companyKeys, signal: shutdown.signal });
+  } catch {
+    console.error("Worker extraction stopped unexpectedly.");
+    process.exitCode = 1;
+    stop();
+  }
 });
-
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => server.close());
-}

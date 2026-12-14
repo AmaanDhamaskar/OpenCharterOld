@@ -17,6 +17,7 @@ import { releasePort, reservePort } from "./auth-browser-process.mjs";
 
 const blocked = {
   APP_ENCRYPTION_KEY: "synthetic-master-key",
+  WORKER_EXTRACTION_COMPANY_ID: "a1000000-0000-4000-8000-000000000001",
   OPENAI_API_KEY: "synthetic-model-key",
   VAULT_WORKER_ORIGIN: "https://worker.example.test",
   NEXT_PUBLIC_UNKNOWN_SETTING: "synthetic-public-setting",

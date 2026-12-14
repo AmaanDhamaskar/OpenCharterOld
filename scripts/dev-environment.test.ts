@@ -12,6 +12,7 @@ test("root dev forwards the web and worker shell settings only to their respecti
   };
   const worker = {
     WORKER_HEALTH_PORT: "3001",
+    WORKER_EXTRACTION_COMPANY_ID: "a1000000-0000-4000-8000-000000000001",
     APP_ENCRYPTION_KEY: "fictional-master-key",
     SUPABASE_SERVICE_ROLE_KEY: "fictional-service-key",
     OPENCHARTER_CONVERTER_LIBREOFFICE: "/opt/fictional-libreoffice",
