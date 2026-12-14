@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T19-record-ui |
 | Base | milestone/M1 |
 | Depends on | T03, T10, T32, T36, T37, T46, T55, T69 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T46 for profile and appointment reads and saves. T19 owns the accessible forms, exact vault and directory links and browser tests.
 
 - todo — T69 supplies the dated appointment editor, list and browser tests. Link it from the profile. Use T55 for exact charter and bylaws navigation. Its version links are sufficient without T16’s upload controls. T23 still verifies the combined workflow.
+
+- in_progress — Executor assigned the company profile and existing directory and appointment links. Use T46 and exact T55 paths. Reuse T69’s distinction between same-title documents, preserve stale-edit checks and defer stock-class facts to OCF in M2.
