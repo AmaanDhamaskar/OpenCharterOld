@@ -11,6 +11,7 @@ import {
 import { supabaseConfig } from "../auth/config";
 import { getEquityLedgerSession } from "../auth/session";
 import { createSessionClient } from "../auth/supabase";
+import { EquitySessionBinding } from "./index";
 
 export { EquityLedgerReadError };
 
@@ -84,6 +85,23 @@ export function readBoundEquityLedger(input: unknown, signal?: AbortSignal) {
     input,
     openSession,
     ({ snapshot, selection }) => ({ snapshot, selection }),
+    signal,
+  );
+}
+
+export function readEquityProposalSelection(
+  input: unknown,
+  signal?: AbortSignal,
+) {
+  let readSession: EquitySessionBinding;
+  return readBoundEquityLedgerSnapshot(
+    { mode: "continuation", selection: input },
+    async (...args) => {
+      const session = await openSession(...args);
+      readSession = new EquitySessionBinding(session.bearer, session.expiry);
+      return session;
+    },
+    ({ selection }) => ({ selection, readSession }),
     signal,
   );
 }

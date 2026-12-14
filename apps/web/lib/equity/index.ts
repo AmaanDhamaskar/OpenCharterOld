@@ -10,6 +10,7 @@ import {
   type EquityCommand,
   type EquityResponse,
 } from "@opencharter/core";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { getEquityWorkerSession } from "../auth/session";
 import { privateWorkerEndpoint } from "../private-worker";
@@ -41,6 +42,23 @@ export class EquityWorkerError extends Error {
   constructor(readonly code: keyof typeof messages) {
     super(messages[code]);
     this.name = "EquityWorkerError";
+  }
+}
+
+/** Compare two verified sessions without exporting their bearer or fingerprint. */
+export class EquitySessionBinding {
+  readonly #fingerprint: string;
+  readonly #expiry: number;
+
+  constructor(bearer: string, expiry: number) {
+    this.#fingerprint = createHash("sha256").update(bearer).digest("hex");
+    this.#expiry = expiry;
+  }
+
+  matches(other: EquitySessionBinding) {
+    return (
+      this.#fingerprint === other.#fingerprint && this.#expiry === other.#expiry
+    );
   }
 }
 
@@ -92,6 +110,7 @@ async function verifyEquityAuthority(
 export async function sendEquityCommand(
   input: EquityCommand,
   cancellation?: AbortSignal,
+  readSession?: EquitySessionBinding,
 ): Promise<EquityResponse> {
   const deadline = performance.now() + DEADLINE_MS;
   const deadlineController = new AbortController();
@@ -127,7 +146,13 @@ export async function sendEquityCommand(
       checkActive,
     );
     checkActive();
-    if (expiry <= Date.now()) throw new EquityWorkerError("unauthenticated");
+    if (
+      expiry <= Date.now() ||
+      (readSession &&
+        !new EquitySessionBinding(bearer, expiry).matches(readSession))
+    ) {
+      throw new EquityWorkerError("unauthenticated");
+    }
 
     dispatched = true;
     const bytes = await postEquityWorker(endpoint, bearer, body, signal);
