@@ -26,9 +26,9 @@ The operation checks the caller's exact admin grant before entering the company 
 the company lock it checks and locks that grant, binds the approval and proposal to every supplied
 identifier and digest, and hashes the submitted OCF batch with the [storage digest](equity-storage.md#approval-and-batch-identity).
 For a fresh posting it also checks the current head, locks and checks the original proposer's
-grant, and rechecks each exact evidence version in the current nonprivileged Equity catalog. The
-proposal retains the approved evidence links. [M2-T24](tasks/M2/M2-T24-transaction-sources.md) adds
-durable transaction-to-evidence links.
+grant, and rechecks each exact evidence version in the current nonprivileged Equity catalog.
+The posting retains its link to the approved request and its immutable evidence. Authorized
+Equity readers can retrieve [the transaction's instrument and consent versions](equity-transaction-sources.md).
 
 The company lock serializes the projected [reader limits](equity-reading.md). The existing and
 incoming rows together must fit within 5,000 rows and 16 MiB of decoded page JSON. The byte check

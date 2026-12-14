@@ -412,3 +412,248 @@ select pg_temp.post_assert((select sum(octet_length(objects::text)) from posting
 select pg_temp.post_denied($$select pg_temp.post_attempt('byte-over')$$, '54000',
   'cumulative projected byte limit includes duplicated UTF-8 ID', 'Equity ledger byte limit exceeded');
 select pg_temp.post_count(1, 1, 'byte-limit');
+
+-- T24 evidence sources are the exact reviewed vault IDs, even for documents
+-- with the same title or when a newer version exists before posting.
+insert into public.company_keys (company_id, wrapped_key)
+select pg_temp.post_id('away'), wrapped_key from public.company_keys where company_id = pg_temp.post_id('home');
+
+insert into public.documents (company_id, id, title, folder, workspace_scope, privileged, created_by)
+select pg_temp.post_id(tenant), pg_temp.post_id(document), 'Fictional instrument', 'equity', scope, privileged,
+  pg_temp.post_id(actor)
+from (values ('home', 'consent', 'equity', false, 'admin'), ('home', 'privileged', 'legal', true, 'admin'),
+  ('home', 'record-doc', 'record', false, 'admin'), ('away', 'foreign-doc', 'equity', false, 'foreign'))
+  as documents(tenant, document, scope, privileged, actor);
+
+insert into public.document_versions (
+  company_id, document_id, id, version_number, media_type, size_bytes, content_sha256, encrypted_payload, created_by
+)
+select pg_temp.post_id(tenant), pg_temp.post_id(document), pg_temp.post_id(document || '-v1'), 1,
+  'application/pdf', 1, repeat('0', 64), jsonb_build_object(
+    'formatVersion', 1, 'nonce', repeat('A', 16), 'tag', repeat('A', 22), 'ciphertext', 'AA'), pg_temp.post_id(actor)
+from (values ('home', 'consent', 'admin'), ('home', 'privileged', 'admin'), ('home', 'record-doc', 'admin'),
+  ('away', 'foreign-doc', 'foreign')) as versions(tenant, document, actor);
+
+create function pg_temp.post_evidence_link(p_transaction text, p_kind text, p_document text, p_version text)
+returns jsonb language sql stable as $$
+  select jsonb_build_object('transaction_id', p_transaction, 'kind', p_kind,
+    'document_id', pg_temp.post_id(p_document), 'document_version_id', pg_temp.post_id(p_version));
+$$;
+
+create temporary table transaction_sources as
+select jsonb_agg(o.payload || jsonb_build_object('id', name, 'security_id', name || '-security') order by name) as objects,
+  jsonb_build_array(pg_temp.post_evidence_link('both', 'instrument', 'instrument', 'instrument-v1'),
+    pg_temp.post_evidence_link('both', 'consent', 'consent', 'consent-v1'),
+    pg_temp.post_evidence_link('only-consent', 'consent', 'consent', 'consent-v1')) as evidence
+from public.ocf_objects as o cross join unnest(array['both', 'only-consent', 'neither']) as ids(name)
+where o.company_id = pg_temp.post_id('home') and o.ocf_id = 'issuance';
+
+do $$
+declare
+  document text;
+begin
+  foreach document in array array['foreign-doc', 'privileged', 'record-doc', 'missing-doc'] loop
+    perform pg_temp.post_denied(format($sql$select pg_temp.post_prepare('invalid-source',
+      (select objects from transaction_sources), 2,
+      p_evidence => jsonb_build_array(pg_temp.post_evidence_link('both', 'instrument', %L, %L)))$sql$,
+      document, document || '-v1'), '22023', 'unavailable source ' || document);
+  end loop;
+end;
+$$;
+select pg_temp.post_denied($$select pg_temp.post_prepare('wrong-version', (select objects from transaction_sources),
+  2, p_evidence => jsonb_build_array(pg_temp.post_evidence_link('both', 'instrument', 'instrument', 'consent-v1')))$$,
+  '22023', 'version must belong to exact document');
+select pg_temp.post_denied($$select pg_temp.post_prepare('wrong-transaction', (select objects from transaction_sources),
+  2, p_evidence => jsonb_build_array(pg_temp.post_evidence_link('Both', 'instrument', 'instrument', 'instrument-v1')))$$,
+  '22023', 'evidence refers to exact transaction ID');
+
+select pg_temp.post_prepare('exact-sources', objects, 2, p_actor => 'member', p_evidence => evidence)
+from transaction_sources;
+select pg_temp.post_prepare('stale-sources', objects, 2, p_evidence => evidence) from transaction_sources;
+select pg_temp.post_denied($$select pg_temp.post_prepare('exact-sources', (select objects from transaction_sources),
+  2, p_actor => 'member', p_evidence => jsonb_build_array(
+    pg_temp.post_evidence_link('both', 'instrument', 'consent', 'consent-v1')))$$,
+  '23505', 'same-title substitution changes the review digest');
+
+insert into public.document_versions (
+  company_id, document_id, id, version_number, media_type, size_bytes, content_sha256, encrypted_payload, created_by
+)
+select company_id, document_id, pg_temp.post_id('instrument-v2'), 2, media_type, size_bytes, repeat('1', 64),
+  encrypted_payload, created_by
+from public.document_versions where company_id = pg_temp.post_id('home') and id = pg_temp.post_id('instrument-v1');
+select pg_temp.post_denied($$update public.document_versions set content_sha256 = repeat('2', 64)
+  where company_id = pg_temp.post_id('home') and id = pg_temp.post_id('instrument-v1')$$,
+  '55000', 'reviewed content is immutable');
+
+create trigger posting_test_source_failure before insert on public.audit_log
+for each row when (new.action = 'equity.posting.committed') execute function pg_temp.post_inject_failure();
+select pg_temp.post_denied($$select pg_temp.post_attempt('exact-sources')$$, 'P0001', 'evidence batch rolls back with audit');
+select pg_temp.post_count(2, 4);
+drop trigger posting_test_source_failure on public.audit_log;
+select pg_temp.post_assert((pg_temp.post_attempt('exact-sources') ->> 'ledger_revision') = '3', 'retry posts exact evidence');
+select pg_temp.post_denied($$select pg_temp.post_attempt('stale-sources')$$, 'P0002', 'stale approval with evidence');
+select pg_temp.post_count(3, 7);
+
+select pg_temp.post_prepare('foreign-sources', objects, 1, p_actor => 'foreign', p_tenant => 'away',
+  p_evidence => jsonb_build_array(pg_temp.post_evidence_link('both', 'instrument', 'foreign-doc', 'foreign-doc-v1')))
+from transaction_sources;
+select pg_temp.post_assert((pg_temp.post_attempt('foreign-sources') ->> 'ledger_revision') = '2',
+  'foreign company posts its own exact evidence for an identically named OCF transaction');
+
+select pg_temp.post_prepare('stakeholder-change-sources', '[
+  {"id":"relationship-with-sources","object_type":"CE_STAKEHOLDER_RELATIONSHIP",
+    "stakeholder_id":"holder-1","date":"2026-01-02","relationship_started":"INVESTOR"},
+  {"id":"relationship-without-sources","object_type":"CE_STAKEHOLDER_RELATIONSHIP",
+    "stakeholder_id":"holder-1","date":"2026-01-03","relationship_ended":"INVESTOR"},
+  {"id":"status-with-sources","object_type":"CE_STAKEHOLDER_STATUS",
+    "stakeholder_id":"holder-1","date":"2026-01-04","new_status":"ACTIVE"},
+  {"id":"status-without-sources","object_type":"CE_STAKEHOLDER_STATUS",
+    "stakeholder_id":"holder-1","date":"2026-01-05","new_status":"LEAVE_OF_ABSENCE"}
+]'::jsonb, 3, p_actor => 'member', p_evidence => jsonb_build_array(
+  pg_temp.post_evidence_link('relationship-with-sources', 'instrument', 'instrument', 'instrument-v1'),
+  pg_temp.post_evidence_link('relationship-with-sources', 'consent', 'consent', 'consent-v1'),
+  pg_temp.post_evidence_link('status-with-sources', 'instrument', 'instrument', 'instrument-v2'),
+  pg_temp.post_evidence_link('status-with-sources', 'consent', 'consent', 'consent-v1')
+));
+select pg_temp.post_assert((pg_temp.post_attempt('stakeholder-change-sources') ->> 'ledger_revision') = '4',
+  'approved stakeholder change events post with or without exact evidence');
+
+create function pg_temp.post_evidence_items(p_actor text, p_ids uuid[], p_tenant text default 'home',
+  p_at timestamptz default null, p_database_role text default 'authenticated', p_auth_anon boolean default false,
+  p_grant_actor text default null)
+returns jsonb language plpgsql as $$
+declare
+  company uuid := pg_temp.post_id(p_tenant);
+  actor uuid := pg_temp.post_id(p_actor);
+  grant_row public.memberships;
+  result jsonb;
+begin
+  select * into grant_row from public.memberships
+  where company_id = company and user_id = pg_temp.post_id(coalesce(p_grant_actor, p_actor));
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', actor, 'role', p_database_role,
+    'is_anonymous', p_auth_anon)::text, true);
+  execute format('set local role %I', p_database_role);
+  result := public.read_posted_equity_evidence(company, coalesce(grant_row.id, gen_random_uuid()),
+    coalesce(p_at, grant_row.updated_at, now()), p_ids);
+  reset role;
+  perform pg_temp.post_assert(result - 'items' = jsonb_build_object('company_id', company, 'actor_id', actor,
+    'membership_id', grant_row.id, 'membership_updated_at', grant_row.updated_at), 'read identity');
+  return result -> 'items';
+end;
+$$;
+
+do $$
+declare
+  home uuid := pg_temp.post_id('home');
+  away uuid := pg_temp.post_id('away');
+  home_both uuid := (select id from public.ocf_objects where company_id = home and ocf_id = 'both');
+  home_consent uuid := (select id from public.ocf_objects where company_id = home and ocf_id = 'only-consent');
+  home_neither uuid := (select id from public.ocf_objects where company_id = home and ocf_id = 'neither');
+  home_instrument uuid := (select id from public.ocf_objects where company_id = home and ocf_id = 'issuance');
+  relationship_with_sources uuid := (select id from public.ocf_objects
+    where company_id = home and ocf_id = 'relationship-with-sources');
+  relationship_without_sources uuid := (select id from public.ocf_objects
+    where company_id = home and ocf_id = 'relationship-without-sources');
+  status_with_sources uuid := (select id from public.ocf_objects
+    where company_id = home and ocf_id = 'status-with-sources');
+  status_without_sources uuid := (select id from public.ocf_objects
+    where company_id = home and ocf_id = 'status-without-sources');
+  away_both uuid := (select id from public.ocf_objects where company_id = away and ocf_id = 'both');
+  issuer uuid := (select id from public.ocf_objects where company_id = home and ocf_id = 'issuer');
+  instrument jsonb := pg_temp.post_evidence_link('both', 'instrument', 'instrument', 'instrument-v1')
+    - array['transaction_id', 'kind'];
+  instrument_v2 jsonb := pg_temp.post_evidence_link('status-with-sources', 'instrument', 'instrument', 'instrument-v2')
+    - array['transaction_id', 'kind'];
+  consent jsonb := pg_temp.post_evidence_link('both', 'consent', 'consent', 'consent-v1')
+    - array['transaction_id', 'kind'];
+  actor text;
+  role_name text;
+  original_grant timestamptz;
+  request uuid[] := array[home_neither, home_both, home_instrument, home_consent];
+  expected jsonb := jsonb_build_array(
+    jsonb_build_object('transaction_row_id', home_neither, 'instrument', null, 'consent', null),
+    jsonb_build_object('transaction_row_id', home_both, 'instrument', instrument, 'consent', consent),
+    jsonb_build_object('transaction_row_id', home_instrument, 'instrument', instrument, 'consent', null),
+    jsonb_build_object('transaction_row_id', home_consent, 'instrument', null, 'consent', consent)
+  );
+begin
+  foreach actor in array array['admin', 'second-admin', 'member', 'counsel', 'finance'] loop
+    perform pg_temp.post_assert(pg_temp.post_evidence_items(actor, request) = expected,
+      'exact versions and independent missing states for ' || actor);
+  end loop;
+  foreach actor in array array['unscoped', 'advisor', 'foreign', 'guest'] loop
+    perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L)', actor, request),
+      '42501', 'Equity read denied to ' || actor);
+  end loop;
+  foreach role_name in array array['anon', 'service_role'] loop
+    perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L, p_database_role => %L)',
+      'admin', request, role_name), '42501', 'function execution denied to ' || role_name);
+  end loop;
+  perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L, p_auth_anon => true)', 'admin', request),
+    '42501', 'anonymous authenticated user cannot borrow a grant');
+  perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L, p_grant_actor => %L)',
+    'counsel', request, 'finance'), '42501', 'eligible reader cannot use another eligible reader''s current grant');
+
+  perform pg_temp.post_assert(pg_temp.post_evidence_items('counsel', array[
+    relationship_with_sources, status_without_sources, status_with_sources, relationship_without_sources
+  ]) = jsonb_build_array(
+    jsonb_build_object('transaction_row_id', relationship_with_sources, 'instrument', instrument, 'consent', consent),
+    jsonb_build_object('transaction_row_id', status_without_sources, 'instrument', null, 'consent', null),
+    jsonb_build_object('transaction_row_id', status_with_sources, 'instrument', instrument_v2, 'consent', consent),
+    jsonb_build_object('transaction_row_id', relationship_without_sources, 'instrument', null, 'consent', null)
+  ), 'both stakeholder change types return their exact evidence and independent missing links');
+
+  perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L)', 'admin', array[home_both, away_both]),
+    'P0002', 'mixed tenant rows fail the entire request');
+  perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L)', 'admin', array[issuer]),
+    'P0002', 'nontransaction row is unavailable');
+  perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L)', 'admin', array[gen_random_uuid()]),
+    'P0002', 'missing transaction row is unavailable');
+  perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L)', 'admin', array[home_both, home_both]),
+    '22023', 'duplicate transaction rows');
+  perform pg_temp.post_denied($sql$select pg_temp.post_evidence_items('admin', array[null]::uuid[])$sql$,
+    '22023', 'null transaction row');
+  perform pg_temp.post_denied($sql$select pg_temp.post_evidence_items('admin', array_fill(gen_random_uuid(), array[251]))$sql$,
+    '22023', 'oversized evidence request');
+  perform pg_temp.post_assert(pg_temp.post_evidence_items('foreign', array[away_both], 'away') = jsonb_build_array(
+    jsonb_build_object('transaction_row_id', away_both, 'consent', null, 'instrument',
+      pg_temp.post_evidence_link('both', 'instrument', 'foreign-doc', 'foreign-doc-v1') - array['transaction_id', 'kind'])),
+    'same OCF ID resolves by company and posting');
+
+  select updated_at into strict original_grant from public.memberships where company_id = home
+    and user_id = pg_temp.post_id('member');
+  update public.memberships set workspace_scopes = array['record'] where company_id = home
+    and user_id = pg_temp.post_id('member');
+  perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L)', 'member', request),
+    '42501', 'revoked reader scope');
+  update public.memberships set workspace_scopes = array['equity'] where company_id = home
+    and user_id = pg_temp.post_id('member');
+  perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L, p_at => %L)',
+    'member', request, original_grant), '42501', 'restored reader scope cannot reuse an older grant');
+  perform pg_temp.post_assert(pg_temp.post_evidence_items('member', request) = expected,
+    'fresh reader grant works without rewriting original posting history');
+
+  -- Simulate post-commit catalog changes only inside this rollback-only fixture.
+  alter table public.documents disable trigger documents_enforce_privilege;
+  update public.documents set workspace_scope = 'legal', privileged = true
+  where company_id = home and id = pg_temp.post_id('consent');
+  perform pg_temp.post_assert(pg_temp.post_evidence_items('admin', array[home_both]) = jsonb_build_array(
+    jsonb_build_object('transaction_row_id', home_both, 'instrument', instrument, 'consent', null)
+  ), 'ineligible consent is suppressed while the exact instrument remains visible');
+  update public.documents set workspace_scope = 'equity', privileged = false
+  where company_id = home and id = pg_temp.post_id('consent');
+  alter table public.documents enable trigger documents_enforce_privilege;
+
+  delete from public.document_extraction_jobs where company_id = home
+    and document_version_id = pg_temp.post_id('instrument-v1');
+  alter table public.document_versions disable trigger document_versions_append_only;
+  delete from public.document_versions where company_id = home and document_id = pg_temp.post_id('instrument')
+    and id = pg_temp.post_id('instrument-v1');
+  alter table public.document_versions enable trigger document_versions_append_only;
+  perform pg_temp.post_assert(pg_temp.post_evidence_items('counsel', array[home_both, status_with_sources]) =
+    jsonb_build_array(
+      jsonb_build_object('transaction_row_id', home_both, 'instrument', null, 'consent', consent),
+      jsonb_build_object('transaction_row_id', status_with_sources, 'instrument', instrument_v2, 'consent', consent)
+    ), 'missing instrument version is suppressed without substituting the newer version or hiding consent');
+end;
+$$;
