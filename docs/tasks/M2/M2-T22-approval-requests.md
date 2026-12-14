@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #112 at 198a2ab. Fresh independent review assigned.
 
 - changes_requested — Round 1 found contention on the company row before authorization and no concurrency proof of the grant and revision rechecks.
+
+- changes_requested — Fix 1 assigned. Check the exact admin grant before the company lock and again under lock. Add scoped local concurrency tests of both rechecks and foreign denial on a disposable database.
