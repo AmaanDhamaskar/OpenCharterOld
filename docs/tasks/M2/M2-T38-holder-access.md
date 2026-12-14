@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T38-holder-access |
 | Base | milestone/M2 |
-| Depends on | T23, T24, T20, T81 |
+| Depends on | T23, T24, T20, T81, T88 |
 | Requirements | EQ-10, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T23, T24, T20.
 
 - todo — T81 owns mapping, authority and revocation. Limit this migration to the restricted projection and final authorization checks against T81. Reuse T20 for arithmetic.
+
+- todo — Reuse T88 strict session authority in all holder checks, including projection and delivery.

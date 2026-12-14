@@ -170,7 +170,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T25](M2/M2-T25-ledger-read.md) | Read complete scoped OCF revisions with current authority | done | `task/M2-T25-ledger-read` | 4 | PR #111 squash-merged. Round 4 verified complete RLS-scoped reads around the final bearer verification instant. |
 | [M2-T26](M2/M2-T26-equity-transport.md) | Add authenticated private Equity request transport | done | `task/M2-T26-equity-transport` | 1 | PR #126 squash-merged. Receiver verified with all operations disabled pending T58 and T28. |
 | [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Read existing transaction evidence via T73 alongside T66 before validating a proposal or its execution. |
-| [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Require T83 and T84 before enabling production handlers. Confirm anonymous Auth callers receive no ledger access and cannot initiate a posting even with an otherwise eligible grant. |
+| [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Require T88 strict RPC session checks before activation. Verify rejection of anonymous sessions at every boundary. |
 | [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Use the verified T80 grant and revision for T67 and the T73 review snapshot. |
 | [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Use T77 for authenticated proposal submission. The browser must preserve exact package bytes. |
 | [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Honor T82 export bounds. Use whole-second UTC generated_at for native additions after an import to keep retained metadata within its verified limit. |
@@ -180,7 +180,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T35](M2/M2-T35-equity-dashboard.md) | Show as-of cap tables, checks and completed financings | todo | `task/M2-T35-equity-dashboard` | 0 | Show T73 authorized exact evidence and individual missing-link findings. Keep the whole view unavailable on incomplete reads. |
 | [M2-T36](M2/M2-T36-plans-and-grants.md) | Present vesting, equity pools and grant review | todo | `task/M2-T36-plans-and-grants` | 0 | Wait for T18, T19, T21, T35. |
 | [M2-T37](M2/M2-T37-grant-packets.md) | Prepare grant packets and an approval-bound signature handoff | todo | `task/M2-T37-grant-packets` | 0 | Wait for T36, T24. |
-| [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | todo | `task/M2-T38-holder-access` | 0 | T81 owns mapping, authority and revocation. Limit this migration to the restricted projection and final authorization checks against T81. Reuse T20 for arithmetic. |
+| [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | todo | `task/M2-T38-holder-access` | 0 | Reuse T88 strict session authority in all holder checks, including projection and delivery. |
 | [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Use T81 for explicit admin decisions and current mapping checks. Recheck the exact grant at delivery. |
 | [M2-T40](M2/M2-T40-simulation-engine.md) | Compose deterministic dilution and exit scenarios | todo | `task/M2-T40-simulation-engine` | 0 | Use T49 for exact note prices and T50 for the combined SAFE and priced financing path. Verify every ownership snapshot. |
 | [M2-T41](M2/M2-T41-simulator-controls.md) | Build the interactive Equity simulator | todo | `task/M2-T41-simulator-controls` | 0 | Wait for T03, T35, T40. |
@@ -230,6 +230,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T85](M2/M2-T85-completed-financings.md) | Describe recorded financings from dated issuance evidence | in_progress | `task/M2-T85-completed-financings` | 0 | Executor assigned completed financing rows from the T17 snapshot. Include conversions and investor identities, with recorded amounts separated from derived values. No estimated cash proceeds. |
 | [M2-T86](M2/M2-T86-authorization-history.md) | Track historical stock authorization exceptions | todo | `task/M2-T86-authorization-history` | 0 | Wait for T16, T62. |
 | [M2-T87](M2/M2-T87-conversion-basis.md) | Normalize share positions for as-converted reporting | todo | `task/M2-T87-conversion-basis` | 0 | Wait for T16, T62. |
+| [M2-T88](M2/M2-T88-equity-rpc-session.md) | Require strict session claims across authenticated Equity RPCs | todo | `task/M2-T88-equity-rpc-session` | 0 | Wait for T22, T24, T53, T81, T83. |
 
 ## Local verification environment
 
