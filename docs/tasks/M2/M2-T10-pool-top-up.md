@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #105 at fea6fad. Fresh independent review assigned.
 
 - changes_requested — PR #105 round 1 verified 4,000 synthetic cases. Re-reading a changing timing or rounding field can violate the target and budget.
+
+- changes_requested — Fix 1 assigned. Use a consistent snapshot for every term, exercise changing properties and verify the ownership fractions individually.
