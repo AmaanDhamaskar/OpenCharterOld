@@ -1,4 +1,4 @@
-import Ajv from "ajv";
+import { Ajv } from "ajv";
 import type { OcfJson } from "./json-input.ts";
 import { isEmail } from "./schema-email.ts";
 import { isDate, isDateTime } from "./schema-formats.ts";
