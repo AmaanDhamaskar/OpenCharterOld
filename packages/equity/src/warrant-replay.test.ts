@@ -793,6 +793,48 @@ describe("exercise timing and reference denials", () => {
     ).toMatchObject({ ok: false, code: "inconsistent_edge" });
   });
 
+  it("resolves the outstanding class after an alternative election ends", () => {
+    const preferredElection = {
+      ...trigger("5", "ELECTIVE_IN_RANGE", "preferred"),
+      trigger_id: "seed",
+      start_date: second,
+      end_date: second,
+    };
+    const warrant = {
+      ...exactInitial,
+      exercise_triggers: [trigger("5"), preferredElection],
+    };
+    for (const date of [first, second]) {
+      expect(success(run([warrant], date)).outstanding).toMatchObject([
+        {
+          quantity: { kind: "exact", shares: 5n },
+          targetStockClassId: undefined,
+        },
+      ]);
+    }
+    expect(success(run([warrant], third)).outstanding).toMatchObject([
+      {
+        quantity: { kind: "exact", shares: 5n },
+        targetStockClassId: "common",
+        issuance: warrant,
+        originalIssuance: warrant,
+      },
+    ]);
+    expect(success(run(resultWith(warrant), third)).movements).toMatchObject([
+      { kind: "exercise", stockClassId: "common", shares: 5n },
+    ]);
+    expect(
+      run(
+        resultWith(
+          warrant,
+          { ...stocked, stock_class_id: "preferred" },
+          { ...exercise("initial", ["exercised"]), trigger_id: "seed" },
+        ),
+        third,
+      ),
+    ).toMatchObject({ ok: false, code: "warrant_trigger_date_mismatch" });
+  });
+
   it.each([
     [
       "missing_reference",

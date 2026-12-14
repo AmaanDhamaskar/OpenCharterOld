@@ -167,6 +167,19 @@ function knownTarget(right: JsonFields): string | undefined {
     : undefined;
 }
 
+function resolveTarget(
+  targets: ReadonlySet<string | undefined>,
+  stock: StockReplay,
+  asOf: string,
+): string | undefined {
+  const [target] = targets;
+  return targets.size === 1 &&
+    target !== undefined &&
+    stock.history.stockClassAt(target, { date: asOf })
+    ? target
+    : undefined;
+}
+
 function readTerms(
   issuance: OcfIssuance,
   stock: StockReplay,
@@ -257,20 +270,13 @@ function readTerms(
   if (eligibleThrough !== undefined && eligibleThrough < issuance.date)
     reject("invalid_warrant_dates", issuance);
 
-  const [target] = targets;
-  const targetStockClassId =
-    targets.size === 1 &&
-    target !== undefined &&
-    stock.history.stockClassAt(target, { date: asOf })
-      ? target
-      : undefined;
   return {
     position: Object.freeze({
       issuance,
       originalIssuance,
       holderId: issuance.stakeholder_id,
       quantity,
-      targetStockClassId,
+      targetStockClassId: resolveTarget(targets, stock, asOf),
       eligibleThrough,
     }),
     triggers,
@@ -543,11 +549,29 @@ function replay(stock: StockReplay, asOf: string) {
   const outstanding: WarrantPosition[] = [];
   const expired: WarrantPosition[] = [];
   for (const id of [...active.keys()].sort(compareText)) {
-    const { position, automaticDate } = active.get(id)!;
+    const { position, triggers, automaticDate } = active.get(id)!;
     // All recorded movements on the cutoff day have now been applied.
     if (automaticDate !== undefined && automaticDate <= asOf)
       reject("unresolved_automatic_warrant_settlement", position.issuance);
-    (isExpired(position, asOf) ? expired : outstanding).push(position);
+    if (isExpired(position, asOf)) {
+      expired.push(position);
+      continue;
+    }
+
+    const targets = new Set<string | undefined>();
+    for (const { record, stockClassId } of triggers.values()) {
+      if (
+        record.type !== "ELECTIVE_IN_RANGE" ||
+        textField(record, "end_date")! >= asOf
+      )
+        targets.add(stockClassId);
+    }
+    const targetStockClassId = resolveTarget(targets, stock, asOf);
+    outstanding.push(
+      targetStockClassId === position.targetStockClassId
+        ? position
+        : Object.freeze({ ...position, targetStockClassId }),
+    );
   }
   return Object.freeze({
     outstanding: Object.freeze(outstanding),
