@@ -29,11 +29,12 @@ const intent = "post_native" as const;
 function syntheticToken(
   role: string,
   byte = 1,
-  exp = Math.floor(Date.now() / 1000) + 60,
+  claims: { exp?: number; is_anonymous?: unknown } = {},
 ) {
   const encode = (value: object) =>
     Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${encode({ alg: "HS256" })}.${encode({ role, exp })}.${Buffer.alloc(32, byte).toString("base64url")}`;
+  const exp = Math.floor(Date.now() / 1000) + 60;
+  return `${encode({ alg: "HS256" })}.${encode({ role, exp, ...claims })}.${Buffer.alloc(32, byte).toString("base64url")}`;
 }
 
 const service = syntheticToken("service_role");
@@ -486,6 +487,10 @@ describe("worker Equity proposal RPC", () => {
 
 describe("worker Equity execution RPCs", () => {
   it("loads for the exact original approver, then commits only the immutable approved batch", async () => {
+    admin = {
+      ...admin,
+      accessToken: syntheticToken("authenticated", 7, { is_anonymous: false }),
+    };
     const rpc = adapter();
     const { approved, command, posting } = receipts();
     upstream = (res) => send(res, approved);
@@ -698,6 +703,47 @@ describe("worker Equity execution RPCs", () => {
 });
 
 describe("worker Equity RPC transport", () => {
+  it.each([true, "true", "false", null, 0])(
+    "denies all privileged operations with is_anonymous=%j despite matching grants",
+    async (is_anonymous) => {
+      const rpc = adapter();
+      const { approved, command, posting, proposal } = receipts();
+      const prepared = unwrap(
+        await rpc.prepareProposal(await native(), signal),
+      );
+      // Commit requires an input issued to the exact original bearer.
+      upstream = (res) => send(res, approved);
+      const input = unwrap(
+        await rpc.reads.readExecutionInput(command, admin, signal),
+      );
+      requests = [];
+      proposer = {
+        ...proposer,
+        accessToken: syntheticToken("authenticated", 5, { is_anonymous }),
+      };
+      admin = {
+        ...admin,
+        accessToken: syntheticToken("authenticated", 7, { is_anonymous }),
+      };
+      const denied = { ok: false, error: "denied" };
+      await expect(
+        rpc.reads.readExecutionInput(command, admin, signal),
+      ).resolves.toEqual(denied);
+      upstream = (res) => send(res, posting);
+      await expect(
+        rpc.reads.recoverPosting(command, admin, signal),
+      ).resolves.toEqual(denied);
+      await expect(
+        rpc.writes.commitPosting(input, admin, signal),
+      ).resolves.toEqual(denied);
+      upstream = (res) => send(res, proposal);
+      await expect(
+        rpc.writes.recordProposal(prepared, proposer, signal),
+      ).resolves.toEqual(denied);
+      expect(requests).toHaveLength(0);
+    },
+  );
+
   it("refuses missing credentials, credential crossover, and non-origin or insecure URL forms", async () => {
     for (const bad of [
       { SUPABASE_SERVICE_ROLE_KEY: undefined },
@@ -724,7 +770,10 @@ describe("worker Equity RPC transport", () => {
     await expect(
       rpc.reads.readExecutionInput(
         command,
-        { ...admin, accessToken: syntheticToken("authenticated", 1, 1) },
+        {
+          ...admin,
+          accessToken: syntheticToken("authenticated", 1, { exp: 1 }),
+        },
         signal,
       ),
     ).resolves.toEqual({ ok: false, error: "denied" });

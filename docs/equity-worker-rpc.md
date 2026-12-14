@@ -28,7 +28,8 @@ The adapter uses the worker's configured `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLI
 and `SUPABASE_SERVICE_ROLE_KEY`. The URL must be a bare HTTPS origin or literal `127.0.0.1` HTTP
 for local development. The public key accepts legacy anon JWTs or Supabase publishable keys. The
 privileged RPC transport uses a legacy HS256 service-role JWT. Missing, malformed or crossed
-credentials disable the adapter. The role and expiry read from the caller JWT act as local checks.
+credentials disable the adapter. The adapter checks the caller JWT's role, expiry and optional
+`is_anonymous` claim. If the claim is present, it must be boolean `false`.
 Supabase Auth independently verifies the exact bearer against the actor, then the RLS membership
 query verifies the exact live grant, including role and scopes. Both checks run before RPC dispatch
 and again before returning a successful read. Only these caller checks receive the user bearer and

@@ -64,6 +64,7 @@ const jwtHeader = z.object({ alg: z.string() });
 const jwtClaims = z.object({
   role: z.string(),
   exp: z.int().positive().optional(),
+  is_anonymous: z.boolean().optional(),
 });
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -348,6 +349,7 @@ export function createSupabaseEquityRpc(
       const expiry = (claims?.exp ?? 0) * 1000;
       if (
         claims?.role !== "authenticated" ||
+        claims.is_anonymous === true ||
         bearer.includes(service) ||
         bearer === anon ||
         !Number.isSafeInteger(expiry) ||
