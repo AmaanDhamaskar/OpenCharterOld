@@ -41,19 +41,22 @@ each trial uses one shared day across all branches and restricts the start to ac
 of that day. Dates are civil dates in the four-digit year range,
 with UTC used for calendar arithmetic. Days add elapsed calendar days. Months advance from the original anchor month by
 `length × installment`, then apply the specified day and clamp to the end of the target month.
-`VESTING_START_DAY_OR_LAST_DAY_OF_MONTH` requires a unique preceding start condition and uses
-that recorded start's day even when the relative anchor differs. A zero-length period can occur
-once. A cliff at installment two or later combines the first installments through the cliff on
-its scheduled date.
+`VESTING_START_DAY_OR_LAST_DAY_OF_MONTH` requires exactly one `VESTING_START_DATE` condition in the
+entire graph. That condition must be a prerequisite of the relative condition, directly or through
+other conditions. The rule uses the recorded start's day even when the relative anchor differs. A
+zero-length period can occur once. A cliff at installment two or later combines the first
+installments through the cliff on its scheduled date.
 
 Amounts are allocated in civil date order. On the same date, the ordered `next_condition_ids`
 lists supply sibling priority among installments on that date, including nonadjacent siblings.
 Completion of a prerequisite takes precedence over sibling priority. The resolver first tries
-each list's adjacent preferences, which imply the full order when they can coexist. For a date
-with a conflict, it considers all earlier-to-later pairs in the same-day lists, using
-prerequisite order for the earlier sibling and declared list order for competing preferences.
-It retains each pair that can coexist with the required order and preferences it already kept.
-It visits independent roots by opaque ID and follows their declared links to break ties.
+each list's adjacent preferences, which imply the full order when they can coexist. When a cycle
+occurs, the resolver groups installments connected by same-day prerequisites and adjacent
+preferences. It considers all earlier-to-later sibling pairs only in groups with a cycle, using
+prerequisite order for the earlier sibling and declared list order for competing preferences. It
+retains each pair that can coexist with the required order and preferences it already kept. The
+final ordering breaks ties across all groups by visiting independent roots by opaque ID and
+following their declared links.
 Unresolved conditions are reserved after dated installments in prerequisite order.
 
 ## Exact allocation
@@ -90,8 +93,9 @@ installments per security, including cliff installments and unresolved occurrenc
 budget of 100,000 condition and prerequisite visits across forward and backward passes and up to
 31 unknown start-day trials. Bounds on relative dates use binary searches over four-digit civil
 dates. A graph requiring more visits to converge is unsupported. The same-day ordering pass
-allows 100,000 visits for installment comparisons, sibling pairs and conflict traversal. Dense
-conflicting lists can exceed this budget. T02 bounds exact arithmetic.
+allows 100,000 visits across dates for installment comparisons, sibling pairs, and traversal for
+grouping and conflict resolution. Dense conflict groups can exceed this budget. T02 bounds exact
+arithmetic.
 Unsupported timing and calculation limits return errors without a partial result.
 
 This is an internal API using the existing pinned OCF v1.2.1 schemas and exact arithmetic.

@@ -364,16 +364,16 @@ function orderVestingDay(
   visit: () => void,
 ) {
   if (items.length === 1) return items;
-  function copyPrerequisites() {
+  function copyPrerequisites(installments: readonly DatedInstallment[]) {
     const dependencies = new Map<DatedInstallment, Set<DatedInstallment>>();
-    for (const item of items) {
+    for (const item of installments) {
       const parents = required.get(item);
       if (parents) dependencies.set(item, new Set(parents));
     }
     return dependencies;
   }
 
-  const combined = copyPrerequisites();
+  const combined = copyPrerequisites(items);
   // Adjacent pairs imply the full list order when all lists can coexist.
   for (const siblings of siblingLists) {
     for (let index = 1; index < siblings.length; index++) {
@@ -384,10 +384,81 @@ function orderVestingDay(
   const ordered = orderByDependencies(items, combined);
   if (ordered) return ordered;
 
-  // Expand only the conflicting day. A rejected adjacent pair can still
-  // leave a feasible preference between nonadjacent siblings.
+  for (const group of groupVestingDay(items, siblingLists, combined, visit)) {
+    if (orderByDependencies(group.items, group.dependencies)) continue;
+    const dependencies = copyPrerequisites(group.items);
+    resolveVestingPriorityConflicts(group, dependencies, visit);
+    for (const item of group.items) {
+      const parents = dependencies.get(item);
+      if (parents) combined.set(item, parents);
+      else combined.delete(item);
+    }
+  }
+  // Apply the original date-wide rank among ready installments in every group.
+  return orderByDependencies(items, combined)!;
+}
+
+type VestingDayGroup = {
+  items: DatedInstallment[];
+  dependencies: Map<DatedInstallment, ReadonlySet<DatedInstallment>>;
+  siblingLists: (readonly DatedInstallment[])[];
+};
+
+function groupVestingDay(
+  items: readonly DatedInstallment[],
+  siblingLists: readonly (readonly DatedInstallment[])[],
+  dependencies: ReadonlyMap<DatedInstallment, ReadonlySet<DatedInstallment>>,
+  visit: () => void,
+) {
+  const dependents = new Map<DatedInstallment, Set<DatedInstallment>>();
+  for (const [item, parents] of dependencies) {
+    for (const parent of parents) addDependency(dependents, parent, item);
+  }
+
+  // Each sibling list is connected by its adjacent pairs. Traverse both
+  // directions to find all prerequisites and preferences that can interact.
+  const groups: VestingDayGroup[] = [];
+  const groupByItem = new Map<DatedInstallment, VestingDayGroup>();
+  for (const item of items) {
+    let group = groupByItem.get(item);
+    if (!group) {
+      group = { items: [], dependencies: new Map(), siblingLists: [] };
+      groups.push(group);
+      groupByItem.set(item, group);
+      const pending = [item];
+      while (pending.length > 0) {
+        const current = pending.pop()!;
+        for (const neighbors of [
+          dependencies.get(current),
+          dependents.get(current),
+        ]) {
+          for (const neighbor of neighbors ?? []) {
+            visit();
+            if (groupByItem.has(neighbor)) continue;
+            groupByItem.set(neighbor, group);
+            pending.push(neighbor);
+          }
+        }
+      }
+    }
+    group.items.push(item);
+    const parents = dependencies.get(item);
+    if (parents) group.dependencies.set(item, parents);
+  }
+  for (const siblings of siblingLists)
+    groupByItem.get(siblings[0])!.siblingLists.push(siblings);
+  return groups;
+}
+
+function resolveVestingPriorityConflicts(
+  group: VestingDayGroup,
+  dependencies: Map<DatedInstallment, Set<DatedInstallment>>,
+  visit: () => void,
+) {
+  // A rejected adjacent pair can still leave a feasible preference between
+  // nonadjacent siblings. Expand pairs only in a group with a cycle.
   const priorities = new Map<DatedInstallment, Set<DatedInstallment>>();
-  for (const siblings of siblingLists) {
+  for (const siblings of group.siblingLists) {
     for (const [index, later] of siblings.entries()) {
       for (let earlier = 0; earlier < index; earlier++) {
         visit();
@@ -398,8 +469,7 @@ function orderVestingDay(
 
   // A real prerequisite wins over a preference that would close a cycle.
   // Visit preferences in prerequisite order to break conflicting list ties.
-  const dependencies = copyPrerequisites();
-  const prerequisiteOrder = orderByDependencies(items, dependencies)!;
+  const prerequisiteOrder = orderByDependencies(group.items, dependencies)!;
 
   function dependsOn(earlier: DatedInstallment, later: DatedInstallment) {
     const visited = new Set([earlier]);
@@ -422,7 +492,6 @@ function orderVestingDay(
         addDependency(dependencies, later, earlier);
     }
   }
-  return orderByDependencies(items, dependencies)!;
 }
 
 function scheduleInstallments(

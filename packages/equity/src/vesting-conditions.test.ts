@@ -586,6 +586,82 @@ describe("v1 vesting conditions by security", () => {
     }
   });
 
+  it("keeps a same-day priority conflict separate from 450 paying siblings", () => {
+    const count = 450;
+    const date = "2024-02-04";
+    const siblingIds = Array.from(
+      { length: count },
+      (_, index) => `share-${count - index}`,
+    );
+    const result = resolved(
+      resolveVestingConditions(
+        snapshot([
+          stock("award", count.toString()),
+          terms([
+            { ...absolute("a-first", issuedOn, ["left"]), quantity: "0" },
+            { ...absolute("b-list", issuedOn, siblingIds), quantity: "0" },
+            {
+              ...absolute("c-conflict", issuedOn, ["left", "right"]),
+              quantity: "0",
+            },
+            {
+              ...absolute("d-conflict", issuedOn, ["right", "left"]),
+              quantity: "0",
+            },
+            { ...absolute("left", date), quantity: "0" },
+            { ...absolute("right", date), quantity: "0" },
+            ...siblingIds.map((id) => ({
+              ...absolute(id, date),
+              quantity: "1",
+            })),
+          ]),
+        ]),
+        "award",
+      ),
+    );
+    // Left and right share a conflict group, but the paying siblings rank between them.
+    expect(dated(result).slice(4)).toEqual([
+      ["left", date, "0", "1"],
+      ...siblingIds.map((id) => [id, date, "1", "1"]),
+      ["right", date, "0", "1"],
+    ]);
+    expect(result.unallocatedQuantity.numerator).toBe(0n);
+  });
+
+  it("bounds conflict work when a same-day prerequisite joins two sibling lists", () => {
+    const date = "2024-02-04";
+    const siblingIds = Array.from(
+      { length: 450 },
+      (_, index) => `sib-${index}`,
+    );
+    expect(
+      resolveVestingConditions(
+        snapshot([
+          stock(),
+          terms([
+            { ...absolute("list", issuedOn, siblingIds), quantity: "0" },
+            {
+              ...absolute("first-order", issuedOn, ["left", "right"]),
+              quantity: "0",
+            },
+            {
+              ...absolute("second-order", issuedOn, ["right", "left"]),
+              quantity: "0",
+            },
+            { ...absolute("left", date, ["gate"]), quantity: "0" },
+            { ...absolute("right", date), quantity: "0" },
+            { ...absolute("gate", date, [siblingIds[0]]), quantity: "0" },
+            ...siblingIds.map((id) => ({
+              ...absolute(id, date),
+              quantity: "0",
+            })),
+          ]),
+        ]),
+        "award",
+      ),
+    ).toMatchObject({ ok: false, code: "calculation_limit" });
+  });
+
   it("orders recurring completion before a dependent's same-day installment", () => {
     const result = resolved(
       resolveVestingConditions(
