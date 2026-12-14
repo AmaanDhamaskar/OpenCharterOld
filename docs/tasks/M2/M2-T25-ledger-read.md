@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T25-ledger-read |
 | Base | milestone/M2 |
 | Depends on | T06, T04 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the scoped read adapter. Check exact page counts and head consistency, current membership id and version, caller RLS and restricted column grants.
 
 - in_review — PR #111 at 8b698be. Fresh independent review assigned.
+
+- changes_requested — Round 1 reproduced revocation during the final grant read, numeric token rounding and synchronous work beyond the timeout.
