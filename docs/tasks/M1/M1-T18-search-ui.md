@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T18-search-ui |
 | Base | milestone/M1 |
 | Depends on | T15, T17, T70 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T70 to resolve exact version links with live authority. Merge loaded windows by the T15 comparator and distinguish no matches so far from a completed search, including a continuation on an empty window.
 
 - in_progress — Executor assigned the workspace toolbar, vault catalog search entry and search page with dedicated tests. Use T70 and T17. Keep timeline and workspace content files with T22. Update docs/vault-search.md.
+
+- in_review — PR #94 at 382d0c8. Fresh independent review assigned.
