@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T11-waterfall |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #109 at 0769c99. Fix 2 tests actual scalar and nested exact quantities, traces and conservation for all 15 golden cases. Independent third review assigned.
 
 - in_review — APPROVE. Hosted run 49274250607 passed. All 15 golden cases and 1,005 additional cases independently reproduced. Exact trace and conservation tests passed.
+
+- done — PR #109 squash-merged. Bounded liquidation waterfall and exact payment, tier and residual comparisons.
