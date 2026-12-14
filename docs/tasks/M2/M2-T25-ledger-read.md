@@ -52,3 +52,5 @@ I read the original diff and both fixes through e79c8ef. The before and after co
 - in_review — PR #111 at 4f865b9. Fix 2 checks the exact grant and revision around the final bearer verification. Concurrent changes covered in 72 reader tests. Independent third review assigned.
 
 - changes_requested — Round 3 blocked. After two fixes and personal diff review, split out T58 to enforce distinct membership versions at storage. Resume the read adapter on that base.
+
+- changes_requested — PR #111 at f6a5586. Integrated T58. Rewritten task assigned for round 4. Exercise the restored-grant case and document the point-in-time snapshot guarantee.
