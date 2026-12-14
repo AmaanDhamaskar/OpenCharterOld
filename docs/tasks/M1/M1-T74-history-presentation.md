@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T74-history-presentation |
 | Base | milestone/M1 |
 | Depends on | T51, T52, T57, T58, T72 |
@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Separate the pure state and change presentation from the interactive T22 timeline.
+
+- in_progress — Executor assigned typed, server-only presentation of T58 history snapshots and changes. No UI shell or navigation changes.
