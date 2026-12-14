@@ -33,18 +33,23 @@ Each database read has its own statement snapshot.
 
 All three entry points accept an optional cancellation signal and share a
 10-second deadline across session verification, transport, parsing and authority
-rechecks. They use POST with fixed RPC paths and request bodies. The Node.js Data
-API transport bypasses the framework cache, sends no-store and no-cache
+rechecks. They check the monotonic deadline before dispatch and after response
+verification. They use POST with fixed RPC paths and request bodies. The Node.js
+Data API transport bypasses the framework cache, sends no-store and no-cache
 directives, and rejects redirects, partial responses and bodies over the
 contract limits. The limits are 48 KiB for a page, 10,616,832 bytes for detail,
-2 KiB for a receipt and 8 KiB for a grant lookup. Public errors use fixed messages. If a pending review becomes
-unavailable, reload the ledger and review queue before selecting a proposal again.
+2 KiB for a receipt and 8 KiB for a grant lookup. Public errors use fixed messages.
+A pending read with HTTP 500 and PostgREST code `P0002` returns `changed` after
+validation of its error envelope within 2 KiB. Reload the ledger and review queue
+before selecting a proposal again. A missing RPC or unrelated server failure
+returns `unavailable` for pending reads.
 
 The server-only `openEquityReviewAuthority` helper in `review-access.ts` gives
 trusted callers the active grant and exact bearer, and can require an already
-reviewed grant. Keep credentials server-side. Pass a bounded operation signal and
-use the returned recheck to confirm the same session and grant. Decision capture
-also requires fresh pending detail and an explicit human choice.
+reviewed grant. Keep credentials server-side. Supply the operation's abort signal
+and monotonic deadline check, and use the returned recheck to confirm the same
+session and grant. Decision capture also requires fresh pending detail and an
+explicit human choice.
 
 These reads reuse the existing Supabase origin and public API key configuration
 and session cookies. They add no runtime configuration or dependencies. They use

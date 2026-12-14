@@ -4,6 +4,7 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
+import * as reviewContracts from "@opencharter/equity/server";
 import {
   computeProposalIdentity,
   type ProposalReviewSummary,
@@ -149,6 +150,15 @@ function json(value: unknown, status = 200): Handler {
       .end(JSON.stringify(value));
 }
 
+function postgrestError(code: string) {
+  return {
+    code,
+    message: "synthetic diagnostic with https://invalid.example/fixture",
+    details: null,
+    hint: null,
+  };
+}
+
 function page(items: ProposalReviewSummary[], more = false) {
   return json({ ...identity, items, item_count: items.length, has_more: more });
 }
@@ -183,6 +193,7 @@ afterEach(async () => {
   server.closeAllConnections();
   await new Promise<void>((resolve) => server.close(() => resolve()));
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const liveGrant = () => json([membership]);
@@ -372,21 +383,26 @@ describe("pending Equity reviews", () => {
   });
 
   it("preserves fixed denial and changed-ledger outcomes", async () => {
-    const privateDiagnostic = {
-      code: "P0002",
-      message: "synthetic diagnostic with https://invalid.example/fixture",
-    };
+    const changed = postgrestError("P0002");
     replies.push(
       liveGrant(),
-      json(privateDiagnostic, 404),
+      json(changed, 500),
       liveGrant(),
-      json(privateDiagnostic, 403),
+      json(changed, 500),
+      liveGrant(),
+      json(postgrestError("42501"), 403),
     );
-    await expect(readPendingEquityPage(selection)).rejects.toMatchObject({
+    const expected = {
       code: "changed",
       message:
         "The Equity review is unavailable or has changed. Reload and try again.",
-    });
+    };
+    await expect(readPendingEquityPage(selection)).rejects.toMatchObject(
+      expected,
+    );
+    await expect(
+      readPendingEquityProposal({ identity, summary }),
+    ).rejects.toMatchObject(expected);
     await expect(
       readPendingEquityProposal({ identity, summary }),
     ).rejects.toMatchObject({
@@ -446,7 +462,12 @@ describe("historical Equity decision recovery", () => {
   });
 
   it("leaves a missing or unavailable receipt unconfirmed", async () => {
-    replies.push(liveGrant(), json({}, 404), liveGrant(), json({}, 503));
+    replies.push(
+      liveGrant(),
+      json(postgrestError("P0002"), 500),
+      liveGrant(),
+      json({}, 503),
+    );
     await expect(recoverEquityDecision(attempt)).rejects.toMatchObject({
       code: "uncertain",
     });
@@ -458,6 +479,23 @@ describe("historical Equity decision recovery", () => {
 });
 
 describe("Equity review transport", () => {
+  it.each([
+    [404, postgrestError("PGRST202")],
+    [500, postgrestError("XX000")],
+    [404, postgrestError("P0002")],
+    [500, { ...postgrestError("P0002"), details: {} }],
+    [500, { ...postgrestError("P0002"), details: "x".repeat(2 * 1024) }],
+  ])(
+    "rejects an unrelated or invalid RPC failure %#",
+    async (status, error) => {
+      replies.push(liveGrant(), json(error, status));
+      await expect(readPendingEquityPage(selection)).rejects.toMatchObject({
+        code: "unavailable",
+        message: "Equity review is unavailable.",
+      });
+    },
+  );
+
   it("rejects redirects, partial or truncated responses and oversized chunked streams", async () => {
     replies.push(
       liveGrant(),
@@ -531,5 +569,43 @@ describe("Equity review transport", () => {
     unblock?.({ ...session, expiry: Date.now() + 60_000 });
     expect(verify.mock.calls[0]?.[0].aborted).toBe(true);
     expect(requests).toHaveLength(0);
+  });
+
+  it("prevents membership dispatch when session verification crosses the deadline before the timer runs", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    verify.mockImplementationOnce(async () => {
+      now = 10_000;
+      return { ...session, expiry: Date.now() + 60_000 };
+    });
+    replies.push(liveGrant(), page([]), liveGrant());
+    await expect(readPendingEquityPage(selection)).rejects.toMatchObject({
+      code: "timeout",
+    });
+    expect(verify).toHaveBeenCalledOnce();
+    expect(verify.mock.calls[0]?.[0].aborted).toBe(true);
+    expect(requests).toHaveLength(0);
+  });
+
+  it("prevents authority rechecks when synchronous response verification crosses the deadline", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const parse = reviewContracts.parsePendingEquityPage;
+    vi.spyOn(reviewContracts, "parsePendingEquityPage").mockImplementation(
+      (...args) => {
+        const parsed = parse(...args);
+        now = 10_000;
+        return parsed;
+      },
+    );
+    replies.push(liveGrant(), page([]), liveGrant());
+    await expect(readPendingEquityPage(selection)).rejects.toMatchObject({
+      code: "timeout",
+    });
+    expect(verify).toHaveBeenCalledOnce();
+    expect(verify.mock.calls[0]?.[0].aborted).toBe(true);
+    expect(requests).toHaveLength(2);
   });
 });

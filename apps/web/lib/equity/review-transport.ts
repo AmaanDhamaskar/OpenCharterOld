@@ -3,6 +3,7 @@ import "server-only";
 import { request as http, type IncomingMessage } from "node:http";
 import { request as https } from "node:https";
 import { decodeProposalJsonBytes } from "@opencharter/equity/server";
+import { z } from "zod";
 import type { supabaseConfig } from "../auth/config";
 
 const messages = {
@@ -27,24 +28,34 @@ export class EquityReviewError extends Error {
 export type ReviewConnection = NonNullable<
   ReturnType<typeof supabaseConfig>
 > & { bearer: string };
+export type ReviewRequest = { signal: AbortSignal; check: () => void };
+
 const rpcProcedures = {
   page: "/rest/v1/rpc/list_pending_equity_proposals",
   detail: "/rest/v1/rpc/read_pending_equity_proposal",
   recovery: "/rest/v1/rpc/read_equity_decision_status",
 } as const;
+const errorBytes = 2 * 1024;
+const changedError = z.object({
+  code: z.literal("P0002"),
+  message: z.string(),
+  details: z.string().nullish(),
+  hint: z.string().nullish(),
+});
 
 async function requestJson(
   { url, key, bearer }: ReviewConnection,
   path: string,
-  signal: AbortSignal,
+  { signal, check }: ReviewRequest,
   limit: number,
-  body?: string,
+  rpc?: { body: string; pending: boolean },
 ) {
+  const body = rpc?.body;
   const endpoint = new URL(path, url);
   // Use Node transport directly so the request cannot enter a framework cache.
   const request = endpoint.protocol === "https:" ? https : http;
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
-    signal.throwIfAborted();
+    check();
     const outgoing = request(
       endpoint,
       {
@@ -77,38 +88,43 @@ async function requestJson(
   });
 
   try {
+    check();
     const status = response.statusCode;
     if (status === 401) throw new EquityReviewError("unauthenticated");
     if (status === 403) throw new EquityReviewError("forbidden");
-    if (status === 404 && body !== undefined)
-      throw new EquityReviewError("changed");
+    // PostgREST uses 500 for P0002 and 404 when the RPC is missing.
+    const checkForChange = status === 500 && rpc?.pending;
+    if (status !== 200 && !checkForChange)
+      throw new EquityReviewError("unavailable");
+    const responseLimit = checkForChange ? errorBytes : limit;
     const {
       "content-type": mime = "",
       "content-length": length,
       "content-encoding": encoding,
     } = response.headers;
     if (
-      status !== 200 ||
       !/^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu.test(
         mime,
       ) ||
       (encoding !== undefined && encoding.toLowerCase() !== "identity") ||
       response.headersDistinct["content-type"]?.length !== 1 ||
       (length !== undefined &&
-        (!/^[0-9]+$/u.test(length) || Number(length) > limit))
+        (!/^[0-9]+$/u.test(length) || Number(length) > responseLimit))
     ) {
       throw new EquityReviewError("unavailable");
     }
 
     let size = 0;
-    let bytes = Buffer.alloc(Math.min(Number(length ?? limit), 64 * 1024));
+    let bytes = Buffer.alloc(
+      Math.min(Number(length ?? responseLimit), 64 * 1024),
+    );
     for await (const chunk of response as AsyncIterable<Buffer>) {
-      signal.throwIfAborted();
+      check();
       const nextSize = size + chunk.byteLength;
-      if (nextSize > limit) throw new EquityReviewError("unavailable");
+      if (nextSize > responseLimit) throw new EquityReviewError("unavailable");
       if (nextSize > bytes.length) {
         const larger = Buffer.alloc(
-          Math.min(limit, Math.max(nextSize, bytes.length * 2)),
+          Math.min(responseLimit, Math.max(nextSize, bytes.length * 2)),
         );
         bytes.copy(larger, 0, 0, size);
         bytes = larger;
@@ -116,10 +132,18 @@ async function requestJson(
       chunk.copy(bytes, size);
       size = nextSize;
     }
-    signal.throwIfAborted();
+    check();
     if (!response.complete || (length !== undefined && size !== Number(length)))
       throw new EquityReviewError("unavailable");
-    return bytes.subarray(0, size);
+    const payload = bytes.subarray(0, size);
+    if (checkForChange) {
+      const decoded = decodeProposalJsonBytes(payload);
+      const changed =
+        decoded.ok && changedError.safeParse(decoded.value).success;
+      check();
+      throw new EquityReviewError(changed ? "changed" : "unavailable");
+    }
+    return payload;
   } finally {
     response.destroy();
   }
@@ -130,22 +154,19 @@ export function readReviewRpc(
   operation: keyof typeof rpcProcedures,
   parameters: object,
   limit: number,
-  signal: AbortSignal,
+  request: ReviewRequest,
 ) {
-  return requestJson(
-    connection,
-    rpcProcedures[operation],
-    signal,
-    limit,
-    JSON.stringify(parameters),
-  );
+  return requestJson(connection, rpcProcedures[operation], request, limit, {
+    body: JSON.stringify(parameters),
+    pending: operation !== "recovery",
+  });
 }
 
 export async function readReviewMembership(
   connection: ReviewConnection,
   companyId: string,
   actorId: string,
-  signal: AbortSignal,
+  request: ReviewRequest,
 ): Promise<unknown> {
   const query = new URLSearchParams({
     select: "id,company_id,user_id,updated_at,role,workspace_scopes",
@@ -156,10 +177,11 @@ export async function readReviewMembership(
   const body = await requestJson(
     connection,
     `/rest/v1/memberships?${query}`,
-    signal,
+    request,
     8 * 1024,
   );
   const decoded = decodeProposalJsonBytes(body);
+  request.check();
   if (!decoded.ok) throw new EquityReviewError("unavailable");
   return decoded.value;
 }

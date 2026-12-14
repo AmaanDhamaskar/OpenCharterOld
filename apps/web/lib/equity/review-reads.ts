@@ -16,7 +16,11 @@ import {
   reviewPageInput,
   reviewRecoveryInput,
 } from "./review-input";
-import { EquityReviewError, readReviewRpc } from "./review-transport";
+import {
+  EquityReviewError,
+  readReviewRpc,
+  type ReviewRequest,
+} from "./review-transport";
 
 export { EquityReviewError };
 
@@ -26,7 +30,7 @@ async function read<S extends z.ZodType, T>(
   schema: S,
   input: unknown,
   cancellation: AbortSignal | undefined,
-  operation: (selection: z.output<S>, signal: AbortSignal) => Promise<T>,
+  operation: (selection: z.output<S>, request: ReviewRequest) => Promise<T>,
 ) {
   const deadline = performance.now() + deadlineMs;
   const timeout = new AbortController();
@@ -43,6 +47,7 @@ async function read<S extends z.ZodType, T>(
   try {
     check();
     const parsed = schema.safeParse(input);
+    check();
     if (!parsed.success) throw new EquityReviewError("invalid_request");
     const interrupted = new Promise<never>((_, reject) => {
       onAbort = () => reject(abort);
@@ -50,7 +55,7 @@ async function read<S extends z.ZodType, T>(
     });
     const result = await Promise.race([
       interrupted,
-      operation(parsed.data, signal),
+      operation(parsed.data, { signal, check }),
     ]);
     check();
     return result;
@@ -94,12 +99,12 @@ export function readPendingEquityPage(
     cancellation,
     async (
       { company_id, actor_id, expected_revision, limit, before, grant },
-      signal,
+      request,
     ) => {
       const access = await openEquityReviewAuthority(
         { company_id, actor_id },
         grant,
-        signal,
+        request,
       );
       const identity = {
         company_id,
@@ -119,9 +124,10 @@ export function readPendingEquityPage(
           }),
         },
         equityReviewMetadataLimits.pageBytes,
-        signal,
+        request,
       );
       const page = parsePendingEquityPage(body, { ...identity, limit, before });
+      request.check();
       if (!page) throw new EquityReviewError("unavailable");
       await access.recheck();
       return page;
@@ -137,11 +143,11 @@ export function readPendingEquityProposal(
     reviewDetailInput,
     input,
     cancellation,
-    async ({ identity, summary }, signal) => {
+    async ({ identity, summary }, request) => {
       const access = await openEquityReviewAuthority(
         identity,
         identity,
-        signal,
+        request,
       );
       const body = await readReviewRpc(
         access,
@@ -151,9 +157,10 @@ export function readPendingEquityProposal(
           ...targetScope(summary),
         },
         PROPOSAL_JSON_MAX_BYTES,
-        signal,
+        request,
       );
       const proposal = parsePendingEquityProposal(body, { identity, summary });
+      request.check();
       if (!proposal) throw new EquityReviewError("unavailable");
       await access.recheck();
       return proposal;
@@ -169,8 +176,8 @@ export function recoverEquityDecision(
     reviewRecoveryInput,
     input,
     cancellation,
-    async (attempt, signal) => {
-      const access = await openEquityReviewAuthority(attempt, attempt, signal);
+    async (attempt, request) => {
+      const access = await openEquityReviewAuthority(attempt, attempt, request);
       try {
         const body = await readReviewRpc(
           access,
@@ -180,9 +187,10 @@ export function recoverEquityDecision(
             ...targetScope(attempt),
           },
           equityReviewMetadataLimits.receiptBytes,
-          signal,
+          request,
         );
         const receipt = parseEquityDecisionReceipt(body, attempt);
+        request.check();
         if (!receipt) throw new EquityReviewError("uncertain");
         await access.recheck();
         return { status: "historical" as const, receipt };

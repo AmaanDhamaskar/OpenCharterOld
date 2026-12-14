@@ -14,6 +14,7 @@ import {
   EquityReviewError,
   readReviewMembership,
   type ReviewConnection,
+  type ReviewRequest,
 } from "./review-transport";
 
 const membershipRow = z.strictObject({
@@ -30,9 +31,10 @@ const memberships = z.array(membershipRow).max(1);
 export async function openEquityReviewAuthority(
   { company_id, actor_id }: ReviewSelection,
   expectedGrant: ReviewGrant | undefined,
-  signal: AbortSignal,
+  request: ReviewRequest,
 ) {
-  signal.throwIfAborted();
+  const { signal, check } = request;
+  check();
   const boundGrant = expectedGrant && {
     membership_id: expectedGrant.membership_id,
     membership_updated_at: expectedGrant.membership_updated_at,
@@ -41,9 +43,9 @@ export async function openEquityReviewAuthority(
   if (!config) throw new EquityReviewError("unavailable");
 
   async function verifySession() {
-    signal.throwIfAborted();
+    check();
     const session = await getPrivateWorkerSession(signal);
-    signal.throwIfAborted();
+    check();
     if (session.status !== "authorized")
       throw new EquityReviewError(session.status);
     if (session.verified.user.is_anonymous)
@@ -63,8 +65,9 @@ export async function openEquityReviewAuthority(
     expected?: ReviewGrant,
   ) {
     const parsed = memberships.safeParse(
-      await readReviewMembership(connection, company_id, actor_id, signal),
+      await readReviewMembership(connection, company_id, actor_id, request),
     );
+    check();
     if (!parsed.success) throw new EquityReviewError("unavailable");
     const [row] = parsed.data;
     if (
@@ -89,7 +92,7 @@ export async function openEquityReviewAuthority(
 
   const { bearer, expiry } = await verifySession();
   function requireLiveSession() {
-    signal.throwIfAborted();
+    check();
     if (expiry <= Date.now()) throw new EquityReviewError("unauthenticated");
   }
   const connection = { ...config, bearer };
