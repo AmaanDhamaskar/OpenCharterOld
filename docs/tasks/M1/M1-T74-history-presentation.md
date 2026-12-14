@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T74-history-presentation |
 | Base | milestone/M1 |
 | Depends on | T51, T52, T57, T58, T72 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned typed, server-only presentation of T58 history snapshots and changes. No UI shell or navigation changes.
 
 - in_review — PR #92 at 3f52077. Fresh independent review assigned.
+
+- changes_requested — Round 1 found mutable placeholder objects shared across independent history results. A reviewer reproduced cross-company display contamination in synthetic calls.
