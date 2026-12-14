@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { validateOcfObject } from "../validation.ts";
 import { decodeOcfJsonBytes } from "./json-bytes.ts";
-import type { OcfJsonObject } from "./json-input.ts";
+import { OCF_VALIDATION_LIMITS, type OcfJsonObject } from "./json-input.ts";
+import { decodeOcfPackage } from "./package-input.ts";
 import {
   computeProposalIdentity,
   verifyProposalIdentity,
@@ -119,6 +121,86 @@ describe("PostgreSQL proposal identities", () => {
         value: answers[label],
       });
     }
+  });
+
+  it("verifies a native batch at the OCF text limit", () => {
+    const fullComment = "x".repeat(OCF_VALIDATION_LIMITS.stringLength);
+    // Keys and other string values use 328 UTF-16 units of the batch budget.
+    const comments = [
+      ...Array<string>(255).fill(fullComment),
+      "x".repeat(16_056),
+    ];
+    const nativeBytes = (items: string[]) =>
+      Buffer.from(JSON.stringify([{ ...issuance, comments: items }, holder]));
+    const decoded = decodeOcfJsonBytes(nativeBytes(comments));
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok || !Array.isArray(decoded.value))
+      throw new Error("Expected synthetic native batch");
+    const objects = decoded.value.map((value) => {
+      const object = validateOcfObject(value);
+      if (!object.ok) throw new Error(object.message);
+      return object.value;
+    });
+    expect(decodeOcfJsonBytes(nativeBytes([...comments, "x"]))).toMatchObject({
+      ok: false,
+      code: "input_limit",
+    });
+    expect(
+      verifyProposalIdentity(
+        { ...native, objects, evidence: [] },
+        answers.native_text_limit,
+      ),
+    ).toEqual({ ok: true, value: answers.native_text_limit });
+  });
+
+  it("verifies an import whose ordered objects span two independently validated data files", () => {
+    const comments = Array<string>(150).fill(
+      "x".repeat(OCF_VALIDATION_LIMITS.stringLength),
+    );
+    const file = (name: string, value: unknown) => ({
+      name,
+      bytes: Buffer.from(JSON.stringify(value)),
+    });
+    const transactions = file("transactions.json", {
+      file_type: "OCF_TRANSACTIONS_FILE",
+      items: [{ ...issuance, comments }],
+    });
+    const stakeholders = file("stakeholders.json", {
+      file_type: "OCF_STAKEHOLDERS_FILE",
+      items: [{ ...holder, comments }],
+    });
+    const reference = ({ name, bytes }: typeof transactions) => ({
+      filepath: name,
+      md5: createHash("md5").update(bytes).digest("hex").toUpperCase(),
+    });
+    const manifest = file("manifest.json", {
+      file_type: "OCF_MANIFEST_FILE",
+      ocf_version: "1.2.1",
+      issuer,
+      as_of: importContext.as_of,
+      generated_at: importContext.generated_at,
+      stock_plans_files: [],
+      stock_legend_templates_files: [],
+      stock_classes_files: [],
+      vesting_terms_files: [],
+      valuations_files: [],
+      transactions_files: [reference(transactions)],
+      stakeholders_files: [reference(stakeholders)],
+    });
+    const decoded = decodeOcfPackage([manifest, stakeholders, transactions]);
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) throw new Error(decoded.message);
+    expect(
+      verifyProposalIdentity(
+        {
+          ...imported,
+          objects: decoded.value.objects,
+          importContext: decoded.value.importContext,
+          evidence: [],
+        },
+        answers.multi_file_import,
+      ),
+    ).toEqual({ ok: true, value: answers.multi_file_import });
   });
 
   it("ignores object key insertion order and accepts equivalent exact instants", () => {
@@ -328,6 +410,20 @@ describe("proposal identity denials", () => {
     expect(
       computeProposalIdentity({ ...native, objects: [{ $schema: "ignored" }] }),
     ).toEqual(unsafe);
+
+    const envelope = Object.defineProperty({ ...native }, "objects", {
+      get: getter,
+    });
+    const objects = Object.defineProperty([issuance], 0, { get: getter });
+    expect(computeProposalIdentity(envelope)).toEqual(unsafe);
+    expect(computeProposalIdentity({ ...native, objects })).toEqual(unsafe);
+    expect(computeProposalIdentity({ ...native, evidence: [probe] })).toEqual(
+      unsafe,
+    );
+    expect(
+      computeProposalIdentity({ ...imported, importContext: probe }),
+    ).toEqual(unsafe);
+    expect(getter).not.toHaveBeenCalled();
   });
 
   it("requires two independently supplied canonical hex digests", () => {
@@ -382,6 +478,12 @@ describe("proposal identity denials", () => {
       computeProposalIdentity({
         ...native,
         objects: [{ description: "x".repeat(16_385) }],
+      }),
+    ).toEqual(limit);
+    expect(
+      computeProposalIdentity({
+        ...native,
+        objects: [{ comments: Array<string>(256).fill("x".repeat(16_384)) }],
       }),
     ).toEqual(limit);
   });

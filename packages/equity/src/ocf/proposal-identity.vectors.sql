@@ -33,6 +33,22 @@ with fixture as (
       'as_of', '2026-12-14', 'generated_at', '2026-12-14T06:07:08.9000+00:00',
       'comments', jsonb_build_array('First', 'Second')
     ) as import_context
+), boundary_comments as (
+  select
+    jsonb_agg(repeat('x', 16384)) || to_jsonb(repeat('x', 16056)) as native_comments,
+    jsonb_agg(repeat('x', 16384)) filter (where n <= 150) as file_comments
+  from generate_series(1, 255) as series(n)
+), boundary_cases(label, intent, payload, context) as (
+  select 'native_text_limit', 'post_native', jsonb_set(objects, '{0,comments}', native_comments), null::jsonb
+  from fixture cross join boundary_comments
+  union all
+  select 'multi_file_import', 'import_ocf',
+    jsonb_build_array(issuer, jsonb_set(objects->0, '{comments}', file_comments),
+      jsonb_set(objects->1, '{comments}', file_comments)),
+    (import_context - 'comments') || jsonb_build_object(
+      'package_sha256', '90c29936f761987f05c92cdd7642374998fdae024c67294a060b9801b9758c90'
+    )
+  from fixture cross join boundary_comments
 ), cases(label) as (
   values ('native'), ('company'), ('request'), ('submission'), ('actor'),
     ('membership'), ('grant_time'), ('proposal_time'), ('negative_epoch'), ('whole_epoch'), ('revision'),
@@ -71,6 +87,14 @@ with fixture as (
       end
     ) as batch
   from fixture cross join cases
+  union all
+  select label, request_id, submission_id, actor_id, membership_id, membership_at, proposed_at,
+    '[]'::jsonb, context,
+    opencharter_private.equity_batch_sha256(company_id, intent, revision, payload)
+  from fixture cross join boundary_cases
+  cross join lateral opencharter_private.check_equity_proposal_input(
+    company_id, intent, payload, '[]'::jsonb, context
+  )
 )
 select label, encode(batch, 'hex'), encode(opencharter_private.equity_review_sha256(
   case label when 'request' then '20000000-0000-4000-8000-000000000002' else request_id end,

@@ -1,8 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { OCF_JSON_MAX_BYTES } from "./json-bytes.ts";
+import { types } from "node:util";
 import {
   inspectOcfJson,
   isOcfJsonObject,
+  OCF_VALIDATION_LIMITS,
   type OcfJson,
   type OcfJsonObject,
 } from "./json-input.ts";
@@ -34,9 +35,15 @@ const diagnostics = {
 } as const;
 
 type FailureCode = keyof typeof diagnostics;
-type IdentityResult =
-  | { ok: true; value: ProposalIdentity }
-  | { ok: false; code: FailureCode; message: string };
+type IdentityFailure = { ok: false; code: FailureCode; message: string };
+type IdentityResult = { ok: true; value: ProposalIdentity } | IdentityFailure;
+
+// T47 bounds each stored JSONB section independently.
+const maxObjects = 4096;
+const maxEvidence = 8192;
+const maxObjectBytes = 8 * 1024 * 1024;
+const maxEvidenceBytes = 2 * 1024 * 1024;
+const maxImportBytes = 64 * 1024;
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -47,7 +54,7 @@ const timestampPattern =
 const maxRevision = 9223372036854775806n;
 const microsPerSecond = 1_000_000n;
 
-function failure(code: FailureCode): IdentityResult {
+function failure(code: FailureCode): IdentityFailure {
   return { ok: false, code, message: diagnostics[code] };
 }
 
@@ -55,23 +62,110 @@ function matches(pattern: RegExp, value: unknown): value is string {
   return typeof value === "string" && pattern.test(value);
 }
 
-// PostgreSQL 17 compares JSONB keys by UTF-8 byte length, then by byte value.
-function jsonbText(value: OcfJson): string {
-  if (Array.isArray(value)) return `[${value.map(jsonbText).join(", ")}]`;
-  if (isOcfJsonObject(value)) {
-    const entries = Object.entries(value).map(([key, item]) => ({
+function jsonbText(value: OcfJson, byteBudget: number): string | undefined {
+  const parts: string[] = [];
+  let remaining = byteBudget;
+
+  function write(fragment: string): boolean {
+    remaining -= Buffer.byteLength(fragment, "utf8");
+    if (remaining < 0) return false;
+    parts.push(fragment);
+    return true;
+  }
+
+  function visit(item: OcfJson): boolean {
+    if (Array.isArray(item)) {
+      return (
+        write("[") &&
+        item.every(
+          (child, index) => (index === 0 || write(", ")) && visit(child),
+        ) &&
+        write("]")
+      );
+    }
+    if (!isOcfJsonObject(item)) return write(JSON.stringify(item));
+
+    // PostgreSQL 17 compares JSONB keys by UTF-8 byte length, then byte value.
+    const entries = Object.entries(item).map(([key, child]) => ({
       key,
-      item,
+      child,
       bytes: Buffer.from(key),
     }));
     entries.sort(
       (a, b) => a.bytes.length - b.bytes.length || a.bytes.compare(b.bytes),
     );
-    return `{${entries
-      .map(({ key, item }) => `${JSON.stringify(key)}: ${jsonbText(item)}`)
-      .join(", ")}}`;
+    return (
+      write("{") &&
+      entries.every(
+        ({ key, child }, index) =>
+          (index === 0 || write(", ")) &&
+          write(JSON.stringify(key)) &&
+          write(": ") &&
+          visit(child),
+      ) &&
+      write("}")
+    );
   }
-  return JSON.stringify(value);
+
+  if (visit(value)) return parts.join("");
+}
+
+function inspectEnvelope(
+  input: ProposalIdentityInput,
+): FailureCode | undefined {
+  if (input === null || typeof input !== "object" || types.isProxy(input))
+    return "unsafe_input";
+  const prototype: unknown = Object.getPrototypeOf(input);
+  if (prototype !== Object.prototype && prototype !== null)
+    return "unsafe_input";
+
+  const keys = Reflect.ownKeys(input);
+  if (keys.length > OCF_VALIDATION_LIMITS.objectKeys) return "input_limit";
+  const metadata: Record<string, unknown> = Object.create(null);
+  for (const key of keys) {
+    const descriptor = Object.getOwnPropertyDescriptor(input, key);
+    if (
+      typeof key !== "string" ||
+      !descriptor?.enumerable ||
+      !("value" in descriptor)
+    )
+      return "unsafe_input";
+    metadata[key] =
+      key === "objects" || key === "evidence" || key === "importContext"
+        ? null
+        : descriptor.value;
+  }
+  return inspectOcfJson(metadata);
+}
+
+// An import can assemble objects from several files, each with its own OCF budget.
+function serializeObjects(
+  objects: readonly OcfJsonObject[],
+): string | IdentityFailure {
+  if (
+    Object.getPrototypeOf(objects) !== Array.prototype ||
+    Reflect.ownKeys(objects).length !== objects.length + 1
+  )
+    return failure("unsafe_input");
+
+  const parts: string[] = [];
+  // Reserve the UTF-8 bytes for the brackets and the PostgreSQL separators.
+  let remaining = maxObjectBytes - 2 * objects.length;
+  for (let index = 0; index < objects.length; index++) {
+    const descriptor = Object.getOwnPropertyDescriptor(objects, index);
+    if (!descriptor?.enumerable || !("value" in descriptor))
+      return failure("unsafe_input");
+    const object: OcfJson = descriptor.value;
+    const issue = inspectOcfJson(object);
+    if (issue) return failure(issue);
+    if (!isOcfJsonObject(object)) return failure("unsafe_input");
+
+    const text = jsonbText(object, remaining);
+    if (text === undefined) return failure("input_limit");
+    parts.push(text);
+    remaining -= Buffer.byteLength(text, "utf8");
+  }
+  return `[${parts.join(", ")}]`;
 }
 
 // Parse only the whole calendar second with Date. The fraction is never rounded.
@@ -110,10 +204,8 @@ function sha256(text: string): string {
 export function computeProposalIdentity(
   input: ProposalIdentityInput,
 ): IdentityResult {
-  const issue = inspectOcfJson(input);
+  const issue = inspectEnvelope(input);
   if (issue) return failure(issue);
-  if (input === null || typeof input !== "object" || Array.isArray(input))
-    return failure("unsafe_input");
 
   const {
     companyId,
@@ -137,34 +229,35 @@ export function computeProposalIdentity(
     !matches(revisionPattern, expectedRevision) ||
     BigInt(expectedRevision) > maxRevision ||
     (intent !== "post_native" && intent !== "import_ocf") ||
+    types.isProxy(objects) ||
     !Array.isArray(objects) ||
     objects.length === 0 ||
-    !objects.every(isOcfJsonObject) ||
+    types.isProxy(evidence) ||
     !Array.isArray(evidence) ||
-    !evidence.every(isOcfJsonObject) ||
     (intent === "post_native"
       ? importContext !== null
-      : importContext === undefined || !isOcfJsonObject(importContext))
+      : importContext === undefined ||
+        types.isProxy(importContext) ||
+        !isOcfJsonObject(importContext))
   ) {
     return failure("unsafe_input");
   }
 
-  if (objects.length > 4096 || evidence.length > 8192)
+  if (objects.length > maxObjects || evidence.length > maxEvidence)
     return failure("input_limit");
   const membershipEpoch = epochText(membershipUpdatedAt);
   const proposalEpoch = epochText(proposedAt);
   if (!membershipEpoch || !proposalEpoch) return failure("unsafe_input");
 
-  const objectText = jsonbText(objects);
-  const evidenceText = jsonbText(evidence);
-  const importText = jsonbText(importContext);
-  if (
-    Buffer.byteLength(objectText) > OCF_JSON_MAX_BYTES ||
-    Buffer.byteLength(evidenceText) > 2 * 1024 * 1024 ||
-    Buffer.byteLength(importText) > 64 * 1024
-  ) {
+  const reviewIssue = inspectOcfJson(evidence) ?? inspectOcfJson(importContext);
+  if (reviewIssue) return failure(reviewIssue);
+  if (!evidence.every(isOcfJsonObject)) return failure("unsafe_input");
+  const evidenceText = jsonbText(evidence, maxEvidenceBytes);
+  const importText = jsonbText(importContext, maxImportBytes);
+  if (evidenceText === undefined || importText === undefined)
     return failure("input_limit");
-  }
+  const objectText = serializeObjects(objects);
+  if (typeof objectText !== "string") return objectText;
 
   const batchPrefix = ["opencharter.equity.batch.v1", companyId, intent]
     .map((value) => JSON.stringify(value))

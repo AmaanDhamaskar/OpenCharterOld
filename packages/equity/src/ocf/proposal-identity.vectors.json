@@ -39,6 +39,10 @@
     "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
     "reviewSha256": "84cf79feef023051152f14817446aa9ee6099cd9c9cad30d8c2750c1e304f043"
   },
+  "multi_file_import": {
+    "batchSha256": "0b634d0d25081da2dfe08bfc7784c6deee3b3dc5ebb20dd231937144d1f1c9bf",
+    "reviewSha256": "f803ccf2bc1d7a113cafc17ce25e91df9b3f8bbe3aec33e3794f44f3265732e5"
+  },
   "native": {
     "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
     "reviewSha256": "42ff74d4e38df3569c4a92b930d4f60bee5700a5d76a189f03d6b30ebad7d0d7"
@@ -46,6 +50,10 @@
   "native_import_objects": {
     "batchSha256": "52bfaff9177d11c996bb58b106ff976f88861296fcb695dd23ed8d6c48bcff4d",
     "reviewSha256": "83d04804ba520d6ab07b4ecbf03da85a769f46595994d8b6b93e53ece5925ed9"
+  },
+  "native_text_limit": {
+    "batchSha256": "8441261de20167807ca9b1c55b9b1b667be717293ceb256ccc56be9ff0bb34dd",
+    "reviewSha256": "cc7bf269b88be045748e194f5bd987049df50650e008769d57b8c2bf5eaa1575"
   },
   "negative_epoch": {
     "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
