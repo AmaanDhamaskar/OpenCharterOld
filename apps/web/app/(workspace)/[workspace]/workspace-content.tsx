@@ -89,9 +89,18 @@ export function WorkspaceContent({
       <PageHeader
         title={copy.label}
         action={
-          workspace.scope !== "record" ? (
-            <WorkspaceVaultLink scope={workspace.scope} />
-          ) : undefined
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`/${workspace.scope}/timeline`}
+              prefetch={false}
+              className="oc-button"
+            >
+              Open timeline
+            </Link>
+            {workspace.scope !== "record" && (
+              <WorkspaceVaultLink scope={workspace.scope} />
+            )}
+          </div>
         }
       />
       {tools.length ? (

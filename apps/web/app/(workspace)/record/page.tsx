@@ -172,6 +172,9 @@ export default async function CompanyRecordPage({
         <Link href={appointmentsPath()} prefetch={false} className="oc-button">
           Leadership history
         </Link>
+        <Link href="/record/timeline" prefetch={false} className="oc-button">
+          Open timeline
+        </Link>
         <Link href={vaultPath("record")} prefetch={false} className="oc-button">
           Open vault
         </Link>

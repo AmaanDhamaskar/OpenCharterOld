@@ -77,3 +77,20 @@ one audited review call with its own T63 metadata recheck. A ten-second deadline
 selection, including both readers, and caller cancellation also leaves links unavailable. Reads
 are uncached. This internal server API uses the existing Node.js 24 runtime, Zod 4.6.7 (MIT) and
 `server-only` 0.0.1 (MIT). It adds no configuration, dependencies or licences.
+
+## Workspace timelines
+
+Open the timeline from Company record or a workspace header. The route is
+`/[workspace]/timeline`. It starts at the current UTC instant. Enter a calendar date to include
+the whole UTC day, or enter a UTC timestamp with seconds and up to six fractional digits for
+an exact cutoff. The page shows the reconstructed state and its changes through that inclusive
+cutoff. Actor and owner identifiers are shown as text. Privileged Legal history is excluded
+unless an admin or counsel checks **Include privileged events** and applies the cutoff.
+
+**View change** submits the event ID in a server action. The action reloads the authorized
+history at the displayed cutoff and checks that the event is still in the timeline before
+resolving its sources. The timeline and snapshot show version identifiers without retrieving
+source content. Selected changes show verified links to recorded vault versions or the exact
+page and decision. A link that can no longer be verified is replaced by an unavailable
+message. The destination performs its own authorization. The timeline uses the existing
+Next.js 16.4.6, React 19.3.1 and Zod 4.6.7 dependencies under the MIT licence.
