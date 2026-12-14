@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T58-grant-version |
 | Base | milestone/M2 |
 | Depends on | T48 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 blocked. Unjournaled legacy grant versions can recur, and the access pagination fixture mutates membership IDs.
 
 - changes_requested — Fix 2 assigned. Rotate uncertain legacy grant IDs atomically and preserve the audit trail and obsolete IDs. Test stale access forms. Assign deterministic fixture IDs on insert and rerun authenticated browser coverage.
+
+- in_review — PR #123 at ad2017c. Fix 2 rotates legacy IDs with linked audit history and seeds stable IDs for pagination. Local authenticated browser, race and fresh startup checks passed. Independent third review assigned.
