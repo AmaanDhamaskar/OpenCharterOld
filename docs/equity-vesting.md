@@ -17,11 +17,12 @@ internal contract with no package export or dependency changes.
 - A `vesting_template_id` uses [T65 statement resolution](vesting-statements.md). If exact
   rows also exist, compare their aggregate per civil date with the dated projection before
   applying adjustments. Row order, splitting one day's amount into several rows and trailing
-  decimal zeros are immaterial. Every resolved date's amount must be covered. Extra row
-  amounts are allowed up to the unresolved share total and reconciliation returns
-  `materialization: "pending"` while any positive share amount is unresolved. The template
-  must agree exactly with the rows once all positive quantities resolve. Pending materialized
-  dates supply no event or commencement evidence.
+  decimal zeros are immaterial. Every resolved date's amount must be covered. After covering
+  those amounts, the running total of extra rows through any date must fit within the
+  unresolved shares whose known calendar and event bounds allow vesting by that date.
+  Reconciliation returns `materialization: "pending"` while any positive share amount is
+  unresolved. The template must agree exactly with the rows once all positive quantities
+  resolve. Use recorded events and the contractual commencement date as evidence.
 - Without terms or rows, the issuance vests on its issue date. Explicit or v2 commencement
   dates may describe vesting before issuance. The security enters the calculation on issuance.
 - `shareScale` defaults to zero and accepts integer decimal scales from zero through ten.
@@ -40,19 +41,19 @@ same-day donors. An adjustment may use part of a tranche and any remainder keeps
 original date. Unresolved and unallocated shares are unavailable as donors. An acceleration
 larger than the remaining dated balance returns an error. Each acceleration traces its
 transaction and the original dates, quantities and sources of the shares it moved.
-The dated basis must also hold with only the evidence visible on the acceleration date.
-If a later recording changes the donor allocation, the replay rejects the ambiguous change.
+The evidence visible on the acceleration date determines its donors. Later evidence can
+add earlier vesting while the already accelerated quantities remain charged to their
+original dated sources. If a later resolution no longer contains enough shares at an
+original date and source to honor the adjustment, replay returns `changed_acceleration_basis`.
 
-The first visible OCF `CE_STAKEHOLDER_STATUS` with a `TERMINATION_*` status for the issuing
-holder on or after issuance stops that grant. A later status does not reopen it. The result
-retains the status transaction ID and the reason in the OCF exercise-window form, such as
-`INVOLUNTARY_WITH_CAUSE`. Conflicting reasons on that same date return an error. The trusted
-caller can also supply `termination: { securityId, date, evidenceId, reason? }` from a
-separately verified, authorized record that identifies the affected issuance. The replay
-validates the date, security and optional reason and rejects conflicts with recorded evidence.
-Only explicit termination evidence stops vesting. The cutoff includes scheduled vesting and
-acceleration on the termination date. Vesting scheduled later stops and a recorded acceleration
-after termination is an error.
+To stop vesting, the trusted caller supplies `termination: { securityId, date, evidenceId,
+reason? }` from a verified, authorized record for that issuance. OCF `CE_STAKEHOLDER_STATUS`
+records describe the holder. To use one as evidence, the caller verifies the grant-specific
+rule and the authority that makes it effective, and supplies the security-specific decision
+as `evidenceId`. The replay validates the security, date and optional OCF exercise-window
+reason, such as `INVOLUNTARY_WITH_CAUSE`. The cutoff includes scheduled vesting and acceleration
+on the termination date. Vesting scheduled later stops and a recorded acceleration after
+termination is an error.
 
 The result carries source IDs, the original issued quantity, the effective dated tranches
 and the unresolved and unallocated schedule quantities. Before a termination, future
@@ -66,8 +67,9 @@ from an early exercise.
 
 Each issuance may contain at most 10,000 explicit vesting rows and use at most 10,000
 visible acceleration transactions. Donor allocation advances through the dated schedule in
-one pass per resolved schedule. The engine verifies acceleration allocations against at most
-eight prior evidence windows, with one verification for all accelerations between successive
-start or event records. Schedule expansion and exact shares retain the documented T64, T65 and T02 limits.
+one pass per resolved schedule. The engine resolves at most eight prior evidence windows
+alongside the final schedule, with one resolution for all accelerations between successive
+start or event records. Schedule expansion and exact shares retain the documented T64,
+T65 and T02 limits.
 Input uses the pinned OCF validation and relationship index. This calculation performs no
 ledger write, accesses no external service and handles no credentials.

@@ -158,6 +158,11 @@ describe("resolveVestingStatements", () => {
     const result = resolution(
       resolveVestingStatements(snapshot(goldenRecords, "2024-05-14"), "award"),
     );
+    const pendingAmount = ExactValue.fromInteger(26n);
+    expect(result.pendingDateBounds).toEqual([
+      { earliestDate: "2024-01-10", quantity: pendingAmount },
+      { earliestDate: "2024-06-01", quantity: pendingAmount },
+    ]);
     expect(amounts(result.tranches)).toEqual(
       golden.expected.filter(({ statementOrder }) => statementOrder === 1),
     );
@@ -441,6 +446,9 @@ describe("resolveVestingStatements", () => {
         eventTransactionId: "firing-award-gate",
         quantity: ExactValue.fromInteger(50n),
       },
+    ]);
+    expect(result.pendingDateBounds).toEqual([
+      { earliestDate: "2024-02-01", quantity: ExactValue.fromInteger(50n) },
     ]);
     assertConserved(result);
   });

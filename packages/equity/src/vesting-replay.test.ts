@@ -244,6 +244,17 @@ describe("dated vesting replay", () => {
   });
 
   it("does not turn a v2 materialized milestone into evidence", () => {
+    const preIssuanceRow = {
+      ...v2Award,
+      vestings: [{ date: "2024-01-09", amount: "103" }],
+    };
+    expect(
+      vest([...base, milestone, preIssuanceRow], "2024-02-29"),
+    ).toMatchObject({
+      ok: false,
+      code: "materialization_mismatch",
+      sourceId: "issuance",
+    });
     const grant = {
       ...v2Award,
       vestings: [{ date: "2024-03-01", amount: "103" }],
@@ -291,7 +302,46 @@ describe("dated vesting replay", () => {
       });
   });
 
-  it("requires later evidence to preserve a previously dated acceleration's donor", () => {
+  it("checks pending materialized quantities against each known installment date", () => {
+    const gatedTemplate = {
+      ...template,
+      statements: [
+        { ...template.statements[0], event_condition: { event_id: "gate" } },
+      ],
+    };
+    for (const vestings of [
+      [{ date: "2024-02-01", amount: "103" }],
+      [{ date: "2024-02-29", amount: "35" }],
+      [
+        { date: "2024-02-29", amount: "34" },
+        { date: "2024-03-30", amount: "1" },
+      ],
+    ]) {
+      expect(
+        vest([...base, gatedTemplate, { ...v2Award, vestings }], "2024-02-10"),
+      ).toMatchObject({
+        ok: false,
+        code: "materialization_mismatch",
+        sourceId: "issuance",
+      });
+    }
+
+    const records = [
+      ...base,
+      gatedTemplate,
+      { ...v2Award, vestings: rows },
+      { ...firing, date: "2024-02-15" },
+    ];
+    const pending = accepted(vest(records, "2024-02-10"));
+    expect(pending.materialization).toBe("pending");
+    expect(pending.vestedQuantity).toEqual(quantity("0"));
+    expect(pending.tranches).toEqual([]);
+    const resolved = accepted(vest(records, "2024-04-30"));
+    expect(resolved.materialization).toBe("matched");
+    expect(resolved.vestedQuantity).toEqual(quantity("103"));
+  });
+
+  it("keeps a historical donor when a later milestone adds earlier vesting", () => {
     const gatedTemplate = {
       ...template,
       statements: [
@@ -312,18 +362,120 @@ describe("dated vesting replay", () => {
     expect(accepted(vest(records, "2024-02-28")).vestedQuantity).toEqual(
       quantity("1"),
     );
-    expect(vest([...records, firing], "2024-03-01")).toMatchObject({
+    const afterEvent = accepted(vest([...records, firing], "2024-03-01"));
+    expect(afterEvent.vestedQuantity).toEqual(quantity("53"));
+    expect(afterEvent.unvestedQuantity).toEqual(quantity("50"));
+    expect(afterEvent.tranches).toEqual([
+      {
+        date: "2024-02-28",
+        quantity: quantity("1"),
+        source: {
+          kind: "acceleration",
+          transactionId: "early",
+          allocations: [
+            {
+              date: "2024-03-31",
+              quantity: quantity("1"),
+              source: { kind: "statement", statementOrder: 1 },
+            },
+          ],
+        },
+      },
+      {
+        date: "2024-03-01",
+        quantity: quantity("52"),
+        source: {
+          kind: "statement",
+          statementOrder: 2,
+          eventId: "gate",
+          eventTransactionId: "firing",
+        },
+      },
+      {
+        date: "2024-03-31",
+        quantity: quantity("50"),
+        source: { kind: "statement", statementOrder: 1 },
+      },
+    ]);
+    const later = accepted(
+      vest(
+        [...records, firing, acceleration("later", "2024-03-01", "50")],
+        "2024-03-01",
+      ),
+    );
+    expect(later.vestedQuantity).toEqual(quantity("103"));
+    expect(later.unvestedQuantity).toEqual(quantity("0"));
+    expect(later.tranches.map(({ source }) => source)).toMatchObject([
+      afterEvent.tranches[0].source,
+      afterEvent.tranches[1].source,
+      {
+        transactionId: "later",
+        allocations: [{ date: "2024-03-31", quantity: quantity("50") }],
+      },
+    ]);
+    expect(
+      vest(
+        [...records, firing, acceleration("later", "2024-03-01", "51")],
+        "2024-03-01",
+      ),
+    ).toMatchObject({
+      ok: false,
+      code: "over_acceleration",
+      sourceId: "later",
+    });
+  });
+
+  it("rejects later v1 evidence that removes a rounded share already accelerated", () => {
+    function condition(id: string, date: string, numerator: string) {
+      return {
+        id,
+        trigger: { type: "VESTING_SCHEDULE_ABSOLUTE", date },
+        next_condition_ids: [],
+        portion: { numerator, denominator: "10" },
+      };
+    }
+    const terms = {
+      object_type: "VESTING_TERMS",
+      id: "legacy",
+      name: "Fictional vesting terms",
+      description: "Test the cumulative rounding order",
+      allocation_type: "CUMULATIVE_ROUND_DOWN",
+      vesting_conditions: [
+        condition("first", "2024-02-29", "3"),
+        condition("donor", "2024-03-31", "1"),
+        condition("last", "2024-04-30", "5"),
+        {
+          id: "gate",
+          trigger: { type: "VESTING_EVENT" },
+          next_condition_ids: [],
+          portion: { numerator: "1", denominator: "10" },
+        },
+      ],
+    };
+    const records = [
+      ...base,
+      terms,
+      { ...award, quantity: "3", vesting_terms_id: "legacy" },
+      acceleration("early", "2024-02-28", "1"),
+      {
+        object_type: "TX_VESTING_EVENT",
+        id: "legacy-firing",
+        security_id: "award",
+        vesting_condition_id: "gate",
+        date: "2024-03-01",
+      },
+    ];
+    expect(
+      accepted(vest(records, "2024-02-28")).tranches[0].source,
+    ).toMatchObject({
+      allocations: [
+        { source: { conditionId: "donor" }, quantity: quantity("1") },
+      ],
+    });
+    expect(vest(records, "2024-03-01")).toMatchObject({
       ok: false,
       code: "changed_acceleration_basis",
       sourceId: "early",
-    });
-    const independent = accepted(
-      vest([...records, { ...firing, date: "2024-04-01" }], "2024-04-01"),
-    );
-    expect(independent.vestedQuantity).toEqual(quantity("103"));
-    expect(independent.tranches[0].source).toMatchObject({
-      transactionId: "early",
-      allocations: [{ date: "2024-03-31", quantity: quantity("1") }],
     });
   });
 
@@ -452,61 +604,67 @@ describe("dated vesting replay", () => {
     });
   });
 
-  it("applies the first recorded termination for the correct holder and grant date", () => {
-    function status(
-      id: string,
-      date: string,
-      new_status: string,
-      stakeholder_id = "holder",
-    ) {
-      return {
-        object_type: "CE_STAKEHOLDER_STATUS",
-        id,
-        date,
-        new_status,
-        stakeholder_id,
-      };
-    }
-    const otherHolder = {
-      ...base[1],
-      id: "other-holder",
-      name: { legal_name: "Other Fictional Holder" },
-    };
+  it("applies termination separately to two awards of the same holder", () => {
     const records = [
       ...base,
-      otherHolder,
       template,
       v2Award,
-      status("before-grant", "2024-01-09", "TERMINATION_VOLUNTARY_OTHER"),
-      status(
-        "other-termination",
-        "2024-02-01",
-        "TERMINATION_INVOLUNTARY_WITH_CAUSE",
-        "other-holder",
-      ),
-      status("leave", "2024-02-10", "LEAVE_OF_ABSENCE"),
-      status("termination", "2024-02-29", "TERMINATION_VOLUNTARY_GOOD_CAUSE"),
-      status("rehired", "2024-03-01", "ACTIVE"),
-      status("later-termination", "2024-04-01", "TERMINATION_VOLUNTARY_OTHER"),
+      {
+        ...v2Award,
+        id: "other-issuance",
+        security_id: "other",
+        custom_id: "RSU-02",
+      },
+      {
+        object_type: "CE_STAKEHOLDER_STATUS",
+        id: "holder-exit",
+        date: "2024-02-29",
+        new_status: "TERMINATION_VOLUNTARY_GOOD_CAUSE",
+        stakeholder_id: "holder",
+      },
     ];
-    expect(accepted(vest(records, "2024-02-28")).termination).toBeUndefined();
-    const result = accepted(vest(records, "2024-04-30"));
-    expect(result.termination).toEqual({
+    const termination = {
       securityId: "award",
       date: "2024-02-29",
-      evidenceId: "termination",
+      evidenceId: "approved-award-termination",
       reason: "VOLUNTARY_GOOD_CAUSE",
-    });
-    expect(result.vestedQuantity).toEqual(quantity("34"));
-    expect(result.stoppedQuantity).toEqual(quantity("69"));
+    };
+    const holderStatusOnly = accepted(vest(records, "2024-04-30"));
+    expect(holderStatusOnly.termination).toBeUndefined();
+    expect(holderStatusOnly.vestedQuantity).toEqual(quantity("103"));
+
+    const stopped = accepted(
+      vest(records, "2024-04-30", "award", { termination }),
+    );
+    expect(stopped.termination).toEqual(termination);
+    expect(stopped.vestedQuantity).toEqual(quantity("34"));
+    expect(stopped.stoppedQuantity).toEqual(quantity("69"));
+    const continued = accepted(vest(records, "2024-04-30", "other"));
+    expect(continued.termination).toBeUndefined();
+    expect(continued.vestedQuantity).toEqual(quantity("103"));
+    expect(continued.stoppedQuantity).toEqual(quantity("0"));
+
+    const otherTermination = {
+      securityId: "other",
+      date: "2024-03-31",
+      evidenceId: "approved-other-award-termination",
+    };
+    const later = accepted(
+      vest(records, "2024-04-30", "other", { termination: otherTermination }),
+    );
+    expect(later.termination).toEqual(otherTermination);
+    expect(later.vestedQuantity).toEqual(quantity("68"));
+    expect(later.stoppedQuantity).toEqual(quantity("35"));
+    expect(vest(records, "2024-04-30", "other", { termination })).toMatchObject(
+      {
+        ok: false,
+        code: "invalid_termination",
+      },
+    );
     expect(
-      vest(
-        [
-          ...records,
-          status("conflict", "2024-02-29", "TERMINATION_VOLUNTARY_OTHER"),
-        ],
-        "2024-04-30",
-      ),
+      vest(records, "2024-04-30", "award", {
+        termination: { ...termination, date: "2024-01-09" },
+      }),
     ).toMatchObject({ ok: false, code: "invalid_termination" });
   });
 

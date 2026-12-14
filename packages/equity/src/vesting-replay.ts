@@ -11,6 +11,7 @@ import type {
 import { resolveVestingStatements } from "./vesting-statements.ts";
 import type {
   UnresolvedVestingStatement,
+  VestingStatementResolution,
   VestingStatementTranche,
 } from "./vesting-statements.ts";
 
@@ -26,7 +27,7 @@ type Snapshot = Extract<
 
 const zero = ExactValue.fromInteger(0n);
 const MAX_ROWS = 10_000;
-const MAX_ACCELERATION_PROOFS = 8;
+const MAX_PRIOR_SCHEDULES = 8;
 
 const messages = {
   missing_security: "The security was not issued by the cutoff.",
@@ -34,14 +35,13 @@ const messages = {
     "Vesting replay supports stock and equity compensation.",
   invalid_quantity:
     "A quantity is outside the grant's supported precision or range.",
-  invalid_termination:
-    "Termination evidence is invalid or conflicts for this security.",
+  invalid_termination: "Termination evidence is invalid for this security.",
   invalid_acceleration:
     "Accelerated vesting requires a positive amount on or before termination.",
   over_acceleration:
     "The acceleration exceeds the remaining dated tranches after its date.",
   changed_acceleration_basis:
-    "Later vesting evidence changes the allocation of an earlier acceleration.",
+    "Later vesting evidence removes shares used by an earlier acceleration.",
   overallocated: "Materialized vesting exceeds the issued quantity.",
   materialization_mismatch:
     "Materialized vesting disagrees with the template tranches.",
@@ -153,7 +153,9 @@ function byDate(left: { date: string }, right: { date: string }) {
   return compareText(left.date, right.date);
 }
 
-function dateTotals(tranches: readonly DatedTranche[]) {
+function dateTotals(
+  tranches: readonly { date: string; quantity: ExactValue }[],
+) {
   const dates = new Map<string, ExactValue>();
   for (const { date, quantity } of tranches) {
     if (quantity.compare(zero) > 0)
@@ -165,22 +167,33 @@ function dateTotals(tranches: readonly DatedTranche[]) {
 function checkMaterialization(
   issued: OcfIssuance,
   materialized: readonly DatedTranche[],
-  projected: VestingSchedule,
+  { tranches, pendingDateBounds }: VestingStatementResolution,
 ): Materialization {
   const actual = dateTotals(materialized);
-  const expected = dateTotals(projected.tranches);
+  const expected = dateTotals(tranches);
   for (const [date, quantity] of expected) {
     if ((actual.get(date) ?? zero).compare(quantity) < 0)
       throw new ReplayError("materialization_mismatch", issued.id);
   }
 
-  // Remaining rows can project pending quantities but cannot provide the
-  // evidence to date them. The complete schedule must agree once resolved.
-  const extra = total(materialized).subtract(total(projected.tranches));
-  const pending = total(projected.unresolved);
-  if (extra.compare(pending) > 0)
-    throw new ReplayError("materialization_mismatch", issued.id);
-  return pending.compare(zero) === 0 ? "matched" : "pending";
+  const bounds = pendingDateBounds
+    .slice()
+    .sort((left, right) =>
+      compareText(left.earliestDate ?? "", right.earliestDate ?? ""),
+    );
+  let next = 0;
+  let available = zero;
+  // Consume each date's excess only from pending shares that could vest by then.
+  for (const [date, quantity] of actual) {
+    while (next < bounds.length && (bounds[next].earliestDate ?? "") <= date)
+      available = available.add(bounds[next++].quantity);
+    available = available.subtract(
+      quantity.subtract(expected.get(date) ?? zero),
+    );
+    if (available.compare(zero) < 0)
+      throw new ReplayError("materialization_mismatch", issued.id);
+  }
+  return bounds.length === 0 ? "matched" : "pending";
 }
 
 function resolveSchedule(
@@ -236,7 +249,7 @@ function resolveSchedule(
         ...projected,
         materialization:
           rows.length > 0
-            ? checkMaterialization(issued, materialized, projected)
+            ? checkMaterialization(issued, materialized, resolved.value)
             : "absent",
       },
     };
@@ -286,14 +299,13 @@ function resolveSchedule(
   };
 }
 
-function accelerate(
-  schedule: VestingSchedule,
+function applyAccelerations(
+  scheduled: DatedTranche[],
   adjustments: readonly OcfTransaction[],
   termination: VestingTermination | undefined,
+  precision: bigint | undefined,
+  accelerated: AccelerationTranche[],
 ) {
-  if (adjustments.length > MAX_ROWS) throw new ReplayError("calculation_limit");
-  const scheduled = schedule.tranches.slice();
-  const accelerated: AccelerationTranche[] = [];
   let next = 0;
   for (const transaction of adjustments) {
     const { date, id } = transaction;
@@ -302,7 +314,7 @@ function accelerate(
     );
     if (quantity.compare(zero) <= 0 || (termination && date > termination.date))
       throw new ReplayError("invalid_acceleration", id);
-    positiveQuantity(quantity, schedule.precision, id);
+    positiveQuantity(quantity, precision, id);
     while (next < scheduled.length && scheduled[next].date <= date) next++;
 
     const allocations: DatedTranche[] = [];
@@ -327,27 +339,53 @@ function accelerate(
       source: { kind: "acceleration", transactionId: id, allocations },
     });
   }
-  return { scheduled, accelerated };
 }
 
-function sameAllocation(left: DatedTranche, right: DatedTranche) {
-  return (
-    left.date === right.date &&
-    left.quantity.compare(right.quantity) === 0 &&
-    JSON.stringify(left.source) === JSON.stringify(right.source)
-  );
+function donorKey({ date, source }: DatedTranche) {
+  return JSON.stringify([date, source]);
 }
 
-function verifyAccelerationDates(
-  snapshot: Snapshot,
-  issued: OcfIssuance,
-  shareScale: number,
-  grantQuantity: ExactValue,
-  adjustments: readonly OcfTransaction[],
+function remainingSchedule(
+  tranches: readonly DatedTranche[],
   accelerated: readonly AccelerationTranche[],
-  termination: VestingTermination | undefined,
-): ReplayFailure | undefined {
-  const evidence = snapshot.transactions.filter(
+): DatedTranche[] {
+  const consumed = new Map<
+    string,
+    { quantity: ExactValue; transactionId: string }
+  >();
+  for (const { source } of accelerated) {
+    for (const allocation of source.allocations) {
+      const key = donorKey(allocation);
+      consumed.set(key, {
+        quantity: (consumed.get(key)?.quantity ?? zero).add(
+          allocation.quantity,
+        ),
+        transactionId: source.transactionId,
+      });
+    }
+  }
+  const remaining = tranches.map((tranche) => {
+    if (consumed.size === 0) return tranche;
+    const key = donorKey(tranche);
+    const used = consumed.get(key);
+    if (!used) return tranche;
+    if (used.quantity.compare(tranche.quantity) <= 0) {
+      consumed.delete(key);
+      return { ...tranche, quantity: tranche.quantity.subtract(used.quantity) };
+    }
+    used.quantity = used.quantity.subtract(tranche.quantity);
+    return { ...tranche, quantity: zero };
+  });
+  for (const { transactionId } of consumed.values())
+    throw new ReplayError("changed_acceleration_basis", transactionId);
+  return remaining;
+}
+
+function accelerationWindows(
+  transactions: readonly OcfTransaction[],
+  adjustments: readonly OcfTransaction[],
+) {
+  const evidence = transactions.filter(
     ({ object_type }) =>
       object_type === "TX_VESTING_START" || object_type === "TX_VESTING_EVENT",
   );
@@ -361,41 +399,49 @@ function verifyAccelerationDates(
       visible++;
     if (visible < evidence.length) endsByEvidence.set(visible, index + 1);
   }
-  if (endsByEvidence.size > MAX_ACCELERATION_PROOFS)
-    throw new ReplayError("calculation_limit", issued.id);
+  return endsByEvidence;
+}
 
-  // Between recorded starts and events the original plan is unchanged.
-  // Verify an entire prefix at the latest adjustment in each such interval.
-  for (const end of endsByEvidence.values()) {
-    const asOf = adjustments[end - 1].date;
-    const transactions = snapshot.transactions.filter(
-      ({ date }) => date <= asOf,
-    );
-    const result = resolveSchedule(
-      { ...snapshot, asOf, transactions },
-      issued,
-      shareScale,
-      grantQuantity,
-    );
-    if (!result.ok) return { ...result, sourceId: issued.id };
-    const dated = accelerate(
-      result.value,
-      adjustments.slice(0, end),
-      termination,
-    );
-    for (const [index, tranche] of dated.accelerated.entries()) {
-      const actual = tranche.source.allocations;
-      const expected = accelerated[index].source.allocations;
-      if (
-        actual.length !== expected.length ||
-        !actual.every((piece, part) => sameAllocation(piece, expected[part]))
-      )
-        throw new ReplayError(
-          "changed_acceleration_basis",
-          tranche.source.transactionId,
-        );
+function replayAccelerations(
+  transactions: readonly OcfTransaction[],
+  finalSchedule: VestingSchedule,
+  termination: VestingTermination | undefined,
+  resolveBefore: (asOf: string) => ReturnType<typeof resolveSchedule>,
+) {
+  const adjustments = transactions.filter(
+    ({ object_type }) => object_type === "TX_VESTING_ACCELERATION",
+  );
+  if (adjustments.length > MAX_ROWS) throw new ReplayError("calculation_limit");
+  const accelerated: AccelerationTranche[] = [];
+  let start = 0;
+  if (adjustments.length && finalSchedule.materialization !== "authoritative") {
+    const windows = accelerationWindows(transactions, adjustments);
+    if (windows.size > MAX_PRIOR_SCHEDULES)
+      throw new ReplayError("calculation_limit");
+
+    // Process each batch against only its visible schedule evidence.
+    for (const end of windows.values()) {
+      const result = resolveBefore(adjustments[end - 1].date);
+      if (!result.ok) return result;
+      applyAccelerations(
+        remainingSchedule(result.value.tranches, accelerated),
+        adjustments.slice(start, end),
+        termination,
+        result.value.precision,
+        accelerated,
+      );
+      start = end;
     }
   }
+  const scheduled = remainingSchedule(finalSchedule.tranches, accelerated);
+  applyAccelerations(
+    scheduled,
+    adjustments.slice(start),
+    termination,
+    finalSchedule.precision,
+    accelerated,
+  );
+  return { ok: true as const, scheduled, accelerated };
 }
 
 /** Resolve vesting from a validated T15 snapshot covering the requested civil date. */
@@ -416,7 +462,6 @@ export function replayVesting(
 
     const terminationResult = resolveVestingTermination(
       issuance,
-      snapshot.transactions,
       asOf,
       evidence,
     );
@@ -440,27 +485,26 @@ export function replayVesting(
     );
     if (!result.ok) return { ...result, sourceId: issuance.id };
     const { unresolved, unallocatedQuantity, materialization } = result.value;
-    const adjustments = transactions.filter(
-      (transaction) => transaction.object_type === "TX_VESTING_ACCELERATION",
-    );
-    const { scheduled, accelerated } = accelerate(
+    const adjusted = replayAccelerations(
+      transactions,
       result.value,
-      adjustments,
       termination,
+      (date) =>
+        resolveSchedule(
+          {
+            ...scopedSnapshot,
+            asOf: date,
+            transactions: transactions.filter(
+              (transaction) => transaction.date <= date,
+            ),
+          },
+          issuance,
+          shareScale,
+          grantQuantity,
+        ),
     );
-    if (adjustments.length && materialization !== "authoritative") {
-      const failure = verifyAccelerationDates(
-        scopedSnapshot,
-        issuance,
-        shareScale,
-        grantQuantity,
-        adjustments,
-        accelerated,
-        termination,
-      );
-      if (failure) return failure;
-    }
-    const tranches = [...scheduled, ...accelerated]
+    if (!adjusted.ok) return { ...adjusted, sourceId: issuance.id };
+    const tranches = [...adjusted.scheduled, ...adjusted.accelerated]
       .filter(
         ({ date, quantity }) =>
           quantity.compare(zero) > 0 &&
