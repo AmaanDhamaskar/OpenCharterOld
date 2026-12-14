@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T23-vault-exit |
 | Base | milestone/M1 |
 | Depends on | T17, T18, T21, T22, T59, T61, T64, T67, T68 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Run the full authenticated flow through the redirect-protected session client and proxy.
 
 - in_progress — Executor assigned a production browser walkthrough using the real upload UI and disposable T66 extraction project. Verify all eight signed fixture terms, corrections, exact citations, privileged exclusion, search across every window, history and closing evidence. Document the repeatable command and teardown.
+
+- in_review — PR #96 at eb3b51d. Fresh independent review assigned.
