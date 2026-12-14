@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T18-vesting |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T64, T65 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Preserve dated acceleration donors, require security-specific termination authority and enforce known schedule dates. T18 may expose internal T65 date bounds if needed, with tests. No public API change.
 
 - in_review — PR #145 at 701be62. Second independent review assigned for historical accelerations, security-specific termination and calendar bounds on pending statements.
+
+- changes_requested — Review 2 verified all prior examples and found impossible shared event dates and evidence after termination.
