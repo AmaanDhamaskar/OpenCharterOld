@@ -20,13 +20,15 @@ The [M1 review](../reviews/M1.md) passed on 2026-12-14. All 75 tasks merged afte
 
 The GitHub repository for this build is AmaanDhamaskar/OpenCharterOld. Local snapshots and published commits can have different commit IDs. Verify tree IDs and publish through the GitHub connector with expected branch heads. Do not touch the original Supabase project named stack. Use the development project opencharter on ports 54821/54822/54824/54825 only for approved migrations. Use isolated projects for task verification. Serialize browser builds on this host.
 
+[PR #97](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/97) is open against main. Wait for successful verification of the current head, then merge with a merge commit. Start M2 Equity from the updated main.
+
 ## Current state
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M1 Record and vault (reviewed) |
+| Current milestone | M1 Record and vault (PR open, awaiting CI) |
 | Milestone branch | `milestone/M1` |
-| Last milestone review | [M1](../reviews/M1.md) · passed, PR pending |
+| Last milestone review | [M1](../reviews/M1.md) · [PR #97](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/97) |
 
 ## Tasks
 
