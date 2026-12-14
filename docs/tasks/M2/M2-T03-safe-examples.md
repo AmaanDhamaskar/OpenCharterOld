@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T03-safe-examples |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned independent primary-source derivations with fictional labels. Do not depend on engine implementation.
 
 - in_review — PR #99 at c9b054a. Fresh independent review assigned.
+
+- changes_requested — PR #99 round 1 requests the correct Series Seed pages and checks for pro rata recipient and conversion basis. Numerical results verified independently.
