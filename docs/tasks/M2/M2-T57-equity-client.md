@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #127 at e21d616. Fresh independent review assigned.
 
 - changes_requested — Round 1 blocked. A response could look complete despite a parser error or silently discarded headers.
+
+- changes_requested — Fix 1 assigned. Reject ambiguous transport completion and ensure all response headers are checked within a byte bound. Include both regressions and deployment prerequisites.
