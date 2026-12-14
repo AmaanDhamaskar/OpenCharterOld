@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T74-warrant-replay |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T16 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T02, T15, T16.
 
 - in_progress — Executor assigned warrant replay. Preserve explicit uncertainty, use T15 and T16 and keep the internal result separate for T20.
+
+- in_review — PR #141 at 16a3242. Fresh independent review assigned.
