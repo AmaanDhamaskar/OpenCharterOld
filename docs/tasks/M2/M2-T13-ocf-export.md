@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T13-ocf-export |
 | Base | milestone/M2 |
 | Depends on | T12 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #124 at 84a8463. Both round trips now pass using consecutive packing and compact names. Independent second review assigned.
 
 - in_review — APPROVE. Hosted run 49295229488 passed. Both prior regressions and independent 8 MiB manifest and CSV boundary checks passed.
+
+- done — PR #124 squash-merged. Deterministic file packing, manifest revalidation and CSV protection approved in round 2.
