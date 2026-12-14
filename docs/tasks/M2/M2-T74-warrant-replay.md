@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T74-warrant-replay |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T16 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Also allow the internal class-history.ts result to expose its original asOf date for exact comparison. Keep the package surface unchanged and preserve stock behavior.
 
 - in_review — PR #141 at 4493f8f. Second independent review assigned for trigger dates, automatic settlement and stock cutoff binding.
+
+- changes_requested — Review 2 verified the prior fixes and found a stale class alternative after a warrant election elapsed.
