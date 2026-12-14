@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T71-vault-actions-ui |
 | Base | milestone/M1 |
 | Depends on | T16, T35, T41, T45, T47, T55 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #88 at a5884d4. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49202040247 passed. Independent checks passed with 59 browser tests. Each permitted download matched the original bytes and had one audit row. Both controls denied access after revocation.
+
+- done — PR #88 squash-merged. Metadata editing and exact original downloads are available under current authority.
