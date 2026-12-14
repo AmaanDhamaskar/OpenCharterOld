@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T58-grant-version |
 | Base | milestone/M2 |
 | Depends on | T48 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #123 at 5ef11b2. Fix 1 invalidates legacy bindings at cutover. All 22 migrations now apply at fresh startup. Independent second review assigned.
 
 - in_review — Round 2 still running. CI 49292349380 now passes migrations. Auth browser fixture at auth.spec.ts line 550 tries to change existing membership identities. Extend test scope to seed stable IDs on creation and rerun this browser path. Keep production safeguards intact.
+
+- changes_requested — Round 2 blocked. Unjournaled legacy grant versions can recur, and the access pagination fixture mutates membership IDs.
