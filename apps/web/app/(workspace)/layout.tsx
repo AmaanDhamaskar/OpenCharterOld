@@ -14,6 +14,7 @@ export default async function ApplicationLayout({
     <WorkspaceShell
       company={membership.company_name}
       groups={getWorkspaceNavigation(view)}
+      canSearch={view.workspaces.length > 0}
     >
       {children}
     </WorkspaceShell>
