@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T25-ledger-read |
 | Base | milestone/M2 |
 | Depends on | T06, T04, T58 |
@@ -54,3 +54,5 @@ I read the original diff and both fixes through e79c8ef. The before and after co
 - changes_requested — Round 3 blocked. After two fixes and personal diff review, split out T58 to enforce distinct membership versions at storage. Resume the read adapter on that base.
 
 - changes_requested — PR #111 at f6a5586. Integrated T58. Rewritten task assigned for round 4. Exercise the restored-grant case and document the point-in-time snapshot guarantee.
+
+- in_review — PR #111 at 478ad5f. Rewritten task verified all 80 reader tests after migration integration. Independent fourth review assigned.
