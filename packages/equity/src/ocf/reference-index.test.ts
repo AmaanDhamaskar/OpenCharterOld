@@ -1107,6 +1107,172 @@ describe("OCF reference and replay index", () => {
     },
   );
 
+  it.each([
+    {
+      firstType: "TX_EQUITY_COMPENSATION_TRANSFER",
+      secondType: "TX_PLAN_SECURITY_TRANSFER",
+      settlement: {
+        object_type: "TX_PLAN_SECURITY_EXERCISE",
+        date: later,
+      },
+      awardTerms: { compensation_type: "OPTION_NSO", exercise_price: money },
+    },
+    {
+      firstType: "TX_PLAN_SECURITY_TRANSFER",
+      secondType: "TX_EQUITY_COMPENSATION_TRANSFER",
+      settlement: { ...release, object_type: "TX_EQUITY_COMPENSATION_RELEASE" },
+      awardTerms: { compensation_type: "RSU" },
+    },
+  ])(
+    "carries the plan through both transfer aliases before $settlement.object_type",
+    ({ firstType, secondType, settlement, awardTerms }) => {
+      const { stock_class_id: common, ...classlessAward } = planlessAward;
+      const source = { ...classlessAward, ...awardTerms, quantity: "9" };
+      const recipient = { ...holder, id: "second-recipient" };
+      const firstResult = {
+        ...source,
+        object_type: "TX_EQUITY_COMPENSATION_ISSUANCE",
+        id: "c-first-result",
+        security_id: "first-award",
+        stakeholder_id: buyer.id,
+        quantity: "3",
+      };
+      const secondResult = {
+        ...firstResult,
+        id: "d-second-result",
+        security_id: "second-award",
+        stakeholder_id: recipient.id,
+      };
+      const remainder = {
+        ...firstResult,
+        id: "e-transfer-balance",
+        security_id: "transfer-balance",
+        stakeholder_id: holder.id,
+      };
+      const partial = {
+        object_type: firstType,
+        id: "y-partial-transfer",
+        date: day,
+        security_id: source.security_id,
+        resulting_security_ids: [
+          firstResult.security_id,
+          secondResult.security_id,
+        ],
+        balance_security_id: remainder.security_id,
+        quantity: "6",
+      };
+      const finalResult = {
+        ...secondResult,
+        object_type: "TX_PLAN_SECURITY_ISSUANCE",
+        id: "a-final-result",
+        security_id: "final-award",
+      };
+      const fullTransfer = {
+        object_type: secondType,
+        id: "b-onward-transfer",
+        date: day,
+        security_id: firstResult.security_id,
+        resulting_security_ids: [finalResult.security_id],
+        quantity: "3",
+      };
+      const preferred = {
+        ...stockClass,
+        id: "preferred",
+        class_type: "PREFERRED",
+      };
+      const records = [...base, terms, preferred, recipient, otherPlan];
+      const backedSource = { ...source, stock_plan_id: plan.id };
+      const transferResults = [
+        firstResult,
+        secondResult,
+        remainder,
+        finalResult,
+      ];
+      const transfers = [fullTransfer, partial];
+
+      for (const result of transferResults) {
+        const siblings = transferResults.filter((award) => award !== result);
+        const history = [...records, ...transfers, ...siblings];
+        const namedPlan = { ...result, stock_plan_id: plan.id };
+        expect(
+          snapshot([...history, backedSource, namedPlan]).securityById(
+            result.security_id,
+          )?.issuance,
+        ).toEqual(namedPlan);
+        expect(
+          buildOcfIndex(
+            [
+              ...history,
+              backedSource,
+              { ...result, stock_plan_id: otherPlan.id },
+            ],
+            day,
+          ),
+        ).toMatchObject({ code: "inconsistent_edge" });
+        expect(
+          buildOcfIndex([...history, source, namedPlan], day),
+        ).toMatchObject({ code: "inconsistent_edge" });
+      }
+
+      const history = [...records, ...transfers, ...transferResults];
+      for (const result of [finalResult, secondResult, remainder]) {
+        const settled = {
+          ...stock("settled-issue", "settled", result.stakeholder_id, later),
+          stock_class_id: common,
+          quantity: "3",
+        };
+        const operation = {
+          ...settlement,
+          id: "settle-award",
+          quantity: "3",
+          security_id: result.security_id,
+          resulting_security_ids: [settled.security_id],
+        };
+        const ineligible = { ...settled, stock_class_id: preferred.id };
+        const beforeSettlement = [...history, operation];
+        const checked = snapshot(
+          [...beforeSettlement, backedSource, settled],
+          later,
+        );
+        expect(checked.securityById(result.security_id)?.issuance).toEqual(
+          result,
+        );
+        expect(checked.resultParentBySecurityId(settled.security_id)).toEqual(
+          operation,
+        );
+        expect(
+          buildOcfIndex([...beforeSettlement, backedSource, ineligible], later),
+        ).toMatchObject({ code: "inconsistent_edge" });
+        expect(
+          buildOcfIndex(
+            [
+              ...beforeSettlement,
+              backedSource,
+              { ...settled, stock_plan_id: otherPlan.id },
+            ],
+            later,
+          ),
+        ).toMatchObject({ code: "inconsistent_edge" });
+        expect(
+          snapshot(
+            [...beforeSettlement, source, ineligible],
+            later,
+          ).securityById(settled.security_id)?.issuance,
+        ).toEqual(ineligible);
+        expect(
+          buildOcfIndex(
+            [
+              ...beforeSettlement,
+              source,
+              { ...settled, stock_plan_id: plan.id },
+            ],
+            later,
+          ),
+        ).toMatchObject({ code: "inconsistent_edge" });
+      }
+    },
+  );
+
   it("checks named vesting events against a v2 template on the same grant", () => {
     const template = {
       object_type: "VESTING_TERMS",

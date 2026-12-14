@@ -247,15 +247,15 @@ export function checkStockPlanRelationships(
 
     const balanceId = textField(transaction, "balance_security_id");
     const isReturn = transaction.object_type === "TX_STOCK_PLAN_RETURN_TO_POOL";
-    const settlesAward =
-      policy.subject === "compensation" && policy.result === "stock";
-    if (balanceId === undefined && !isReturn && !settlesAward) continue;
+    const carriesAwardPlan =
+      policy.subject === "compensation" && policy.result !== undefined;
+    if (balanceId === undefined && !isReturn && !carriesAwardPlan) continue;
 
     const source = securityById(textField(transaction, "security_id")!);
     const plan = effectivePlan(source.issuance);
     if (isReturn && source.kind === "compensation" && plan === undefined)
       rejectRelationship("wrong_reference_type");
-    if (settlesAward) {
+    if (carriesAwardPlan) {
       for (const id of textList(transaction, "resulting_security_ids"))
         carryPlan(securityById(id).issuance, plan);
     }
