@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #155 at ac5bcba. Fresh independent review assigned.
 
 - changes_requested — Review 1 verified Lumen balances. Fractional rows, pre-cliff termination and aggregate legacy graph limits need correction.
+
+- changes_requested — Fix 1 assigned. Preserve supported vesting scales and whole-share exercise limits, require a termination window only when relevant and bound all graph traversals. Preserve documented rounding for existing schedules.
