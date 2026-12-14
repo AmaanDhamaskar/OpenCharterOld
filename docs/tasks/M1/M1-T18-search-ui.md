@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T18-search-ui |
 | Base | milestone/M1 |
 | Depends on | T15, T17, T70 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #94 at 382d0c8. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49236909966 passed. Independent checks passed with 2,327 unit and 88 browser tests. Search excluded privileged documents for admins and opened the exact page and version.
+
+- done — PR #94 squash-merged. Verified session-bound search, window ranking and source navigation. Revisit the initial Auth lookup deadline during M9 hardening.
