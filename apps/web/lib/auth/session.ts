@@ -65,27 +65,30 @@ export const getSessionMembership = cache(async (companyId: string) => {
   return session ? loadSessionMembership(session, companyId) : null;
 });
 
-const vaultCredentialSchema = z.object({
+const workerCredentialSchema = z.object({
   access_token: z
     .string()
     .regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u),
 });
-const vaultTokenClaimsSchema = z.object({ exp: z.int().positive() });
+const workerTokenClaimsSchema = z.object({ exp: z.int().positive() });
 
-export async function getVaultSession(signal: AbortSignal) {
+export async function getPrivateWorkerSession(signal: AbortSignal) {
   const verified = await verifySession(signal);
+  signal.throwIfAborted();
   if (!verified || !z.guid().safeParse(verified.user.id).success) {
     return { status: "unauthenticated" } as const;
   }
 
   const { data, error } = await verified.client.auth.getSession();
-  const credential = vaultCredentialSchema.safeParse(data.session);
+  signal.throwIfAborted();
+  const credential = workerCredentialSchema.safeParse(data.session);
   if (error || !credential.success)
     return { status: "unauthenticated" } as const;
 
   // Cookie session data supplies the candidate token only. Auth verifies that exact token.
   const { access_token: token } = credential.data;
   const tokenUser = await verified.client.auth.getUser(token);
+  signal.throwIfAborted();
   if (tokenUser.error || tokenUser.data.user?.id !== verified.user.id) {
     return { status: "unauthenticated" } as const;
   }
@@ -96,7 +99,7 @@ export async function getVaultSession(signal: AbortSignal) {
     const claims: unknown = JSON.parse(
       Buffer.from(payload, "base64url").toString("utf8"),
     );
-    expiry = vaultTokenClaimsSchema.parse(claims).exp * 1000;
+    expiry = workerTokenClaimsSchema.parse(claims).exp * 1000;
   } catch {
     return { status: "unauthenticated" } as const;
   }
@@ -105,17 +108,29 @@ export async function getVaultSession(signal: AbortSignal) {
   // Use the verified bearer for both fresh database reads, including after cookie rotation.
   const bearer = `Bearer ${token}`;
   const companyId = await loadDefaultCompanyId(verified, bearer);
+  signal.throwIfAborted();
   if (!companyId) return { status: "forbidden" } as const;
-  const membership = await loadSessionMembership(verified, companyId, bearer);
-  if (membership?.company_id !== companyId)
+  return { status: "authorized", verified, bearer, expiry, companyId } as const;
+}
+
+export async function getVaultSession(signal: AbortSignal) {
+  const session = await getPrivateWorkerSession(signal);
+  if (session.status !== "authorized") return session;
+  const membership = await loadSessionMembership(
+    session.verified,
+    session.companyId,
+    session.bearer,
+  );
+  if (membership?.company_id !== session.companyId)
     return { status: "forbidden" } as const;
-  if (expiry <= Date.now()) return { status: "unauthenticated" } as const;
+  if (session.expiry <= Date.now())
+    return { status: "unauthenticated" } as const;
 
   return {
     status: "authorized",
-    bearer,
-    expiry,
-    companyId,
-    userId: verified.user.id,
+    bearer: session.bearer,
+    expiry: session.expiry,
+    companyId: session.companyId,
+    userId: session.verified.user.id,
   } as const;
 }

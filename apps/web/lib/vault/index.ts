@@ -1,9 +1,14 @@
 import "server-only";
 
-import { request as requestHttp, type IncomingMessage } from "node:http";
-import { request as requestHttps } from "node:https";
 import { z } from "zod";
 import { getVaultSession } from "../auth/session";
+import {
+  postPrivateWorker,
+  privateWorkerEndpoint,
+  PrivateWorkerResponseError,
+  readPrivateWorkerBody,
+  type PrivateWorkerResponseKind,
+} from "../private-worker";
 
 const REQUEST_LIMIT = 12 * 1024 * 1024;
 const JSON_LIMIT = 12 * 1024 * 1024;
@@ -18,7 +23,6 @@ const jsonOperations = z.enum([
   "search",
 ]);
 type VaultJsonOperation = z.infer<typeof jsonOperations>;
-type ResponseKind = "application/json" | "application/octet-stream";
 type VaultRequestControls = {
   signal: AbortSignal;
   expectedCompanyId: string;
@@ -60,93 +64,11 @@ const statusErrors: Partial<Record<number, VaultErrorCode>> = {
   503: "unavailable",
 };
 
-function vaultEndpoint(): URL {
-  const origin = process.env.VAULT_WORKER_ORIGIN;
-  // Constrain the raw input before URL normalizes credentials, paths or IP aliases.
-  const parts = origin?.match(/^(https?):\/\/([a-z0-9.[\]:_-]+)\/?$/i);
-  if (
-    !origin ||
-    !parts ||
-    (parts[1]?.toLowerCase() === "http" &&
-      !/^127\.0\.0\.1(?::[0-9]+)?$/u.test(parts[2] ?? ""))
-  ) {
-    throw new VaultError("unavailable");
-  }
-  return new URL("/vault", origin);
-}
-
-async function readBoundedBody(
-  response: IncomingMessage,
-  kind: ResponseKind,
-  signal: AbortSignal,
-  oversizedResponse: "too_large" | "invalid_response",
-): Promise<Uint8Array<ArrayBuffer>> {
-  const status = response.statusCode ?? 0;
-  if (status >= 300 && status < 400) {
-    throw new VaultError("invalid_response");
-  }
-  if (status !== 200) {
-    throw new VaultError(
-      statusErrors[status] ??
-        (status >= 200 && status < 300 ? "invalid_response" : "unavailable"),
-    );
-  }
-
-  const mime = response.headers["content-type"]?.toLowerCase();
-  const correctKind =
-    mime === kind ||
-    (kind === "application/json" &&
-      /^application\/json\s*;\s*charset\s*=\s*(utf-8|"utf-8")$/u.test(
-        mime ?? "",
-      ));
-  const encoding = response.headers["content-encoding"]?.toLowerCase();
-  const transferEncoding = response.headers["transfer-encoding"]?.toLowerCase();
-  const noStore =
-    response.headers["cache-control"]?.toLowerCase() === "no-store";
-  if (
-    !correctKind ||
-    (encoding && encoding !== "identity") ||
-    (transferEncoding !== undefined && transferEncoding !== "chunked") ||
-    !noStore
-  ) {
-    throw new VaultError("invalid_response");
-  }
-
-  const limit = kind === "application/json" ? JSON_LIMIT : DOWNLOAD_LIMIT;
-  const length = response.headers["content-length"];
-  if (length !== undefined && !/^[0-9]+$/u.test(length))
-    throw new VaultError("invalid_response");
-  if (length !== undefined && Number(length) > limit)
-    throw new VaultError(oversizedResponse);
-
-  let size = 0;
-  let body = new Uint8Array(Math.min(64 * 1024, Number(length ?? limit)));
-  for await (const value of response) {
-    const chunk: Buffer = value;
-    signal.throwIfAborted();
-    const nextSize = size + chunk.byteLength;
-    if (nextSize > limit) throw new VaultError(oversizedResponse);
-    if (nextSize > body.byteLength) {
-      const larger = new Uint8Array(
-        Math.min(limit, Math.max(nextSize, body.byteLength * 2)),
-      );
-      larger.set(body);
-      body = larger;
-    }
-    body.set(chunk, size);
-    size = nextSize;
-  }
-  signal.throwIfAborted();
-  if (length !== undefined && size !== Number(length))
-    throw new VaultError("invalid_response");
-  return body.subarray(0, size);
-}
-
 async function callVault(
   operation: VaultJsonOperation | "download",
   payload: unknown,
   payloadSchema: z.ZodObject,
-  kind: ResponseKind,
+  kind: PrivateWorkerResponseKind,
   controls?: VaultRequestControls,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const controller = new AbortController();
@@ -158,7 +80,7 @@ async function callVault(
 
   async function exchange() {
     signal.throwIfAborted();
-    const endpoint = vaultEndpoint();
+    const endpoint = privateWorkerEndpoint("/vault");
     const validated = payloadSchema.strict().safeParse(payload);
     if (!validated.success) throw new VaultError("invalid_request");
     const session = await getVaultSession(signal);
@@ -186,44 +108,40 @@ async function callVault(
     const length = Buffer.byteLength(body);
     if (length > REQUEST_LIMIT) throw new VaultError("too_large");
 
-    // Node's transport bypasses the framework fetch cache, including in development.
-    const request = endpoint.protocol === "https:" ? requestHttps : requestHttp;
-    const response = await new Promise<IncomingMessage>((resolve, reject) => {
-      signal.throwIfAborted();
-      if (session.expiry <= Date.now()) throw new VaultError("unauthenticated");
-      const outgoing = request(
-        endpoint,
-        {
-          method: "POST",
-          agent: false,
-          joinDuplicateHeaders: true,
-          headers: {
-            Authorization: session.bearer,
-            "Content-Type": "application/json",
-            "Content-Length": length,
-            Accept: kind,
-            "Accept-Encoding": "identity",
-            "Cache-Control": "no-store",
-          },
-          signal,
-        },
-        resolve,
-      );
-      outgoing.once("error", reject);
-      outgoing.once("upgrade", (_response, socket) => {
-        socket.destroy();
-        reject(new VaultError("invalid_response"));
-      });
-      outgoing.end(body);
-    });
+    signal.throwIfAborted();
+    if (session.expiry <= Date.now()) throw new VaultError("unauthenticated");
+    const { response } = await postPrivateWorker(
+      endpoint,
+      session.bearer,
+      body,
+      length,
+      kind,
+      signal,
+    );
     try {
       signal.throwIfAborted();
-      // An upload may have committed before its success response exceeded the limit.
-      const oversizedResponse =
-        operation === "upload" ? "invalid_response" : "too_large";
-      return await readBoundedBody(response, kind, signal, oversizedResponse);
+      const status = response.statusCode ?? 0;
+      if (status >= 300 && status < 400) {
+        throw new VaultError("invalid_response");
+      }
+      if (status !== 200) {
+        throw new VaultError(
+          statusErrors[status] ??
+            (status >= 200 && status < 300
+              ? "invalid_response"
+              : "unavailable"),
+        );
+      }
+      const limit = kind === "application/json" ? JSON_LIMIT : DOWNLOAD_LIMIT;
+      return await readPrivateWorkerBody(response, kind, signal, limit);
     } catch (error) {
       response.destroy();
+      if (error instanceof PrivateWorkerResponseError) {
+        // An upload may have committed before its success response exceeded the limit.
+        throw new VaultError(
+          operation === "upload" ? "invalid_response" : error.code,
+        );
+      }
       throw error;
     }
   }
@@ -240,7 +158,10 @@ async function callVault(
     });
     return await Promise.race([interrupted, exchange()]);
   } catch (error) {
-    throw error instanceof VaultError ? error : new VaultError("unavailable");
+    if (error instanceof VaultError) throw error;
+    if (error instanceof PrivateWorkerResponseError)
+      throw new VaultError(error.code);
+    throw new VaultError("unavailable");
   } finally {
     clearTimeout(timer);
     if (onAbort) signal.removeEventListener("abort", onAbort);
