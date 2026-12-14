@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T75-task-layout |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -45,3 +45,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — All 95 task files passed round 2 checks. Two fixture cases revealed hidden metadata and literal comment markers affecting subsequent rows.
 
 - changes_requested — Second fix assigned. Read the visible heading and Field/Value table from each task. Keep a literal comment marker in a code span from hiding the next ledger entry.
+
+- in_review — PR #93 at ef11f86. Fresh third review assigned to verify template metadata, inline code and all 95 task links.
