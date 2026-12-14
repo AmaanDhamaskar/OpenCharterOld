@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the opt-in T12 worker startup for one trusted company. Require successful binding first, preserve default disabled mode and test cancellation with no external services.
 
 - in_review — PR #85 at cbbc1c5. Fresh independent review assigned.
+
+- in_review — PR #85 at 3a7be1c. Resolved a documentation conflict with T70 in docs/worker-vault.md, preserving the search paragraph and extraction section. The eleven-file task delta is unchanged. Review continues on the integrated head.
