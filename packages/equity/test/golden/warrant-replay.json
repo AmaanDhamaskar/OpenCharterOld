@@ -1,0 +1,11 @@
+{
+  "initial": "9007199254741001",
+  "transferred": "9007199254740997",
+  "recipients": ["9007199254740993", "4"],
+  "transferBalance": "4",
+  "cancelled": "1",
+  "cancellationBalance": "3",
+  "exerciseResults": ["9007199254740991", "2"],
+  "stockAfterLaterTransfer": ["9007199254740991", "2"],
+  "derivation": "The original 9007199254741001 shares divide into 9007199254740993 and 4 for the two transferees and 4 for the original holder. Cancelling 1 from the original holder's 4 leaves 3. Exercising the first transferee's entire right issues 9007199254740991 + 2 = 9007199254740993 common shares. The lot of 2 is transferred onward without new shares. Before expiration, the outstanding warrants total 3 + 4 = 7. After expiration, these 7 lapse while all 9007199254740993 issued shares remain outstanding."
+}
