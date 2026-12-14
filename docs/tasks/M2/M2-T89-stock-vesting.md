@@ -1,0 +1,32 @@
+# M2-T89 Reconcile restricted stock and inherited vesting evidence
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T89-stock-vesting |
+| Base | milestone/M2 |
+| Depends on | T16, T18, T75 |
+| Requirements | EQ-3, EQ-4, EQ-7, EQ-9, EQ-10, EQ-17 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give T20 and T21 exact stock vesting and restriction evidence without counting stock twice.
+
+## Scope
+
+Internal packages/equity stock vesting module, tests, goldens and docs/stock-vesting.md. Reuse T16 stock and T75 early exercise evidence. Small extraction of shared T75 scheduling and guard helpers permitted with regression tests. No public API changes.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Report restricted stock issuances, including direct RSA vesting and T75 early exercise. Connect each current lot to original evidence. Preserve source, date and vested and unvested quantities with exact split adjustments where supported. Distinguish original amounts from current balances after movements. Keep ambiguous allocations explicitly unresolved, never infer release. Retain historical triggers after disposition for T21. Bound aggregate schedule and lineage work and preserve exact quantities.
+- [ ] Verify Lumen RSA, fractional and dated vesting with acceleration, early exercise, full and partial dispositions, successor chains, split and transfer, uncertain allocations and work limits. Check every current quantity against stock replay. Document how T20 consumes results and T21 identifies potential 83(b) reviews.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T16, T18, T75.
