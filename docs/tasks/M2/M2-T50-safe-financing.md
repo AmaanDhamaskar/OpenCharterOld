@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the T07 and T08 financing composition. Verify all T03 outputs using actual ratio components and unchanged independent expectations. No public exports.
 
 - in_review — PR #117 at ecfead2. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49277902390 passed. Both published examples verified end to end with SAFE B allocated 448,656 and 344,596 additional shares, respectively.
