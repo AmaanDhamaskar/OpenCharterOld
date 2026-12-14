@@ -1,0 +1,80 @@
+# OCF v1 vesting conditions
+
+T18 can call `resolveVestingConditions(snapshot, securityId)` in
+`packages/equity/src/vesting-conditions.ts` for a security whose issuance names
+`vesting_terms_id`. Supply the validated snapshot from `buildOcfIndex(records, asOf)` for the
+same civil date used by the caller. The function uses the original issuance quantity and
+identifiers, including the terms ID. It reads visible v1 start and event transactions for that
+security only. Terms shared across securities do not share facts. Two visible transactions for the
+same condition on one security are an error, even when their dates match.
+
+The result contains three parts.
+
+- `tranches` contains deterministic scheduled and recorded dates, including projections after
+  `asOf`. Each entry carries the original condition ID and an `ExactValue` quantity. A recorded
+  start or event also carries its transaction ID. Zero-share entries preserve timing and
+  provenance. The caller can filter payment entries using `date <= asOf` and positive quantity.
+- `unresolved` contains one entry per condition awaiting its own record or a prerequisite.
+  A record already visible for a blocked condition retains its transaction ID. These entries carry
+  reserved quantities with no vesting date. They can change as records become visible, including
+  their placement in the cumulative rounding sequence.
+- `unallocatedQuantity` is the grant quantity left after dated and reserved quantities. Those
+  three quantities add to the original grant. The caller decides how to represent this balance
+  when reconciling with materialized dates, accelerations, cancellations or termination in T18.
+
+## Time and prerequisites
+
+Dependencies are the v1 `next_condition_ids` links and the explicit relative anchors checked by
+T15. Every predecessor must complete. A recurring predecessor completes on its final installment.
+An absent or blocked start or event leaves its dependents unresolved. Fixed dates and recorded
+dates must be on or after issuance and all known prerequisites. A relative occurrence uses the
+completion date of its explicit anchor. Its first payable installment must satisfy the same date
+ordering. Dates are civil dates in the four-digit year range, with UTC used for calendar
+arithmetic. Days add elapsed calendar days. Months advance from the original anchor month by
+`length × installment`, then apply the specified day and clamp to the end of the target month.
+`VESTING_START_DAY_OR_LAST_DAY_OF_MONTH` requires a unique preceding start condition and uses
+that recorded start's day even when the relative anchor differs. A zero-length period can occur
+once. A cliff at installment two or later combines the first installments through the cliff on
+its scheduled date.
+
+Amounts are allocated in civil date order, with prerequisites first on the same date. For
+same-day siblings, the ordered `next_condition_ids` lists supply priority. Independent roots are
+visited by opaque ID, which also breaks ties between competing branches. Unresolved conditions
+are reserved after dated installments in the same prerequisite order.
+
+## Exact allocation
+
+Each condition specifies either a fixed quantity or a ratio of the original grant. A remainder
+ratio uses the balance after prior allocations. Every other paying condition must precede or
+follow a remainder in the graph so that open branches cannot change that balance. At a remainder,
+cumulative rounding starts from the allocated balance. The remainder's quantity is established
+once and divided across its installments.
+
+- `FRACTIONAL` preserves exact ratios.
+- `CUMULATIVE_ROUNDING` uses nearest whole share with half ties up.
+  `CUMULATIVE_ROUND_DOWN` floors. Each installment receives the difference between successive
+  rounded cumulative amounts, carrying residuals across conditions.
+- The four front- and back-loaded modes divide each integral condition quantity by its frequency
+  and place the whole-share residual at the beginning or end. The single-tranche modes put the
+  entire residual on the first or last installment.
+
+For example, the pinned allocation schema divides 18 shares across four installments as
+5/4/5/4 with cumulative rounding, 4/5/4/5 with cumulative round down, or four exact 4.5-share
+installments with fractional allocation. A cliff at installment two combines the first two
+amounts. Ten shares divided among three equal conditions under cumulative round down produce
+3, 3 and 4 shares. If only a third has vested from 10 shares, a final full remainder pays 7
+after the initial whole-share payment of 3.
+
+## Bounds and errors
+
+The function returns `{ ok: false, code, message }` for unsupported terms, duplicate facts,
+impossible dates, inverted or excessive ratios, fractional quantities incompatible with whole-share
+allocation, over-allocation, or ambiguous remainder bases. T15 rejects malformed references,
+cycles, and schema errors before this function runs. The resolver checks at most 10,000 nominal
+installments per security, including cliff installments and unresolved occurrences, with at most
+100,000 traversed edges in the additional ancestry checks. T02 bounds exact arithmetic.
+Unsupported timing and calculation limits return errors without a partial result.
+
+This is an internal API using the existing pinned OCF v1.2.1 schemas and exact arithmetic.
+There are no new dependencies, configuration keys or package exports. The module and tests use
+the repository's AGPL-3.0-or-later license.

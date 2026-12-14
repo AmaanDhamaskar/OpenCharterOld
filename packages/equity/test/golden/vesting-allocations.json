@@ -1,0 +1,46 @@
+{
+  "source": "../../ocf-schema/schema/enums/AllocationType.schema.json",
+  "input": {
+    "quantity": "18",
+    "start": "2024-01-01",
+    "period": { "type": "DAYS", "length": 7, "occurrences": 4 }
+  },
+  "expectedDates": ["2024-01-08", "2024-01-15", "2024-01-22", "2024-01-29"],
+  "cases": [
+    {
+      "allocation": "CUMULATIVE_ROUNDING",
+      "quantities": ["5/1", "4/1", "5/1", "4/1"],
+      "derivation": "Nearest whole-share rounding gives cumulative totals of 5, 9, 14 and 18."
+    },
+    {
+      "allocation": "CUMULATIVE_ROUND_DOWN",
+      "quantities": ["4/1", "5/1", "4/1", "5/1"],
+      "derivation": "Flooring gives cumulative totals of 4, 9, 13 and 18."
+    },
+    {
+      "allocation": "FRONT_LOADED",
+      "quantities": ["5/1", "5/1", "4/1", "4/1"],
+      "derivation": "Four shares per installment leave two shares to distribute across the first two installments."
+    },
+    {
+      "allocation": "BACK_LOADED",
+      "quantities": ["4/1", "4/1", "5/1", "5/1"],
+      "derivation": "Four shares per installment leave two shares to distribute across the last two installments."
+    },
+    {
+      "allocation": "FRONT_LOADED_TO_SINGLE_TRANCHE",
+      "quantities": ["6/1", "4/1", "4/1", "4/1"],
+      "derivation": "Four shares per installment leave two shares to add to the first installment."
+    },
+    {
+      "allocation": "BACK_LOADED_TO_SINGLE_TRANCHE",
+      "quantities": ["4/1", "4/1", "4/1", "6/1"],
+      "derivation": "Four shares per installment leave two shares to add to the final installment."
+    },
+    {
+      "allocation": "FRACTIONAL",
+      "quantities": ["9/2", "9/2", "9/2", "9/2"],
+      "derivation": "18 divided by four is exactly 9/2 shares per installment."
+    }
+  ]
+}
