@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T49-note-prices |
 | Base | milestone/M2 |
 | Depends on | T07, T09 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #113 at d8749e9. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49273432950 passed. Three independently verified round-to-note cases. Component bounds, currency and decimal grammar checks passed.
+
+- done — PR #113 squash-merged. T07 prices remain exact through T09 conversions. Direct amounts still require decimal strings.
