@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T16-stock-replay |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T62 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use dated class terms from T62. T16 owns stock quantities and checks split and conversion outputs against those terms.
 
 - in_progress — Executor assigned as-of stock replay. Account for all resulting shares, historical class changes and partial balances using T15 and T62.
+
+- in_review — PR #134 at a6973f8. Fresh independent review assigned.
