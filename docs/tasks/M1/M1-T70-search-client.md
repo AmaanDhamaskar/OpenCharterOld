@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T70-search-client |
 | Base | milestone/M1 |
 | Depends on | T15, T28, T41, T48, T55 |
@@ -43,3 +43,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #79 at bfd012e. Fresh second review assigned for the search continuation bound and unique version ownership across worker and metadata responses.
 
 - in_review — APPROVE. Hosted run 49181775100 passed. Independent checks passed with 2,081 tests. Five new regressions cover the candidate count and immutable version ownership.
+
+- done — PR #79 squash-merged. Round 2 approved. Search verifies current nonprivileged versions before navigation. T18 owns browser coverage.
