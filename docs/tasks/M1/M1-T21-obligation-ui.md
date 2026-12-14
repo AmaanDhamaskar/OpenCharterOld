@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #91 at 2a0b8d8. Fresh second review assigned after adding field-specific guidance and keyboard correction tests.
 
 - in_review — PR #91 at 2a0b8d8 passed hosted run 49213748855. Fresh reviewer assigned to finish interrupted round 2 including worker-backed tests.
+
+- in_review — APPROVE. Hosted run 49213748855 passed. Reviewer verified keyboard recovery, evidence download and audit across 2,226 unit and 71 browser checks.
