@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T15-ocf-relationships |
 | Base | milestone/M2 |
 | Depends on | T05 |
@@ -64,3 +64,5 @@ Limit the next implementation to conversion and award outputs and their tests an
 - changes_requested — Rewritten scope fix 1 assigned. Check the documented entry with native Node 24 and permit explicit future-round rights on a trigger that also names a known class. Retain fixed-only denial.
 
 - in_review — PR #114 at cb9a363. Native Node 24 import and mixed-trigger regressions passed. Independent fifth review assigned.
+
+- changes_requested — Round 5 confirmed the runtime import and 500 ordering graphs. A transferred award can evade its original plan restrictions.
