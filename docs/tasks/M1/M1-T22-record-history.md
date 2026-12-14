@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T22-record-history |
 | Base | milestone/M1 |
 | Depends on | T13, T19, T21, T51, T52, T57, T58, T72, T17, T74 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the timeline for each authorized workspace, with links from Record and workspace content including Compliance. Use T58, T74, T72 and T17. Leave the toolbar, vault catalog and search to T18. Update docs/workspace-history.md.
 
 - in_review — PR #95 at 1bb75c0. Fresh independent review assigned.
+
+- changes_requested — Round 1 found a missing authorization recheck after source resolution and case-sensitive comparisons of normalized version IDs. Hosted run 49238164727 passed.
