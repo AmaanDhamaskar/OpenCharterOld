@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T64-vesting-conditions |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -27,6 +27,13 @@ Work only in these areas, their tests and directly related documentation. Follow
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
+## Rewritten scope after round 3
+
+I read the full implementation, fixtures, tests and fixes through b6a015f. The two remaining errors can change the validity of a schedule or the identity of a recipient tranche. Keep this task open. Preserve all seven allocation modes and isolate the two remaining graph rules in internal helpers as needed.
+
+- [ ] Propagate latest dates from fixed or recorded descendants through prerequisites and respect both ends of the possible date range when assessing relative installments. An unknown start stays unresolved even if its dates are constrained. Reject inconsistent ranges. Explicitly reject unsupported cases when a safe resolution exceeds a documented bound.
+- [ ] Preserve feasible same-day preferences across intervening conflicts. Hard prerequisites win. Resolve competing preferences deterministically and locally, with bounded work. Verify the three-sibling example in round 3 including the exact one-share allocation and order under permutations. Recheck both earlier rounds and document any supported-domain limits. Require fresh independent review.
+
 ## Log
 
 - todo — Wait for T02, T15.
@@ -46,3 +53,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 assigned. Propagate scheduled dates through blocked gates and resolve competing priority locally without losing other same-day orders.
 
 - in_review — PR #131 at 63fbc0a. Fix 2 propagates relative bounds and isolates preferences by date. Third independent review assigned.
+
+- changes_requested — Round 3 blocked. Rewritten after personal review of the complete change. Two bounded ordering fixes queued.
