@@ -55,6 +55,7 @@ const notices = {
   agent: "Choose an available registered agent from the directory.",
   source: "Choose an available Record document version.",
   unavailable: "Could not save the company profile. Try again.",
+  evidence_pending: "Change a profile fact and save to attach the evidence.",
   saved: "Company profile saved.",
 };
 
@@ -131,6 +132,7 @@ export function ProfileForm({
 
   return (
     <form
+      method="post"
       onSubmit={handleSubmit}
       aria-label="Company profile"
       className="grid max-w-xl gap-3"

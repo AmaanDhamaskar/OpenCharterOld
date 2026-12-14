@@ -10,8 +10,7 @@ import {
   resolveRecordSource,
   saveCompanyProfile,
 } from "../../../../lib/record/operations";
-import { vaultPath } from "../../../../lib/vault/paths";
-import type { Choices } from "../appointments/inputs";
+import { versionChoice, type Choices } from "../appointments/inputs";
 import { readVersionChoices } from "../appointments/server";
 import {
   parseProfileForm,
@@ -42,11 +41,15 @@ export async function profileVersion(
   return {
     configured: true,
     choice: source && {
-      id: source.versionId,
+      ...versionChoice(
+        {
+          id: source.documentId,
+          label: `${source.title} · Document ID ${source.documentId}`,
+        },
+        source.versionId,
+        source.versionNumber,
+      ),
       documentId: source.documentId,
-      href: vaultPath("record", source),
-      label: `Version ${source.versionNumber}`,
-      linkLabel: `${source.title} · Version ${source.versionNumber}`,
     },
   };
 }
@@ -98,11 +101,15 @@ export async function submitProfile(
   const input = parseProfileForm(form, displayed);
   if (!input) return "invalid";
   try {
-    await saveCompanyProfile(
+    const saved = await saveCompanyProfile(
       { companyId, updatedAt: displayed?.updated_at ?? null },
       input.profile,
       input.evidence,
     );
+    // The RPC validates evidence but appends an event only when the revision advances.
+    if (input.evidence && saved.updated_at === displayed?.updated_at) {
+      return "evidence_pending";
+    }
     return "saved";
   } catch (error) {
     return error instanceof RecordOperationError

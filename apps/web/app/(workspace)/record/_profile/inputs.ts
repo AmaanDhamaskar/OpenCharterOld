@@ -17,7 +17,14 @@ export type AgentChoice = Choice & { kind: AgentKind };
 export type VersionChoice = EvidenceChoice & { documentId: string };
 export type Reference<T> = { configured: boolean; choice: T | null };
 export type SaveResult =
-  "saved" | "invalid" | "stale" | "denied" | "agent" | "source" | "unavailable";
+  | "saved"
+  | "evidence_pending"
+  | "invalid"
+  | "stale"
+  | "denied"
+  | "agent"
+  | "source"
+  | "unavailable";
 
 export function agentPath({ kind, id }: AgentChoice) {
   const params = new URLSearchParams({ kind, edit: id });

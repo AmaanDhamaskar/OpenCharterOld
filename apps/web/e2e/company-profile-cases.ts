@@ -6,6 +6,8 @@ const editorPath = "/record?mode=edit";
 const title = "Fictional corporate instrument";
 const documentLabel = (id: string) =>
   `${title} · Formation · Added 2 Jan 2026 · Document ID ${id}`;
+const savedVersionLabel = (id: string) =>
+  `${title} · Document ID ${id} · Version 1`;
 
 function syntheticInstrument(company: string, actor: string, scope = "record") {
   const id = randomUUID();
@@ -73,6 +75,55 @@ async function chooseVersion(page: Page, field: string, documentId: string) {
   await versions.press("End");
   await versions.press("Tab");
 }
+
+test("the server-rendered profile form keeps submitted facts out of the URL", async ({
+  page,
+  browser,
+  createCompany,
+  createUser,
+}) => {
+  const company = await createCompany("Fictional Native Profile Company");
+  const member = await createUser({
+    companyId: company,
+    role: "member",
+    workspaceScopes: ["record"],
+  });
+  await signIn(page, member);
+  const editor = new URL(editorPath, page.url());
+  const native = await browser.newContext({
+    storageState: await page.context().storageState(),
+  });
+  try {
+    const editorPage = await native.newPage();
+    // Let inline scripts reveal streamed HTML while blocking React hydration.
+    await editorPage.route("**/_next/static/**/*.js", (route) => route.abort());
+    await editorPage.goto(editor.href);
+    await expect(
+      editorPage.getByRole("form", { name: "Company profile" }),
+    ).toHaveAttribute("method", "post");
+    await editorPage.getByLabel("Jurisdiction").fill("US-DE");
+    await editorPage.getByLabel("Formation date").fill("2024-01-02");
+    await editorPage.route(
+      (url) => url.pathname === "/record",
+      (route) => route.fulfill({ status: 204 }),
+    );
+    const [submission] = await Promise.all([
+      editorPage.waitForRequest(
+        (request) =>
+          request.isNavigationRequest() &&
+          new URL(request.url()).pathname === "/record",
+      ),
+      saveProfile(editorPage).click(),
+    ]);
+    expect(submission.method()).toBe("POST");
+    expect(submission.url()).toBe(editor.href);
+    const data = new URLSearchParams(submission.postData() ?? "");
+    expect(data.get("jurisdiction")).toBe("US-DE");
+    expect(data.get("formation_date")).toBe("2024-01-02");
+  } finally {
+    await native.close();
+  }
+});
 
 test("a Record member sets up and edits a company profile at compact width", async ({
   page,
@@ -167,6 +218,8 @@ test("a Record member sets up and edits a company profile at compact width", asy
   await page
     .getByRole("link", { name: "Back to company record" })
     .press("Enter");
+  await expect(page).toHaveURL("/record");
+  await page.reload();
   await expect(page.getByText("29 Feb 2024")).toHaveAttribute(
     "datetime",
     "2024-02-29",
@@ -178,8 +231,11 @@ test("a Record member sets up and edits a company profile at compact width", asy
   );
   for (const instrument of [charter, bylaws]) {
     await expect(
-      page.locator(`main a[href="${instrument.href}"]`),
-    ).toBeVisible();
+      page.getByRole("link", {
+        name: savedVersionLabel(instrument.id),
+        exact: true,
+      }),
+    ).toHaveAttribute("href", instrument.href);
   }
   await agent.press("Enter");
   await expect(page.getByLabel("New name")).toHaveValue(
@@ -197,6 +253,43 @@ test("a Record member sets up and edits a company profile at compact width", asy
   await page.goto(editorPath);
   await expect(jurisdiction).toBeFocused();
   await expect(jurisdiction).toHaveValue("US-DE");
+  for (const [field, instrument] of [
+    ["Charter", charter],
+    ["Bylaws", bylaws],
+  ] as const) {
+    await expect(
+      page.getByRole("group", { name: field }).getByRole("link", {
+        name: `${savedVersionLabel(instrument.id)} (opens in a new tab)`,
+        exact: true,
+      }),
+    ).toHaveAttribute("href", instrument.href);
+  }
+  await page.getByText("Evidence (optional)", { exact: true }).press("Enter");
+  await page
+    .getByRole("button", { name: "Load evidence document choices" })
+    .press("Enter");
+  await page
+    .getByRole("radio", { name: documentLabel(bylaws.id), exact: true })
+    .press("Space");
+  await page
+    .getByRole("button", { name: "Load evidence version choices" })
+    .press("Enter");
+  const evidence = page.getByRole("combobox", { name: "Evidence version" });
+  await expect(evidence.locator("option")).toHaveCount(3);
+  await evidence.press("End");
+  await evidence.press("Tab");
+  await saveProfile(page).press("Enter");
+  await expect(saveStatus(page)).toHaveText(
+    "Change a profile fact and save to attach the evidence.",
+  );
+  await expect(evidence).toHaveValue(bylaws.first);
+  expect(
+    authEnvironment.query(`
+    select count(*) from public.events where company_id = '${company}'
+      and kind = 'record.company_profile.updated';
+  `),
+  ).toBe("0");
+
   await page
     .getByText("Choose registered agent", { exact: true })
     .press("Enter");
@@ -215,20 +308,6 @@ test("a Record member sets up and edits a company profile at compact width", asy
   await expect(
     page.getByText("Choose bylaws version", { exact: true }),
   ).toBeFocused();
-  await page.getByText("Evidence (optional)", { exact: true }).press("Enter");
-  await page
-    .getByRole("button", { name: "Load evidence document choices" })
-    .press("Enter");
-  await page
-    .getByRole("radio", { name: documentLabel(bylaws.id), exact: true })
-    .press("Space");
-  await page
-    .getByRole("button", { name: "Load evidence version choices" })
-    .press("Enter");
-  const evidence = page.getByRole("combobox", { name: "Evidence version" });
-  await expect(evidence.locator("option")).toHaveCount(3);
-  await evidence.press("End");
-  await evidence.press("Tab");
   await saveProfile(page).press("Enter");
   await expect(saveStatus(page)).toHaveText("Company profile saved.");
   await jurisdiction.fill("US-CA");
