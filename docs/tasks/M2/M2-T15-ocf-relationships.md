@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #114 at 36d1de0. Fresh independent review assigned.
 
 - changes_requested — Round 1 found rejected award returns, missing concrete vesting dependencies and a balance changing plans without an explicit return.
+
+- changes_requested — Fix 1 assigned. Support plan-backed award returns and transitive vesting order per security. Preserve the original plan on balances and allow explicit returns to a different plan.

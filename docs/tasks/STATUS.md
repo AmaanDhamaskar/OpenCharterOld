@@ -157,7 +157,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T12](M2/M2-T12-ocf-input.md) | Decode bounded OCF file packages without lossy conversions | todo | `task/M2-T12-ocf-input` | 0 | Use T54 for raw JSON bytes and T05 for validation. Own the file collection, manifest, integrity and package checks. |
 | [M2-T13](M2/M2-T13-ocf-export.md) | Produce a validating deterministic OCF package and safe CSV | todo | `task/M2-T13-ocf-export` | 0 | Wait for T12. |
 | [M2-T14](M2/M2-T14-ocf-fixture.md) | Create the fictional Lumen Labs OCF package and CI round trip | todo | `task/M2-T14-ocf-fixture` | 0 | Wait for T05, T12, T13. |
-| [M2-T15](M2/M2-T15-ocf-relationships.md) | Verify ledger object references and deterministic replay order | changes_requested | `task/M2-T15-ocf-relationships` | 1 | Round 1 found rejected award returns, missing concrete vesting dependencies and a balance changing plans without an explicit return. |
+| [M2-T15](M2/M2-T15-ocf-relationships.md) | Verify ledger object references and deterministic replay order | changes_requested | `task/M2-T15-ocf-relationships` | 1 | Fix 1 assigned. Support plan-backed award returns and transitive vesting order per security. Preserve the original plan on balances and allow explicit returns to a different plan. |
 | [M2-T16](M2/M2-T16-stock-replay.md) | Replay stock issues and changes in ownership | todo | `task/M2-T16-stock-replay` | 0 | Wait for T02, T15. |
 | [M2-T17](M2/M2-T17-instrument-replay.md) | Replay grants, warrants and convertible instruments | todo | `task/M2-T17-instrument-replay` | 0 | Wait for T16. |
 | [M2-T18](M2/M2-T18-vesting.md) | Replay vesting dates, cliffs and acceleration | todo | `task/M2-T18-vesting` | 0 | Wait for T02, T15. |
