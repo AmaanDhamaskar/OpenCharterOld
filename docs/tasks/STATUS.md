@@ -229,7 +229,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T84](M2/M2-T84-equity-session-checks.md) | Reject anonymous Auth users at the web and worker boundaries | done | `task/M2-T84-equity-session-checks` | 1 | PR #156 squash-merged. Web and worker paths deny anonymous identities. Legacy bearer support requires live explicit non-anonymous Auth verification. |
 | [M2-T85](M2/M2-T85-completed-financings.md) | Describe recorded financings from dated issuance evidence | done | `task/M2-T85-completed-financings` | 1 | PR #153 squash-merged. T20 can include dated financing evidence with recorded and computed amounts kept separate. |
 | [M2-T86](M2/M2-T86-authorization-history.md) | Track historical stock authorization exceptions | in_review | `task/M2-T86-authorization-history` | 0 | PR #158 at 42f4274. Fresh independent review assigned. |
-| [M2-T87](M2/M2-T87-conversion-basis.md) | Normalize share positions for as-converted reporting | in_progress | `task/M2-T87-conversion-basis` | 0 | Executor assigned dated conversion basis for T20. Use T62 terms and T16 positions without changing either module. Explicitly report unresolved or incomparable quantities. |
+| [M2-T87](M2/M2-T87-conversion-basis.md) | Normalize share positions for as-converted reporting | in_review | `task/M2-T87-conversion-basis` | 0 | PR #159 at b1f0d73. Fresh independent review assigned. |
 | [M2-T88](M2/M2-T88-equity-rpc-session.md) | Require strict session claims across authenticated Equity RPCs | done | `task/M2-T88-equity-rpc-session` | 1 | PR #157 squash-merged. All authenticated Equity RPCs and protected holder audits now use T83 strict session checks. |
 
 ## Local verification environment

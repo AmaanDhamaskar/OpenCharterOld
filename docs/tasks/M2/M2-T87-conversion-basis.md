@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T87-conversion-basis |
 | Base | milestone/M2 |
 | Depends on | T16, T62 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T16, T62.
 
 - in_progress — Executor assigned dated conversion basis for T20. Use T62 terms and T16 positions without changing either module. Explicitly report unresolved or incomparable quantities.
+
+- in_review — PR #159 at b1f0d73. Fresh independent review assigned.
