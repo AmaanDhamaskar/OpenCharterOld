@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T69-appointments-ui |
 | Base | milestone/M1 |
 | Depends on | T03, T32, T37, T41, T46, T55 |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 found that two same-title evidence sources may have identical labels. Verify a deliberate selection persists the exact version.
 
 - changes_requested — First fix assigned for distinct evidence choices, selected version labels and a browser regression. T19 and T21 should use the same distinction for evidence.
+
+- in_review — PR #83 at d97d901. Fresh second review assigned for same-title evidence choices and the exact version recorded on each event.
