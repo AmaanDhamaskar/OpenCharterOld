@@ -1,0 +1,32 @@
+# M2-T24 Bind transactions to exact instruments and consents
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T24-transaction-sources |
+| Base | milestone/M2 |
+| Depends on | T23 |
+| Requirements | EQ-5, EQ-8, EQ-11, REC-10, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Record and verify existing corporate approval and instrument evidence for Equity transactions.
+
+## Scope
+
+One new migration with role tests, documentation and integration of evidence with the approved posting path only. No amendments to applied files. No authority to create a legal approval.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Link an OCF transaction to its authenticated company and exact accessible nonprivileged Equity document versions for instrument and approving consent evidence. Treat missing documents or consent as review findings. Never equate an admin’s posting decision with a corporate consent. Bind supplied links to the reviewed request and reject changed or foreign references. Preserve audit and history.
+- [ ] Test RLS and privileges for all operations and roles. Verify missing and same-title evidence, immutable versions, privilege and tenant boundaries, grant changes, stale requests and transaction atomicity. Document the future governance consent link.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T23.

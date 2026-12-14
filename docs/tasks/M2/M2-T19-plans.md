@@ -1,0 +1,32 @@
+# M2-T19 Calculate equity plan commitments and reserves
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T19-plans |
+| Base | milestone/M2 |
+| Depends on | T17, T18 |
+| Requirements | EQ-6, EQ-7, EQ-8, EQ-9, EQ-17 |
+| Security-sensitive | yes |
+
+## Goal
+
+Reconstruct each plan’s authorized pool, grants, returns and remaining balance by date.
+
+## Scope
+
+Internal packages/equity plan replay module, tests, golden files, docs/equity-plans.md. Keep the simulation pool logic and OCF ledger replay separate.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Reconcile plan amendments, issued awards, exercises, cancellations and explicit pool returns against T17. Define exactly when reservations change. Preserve grant identity and vesting links. Expose overdraws with the first offending date and references. Do not obscure negative balances.
+- [ ] Golden checks must cover amended reserves, partial returns, simultaneous operations, plans with similar names, future cutoffs and no double counting of exercise or cancellation.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T17, T18.

@@ -1,0 +1,32 @@
+# M2-T23 Commit one approved and validated OCF batch atomically
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T23-atomic-posting |
+| Base | milestone/M2 |
+| Depends on | T22 |
+| Requirements | EQ-1, EQ-2, EQ-4, EQ-5, EQ-11, ROLE-3, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Add the only trusted posting operation for T06 storage. Give it no browser execution grant.
+
+## Scope
+
+One new migration, database tests, race harness and docs/equity-posting.md. No opening of direct writes, secret handling or equity arithmetic.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Require a worker-authenticated call after validation. Bind to one approved immutable request, company, actor, exact batch, expected prior revision and digest. Lock and recheck the original current approver’s authority, proposer scope, grant and version before executing. Reject altered, stale or rejected requests. Persist posting, OCF objects in order, corresponding audit and event evidence, and consumption as one transaction. Make safe retries deterministic.
+- [ ] Test anonymous, all roles and direct service writes, cross-company payloads, stale authority, duplicate IDs, rejected approval, replay, simultaneous approval consumption and injected failure of history or audit. Show that failed batches leave no partial state. Use only isolated local races.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T22.

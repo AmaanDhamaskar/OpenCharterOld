@@ -1,0 +1,32 @@
+# M2-T18 Replay vesting dates, cliffs and acceleration
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T18-vesting |
+| Base | milestone/M2 |
+| Depends on | T02, T15 |
+| Requirements | EQ-4, EQ-7, EQ-10, EQ-17 |
+| Security-sensitive | yes |
+
+## Goal
+
+Calculate vested and unvested portions of a grant on a chosen civil date.
+
+## Scope
+
+Internal packages/equity vesting module and associated tests and golden cases plus docs/equity-vesting.md. No barrel or app edits.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use approved OCF vesting terms, start dates, scheduled vesting, cliffs, events and acceleration. Handle calendar month ends, leap days, partial quantities and deterministic last-tranche residuals under explicit rounding. Tie every adjustment to the correct security and avoid inventing milestone achievements. Reject unsupported or circular terms.
+- [ ] Cover boundaries before, on and after cliffs, completion, multiple accelerations, invalid over-vesting and terminated grants. Hand-check traces and exact amount conservation.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T02, T15.

@@ -1,0 +1,32 @@
+# M2-T21 Flag share, valuation, approval and evidence exceptions
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T21-ledger-checks |
+| Base | milestone/M2 |
+| Depends on | T20 |
+| Requirements | EQ-5, EQ-6, EQ-7, EQ-8, EQ-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Report deterministic reasons to review a proposed or recorded ledger without altering its contents.
+
+## Scope
+
+packages/equity checks and tests, docs/ledger-checks.md. Coordinate public export. No live rule tools or mutation.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Identify authorized-share limit breaches by class, pool overdraws, option grants with no applicable 409A in the preceding 12 months, transactions without instrument or approval evidence, and potential 83(b) review for restricted stock. Distinguish corporate consent from human posting approval. Provide source IDs, date, severity, calculation and plain next step. No legal conclusions.
+- [ ] Check exact anniversary boundaries, future, unrelated and stale valuations, changed authorization, approved and unlinked transactions, missing data, unresolved grants, deterministic output order and non-mutating behavior. A finding never authorizes posting.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T20.

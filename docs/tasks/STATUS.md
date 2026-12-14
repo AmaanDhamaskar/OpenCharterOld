@@ -157,6 +157,18 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T12](M2/M2-T12-ocf-input.md) | Decode bounded OCF file packages without lossy conversions | todo | `task/M2-T12-ocf-input` | 0 | Wait for T05. |
 | [M2-T13](M2/M2-T13-ocf-export.md) | Produce a validating deterministic OCF package and safe CSV | todo | `task/M2-T13-ocf-export` | 0 | Wait for T12. |
 | [M2-T14](M2/M2-T14-ocf-fixture.md) | Create the fictional Lumen Labs OCF package and CI round trip | todo | `task/M2-T14-ocf-fixture` | 0 | Wait for T05, T12, T13. |
+| [M2-T15](M2/M2-T15-ocf-relationships.md) | Verify ledger object references and deterministic replay order | todo | `task/M2-T15-ocf-relationships` | 0 | Wait for T05. |
+| [M2-T16](M2/M2-T16-stock-replay.md) | Replay stock issues and changes in ownership | todo | `task/M2-T16-stock-replay` | 0 | Wait for T02, T15. |
+| [M2-T17](M2/M2-T17-instrument-replay.md) | Replay grants, warrants and convertible instruments | todo | `task/M2-T17-instrument-replay` | 0 | Wait for T16. |
+| [M2-T18](M2/M2-T18-vesting.md) | Replay vesting dates, cliffs and acceleration | todo | `task/M2-T18-vesting` | 0 | Wait for T02, T15. |
+| [M2-T19](M2/M2-T19-plans.md) | Calculate equity plan commitments and reserves | todo | `task/M2-T19-plans` | 0 | Wait for T17, T18. |
+| [M2-T20](M2/M2-T20-cap-table.md) | Assemble point-in-time cap tables by class and stakeholder | todo | `task/M2-T20-cap-table` | 0 | Wait for T16, T17, T18, T19. |
+| [M2-T21](M2/M2-T21-ledger-checks.md) | Flag share, valuation, approval and evidence exceptions | todo | `task/M2-T21-ledger-checks` | 0 | Wait for T20. |
+| [M2-T22](M2/M2-T22-approval-requests.md) | Record immutable Equity proposals and explicit admin decisions | todo | `task/M2-T22-approval-requests` | 0 | Wait for T04, T06. |
+| [M2-T23](M2/M2-T23-atomic-posting.md) | Commit one approved and validated OCF batch atomically | todo | `task/M2-T23-atomic-posting` | 0 | Wait for T22. |
+| [M2-T24](M2/M2-T24-transaction-sources.md) | Bind transactions to exact instruments and consents | todo | `task/M2-T24-transaction-sources` | 0 | Wait for T23. |
+| [M2-T25](M2/M2-T25-ledger-read.md) | Read complete scoped OCF revisions with current authority | todo | `task/M2-T25-ledger-read` | 0 | Wait for T06, T04. |
+| [M2-T26](M2/M2-T26-equity-transport.md) | Add authenticated private Equity request transport | todo | `task/M2-T26-equity-transport` | 0 | Wait for T04, T06. |
 
 ## Local verification environment
 

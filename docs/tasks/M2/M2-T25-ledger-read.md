@@ -1,0 +1,32 @@
+# M2-T25 Read complete scoped OCF revisions with current authority
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T25-ledger-read |
+| Base | milestone/M2 |
+| Depends on | T06, T04 |
+| Requirements | EQ-1, EQ-2, EQ-9, EQ-11, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Provide a server-only read adapter for complete ordered OCF histories under caller RLS.
+
+## Scope
+
+Only apps/web/lib/equity ledger read modules and tests, docs/equity-reading.md. No toolbar, migration, worker or package API changes.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Verify session and company and require current Equity read scope. Return one bounded, consistent revision with authoritative order and OCF JSON, provenance, dates and stable IDs. Detect incomplete PostgREST responses, row caps, gaps, revision drift, stale sessions or grant changes. No implicit service-role fallback. Fail closed without payload logs or cross-company caching.
+- [ ] Use strict Zod boundaries, explicit deadline, no redirects, safe errors and no exposure of privileged approval records. Test all applicable roles, wrong users, removed and re-added grants, concurrent updates, truncated payloads and empty ledgers. Coordinate with T20 for later calculation.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T06, T04.

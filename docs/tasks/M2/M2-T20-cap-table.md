@@ -1,0 +1,32 @@
+# M2-T20 Assemble point-in-time cap tables by class and stakeholder
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T20-cap-table |
+| Base | milestone/M2 |
+| Depends on | T16, T17, T18, T19 |
+| Requirements | EQ-1, EQ-3, EQ-4, EQ-6, EQ-7, EQ-9, EQ-11, EQ-17, REC-1 |
+| Security-sensitive | yes |
+
+## Goal
+
+Expose buildCapTable over approved OCF data with a date and documented dilution policy.
+
+## Scope
+
+packages/equity cap table composition and exports, tests and docs/cap-table.md only. Own the package public API for this task.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Compose validated histories into holder and class rows for issued, outstanding, as-converted and fully diluted views. Show pool balances, authorized shares per class, vested and unvested grants, unpriced instruments and completed financing details with source IDs. Preserve unknown and unlimited values explicitly. No simulation writes or unpriced assumptions.
+- [ ] Verify every total from both directions including denominators, civil cutoff and cross-class normalization. Reconcile against independent hand-derived expected values. Exercise empty, invalid and incomplete histories and deterministic ordering. Return exact display values and document how UI consumers avoid arithmetic.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T16, T17, T18, T19.

@@ -1,0 +1,32 @@
+# M2-T15 Verify ledger object references and deterministic replay order
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T15-ocf-relationships |
+| Base | milestone/M2 |
+| Depends on | T05 |
+| Requirements | EQ-1, EQ-2, EQ-3, EQ-4, EQ-11 |
+| Security-sensitive | yes |
+
+## Goal
+
+Define a pure checked index of schema-validated OCF objects and consistent ordering for dated transactions.
+
+## Scope
+
+Only internal packages/equity OCF reference and ordering modules, tests and docs/ocf-references.md. No shared package entry, storage, mutation or quantitative formulas.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use T05 validation. Enforce one issuer, unique IDs, type-correct references to holders, class, plan, valuation, financing, vesting, parent and resulting securities where present. Distinguish OCF IDs from tenant IDs and security IDs from transaction IDs. Check cycles, duplicate or inconsistent parent/result edges and unsupported transaction kinds explicitly. Preserve authoritative inputs. Do not fetch document URLs.
+- [ ] Resolve same-date ordering by applicable dependencies and stable documented tie-breaks. Never use future data in a past snapshot. Include synthetic golden and negative cases for broken references, mixed record types, ordering and bounds.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T05.
