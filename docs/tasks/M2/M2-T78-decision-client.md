@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T78-decision-client |
 | Base | milestone/M2 |
 | Depends on | T22, T57, T60, T67 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T22, T57, T60, T67.
+
+- in_progress — Executor assigned verified admin decision, historical recovery and approved execution handoff. Reuse T67 authority, T84 session checks and T57 transport. No actions, UI or SQL changes.
