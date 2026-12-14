@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T22-record-history |
 | Base | milestone/M1 |
 | Depends on | T13, T19, T21, T51, T52, T57, T58, T72, T17, T74 |
@@ -54,3 +54,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 verified the authorization and UUID fixes. Two events with identical changes did not identify which record was affected.
 
 - changes_requested — Second fix assigned. Show the historical record identity on each row and in its selected details. Cover distinct appointments with identical changes and preserve the existing permission and source checks.
+
+- in_review — PR #95 at 11e1b0a. Fresh third review assigned for the complete timeline, including distinct appointments with identical changes.
