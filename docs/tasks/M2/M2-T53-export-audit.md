@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T53-export-audit |
 | Base | milestone/M2 |
 | Depends on | T24, T25 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T24, T25.
+
+- in_progress — Sole migration executor assigned export authorization and audit, preserving exact import context. Recheck caller grant and ledger head under lock before release.
