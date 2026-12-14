@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T22, T57, T60, T67.
 
 - in_progress — Executor assigned verified admin decision, historical recovery and approved execution handoff. Reuse T67 authority, T84 session checks and T57 transport. No actions, UI or SQL changes.
+
+- in_progress — T78 may reuse the internal review request deadline, transport and pending details by extracting shared helpers within web lib/equity. Preserve T67 public behavior, exact bearer binding, response limits and read-only paths. No T76 or T77 edits.
