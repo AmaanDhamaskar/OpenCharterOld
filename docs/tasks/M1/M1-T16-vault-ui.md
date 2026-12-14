@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #82 at 0319d0d. Fresh independent review assigned.
 
 - changes_requested — Round 1 found unsupported AbortSignal.any in target browsers and a locked form during cancellation of a pending file read.
+
+- changes_requested — First fix assigned for compatible upload deadlines and immediate file-read cancellation without sending a request.
