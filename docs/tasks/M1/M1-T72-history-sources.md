@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #84 at ca82ba5. Fresh independent review assigned.
 
 - changes_requested — Round 1 requires a test of the shared deadline during an audited T63 read that follows a successful metadata lookup.
+
+- changes_requested — First fix assigned to cover expiry during the second stage of a decision source check.
