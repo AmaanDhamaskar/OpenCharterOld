@@ -1,0 +1,161 @@
+import "server-only";
+
+import { equityWireLimits } from "@opencharter/core";
+import { validateHeaderValue } from "node:http";
+import { connect as connectTcp, isIP } from "node:net";
+import { connect as connectTls } from "node:tls";
+import { PrivateWorkerResponseError } from "../private-worker";
+
+const HEADER_LIMIT = 16 * 1024;
+const BODY_LIMIT = equityWireLimits.responseBytes;
+const headerEnd = "\r\n\r\n";
+const forbiddenHeaders = new Set([
+  "content-range",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+]);
+const responseHeaders = new Set([
+  "cache-control",
+  "connection",
+  "content-encoding",
+  "content-length",
+  "content-type",
+]);
+
+function receiptLength(block: string): number {
+  const [status, ...lines] = block.split("\r\n");
+  if (!/^HTTP\/1\.1 200 [\t\x20-\x7e\x80-\xff]*$/u.test(status ?? ""))
+    throw new PrivateWorkerResponseError("invalid_response");
+
+  const headers = new Map<string, string>();
+  for (const line of lines) {
+    const field =
+      /^([!#$%&'*+.^_`|~0-9a-z-]+):([\t\x20-\x7e\x80-\xff]*)$/iu.exec(line);
+    if (!field) throw new PrivateWorkerResponseError("invalid_response");
+    const [, key = "", value = ""] = field;
+    const name = key.toLowerCase();
+    if (forbiddenHeaders.has(name) || headers.has(name))
+      throw new PrivateWorkerResponseError("invalid_response");
+    if (responseHeaders.has(name))
+      headers.set(name, value.replace(/^[ \t]+|[ \t]+$/gu, "").toLowerCase());
+  }
+
+  const mime = headers.get("content-type");
+  const encoding = headers.get("content-encoding");
+  const connection = headers.get("connection");
+  const length = headers.get("content-length") ?? "";
+  if (
+    !/^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(utf-8|"utf-8"))?$/u.test(
+      mime ?? "",
+    ) ||
+    headers.get("cache-control") !== "no-store" ||
+    (encoding !== undefined && encoding !== "identity") ||
+    (connection !== undefined && connection !== "close") ||
+    !/^[0-9]+$/u.test(length) ||
+    Number(length) > BODY_LIMIT
+  )
+    throw new PrivateWorkerResponseError("invalid_response");
+  return Number(length);
+}
+
+export function postEquityWorker(
+  endpoint: URL,
+  bearer: string,
+  body: Uint8Array,
+  signal: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer>> {
+  signal.throwIfAborted();
+  validateHeaderValue("Authorization", bearer);
+  const request = [
+    "POST /equity HTTP/1.1",
+    `Host: ${endpoint.host}`,
+    `Authorization: ${bearer}`,
+    "Content-Type: application/json",
+    `Content-Length: ${body.byteLength}`,
+    "Accept: application/json",
+    "Accept-Encoding: identity",
+    "Cache-Control: no-store",
+    "Connection: close",
+    "",
+    "",
+  ].join("\r\n");
+
+  return new Promise((resolve, reject) => {
+    // Keep access to the entire response stream, including bytes after Content-Length.
+    const useTls = endpoint.protocol === "https:";
+    const host = endpoint.hostname.replace(/^\[|\]$/gu, "");
+    const port = endpoint.port ? Number(endpoint.port) : useTls ? 443 : 80;
+    const socket = useTls
+      ? connectTls({
+          host,
+          port,
+          ...(isIP(host) ? {} : { servername: host }),
+          rejectUnauthorized: true,
+          ALPNProtocols: ["http/1.1"],
+        })
+      : connectTcp({ host, port });
+    const bytes = Buffer.alloc(HEADER_LIMIT + BODY_LIMIT);
+    let size = 0;
+    let bodyStart = 0;
+    let expectedSize = 0;
+    let ended = false;
+
+    function fail() {
+      reject(new PrivateWorkerResponseError("invalid_response"));
+      socket.destroy();
+    }
+
+    socket.once("error", fail);
+    socket.once("end", () => {
+      ended = true;
+    });
+    socket.once("close", (hadError) => {
+      signal.removeEventListener("abort", fail);
+      if (
+        hadError ||
+        signal.aborted ||
+        !ended ||
+        !bodyStart ||
+        size !== expectedSize
+      ) {
+        reject(new PrivateWorkerResponseError("invalid_response"));
+        return;
+      }
+      resolve(bytes.subarray(bodyStart, size));
+    });
+    socket.on("data", (chunk: Buffer) => {
+      const nextSize = size + chunk.length;
+      if (nextSize > bytes.length) {
+        fail();
+        return;
+      }
+      chunk.copy(bytes, size);
+      const scanFrom = Math.max(0, size - headerEnd.length + 1);
+      size = nextSize;
+      if (!bodyStart) {
+        const separator = bytes.subarray(0, size).indexOf(headerEnd, scanFrom);
+        if (separator === -1 && size < HEADER_LIMIT) return;
+        if (separator === -1 || separator + headerEnd.length > HEADER_LIMIT) {
+          fail();
+          return;
+        }
+        bodyStart = separator + headerEnd.length;
+        try {
+          expectedSize =
+            bodyStart + receiptLength(bytes.toString("latin1", 0, separator));
+        } catch {
+          fail();
+          return;
+        }
+      }
+      if (size > expectedSize) fail();
+    });
+    signal.addEventListener("abort", fail, { once: true });
+    socket.once(useTls ? "secureConnect" : "connect", () => {
+      if (signal.aborted) return;
+      socket.write(request);
+      socket.write(body);
+    });
+  });
+}

@@ -21,12 +21,15 @@ grant, approval and revision before any posting. [Equity access](equity-access.m
 Set the existing server-only `VAULT_WORKER_ORIGIN` to the worker's private HTTPS origin or the literal
 `http://127.0.0.1` with the local listener's port. Cross-host deployment requires a private TLS proxy
 with a trusted certificate and request logging disabled. The client posts compact UTF-8 JSON to
-`/equity` with the verified bearer in `Authorization`. It accepts HTTP 200 and `Cache-Control: no-store`
-with an uncompressed UTF-8 JSON body framed by `Content-Length` or chunked transfer encoding.
-Requests are limited to 24 MiB. Response headers are limited to 16 KiB and response bodies to 4 KiB.
-The client requires the transport to finish without an error before accepting a receipt. A 30-second
-monotonic deadline and the optional abort signal apply to session verification, dispatch and receipt
-validation. Credentials, source bytes, receipts and raw errors stay out of URLs and logs. Follow
+`/equity` with the verified bearer in `Authorization` and sends `Connection: close`. Configure the
+proxy's client-facing connection for HTTP/1.1 and preserve one HTTP 200 response with
+`Cache-Control: no-store`, one explicit `Content-Length`, and an uncompressed UTF-8 JSON body. Close
+the connection after the body. Any extra bytes, transfer encoding or trailing fields leave the
+result unconfirmed. Requests are limited to 24 MiB. Response headers are limited to 16 KiB and
+response bodies to 4 KiB. The client checks the connection ends cleanly at exactly the declared
+body length before accepting a receipt. A 30-second monotonic deadline and the optional abort
+signal apply to session verification, dispatch and receipt validation. Credentials, source bytes,
+receipts and raw errors stay out of URLs and logs. Follow
 the [T26 deployment instructions](equity-transport.md#deployment). Production handlers stay disabled
 until [T28 registers them](tasks/M2/M2-T28-equity-storage-adapter.md). Apply the
 [T58 membership migration](tasks/M2/M2-T58-grant-version.md) before enabling the handlers.
@@ -39,6 +42,6 @@ the same submission ID and exact inputs for a permitted proposal retry. Resolve 
 the authorized posting result for the original request and decision. The client sends a single POST
 per call. [Proposal retries](equity-proposals.md#identity-and-retries) · [Posting receipts](equity-storage.md#approval-and-batch-identity)
 
-The client reuses Node 24 HTTP and Web Crypto, Zod 4.6.7 (MIT) and the workspace's existing Supabase
+The client uses Node 24 TCP, TLS and Web Crypto, Zod 4.6.7 (MIT) and the workspace's existing Supabase
 SSR 0.12.7 and Supabase JS 2.120.0 packages (MIT). The implementation is AGPL-3.0-or-later. There are
 no new dependencies or configuration variables.

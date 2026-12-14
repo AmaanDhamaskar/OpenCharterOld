@@ -12,14 +12,10 @@ import {
 } from "@opencharter/core";
 import { z } from "zod";
 import { getPrivateWorkerSession } from "../auth/session";
-import {
-  postPrivateWorker,
-  privateWorkerEndpoint,
-  readPrivateWorkerBody,
-} from "../private-worker";
+import { privateWorkerEndpoint } from "../private-worker";
+import { postEquityWorker } from "./transport";
 
 const DEADLINE_MS = 30_000;
-const contentType = "application/json";
 
 const membershipSchema = z.object({
   id: z.guid(),
@@ -129,50 +125,13 @@ export async function sendEquityCommand(
     if (expiry <= Date.now()) throw new EquityWorkerError("unauthenticated");
 
     dispatched = true;
-    const { response, transportCompleted } = await postPrivateWorker(
-      endpoint,
-      bearer,
-      body,
-      length,
-      contentType,
-      signal,
-    );
-    try {
-      checkActive();
-      const { headers } = response;
-      const hasLength = headers["content-length"] !== undefined;
-      const isChunked =
-        headers["transfer-encoding"]?.toLowerCase() === "chunked";
-      if (
-        response.statusCode !== 200 ||
-        hasLength === isChunked ||
-        headers["content-encoding"] === "" ||
-        headers["content-range"] !== undefined ||
-        headers.trailer !== undefined
-      )
-        throw new EquityWorkerError("uncertain");
-
-      const bytes = await readPrivateWorkerBody(
-        response,
-        contentType,
-        signal,
-        equityWireLimits.responseBytes,
-      );
-      if (
-        !response.complete ||
-        response.rawTrailers.length > 0 ||
-        !(await transportCompleted)
-      )
-        throw new EquityWorkerError("uncertain");
-      const receipt = parseEquityResponse(bytes);
-      checkActive();
-      if (!receipt || !matchesEquityResponse(receipt, command))
-        throw new EquityWorkerError("uncertain");
-      return receipt;
-    } catch (error) {
-      response.destroy();
-      throw error;
-    }
+    const bytes = await postEquityWorker(endpoint, bearer, body, signal);
+    checkActive();
+    const receipt = parseEquityResponse(bytes);
+    checkActive();
+    if (!receipt || !matchesEquityResponse(receipt, command))
+      throw new EquityWorkerError("uncertain");
+    return receipt;
   }
 
   const timer = setTimeout(() => deadlineController.abort(), DEADLINE_MS);

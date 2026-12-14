@@ -4,27 +4,22 @@ import {
   type EquityCommand,
 } from "@opencharter/core";
 import { EventEmitter } from "node:events";
-import {
-  IncomingMessage,
-  request as requestHttp,
-  type ClientRequest,
-} from "node:http";
-import { request as requestHttps } from "node:https";
-import { Socket } from "node:net";
+import { connect as connectTcp, type Socket } from "node:net";
+import { connect as connectTls, type TLSSocket } from "node:tls";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createSessionClient } from "../auth/supabase";
 import { sendEquityCommand } from "./index";
 
 vi.mock("server-only", () => ({}));
 vi.mock("../auth/supabase", () => ({ createSessionClient: vi.fn() }));
-vi.mock("node:http", async (original) => ({
-  ...(await original<typeof import("node:http")>()),
-  request: vi.fn(),
+vi.mock("node:net", async (original) => ({
+  ...(await original<typeof import("node:net")>()),
+  connect: vi.fn(),
 }));
-vi.mock("node:https", () => ({ request: vi.fn() }));
+vi.mock("node:tls", () => ({ connect: vi.fn() }));
 
-const http = vi.mocked(requestHttp);
-const https = vi.mocked(requestHttps);
+const http = vi.mocked(connectTcp);
+const https = vi.mocked(connectTls);
 const DEFAULT_RESPONSE_HEADER_COUNT = 1_000;
 const uuid = (last: string) => `00000000-0000-4000-8000-00000000000${last}`;
 const identity = {
@@ -96,16 +91,16 @@ function serve(
   options: {
     headers?: Record<string, string>;
     extraHeaders?: ReadonlyArray<readonly [string, string]>;
-    requestError?: Error;
+    transportError?: Error;
     status?: number;
-    complete?: boolean;
+    abruptClose?: boolean;
+    holdOpen?: boolean;
+    fragmented?: boolean;
+    suffix?: Buffer;
     tls?: boolean;
   } = {},
 ) {
-  const incoming = new IncomingMessage(new Socket());
-  incoming.statusCode = options.status ?? 200;
-  incoming.complete = options.complete ?? body !== null;
-  incoming.headers = {
+  const headers = {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     ...(body === null
@@ -113,60 +108,65 @@ function serve(
       : { "content-length": String(Buffer.byteLength(body)) }),
     ...options.headers,
   };
-  const end = vi.fn();
-  (options.tls ? https : http).mockImplementationOnce((_url, config, reply) => {
-    const outgoing = Object.assign(new EventEmitter(), {
-      end,
-      destroy: () => incoming.destroy(),
-    }) as unknown as ClientRequest;
-    incoming.once("close", () => {
-      setImmediate(() => {
-        if (options.requestError) outgoing.emit("error", options.requestError);
-        outgoing.emit("close");
-      });
-    });
-    end.mockImplementation(() => {
-      config.signal?.addEventListener("abort", () => incoming.destroy(), {
-        once: true,
-      });
-      if (options.extraHeaders) {
-        const initialHeaders = Object.entries(incoming.headers);
-        const countLimit =
-          outgoing.maxHeadersCount ?? DEFAULT_RESPONSE_HEADER_COUNT;
-        const extraHeaders = countLimit
-          ? options.extraHeaders.slice(0, countLimit - initialHeaders.length)
-          : options.extraHeaders;
-        const headerBytes = Buffer.byteLength(
-          [...initialHeaders, ...options.extraHeaders]
-            .map(([name, value]) => `${name}: ${value}\r\n`)
-            .join(""),
-        );
-        if (
-          config.maxHeaderSize !== undefined &&
-          headerBytes > config.maxHeaderSize
-        ) {
-          outgoing.emit(
-            "error",
-            new Error("Header block exceeds parser limit"),
-          );
-          incoming.destroy();
-          return;
-        }
-        for (const [name, value] of extraHeaders) {
-          const previous = incoming.headers[name];
-          incoming.headers[name] =
-            previous === undefined ? value : `${previous}, ${value}`;
-        }
-      }
-      if (body !== null) {
-        incoming.push(typeof body === "string" ? Buffer.from(body) : body);
-        incoming.push(null);
-      }
-      reply?.(incoming);
-    });
-    return outgoing;
+  const head = Buffer.from(
+    [
+      `HTTP/1.1 ${options.status ?? 200} Fixture`,
+      ...[...Object.entries(headers), ...(options.extraHeaders ?? [])].map(
+        ([name, value]) => `${name}: ${value}`,
+      ),
+      "",
+      "",
+    ].join("\r\n"),
+  );
+  const frame = Buffer.concat([
+    head,
+    Buffer.from(body ?? ""),
+    options.suffix ?? Buffer.alloc(0),
+  ]);
+  const socket = new EventEmitter();
+  const destroy = vi.fn(() =>
+    queueMicrotask(() => socket.emit("close", false)),
+  );
+  let notifySent: () => void;
+  const sent = new Promise<void>((resolve) => {
+    notifySent = resolve;
   });
-  return { incoming, end };
+  const emitBytes = (bytes: Buffer) => {
+    if (!destroy.mock.calls.length) socket.emit("data", bytes);
+  };
+  const close = () => {
+    if (destroy.mock.calls.length) return;
+    if (!options.abruptClose) socket.emit("end");
+    if (options.transportError) socket.emit("error", options.transportError);
+    socket.emit("close", Boolean(options.transportError));
+  };
+  const write = vi.fn((data: string | Uint8Array) => {
+    if (typeof data !== "string") {
+      if (options.fragmented) {
+        emitBytes(frame.subarray(0, head.length - 1));
+        emitBytes(frame.subarray(head.length - 1, head.length + 3));
+        emitBytes(frame.subarray(head.length + 3));
+      } else {
+        emitBytes(frame);
+      }
+      notifySent();
+      if (!options.holdOpen) close();
+    }
+    return true;
+  });
+  const connection = Object.assign(socket, { write, destroy });
+  if (options.tls) {
+    https.mockImplementationOnce(() => {
+      queueMicrotask(() => socket.emit("secureConnect"));
+      return connection as unknown as TLSSocket;
+    });
+  } else {
+    http.mockImplementationOnce(() => {
+      queueMicrotask(() => socket.emit("connect"));
+      return connection as unknown as Socket;
+    });
+  }
+  return { write, destroy, sent, emitBytes, close };
 }
 
 beforeEach(() => {
@@ -201,7 +201,7 @@ afterEach(() => {
 
 it("posts the validated command once using the exact verified bearer and current grant", async () => {
   vi.stubEnv("VAULT_WORKER_ORIGIN", "https://worker.internal:8443/");
-  const { end } = serve(undefined, { tls: true });
+  const { write } = serve(undefined, { tls: true, fragmented: true });
   await expect(sendEquityCommand(execution)).resolves.toEqual(confirmation);
   const bearer = `Bearer ${token}`;
   expect(getUser.mock.calls).toEqual([[], [token]]);
@@ -217,27 +217,32 @@ it("posts the validated command once using the exact verified bearer and current
     ["company_id", identity.company_id],
     ["user_id", identity.actor_id],
   ]);
-  expect(https).toHaveBeenCalledExactlyOnceWith(
-    new URL("https://worker.internal:8443/equity"),
-    {
-      method: "POST",
-      agent: false,
-      joinDuplicateHeaders: true,
-      maxHeaderSize: 16 * 1024,
-      rejectUnauthorized: true,
-      headers: {
-        Authorization: bearer,
-        "Content-Type": "application/json",
-        "Content-Length": Buffer.byteLength(JSON.stringify(execution)),
-        "Cache-Control": "no-store",
-        Accept: "application/json",
-        "Accept-Encoding": "identity",
-      },
-      signal: expect.any(AbortSignal),
-    },
-    expect.any(Function),
+  expect(https).toHaveBeenCalledExactlyOnceWith({
+    host: "worker.internal",
+    port: 8443,
+    servername: "worker.internal",
+    rejectUnauthorized: true,
+    ALPNProtocols: ["http/1.1"],
+  });
+  expect(write).toHaveBeenCalledTimes(2);
+  const body = write.mock.calls[1]?.[0].toString() ?? "";
+  expect(JSON.parse(body)).toEqual(execution);
+  expect(write).toHaveBeenNthCalledWith(
+    1,
+    [
+      "POST /equity HTTP/1.1",
+      "Host: worker.internal:8443",
+      `Authorization: ${bearer}`,
+      "Content-Type: application/json",
+      `Content-Length: ${Buffer.byteLength(body)}`,
+      "Accept: application/json",
+      "Accept-Encoding: identity",
+      "Cache-Control: no-store",
+      "Connection: close",
+      "",
+      "",
+    ].join("\r\n"),
   );
-  expect(JSON.parse(end.mock.calls[0]?.[0].toString())).toEqual(execution);
   expect(http).not.toHaveBeenCalled();
 });
 
@@ -281,9 +286,11 @@ it.each([false, true])(
         proposed_at: identity.membership_updated_at,
       },
     };
-    const { end } = serve(JSON.stringify(receipt));
+    const { write } = serve(JSON.stringify(receipt));
     await expect(sendEquityCommand(command)).resolves.toEqual(receipt);
-    expect(JSON.parse(end.mock.calls[0]?.[0].toString())).toEqual(command);
+    expect(JSON.parse(write.mock.calls[1]?.[0].toString() ?? "")).toEqual(
+      command,
+    );
 
     serve(JSON.stringify({ ...receipt, submission_sha256: "e".repeat(64) }));
     await expect(sendEquityCommand(command)).rejects.toMatchObject({
@@ -420,7 +427,25 @@ it.each([
     undefined,
     { headers: { "transfer-encoding": "chunked" } },
   ],
-  ["partial response", undefined, { complete: false }],
+  [
+    "chunked-only response",
+    null,
+    { headers: { "transfer-encoding": "chunked" } },
+  ],
+  ["lengthless response", null, {}],
+  ["partial response", "{", { headers: { "content-length": "5" } }],
+  ["socket close without EOF", undefined, { abruptClose: true }],
+  [
+    "duplicate content length",
+    undefined,
+    { extraHeaders: [["Content-Length", "1"]] },
+  ],
+  [
+    "partial content header",
+    undefined,
+    { headers: { "content-range": "bytes 0-0/10" } },
+  ],
+  ["declared trailers", undefined, { headers: { trailer: "Content-Type" } }],
   ["length mismatch", undefined, { headers: { "content-length": "1" } }],
   [
     "oversized length",
@@ -446,27 +471,74 @@ it.each([
 ] as const)(
   "treats a %s as uncertain without retry",
   async (_label, body, options) => {
-    const { incoming } = serve(body, options);
+    const { write } = serve(body, options);
     await expect(sendEquityCommand(execution)).rejects.toMatchObject({
       code: "uncertain",
     });
-    expect(incoming.destroyed).toBe(true);
+    expect(write).toHaveBeenCalledTimes(2);
     expect(http).toHaveBeenCalledOnce();
   },
 );
 
-it("treats a request error after the complete receipt as uncertain", async () => {
-  const { incoming, end } = serve(undefined, {
-    requestError: new Error("Parser rejected response framing"),
+it("treats a transport error after the complete receipt as uncertain", async () => {
+  const { write, destroy } = serve(undefined, {
+    transportError: new Error("Fixture transport failed after the body"),
   });
   await expect(sendEquityCommand(execution)).rejects.toMatchObject({
     code: "uncertain",
     message:
       "The Equity result is unconfirmed. Check the authoritative record.",
   });
-  expect(incoming.complete).toBe(true);
-  expect(incoming.readableEnded).toBe(true);
-  expect(end).toHaveBeenCalledOnce();
+  expect(destroy).toHaveBeenCalledOnce();
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(http).toHaveBeenCalledOnce();
+});
+
+it.each(["same read", "later read"])(
+  "rejects a second HTTP response in the %s after one POST",
+  async (placement) => {
+    const reply = JSON.stringify(confirmation);
+    const second = Buffer.from(
+      `HTTP/1.1 200 OK\r\nContent-Length: ${Buffer.byteLength(reply)}\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n\r\n${reply}`,
+    );
+    const later = placement === "later read";
+    const { sent, emitBytes, close, write, destroy } = serve(reply, {
+      holdOpen: later,
+      suffix: later ? undefined : second,
+    });
+    const pending = sendEquityCommand(execution);
+    const result = expect(pending).rejects.toMatchObject({
+      code: "uncertain",
+      message:
+        "The Equity result is unconfirmed. Check the authoritative record.",
+    });
+    if (later) {
+      const settled = vi.fn();
+      void pending.then(settled, settled);
+      await sent;
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(settled).not.toHaveBeenCalled();
+      emitBytes(second);
+      close();
+    }
+    await result;
+    expect(destroy).toHaveBeenCalledOnce();
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(http).toHaveBeenCalledExactlyOnceWith({
+      host: "127.0.0.1",
+      port: 4210,
+    });
+  },
+);
+
+it("rejects an informational response before the receipt", async () => {
+  serve(null, {
+    status: 103,
+    suffix: Buffer.from("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"),
+  });
+  await expect(sendEquityCommand(execution)).rejects.toMatchObject({
+    code: "uncertain",
+  });
   expect(http).toHaveBeenCalledOnce();
 });
 
@@ -494,14 +566,17 @@ it("treats a response header block above the byte limit as uncertain", async () 
 });
 
 it("rejects oversized streamed bytes without trusting the advertised length", async () => {
-  const { incoming } = serve(null, {
-    headers: { "transfer-encoding": "chunked" },
+  const { sent, emitBytes, destroy } = serve(undefined, {
+    holdOpen: true,
   });
-  incoming.push(Buffer.alloc(equityWireLimits.responseBytes + 1));
-  await expect(sendEquityCommand(execution)).rejects.toMatchObject({
+  const result = expect(sendEquityCommand(execution)).rejects.toMatchObject({
     code: "uncertain",
   });
-  expect(incoming.destroyed).toBe(true);
+  await sent;
+  emitBytes(Buffer.alloc(16 * 1024 + equityWireLimits.responseBytes + 1));
+  await result;
+  expect(destroy).toHaveBeenCalledOnce();
+  expect(http).toHaveBeenCalledOnce();
 });
 
 it("applies the deadline even when the timer cannot run before dispatch", async () => {
@@ -541,9 +616,7 @@ it.each(["deadline", "cancellation"])(
   async (cause) => {
     vi.useFakeTimers();
     const controller = new AbortController();
-    const { incoming } = serve(null, {
-      headers: { "transfer-encoding": "chunked" },
-    });
+    const { sent, destroy } = serve(undefined, { holdOpen: true });
     const result = expect(
       sendEquityCommand(execution, controller.signal),
     ).rejects.toMatchObject({
@@ -552,11 +625,12 @@ it.each(["deadline", "cancellation"])(
         "The Equity result is unconfirmed. Check the authoritative record.",
     });
     await vi.advanceTimersByTimeAsync(0);
+    await sent;
     expect(http).toHaveBeenCalledOnce();
     if (cause === "deadline") await vi.advanceTimersByTimeAsync(30_000);
     else controller.abort("fixture detail");
     await result;
-    expect(incoming.destroyed).toBe(true);
+    expect(destroy).toHaveBeenCalledOnce();
     expect(http).toHaveBeenCalledOnce();
   },
 );
