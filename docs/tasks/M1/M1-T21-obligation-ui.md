@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned manual obligations in Compliance with T54 and decision 0012. Distinguish same-title evidence at selection and after reload. Preserve exact versions, safe POST transport and current authorization. Do not touch T17 vault pages or shared UI APIs.
 
 - in_review — PR #91 at 792bc80. Fresh independent review assigned.
+
+- in_review — PR #91 at 792bc80. Fresh reviewer assigned after interruption of round 1 before verdict. Recheck all stages on the unchanged task head.

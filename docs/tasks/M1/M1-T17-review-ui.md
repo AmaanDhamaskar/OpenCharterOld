@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 found misleading success on stale decisions, missing final confirmation, an accessible label mismatch and lost keyboard focus after rejection.
 
 - changes_requested — First fix assigned for explicit confirmation of final decisions, truthful conflict feedback, visible-label matching and keyboard recovery. Include same-reviewer concurrent tabs and lost acknowledgement regressions.
+
+- changes_requested — Resumed first fix after workspace restart. Keep the uncommitted changes, verify all four findings and repeat all browser stages.

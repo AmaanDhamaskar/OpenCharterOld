@@ -39,3 +39,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 found mutable placeholder objects shared across independent history results. A reviewer reproduced cross-company display contamination in synthetic calls.
 
 - changes_requested — First fix assigned for isolated placeholder values, cross-company regression tests and plain-text citation documentation.
+
+- changes_requested — Resumed first fix after workspace restart. Verify the preserved changes and test isolation of placeholder values across results.
