@@ -65,3 +65,5 @@ I read the full implementation, fixtures, tests and fixes through b6a015f. The t
 - changes_requested — First fix to rewritten scope assigned. Localize preference expansion, keep global ordering and resource limits, test the unrelated group and clarify the start anchor.
 
 - in_review — PR #131 at dc3cd83. Conflicts are isolated by prerequisite and preference group. Regression checks 450 independent sibling allocations in order. Fifth independent review assigned.
+
+- in_review — APPROVE. Hosted run 49327209360 passed. Independent comparisons passed for 1,200 calendar graphs, 260 same-day allocation graphs, seven allocation modes and 450 unrelated siblings.
