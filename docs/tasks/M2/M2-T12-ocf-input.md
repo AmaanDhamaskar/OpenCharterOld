@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T12-ocf-input |
 | Base | milestone/M2 |
 | Depends on | T05, T54 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T54 for raw JSON bytes and T05 for validation. Own the file collection, manifest, integrity and package checks.
 
 - in_progress — Executor assigned offline file set integrity and manifest validation. Use T54 and T05. Preserve the exact OCF fields, only verify MD5 as legacy file metadata, and never resolve network or filesystem names.
+
+- in_review — PR #119 at 092817b. Fresh independent review assigned.
