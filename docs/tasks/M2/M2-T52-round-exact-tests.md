@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T52-round-exact-tests |
 | Base | milestone/M2 |
 | Depends on | T07, T51 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #116 at af944ce. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49277731171 passed. Three independent golden round checks and same-share, different-cash regression passed.
+
+- done — PR #116 squash-merged. Reordered output tests now include all exact nested components.
