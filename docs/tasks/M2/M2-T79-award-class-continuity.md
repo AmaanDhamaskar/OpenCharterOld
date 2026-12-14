@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T79-award-class-continuity |
 | Base | milestone/M2 |
 | Depends on | T15, T17 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #149 at f3ba7a2. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49343079574 passed. Independent 810-case comparison covered class and plan inheritance and exact movements beyond the safe integer range.
+
+- done — PR #149 squash-merged. Both directions of sole-class substitution now preserve effective class and original terms.
