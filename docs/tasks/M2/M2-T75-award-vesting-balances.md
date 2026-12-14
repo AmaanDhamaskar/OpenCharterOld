@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #155 at e3dd32a. Second independent review assigned for vesting precision, zero exercisable termination and aggregate work limits.
 
 - changes_requested — Review 2 found fractional template and acceleration scales, transfer after termination expiry, and ancestry cost undercount in two more loops.
+
+- changes_requested — Fix 2 assigned. Reconcile required precision with visible evidence without lookahead or unbounded retries. Respect expiry on transfers and allow cancellation. Include all graph visits and set loops in the work budget.
