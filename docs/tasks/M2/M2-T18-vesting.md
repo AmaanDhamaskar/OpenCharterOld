@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Compose T64 condition graphs and T65 statements. Reconcile materialized dates, apply accelerations, termination and cutoffs, and expose the combined vesting calculation.
 
 - in_progress — Executor assigned T64 and T65 composition, materialized dates, termination and acceleration per security and cutoff. T75 owns award consumption, exercise eligibility and resulting stock restrictions.
+
+- in_progress — T18 may expose the existing validated asOf date on the internal T15 snapshot in ocf/reference-index.ts. Use one exact cutoff for the schedule and evidence, including dates with no transactions. T75 handles later use of the result.
