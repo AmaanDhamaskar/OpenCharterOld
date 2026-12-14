@@ -1,0 +1,213 @@
+import {
+  recordField,
+  recordList,
+  rejectRelationship,
+  textField,
+  textList,
+} from "./relationship-types.ts";
+import type {
+  IssuedSecurity,
+  JsonFields,
+  OcfIssuance,
+  OcfRecord,
+  OcfTransaction,
+  SecurityKind,
+} from "./relationship-types.ts";
+
+interface TransactionPolicy {
+  issuance?: SecurityKind;
+  subject?: SecurityKind | "vesting";
+  result?: SecurityKind;
+  priority?: number;
+}
+
+const stock = { subject: "stock" } as const;
+const compensation = { subject: "compensation" } as const;
+const convertible = { subject: "convertible" } as const;
+const warrant = { subject: "warrant" } as const;
+const vesting = { subject: "vesting" } as const;
+// A missing policy denies a schema-valid operation with no replay contract.
+export const transactionPolicies: Record<
+  OcfTransaction["object_type"],
+  TransactionPolicy | undefined
+> = {
+  CE_STAKEHOLDER_RELATIONSHIP: {},
+  CE_STAKEHOLDER_STATUS: {},
+  TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT: { priority: 0 },
+  TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT: { priority: 0 },
+  TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT: { priority: 0 },
+  TX_STOCK_CLASS_SPLIT: { priority: 0 },
+  TX_STOCK_PLAN_POOL_ADJUSTMENT: { priority: 0 },
+  TX_STOCK_PLAN_RETURN_TO_POOL: { ...stock, priority: 5 },
+  TX_STOCK_ISSUANCE: { issuance: "stock" },
+  TX_STOCK_ACCEPTANCE: stock,
+  TX_STOCK_CANCELLATION: stock,
+  TX_STOCK_CONSOLIDATION: { ...stock, result: "stock" },
+  TX_STOCK_CONVERSION: { ...stock, result: "stock" },
+  TX_STOCK_REISSUANCE: { ...stock, result: "stock" },
+  TX_STOCK_REPURCHASE: stock,
+  TX_STOCK_RETRACTION: undefined,
+  TX_STOCK_TRANSFER: { ...stock, result: "stock" },
+  TX_CONVERTIBLE_ISSUANCE: { issuance: "convertible" },
+  TX_CONVERTIBLE_ACCEPTANCE: convertible,
+  TX_CONVERTIBLE_CANCELLATION: convertible,
+  TX_CONVERTIBLE_CONVERSION: { ...convertible, result: "stock" },
+  TX_CONVERTIBLE_RETRACTION: undefined,
+  TX_CONVERTIBLE_TRANSFER: { ...convertible, result: "convertible" },
+  TX_EQUITY_COMPENSATION_ISSUANCE: { issuance: "compensation" },
+  TX_EQUITY_COMPENSATION_ACCEPTANCE: compensation,
+  TX_EQUITY_COMPENSATION_CANCELLATION: compensation,
+  TX_EQUITY_COMPENSATION_EXERCISE: { ...compensation, result: "stock" },
+  TX_EQUITY_COMPENSATION_RELEASE: { ...compensation, result: "stock" },
+  TX_EQUITY_COMPENSATION_REPRICING: undefined,
+  TX_EQUITY_COMPENSATION_RETRACTION: undefined,
+  TX_EQUITY_COMPENSATION_TRANSFER: { ...compensation, result: "compensation" },
+  TX_PLAN_SECURITY_ISSUANCE: { issuance: "compensation" },
+  TX_PLAN_SECURITY_ACCEPTANCE: compensation,
+  TX_PLAN_SECURITY_CANCELLATION: compensation,
+  TX_PLAN_SECURITY_EXERCISE: { ...compensation, result: "stock" },
+  TX_PLAN_SECURITY_RELEASE: { ...compensation, result: "stock" },
+  TX_PLAN_SECURITY_RETRACTION: undefined,
+  TX_PLAN_SECURITY_TRANSFER: { ...compensation, result: "compensation" },
+  TX_WARRANT_ISSUANCE: { issuance: "warrant" },
+  TX_WARRANT_ACCEPTANCE: warrant,
+  TX_WARRANT_CANCELLATION: warrant,
+  TX_WARRANT_EXERCISE: { ...warrant, result: "stock" },
+  TX_WARRANT_RETRACTION: undefined,
+  TX_WARRANT_TRANSFER: { ...warrant, result: "warrant" },
+  TX_VESTING_START: { ...vesting, priority: 1 },
+  TX_VESTING_EVENT: { ...vesting, priority: 2 },
+  TX_VESTING_ACCELERATION: { ...vesting, priority: 3 },
+};
+
+export interface SecurityRelationships {
+  securityById(id: string): IssuedSecurity;
+  objectById(id: string, type: OcfRecord["object_type"]): OcfRecord;
+  depend(item: OcfTransaction, dependency: OcfTransaction): void;
+  claimResult(issuance: OcfIssuance, parent: OcfTransaction): void;
+  vestingEvent(event: OcfTransaction, issuance: OcfIssuance): void;
+  triggerById(issuance: OcfIssuance, id: string): JsonFields | undefined;
+}
+
+export function issuanceTriggers(
+  issuance: OcfIssuance,
+): Map<string, JsonFields> {
+  const triggers = new Map<string, JsonFields>();
+  for (const field of ["conversion_triggers", "exercise_triggers"]) {
+    for (const trigger of recordList(issuance, field)) {
+      const id = textField(trigger, "trigger_id")!;
+      if (!id) rejectRelationship("invalid_identifier");
+      if (triggers.has(id)) rejectRelationship("duplicate_edge");
+      triggers.set(id, trigger);
+    }
+  }
+  return triggers;
+}
+
+export function checkSecurityRelationships(
+  transaction: OcfTransaction,
+  policy: TransactionPolicy,
+  lookup: SecurityRelationships,
+) {
+  if (!policy.subject) return;
+  const id = textField(transaction, "security_id");
+  const sourceIds =
+    id === undefined ? textList(transaction, "security_ids") : [id];
+  const sources = new Set<OcfIssuance>();
+  for (const sourceId of sourceIds) {
+    const source = lookup.securityById(sourceId);
+    const validKind =
+      policy.subject === "vesting"
+        ? source.kind !== "convertible"
+        : source.kind === policy.subject;
+    if (!validKind) rejectRelationship("wrong_reference_type");
+    if (sources.has(source.issuance)) rejectRelationship("duplicate_edge");
+    sources.add(source.issuance);
+    lookup.depend(transaction, source.issuance);
+  }
+  const source = sources.values().next().value;
+  if (!source) rejectRelationship("inconsistent_edge");
+
+  const type = transaction.object_type;
+  if (type === "TX_VESTING_START" || type === "TX_VESTING_EVENT") {
+    lookup.vestingEvent(transaction, source);
+  }
+
+  let targetClass = textField(source, "stock_class_id");
+  const triggerId = textField(transaction, "trigger_id");
+  if (triggerId !== undefined) {
+    const trigger = lookup.triggerById(source, triggerId);
+    if (!trigger) rejectRelationship("missing_reference");
+    targetClass = textField(
+      recordField(trigger, "conversion_right")!,
+      "converts_to_stock_class_id",
+    );
+  }
+
+  const splitId = textField(transaction, "split_transaction_id");
+  if (splitId !== undefined) {
+    const split = lookup.objectById(
+      splitId,
+      "TX_STOCK_CLASS_SPLIT",
+    ) as OcfTransaction;
+    if (textField(split, "stock_class_id") !== targetClass)
+      rejectRelationship("inconsistent_edge");
+    lookup.depend(transaction, split);
+  }
+
+  const resultId = textField(transaction, "resulting_security_id");
+  const resultIds =
+    resultId === undefined
+      ? textList(transaction, "resulting_security_ids")
+      : [resultId];
+  if (policy.result && resultIds.length === 0)
+    rejectRelationship("inconsistent_edge");
+
+  const settlement =
+    textField(transaction, "settlement_date") ?? transaction.date;
+  if (settlement < transaction.date) rejectRelationship("invalid_date_order");
+
+  const keepsHolder = !type.endsWith("_TRANSFER");
+  for (const childId of resultIds) {
+    const child = lookup.securityById(childId);
+    if (child.kind !== policy.result)
+      rejectRelationship("wrong_reference_type");
+    verifyResult(child.issuance, settlement, keepsHolder);
+  }
+
+  const balanceId = textField(transaction, "balance_security_id");
+  if (balanceId !== undefined) {
+    const balance = lookup.securityById(balanceId);
+    if (balance.kind !== policy.subject)
+      rejectRelationship("wrong_reference_type");
+    verifyResult(balance.issuance, transaction.date, true, true);
+  }
+
+  function verifyResult(
+    child: OcfIssuance,
+    date: string,
+    sameHolder: boolean,
+    balance = false,
+  ) {
+    if (sources.has(child)) rejectRelationship("cyclic_relationship");
+    if (child.date !== date) rejectRelationship("invalid_date_order");
+
+    for (const parent of sources) {
+      const expectedClass =
+        balance || type === "TX_STOCK_CONSOLIDATION"
+          ? textField(parent, "stock_class_id")
+          : type === "TX_STOCK_CONVERSION"
+            ? undefined
+            : targetClass;
+      if (
+        (sameHolder && child.stakeholder_id !== parent.stakeholder_id) ||
+        (expectedClass !== undefined &&
+          textField(child, "stock_class_id") !== expectedClass)
+      ) {
+        rejectRelationship("inconsistent_edge");
+      }
+    }
+    lookup.claimResult(child, transaction);
+    lookup.depend(child, transaction);
+  }
+}
