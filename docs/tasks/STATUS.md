@@ -212,7 +212,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T67](M2/M2-T67-review-reads.md) | Load exact Equity proposals for admin review | todo | `task/M2-T67-review-reads` | 0 | Wait for T25, T57, T60, T66. |
 | [M2-T68](M2/M2-T68-posting-rpc.md) | Bind privileged Equity RPCs to verified worker inputs | todo | `task/M2-T68-posting-rpc` | 0 | Wait for T23, T24, T26, T60, T66. |
 | [M2-T69](M2/M2-T69-posting-preview.md) | Validate the complete proposed ledger for review and execution | todo | `task/M2-T69-posting-preview` | 0 | Wait for T13, T21, T24, T60. |
-| [M2-T70](M2/M2-T70-worker-restart-test.md) | Make extraction restart checks observe the bound listener | in_review | `task/M2-T70-worker-restart-test` | 0 | PR #129 at 78212b9. Fresh independent review assigned. |
+| [M2-T70](M2/M2-T70-worker-restart-test.md) | Make extraction restart checks observe the bound listener | changes_requested | `task/M2-T70-worker-restart-test` | 1 | Round 1 verified ten consecutive restarts. Remove raw HTTP objects from assertion operands before merge. Fix 1 queued. |
 
 ## Local verification environment
 
