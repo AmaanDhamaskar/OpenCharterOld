@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T74-warrant-replay |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T16 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 2 verified the prior fixes and found a stale class alternative after a warrant election elapsed.
 
 - changes_requested — Fix 2 assigned. Exclude elapsed targets when resolving the remaining class, keep recorded terms and test both days.
+
+- in_review — PR #141 at ed41eea. Third independent review assigned after the second fix. Orchestrator checked the whole diff including the inclusive election boundary. Future alternatives remain possible.
