@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import chaining from "../test/golden/vesting-statement-chaining.json" with { type: "json" };
 import golden from "../test/golden/vesting-statements.json" with { type: "json" };
 import { ExactValue } from "./exact-value.ts";
 import { buildOcfIndex } from "./ocf/reference-index.ts";
@@ -278,6 +279,34 @@ describe("resolveVestingStatements", () => {
     expect(result.tranches.map(({ date }) => date)).toEqual(dates);
   });
 
+  it.each([
+    ["MONTHS", "LAST_DAY_OF_MONTH", "2024-01-31"],
+    ["MONTHS", "FIRST_DAY_OF_MONTH", "2024-01-01"],
+    ["YEARS", "VESTING_START_DAY_MINUS_ONE", "2024-01-09"],
+    ["YEARS", "VESTING_START_DAY", "2024-01-10"],
+  ])("applies %s zero-period policy %s", (period_type, policy, date) => {
+    const terms = template([
+      {
+        ...scheduled,
+        schedule: {
+          occurrences: 1,
+          period: 0,
+          period_type,
+          vesting_day_of_month: policy,
+        },
+      },
+    ]);
+    const result = resolution(
+      resolveVestingStatements(
+        snapshot([terms, grant("award", "2024-01-10")]),
+        "award",
+      ),
+    );
+    expect(amounts(result.tranches)).toEqual([
+      { statementOrder: 1, date, quantity: "100" },
+    ]);
+  });
+
   it("clamps annual installments on leap-day anniversaries without drift", () => {
     const terms = template([
       {
@@ -324,6 +353,20 @@ describe("resolveVestingStatements", () => {
       { statementOrder: 2, date: "2024-03-01", quantity: "50" },
     ]);
     expect(result.unresolved[0].quantity.numerator).toBe(50n);
+    assertConserved(result);
+  });
+
+  it("can vest a later statement before the prior statement's adjusted final installment", () => {
+    const result = resolution(
+      resolveVestingStatements(
+        snapshot([
+          template(chaining.statements),
+          grant("award", chaining.start, chaining.quantity),
+        ]),
+        "award",
+      ),
+    );
+    expect(amounts(result.tranches)).toEqual(chaining.expected);
     assertConserved(result);
   });
 
@@ -469,6 +512,101 @@ describe("resolveVestingStatements", () => {
     ).toMatchObject({
       code: cliff.percentage === "1.1" ? "invalid_percentage" : "invalid_cliff",
     });
+  });
+
+  it.each([
+    ["DAYS", 2, "DAYS"],
+    ["DAYS", 1, "DAYS"],
+    ["DAYS", 1, "MONTHS"],
+    ["MONTHS", 2, "MONTHS"],
+    ["MONTHS", 1, "MONTHS"],
+    ["MONTHS", 32, "DAYS"],
+  ])(
+    "rejects a one-unit %s schedule with a 50%% cliff of %i %s at either start",
+    (period_type, length, cliffUnit) => {
+      const terms = template([
+        {
+          ...scheduled,
+          schedule: {
+            occurrences: 1,
+            period: 1,
+            period_type,
+            cliff: { length, period_type: cliffUnit, percentage: "0.5" },
+          },
+        },
+      ]);
+      const index = snapshot([terms, grant(), grant("pending", "9999-12-31")]);
+      for (const securityId of ["award", "pending"]) {
+        expect(resolveVestingStatements(index, securityId)).toMatchObject({
+          ok: false,
+          code: "invalid_cliff",
+        });
+      }
+    },
+  );
+
+  it("waits for commencement when month-end adjustment can leave room after the cliff", () => {
+    const terms = template([
+      {
+        ...scheduled,
+        schedule: {
+          ...monthly,
+          occurrences: 1,
+          vesting_day_of_month: "LAST_DAY_OF_MONTH",
+          cliff: { length: 1, period_type: "MONTHS", percentage: "0.5" },
+        },
+      },
+    ]);
+    const index = snapshot([
+      terms,
+      grant("award", "2024-01-10"),
+      grant("pending", "9999-12-31"),
+      grant("month-end"),
+    ]);
+    const pending = resolution(resolveVestingStatements(index, "pending"));
+    expect(pending.unresolved).toMatchObject([
+      {
+        statementOrder: 1,
+        reason: "contingent_start",
+        quantity: ExactValue.fromInteger(100n),
+      },
+    ]);
+    const result = resolution(resolveVestingStatements(index, "award"));
+    expect(amounts(result.tranches)).toEqual([
+      { statementOrder: 1, date: "2024-02-10", quantity: "50" },
+      { statementOrder: 1, date: "2024-02-29", quantity: "50" },
+    ]);
+    assertConserved(result);
+    expect(resolveVestingStatements(index, "month-end")).toMatchObject({
+      code: "invalid_cliff",
+    });
+  });
+
+  it("can allocate a later installment after a cliff at the clamped nominal end", () => {
+    const oneMonth = { ...monthly, occurrences: 1 };
+    const terms = template([
+      { ...scheduled, percentage: "0.5", schedule: oneMonth },
+      {
+        order: 2,
+        percentage: "0.5",
+        schedule: {
+          ...oneMonth,
+          cliff: { length: 1, period_type: "MONTHS", percentage: "0.25" },
+        },
+      },
+    ]);
+    const index = snapshot([terms, grant(), grant("pending", "9999-12-31")]);
+    const pending = resolution(resolveVestingStatements(index, "pending"));
+    expect(pending.unresolved.map(({ reason }) => reason)).toEqual([
+      "contingent_start",
+      "contingent_start",
+    ]);
+    const result = resolution(resolveVestingStatements(index, "award"));
+    expect(amounts(result.tranches)).toEqual([
+      { statementOrder: 1, date: "2024-02-29", quantity: "50" },
+      { statementOrder: 2, date: "2024-03-29", quantity: "25" },
+      { statementOrder: 2, date: "2024-03-31", quantity: "25" },
+    ]);
   });
 
   it("denies duplicate event records once both become visible", () => {

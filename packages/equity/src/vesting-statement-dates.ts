@@ -20,7 +20,6 @@ export function vestingStatementDate(
   unit: VestingStatementPeriod,
   grid?: GridPolicy,
 ): string | undefined {
-  if (length === 0) return anchor;
   const date = new Date(`${anchor}T00:00:00Z`);
   if (unit === "DAYS") {
     date.setUTCDate(date.getUTCDate() + length);

@@ -114,12 +114,17 @@ interface Schedule {
   };
 }
 
-function readSchedule(fields: JsonFields, fraction: ExactValue): Schedule {
+function readSchedule(
+  fields: JsonFields,
+  fraction: ExactValue,
+  atCommencement: boolean,
+): Schedule {
   // These shapes and enumerations have already been checked by T05 through T15.
   const occurrences = fields.occurrences as number;
   const period = fields.period as number;
   const unit = fields.period_type as VestingStatementPeriod;
-  if (occurrences > maxTranches || period * occurrences > maxDuration[unit])
+  const duration = period * occurrences;
+  if (occurrences > maxTranches || duration > maxDuration[unit])
     reject("calculation_limit");
   const policy = fields.vesting_day_of_month as
     VestingStatementDayPolicy | undefined;
@@ -139,7 +144,38 @@ function readSchedule(fields: JsonFields, fraction: ExactValue): Schedule {
   const length = cliff.length as number;
   if (length > maxDuration[cliffUnit]) reject("calculation_limit");
   const cliffFraction = readPercentage(textField(cliff, "percentage")!);
-  if (cliffFraction.compare(fraction) > 0) reject("invalid_cliff");
+  const allocation = cliffFraction.compare(fraction);
+  if (allocation > 0) reject("invalid_cliff");
+
+  const durationMonths = unit === "YEARS" ? 12 * duration : duration;
+  const cliffMonths = cliffUnit === "YEARS" ? 12 * length : length;
+  const installmentCannotFollowNominalEnd =
+    common.policy === "FIRST_DAY_OF_MONTH" ||
+    (atCommencement && common.policy !== "LAST_DAY_OF_MONTH");
+  if (unit !== "DAYS" && (cliffUnit !== "DAYS" || length === 0)) {
+    if (cliffMonths > durationMonths) reject("invalid_cliff");
+    if (
+      cliffMonths === durationMonths &&
+      installmentCannotFollowNominalEnd &&
+      allocation < 0
+    )
+      reject("invalid_cliff");
+  }
+
+  // Calendar months span 28–31 days. These bounds can rule out a cliff
+  // before the anchor is known. Expansion still checks the actual dates.
+  const latestEnd = unit === "DAYS" ? duration : 31 * durationMonths;
+  const latestInstallment =
+    unit === "DAYS" || installmentCannotFollowNominalEnd
+      ? latestEnd
+      : latestEnd + 30;
+  const earliestCliff = cliffUnit === "DAYS" ? length : 28 * cliffMonths;
+  if (
+    earliestCliff > latestInstallment ||
+    (earliestCliff === latestInstallment && allocation < 0)
+  )
+    reject("invalid_cliff");
+
   return {
     ...common,
     cliff: { length, unit: cliffUnit, fraction: cliffFraction },
@@ -259,6 +295,7 @@ function resolve(
   const start = textField(issuance, "vesting_start_date")!;
   const commencementDate = start === contingentStart ? undefined : start;
   let anchor = commencementDate;
+  let atCommencement = true;
   const events = eventsFor(snapshot, securityId);
   const records = recordList(terms, "statements");
   if (records.length > maxTranches) reject("calculation_limit");
@@ -297,7 +334,8 @@ function resolve(
       ...(event ? { eventTransactionId: event.id } : {}),
     };
     const fields = recordField(statement, "schedule");
-    const schedule = fields && readSchedule(fields, fraction);
+    const schedule = fields && readSchedule(fields, fraction, atCommencement);
+    if (schedule && schedule.period !== 0) atCommencement = false;
     remainingWork -= schedule
       ? schedule.occurrences + Number(!!schedule.cliff)
       : 1;

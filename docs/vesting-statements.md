@@ -25,13 +25,18 @@ with materialized vesting rows and applies termination and acceleration separate
 - Statements use consecutive positions starting at 1. Each schedule starts at the prior
   schedule's nominal end or at the grant's `vesting_start_date` for the first schedule. Nominal
   ends add `occurrences × period` in civil days, calendar months or calendar years. A nominal
-  month or year boundary uses the segment anchor's day, clamped to the target month.
+  month or year boundary uses the segment anchor's day, clamped to the target month. An
+  adjusted installment can vest after a later statement's installment even when both schedules
+  are ungated. For example, from January 10, 2024, one `LAST_DAY_OF_MONTH` installment vests
+  February 29. The next one-day segment starts at the nominal end on February 10 and vests
+  February 11. The returned tranches put the February 11 installment first.
 - The monthly and yearly installment policy applies to the target month. The default
   `VESTING_START_DAY` uses the original grant commencement day, clamped to the target month's
   last day. `FIRST_DAY_OF_MONTH` and `LAST_DAY_OF_MONTH` use the calendar edges.
-  `VESTING_START_DAY_MINUS_ONE` subtracts one civil day after clamping. A zero-length period
-  places installments at the segment anchor. Daily schedules accept an omitted or default
-  day-of-month policy.
+  `VESTING_START_DAY_MINUS_ONE` subtracts one civil day after clamping. With a zero-length
+  monthly or yearly period, the policy applies to the segment anchor's month and the nominal
+  end stays at the anchor. A zero-length daily period places installments at the anchor.
+  Daily schedules accept an omitted or default day-of-month policy.
 - A cliff adds its independent duration to the segment anchor using that duration's own unit
   and the nominal calendar rule. It assigns its stated percentage of the **grant**, within the
   statement's allocation. The cliff replaces installments on or before its date. The rest of
@@ -62,9 +67,10 @@ amounts stable across snapshots. Pending portions aggregate the same rounded sta
 
 Expansion consumes one slot per milestone, scheduled occurrence and cliff, including pending
 statements. A single grant may use 10,000 slots. Durations and output dates are bounded to the
-four-digit civil calendar. Date-dependent cliff checks for a contingent start run when that
-start is resolved. Failure returns a fixed code and message without the input contents or
-partial output.
+four-digit civil calendar. Allocation checks and date-independent duration checks apply before
+returning a contingent portion. Any remaining cliff feasibility checks use the actual
+installment dates once commencement is available. Failure returns a fixed code and message
+without the input contents or partial output.
 
 The resolver operates on T15's validated snapshot and adds semantic validation for allocation,
 calendar terms and work bounds. It performs no I/O and makes no changes to the snapshot or
