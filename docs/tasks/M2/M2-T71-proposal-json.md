@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T71-proposal-json |
 | Base | milestone/M2 |
 | Depends on | T54, T48, T59 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #136 at ae6ce3e. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49317089252 passed. Verified 16,000 numeric tokens against independent integer results and both full response envelopes at T47 limits.
+
+- done — PR #136 squash-merged. Aggregate decoder accepts bounded multi-file proposals while preserving individual file limits. T72 and T60 verify the decoded shapes.
