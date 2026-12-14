@@ -205,3 +205,113 @@ begin
   execute 'reset role';
 end;
 $$;
+
+do $$
+declare
+  target uuid := pg_temp.access_id('company');
+  actor uuid := pg_temp.access_id('admin');
+  original_id uuid;
+  original_version timestamptz;
+  changed_version timestamptz;
+  restored_version timestamptz;
+  replacement_id uuid;
+  access_role text;
+  person text;
+begin
+  perform pg_temp.access_require(
+    (select relrowsecurity from pg_catalog.pg_class
+      where oid = 'opencharter_private.used_membership_ids'::regclass)
+    and (select count(*) = 4 and count(distinct cmd) = 4 and bool_and(roles = array['public'::name]
+      and (cmd, coalesce(qual, ''), coalesce(with_check, '')) in (
+        ('SELECT', 'false', ''),
+        ('INSERT', '', 'false'),
+        ('UPDATE', 'false', 'false'),
+        ('DELETE', 'false', '')
+      )) from pg_catalog.pg_policies
+      where schemaname = 'opencharter_private' and tablename = 'used_membership_ids'),
+    'registry RLS has four deny policies independently of table grants');
+
+  for person, original_version in
+    select 'outsider', statement_timestamp()
+    union all select 'revoked', statement_timestamp() + interval '1 day'
+  loop
+    original_id := pg_temp.access_id(person || '-reinstatement-grant');
+    set local role service_role;
+    insert into public.memberships (id, company_id, user_id, role, workspace_scopes, updated_at)
+    values (original_id, target, pg_temp.access_id(person), 'member', '{equity}', original_version);
+    reset role;
+
+    perform pg_temp.access_as('authenticated', 'admin');
+    perform public.change_membership_access(target, original_id, original_version, 'member', '{}', true);
+    select updated_at into strict changed_version from public.memberships where id = original_id;
+    perform public.change_membership_access(target, original_id, changed_version, 'member', '{equity}', true);
+    select updated_at into strict restored_version from public.memberships where id = original_id;
+    perform pg_temp.access_require(changed_version = original_version + interval '1 microsecond'
+      and restored_version = changed_version + interval '1 microsecond',
+      'same or earlier statement timestamp advances each edit by a microsecond');
+    perform pg_temp.access_denied(format('select public.revoke_membership_access(%L,%L,%L,true)',
+      target, original_id, original_version), 'P0002', 'restored scope cannot reuse old access approval version');
+    perform public.revoke_membership_access(target, original_id, restored_version, true);
+    reset role;
+
+    set local role service_role;
+    perform pg_temp.access_denied(format(
+      'insert into public.memberships (id, company_id, user_id, role, workspace_scopes, updated_at)
+       values (%L,%L,%L,%L,%L,%L) on conflict (id) do nothing',
+      original_id, target, pg_temp.access_id(person), 'member', '{equity}', original_version),
+      '23505', 'service insert cannot recreate a revoked grant');
+    perform pg_temp.access_denied(format(
+      'insert into public.memberships (company_id, user_id, role, updated_at) values (%L,%L,%L,%L)',
+      target, pg_temp.access_id(person), 'member', 'infinity'), '23514', 'nonfinite initial version');
+    reset role;
+
+    perform pg_temp.access_as('authenticated', 'admin');
+    perform public.issue_membership_invitation(
+      target, pg_temp.access_email(person), 'member', '{equity}', pg_temp.access_hash(person || '-reinstate'), true);
+    perform pg_temp.access_as('authenticated', person);
+    perform pg_temp.access_require(
+      public.accept_membership_invitation(pg_temp.access_token(person || '-reinstate')) = target, 're-invite succeeds');
+    select id into strict replacement_id from public.memberships where company_id = target and user_id = auth.uid();
+    perform pg_temp.access_require(replacement_id <> original_id, 're-invite uses a new grant ID');
+    reset role;
+
+    perform pg_temp.access_require(
+      (select count(*) = 2 from public.audit_log where company_id = target and resource_id = original_id
+        and resource_type = 'memberships' and action = 'update' and created_by = actor)
+      and (select count(*) = 1 from public.audit_log where company_id = target and resource_id = original_id
+        and resource_type = 'memberships' and action = 'delete' and created_by = actor)
+      and (select count(*) = 1 from public.audit_log where company_id = target and resource_id = original_id
+        and resource_type = 'memberships' and action = 'insert')
+      and (select count(*) = 1 from public.audit_log where company_id = target and resource_id = replacement_id
+        and resource_type = 'memberships' and action = 'insert' and created_by = pg_temp.access_id(person))
+      and exists (select 1 from opencharter_private.used_membership_ids where id = original_id and company_id = target)
+      and exists (select 1 from opencharter_private.used_membership_ids where id = replacement_id and company_id = target),
+      'access changes and new grant are audited and a failed restoration leaves no audit record');
+  end loop;
+
+  foreach person in array array[null, 'admin', 'member', 'counsel', 'finance', 'advisor', 'foreign-admin', 'outsider'] loop
+    access_role := case when person is null then 'anon' else 'authenticated' end;
+    perform pg_temp.access_as(access_role, person);
+    perform pg_temp.access_denied('select id from opencharter_private.used_membership_ids', '42501', 'private ID select');
+    perform pg_temp.access_denied('insert into opencharter_private.used_membership_ids values (null, null)',
+      '42501', 'private ID insert');
+    perform pg_temp.access_denied('update opencharter_private.used_membership_ids set company_id = null',
+      '42501', 'private ID update');
+    perform pg_temp.access_denied('delete from opencharter_private.used_membership_ids', '42501', 'private ID delete');
+    reset role;
+  end loop;
+
+  set local role service_role;
+  perform pg_temp.access_denied('select id from opencharter_private.used_membership_ids', '42501', 'service ID select');
+  perform pg_temp.access_denied('insert into opencharter_private.used_membership_ids values (null, null)',
+    '42501', 'service ID insert');
+  perform pg_temp.access_denied('update opencharter_private.used_membership_ids set company_id = null',
+    '42501', 'service ID update');
+  perform pg_temp.access_denied('delete from opencharter_private.used_membership_ids', '42501', 'service ID delete');
+  perform pg_temp.access_denied('truncate opencharter_private.used_membership_ids', '42501', 'service ID truncate');
+  reset role;
+  perform pg_temp.access_denied('delete from opencharter_private.used_membership_ids', '55000', 'owner ID delete');
+  perform pg_temp.access_denied(format('update public.memberships set id = %L where id = %L', original_id, replacement_id),
+    '23514', 'owner cannot overwrite immutable grant ID');
+end;
+$$;

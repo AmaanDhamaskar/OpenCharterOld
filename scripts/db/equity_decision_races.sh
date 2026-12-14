@@ -7,7 +7,8 @@ fail() { echo "$*" >&2; exit 1; }
 [[ $# -eq 0 ]] || fail 'Usage: bash scripts/db/equity_decision_races.sh'
 
 read_migration=supabase/migrations/20261201002100_equity_proposal_reads.sql
-[[ -f "$read_migration" ]] || fail 'The Equity proposal read migration is missing.'
+version_migration=supabase/migrations/20261201002200_membership_versions.sql
+[[ -f "$read_migration" && -f "$version_migration" ]] || fail 'The Equity read or membership version migration is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail "The local Docker image $image is required."
@@ -61,6 +62,7 @@ create role authenticated;
 create role service_role bypassrls;
 create role supabase_auth_admin;
 create schema auth;
+grant usage on schema auth to authenticated, service_role;
 create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text);
 create function auth.jwt() returns jsonb language sql stable as $$
   select nullif(current_setting('request.jwt.claims', true), '')::jsonb;
@@ -72,7 +74,10 @@ SQL
     printf '\n'
     if [[ "$migration" == "$read_migration" ]]; then break; fi
   done
-  cat scripts/db/equity_decision_races.sql
+  cat scripts/db/equity_decision_races.sql scripts/db/membership_version_upgrade.sql
+  printf '%s\n' 'begin;'
+  cat "$version_migration"
+  printf '%s\n' 'commit;'
 } 2>/dev/null | sql setup >/dev/null 2>&1 || fail 'Could not migrate or seed the disposable Equity decision database.'
 
 sql read_isolation < scripts/db/equity_proposal_read_isolation.sql >/dev/null 2>&1 \
@@ -80,23 +85,21 @@ sql read_isolation < scripts/db/equity_proposal_read_isolation.sql >/dev/null 2>
 echo 'Authorized Equity proposal list passed at READ COMMITTED and was denied at REPEATABLE READ.'
 
 start_writer() {
-  local attempt
+  local mutation=${1:-} attempt
   mkfifo "$work/writer.in"
   : > "$work/writer.out"
   sql writer < "$work/writer.in" > "$work/writer.out" 2>/dev/null &
   writer_pid=$!
   exec 3> "$work/writer.in"
-  cat >&3 <<'SQL'
-begin;
-select id from public.companies where id = md5('home')::uuid for no key update;
-\echo ready
-SQL
+  printf '%s\n' 'begin;' \
+    "select id from public.companies where id = md5('home')::uuid for no key update;" \
+    "$mutation" '\echo ready' >&3
   for attempt in {1..100}; do
     if rg -qx ready "$work/writer.out"; then return; fi
     kill -0 "$writer_pid" 2>/dev/null || break
     sleep 0.05
   done
-  fail 'The writer did not acquire the company lock.'
+  fail 'The writer did not reach its pause before commit.'
 }
 
 finish_writer() {
@@ -121,8 +124,8 @@ SQL
 finish_writer
 
 race() {
-  local label=$1 mutation=$2 check=$3 blocked=false attempt
-  start_writer
+  local label=$1 mutation=$2 check=$3 writer_setup=${4:-} blocked=false attempt
+  start_writer "$writer_setup"
   sql contender -c "$check" 3>&- >/dev/null 2>&1 &
   contender_pid=$!
   for attempt in {1..100}; do
@@ -137,12 +140,12 @@ SQL
     kill -0 "$contender_pid" 2>/dev/null || break
     sleep 0.05
   done
-  [[ "$blocked" == true ]] || fail "The decision did not wait on the company lock during $label."
+  [[ "$blocked" == true ]] || fail "The contender did not wait for the writer during $label."
 
-  # The writer has only locked the company so far. Change state after observing the wait.
+  # The writer may change state again after the contender is known to be waiting.
   printf '%s\n' "$mutation" >&3
   finish_writer
-  wait "$contender_pid" || fail "The waiting decision did not reject $label."
+  wait "$contender_pid" || fail "The waiting contender failed during $label."
   contender_pid=''
 }
 
@@ -159,9 +162,11 @@ race 'changed ledger revision' \
 sql observer >/dev/null 2>&1 <<'SQL' || fail 'The race fixtures did not retain the expected state.'
 do $$
 begin
-  if exists (select 1 from public.equity_decisions)
-    or exists (select 1 from public.events where kind in ('equity.proposal.approved', 'equity.proposal.rejected'))
-    or exists (select 1 from public.audit_log where action in ('equity.proposal.approved', 'equity.proposal.rejected'))
+  if exists (select 1 from public.equity_decisions where company_id = md5('home')::uuid)
+    or exists (select 1 from public.events where company_id = md5('home')::uuid
+      and kind in ('equity.proposal.approved', 'equity.proposal.rejected'))
+    or exists (select 1 from public.audit_log where company_id = md5('home')::uuid
+      and action in ('equity.proposal.approved', 'equity.proposal.rejected'))
     or not exists (select 1 from public.equity_postings where company_id = md5('home')::uuid and ledger_revision = 1)
   then
     raise exception 'Unexpected Equity race state';
@@ -170,3 +175,67 @@ end;
 $$;
 SQL
 echo 'Unauthorized decisions returned before lock release. Waiting decisions rejected changed grants and ledger revision.'
+
+sql version_setup >/dev/null 2>&1 <<'SQL' || fail 'The membership upgrade did not preserve grants and reserve historical IDs.'
+create function equity_race.expect_retired_id(p_actor text, p_tenant text)
+returns void language plpgsql as $$
+begin
+  set local role service_role;
+  insert into public.memberships (id, company_id, user_id, role, updated_at)
+  values (md5(p_actor || '-grant')::uuid, md5(p_tenant)::uuid, md5(p_actor)::uuid, 'member',
+    '2100-02-03T04:05:06.123456Z');
+  raise exception 'Retired ID accepted';
+exception when unique_violation then
+  if sqlerrm <> 'Membership grant identity already used' then raise; end if;
+end;
+$$;
+
+select equity_race.expect_retired_id('legacy-audit', 'legacy-tenant');
+select equity_race.expect_retired_id('legacy-proposer', 'legacy-tenant');
+select equity_race.expect_retired_id('legacy-decider', 'legacy-tenant');
+
+do $$
+begin
+  if not exists (select 1 from public.memberships where id = md5('legacy-floor-grant')::uuid
+    and updated_at = '2100-02-03T04:05:06.123457Z')
+    or not exists (select 1 from public.memberships as m
+      join public.equity_proposals as p on p.company_id = m.company_id and p.proposer_membership_id = m.id
+      where m.id = md5('admin-grant')::uuid and p.submission_id = md5('admin-request')::uuid
+        and m.updated_at = p.proposer_membership_updated_at and m.updated_at = equity_race.grant_version())
+    or exists (select 1 from public.audit_log where resource_type = 'memberships'
+      and resource_id in (md5('legacy-floor-grant')::uuid, md5('legacy-proposer-grant')::uuid, md5('legacy-decider-grant')::uuid))
+  then
+    raise exception 'Unexpected membership migration state';
+  end if;
+end;
+$$;
+SQL
+
+race 'simultaneous grant edits' '' \
+  "do \$\$ declare version timestamptz; begin
+    set local role service_role;
+    update public.memberships set workspace_scopes = array['equity', 'record'] where id = md5('legacy-floor-grant')::uuid
+      returning updated_at into strict version;
+    if version <> '2100-02-03T04:05:06.123459Z' then raise exception 'Concurrent version failed to advance'; end if;
+  end; \$\$;" \
+  "set local role service_role;
+   update public.memberships set workspace_scopes = '{}' where id = md5('legacy-floor-grant')::uuid;"
+
+race 'concurrent reuse of a revoked ID' '' \
+  "select equity_race.expect_retired_id('legacy-floor', 'legacy-tenant');" \
+  "set local role service_role; delete from public.memberships where id = md5('legacy-floor-grant')::uuid;"
+
+sql observer >/dev/null 2>&1 <<'SQL' || fail 'Concurrent membership changes did not retain the expected audit evidence.'
+do $$
+begin
+  if exists (select 1 from public.memberships where id = md5('legacy-floor-grant')::uuid)
+    or not exists (select 1 from opencharter_private.used_membership_ids where id = md5('legacy-floor-grant')::uuid)
+    or (select array_agg(action order by action) from public.audit_log where resource_type = 'memberships'
+      and resource_id = md5('legacy-floor-grant')::uuid) is distinct from array['delete', 'update', 'update']
+  then
+    raise exception 'Unexpected concurrent membership state';
+  end if;
+end;
+$$;
+SQL
+echo 'Membership upgrade retained historical IDs. Simultaneous edits advanced the version and concurrent ID reuse failed.'

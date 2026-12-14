@@ -349,6 +349,10 @@ begin
     links, r.proposer_membership_updated_at), '42501', 'stale version after scope change');
   perform pg_temp.proposal_denied(format('select pg_temp.propose_equity(''shared'', p_evidence => %L)', links),
     '23505', 'new grant version cannot reuse old identity');
+  update public.memberships set workspace_scopes = array['equity']
+    where id = pg_temp.proposal_id('member-grant');
+  perform pg_temp.proposal_denied(format('select pg_temp.propose_equity(''shared'', p_evidence => %L, p_version => %L)',
+    links, r.proposer_membership_updated_at), '42501', 'restored scope cannot revive stale proposal grant');
   delete from public.memberships where id = pg_temp.proposal_id('member-grant');
   perform pg_temp.proposal_denied('select pg_temp.propose_equity(''revoked'')', '42501', 'grant revocation');
   insert into public.memberships (company_id, user_id, role, workspace_scopes, updated_at)
