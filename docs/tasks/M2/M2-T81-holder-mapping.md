@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T81-holder-mapping |
 | Base | milestone/M2 |
 | Depends on | T23, T58 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T23, T58.
 
 - in_progress — Executor assigned 02600, the only active migration. Bind exact recipient and admin grants to the posted stakeholder row. No extra workspace, ledger or document permissions.
+
+- in_review — PR #148 at fe14a39. Fresh independent review assigned.
