@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Reject anonymous and malformed anonymous claims on the verified caller token before any privileged operation. Cover all four operations. Production remains disabled.
 
 - in_review — PR #147 at 2d56601. Second independent review assigned. Confirm all privileged calls reject anonymous and malformed claims even with a matching membership.
+
+- in_review — APPROVE. Hosted run 49344100233 passed. Independent checks verified four storage operations, grant changes and anonymous caller denial. Native Node 24 import passed.
