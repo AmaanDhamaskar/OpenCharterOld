@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned disposable harness setup after reproducing SQLSTATE 42883 in both scripts. Keep the full migration chain, transaction boundaries, existing races and synthetic-only fixture data.
 
 - in_review — PR #125 at 157477b. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49291052656 passed. Local rollback, vault and term race suites passed. Repeat with T58 integrated.
