@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T64-vesting-conditions |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T02, T15.
 
 - in_progress — Executor assigned v1 vesting graphs. Derive exact tranches per security including explicit starts, events and relative schedules. T18 owns downstream accelerations.
+
+- in_review — PR #131 at 906bdeb. Fresh independent review assigned.
