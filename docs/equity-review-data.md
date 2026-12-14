@@ -81,12 +81,13 @@ approval consumption.
 
 ## Verify review metadata
 
-The internal `packages/equity/src/review-metadata.ts` contract parses scalar JSON
-response bytes with `decodeProposalJsonBytes` and workspace-pinned Zod 4.6.7
-(MIT). Queue pages are limited to 48 KiB and receipts to 2 KiB. A malformed or
-mismatched response returns `undefined` for the caller to handle with a fixed
-error. The parsers require the canonical UTC spelling emitted by these SQL
-functions and preserve the full timestamp and revision strings.
+Import the review contracts from `@opencharter/equity/server` in Node.js server code.
+Pass each scalar response as UTF-8 bytes before any transport JSON parsing. Queue
+pages are limited to 48 KiB and receipts to 2 KiB. A malformed or mismatched result
+returns `undefined`. Map this result to a fixed web or worker diagnostic and keep
+response contents, validation details and digests out of logs. Proposal metadata
+retains the canonical UTC timestamps, including microseconds, and decimal revision
+strings emitted by PostgreSQL.
 
 `parsePendingEquityPage` takes the independently verified company, actor, current
 admin grant ID and version, and expected revision, plus the requested `limit`
@@ -103,11 +104,46 @@ already known. For recovery, use the revision from the attempted decision. A
 verified receipt describes a recorded choice. Execution requires the worker's
 independent authorization, full response verification and atomic posting checks.
 
-The internal summary, admin identity and receipt schemas and matching helpers
-can also validate metadata in complete pending and execution responses. Use
-`matchesProposalReviewSummary` to bind all fields of a selected queue item to the
-detail. Complete responses additionally require validation of the OCF objects,
-evidence and import context, with recomputation of both proposal digests.
+## Verify a full proposal
+
+`parsePendingEquityProposal` takes the verified review `identity` and exact
+`summary` selected from a validated queue page. It binds all summary fields and
+both digests to the detail. `parseApprovedEquityProposal` takes the independently
+verified actor, company, admin grant and version, plus the expected revision,
+intent, request UUID, decision UUID and both digests from the authorized
+execution request. It checks the nested approval and binds its exact proposal
+and decision identities. A decision receipt alone cannot supply execution input.
+
+Both parsers validate every object against the pinned OCF v1.2.1 schemas, check
+counts and unique object IDs, and recompute the batch and review digests using
+the expected digests supplied by the caller. Evidence contains only transaction,
+kind, document and document-version identifiers. Each link names a transaction
+in the proposal and each transaction can have one link per kind. OCF transaction
+types include both stakeholder change events. Persisting those event links
+depends on [the T24 proposal write changes](tasks/M2/M2-T24-transaction-sources.md).
+Use authorized vault reads to obtain content and display missing links separately.
+Native proposals carry null import context. Import context preserves manifest
+metadata and package digest, and its issuer must match the proposed issuer.
+
+The aggregate response decoder allows 10,616,832 bytes. Verification also
+applies the 8 MiB objects, 2 MiB evidence and 64 KiB import-context JSONB ceilings
+separately. Original package uploads remain subject to the per-file OCF limits.
+The response contains a flattened batch and cannot repeat checks against the
+original files. [Exact byte limits](ocf-json.md) and [PostgreSQL digest rules](equity-proposal-identity.md)
+
+The worker should load the full company history at the independently verified
+revision and check the combined history with `buildOcfIndex`, then validate the
+resulting state before requesting atomic posting. Pending detail can contain
+references to earlier records. Verify current authority independently, including
+the active admin grant, original proposer grant and authorized vault versions.
+The posting RPC must lock and recheck the approval, authority and revision.
+
+The Node.js-only subpath also exposes the OCF package decoder and encoder,
+the reference index, OCF file and proposal response decoders and the proposal
+identity helpers. The web and worker use `@opencharter/equity` workspace
+version 0.0.0 (AGPL-3.0-or-later). The contracts reuse Node.js 24, Zod 4.6.7
+(MIT), Ajv 8.20.0 (MIT) and the separately licensed pinned OCF schemas. The
+subpath adds no external dependency or runtime configuration.
 
 ## Consistency and diagnostics
 
