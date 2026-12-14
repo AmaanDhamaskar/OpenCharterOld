@@ -60,3 +60,5 @@ Limit the next implementation to conversion and award outputs and their tests an
 - in_review — PR #114 at df171e8. Rewritten scope covers same-day conversion evidence, plan continuity and determinate class targets. All 50 index tests passed. Independent fourth review assigned.
 
 - changes_requested — Round 4 confirmed replay on 300 graphs and the SAFE example. Blocked on a Node 24 import and a selected trigger with mixed rights.
+
+- changes_requested — Rewritten scope fix 1 assigned. Check the documented entry with native Node 24 and permit explicit future-round rights on a trigger that also names a known class. Retain fixed-only denial.
