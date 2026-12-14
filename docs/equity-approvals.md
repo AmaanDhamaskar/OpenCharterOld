@@ -31,12 +31,13 @@ The JSON receipt contains `company_id`, `request_id`, `decision_id`, `actor_id`,
 review and execution reads belong to [M2-T48](tasks/M2/M2-T48-proposal-read.md).
 Recover ambiguous outcomes from authoritative state before presenting another confirmation.
 
-The procedure requires READ COMMITTED. It takes a company-level row lock before checking current
-grants and holds shared row locks on the admin and proposer memberships until transaction end.
-It verifies both grants by ID and exact `updated_at`, checks the full digest, and compares the
-immutable request's prior revision with the fresh ledger head. Grant changes and ledger changes
-can invalidate an outstanding review. Each proposal accepts one decision. An exact replay or a
-request to replace a recorded decision is rejected.
+The procedure requires READ COMMITTED. It checks the exact current admin grant before taking
+the company row lock. After acquiring that lock, it rechecks the admin grant and verifies the
+proposer grant by ID and exact `updated_at`. Shared row locks on both grants last until the
+transaction ends. The procedure checks the full digest and compares the immutable request's
+prior revision with the fresh ledger head. Grant changes and ledger changes can invalidate an
+outstanding review. Each proposal accepts one decision. An exact replay or a request to replace
+a recorded decision is rejected.
 
 | SQLSTATE | Meaning |
 | --- | --- |
@@ -66,3 +67,7 @@ records only the human decision and its history.
 
 The migration uses existing PostgreSQL 17 and Supabase Auth primitives. It adds no dependencies
 or runtime configuration and is licensed under AGPL-3.0-or-later.
+
+Run `bash scripts/db/equity_decision_races.sh` with the local Supabase Postgres
+`17.12.0.006` Docker image to verify authorization and state changes under contention. The script
+creates and removes its own network-isolated database with fictional fixtures.

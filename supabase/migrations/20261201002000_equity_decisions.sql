@@ -68,6 +68,14 @@ begin
     raise exception 'Equity decision requires read committed isolation' using errcode = '25000';
   end if;
 
+  -- Verify the exact admin grant without locking before entering the company lock queue.
+  perform 1 from public.memberships as m
+    where m.company_id = p_company_id and m.user_id = actor and m.role = 'admin'
+      and m.id = p_membership_id and m.updated_at = p_membership_updated_at;
+  if not found then
+    raise exception 'Equity decision authority unavailable' using errcode = '42501';
+  end if;
+
   -- Use the same lock order as proposal creation and posting: company, grants, ledger.
   -- Commands after the company lock see fresh state at READ COMMITTED.
   perform 1 from public.companies where id = p_company_id for no key update;
