@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T01-ocf-reference |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #101 at 37403b9. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49259603276 passed. Independent release reproduction, licence, attribution and SHA-256 inventory passed. 2,362 tests passed.
+
+- done — PR #101 squash-merged. OCF v1.2.1 pinned. All 188 schemas independently matched. Separate Schema and Documentation License 1.0.1 with required notices.
