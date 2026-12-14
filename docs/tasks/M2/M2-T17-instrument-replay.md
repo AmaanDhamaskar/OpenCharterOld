@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T17-instrument-replay |
 | Base | milestone/M2 |
 | Depends on | T16, T63 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned award and option replay. Reconcile stock results and principal using T16 and T63. T74 handles warrants separately. Preserve exact quantities and reject unsupported terms.
 
 - in_review — PR #140 at c835f67. Fresh independent review assigned.
+
+- changes_requested — Round 1 verified all five golden totals. Node import, same-day consumption order and equivalent class and price representations need correction.
