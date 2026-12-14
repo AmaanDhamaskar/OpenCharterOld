@@ -45,16 +45,42 @@ to the same command above.
 The local probe passed with worker statuses 401 and 403 for the denials and 200 for the upload.
 The browser download returned 200, matched the input bytes and recorded one matching audit event.
 
-T12 can seed a fictional company after the disposable project is ready, then extend
-`serverEnvironments` with test configuration for its per-company processor, including that
-company's ID and an explicit offline model fixture. Keep the processor within the worker's process
-lifetime and expose the fixture company ID through `authBrowserSettings` for tests. T17 can add a
-`*.vault-worker.spec.ts`
-test that creates a user with access to that company, uploads a synthetic source version, waits
-for its company-scoped job and exercises the resulting review. Use the normal authorization and
-result contracts when checking readiness and outcomes. Keep test session data in memory and use
-the sandbox and disposable vault's encrypted storage for document and derivative processing.
+## Company-scoped extraction
+
+```sh
+OPENCHARTER_AUTH_BROWSER_EXTRACTION=1 pnpm test:e2e:auth --workers=1 --timeout=90000
+```
+
+This option includes the worker-backed tests and adds `*.vault-extraction.spec.ts`. Supply
+`lumen.vault-extraction.spec.ts` to run just the extraction lifecycle. Install the [PDF text
+extraction prerequisites](document-conversion.md#setup-and-verification) before enabling the
+option. The launcher first exercises PDF conversion in the real sandbox with a fictional PDF.
+LibreOffice is optional for PDF. The ordinary worker option exercises PDF inspection and leaves
+background processing disabled.
+
+After gateway and Auth preflight, the launcher creates one fictional Lumen Labs company in the
+owned disposable database. It configures `WORKER_EXTRACTION_COMPANY_ID` for that company when
+starting the dedicated worker. The worker uses its built-in offline extractor. The Playwright
+setting contains the company UUID and the existing public project settings. The worker's
+service credential and master key stay in server-side memory and are passed only to the worker.
+Fixture users are synthetic, have verified addresses under `example.test` and receive random
+passwords in memory through the same fixture as the ordinary Auth tests.
+
+Review, search and walkthrough specs can import `test`, `uploadLumenAgreement` and
+`uploadLumenPrivilegedMemo` from `apps/web/e2e/extraction.fixture.ts`. Use `createUser` with
+`extraction.companyId` and the role and scopes under test. The upload helpers call the real
+worker with that user's disposable session and return company, document and exact version UUIDs
+from a verified receipt. To append the second agreement edition, supply edition `2` and the
+first upload's receipt. Use `extraction.waitForExtraction(receipt)` for bounded polling of job
+metadata before opening the interactive path. Polling leaves the content audit trail available
+for assertions on the interaction. See the [Lumen agreement fixture](DEMO.md#m1-calibration-agreement-fixtures)
+for the source expectations and search phrases.
+
+The extraction lifecycle checks that the exact appended version produces two pages and eight
+proposals, with one completion event. It verifies the authorized worker review and its audit
+entries, a foreign company denial, an unclaimed job in that company, and a saved privileged
+version with no job, derivative or review audit.
 
 This option reuses the workspace's Node 24, Playwright 1.65.1 (Apache-2.0), Next.js 16.4.6 (MIT)
-and Supabase CLI 3.5.0 (MIT). System parser and sandbox versions and licences are documented with
-their [existing prerequisites](converter-sandbox.md#runtime-prerequisites).
+and Supabase CLI 3.5.0 (MIT), plus the web workspace's Zod 4.6.7 (MIT). See the system parser and
+sandbox versions and licences in the [existing prerequisites](converter-sandbox.md#runtime-prerequisites).

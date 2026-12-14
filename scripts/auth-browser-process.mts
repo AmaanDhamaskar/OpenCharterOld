@@ -9,6 +9,15 @@ import process from "node:process";
 export const webPort = 3400;
 export const workerPort = 3401;
 
+export function authBrowserWorkerMode(source: NodeJS.ProcessEnv) {
+  const withExtraction = source.OPENCHARTER_AUTH_BROWSER_EXTRACTION === "1";
+  return {
+    withExtraction,
+    withWorker:
+      withExtraction || source.OPENCHARTER_AUTH_BROWSER_WORKER === "1",
+  };
+}
+
 export function isolatedAuthEnvironment(
   source: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv {
@@ -111,11 +120,19 @@ type ProjectSettings = {
   smtpPort: number;
   serviceKey?: string;
   officeRoot?: string;
+  extractionCompanyId?: string;
 };
 
 export function serverEnvironments(
   env: NodeJS.ProcessEnv,
-  { api, anonKey, smtpPort, serviceKey, officeRoot }: ProjectSettings,
+  {
+    api,
+    anonKey,
+    smtpPort,
+    serviceKey,
+    officeRoot,
+    extractionCompanyId,
+  }: ProjectSettings,
 ) {
   const runtime = { ...env };
   delete runtime.DOCKER_HOST;
@@ -144,6 +161,9 @@ export function serverEnvironments(
         NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
         SUPABASE_SERVICE_ROLE_KEY: serviceKey,
         APP_ENCRYPTION_KEY: master.toString("base64"),
+        ...(extractionCompanyId
+          ? { WORKER_EXTRACTION_COMPANY_ID: extractionCompanyId }
+          : {}),
         ...(officeRoot
           ? { OPENCHARTER_CONVERTER_LIBREOFFICE: officeRoot }
           : {}),

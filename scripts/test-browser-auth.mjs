@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import {
   access,
@@ -15,7 +15,12 @@ import { isAbsolute, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
 import {
+  browserDatabaseCommand,
+  inspectBrowserDatabase,
+} from "./auth-browser-database.mts";
+import {
   assertCallbackTraceClean,
+  authBrowserWorkerMode,
   launchBrowserProcess,
   isolatedAuthEnvironment,
   readBrowserCredentials,
@@ -30,7 +35,7 @@ import {
 
 /* global AbortController, AbortSignal, fetch */
 
-const withWorker = process.env.OPENCHARTER_AUTH_BROWSER_WORKER === "1";
+const { withWorker, withExtraction } = authBrowserWorkerMode(process.env);
 const officeSetting =
   withWorker && process.env.OPENCHARTER_AUTH_BROWSER_OFFICE_ROOT;
 const env = isolatedAuthEnvironment(process.env);
@@ -124,19 +129,24 @@ smtp_port = ${smtpPort}
 }
 
 async function checkSandbox() {
-  const failure =
-    "The local document sandbox is unavailable. See docs/document-conversion.md.";
-  // Probe with a fictional PDF using the same inspector that the worker calls.
+  const failure = withExtraction
+    ? "The local PDF extraction sandbox is unavailable. See docs/document-conversion.md."
+    : "The local document sandbox is unavailable. See docs/document-conversion.md.";
+  // Probe only the sandbox operation needed by this browser mode.
   const probe = launchBrowserProcess(
     [
       "--input-type=module",
       "--eval",
       `
-    import { inspectDocument } from './apps/worker/src/documents/conversion.ts';
+    import { convertDocument, inspectDocument } from './apps/worker/src/documents/conversion.ts';
     import { pdf } from './apps/worker/src/documents/conversion-fixtures.ts';
-    const result = await inspectDocument(pdf(['Fictional sandbox check']));
-    if (result.status !== 'supported' || result.format !== 'pdf') process.exitCode = 1;
+    const source = pdf(['Fictional sandbox check']);
+    const extraction = process.argv[1] === 'extract';
+    const result = await (extraction ? convertDocument : inspectDocument)(source);
+    if (result.status !== (extraction ? 'text' : 'supported') || result.format !== 'pdf')
+      process.exitCode = 1;
   `,
+      ...(withExtraction ? ["extract"] : []),
     ],
     { env, cwd: rootDir },
   );
@@ -149,6 +159,27 @@ async function checkSandbox() {
   } finally {
     await probe.stop();
   }
+}
+
+async function createExtractionCompany(projectId, workdir) {
+  const failure = "Could not provision the disposable extraction company.";
+  const { stdout } = await docker(
+    inspectBrowserDatabase(projectId),
+    failure,
+    setup,
+  );
+  const db = browserDatabaseCommand(stdout.trim(), projectId, workdir);
+  const id = randomUUID();
+  await docker(
+    [
+      ...db,
+      "--command",
+      `insert into public.companies (id, name) values ('${id}', 'Lumen Labs, Inc. (fictional extraction fixture)');`,
+    ],
+    failure,
+    setup,
+  );
+  return id;
 }
 
 async function officeRoot() {
@@ -413,6 +444,9 @@ async function run() {
           { signal: cancellation.signal },
         );
 
+        const extractionCompanyId = withExtraction
+          ? await createExtractionCompany(projectId, workdir)
+          : undefined;
         const since = new Date().toISOString();
         await runBrowser(
           {
@@ -423,6 +457,7 @@ async function run() {
             anonKey,
             production: true,
             ...(withWorker ? { workerPort } : {}),
+            ...(extractionCompanyId ? { extractionCompanyId } : {}),
           },
           reservations,
           () =>
@@ -432,6 +467,7 @@ async function run() {
               smtpPort,
               serviceKey,
               officeRoot: office,
+              extractionCompanyId,
             }),
         ).finally(async () => {
           // Check logs even if cancellation stopped the browser.

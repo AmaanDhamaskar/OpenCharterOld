@@ -1,37 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { pdf } from "../../worker/src/documents/conversion-fixtures";
-import { authBrowserSettings } from "./auth-environment";
-import { expect, signIn, test, type AuthFixtureUser } from "./auth.fixture";
-
-async function passwordSession(
-  api: string,
-  anonKey: string,
-  user: AuthFixtureUser,
-) {
-  try {
-    const response = await fetch(`${api}/auth/v1/token?grant_type=password`, {
-      method: "POST",
-      headers: { apikey: anonKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ email: user.email, password: user.password }),
-      redirect: "error",
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (response.ok) {
-      const session = z
-        .object({ access_token: z.string().min(1) })
-        .safeParse(await response.json());
-      if (session.success) return session.data.access_token;
-    } else {
-      await response.body?.cancel();
-    }
-  } catch {
-    // Auth errors may include credentials or links. Use a fixed diagnostic.
-  }
-  throw new Error(
-    "Could not obtain a disposable password session for the worker probe.",
-  );
-}
+import { expect, signIn, test } from "./auth.fixture";
+import { openFixtureWorker } from "./vault-worker.fixture";
 
 test("an authenticated vault write and browser read use the real worker", async ({
   page,
@@ -39,9 +10,6 @@ test("an authenticated vault write and browser read use the real worker", async 
   createUser,
   authEnvironment,
 }) => {
-  const { api, anonKey, worker } = authBrowserSettings();
-  if (!worker)
-    throw new Error("The disposable vault worker was not provisioned.");
   const companyId = await createCompany("Fictional Vault Worker Company");
   const otherCompanyId = await createCompany("Fictional Unrelated Company");
   const user = await createUser({
@@ -49,7 +17,7 @@ test("an authenticated vault write and browser read use the real worker", async 
     role: "member",
     workspaceScopes: ["record"],
   });
-  const token = await passwordSession(api, anonKey, user);
+  const request = await openFixtureWorker(user);
   const documentId = randomUUID();
   const versionId = randomUUID();
   const source = pdf(["Fictional vault worker probe"]);
@@ -63,37 +31,15 @@ test("an authenticated vault write and browser read use the real worker", async 
     privileged: false,
     contentBase64: source.toString("base64"),
   };
-  async function upload(targetCompany: string, withBearer = true) {
-    try {
-      return await fetch(`${worker}/vault`, {
-        method: "POST",
-        redirect: "error",
-        headers: {
-          "Content-Type": "application/json",
-          ...(withBearer ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          companyId: targetCompany,
-          userId: user.id,
-          operation: "upload",
-          payload,
-        }),
-        signal: AbortSignal.timeout(30_000),
-      });
-    } catch {
-      throw new Error("The disposable worker request failed.");
-    }
-  }
-
   try {
-    const unauthenticated = await upload(companyId, false);
+    const unauthenticated = await request(companyId, "upload", payload, false);
     await unauthenticated.body?.cancel();
     expect(unauthenticated.status).toBe(401);
-    const foreign = await upload(otherCompanyId);
+    const foreign = await request(otherCompanyId, "upload", payload);
     await foreign.body?.cancel();
     expect(foreign.status).toBe(403);
 
-    const saved = await upload(companyId);
+    const saved = await request(companyId, "upload", payload);
     expect(saved.status).toBe(200);
     const receipt = z.object({
       company_id: z.literal(companyId),

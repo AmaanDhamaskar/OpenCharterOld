@@ -1,10 +1,17 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  browserDatabaseCommand,
+  inspectBrowserDatabase,
+} from "./auth-browser-database.mjs";
+import {
   assertCallbackTraceClean,
+  authBrowserWorkerMode,
   isolatedAuthEnvironment,
   launchBrowserProcess,
   readBrowserCredentials,
@@ -21,8 +28,37 @@ const credentials = {
   ANON_KEY: "fictional-anon",
   SERVICE_ROLE_KEY: "fixture.service.value",
 };
+const companyId = "a1000000-0000-4000-8000-000000000001";
+const workerEntry = fileURLToPath(
+  new URL("../apps/worker/src/index.ts", import.meta.url),
+);
 
 describe("authenticated browser process isolation", () => {
+  it.each([
+    [{}, false, false],
+    [{ OPENCHARTER_AUTH_BROWSER_WORKER: "1" }, true, false],
+    [{ OPENCHARTER_AUTH_BROWSER_EXTRACTION: "1" }, true, true],
+    [
+      {
+        OPENCHARTER_AUTH_BROWSER_EXTRACTION: "true",
+        WORKER_EXTRACTION_COMPANY_ID: companyId,
+      },
+      false,
+      false,
+    ],
+  ] as const)(
+    "requires explicit extraction browser opt-in (case %#)",
+    (env, withWorker, withExtraction) => {
+      expect(authBrowserWorkerMode(env)).toEqual({
+        withWorker,
+        withExtraction,
+      });
+      expect(isolatedAuthEnvironment(env)).not.toHaveProperty(
+        "OPENCHARTER_AUTH_BROWSER_EXTRACTION",
+      );
+    },
+  );
+
   it("shares only the disposable public settings between the web server and worker", () => {
     const env = isolatedAuthEnvironment({
       PATH: "/usr/bin",
@@ -77,16 +113,46 @@ describe("authenticated browser process isolation", () => {
       api,
       smtpPort: 38125,
       officeRoot: "/opt/fictional",
+      extractionCompanyId: companyId,
     });
     expect(other.worker?.OPENCHARTER_CONVERTER_LIBREOFFICE).toBe(
       "/opt/fictional",
     );
+    expect(other.worker?.WORKER_EXTRACTION_COMPANY_ID).toBe(companyId);
+    expect(other.web).not.toHaveProperty("WORKER_EXTRACTION_COMPANY_ID");
+    expect(other.web).not.toHaveProperty("SUPABASE_SERVICE_ROLE_KEY");
+    expect(other.web).not.toHaveProperty("APP_ENCRYPTION_KEY");
     expect(Buffer.from(worker?.APP_ENCRYPTION_KEY ?? "", "base64").length).toBe(
       32,
     );
     expect(
       worker?.APP_ENCRYPTION_KEY === other.worker?.APP_ENCRYPTION_KEY,
     ).toBe(false);
+  });
+
+  it("addresses the fully identified launcher database and rejects unowned containers", () => {
+    const id = "a".repeat(64);
+    const projectId = "opencharter-auth-0123456789abcdef0123";
+    const path = "/tmp/disposable project";
+    const inspection = `${id} ${projectId} ${path}`;
+    expect(inspectBrowserDatabase(projectId).at(-1)).toBe(
+      `supabase_db_${projectId}`,
+    );
+    expect(
+      browserDatabaseCommand(inspection, projectId, path).slice(0, 4),
+    ).toEqual(["exec", "-i", id, "psql"]);
+    for (const reply of [
+      null,
+      `${id} ${projectId} /tmp/elsewhere`,
+      `${id} other ${path}`,
+    ]) {
+      expect(() => browserDatabaseCommand(reply, projectId, path)).toThrow(
+        "The disposable browser database is unavailable",
+      );
+    }
+    expect(() =>
+      browserDatabaseCommand(`${id} development ${path}`, "development", path),
+    ).toThrow("The disposable browser database is unavailable");
   });
 
   it("keeps default mode usable without service credentials", () => {
@@ -192,6 +258,114 @@ describe("authenticated browser process isolation", () => {
       await child.stop();
     }
   });
+
+  it("fails readiness when the extraction worker rejects disposable startup settings", async () => {
+    const { worker } = serverEnvironments(
+      {},
+      {
+        ...readBrowserCredentials(JSON.stringify(credentials), api, true),
+        api,
+        smtpPort: 38125,
+        extractionCompanyId: companyId,
+      },
+    );
+    const child = launchBrowserProcess([workerEntry], {
+      env: worker!,
+      marker: "Worker health server listening at ",
+    });
+    try {
+      await expect(
+        waitForProcess(
+          child.ready,
+          AbortSignal.timeout(5_000),
+          "The disposable vault worker did not start.",
+        ),
+      ).rejects.toThrow("The disposable vault worker did not start.");
+      expect(await child.exit).toBe(1);
+    } finally {
+      await child.stop();
+    }
+  });
+
+  it("stops a ready extraction worker and its outstanding claim on cancellation", async () => {
+    let claimStarted!: () => void;
+    let claimClosed!: () => void;
+    const started = new Promise<void>((resolve) => {
+      claimStarted = resolve;
+    });
+    const closed = new Promise<void>((resolve) => {
+      claimClosed = resolve;
+    });
+    const upstream = createServer((request, response) => {
+      if (request.url !== "/rest/v1/rpc/claim_document_extraction_job") {
+        response.writeHead(404).end();
+        return;
+      }
+      request.resume();
+      response.once("close", claimClosed);
+      claimStarted();
+    });
+    await new Promise<void>((resolve) =>
+      upstream.listen(0, "127.0.0.1", resolve),
+    );
+    const upstreamPort = (upstream.address() as AddressInfo).port;
+    const serviceKey = [
+      Buffer.from('{"alg":"HS256"}').toString("base64url"),
+      Buffer.from('{"role":"service_role"}').toString("base64url"),
+      Buffer.alloc(32).toString("base64url"),
+    ].join(".");
+    const { worker } = serverEnvironments(
+      {},
+      {
+        api: `http://127.0.0.1:${upstreamPort}`,
+        anonKey: credentials.ANON_KEY,
+        smtpPort: 38125,
+        serviceKey,
+        extractionCompanyId: companyId,
+      },
+    );
+    const reserved = await reservePort(0);
+    const { port } = reserved.address() as AddressInfo;
+    await releasePort(reserved);
+    const child = launchBrowserProcess([workerEntry], {
+      env: { ...worker, WORKER_HEALTH_PORT: String(port) },
+      marker: `Worker health server listening at http://127.0.0.1:${port}/health`,
+    });
+    try {
+      await waitForProcess(
+        child.ready,
+        AbortSignal.timeout(5_000),
+        "The disposable vault worker did not start.",
+      );
+      await waitForProcess(
+        started.then(() => true),
+        AbortSignal.timeout(5_000),
+        "No fictional claim was started.",
+      );
+      const cancellation = new AbortController();
+      const wait = waitForProcess(
+        child.exit.then((code) => code === 0),
+        cancellation.signal,
+        "The browser test run was interrupted.",
+      );
+      cancellation.abort();
+      await expect(wait).rejects.toThrow(
+        "The browser test run was interrupted.",
+      );
+      await child.stop();
+      await waitForProcess(
+        closed.then(() => true),
+        AbortSignal.timeout(5_000),
+        "The fictional claim was left open.",
+      );
+      expect(await child.exit).toBe(0);
+      await releasePort(await reservePort(port));
+    } finally {
+      await child.stop();
+      upstream.close();
+      upstream.closeAllConnections();
+    }
+  }, 20_000);
 
   it("releases the server listener after cancellation", async () => {
     const listener = await reservePort(0);
