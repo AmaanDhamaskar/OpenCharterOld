@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #95 at 8821b5c. Fresh second review assigned to check the authority recheck after link resolution, mixed-case UUIDs and the complete timeline.
 
 - changes_requested — Round 2 verified the authorization and UUID fixes. Two events with identical changes did not identify which record was affected.
+
+- changes_requested — Second fix assigned. Show the historical record identity on each row and in its selected details. Cover distinct appointments with identical changes and preserve the existing permission and source checks.
