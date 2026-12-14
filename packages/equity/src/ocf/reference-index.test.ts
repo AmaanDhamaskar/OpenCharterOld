@@ -221,6 +221,49 @@ const convert = {
 };
 const converted = stock("converted-issue", "converted", holder.id, later);
 
+function safe(security_id: string, includeOther = false) {
+  return {
+    ...convertible,
+    id: `${security_id}-issue`,
+    security_id,
+    convertible_type: "SAFE",
+    investment_amount: { amount: "10", currency: "USD" },
+    conversion_triggers: [
+      {
+        ...convertible.conversion_triggers[0],
+        conversion_right: {
+          ...convertible.conversion_triggers[0]!.conversion_right,
+          conversion_mechanism: {
+            type: "SAFE_CONVERSION",
+            conversion_valuation_cap: { amount: "100", currency: "USD" },
+            conversion_mfn: false,
+            conversion_timing: "POST_MONEY",
+            capitalization_definition_rules: {
+              include_outstanding_shares: true,
+              include_outstanding_options: false,
+              include_outstanding_unissued_options: false,
+              include_this_security: true,
+              include_other_converting_securities: includeOther,
+              include_option_pool_topup_for_promised_options: false,
+              include_additional_option_pool_topup: false,
+              include_new_money: false,
+            },
+          },
+        },
+      },
+    ],
+  };
+}
+
+function capitalization(...include_security_ids: string[]) {
+  return {
+    include_stock_class_ids: [],
+    include_stock_plans_ids: [],
+    include_security_ids,
+    exclude_security_ids: [],
+  };
+}
+
 function snapshot(input: unknown, cutoff = day) {
   const result = buildOcfIndex(input, cutoff);
   if (!result.ok) throw new Error(result.code);
@@ -382,9 +425,7 @@ describe("OCF reference and replay index", () => {
     const conversion = {
       ...convert,
       capitalization_definition: {
-        include_stock_class_ids: [],
-        include_stock_plans_ids: [],
-        include_security_ids: [included.security_id],
+        ...capitalization(included.security_id),
         exclude_security_ids: [excluded.security_id],
       },
     };
@@ -409,21 +450,211 @@ describe("OCF reference and replay index", () => {
     expect(
       buildOcfIndex([...input, { ...included, date: "2024-03-03" }], day),
     ).toMatchObject({ code: "invalid_date_order" });
+  });
+
+  it("accepts its own result in a post-money SAFE's recorded capitalization", () => {
+    const instrument = safe("safe");
+    // $10 at a $100 post-money cap buys 10% of the 100 shares after conversion.
+    const existing = {
+      ...stock("z-existing", "existing", holder.id, later),
+      quantity: "90",
+    };
+    const shares = { ...converted, quantity: "10" };
+    const conversion = {
+      ...convert,
+      security_id: instrument.security_id,
+      reason_text: "Synthetic post-money SAFE conversion",
+      capitalization_definition: capitalization(
+        existing.security_id,
+        shares.security_id,
+      ),
+    };
+    const input = [...base, shares, conversion, instrument, existing];
+    const expected = [instrument.id, existing.id, conversion.id, shares.id];
+    const current = snapshot(input, later);
+    expect(current.transactions.map(({ id }) => id)).toEqual(expected);
+    expect(
+      snapshot([...input].reverse(), later).transactions.map(({ id }) => id),
+    ).toEqual(expected);
+    expect(current.resultParentBySecurityId(shares.security_id)).toEqual(
+      conversion,
+    );
+    expect(snapshot(input).securityById(shares.security_id)).toBeUndefined();
+  });
+
+  it("accepts recorded output shares from simultaneous SAFE conversions", () => {
+    const first = { ...safe("first-safe", true), date: later };
+    const second = { ...safe("second-safe", true), date: later };
+    const firstShares = { ...converted, id: "y-first-shares", quantity: "10" };
+    const secondShares = {
+      ...firstShares,
+      id: "z-second-shares",
+      security_id: "second-shares",
+    };
+    // After both $10 conversions, each output is 10 of 100 shares.
+    const existing = {
+      ...stock("zz-existing", "existing", holder.id, later),
+      quantity: "80",
+    };
+    const sharedBasis = capitalization(
+      existing.security_id,
+      firstShares.security_id,
+      secondShares.security_id,
+    );
+    const firstConversion = {
+      ...convert,
+      id: "a-convert-first",
+      security_id: first.security_id,
+      capitalization_definition: sharedBasis,
+    };
+    const secondConversion = {
+      ...firstConversion,
+      id: "b-convert-second",
+      security_id: second.security_id,
+      resulting_security_ids: [secondShares.security_id],
+    };
+    const records = [
+      ...base,
+      firstShares,
+      secondShares,
+      first,
+      second,
+      existing,
+    ];
+    const input = [...records, firstConversion, secondConversion];
+    const expected = [
+      first.id,
+      second.id,
+      existing.id,
+      firstConversion.id,
+      secondConversion.id,
+      firstShares.id,
+      secondShares.id,
+    ];
+    expect(snapshot(input, later).transactions.map(({ id }) => id)).toEqual(
+      expected,
+    );
+    expect(
+      snapshot([...input].reverse(), later).transactions.map(({ id }) => id),
+    ).toEqual(expected);
+    expect(
+      snapshot(
+        [
+          ...base,
+          firstShares,
+          secondShares,
+          { ...safe(first.security_id), date: later },
+          second,
+          existing,
+          firstConversion,
+          secondConversion,
+        ],
+        later,
+      ).transactions.map(({ id }) => id),
+    ).toEqual([
+      first.id,
+      second.id,
+      existing.id,
+      secondConversion.id,
+      secondShares.id,
+      firstConversion.id,
+      firstShares.id,
+    ]);
+  });
+
+  it("rejects a conversion ancestry cycle even with its output in the capitalization", () => {
+    const first = { ...safe("first-safe", true), date: later };
+    const second = { ...safe("second-safe", true), date: later };
+    const secondShares = stock(
+      "second-issue",
+      "second-shares",
+      holder.id,
+      later,
+    );
+    const firstConversion = {
+      ...convert,
+      security_id: first.security_id,
+      balance_security_id: second.security_id,
+      capitalization_definition: capitalization(
+        converted.security_id,
+        secondShares.security_id,
+      ),
+    };
+    const secondConversion = {
+      ...firstConversion,
+      id: "second-convert",
+      security_id: second.security_id,
+      balance_security_id: first.security_id,
+      resulting_security_ids: [secondShares.security_id],
+    };
     expect(
       buildOcfIndex(
         [
-          ...records.filter((record) => record !== conversion),
-          {
-            ...conversion,
-            capitalization_definition: {
-              ...conversion.capitalization_definition,
-              include_security_ids: [converted.security_id],
-            },
-          },
+          ...base,
+          first,
+          second,
+          converted,
+          secondShares,
+          firstConversion,
+          secondConversion,
         ],
         later,
       ),
     ).toMatchObject({ code: "cyclic_relationship" });
+  });
+
+  it("checks stock conversion results against the source class's fixed rights", () => {
+    const right = {
+      type: "STOCK_CLASS_CONVERSION_RIGHT",
+      converts_to_stock_class_id: stockClass.id,
+      converts_to_future_round: false,
+      conversion_mechanism: {
+        type: "RATIO_CONVERSION",
+        ratio: { numerator: "1", denominator: "1" },
+        rounding_type: "FLOOR",
+        conversion_price: money,
+      },
+    };
+    const preferred = {
+      ...stockClass,
+      id: "preferred",
+      class_type: "PREFERRED",
+      conversion_rights: [right],
+    };
+    const otherClass = { ...stockClass, id: "other-class" };
+    const preferredStock = { ...original, stock_class_id: preferred.id };
+    const remainder = { ...balance, stock_class_id: preferred.id };
+    const result = stock("converted-stock", "converted-stock-security");
+    const otherResult = { ...result, stock_class_id: otherClass.id };
+    const conversion = {
+      object_type: "TX_STOCK_CONVERSION",
+      id: "stock-conversion",
+      date: day,
+      security_id: preferredStock.security_id,
+      balance_security_id: remainder.security_id,
+      resulting_security_ids: [result.security_id],
+      quantity_converted: "1",
+    };
+    const input = [...base, otherClass, preferredStock, remainder, conversion];
+    expect(
+      snapshot([...input, preferred, result]).transactions.map(({ id }) => id),
+    ).toEqual([preferredStock.id, conversion.id, remainder.id, result.id]);
+    expect(
+      buildOcfIndex([...input, preferred, otherResult], day),
+    ).toMatchObject({ code: "inconsistent_edge" });
+    for (const rights of [
+      [right, { ...right, converts_to_stock_class_id: otherClass.id }],
+      [right, { ...right, converts_to_future_round: true }],
+      [],
+    ]) {
+      expect(
+        snapshot([
+          ...input,
+          { ...preferred, conversion_rights: rights },
+          otherResult,
+        ]).resultParentBySecurityId(otherResult.security_id),
+      ).toEqual(conversion);
+    }
   });
 
   it("requires a typed same-class split before reissuance", () => {
@@ -656,9 +887,16 @@ describe("OCF reference and replay index", () => {
     release,
     { ...release, object_type: "TX_EQUITY_COMPENSATION_RELEASE" },
   ])(
-    "enforces direct and inherited plan classes on $object_type results",
+    "preserves direct and inherited plans and class eligibility on $object_type results",
     (settlement) => {
-      const { stock_class_id: allowedClass, ...planlessGrant } = planlessAward;
+      const { stock_class_id: allowedClass, ...classlessAward } = planlessAward;
+      const planlessGrant = {
+        ...classlessAward,
+        quantity: "13",
+        ...(settlement.object_type.endsWith("_EXERCISE")
+          ? { compensation_type: "OPTION_NSO", exercise_price: money }
+          : {}),
+      };
       const classlessGrant = { ...planlessGrant, stock_plan_id: plan.id };
       const ineligibleClass = {
         ...stockClass,
@@ -668,12 +906,15 @@ describe("OCF reference and replay index", () => {
       const settled = {
         ...stock("settled-issue", "settled", holder.id, later),
         stock_class_id: allowedClass,
+        quantity: "12",
       };
       const ineligibleStock = {
         ...settled,
         stock_class_id: ineligibleClass.id,
       };
-      const records = [...base, terms, ineligibleClass];
+      const samePlanStock = { ...settled, stock_plan_id: plan.id };
+      const otherPlanStock = { ...settled, stock_plan_id: otherPlan.id };
+      const records = [...base, terms, ineligibleClass, otherPlan];
       const direct = {
         ...settlement,
         id: "settlement",
@@ -690,11 +931,20 @@ describe("OCF reference and replay index", () => {
       ).toMatchObject({
         code: "inconsistent_edge",
       });
+      expect(
+        snapshot([...directRecords, samePlanStock], later).securityById(
+          settled.security_id,
+        )?.issuance,
+      ).toEqual(samePlanStock);
+      expect(
+        buildOcfIndex([...directRecords, otherPlanStock], later),
+      ).toMatchObject({ code: "inconsistent_edge" });
 
       const remainder = {
         ...planlessGrant,
         id: "remainder-issue",
         security_id: "remainder",
+        quantity: "12",
       };
       const partial = {
         ...cancel,
@@ -717,11 +967,55 @@ describe("OCF reference and replay index", () => {
         ),
       ).toMatchObject({ code: "inconsistent_edge" });
       expect(
+        buildOcfIndex(
+          [...inheritedRecords, classlessGrant, otherPlanStock],
+          later,
+        ),
+      ).toMatchObject({ code: "inconsistent_edge" });
+      expect(
+        buildOcfIndex(
+          [...inheritedRecords, planlessGrant, samePlanStock],
+          later,
+        ),
+      ).toMatchObject({ code: "inconsistent_edge" });
+      expect(
         snapshot(
           [...inheritedRecords, planlessGrant, ineligibleStock],
           later,
         ).resultParentBySecurityId(ineligibleStock.security_id),
       ).toEqual(inherited);
+
+      const stockBalance = {
+        ...stock("stock-balance", "stock-remainder", holder.id, later),
+        stock_plan_id: plan.id,
+        quantity: "11",
+      };
+      const stockCancellation = {
+        ...cancel,
+        id: "stock-cancellation",
+        date: later,
+        security_id: settled.security_id,
+        balance_security_id: stockBalance.security_id,
+      };
+      const downstream = [
+        ...inheritedRecords,
+        classlessGrant,
+        settled,
+        stockCancellation,
+      ];
+      const checked = snapshot([...downstream, stockBalance], later);
+      expect(checked.securityById(settled.security_id)?.issuance).toEqual(
+        settled,
+      );
+      expect(
+        checked.resultParentBySecurityId(stockBalance.security_id),
+      ).toEqual(stockCancellation);
+      expect(
+        buildOcfIndex(
+          [...downstream, { ...stockBalance, stock_plan_id: otherPlan.id }],
+          later,
+        ),
+      ).toMatchObject({ code: "inconsistent_edge" });
     },
   );
 

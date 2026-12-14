@@ -87,6 +87,7 @@ export interface SecurityRelationships {
   claimResult(issuance: OcfIssuance, parent: OcfTransaction): void;
   vestingEvent(event: OcfTransaction, issuance: OcfIssuance): void;
   triggerById(issuance: OcfIssuance, id: string): JsonFields | undefined;
+  stockConversionTargets(classId: string): ReadonlySet<string> | undefined;
 }
 
 export function issuanceTriggers(
@@ -134,7 +135,12 @@ export function checkSecurityRelationships(
     lookup.vestingEvent(transaction, source);
   }
 
-  let targetClass = textField(source, "stock_class_id");
+  const sourceClass = textField(source, "stock_class_id");
+  const stockConversion = type === "TX_STOCK_CONVERSION";
+  const conversionTargets = stockConversion
+    ? lookup.stockConversionTargets(sourceClass!)
+    : undefined;
+  let targetClass = stockConversion ? undefined : sourceClass;
   const triggerId = textField(transaction, "trigger_id");
   if (triggerId !== undefined) {
     const trigger = lookup.triggerById(source, triggerId);
@@ -144,7 +150,6 @@ export function checkSecurityRelationships(
       "converts_to_stock_class_id",
     );
   }
-
   const splitId = textField(transaction, "split_transaction_id");
   if (splitId !== undefined) {
     const split = lookup.objectById(
@@ -193,17 +198,17 @@ export function checkSecurityRelationships(
     if (sources.has(child)) rejectRelationship("cyclic_relationship");
     if (child.date !== date) rejectRelationship("invalid_date_order");
 
+    const childClass = textField(child, "stock_class_id");
+    if (!balance && conversionTargets && !conversionTargets.has(childClass!))
+      rejectRelationship("inconsistent_edge");
     for (const parent of sources) {
       const expectedClass =
         balance || type === "TX_STOCK_CONSOLIDATION"
           ? textField(parent, "stock_class_id")
-          : type === "TX_STOCK_CONVERSION"
-            ? undefined
-            : targetClass;
+          : targetClass;
       if (
         (sameHolder && child.stakeholder_id !== parent.stakeholder_id) ||
-        (expectedClass !== undefined &&
-          textField(child, "stock_class_id") !== expectedClass)
+        (expectedClass !== undefined && childClass !== expectedClass)
       ) {
         rejectRelationship("inconsistent_edge");
       }
@@ -213,7 +218,19 @@ export function checkSecurityRelationships(
   }
 }
 
-// A balance's parent precedes all operations on the balance in replay order.
+export function stockConversionTargets(stockClass: OcfRecord) {
+  const rights = recordList(stockClass, "conversion_rights");
+  if (rights.some((right) => right.converts_to_future_round === true)) return;
+
+  const targets = new Set<string>();
+  for (const right of rights) {
+    const target = textField(right, "converts_to_stock_class_id");
+    if (target !== undefined) targets.add(target);
+  }
+  if (targets.size > 0) return targets;
+}
+
+// A result's parent precedes all operations on the result in replay order.
 export function checkStockPlanRelationships(
   ordered: readonly OcfTransaction[],
   securityById: SecurityRelationships["securityById"],
@@ -237,19 +254,20 @@ export function checkStockPlanRelationships(
     const plan = effectivePlan(source.issuance);
     if (isReturn && source.kind === "compensation" && plan === undefined)
       rejectRelationship("wrong_reference_type");
-    if (settlesAward && plan !== undefined) {
-      for (const id of textList(transaction, "resulting_security_ids")) {
-        verifyPlanClass(securityById(id).issuance, plan);
-      }
+    if (settlesAward) {
+      for (const id of textList(transaction, "resulting_security_ids"))
+        carryPlan(securityById(id).issuance, plan);
     }
-    if (balanceId === undefined) continue;
+    if (balanceId !== undefined)
+      carryPlan(securityById(balanceId).issuance, plan);
+  }
 
-    const balance = securityById(balanceId).issuance;
-    const explicitPlan = textField(balance, "stock_plan_id");
+  function carryPlan(result: OcfIssuance, plan: string | undefined) {
+    const explicitPlan = textField(result, "stock_plan_id");
     if (explicitPlan !== undefined && explicitPlan !== plan)
       rejectRelationship("inconsistent_edge");
     if (plan !== undefined && explicitPlan === undefined)
-      inheritedPlans.set(balance, plan);
+      inheritedPlans.set(result, plan);
   }
 
   function effectivePlan(issuance: OcfIssuance): string | undefined {

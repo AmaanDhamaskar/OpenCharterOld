@@ -2,6 +2,7 @@ import { validateOcfObject } from "../validation.ts";
 import type { OcfValidationResult } from "../validation.ts";
 import { inspectOcfJson, isOcfJsonObject } from "./json-input.ts";
 import {
+  checkConversionCapitalization,
   checkObjectRelationships,
   effectiveDate,
 } from "./object-relationships.ts";
@@ -24,6 +25,7 @@ import {
   checkSecurityRelationships,
   checkStockPlanRelationships,
   issuanceTriggers,
+  stockConversionTargets,
   transactionPolicies,
 } from "./security-relationships.ts";
 import {
@@ -103,6 +105,7 @@ function indexRecords(
   const terms = new Map<string, ReturnType<typeof indexVestingReferences>>();
   const triggers = new Map<OcfIssuance, ReturnType<typeof issuanceTriggers>>();
   const planClasses = new Map<string, Set<string>>();
+  const classTargets = new Map<string, ReadonlySet<string>>();
   const dates = new Map<OcfRecord, string>();
   const resultParents = new Map<OcfIssuance, OcfTransaction>();
   const prerequisites = new Map<ReplayNode, Set<ReplayNode>>();
@@ -123,6 +126,10 @@ function indexRecords(
     }
     if (record.object_type === "VESTING_TERMS")
       terms.set(record.id, indexVestingReferences(record));
+    if (record.object_type === "STOCK_CLASS") {
+      const targets = stockConversionTargets(record);
+      if (targets) classTargets.set(record.id, targets);
+    }
     if (record.object_type === "STOCK_PLAN") {
       const legacyClass = textField(record, "stock_class_id");
       planClasses.set(
@@ -192,6 +199,7 @@ function indexRecords(
 
   const securityLookup = {
     ...lookup,
+    stockConversionTargets: classTargets.get.bind(classTargets),
     claimResult(issuance: OcfIssuance, parent: OcfTransaction) {
       const existing = resultParents.get(issuance);
       if (existing === parent) rejectRelationship("duplicate_edge");
@@ -216,6 +224,9 @@ function indexRecords(
     triggerById(issuance: OcfIssuance, id: string) {
       return triggers.get(issuance)?.get(id);
     },
+    resultParentByIssuance(issuance: OcfIssuance) {
+      return resultParents.get(issuance);
+    },
   };
 
   const formationDate = dates.get(issuer);
@@ -227,6 +238,11 @@ function indexRecords(
       transactionPolicies[transaction.object_type]!,
       securityLookup,
     );
+  }
+
+  for (const transaction of transactions) {
+    if (transaction.object_type === "TX_CONVERTIBLE_CONVERSION")
+      checkConversionCapitalization(transaction, securityLookup);
   }
 
   transactions.sort(
