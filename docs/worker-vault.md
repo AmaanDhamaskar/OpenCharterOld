@@ -30,6 +30,11 @@ documents. Leave it blank as in `.env.example` for upload inspection and PDF tex
 without an Office installation.
 [Private RPC configuration](vault-rpc.md)
 
+Search uses the same worker `SUPABASE_SERVICE_ROLE_KEY` and `APP_ENCRYPTION_KEY` to
+authorize and audit text reads and decrypt eligible derivatives. The web server uses
+the caller's verified session for search and for its RLS metadata lookup.
+[Vault search contract](vault-search.md)
+
 ## Start extraction for one company
 
 Set `WORKER_EXTRACTION_COMPANY_ID` in the worker environment to the UUID of the company in the

@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T64-gateway-readiness |
 | Base | milestone/M1 |
 | Depends on | T47 |
@@ -35,3 +35,7 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the gateway verification preflight in scripts/local-supabase.mjs. Preserve T47 cancellation and deadline behavior. Use isolated disposable tests and omit all probe data from diagnostics. T61 owns only the independent smoke launcher.
 
 - in_review — PR #81 at 883c0b3. Fresh independent review assigned.
+
+- changes_requested — Round 1 requires a deadline for reload and positive checks for worker turnover and log collection before local verification requests.
+
+- changes_requested — First fix assigned to bound both launchers and prove reload completion and log visibility. Keep all diagnostics fixed and use only disposable loopback projects.

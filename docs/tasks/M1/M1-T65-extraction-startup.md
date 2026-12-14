@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T65-extraction-startup |
 | Base | milestone/M1 |
 | Depends on | T12, T61 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T12, T61.
 
 - in_progress — Executor assigned the opt-in T12 worker startup for one trusted company. Require successful binding first, preserve default disabled mode and test cancellation with no external services.
+
+- in_review — PR #85 at cbbc1c5. Fresh independent review assigned.
