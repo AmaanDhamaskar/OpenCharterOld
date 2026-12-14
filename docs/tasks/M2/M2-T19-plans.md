@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #154 at 945a909. Fresh independent review assigned.
 
 - changes_requested — Review 1 confirmed the golden balances and found reverse and forward splits could mix units and misstate plan availability.
+
+- changes_requested — Fix 1 assigned. Use exact comparable share units for reserves, charges and credits when established, otherwise return a typed error. Verify forward and reverse splits, multi-class effects and preserved history.
