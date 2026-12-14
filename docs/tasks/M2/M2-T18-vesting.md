@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T18-vesting |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T64, T65 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned T64 and T65 composition, materialized dates, termination and acceleration per security and cutoff. T75 owns award consumption, exercise eligibility and resulting stock restrictions.
 
 - in_progress — T18 may expose the existing validated asOf date on the internal T15 snapshot in ocf/reference-index.ts. Use one exact cutoff for the schedule and evidence, including dates with no transactions. T75 handles later use of the result.
+
+- in_review — PR #145 at a8c1570. Fresh independent review assigned.
