@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { execFile } from "node:child_process";
 import console from "node:console";
 import { randomUUID } from "node:crypto";
+import { get } from "node:http";
 import process from "node:process";
 import { setTimeout } from "node:timers/promises";
 import { URL } from "node:url";
@@ -281,12 +282,16 @@ export async function waitForHttp(url, failure, init) {
   throw new Error(failure);
 }
 
-export async function gatewayLogs(projectId, since, options) {
-  const { stdout, stderr } = await docker(
+function readGatewayLogs(projectId, since, options) {
+  return docker(
     ["logs", "--since", since, `supabase_kong_${projectId}`],
     "Could not verify local gateway logging.",
     options,
   );
+}
+
+export async function gatewayLogs(projectId, since, options) {
+  const { stdout, stderr } = await readGatewayLogs(projectId, since, options);
   return `${stdout}\n${stderr}`;
 }
 
@@ -299,16 +304,36 @@ const logVisibilityFailure = "Could not confirm local gateway log collection.";
 
 // Kong 2.8.1 includes nginx-kong.conf in the HTTP context. Give each
 // initialized worker a generation witness and allow only preflight requests
-// to write a constant witness through the proxy's access-log handler.
+// to write an unbuffered completion record to each Docker log stream.
 const reloadGateway = String.raw`cd /usr/local/kong
-printf '%s\n' "$2" > opencharter-log-check.conf
+master=$(cat pids/nginx.pid)
+case "$master" in ''|0|*[!0-9]*) exit 1 ;; esac
+# Nginx redirects fd 2 when the main error log moves to /dev/null. On
+# subsequent reloads, reopen the pipe held by the existing completion log.
+stderr_pipe=$(readlink "/proc/$master/fd/2")
+if [ "$stderr_pipe" = /dev/null ]; then
+  stderr_pipe=$(sed -n '1s/^# Docker stderr: //p' opencharter-log-check.conf)
+fi
+case "$stderr_pipe" in 'pipe:['*']') ;; *) exit 1 ;; esac
+stderr_log=
+for fd in /proc/"$master"/fd/*; do
+  if [ "$(readlink "$fd" 2>/dev/null)" = "$stderr_pipe" ]; then
+    stderr_log=$fd
+    break
+  fi
+done
+[ -n "$stderr_log" ]
+printf '# Docker stderr: %s\n%s\n' "$stderr_pipe" "$2" > opencharter-log-check.conf
 sed -i -E 's/^([[:space:]]*)access_log[[:space:]]+[^;]+;/\1access_log off;/; s/^([[:space:]]*)error_log[[:space:]]+[^;]+;/\1error_log \/dev\/null;/' nginx*.conf
-awk -v generation="$1" '
+awk -v generation="$1" -v stderr_log="$stderr_log" '
   /OpenCharter gateway readiness$/ { next }
   BEGIN { print "include /usr/local/kong/opencharter-log-check.conf; # OpenCharter gateway readiness" }
   $1 == "server_name" && $2 == "kong;" { proxy = 1 }
   proxy && $1 == "access_log" {
-    sub(/off;/, "/dev/stdout opencharter_check if=$opencharter_check;")
+    sub(/off;/, "/dev/stdout opencharter_check_stdout if=$opencharter_check;")
+    print
+    sub(/\/dev\/stdout opencharter_check_stdout/, stderr_log " opencharter_check_stderr")
+    $0 = $0 " # OpenCharter gateway readiness"
     proxy = 0
     access_logs++
   }
@@ -376,15 +401,50 @@ printf '%s\n' "$processes" | awk -v master="$master" '
 
 async function confirmGatewayProbe(projectId, since, witness, markers, signal) {
   while (!signal.aborted) {
-    const logs = await gatewayLogs(projectId, since, { signal });
-    if (markers.some((marker) => logs.includes(marker)))
+    const { stdout, stderr } = await readGatewayLogs(projectId, since, {
+      signal,
+    });
+    if (
+      markers.some(
+        (marker) => stdout.includes(marker) || stderr.includes(marker),
+      )
+    )
       throw new Error(
         "The local gateway verification check found a logged probe.",
       );
-    if (!signal.aborted && logs.split("\n").includes(witness)) return;
+    if (
+      !signal.aborted &&
+      stdout.split("\n").includes(`${probeWitness} stdout ${witness}`) &&
+      stderr.split("\n").includes(`${probeWitness} stderr ${witness}`)
+    )
+      return;
     await nextGatewayCheck(signal);
   }
   throw new Error(logVisibilityFailure);
+}
+
+function probeVerification(probe, header, signal) {
+  // Use one dedicated connection with no redirect or retry handling. Only a
+  // refusal from connect proves that this request could not have reached Kong.
+  return new Promise((resolve, reject) => {
+    const request = get(
+      probe,
+      {
+        agent: false,
+        headers: { Connection: "close", "X-OpenCharter-Log-Check": header },
+        signal,
+      },
+      (response) => {
+        resolve(response.statusCode);
+        response.destroy();
+      },
+    );
+    request.on("error", reject);
+  }).catch((error) => {
+    return error?.code === "ECONNREFUSED" && error.syscall === "connect"
+      ? "refused"
+      : "uncertain";
+  });
 }
 
 export async function secureLocalGateway(projectId, apiPort, options) {
@@ -397,7 +457,7 @@ export async function secureLocalGateway(projectId, apiPort, options) {
   const checkKey = randomUUID();
   const checks = Array.from({ length: gatewayProbeAttempts }, (_, index) => ({
     header: `${checkKey}-${index}`,
-    witness: `${probeWitness} ${generation}-${index}`,
+    witness: `${generation}-${index}`,
   }));
   const config = [
     'map "$uri:$http_x_opencharter_log_check" $opencharter_check {',
@@ -406,7 +466,8 @@ export async function secureLocalGateway(projectId, apiPort, options) {
       ({ header, witness }) => `  ~^/auth/v1/verify:${header}$ "${witness}";`,
     ),
     "}",
-    "log_format opencharter_check '$opencharter_check';",
+    `log_format opencharter_check_stdout '${probeWitness} stdout $opencharter_check';`,
+    `log_format opencharter_check_stderr '${probeWitness} stderr $opencharter_check';`,
   ].join("\n");
 
   await gatewayExec(
@@ -434,28 +495,28 @@ export async function secureLocalGateway(projectId, apiPort, options) {
     const probe = localUrl(apiPort, "/auth/v1/verify");
     probe.searchParams.set("token", marker);
     probe.searchParams.set("type", "magiclink");
-    let status;
-    try {
-      const response = await fetch(probe, {
-        headers: { Connection: "close", "X-OpenCharter-Log-Check": header },
-        redirect: "manual",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(2_000)]),
-      });
-      await response.body?.cancel();
-      status = response.status;
-    } catch {
+    const status = await probeVerification(
+      probe,
+      header,
+      AbortSignal.any([signal, AbortSignal.timeout(2_000)]),
+    );
+    if (signal.aborted) throw new Error(interrupted);
+    if (status === "uncertain")
+      throw new Error(
+        "Could not confirm delivery of the local gateway verification probe.",
+      );
+    if (status === "refused") {
       failure = "Could not connect for the local gateway verification check.";
       continue;
     }
+    // Before retrying or accepting this status, confirm Docker collected this
+    // request's log-phase record on both streams and scan for probe markers.
+    await confirmGatewayProbe(projectId, since, witness, markers, signal);
     if (status !== 303) {
       failure =
         "The local gateway verification check received an unexpected response status.";
       continue;
     }
-    if (signal.aborted) throw new Error(interrupted);
-    // The access-log handler writes the witness when it finalizes this exact
-    // request. An empty snapshot does not prove that Docker collected it.
-    await confirmGatewayProbe(projectId, since, witness, markers, signal);
     return;
   }
   throw new Error(failure);
