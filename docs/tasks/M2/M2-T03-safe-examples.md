@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T03-safe-examples |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -43,3 +43,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #99 at 2861c76. Fix 1 corrects the Series Seed citation and checks the recipient and conversion basis. Independent second review assigned.
 
 - in_review — APPROVE. Hosted run 49260611898 passed. Both worked examples reproduced, citations verified and both negative mutations rejected.
+
+- done — PR #99 squash-merged. Series A simulator exit fixture and Series Seed comparison verified. Published rounded values documented separately.
