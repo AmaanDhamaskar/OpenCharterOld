@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T12-ocf-input |
 | Base | milestone/M2 |
 | Depends on | T05, T54 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 found issuer adjustments can name an issuer other than the manifest issuer. Queue fix 1 to enforce exact package identity.
 
 - changes_requested — Fix 1 assigned. Require exact issuer equality on every relevant transaction and test matching and mismatched identifiers.
+
+- in_review — PR #119 at 508936f. Fix 1 enforces issuer equality across files. Matching, mismatched and case-only identifiers covered. Independent second review assigned.
