@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Sole migration executor assigned non-repeating grant identity. Cover revoke, same-ID replacement, simultaneous edits and stale decisions, preserving RLS and audit.
 
 - in_review — PR #123 at d42f53d. Fresh independent review assigned.
+
+- in_review — PR #123 at d42f53d. Hosted run 49287445222 failed twice during startup. Reproduced SQLSTATE 25P01 on a fresh isolated stack at migration 02200. Top-level LOCK TABLE requires an explicit transaction. Await round 1 verdict and retain atomicity in the fix.
