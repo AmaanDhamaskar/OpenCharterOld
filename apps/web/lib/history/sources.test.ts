@@ -641,3 +641,38 @@ it("enforces a shared selection deadline and never starts an audit after expiry"
   expect(requestAt(0).init?.signal?.aborted).toBe(true);
   expect(review).not.toHaveBeenCalled();
 });
+
+it("aborts an in-flight audit at the shared deadline after metadata succeeds", async () => {
+  const result = await decisionHistory();
+  vi.useFakeTimers();
+  fetcher.mockImplementationOnce(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 6_000));
+    return Response.json([metadata()]);
+  });
+  review.mockImplementationOnce(
+    (_target, _page, signal) =>
+      new Promise((resolve) => {
+        signal?.addEventListener(
+          "abort",
+          () => resolve({ ok: false, code: "unavailable" }),
+          { once: true },
+        );
+      }),
+  );
+
+  const pending = resolveWorkspaceHistorySources(result, {
+    ...recordPage,
+    eventId: id(3),
+  });
+  await vi.advanceTimersByTimeAsync(5_999);
+  expect(review).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(review).toHaveBeenCalledOnce();
+  const auditSignal = review.mock.calls[0][2];
+
+  await vi.advanceTimersByTimeAsync(3_999);
+  expect(auditSignal?.aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(auditSignal?.aborted).toBe(true);
+  await expect(pending).resolves.toEqual([]);
+});
