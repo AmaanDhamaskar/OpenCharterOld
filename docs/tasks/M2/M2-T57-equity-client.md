@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T57-equity-client |
 | Base | milestone/M2 |
 | Depends on | T04, T56 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 blocked. A response could look complete despite a parser error or silently discarded headers.
 
 - changes_requested — Fix 1 assigned. Reject ambiguous transport completion and ensure all response headers are checked within a byte bound. Include both regressions and deployment prerequisites.
+
+- in_review — PR #127 at da36215. Fix 1 waits for transport completion and validates all bounded headers. Independent second review assigned.
