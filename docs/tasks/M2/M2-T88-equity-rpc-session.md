@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T88-equity-rpc-session |
 | Base | milestone/M2 |
 | Depends on | T22, T24, T53, T81, T83 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #157 at bdcbdc7. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49360845495 passed. Rollback-only database suite, decision, posting and holder mapping races passed on the new functions. Denials leave no history or audit entries.
+
+- done — PR #157 squash-merged. All authenticated Equity RPCs and protected holder audits now use T83 strict session checks.
