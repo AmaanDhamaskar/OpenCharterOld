@@ -201,7 +201,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T56](M2/M2-T56-equity-wire.md) | Define the Equity worker command and receipt contracts | in_review | `task/M2-T56-equity-wire` | 1 | PR #120 at 66d2e5d. Fix 1 caps outer JSON structure before materializing data. File naming agrees with T12 and prior revisions with T47. Independent second review assigned. |
 | [M2-T57](M2/M2-T57-equity-client.md) | Send scoped Equity commands from the authenticated web server | todo | `task/M2-T57-equity-client` | 0 | Wait for T04, T56. |
 | [M2-T58](M2/M2-T58-grant-version.md) | Prevent repeated membership versions after edits or reinstatement | in_review | `task/M2-T58-grant-version` | 0 | PR #123 at d42f53d. Fresh independent review assigned. |
-| [M2-T59](M2/M2-T59-proposal-identity.md) | Verify the exact database batch and proposal digests | in_review | `task/M2-T59-proposal-identity` | 0 | PR #122 at 14ac824. Fresh independent review assigned. |
+| [M2-T59](M2/M2-T59-proposal-identity.md) | Verify the exact database batch and proposal digests | changes_requested | `task/M2-T59-proposal-identity` | 1 | Round 1 confirmed all PostgreSQL digests but found aggregate validation rejected valid boundary and multi-file proposals. |
 | [M2-T60](M2/M2-T60-review-contracts.md) | Validate and bind proposal detail and decision results | todo | `task/M2-T60-review-contracts` | 0 | Wait for T48, T56, T59, T12, T15. |
 | [M2-T61](M2/M2-T61-race-test-migrations.md) | Restore the vault and term race suites across Equity migrations | todo | `task/M2-T61-race-test-migrations` | 0 | Both scripts failed during setup on T48 with missing function SQLSTATE 42883. Preserve their coverage of every migration and transaction semantics. |
 
