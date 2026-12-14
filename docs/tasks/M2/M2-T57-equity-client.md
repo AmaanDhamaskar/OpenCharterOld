@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T57-equity-client |
 | Base | milestone/M2 |
 | Depends on | T04, T56 |
@@ -61,3 +61,5 @@ I read the full diff and both corrective changes through 1165972. The exact resp
 - in_review — PR #127 at cdcb381. Rewritten HTTPS completion and Vault compatibility checked with synthetic loopback peers. Fourth independent review assigned.
 
 - in_review — APPROVE. Hosted run 49315938343 passed. Verified one POST, authenticated TLS shutdown, fixed uncertainty and Vault compatibility.
+
+- done — PR #127 squash-merged. One exact bound response required. HTTPS deployment requires HTTP/1.1, explicit content length and graceful TLS shutdown.
