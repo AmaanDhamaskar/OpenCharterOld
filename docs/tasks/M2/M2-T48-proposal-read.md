@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #118 at 643520b. Fresh independent review assigned.
 
 - changes_requested — Round 1 found gaps proving the worker-only execution privilege and refusal of stale transaction isolation.
+
+- changes_requested — Fix 1 assigned. Add precise execution privilege regressions, demonstrate denial at repeatable read using a disposable test, and document uncached POST calls. T58 separately protects grant version uniqueness.
