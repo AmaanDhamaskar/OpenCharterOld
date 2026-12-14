@@ -11,7 +11,7 @@ import {
   type EquityResponse,
 } from "@opencharter/core";
 import { z } from "zod";
-import { getPrivateWorkerSession } from "../auth/session";
+import { getEquityWorkerSession } from "../auth/session";
 import { privateWorkerEndpoint } from "../private-worker";
 import { postEquityWorker } from "./transport";
 
@@ -47,9 +47,10 @@ export class EquityWorkerError extends Error {
 async function verifyEquityAuthority(
   command: EquityCommand,
   signal: AbortSignal,
+  checkActive: () => void,
 ) {
-  const session = await getPrivateWorkerSession(signal);
-  signal.throwIfAborted();
+  const session = await getEquityWorkerSession(signal, checkActive);
+  checkActive();
   if (session.status !== "authorized")
     throw new EquityWorkerError(session.status);
 
@@ -120,7 +121,11 @@ export async function sendEquityCommand(
     checkActive();
     if (!command) throw new EquityWorkerError("invalid_request");
 
-    const { bearer, expiry } = await verifyEquityAuthority(command, signal);
+    const { bearer, expiry } = await verifyEquityAuthority(
+      command,
+      signal,
+      checkActive,
+    );
     checkActive();
     if (expiry <= Date.now()) throw new EquityWorkerError("unauthenticated");
 

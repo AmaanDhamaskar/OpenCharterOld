@@ -260,7 +260,11 @@ beforeEach(async () => {
         ? admin
         : proposer;
     if (url.pathname === "/auth/v1/user")
-      return send(res, { id: caller.actor_id }, authStatus);
+      return send(
+        res,
+        { id: caller.actor_id, is_anonymous: false },
+        authStatus,
+      );
     if (url.pathname === "/rest/v1/memberships") {
       const membership = current(caller);
       return send(res, [

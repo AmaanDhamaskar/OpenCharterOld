@@ -9,7 +9,7 @@ import {
   type OpenEquityLedgerSession,
 } from "@opencharter/core/server/equity-ledger";
 import { supabaseConfig } from "../auth/config";
-import { getVaultSession } from "../auth/session";
+import { getEquityLedgerSession } from "../auth/session";
 import { createSessionClient } from "../auth/supabase";
 
 export { EquityLedgerReadError };
@@ -24,7 +24,7 @@ const openSession: OpenEquityLedgerSession = async (
 
   async function verifySession() {
     checkDeadline();
-    const session = await getVaultSession(signal);
+    const session = await getEquityLedgerSession(signal, checkDeadline);
     checkDeadline();
     if (session.status !== "authorized")
       throw new EquityLedgerReadError(session.status);
@@ -46,7 +46,7 @@ const openSession: OpenEquityLedgerSession = async (
     },
     async verifyBearer() {
       checkDeadline();
-      const client = await createSessionClient(signal);
+      const client = await createSessionClient(signal, checkDeadline);
       checkDeadline();
       if (!client) throw new EquityLedgerReadError("unavailable");
       if (expiry <= Date.now())
@@ -56,7 +56,7 @@ const openSession: OpenEquityLedgerSession = async (
         bearer.slice("Bearer ".length),
       );
       checkDeadline();
-      if (error || data.user?.id !== userId)
+      if (error || data.user?.id !== userId || data.user.is_anonymous !== false)
         throw new EquityLedgerReadError("unauthenticated");
     },
   };

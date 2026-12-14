@@ -4,7 +4,8 @@ import {
   type EquityCommandContext,
 } from "@opencharter/core";
 import { z } from "zod";
-import { createVaultSessionRequest, verifySupabaseUser } from "./vault-auth.ts";
+import { verifyEquityUser } from "./equity-session.ts";
+import { createVaultSessionRequest } from "./vault-auth.ts";
 
 const guid = z.guid().refine((value) => value === value.toLowerCase());
 const memberships = z
@@ -46,12 +47,7 @@ export function createSupabaseEquityAuthorizer(
   if (!request) return null;
 
   return async ({ company_id, actor_id }, accessToken, signal) => {
-    const user = await verifySupabaseUser(
-      request,
-      accessToken,
-      actor_id,
-      signal,
-    );
+    const user = await verifyEquityUser(request, accessToken, actor_id, signal);
     if (user.status !== 200) return user;
 
     const params = new URLSearchParams({
@@ -67,6 +63,7 @@ export function createSupabaseEquityAuthorizer(
       params,
     );
     signal.throwIfAborted();
+    if (user.expiry <= Date.now()) return { status: 401 };
     if (response.status === 401 || response.status === 403)
       return { status: response.status };
     const parsed = memberships.safeParse(response.data);
