@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #154 at e6a0649. Second independent review assigned for forward and reverse splits, explicit credit units, unresolved quantities and full reconciliation.
 
 - changes_requested — R2 requires compatible class units for a destination plan approved on or after a split and a common factor for classless awards with identical class histories.
+
+- changes_requested — Fix 2 assigned. Compare destination units independently of approval date and determine unambiguous classless disposal factors, including full and excess returns.
