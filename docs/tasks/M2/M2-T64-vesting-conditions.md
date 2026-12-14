@@ -55,3 +55,5 @@ I read the full implementation, fixtures, tests and fixes through b6a015f. The t
 - in_review — PR #131 at 63fbc0a. Fix 2 propagates relative bounds and isolates preferences by date. Third independent review assigned.
 
 - changes_requested — Round 3 blocked. Rewritten after personal review of the complete change. Two bounded ordering fixes queued.
+
+- changes_requested — Rewritten scope assigned. Use fixed descendant constraints on unresolved anchors and preserve all compatible sibling preferences under bounded conflict resolution.
