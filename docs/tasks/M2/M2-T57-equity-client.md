@@ -55,3 +55,5 @@ I read the full diff and both corrective changes through 1165972. The exact resp
 - in_review — PR #127 at bb6ff87. Fix 2 requires one response ending at the declared length. Independent third review assigned.
 
 - changes_requested — Round 3 blocked. Rewritten after personal review to isolate authenticated TLS completion. Independent verification required.
+
+- changes_requested — Rewritten scope assigned. Prove the response stream ended cleanly on HTTPS, with one POST and a fixed uncertain result if proof is missing.
