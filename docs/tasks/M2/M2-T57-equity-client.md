@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T57-equity-client |
 | Base | milestone/M2 |
 | Depends on | T04, T56 |
@@ -27,6 +27,13 @@ Work only in these areas, their tests and directly related documentation. Follow
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
+## Rewritten scope after round 3
+
+I read the full diff and both corrective changes through 1165972. The exact response length and receipt binding passed, but a generic socket end alone cannot demonstrate authenticated TLS shutdown. Keep the single-response rule and narrow remaining work to HTTPS completion and the shared origin compatibility check. Preserve all existing authority and ambiguity checks.
+
+- [ ] With supported Node 24 APIs distinguish a clean TLS shutdown from a raw connection closing after valid-looking response bytes. Use standard TLS validation and no custom cryptography, private runtime fields, environment bypass or retry. Preserve local HTTP and normal HTTPS success.
+- [ ] Add an isolated regression for both outcomes with a synthetic loopback peer or equivalently verified transport. Do not store keys or print credentials, payloads or raw traces. Preserve the prior Vault origin behavior or document stricter syntax. A fresh reviewer must verify the complete task and this change.
+
 ## Log
 
 - todo — Wait for T04, T56.
@@ -46,3 +53,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 assigned. Verify exactly one bounded worker response before confirming any receipt. Cover ambiguous framing with synthetic transports and retain fixed uncertainty after one POST.
 
 - in_review — PR #127 at bb6ff87. Fix 2 requires one response ending at the declared length. Independent third review assigned.
+
+- changes_requested — Round 3 blocked. Rewritten after personal review to isolate authenticated TLS completion. Independent verification required.
