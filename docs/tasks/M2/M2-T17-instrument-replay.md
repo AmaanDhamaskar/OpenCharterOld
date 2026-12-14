@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T17-instrument-replay |
 | Base | milestone/M2 |
 | Depends on | T16, T63 |
@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #140 at 45bc6f2. Third independent review assigned after the second fix. Orchestrator read the full diff and subtype and approval date changes. T79 retains T15 successor checks.
 
 - in_review — APPROVE. Hosted run 49336539575 passed. Native Node 24 plus 32 independent award cases, five golden cutoffs and four Lumen snapshots passed.
+
+- done — PR #140 squash-merged. Confirmed effective option terms and class approval dates. T79 handles successor class validation and T75 checks vesting and exercise eligibility.
