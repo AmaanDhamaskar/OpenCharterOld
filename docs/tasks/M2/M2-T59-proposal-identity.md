@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T59-proposal-identity |
 | Base | milestone/M2 |
 | Depends on | T06, T47, T54 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Apply independent limits to each section without losing validation or bounding work too late. Test maximum native input and multi-file import with PostgreSQL answers.
 
 - changes_requested — PR #122 at 0b0e24a. Integrated T12 for the multi-file package regression. Fix 1 assigned on this base.
+
+- in_review — PR #122 at 0d1b837. Fix 1 verified 25 PostgreSQL digest pairs, including the text limit and a multi-file import. Independent second review assigned.
