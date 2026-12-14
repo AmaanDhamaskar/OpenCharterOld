@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T85-completed-financings |
 | Base | milestone/M2 |
 | Depends on | T15, T16, T17, T63 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #153 at 413b7d0. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49356623179 passed. Independent replay of the bridge conversion, two SAFEs, EUR 1,125,899,906,842,624.1250 stock value and lineage checks passed.
+
+- done — PR #153 squash-merged. T20 can include dated financing evidence with recorded and computed amounts kept separate.
