@@ -73,7 +73,7 @@ async function fetchSupabase(
 type VaultSessionPath =
   "/auth/v1/user" | "/rest/v1/memberships" | "/rest/v1/documents";
 
-export function createVaultSessionRequest(env: NodeJS.ProcessEnv) {
+export function getVaultSessionTransport(env: NodeJS.ProcessEnv) {
   const configuredOrigin = env.NEXT_PUBLIC_SUPABASE_URL;
   const publicKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const match = originPattern.exec(configuredOrigin ?? "");
@@ -93,7 +93,7 @@ export function createVaultSessionRequest(env: NodeJS.ProcessEnv) {
   const origin = URL.parse(configuredOrigin);
   if (!origin) return null;
 
-  return (
+  const request = (
     path: VaultSessionPath,
     accessToken: string,
     signal: AbortSignal,
@@ -103,6 +103,11 @@ export function createVaultSessionRequest(env: NodeJS.ProcessEnv) {
     if (params) url.search = params.toString();
     return fetchSupabase(url, publicKey, accessToken, signal);
   };
+  return { url: origin.origin, key: publicKey, request };
+}
+
+export function createVaultSessionRequest(env: NodeJS.ProcessEnv) {
+  return getVaultSessionTransport(env)?.request ?? null;
 }
 
 export function createSupabaseVaultAuthorizer(

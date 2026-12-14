@@ -5,7 +5,11 @@
   "type": "module",
   "license": "AGPL-3.0-or-later",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./server/equity-ledger": {
+      "types": "./src/equity-ledger-reader.ts",
+      "node": "./src/equity-ledger-reader.ts"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
