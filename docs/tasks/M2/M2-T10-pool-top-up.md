@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Use a consistent snapshot for every term, exercise changing properties and verify the ownership fractions individually.
 
 - in_review — PR #105 at b2aeaaa. Fix 1 captures every term once and verifies all ownership fractions and both timing cases. Independent second review assigned.
+
+- in_review — APPROVE. Hosted run 49265959498 passed. Local checks and 6,000 independent comparisons passed. Invalid live terms and individual ownership regressions covered.
