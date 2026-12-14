@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #108 at eaea2d4. Fresh independent review assigned.
 
 - changes_requested — PR #108 round 1 reproduced both T03 examples but found changing properties and silently ignored selective cap terms.
+
+- changes_requested — Fix 1 assigned. Use a stable bounded input snapshot, reject unsupported original and adopted terms, test the convergence limit.
