@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #145 at a8c1570. Fresh independent review assigned.
 
 - changes_requested — Review 1 found historical donor reassignment, holder-wide termination and impossible pending dates.
+
+- changes_requested — Fix 1 assigned. Preserve dated acceleration donors, require security-specific termination authority and enforce known schedule dates. T18 may expose internal T65 date bounds if needed, with tests. No public API change.
