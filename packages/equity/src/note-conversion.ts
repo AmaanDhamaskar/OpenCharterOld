@@ -66,8 +66,72 @@ const DAYS_BEFORE_MONTH = [
 const MAX_CAPITALIZATION_DATES = 120;
 const ZERO = ExactValue.fromInteger(0n);
 const ONE = ExactValue.fromInteger(1n);
+const MONEY_FIELDS = ["amount", "currency"];
 
-function civilDate(value: string): CivilDate {
+function assertTermFields(
+  input: unknown,
+  label: string,
+  allowed: readonly string[],
+): void {
+  if (typeof input !== "object" || input === null) {
+    throw new RangeError(`${label} must be a plain object`);
+  }
+  const prototype: unknown = Object.getPrototypeOf(input);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new RangeError(`${label} must be a plain object`);
+  }
+
+  for (const key of Reflect.ownKeys(input)) {
+    if (typeof key !== "string" || !allowed.includes(key)) {
+      throw new RangeError(`${label} contains an unsupported field`);
+    }
+    const property = Object.getOwnPropertyDescriptor(input, key);
+    if (!property || !Object.hasOwn(property, "value")) {
+      throw new RangeError(`${label} must contain only data properties`);
+    }
+  }
+}
+
+function validateTermFields(input: NoteConversionInput): void {
+  assertTermFields(input, "Note conversion input", [
+    "principal",
+    "annualRate",
+    "accrualStart",
+    "conversionDate",
+    "dayCount",
+    "accrual",
+    "interestTreatment",
+    "roundPrice",
+    "cap",
+    "discountRate",
+    "priceChoice",
+    "shareRounding",
+  ]);
+  assertTermFields(input.principal, "Principal", MONEY_FIELDS);
+  assertTermFields(input.roundPrice, "Round price", MONEY_FIELDS);
+  if (input.cap !== null && input.cap !== undefined) {
+    assertTermFields(input.cap, "Cap", ["valuation", "capitalizationShares"]);
+    assertTermFields(input.cap.valuation, "Cap valuation", MONEY_FIELDS);
+  }
+
+  assertTermFields(input.dayCount, "Day count", ["convention", "variant"]);
+  if (
+    input.dayCount.convention !== "30_360" &&
+    Object.hasOwn(input.dayCount, "variant")
+  ) {
+    throw new RangeError("A day-count variant requires 30_360");
+  }
+
+  assertTermFields(input.accrual, "Accrual", ["method", "capitalizationDates"]);
+  if (
+    input.accrual.method !== "COMPOUNDING" &&
+    Object.hasOwn(input.accrual, "capitalizationDates")
+  ) {
+    throw new RangeError("Capitalization dates require COMPOUNDING accrual");
+  }
+}
+
+function civilDate(value: unknown): CivilDate {
   if (
     typeof value !== "string" ||
     value.length !== 10 ||
@@ -156,13 +220,28 @@ function accrue(
       const { capitalizationDates } = input.accrual;
       if (
         !Array.isArray(capitalizationDates) ||
+        Object.getPrototypeOf(capitalizationDates) !== Array.prototype ||
         capitalizationDates.length > MAX_CAPITALIZATION_DATES
       ) {
         throw new RangeError("Expected a bounded list of capitalization dates");
       }
       const count = capitalizationDates.length;
+      if (Reflect.ownKeys(capitalizationDates).length !== count + 1) {
+        throw new RangeError(
+          "Expected only date entries in capitalization dates",
+        );
+      }
       for (let index = 0; index < count; index++) {
-        const date = civilDate(capitalizationDates[index]);
+        const entry = Object.getOwnPropertyDescriptor(
+          capitalizationDates,
+          index,
+        );
+        if (!entry || !Object.hasOwn(entry, "value")) {
+          throw new RangeError(
+            "Expected only date entries in capitalization dates",
+          );
+        }
+        const date = civilDate(entry.value);
         if (date.ordinal <= start.ordinal || date.ordinal >= end.ordinal) {
           throw new RangeError(
             "Capitalization dates must increase within the accrual period",
@@ -250,6 +329,7 @@ function choosePrice(
 
 /** Calculate a conversion from confirmed terms for one note. */
 export function convertNote(input: NoteConversionInput): NoteConversionResult {
+  validateTermFields(input);
   const currency = input.principal?.currency;
   if (
     typeof currency !== "string" ||

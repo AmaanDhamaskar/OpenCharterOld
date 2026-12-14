@@ -5,6 +5,10 @@ conversion for a simulation. Its input is an explicit set of confirmed terms. A 
 contractual capitalization, selects the conversion rule and validates any OCF data before using it
 to build these terms.
 
+Use plain data objects for the conversion terms and their nested fields. The calculator rejects
+unsupported fields at every level, including additional properties on the capitalization date list.
+Supply `variant` only with `30_360` and `capitalizationDates` only with `COMPOUNDING`.
+
 ## Interest
 
 Supply a positive principal and a nonnegative annual rate as exact decimal strings. For example,

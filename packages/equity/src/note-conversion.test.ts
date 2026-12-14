@@ -81,6 +81,17 @@ describe("convertNote", () => {
     },
   );
 
+  it("accrues zero interest from January 30 to January 31 under Bond Basis", () => {
+    const result = convertNote({
+      ...base,
+      accrualStart: "2024-01-30",
+      conversionDate: "2024-01-31",
+      dayCount: { convention: "30_360", variant: "30/360 Bond Basis" },
+    });
+    expect(ratio(result.accruedInterest.amount)).toBe("0/1");
+    expect(result.shares).toBe(36000n);
+  });
+
   it.each([
     ["0001-02-28", "0001-03-01", 1n],
     ["1900-02-28", "1900-03-01", 1n],
@@ -174,6 +185,119 @@ describe("convertNote", () => {
   const compound = (capitalizationDates: readonly string[]) => ({
     method: "COMPOUNDING",
     capitalizationDates,
+  });
+
+  it("rejects prior payments supplied with the conversion terms", () => {
+    const input = {
+      ...base,
+      priorPayments: [{ amount: "50", currency: "USD" }],
+    };
+    expect(() => convertNote(input)).toThrow(
+      "Note conversion input contains an unsupported field",
+    );
+  });
+
+  it.each([
+    [
+      "principal",
+      { ...base.principal, originalIssueDiscount: "0.1" },
+      /Principal.*unsupported field/,
+    ],
+    [
+      "roundPrice",
+      { ...base.roundPrice, per: "unit" },
+      /Round price.*unsupported field/,
+    ],
+    [
+      "cap",
+      { ...capitalization, basis: "post-money" },
+      /Cap.*unsupported field/,
+    ],
+    [
+      "cap",
+      {
+        ...capitalization,
+        valuation: { ...capitalization.valuation, asOf: "2024-03-01" },
+      },
+      /Cap valuation.*unsupported field/,
+    ],
+    [
+      "dayCount",
+      { ...base.dayCount, includeStart: true },
+      /Day count.*unsupported field/,
+    ],
+    [
+      "dayCount",
+      { convention: "ACTUAL_365", variant: "30E/360" },
+      /variant requires 30_360/,
+    ],
+    [
+      "dayCount",
+      { convention: "ACTUAL_360", variant: undefined },
+      /variant requires 30_360/,
+    ],
+    [
+      "accrual",
+      { ...base.accrual, capitalizationDates: ["2024-03-01"] },
+      /dates require COMPOUNDING/,
+    ],
+    [
+      "accrual",
+      { ...base.accrual, capitalizationDates: undefined },
+      /dates require COMPOUNDING/,
+    ],
+    [
+      "accrual",
+      { ...compound([]), interestRounding: "floor" },
+      /Accrual.*unsupported field/,
+    ],
+  ] as const)(
+    "rejects unsupported terms on %s (case %#)",
+    (key, value, message) => {
+      expect(() => convertNote({ ...base, [key]: value })).toThrow(message);
+    },
+  );
+
+  it("rejects hidden and inherited terms", () => {
+    const hidden = Object.defineProperty({ ...base }, "priorPayments", {
+      value: [],
+    });
+    const symbol = { ...base, [Symbol("priorPayments")]: [] };
+    const inherited = Object.setPrototypeOf(
+      { ...base.accrual },
+      { capitalizationDates: [] },
+    );
+    expect(() => convertNote(hidden)).toThrow(/unsupported field/);
+    expect(() => convertNote(symbol)).toThrow(/unsupported field/);
+    expect(() => convertNote({ ...base, accrual: inherited })).toThrow(
+      /Accrual must be a plain object/,
+    );
+  });
+
+  it("rejects accessor properties before reading terms", () => {
+    const input = {
+      ...base,
+      get annualRate(): string {
+        throw new Error("Getter ran");
+      },
+    };
+    expect(() => convertNote(input)).toThrow(
+      /must contain only data properties/,
+    );
+  });
+
+  it("rejects capitalization schedules with extra fields or missing entries", () => {
+    const withExtraField = Object.assign(["2024-03-01"], {
+      interval: "monthly",
+    });
+    const withHole = Array<string>(1);
+    for (const capitalizationDates of [withExtraField, withHole]) {
+      const input = {
+        ...base,
+        accrual: { method: "COMPOUNDING", capitalizationDates },
+      } as const;
+      expect(() => convertNote(input)).toThrow(/only date entries/);
+    }
   });
 
   it.each([
