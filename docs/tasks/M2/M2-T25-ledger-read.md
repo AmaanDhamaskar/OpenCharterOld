@@ -6,7 +6,7 @@
 | State | changes_requested |
 | Branch | task/M2-T25-ledger-read |
 | Base | milestone/M2 |
-| Depends on | T06, T04 |
+| Depends on | T06, T04, T58 |
 | Requirements | EQ-1, EQ-2, EQ-9, EQ-11, ROLE-3 |
 | Security-sensitive | yes |
 
