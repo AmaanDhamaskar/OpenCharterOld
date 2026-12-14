@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T75-task-layout |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -57,3 +57,5 @@ The task is to enforce the repository’s file layout and links. Keep validation
 - in_review — PR #93 at ef11f86. Fresh third review assigned to verify template metadata, inline code and all 95 task links.
 
 - changes_requested — After two fixes I read the full 0460279 diff. Hosted run 49224180128 passed. Rework detection around the template and first ledger column. Executor assigned.
+
+- in_review — PR #93 at c960dd3. Fresh fourth review assigned after narrowing detection to the template and the Task column.
