@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T51-round-inputs |
 | Base | milestone/M2 |
 | Depends on | T07 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T07.
 
 - in_progress — Executor assigned the reproduced T07 changing-input issue. Keep original pricing and allocation conventions, reject unsupported terms, capture stable values before calculation.
+
+- in_review — PR #110 at ae46418. Fresh independent review assigned.
