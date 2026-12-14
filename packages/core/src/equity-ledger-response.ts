@@ -1,5 +1,3 @@
-import "server-only";
-
 import { z } from "zod";
 
 const messages = {
@@ -12,8 +10,11 @@ const messages = {
 };
 
 export class EquityLedgerReadError extends Error {
-  constructor(readonly code: keyof typeof messages) {
+  readonly code: keyof typeof messages;
+
+  constructor(code: keyof typeof messages) {
     super(messages[code]);
+    this.code = code;
     this.name = "EquityLedgerReadError";
   }
 }
