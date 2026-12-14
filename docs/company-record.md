@@ -215,6 +215,23 @@ titles out of query parameters and raw database diagnostics out of UI messages a
 The helpers reuse `@supabase/supabase-js` 2.120.0 (MIT), Zod 4.6.7 (MIT) and `server-only` 0.0.1
 (MIT) already installed by the web app. They require no additional runtime configuration.
 
+## Company profile in the web app
+
+Open `/record` to see company facts and reach the shared directory, leadership history and vault.
+Use `/record?mode=edit` to set up or edit the company profile. The displayed company name comes
+from the tenant's existing company row. Select a registered agent from People or Organizations
+and open their exact directory entry from the profile.
+
+Choose a Record vault document and its exact version for each of the charter and bylaws. Same-title
+choices show the folder, date added and full document ID. Browsing choices keeps the current link in
+place until you select a version or clear the reference. Optional evidence attaches an exact version
+to the change event. The server saves through the existing Record RPC with the revision captured
+when the form opened. Reloading after a conflict opens the current profile for a fresh edit.
+
+Authorized shares by class remain pending until M2 supplies the authoritative OCF stock classes.
+The profile uses the existing Record and vault APIs and requires no new configuration, dependencies
+or licenses.
+
 ## Leadership history in the web app
 
 The Record directory links to `/record/appointments`. The list includes active, prior and
