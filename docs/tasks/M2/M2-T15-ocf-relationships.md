@@ -70,3 +70,5 @@ Limit the next implementation to conversion and award outputs and their tests an
 - changes_requested — Rewritten scope fix 2 assigned. Preserve the effective plan or absence of one through every award transfer result. Test subsequent exercise and release, including multi-step and partial transfers.
 
 - in_review — PR #114 at 16638f1. Fix 2 of rewritten task covers all award transfer aliases and their downstream exercise and release eligibility. Independent sixth review assigned.
+
+- in_review — Round 6 review running. Hosted run 49298739552 saw no calls in the independent worker restart test. Retrying and tracking test port allocation separately in T70.
