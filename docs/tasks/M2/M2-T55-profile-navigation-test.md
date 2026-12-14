@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T55-profile-navigation-test |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Ready for assignment.
+
+- in_progress — Executor assigned the shared leadership link race. Verify the directory to record to leadership transitions independently and keep all assertions.
