@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T13-ocf-export |
 | Base | milestone/M2 |
 | Depends on | T12 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 blocked on two T12 inputs that cannot be exported under the same limits.
 
 - changes_requested — Fix 1 assigned. Pack consecutive records efficiently and preserve the inclusive manifest boundary using deterministic compact names. Add both round trips.
+
+- in_review — PR #124 at 84a8463. Both round trips now pass using consecutive packing and compact names. Independent second review assigned.
