@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T75-award-vesting-balances |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T17, T18.
 
 - todo — Reconcile award successors using T79 effective classes. Retain source restrictions through early exercise.
+
+- in_progress — Executor assigned T17 and T18 award reconciliation. Verify eligibility at each movement date, bound replay across the ledger and preserve early-exercise restrictions. T19 owns plan commitments and returns.
