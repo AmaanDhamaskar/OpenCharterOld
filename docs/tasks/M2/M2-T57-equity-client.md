@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T57-equity-client |
 | Base | milestone/M2 |
 | Depends on | T04, T56 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T04, T56.
 
 - in_progress — Executor assigned the web server client. Enforce T56, exact session and receipt identity, cancellation and no retries. No worker startup, UI or browser changes.
+
+- in_review — PR #127 at e21d616. Fresh independent review assigned.
