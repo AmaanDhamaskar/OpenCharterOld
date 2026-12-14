@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T25-ledger-read |
 | Base | milestone/M2 |
 | Depends on | T06, T04 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T06, T04.
+
+- in_progress — Executor assigned the scoped read adapter. Check exact page counts and head consistency, current membership id and version, caller RLS and restricted column grants.
