@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T65-extraction-startup |
 | Base | milestone/M1 |
 | Depends on | T12, T61 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #85 at 3a7be1c. Resolved a documentation conflict with T70 in docs/worker-vault.md, preserving the search paragraph and extraction section. The eleven-file task delta is unchanged. Review continues on the integrated head.
 
 - in_review — APPROVE. Hosted run 49191528078 passed. The reviewer verified the integrated branch, 2,131 unit and 1,092 opt-in worker tests, three health tests and live converter cancellation and restart.
+
+- done — PR #85 squash-merged. Scoped extraction starts only after binding. The worker checks the optional LibreOffice path on conversion. T66 awaits T64.
