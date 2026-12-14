@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T54-ocf-json |
 | Base | milestone/M2 |
 | Depends on | T01, T02 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T01, T02.
 
 - in_progress — Executor assigned strict byte decoding for T12. Check duplicate keys and original numeric tokens before JSON loses information. Internal code only.
+
+- in_review — PR #115 at 070559c. Fresh independent review assigned.

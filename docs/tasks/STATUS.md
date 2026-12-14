@@ -196,7 +196,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T51](M2/M2-T51-round-inputs.md) | Use one validated snapshot of priced round terms | done | `task/M2-T51-round-inputs` | 1 | PR #110 squash-merged. Validated snapshot and dense lists preserve T07 pricing and prevent changed terms. |
 | [M2-T52](M2/M2-T52-round-exact-tests.md) | Verify exact round values when buyer order changes | in_progress | `task/M2-T52-round-exact-tests` | 0 | Executor assigned exact deterministic-order comparison for priced rounds. Keep existing golden and conservation checks and document private field comparison. |
 | [M2-T53](M2/M2-T53-export-audit.md) | Authorize and audit a download of one ledger revision | todo | `task/M2-T53-export-audit` | 0 | Wait for T24, T25. |
-| [M2-T54](M2/M2-T54-ocf-json.md) | Decode strict lossless OCF JSON bytes | in_progress | `task/M2-T54-ocf-json` | 0 | Executor assigned strict byte decoding for T12. Check duplicate keys and original numeric tokens before JSON loses information. Internal code only. |
+| [M2-T54](M2/M2-T54-ocf-json.md) | Decode strict lossless OCF JSON bytes | in_review | `task/M2-T54-ocf-json` | 0 | PR #115 at 070559c. Fresh independent review assigned. |
 | [M2-T55](M2/M2-T55-profile-navigation-test.md) | Wait for the company record before testing the leadership link | todo | `task/M2-T55-profile-navigation-test` | 0 | Ready for assignment. |
 | [M2-T56](M2/M2-T56-equity-wire.md) | Define the Equity worker command and receipt contracts | todo | `task/M2-T56-equity-wire` | 0 | Wait for T04, T22, T47. |
 | [M2-T57](M2/M2-T57-equity-client.md) | Send scoped Equity commands from the authenticated web server | todo | `task/M2-T57-equity-client` | 0 | Wait for T04, T56. |
