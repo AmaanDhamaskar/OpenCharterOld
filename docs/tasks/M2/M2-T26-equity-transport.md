@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T26-equity-transport |
 | Base | milestone/M2 |
 | Depends on | T04, T06, T56 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #126 at 888036e. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49293621852 passed. 45 Equity transport tests, native Node 24 and Vault compatibility passed. Require T58 before enabling production handlers.
+
+- done — PR #126 squash-merged. Receiver verified with all operations disabled pending T58 and T28.
