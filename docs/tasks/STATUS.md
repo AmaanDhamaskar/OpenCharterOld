@@ -149,7 +149,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T04](M2/M2-T04-equity-permissions.md) | Define and test company-scoped Equity permissions | in_review | `task/M2-T04-equity-permissions` | 0 | PR #100 at 6ef29ad. Fresh independent review assigned. |
 | [M2-T05](M2/M2-T05-ocf-validation.md) | Validate every OCF object and file offline | todo | `task/M2-T05-ocf-validation` | 0 | Wait for T01, T02. |
 | [M2-T06](M2/M2-T06-posting-storage.md) | Restrict the immutable OCF object store and posting journal | in_progress | `task/M2-T06-posting-storage` | 0 | Sole migration assignment. Store complete OCF data under an immutable posting journal, keep all writes closed until the approval and validated worker path lands. Test on the 17-migration M1 baseline with rollback. |
-| [M2-T07](M2/M2-T07-priced-round.md) | Price a round and allocate new shares exactly | todo | `task/M2-T07-priced-round` | 0 | Wait for T02. |
+| [M2-T07](M2/M2-T07-priced-round.md) | Price a round and allocate new shares exactly | in_progress | `task/M2-T07-priced-round` | 0 | Executor assigned the internal round pricing and allocation module. Reconcile lead, pro rata and residual fills with exact fractions including the published cases. |
 | [M2-T08](M2/M2-T08-safe-conversion.md) | Convert pre-money and post-money SAFEs | todo | `task/M2-T08-safe-conversion` | 0 | Wait for T02, T03. |
 | [M2-T09](M2/M2-T09-note-conversion.md) | Accrue and convert convertible notes | todo | `task/M2-T09-note-conversion` | 0 | Wait for T02. |
 | [M2-T10](M2/M2-T10-pool-top-up.md) | Compute pre-money and post-money pool top-ups | todo | `task/M2-T10-pool-top-up` | 0 | Wait for T02. |
