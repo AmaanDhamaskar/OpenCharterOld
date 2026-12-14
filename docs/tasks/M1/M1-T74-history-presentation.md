@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T74-history-presentation |
 | Base | milestone/M1 |
 | Depends on | T51, T52, T57, T58, T72 |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix assigned for isolated placeholder values, cross-company regression tests and plain-text citation documentation.
 
 - changes_requested — Resumed first fix after workspace restart. Verify the preserved changes and test isolation of placeholder values across results.
+
+- in_review — PR #92 at 7ceb85c. Fresh second review assigned for cross-company isolation and manual citations.
