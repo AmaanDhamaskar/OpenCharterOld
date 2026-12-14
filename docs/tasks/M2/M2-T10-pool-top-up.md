@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T10-pool-top-up |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #105 at b2aeaaa. Fix 1 captures every term once and verifies all ownership fractions and both timing cases. Independent second review assigned.
 
 - in_review — APPROVE. Hosted run 49265959498 passed. Local checks and 6,000 independent comparisons passed. Invalid live terms and individual ownership regressions covered.
+
+- done — PR #105 squash-merged. Pre-money 250 and post-money 235 golden top-ups verified.
