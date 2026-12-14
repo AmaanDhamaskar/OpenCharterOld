@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T19-plans |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T17, T18.
 
 - todo — Use T79 for plan and class continuity when following transfer and cancellation balances.
+
+- in_progress — Executor assigned dated plan commitments, explicit returns and overdraw history including both awards and issued stock. T75 owns vesting and exercise eligibility separately. Use T17 for movement quantities.
