@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T59-proposal-identity |
 | Base | milestone/M2 |
 | Depends on | T06, T47, T54 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #122 at 0d1b837. Fix 1 verified 25 PostgreSQL digest pairs, including the text limit and a multi-file import. Independent second review assigned.
 
 - in_review — APPROVE. Hosted run 49291264935 passed. 25 synthetic digest pairs matched PostgreSQL 17. Independent inclusive 8 MiB boundary checks passed.
+
+- done — PR #122 squash-merged. Bounded exact digests matched 25 PostgreSQL vectors after round 2.
