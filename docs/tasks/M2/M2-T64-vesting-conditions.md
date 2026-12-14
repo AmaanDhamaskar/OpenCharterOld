@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T64-vesting-conditions |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -59,3 +59,5 @@ I read the full implementation, fixtures, tests and fixes through b6a015f. The t
 - changes_requested — Rewritten scope assigned. Use fixed descendant constraints on unresolved anchors and preserve all compatible sibling preferences under bounded conflict resolution.
 
 - in_review — PR #131 at 4ca35b8. Rewritten scope submitted for independent review. Fixed descendant dates constrain earlier pending installments and same-day ties preserve feasible sibling order.
+
+- changes_requested — Round 4 verified the dates, allocations and sibling permutations. I checked 3d4ec72. One small conflict still expands all same-day lists and can exhaust the limit for 450 unrelated siblings.
