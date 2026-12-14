@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 1 found sensitive associations in shared audit rows despite separate checks on assignment lookups.
 
 - changes_requested — Fix 1 assigned in the unmerged 02600 migration. Keep associations only in the restricted decision journal. Use an opaque audit reference and test audit read isolation. Correct the fictional SQL records.
+
+- changes_requested — Fix 1 includes the private journal and audit isolation plus the is_anonymous field on the Auth test doubles in vault_write_races.sh and term_decision_races.sh as needed. Both scripts apply the entire migration sequence. Recheck all three race suites.
