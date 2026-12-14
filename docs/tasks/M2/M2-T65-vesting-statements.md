@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T65-vesting-statements |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Apply or explicitly reject zero-period calendar policies. Validate cliff feasibility before returning pending amounts and clarify statement chaining.
 
 - in_review — PR #132 at e611b69. Zero-period policies, cliff feasibility and statement ordering covered. Independent second review assigned.
+
+- changes_requested — Round 2 verified zero-period dates and chaining. The remaining blockers concern unknown starts with impossible mixed-unit cliffs or cumulative durations.
