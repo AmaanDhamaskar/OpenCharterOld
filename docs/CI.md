@@ -24,6 +24,9 @@ pnpm exec playwright install --with-deps chromium
 pnpm test:e2e
 ```
 
+`pnpm test` checks the task files in `docs/tasks/` against the milestone layout and verifies that
+each task has one exact relative link in `docs/tasks/STATUS.md`.
+
 On the dedicated CI runner, `.github/ci/test-local-supabase.sh` starts a fresh local stack,
 keeps it running through the browser suite and stops it on exit. Startup and shutdown output
 are suppressed because the CLI can display local credentials. `pnpm test:db` applies the
