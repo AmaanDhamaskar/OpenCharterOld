@@ -18,15 +18,15 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 M1 Record and vault starts from main at bf29be6 after M0 merged via [PR #21](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/21). The GitHub repository for this build is AmaanDhamaskar/OpenCharterOld. The replacement cloud checkout uses verified local snapshots. Compare Git trees, since local commit IDs differ. Publish with the GitHub connector and expected branch heads. Git HTTPS and gh authentication failed on this machine.
 
-Two workspace restarts on 2026-12-14 interrupted disposable browser checks. Both affected task branches matched their published trees. The isolated project and two orphaned test listeners were removed, and the browser checks passed on rerun. Refer to the task table and the last log entry in each task for the current assignment.
+All 75 M1 tasks have merged into the milestone branch. The orchestrator is running the clean-checkout checks and the [exit walkthrough](../DEMO.md#m1-record-and-vault-walkthrough). See the task reviews for individual results. M1 has 13 approved migrations. Check the version ledger in the local project before resuming the suite. Expect four versions before the upgrade and 17 after it.
 
-Only one task owns new migrations at a time. Use dedicated disposable Supabase projects with alternate ports for migration tests. Do not change the original project named stack. A loopback-only development project named opencharter uses ports 54821/54822/54824/54825 and has the four approved M0 migrations. Apply only reviewed changes there. The built-in browser runner creates isolated projects. Avoid simultaneous browser builds on the two-CPU host. No live evaluations or real company data.
+Only one task owns new migrations at a time. Use dedicated disposable Supabase projects with alternate ports for migration tests. Do not change the original project named stack. A loopback-only development project named opencharter uses ports 54821/54822/54824/54825. Apply only reviewed changes there. The built-in browser runner creates isolated projects. Avoid simultaneous browser builds on the two-CPU host. No live evaluations or real company data.
 
 ## Current state
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M1 Record and vault (opened) |
+| Current milestone | M1 Record and vault (in review) |
 | Milestone branch | `milestone/M1` |
 | Last milestone review | [M0](../reviews/M0.md) · [PR #21](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/21) |
 

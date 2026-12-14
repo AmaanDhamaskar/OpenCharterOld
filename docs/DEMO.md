@@ -119,14 +119,14 @@ Use a clean checkout with no dotenv files under `apps/web` and leave loopback po
 Install the workspace with `pnpm install --frozen-lockfile` and Chromium with
 `pnpm exec playwright install chromium`.
 
-Run the walkthrough by itself:
+To run just the walkthrough, use the following command.
 
 ```sh
 OPENCHARTER_AUTH_BROWSER_EXTRACTION=1 pnpm test:e2e:auth walkthrough.vault-extraction.spec.ts --workers=1 --timeout=90000
 ```
 
-Run the full browser check in this order to exercise cold startup and listener cleanup as well
-as the ordinary Auth and worker scenarios:
+For the full browser check, also leave loopback port 3416 free for the shared UI suite.
+Run these commands in order to check cold startup, listener cleanup, Auth and worker scenarios.
 
 ```sh
 pnpm exec playwright test --workers=1 --timeout=90000
@@ -143,7 +143,7 @@ disabled. The unit suite covers startup failure and cancellation, worker shutdow
 in flight, and development callback traces with a noncredential marker. See the
 [disposable runner details and dependency versions](vault-browser-testing.md#company-scoped-extraction).
 
-The walkthrough exercises these steps through the signed-in browser and the real worker:
+The walkthrough uses a signed-in browser and the real worker.
 
 1. Upload version 1 of the signed calibration PDF to Record. Open Version 1 after extraction.
    Explicitly accept seven proposals and save the notice period correction to
