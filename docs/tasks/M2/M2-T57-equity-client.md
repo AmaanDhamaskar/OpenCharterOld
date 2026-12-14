@@ -59,3 +59,5 @@ I read the full diff and both corrective changes through 1165972. The exact resp
 - changes_requested — Rewritten scope assigned. Prove the response stream ended cleanly on HTTPS, with one POST and a fixed uncertain result if proof is missing.
 
 - in_review — PR #127 at cdcb381. Rewritten HTTPS completion and Vault compatibility checked with synthetic loopback peers. Fourth independent review assigned.
+
+- in_review — APPROVE. Hosted run 49315938343 passed. Verified one POST, authenticated TLS shutdown, fixed uncertainty and Vault compatibility.
