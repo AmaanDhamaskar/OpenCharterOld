@@ -37,6 +37,14 @@ const holder = {
   stakeholder_type: "INSTITUTION",
 };
 
+const issuerAdjustment = {
+  object_type: "TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT",
+  id: "issuer-adjustment-sample",
+  date: manifest.as_of,
+  issuer_id: issuer.id,
+  new_shares_authorized: "1000.00",
+};
+
 function file(name: string, value: unknown): OcfPackageFileInput {
   return { name, bytes: Buffer.from(JSON.stringify(value)) };
 }
@@ -271,6 +279,41 @@ it("accepts an issuer-only manifest with empty required arrays", () => {
   expect(parsed.objects).toEqual([issuer]);
   expect(parsed.importContext).not.toHaveProperty("comments");
 });
+
+it("preserves an issuer adjustment that references the manifest issuer exactly", () => {
+  const transactions = file("transactions.json", {
+    file_type: "OCF_TRANSACTIONS_FILE",
+    items: [issuerAdjustment],
+  });
+  const parsed = decode([
+    manifestFile({ transactions_files: [reference(transactions)] }),
+    transactions,
+  ]);
+  expect(parsed.objects).toEqual([issuer, issuerAdjustment]);
+});
+
+it.each(["other-issuer-sample", issuer.id.toUpperCase()])(
+  "rejects an issuer adjustment referencing %s despite a valid checksum",
+  (issuerId) => {
+    const transactions = file("transactions.json", {
+      file_type: "OCF_TRANSACTIONS_FILE",
+      items: [
+        issuerAdjustment,
+        { ...issuerAdjustment, id: "second-adjustment", issuer_id: issuerId },
+      ],
+    });
+    expect(
+      decodeOcfPackage([
+        manifestFile({ transactions_files: [reference(transactions)] }),
+        transactions,
+      ]),
+    ).toEqual({
+      ok: false,
+      code: "issuer_mismatch",
+      message: "OCF transaction issuer does not match the manifest issuer.",
+    });
+  },
+);
 
 it("rejects missing, unsupported, duplicate and malformed manifests", () => {
   expectFailure([], "manifest_count");

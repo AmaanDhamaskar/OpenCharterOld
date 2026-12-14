@@ -87,6 +87,7 @@ const messages = {
   checksum_mismatch: "OCF file does not match its manifest checksum.",
   checksum_unavailable: "OCF file checksum verification is unavailable.",
   duplicate_id: "OCF package contains a duplicate object ID.",
+  issuer_mismatch: "OCF transaction issuer does not match the manifest issuer.",
 } as const;
 
 type PackageFailure = {
@@ -281,6 +282,12 @@ export function decodeOcfPackage(
       for (const object of value.items) {
         const validated = validateOcfObject(object);
         if (!validated.ok) return validated;
+        if (
+          object.object_type === "TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT" &&
+          object.issuer_id !== manifest.issuer.id
+        ) {
+          return reject("issuer_mismatch");
+        }
         if (objectIds.has(object.id)) return reject("duplicate_id");
         objectIds.add(object.id);
         objects.push(object);

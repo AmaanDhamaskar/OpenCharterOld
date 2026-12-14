@@ -19,12 +19,14 @@ manifest basename or extension is required.
 
 The decoder uses [strict JSON byte decoding](ocf-json.md) on every file and
 [offline schema validation](decisions/0016-ocf-validation.md) on complete files and each object.
-It rejects duplicate object IDs, including IDs shared with the issuer. It preserves all fields
-accepted by the pinned schemas, including supported older field shapes, decimal strings and
-manifest timestamp spelling. Unsupported fields in closed schemas cause rejection. Document
-objects, including their paths, URIs and checksums, are retained as metadata for the separate OCF
-document archive or external document location. The decoder never opens, fetches or verifies
-those documents. Ledger relationships and replay are checked separately by
+It rejects duplicate object IDs, including IDs shared with the issuer. Each issuer authorized
+shares adjustment must reference the manifest issuer's exact `id` in its `issuer_id`. The decoder
+returns `issuer_mismatch` if they differ. It preserves all fields accepted by the pinned schemas,
+including supported older field shapes, decimal strings and manifest timestamp spelling.
+Unsupported fields in closed schemas cause rejection. Document objects, including their paths,
+URIs and checksums, are retained as metadata for the separate OCF document archive or external
+document location. The decoder never opens, fetches or verifies those documents. Ledger
+relationships and replay are checked separately by
 [M2-T15](tasks/M2/M2-T15-ocf-relationships.md).
 
 ## Return value
