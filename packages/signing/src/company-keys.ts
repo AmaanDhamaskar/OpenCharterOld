@@ -8,10 +8,11 @@ import {
   randomBytes,
 } from "node:crypto";
 import { z } from "zod";
+import { companyKeyBytes, companyKeySchema } from "./byte-views.ts";
 
 const algorithm = "aes-256-gcm";
 const formatVersion = 1;
-const keyBytes = 32;
+const masterKeyBytes = 32;
 const nonceBytes = 12;
 const tagBytes = 16;
 const options = { authTagLength: tagBytes };
@@ -40,18 +41,15 @@ function encodedBytes(byteLength: number, encoding: "base64" | "base64url") {
     });
 }
 
-const masterKeySchema = encodedBytes(keyBytes, "base64");
+const masterKeySchema = encodedBytes(masterKeyBytes, "base64");
 const masterKeyVersionSchema = z.int().positive();
 const companyIdSchema = z.guid().toLowerCase();
-const dataKeySchema = z
-  .instanceof(Uint8Array)
-  .refine((value) => value.byteLength === keyBytes);
 
 const envelopeSchema = z.strictObject({
   formatVersion: z.literal(formatVersion),
   masterKeyVersion: masterKeyVersionSchema,
   nonce: encodedBytes(nonceBytes, "base64url"),
-  ciphertext: encodedBytes(keyBytes, "base64url"),
+  ciphertext: encodedBytes(companyKeyBytes, "base64url"),
   tag: encodedBytes(tagBytes, "base64url"),
 });
 
@@ -59,6 +57,7 @@ export type WrappedCompanyKey = Readonly<z.input<typeof envelopeSchema>>;
 
 export interface CompanyKeyWrapper {
   wrapCompanyKey(companyId: string, companyKey: Uint8Array): WrappedCompanyKey;
+  /** Returns a caller-owned key. Clear it with `fill(0)` in a `finally` block after use. */
   unwrapCompanyKey(companyId: string, envelope: unknown): Buffer;
 }
 
@@ -70,7 +69,7 @@ function associatedData(companyId: string, masterKeyVersion: number): Buffer {
 }
 
 export function generateCompanyKey(): Buffer {
-  return randomBytes(keyBytes);
+  return randomBytes(companyKeyBytes);
 }
 
 export function loadMasterKey(masterKeyVersion = 1): CompanyKeyWrapper {
@@ -95,7 +94,7 @@ export function loadMasterKey(masterKeyVersion = 1): CompanyKeyWrapper {
     wrapCompanyKey(companyId, companyKey) {
       try {
         const id = companyIdSchema.parse(companyId);
-        const dataKey = dataKeySchema.parse(companyKey);
+        const dataKey = companyKeySchema.parse(companyKey);
         const nonce = randomBytes(nonceBytes);
         const cipher = createCipheriv(algorithm, masterKey, nonce, options);
         cipher.setAAD(associatedData(id, version.data));
@@ -117,6 +116,8 @@ export function loadMasterKey(masterKeyVersion = 1): CompanyKeyWrapper {
     },
 
     unwrapCompanyKey(companyId, envelope) {
+      let prefix: Buffer | undefined;
+      let suffix: Buffer | undefined;
       try {
         const id = companyIdSchema.parse(companyId);
         const wrapped = envelopeSchema.parse(envelope);
@@ -132,12 +133,16 @@ export function loadMasterKey(masterKeyVersion = 1): CompanyKeyWrapper {
         );
         decipher.setAAD(associatedData(id, version.data));
         decipher.setAuthTag(wrapped.tag);
-        return Buffer.concat([
-          decipher.update(wrapped.ciphertext),
-          decipher.final(),
-        ]);
+
+        // The bytes from update are provisional until final verifies the tag.
+        prefix = decipher.update(wrapped.ciphertext);
+        suffix = decipher.final();
+        return Buffer.concat([prefix, suffix]);
       } catch {
         throw new Error("Unable to unwrap company key.");
+      } finally {
+        prefix?.fill(0);
+        suffix?.fill(0);
       }
     },
   };

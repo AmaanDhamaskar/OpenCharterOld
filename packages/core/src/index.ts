@@ -9,6 +9,15 @@ export {
 } from "./roles.ts";
 export type { MembershipRole, Role, WorkspaceScope } from "./roles.ts";
 
+export {
+  compareVaultSearchResults,
+  matchesVaultSearchResponse,
+  vaultSearchLimits,
+  vaultSearchRequestSchema,
+  vaultSearchResponseSchema,
+} from "./vault-search.ts";
+export type { VaultSearchResult } from "./vault-search.ts";
+
 export { canViewPrivileged, roleViewSchema } from "./role-views.ts";
 export type { RoleView } from "./role-views.ts";
 
@@ -22,3 +31,70 @@ export type {
   InvitationAssignment,
   InvitationStatus,
 } from "./invitations.ts";
+
+export {
+  civilDateSchema,
+  companyProfileInputSchema,
+  companyProfileSchema,
+  documentVersionReferenceSchema,
+  jurisdictionSchema,
+  organizationInputSchema,
+  organizationSchema,
+  personInputSchema,
+  personSchema,
+  registeredAgentReferenceSchema,
+  roleHeldInputSchema,
+  roleHeldSchema,
+  stockClassReferenceSchema,
+} from "./company-record.ts";
+export type {
+  CompanyProfile,
+  CompanyProfileInput,
+  Organization,
+  OrganizationInput,
+  Person,
+  PersonInput,
+  RoleHeld,
+  RoleHeldInput,
+  StockClassReference,
+} from "./company-record.ts";
+
+export { recordEventPayloadSchema } from "./record-events.ts";
+export type { RecordEventPayload } from "./record-events.ts";
+
+export {
+  appointmentCoversDate,
+  companyRecordHistoryEventKinds,
+  replayCompanyRecordHistory,
+} from "./company-history.ts";
+export type {
+  CompanyRecordHistory,
+  CompanyRecordHistoryEvent,
+} from "./company-history.ts";
+
+export { replayVaultHistory, vaultHistoryEventKinds } from "./vault-history.ts";
+export type {
+  VaultDocumentHistoryState,
+  VaultHistory,
+  VaultHistoryEvent,
+  VaultVersionHistory,
+} from "./vault-history.ts";
+
+export {
+  decideRequestSchema,
+  decideResponseSchema,
+  hasValidDecideAction,
+  hasValidReviewState,
+  matchesDecideResponse,
+  matchesReviewResponse,
+  reviewRequestSchema,
+  reviewResponseSchema,
+} from "./term-review.ts";
+export type {
+  DecideRequest,
+  DecideResponse,
+  ReviewDecision,
+  ReviewProposal,
+  ReviewRequest,
+  ReviewResponse,
+} from "./term-review.ts";

@@ -1,6 +1,8 @@
 import type { RoleView, WorkspaceScope } from "@opencharter/core";
 import { EmptyState, PageHeader, Tabs } from "@opencharter/ui";
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { vaultPath } from "../../../lib/vault/paths";
 import {
   canOpenCompanyPage,
   companyPages,
@@ -70,9 +72,11 @@ const operatorTools: Record<
 export function WorkspaceContent({
   workspace,
   view,
+  filingTracker,
 }: {
   workspace: Workspace;
   view: RoleView;
+  filingTracker?: ReactNode;
 }) {
   const copy = workspacePages[workspace.scope];
   const showPrivileged = canOpenCompanyPage(view, "privileged");
@@ -82,7 +86,23 @@ export function WorkspaceContent({
 
   return (
     <>
-      <PageHeader title={copy.label} />
+      <PageHeader
+        title={copy.label}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`/${workspace.scope}/timeline`}
+              prefetch={false}
+              className="oc-button"
+            >
+              Open timeline
+            </Link>
+            {workspace.scope !== "record" && (
+              <WorkspaceVaultLink scope={workspace.scope} />
+            )}
+          </div>
+        }
+      />
       {tools.length ? (
         <Tabs
           label={`${copy.label} tools`}
@@ -90,25 +110,28 @@ export function WorkspaceContent({
           items={tools.map((tool) => ({
             value: tool,
             label: operatorTools[tool].label,
-            content: (
-              <EmptyState
-                title={operatorTools[tool].emptyTitle}
-                description={operatorTools[tool].description}
-                action={
-                  tool === "privileged_notes" ? (
-                    <WorkspaceLink href="privileged" />
-                  ) : undefined
-                }
-              />
-            ),
+            content:
+              tool === "filing_tracker" && filingTracker ? (
+                filingTracker
+              ) : (
+                <EmptyState
+                  title={operatorTools[tool].emptyTitle}
+                  description={operatorTools[tool].description}
+                  action={
+                    tool === "privileged_notes" ? <PrivilegedLink /> : undefined
+                  }
+                />
+              ),
           }))}
         />
       ) : (
-        <EmptyState
-          title={copy.emptyTitle}
-          description={copy.description}
-          action={getWorkspaceAction(workspace.scope, showPrivileged)}
-        />
+        (filingTracker ?? (
+          <EmptyState
+            title={copy.emptyTitle}
+            description={copy.description}
+            action={getWorkspaceAction(workspace.scope, showPrivileged)}
+          />
+        ))
       )}
     </>
   );
@@ -116,19 +139,40 @@ export function WorkspaceContent({
 
 function getWorkspaceAction(scope: WorkspaceScope, showPrivileged: boolean) {
   if (scope === "legal" && showPrivileged) {
-    return <WorkspaceLink href="privileged" />;
+    return <PrivilegedLink />;
   }
-  if (scope === "record") return <WorkspaceLink href="vault" />;
+  if (scope === "record") {
+    return (
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/record/directory"
+          className="oc-button"
+          data-variant="primary"
+        >
+          Open directory
+        </Link>
+        <WorkspaceVaultLink scope={scope} />
+      </div>
+    );
+  }
 }
 
-function WorkspaceLink({ href }: { href: "privileged" | "vault" }) {
+function PrivilegedLink() {
   return (
     <Link
-      href={companyPages[href].href}
+      href={companyPages.privileged.href}
       className="oc-button"
       data-variant="primary"
     >
-      Open {href === "privileged" ? "privileged legal" : "vault"}
+      Open privileged legal
+    </Link>
+  );
+}
+
+function WorkspaceVaultLink({ scope }: { scope: WorkspaceScope }) {
+  return (
+    <Link href={vaultPath(scope)} prefetch={false} className="oc-button">
+      Open vault
     </Link>
   );
 }

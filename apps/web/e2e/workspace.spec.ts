@@ -98,6 +98,19 @@ for (const role of Object.keys(roleCoverage) as MembershipRole[]) {
           page.getByRole("heading", { name: label, exact: true }),
         ).toBeVisible();
         await expect(link).toHaveAttribute("aria-current", "page");
+        if (!(
+          path === "/vault" ||
+          path === "/inbox" ||
+          path === "/settings" ||
+          path === "/legal/privileged"
+        )) {
+          await expect(
+            page.getByRole("link", { name: "Open vault", exact: true }),
+          ).toHaveAttribute(
+            "href",
+            path === "/record" ? "/vault" : `${path}/vault`,
+          );
+        }
         if (path === "/settings") {
           await expect(
             page.getByRole("link", { name: "Manage access" }),

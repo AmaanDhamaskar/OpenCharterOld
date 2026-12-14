@@ -7,16 +7,16 @@ import {
 } from "../../../lib/workspace/routes";
 import { CompanyContent } from "./company-content";
 import { WorkspaceContent } from "./workspace-content";
+import { ObligationTracker } from "../compliance/_obligations/tracker";
 
 export default async function WorkspacePage({
   params,
-}: {
-  params: Promise<{ workspace: string }>;
-}) {
+  searchParams,
+}: PageProps<"/[workspace]">) {
   const { workspace: segment } = await params;
   const { membership, view } = await requireWorkspaceMembership();
 
-  if (segment === "inbox" || segment === "vault" || segment === "settings") {
+  if (segment === "inbox" || segment === "settings") {
     if (!canOpenCompanyPage(view, segment)) notFound();
     return (
       <CompanyContent
@@ -30,5 +30,18 @@ export default async function WorkspacePage({
   const scope = getWorkspaceScope(segment);
   const workspace = scope && getWorkspace(view, scope);
   if (!workspace) notFound();
-  return <WorkspaceContent workspace={workspace} view={view} />;
+  return (
+    <WorkspaceContent
+      workspace={workspace}
+      view={view}
+      filingTracker={
+        scope === "compliance" ? (
+          <ObligationTracker
+            companyId={membership.company_id}
+            searchParams={searchParams}
+          />
+        ) : undefined
+      }
+    />
+  );
 }

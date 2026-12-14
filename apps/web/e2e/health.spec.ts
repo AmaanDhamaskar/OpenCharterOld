@@ -15,3 +15,13 @@ test("both processes report liveness", async ({ request }) => {
     expect(await response.json()).toEqual({ status: "ok" });
   }
 });
+
+test("the smoke worker has no configured vault authorizer", async ({
+  request,
+}) => {
+  const response = await request.post("http://127.0.0.1:3401/vault", {
+    headers: { Authorization: "Bearer synthetic-smoke-probe" },
+    data: {},
+  });
+  expect(response.status()).toBe(503);
+});

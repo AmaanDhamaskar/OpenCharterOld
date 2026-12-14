@@ -40,6 +40,7 @@ import {
   WorkspaceLayout,
 } from "../src";
 import { Plus } from "lucide-react";
+import { SinglePageDocumentFixture } from "./single-page-document-fixture";
 import "./fixtures.css";
 
 const items = [
@@ -405,6 +406,7 @@ const fixtures = {
   overlays: Overlays,
   records: Records,
   layout: Layout,
+  "single-page-document": SinglePageDocumentFixture,
 };
 const fixture = new URLSearchParams(location.search).get(
   "fixture",

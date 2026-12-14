@@ -23,6 +23,34 @@ The test runner applies pending local migrations and rolls back all test fixture
 the `supabase_db_opencharter` Docker container and discover its published PostgreSQL port. Set
 `OPENCHARTER_LOCAL_PROJECT_ID` for both commands if your stack has a different project ID.
 
+### Verification logging preflight
+
+One 30-second deadline covers Kong's reload, Auth health, the verification probes and log
+collection. The launcher checks the current Kong workers and waits for a startup record from the
+new configuration for each worker before sending a verification probe. The Auth browser runner's
+cancellation also stops preflight work.
+
+The launcher allows up to ten synthetic verification attempts. Each request uses a fresh invalid
+marker, a two-second timeout and a dedicated connection. The launcher does not follow redirects.
+Before retrying an unexpected status or accepting HTTP 303, it waits for Docker to collect the
+specific request's fixed completion record on both stdout and stderr and checks both streams for
+probe markers. Kong emits each record with a launcher-generated check ID when the verification
+path and attempt header match. A refused connection can be retried because the request did not
+reach Kong. Uncertain delivery, logged probes, unreadable logs, unconfirmed worker turnover and
+missing log records fail preflight with fixed diagnostics. The Auth browser runner checks for
+logged verification requests again after the tests finish or are interrupted.
+
+Kong keeps the Docker stderr pipe open for completion records across reloads while ordinary error
+logging stays disabled. If an older launcher already discarded that pipe, preflight fails closed
+until the gateway container restarts.
+
+A disposable loopback run injected a connection failure and HTTP 503 after Auth passed its health
+check. The preflight recovered when the running gateway returned a clean redirect. Synthetic tests
+cover stalled reloads, overlapping worker generations, either log stream falling behind the other,
+and a logged probe from a failed response appearing after a delay. The specific cause of the
+earlier hosted failures is unknown. The preflight uses the workspace's Supabase CLI 3.5.0, its Kong
+2.8.1 gateway and Node 24 APIs. The launcher configures the checks inside the running Kong container.
+
 ### Existing local projects
 
 Use `pnpm db:start` again to reuse an existing stack that passes these checks. The launcher uses
@@ -73,6 +101,19 @@ In the Supabase dashboard, open Authentication → Sign In / Providers → Email
 `/auth/confirm` URL in Supabase's redirect settings so invitees can complete PKCE sign-in.
 Review any accounts created during an earlier period of auto-confirmation before they redeem
 invitations. [Supabase password authentication](https://supabase.com/docs/guides/auth/passwords)
+
+Set `NEXT_PUBLIC_SUPABASE_URL` to the canonical HTTPS API origin, or an HTTP loopback origin for
+local development. It takes an origin without a path, query or fragment. The web app's server-side
+Supabase SDK requests, including Auth token exchange and refresh and PostgREST queries, require
+direct responses from that origin and fail on HTTP redirects, including same-origin redirects.
+Configure gateways and reverse proxies to handle `/auth/v1/` and `/rest/v1/` directly. Use the final
+HTTPS origin if an alias or HTTP listener redirects there, and handle any path rewrites upstream
+without sending a redirect to the app.
+
+The email verification link still uses browser navigation to Supabase Auth and then to the allowed
+application callback. The callback's SDK code exchange requires a direct API response. This uses
+native Fetch with the existing MIT-licensed `@supabase/ssr` 0.12.7 and `@supabase/supabase-js` 2.120.0.
+The existing environment variables and session client API stay the same.
 
 ## Hosted integration checks
 

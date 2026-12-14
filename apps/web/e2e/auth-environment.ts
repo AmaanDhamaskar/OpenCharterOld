@@ -1,15 +1,25 @@
 import { spawnSync } from "node:child_process";
 import { z } from "zod";
+import {
+  browserDatabaseCommand,
+  inspectBrowserDatabase,
+} from "../../../scripts/auth-browser-database.mjs";
 
 const portSchema = z.number().int().min(1).max(65535);
-const environmentSchema = z.object({
-  projectId: z.string().regex(/^opencharter-auth-[a-f0-9]{20}$/u),
-  workdir: z.string().min(1),
-  apiPort: portSchema,
-  mailPort: portSchema,
-  smtpPort: portSchema,
-  anonKey: z.string().min(1),
-});
+const environmentSchema = z
+  .strictObject({
+    projectId: z.string().regex(/^opencharter-auth-[a-f0-9]{20}$/u),
+    workdir: z.string().min(1),
+    apiPort: portSchema,
+    mailPort: portSchema,
+    anonKey: z.string().min(1),
+    production: z.literal(true),
+    workerPort: z.literal(3401).optional(),
+    extractionCompanyId: z.uuidv4().optional(),
+  })
+  .refine(
+    ({ extractionCompanyId, workerPort }) => !extractionCompanyId || workerPort,
+  );
 
 function readSettings(): unknown {
   try {
@@ -24,15 +34,26 @@ export function authBrowserSettings() {
   if (!settings.success)
     throw new Error("Run pnpm test:e2e:auth to provision browser fixtures");
 
-  const { projectId, workdir, apiPort, mailPort, smtpPort, anonKey } =
-    settings.data;
+  const {
+    projectId,
+    workdir,
+    apiPort,
+    mailPort,
+    anonKey,
+    production,
+    workerPort,
+    extractionCompanyId,
+  } = settings.data;
   return {
     projectId,
     workdir,
     api: `http://127.0.0.1:${apiPort}`,
     mail: `http://127.0.0.1:${mailPort}`,
-    smtpPort: String(smtpPort),
     anonKey,
+    production,
+    extractionCompanyId,
+    worker:
+      workerPort === undefined ? undefined : `http://127.0.0.1:${workerPort}`,
   };
 }
 
@@ -48,44 +69,17 @@ function readDocker(args: string[], input?: string): string | null {
 
 export function localAuthEnvironment() {
   const { api, mail, projectId, workdir } = authBrowserSettings();
-  const dbContainer = readDocker([
-    "inspect",
-    "--type=container",
-    "--format",
-    '{{if .State.Running}}{{.Id}} {{index .Config.Labels "com.supabase.cli.project"}} {{index .Config.Labels "com.supabase.cli.workdir"}}{{end}}',
-    `supabase_db_${projectId}`,
-  ]);
-  const containerId = dbContainer?.slice(0, 64);
-  if (
-    !containerId ||
-    !/^[a-f0-9]{64}$/u.test(containerId) ||
-    dbContainer !== `${containerId} ${projectId} ${workdir}`
-  ) {
-    throw new Error("The disposable browser database is unavailable");
-  }
+  const command = browserDatabaseCommand(
+    readDocker(inspectBrowserDatabase(projectId)),
+    projectId,
+    workdir,
+  );
 
   return {
     api,
     mail,
     query(sql: string) {
-      const data = readDocker(
-        [
-          "exec",
-          "-i",
-          containerId,
-          "psql",
-          "-XqAt",
-          "-v",
-          "ON_ERROR_STOP=1",
-          "-h",
-          "/var/run/postgresql",
-          "-U",
-          "postgres",
-          "-d",
-          "postgres",
-        ],
-        sql,
-      );
+      const data = readDocker(command, sql);
       if (data === null)
         throw new Error("Could not create a disposable auth fixture");
       return data;

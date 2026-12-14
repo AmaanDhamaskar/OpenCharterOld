@@ -1,6 +1,6 @@
 ## Task
 
-- Task file: `docs/tasks/M<n>-T<nn>-<slug>.md`
+- Task file: `docs/tasks/M<n>/M<n>-T<nn>-<slug>.md`
 - Requirements: <IDs from docs/PRODUCT.md>
 - Security-sensitive: yes / no
 

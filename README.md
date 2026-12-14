@@ -68,13 +68,16 @@ checks can run with no credentials. They verify that each process is serving HTT
 
 For database features, start the local Supabase project with `pnpm db:start` and apply the
 migrations with `pnpm db:migrate`. Configuration keys are listed in [`.env.example`](.env.example).
-The worker reads `.env.local` in the repository root. Next.js reads `apps/web/.env.local`. Put the
-public Supabase URL and client key in the web file and keep worker credentials in the root file.
-Root `pnpm dev` runs Turbo in strict mode. Its application environment allowlist is `APP_URL`,
-`NEXT_PUBLIC_*`, `PORT` and `WORKER_HEALTH_PORT`. The web process also receives `SMTP_HOST`,
-`SMTP_PORT`, `SMTP_FROM`, `SMTP_USER` and `SMTP_PASSWORD` from the shell. For other settings, use
-the `.env.local` files or launch a service directly with `pnpm --filter @opencharter/web dev` or
-`pnpm --filter @opencharter/worker dev` to use its shell environment.
+The worker reads `.env.local` in the repository root. Next.js reads `apps/web/.env.local`. Configure the
+public Supabase URL and client key for each service that uses Supabase. Keep worker credentials in the
+root file. Root `pnpm dev` runs Turbo in strict mode. Both tasks receive `APP_URL`, `NEXT_PUBLIC_*`
+and `PORT` from the shell. The web task also receives SMTP settings and `VAULT_WORKER_ORIGIN`.
+The worker task also receives `WORKER_HEALTH_PORT`, `WORKER_EXTRACTION_COMPANY_ID`,
+`APP_ENCRYPTION_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `OPENCHARTER_CONVERTER_LIBREOFFICE`.
+For other settings use the service's `.env.local` file or launch it directly with
+`pnpm --filter @opencharter/web dev` or `pnpm --filter @opencharter/worker dev`.
+Extraction polling is off by default. See the [worker setup](docs/worker-vault.md) to enable it
+for one company and configure the private vault transport.
 
 Run `pnpm db:start` before requesting or opening a local sign-in link and after restarting the
 local Kong container. The command starts Postgres, Kong, Auth, PostgREST and Mailpit, disables
@@ -86,6 +89,13 @@ and hosted deployments. The app can send invitations through this Mailpit using
 sends its own email to Mailpit.
 Open the local inbox at <http://127.0.0.1:54324>.
 
+For local sign-in, use the root `pnpm dev` or `pnpm --filter @opencharter/web dev`. Both bind Next.js
+to loopback, disable its development span recording and trace uploads, and omit the callback from
+incoming request logs. Raw `next dev` can save callback queries in `apps/web/.next/dev/trace`. Stop
+older dev servers before removing earlier local traces and handle any retained copies as sensitive.
+See the [authentication decision](docs/decisions/0006-membership-invitations.md) for the pinned
+framework behavior and the upgrade check.
+
 | Command | What it runs |
 | --- | --- |
 | `pnpm lint` | Workspace ESLint and Prettier checks |
@@ -93,7 +103,7 @@ Open the local inbox at <http://127.0.0.1:54324>.
 | `pnpm test` | Vitest unit tests |
 | `pnpm test:e2e` | All Playwright checks in Chromium. Install the browser first with `pnpm exec playwright install chromium`. Docker is required by the authenticated checks. |
 | `pnpm exec playwright test` | Web and worker smoke checks. No Supabase stack is required. |
-| `pnpm test:e2e:auth` | Authenticated browser tests with a disposable local Supabase database and Mailpit. |
+| `pnpm test:e2e:auth` | Authenticated browser tests with a production web build, a disposable local Supabase database and Mailpit. |
 | `pnpm test:db` | Database and RLS tests against the local Supabase stack |
 | `pnpm db:seed` | Opt-in seed for [the local Lumen Labs demo](docs/DEMO.md) |
 | `pnpm test:evals` | Agent evaluation suite, when present and explicitly run |
@@ -102,11 +112,17 @@ Open the local inbox at <http://127.0.0.1:54324>.
 The database commands expect scripts under `scripts/db/`. An unavailable database script or an
 empty evaluation suite exits with a failure status.
 
+See the [health smoke test guide](docs/health-browser-testing.md) for the loopback listeners,
+environment isolation and cleanup checks.
+
 The authenticated browser runner applies the checkout's migrations to a new project on free
 loopback ports and removes that project's database, mailbox and network when the run ends. It
 uses the same setup in CI. Stop any processes on the Playwright web and worker ports, 3400 and
 3401, before a run. See the [authentication decision](docs/decisions/0006-membership-invitations.md)
 for deployment logging requirements.
+
+For local browser tests that exercise worker authorization, encryption and document inspection,
+enable the [disposable vault worker](docs/vault-browser-testing.md).
 
 ## Licence
 

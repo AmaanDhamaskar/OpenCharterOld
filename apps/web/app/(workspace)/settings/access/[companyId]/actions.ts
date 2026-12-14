@@ -13,9 +13,28 @@ import { invitationMailer } from "../../../../../lib/auth/invitation-mail";
 import { createInvitationToken } from "../../../../../lib/auth/invitation-token";
 import { getSessionMembership } from "../../../../../lib/auth/session";
 import { createSessionClient } from "../../../../../lib/auth/supabase";
+import { accessHref, parseAccessView, type AccessList } from "./access-view";
 
-function accessResult(companyId: string, notice: string): never {
-  redirect(`/settings/access/${companyId}?notice=${notice}`);
+function accessResult(
+  companyId: string,
+  notice: string,
+  form: FormData,
+): never {
+  function field(name: AccessList) {
+    const values = form.getAll(name);
+    return values.length > 1 ? values : values[0];
+  }
+  const { members, invitations } = parseAccessView({
+    members: field("members"),
+    invitations: field("invitations"),
+  });
+  redirect(
+    accessHref(
+      companyId,
+      { members: members.data, invitations: invitations.data },
+      notice,
+    ),
+  );
 }
 
 const changeTarget = z.object({
@@ -25,9 +44,9 @@ const changeTarget = z.object({
 
 async function accessRequest(companyId: string, form: FormData) {
   if (!companyIdSchema.safeParse(companyId).success) redirect("/");
-  if (!isAccessApproved(form)) accessResult(companyId, "approve");
+  if (!isAccessApproved(form)) accessResult(companyId, "approve", form);
   const client = await createSessionClient();
-  if (!client) accessResult(companyId, "failed");
+  if (!client) accessResult(companyId, "failed", form);
   return client;
 }
 
@@ -41,11 +60,11 @@ function permissionError(code: string): string {
 export async function issueInvitation(companyId: string, form: FormData) {
   const client = await accessRequest(companyId, form);
   const result = parseInvitationForm(form);
-  if (!result.success) accessResult(companyId, "invalid");
+  if (!result.success) accessResult(companyId, "invalid", form);
   const company = await getSessionMembership(companyId);
-  if (company?.role !== "admin") accessResult(companyId, "failed");
+  if (company?.role !== "admin") accessResult(companyId, "failed", form);
   const send = invitationMailer();
-  if (!send) accessResult(companyId, "mail-config");
+  if (!send) accessResult(companyId, "mail-config", form);
 
   const { token, hash } = createInvitationToken();
   const { email, role, workspace_scopes } = result.data;
@@ -57,14 +76,14 @@ export async function issueInvitation(companyId: string, form: FormData) {
     p_token_hash: hash,
     p_approved: true,
   });
-  if (error) accessResult(companyId, permissionError(error.code));
+  if (error) accessResult(companyId, permissionError(error.code), form);
 
   try {
     await send(email, company.company_name, token);
   } catch {
-    accessResult(companyId, "mail-failed");
+    accessResult(companyId, "mail-failed", form);
   }
-  accessResult(companyId, "sent");
+  accessResult(companyId, "sent", form);
 }
 
 export async function revokeInvitation(
@@ -74,7 +93,7 @@ export async function revokeInvitation(
 ) {
   const client = await accessRequest(companyId, form);
   if (!z.guid().safeParse(invitationId).success)
-    accessResult(companyId, "invalid");
+    accessResult(companyId, "invalid", form);
   const { error } = await client.rpc("revoke_membership_invitation", {
     p_company_id: companyId,
     p_invitation_id: invitationId,
@@ -83,6 +102,7 @@ export async function revokeInvitation(
   accessResult(
     companyId,
     error ? permissionError(error.code) : "invitation-revoked",
+    form,
   );
 }
 
@@ -95,7 +115,8 @@ export async function updateMembership(
   const client = await accessRequest(companyId, form);
   const target = changeTarget.safeParse({ id, updatedAt });
   const result = parseMembershipForm(form);
-  if (!target.success || !result.success) accessResult(companyId, "invalid");
+  if (!target.success || !result.success)
+    accessResult(companyId, "invalid", form);
   const { error } = await client.rpc("change_membership_access", {
     p_company_id: companyId,
     p_membership_id: target.data.id,
@@ -104,7 +125,11 @@ export async function updateMembership(
     p_workspace_scopes: result.data.workspace_scopes,
     p_approved: true,
   });
-  accessResult(companyId, error ? permissionError(error.code) : "updated");
+  accessResult(
+    companyId,
+    error ? permissionError(error.code) : "updated",
+    form,
+  );
 }
 
 export async function revokeMembership(
@@ -115,7 +140,7 @@ export async function revokeMembership(
 ) {
   const client = await accessRequest(companyId, form);
   const target = changeTarget.safeParse({ id, updatedAt });
-  if (!target.success) accessResult(companyId, "invalid");
+  if (!target.success) accessResult(companyId, "invalid", form);
   const { error } = await client.rpc("revoke_membership_access", {
     p_company_id: companyId,
     p_membership_id: target.data.id,
@@ -125,5 +150,6 @@ export async function revokeMembership(
   accessResult(
     companyId,
     error ? permissionError(error.code) : "membership-revoked",
+    form,
   );
 }

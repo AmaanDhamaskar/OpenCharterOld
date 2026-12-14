@@ -27,11 +27,17 @@ substitution across companies if someone gains access to its stored ciphertext.
   envelope. The last three fields use canonical, unpadded Base64url. Treat the two version fields
   as public metadata. Reject malformed envelopes, unknown format versions, mismatched master key
   versions and failed authentication with the same error message.
+- Authenticate the GCM tag before copying the company key for the caller. `unwrapCompanyKey` clears
+  its temporary plaintext buffers on success and on error. The caller owns the returned `Buffer`
+  and clears it with `fill(0)` in a `finally` block after use. This cleanup covers only buffers the
+  application controls. [Node.js crypto documentation](https://nodejs.org/docs/latest-v24.x/api/crypto.html#decipherfinaloutputencoding)
 - Use master key version `1` by default. Assign each replacement master key a distinct positive
   safe integer and pass it to `loadMasterKey`. The master key version identifies which configured
   key can open an envelope. The format version identifies the algorithm and encoding.
-- Validate the key boundaries with Zod 4.6.7 (MIT). The cryptographic operations use Node.js
-  primitives. [Zod API](https://zod.dev/api)
+- Validate the key boundaries with Zod 4.6.7 (MIT). Wrapping and document encryption use the same
+  validation for the company key. It rejects detached and out-of-bounds views and passes exactly 32
+  native bytes to crypto in a fixed-length view. The cryptographic operations use Node.js primitives.
+  [Zod API](https://zod.dev/api) · [Document encryption decision](0008-document-encryption.md)
 
 ## Consequences
 
