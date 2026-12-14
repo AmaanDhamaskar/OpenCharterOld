@@ -225,7 +225,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T80](M2/M2-T80-bound-ledger-read.md) | Bind web ledger reads to an exact grant and revision | in_progress | `task/M2-T80-bound-ledger-read` | 0 | Executor assigned exact grant and revision reads for T76, T77 and T29. Keep all existing reader return shapes and separate session material from returned data. T67 owns shared auth edits. |
 | [M2-T81](M2/M2-T81-holder-mapping.md) | Bind an authenticated member to an approved stakeholder record | done | `task/M2-T81-holder-mapping` | 2 | PR #148 squash-merged. Grant-bound holder mapping, admin-only opaque audits and safe revocation for T38. |
 | [M2-T82](M2/M2-T82-posting-capacity.md) | Check cumulative ledger read and export capacity before posting | in_progress | `task/M2-T82-posting-capacity` | 0 | Executor assigned internal cumulative limits for T69, including PostgreSQL row bytes, T15 collection guard, manifest preservation and validated re-export. No package API change. |
-| [M2-T83](M2/M2-T83-ledger-session-policy.md) | Require a non-anonymous Auth session for direct Equity reads | todo | `task/M2-T83-ledger-session-policy` | 0 | Wait for T06, T24, T53, T81. |
+| [M2-T83](M2/M2-T83-ledger-session-policy.md) | Require a non-anonymous Auth session for direct Equity reads | in_progress | `task/M2-T83-ledger-session-policy` | 0 | Executor assigned migration 02700 for direct ledger policy checks on non-anonymous sessions. Preserve legacy ordinary reads and deny malformed claims. |
 | [M2-T84](M2/M2-T84-equity-session-checks.md) | Reject anonymous Auth users at the web and worker boundaries | todo | `task/M2-T84-equity-session-checks` | 0 | Wait for T26, T57, T68, T73, T80. |
 
 ## Local verification environment

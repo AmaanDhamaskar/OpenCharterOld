@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T83-ledger-session-policy |
 | Base | milestone/M2 |
 | Depends on | T06, T24, T53, T81 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T06, T24, T53, T81.
+
+- in_progress — Executor assigned migration 02700 for direct ledger policy checks on non-anonymous sessions. Preserve legacy ordinary reads and deny malformed claims.
