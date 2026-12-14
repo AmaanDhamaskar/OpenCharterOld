@@ -137,6 +137,39 @@ variables or dependencies. The web app uses its existing `server-only` 0.0.1 (MI
 `@opencharter/core` 0.0.0 (AGPL-3.0-or-later), Zod 4.6.7 (MIT), `@supabase/ssr` 0.12.7 (MIT)
 and `@supabase/supabase-js` 2.120.0 (MIT). The server uses Node's `randomUUID` for submission IDs.
 
+## Exact version review
+
+Open the selected version in its authorized workspace. The bare T55 version path opens page 1.
+`vaultReviewPath(scope, { documentId, versionId }, page, decisionId?)` in
+`apps/web/lib/vault/paths.ts` builds the same route with `?page=2` for a page selection, and
+optionally `&decision=<decision UUID>` for the verified source of a recorded decision. `page`
+is a canonical one-based integer from 1 through 256 and the worker verifies that the requested
+page exists. A decision selector requires its exact source page and is resolved from the
+authorized review's recorded decisions. The version renderer verifies the selected proposal's
+exact UTF-16 span against that page before focusing the highlight. An unavailable source shows
+a fixed message. Use `prefetch={false}` so that opening the link initiates the read. The URL carries
+only the scoped resource IDs, the page number and the optional decision ID.
+
+The signed original stays available through the exact-version download control. The review
+reads one extracted text page at a time and displays processing status and the immutable
+proposals and recorded decisions. Page search runs locally. An explicit page or source button
+loads its page through an uncached Server Action. Queued processing checks the selected version
+and page at most six times at 2.5-second intervals while the view stays open. The refresh button
+requests the selected page on demand. Privileged versions have no extracted review or polling.
+
+Accept, correct and dismiss each submit one explicit decision. Controls require a current
+version and write authority, and the write rechecks both. Each action checks the configured
+public origin, host and fetch site and uses the render-bound user, company, scope and version.
+Correction input stays in the POST body. A subsequent authorized review read refreshes
+provenance and checks the recorded outcome after a lost response. No write is retried
+automatically. The page shows the original suggestion, reviewed value where applicable,
+reviewer, UTC time and source on reload.
+
+The page uses the existing Next.js 16.4.6, React 19.3.1 and Zod 4.6.7 (MIT),
+`@opencharter/core` and `@opencharter/ui` 0.0.0 (AGPL-3.0-or-later), and the configured
+`APP_URL`. There are no new settings, dependencies or licence changes.
+[Disposable browser checks](vault-browser-testing.md#company-scoped-extraction)
+
 ## Dependency and runtime check
 
 The worker links local `@opencharter/core` 0.0.0 (AGPL-3.0-or-later) through `workspace:*`.

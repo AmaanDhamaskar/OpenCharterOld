@@ -10,7 +10,7 @@ the current folder.
 | --- | --- |
 | Catalog | `/` with optional `folder` and `after` |
 | Document and version history | `/<documentId>` with optional `before` |
-| Exact version | `/<documentId>/versions/<versionId>` |
+| Exact version | `/<documentId>/versions/<versionId>` with optional `page` and `decision` |
 
 The `after` cursor consists of the last visible document's UTC creation timestamp in
 `YYYY-MM-DDTHH:mm:ss.ffffffZ` format, one tilde and its UUID.
@@ -26,18 +26,21 @@ The route authorizes the session for the workspace and passes its verified defau
 company, it denies the request before querying. Supabase RLS continues to authorize every read,
 including Legal privilege. Exact reads require both IDs to match within that tenant and scope.
 A missing, inaccessible or mismatched record uses the same unavailable page. Metadata fetches
-skip caching and the app disables prefetch for vault links. These views display metadata only.
+skip caching and the app disables prefetch for vault links. The catalog and version history
+display metadata. Opening a nonprivileged exact version also opens its audited review.
 
 - **T16 and T17.** The shared catalog, history and exact-version views live in
   `apps/web/app/(workspace)/_vault/`. Their server-rendered data comes from the [metadata
   readers](vault-listing.md). Use the displayed head ID and revision for writes, and the displayed
   exact version ID for audited downloads and review. [Vault actions](vault-actions.md)
-- **T18.** Build links from authorized, nonprivileged search results. Resolve the result's exact
-  version in its workspace when linking to a passage.
+- **T18.** Build links from authorized, nonprivileged search results with
+  `vaultReviewPath(scope, { documentId, versionId }, source.page)`. The review opens that page
+  of the exact version. Use `prefetch={false}` on the link. [Review navigation](term-review-wire.md#exact-version-review)
 - **T19 through T22.** Resolve profile, evidence and event references with `getVaultVersion` in the
   source workspace. Use its returned parent ID when an existing reference stores only a version
   ID. Build a link only after that live read authorizes it. A link to source content in a historical
-  view must use the cited version ID, even when the document head has advanced.
+  view must use the cited version ID, even when the document head has advanced. The review route
+  also accepts a verified recorded decision source from T22. [Selected events](workspace-history.md#links-for-a-selected-event)
 
 These routes use the existing Supabase Data API configuration and the repository's Next.js
 16.4.6, React 19.3.1 and Zod 4.6.7 dependencies (MIT). No configuration, dependency or licence

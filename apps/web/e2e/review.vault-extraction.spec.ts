@@ -1,0 +1,412 @@
+import type { Locator, Page } from "@playwright/test";
+import { z } from "zod";
+import {
+  lumenAgreementExpectations,
+  lumenPrivilegedMemoSearchMarker,
+} from "../../worker/src/documents/lumen-agreement-fixture";
+import { vaultPath, vaultReviewPath } from "../lib/vault/paths";
+import { expect, signIn } from "./auth.fixture";
+import {
+  test,
+  uploadLumenAgreement,
+  uploadLumenPrivilegedMemo,
+} from "./extraction.fixture";
+
+type Term = (typeof lumenAgreementExpectations)[1][number];
+
+function proposal(page: Page, term: { value: string }) {
+  return page.getByRole("article").filter({
+    has: page.getByText(term.value, { exact: true }),
+  });
+}
+
+async function verifySource(page: Page, card: Locator, term: Term) {
+  await card
+    .getByRole("button", { name: /^Show .* source on page/u })
+    .press("Enter");
+  const region = page.getByRole("region", {
+    name: `Page ${term.page}`,
+    exact: true,
+  });
+  const mark = region.locator("mark");
+  await expect(mark).toHaveCount(1);
+  await expect(mark).toBeFocused();
+  await expect(mark).toHaveText(term.quote);
+  const { text, start, end } = await mark.evaluate((highlight) => {
+    const start = highlight.previousSibling?.textContent?.length ?? 0;
+    return {
+      text: highlight.parentElement?.textContent ?? "",
+      start,
+      end: start + (highlight.textContent?.length ?? 0),
+    };
+  });
+  let expectedStart = -1;
+  for (let occurrence = 0; occurrence < term.occurrence; occurrence++) {
+    expectedStart = text.indexOf(term.quote, expectedStart + 1);
+    expect(expectedStart).toBeGreaterThanOrEqual(0);
+  }
+  expect(start).toBe(expectedStart);
+  expect(end).toBe(expectedStart + term.quote.length);
+  return text;
+}
+
+test("accepts every term on the signed agreement and reloads its exact recorded evidence", async ({
+  page,
+  createUser,
+  authEnvironment,
+  extraction,
+}) => {
+  const { companyId } = extraction;
+  const reviewer = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["record"],
+  });
+  const target = await uploadLumenAgreement(reviewer, companyId);
+  const { documentId, versionId } = target;
+  const versionPath = vaultPath("record", target);
+  const terms = lumenAgreementExpectations[1];
+  await extraction.waitForExtraction(target);
+  await signIn(page, reviewer);
+  await page.setViewportSize({ width: 360, height: 740 });
+
+  await page.goto(vaultPath("record", { documentId }));
+  const version = page.getByRole("link", { name: "Version 1", exact: true });
+  await expect(version).toHaveAttribute("href", versionPath);
+  await version.focus();
+  expect(
+    authEnvironment.query(`
+    select count(*) from public.audit_log
+    where company_id = '${companyId}' and resource_id = '${documentId}'
+      and details ->> 'purpose' = 'review';
+  `),
+  ).toBe("0");
+  await version.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Download original" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Page 1", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(terms.length);
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
+
+  await page
+    .getByRole("button", { name: "Next page", exact: true })
+    .press("Enter");
+  await expect(
+    page.getByRole("region", { name: "Page 2", exact: true }),
+  ).toContainText("Simulated signatures");
+  await page
+    .getByRole("button", { name: "Previous page", exact: true })
+    .press("Enter");
+  await expect(
+    page.getByRole("region", { name: "Page 1", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("searchbox", { name: "Search this page" })
+    .fill("fictional local search");
+  await expect(page.getByText("No matches on this page.")).toBeVisible();
+  expect(page.url()).not.toContain("?");
+
+  for (const term of terms) {
+    const card = proposal(page, term);
+    const text = await verifySource(page, card, term);
+    if (term.field === "noticePeriod")
+      expect(text).toContain("Delivery example");
+    if (term.field === "executionDate")
+      expect(text).toContain("/s/ Elin Raymere");
+    await card
+      .getByRole("button", { name: "Accept", exact: true })
+      .press("Enter");
+    await expect(card.getByText("Accepted", { exact: true })).toBeFocused();
+  }
+
+  const reloaded = await page.reload();
+  expect(reloaded?.headers()["cache-control"]).toContain("no-store");
+  await expect(page.getByText("Accepted", { exact: true })).toHaveCount(
+    terms.length,
+  );
+  for (const term of terms) {
+    const card = proposal(page, term);
+    await expect(card.locator("dd").last()).toHaveText(term.value);
+    await expect(card).toContainText(`Reviewer ${reviewer.id}`);
+    await expect(card.locator("time")).toHaveAttribute(
+      "datetime",
+      /T\d{2}:\d{2}:\d{2}/u,
+    );
+  }
+  const decisionId = z.guid().parse(
+    authEnvironment.query(`
+    select id from public.document_term_decisions
+    where company_id = '${companyId}' and document_id = '${documentId}'
+      and document_version_id = '${versionId}' and proposal_index = 4;
+  `),
+  );
+  expect(
+    authEnvironment.query(`
+    select
+      (select count(*) from public.events
+        where company_id = '${companyId}' and created_by = '${reviewer.id}'
+          and kind = 'vault.document.term_decided' and payload #>> '{after,action}' = 'confirm'
+          and payload #>> '{source,document_id}' = '${documentId}'
+          and payload #>> '{source,document_version_id}' = '${versionId}'),
+      (select count(*) from public.audit_log
+        where company_id = '${companyId}' and created_by = '${reviewer.id}'
+          and resource_id = '${documentId}' and action = 'vault.document.term_decided'
+          and details ->> 'document_version_id' = '${versionId}'),
+      (select count(distinct details ->> 'material') from public.audit_log
+        where company_id = '${companyId}' and created_by = '${reviewer.id}'
+          and resource_id = '${documentId}' and action = 'vault.document.read'
+          and details ->> 'document_version_id' = '${versionId}' and details ->> 'purpose' = 'review');
+  `),
+  ).toBe(`${terms.length}|${terms.length}|3`);
+
+  await page.goto(vaultReviewPath("record", target, 2));
+  await expect(
+    page.getByRole("region", { name: "Page 2", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("mark")).toHaveCount(0);
+  await page.goto(vaultReviewPath("record", target, 2, decisionId));
+  const mark = page
+    .getByRole("region", { name: "Page 2", exact: true })
+    .locator("mark");
+  await expect(mark).toBeFocused();
+  await expect(mark).toHaveText(terms[4].quote);
+  expect(
+    await mark.evaluate((node) => node.previousSibling?.textContent),
+  ).toMatch(/Notice Period: $/u);
+  await page.goto(vaultReviewPath("record", target, 1, decisionId));
+  await expect(page.getByText("Decision source unavailable.")).toBeVisible();
+  await expect(page.locator("mark")).toHaveCount(0);
+  await page.goto(vaultReviewPath("record", target, 256));
+  await expect(
+    page.getByRole("region", { name: "Document review" }).getByRole("alert"),
+  ).toHaveText("Review page unavailable.");
+  await expect(page.getByRole("article")).toHaveCount(0);
+});
+
+test("records exact corrections and dismissals, recovers a lost acknowledgement and rejects a stale head", async ({
+  page,
+  createUser,
+  authEnvironment,
+  extraction,
+}) => {
+  const { companyId } = extraction;
+  const reviewer = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["record"],
+  });
+  const original = await uploadLumenAgreement(reviewer, companyId);
+  await extraction.waitForExtraction(original);
+  await signIn(page, reviewer);
+  const term = lumenAgreementExpectations[1][0];
+  const card = proposal(page, term);
+  await page.goto(vaultPath("record", original));
+  const staleButton = card.getByRole("button", { name: "Accept", exact: true });
+  await expect(staleButton).toBeVisible();
+
+  const current = await uploadLumenAgreement(reviewer, companyId, 2, original);
+  await staleButton.press("Enter");
+  await expect(
+    page.getByText("The version or decision changed.", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("This historical version is read-only."),
+  ).toBeVisible();
+  await expect(staleButton).toHaveCount(0);
+
+  await extraction.waitForExtraction(current);
+  const versionPath = vaultPath("record", current);
+  await page.goto(versionPath);
+  const correction = "  <b>Fictional correction</b>  ";
+  await card
+    .getByRole("button", { name: "Correct", exact: true })
+    .press("Enter");
+  const field = card.getByRole("textbox", { name: "Replacement value" });
+  await expect(field).toBeFocused();
+  expect(await field.evaluate((node) => node.closest("form"))).toBeNull();
+  await field.fill("   ");
+  const save = card.getByRole("button", { name: "Save correction" });
+  await save.press("Enter");
+  await expect(
+    page.getByRole("region", { name: "Document review" }).getByRole("alert"),
+  ).toHaveText("Check the replacement value and its format before saving.");
+  await field.fill(correction);
+
+  // Lose the first action response after the server has processed the POST.
+  // The second POST may only read the recorded outcome.
+  let posts = 0;
+  const matchingPath = (url: URL) => url.pathname === versionPath;
+  await page.route(matchingPath, async (route) => {
+    if (route.request().method() === "POST" && ++posts === 1) {
+      const response = await route.fetch();
+      await response.dispose();
+      await route.abort();
+    } else {
+      await route.continue();
+    }
+  });
+  await save.press("Enter");
+  await expect(card.getByText("Corrected", { exact: true })).toBeFocused();
+  expect(posts).toBe(2);
+  expect(page.url()).toMatch(new RegExp(`${versionPath}$`, "u"));
+  await page.unroute(matchingPath);
+  const dismissed = proposal(page, lumenAgreementExpectations[2][3]);
+  await dismissed
+    .getByRole("button", { name: "Dismiss", exact: true })
+    .press("Enter");
+  await expect(dismissed.getByText("Dismissed", { exact: true })).toBeFocused();
+
+  await page.reload();
+  expect(await card.locator("dd").last().textContent()).toBe(correction);
+  await expect(card.locator("dd b")).toHaveCount(0);
+  await expect(
+    dismissed.getByText("Reviewed value", { exact: true }),
+  ).toHaveCount(0);
+  expect(
+    authEnvironment.query(`
+    select document_version_id, proposal_index, action, count(*)
+    from public.document_term_decisions
+    where company_id = '${companyId}' and document_id = '${original.documentId}'
+    group by document_version_id, proposal_index, action order by proposal_index;
+  `),
+  ).toBe(`${current.versionId}|0|correct|1\n${current.versionId}|3|dismiss|1`);
+
+  authEnvironment.query(`
+    delete from public.memberships where company_id = '${companyId}' and user_id = '${reviewer.id}';
+  `);
+  await proposal(page, lumenAgreementExpectations[2][2])
+    .getByRole("button", { name: "Accept", exact: true })
+    .press("Enter");
+  await expect(page.getByText("Document review is unavailable.")).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  expect(
+    authEnvironment.query(`
+    select count(*) from public.document_term_decisions
+    where company_id = '${companyId}' and document_id = '${original.documentId}';
+  `),
+  ).toBe("2");
+});
+
+test("keeps foreign and privileged content out of exact review navigation", async ({
+  page,
+  browser,
+  createCompany,
+  createUser,
+  authEnvironment,
+  extraction,
+}) => {
+  const { companyId } = extraction;
+  const counsel = await createUser({
+    companyId,
+    role: "counsel",
+    workspaceScopes: ["legal"],
+  });
+  const member = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["record"],
+  });
+  const other = await createCompany("Fictional company outside review");
+  const outsider = await createUser({
+    companyId: other,
+    role: "member",
+    workspaceScopes: ["record"],
+  });
+  const memo = await uploadLumenPrivilegedMemo(counsel, companyId);
+  const agreement = await uploadLumenAgreement(member, companyId);
+  await extraction.waitForExtraction(agreement);
+
+  const agreementPage = vaultReviewPath("record", agreement, 2);
+  await page.goto(agreementPage);
+  await expect(page).toHaveURL(/\/sign-in$/u);
+  await signIn(page, outsider);
+  await page.goto(agreementPage);
+  await expect(
+    page.getByRole("heading", { name: "Page unavailable", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(0);
+
+  const legal = await browser.newContext();
+  try {
+    const legalPage = await legal.newPage();
+    await signIn(legalPage, counsel);
+    await legalPage.goto(vaultReviewPath("legal", memo, 1));
+    await expect(
+      legalPage.getByText(
+        "Extracted review is unavailable for privileged documents.",
+      ),
+    ).toBeVisible();
+    await expect(
+      legalPage.getByRole("button", { name: "Download original" }),
+    ).toBeVisible();
+    await expect(
+      legalPage.getByText(lumenPrivilegedMemoSearchMarker),
+    ).toHaveCount(0);
+    await expect(
+      legalPage.getByRole("button", { name: "Refresh review" }),
+    ).toHaveCount(0);
+  } finally {
+    await legal.close();
+  }
+  expect(
+    authEnvironment.query(`
+    select count(*) from public.audit_log
+    where company_id = '${companyId}' and details ->> 'purpose' = 'review'
+      and resource_id in ('${memo.documentId}', '${agreement.documentId}');
+  `),
+  ).toBe("0");
+});
+
+test("bounds queued review polling to the selected version and allows an explicit refresh", async ({
+  page,
+  createCompany,
+  createUser,
+}) => {
+  const companyId = await createCompany("Fictional queued review company");
+  const member = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["record"],
+  });
+  // The disposable worker only processes the separately configured extraction company.
+  const target = await uploadLumenAgreement(member, companyId);
+  const reviewPath = vaultPath("record", target);
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname.startsWith("/vault/")
+    ) {
+      reads.push(new URL(request.url()).pathname);
+    }
+  });
+  await signIn(page, member);
+  await page.clock.install();
+  await page.goto(reviewPath);
+  await expect(
+    page.getByText("Document processing is in progress."),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Processing is still in progress. Refresh the review to check again.",
+    ),
+  ).toBeVisible({ timeout: 35_000 });
+  expect(reads).toEqual(Array.from({ length: 6 }, () => reviewPath));
+  await page.clock.fastForward(30_000);
+  await expect(page.getByRole("article")).toHaveCount(0);
+  expect(reads).toHaveLength(6);
+  await page.getByRole("button", { name: "Refresh review" }).press("Enter");
+  await expect.poll(() => reads.length).toBe(7);
+  await expect(
+    page.getByText("Document processing is in progress."),
+  ).toBeVisible();
+});

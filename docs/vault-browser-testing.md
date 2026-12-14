@@ -81,6 +81,13 @@ proposals, with one completion event. It verifies the authorized worker review a
 entries, a foreign company denial, an unclaimed job in that company, and a saved privileged
 version with no job, derivative or review audit.
 
+`review.vault-extraction.spec.ts` exercises keyboard review on the signed two-page agreement.
+It checks each accepted value against the fixture's exact UTF-16 source, including the second
+occurrence of the repeated notice phrase. The suite also checks reviewed provenance after reload,
+exact page and recorded decision links, corrections, dismissals, a lost acknowledgement,
+an outdated head, revoked write access, bounded polling, and unauthenticated, foreign-company
+and privileged navigation. Assertions use the isolated fixture database and audit events.
+
 This option reuses the workspace's Node 24, Playwright 1.65.1 (Apache-2.0), Next.js 16.4.6 (MIT)
 and Supabase CLI 3.5.0 (MIT), plus the web workspace's Zod 4.6.7 (MIT). See the system parser and
 sandbox versions and licences in the [existing prerequisites](converter-sandbox.md#runtime-prerequisites).

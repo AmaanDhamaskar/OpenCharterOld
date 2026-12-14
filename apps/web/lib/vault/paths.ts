@@ -1,4 +1,8 @@
-import { workspaceScopeSchema, type WorkspaceScope } from "@opencharter/core";
+import {
+  reviewRequestSchema,
+  workspaceScopeSchema,
+  type WorkspaceScope,
+} from "@opencharter/core";
 import { z } from "zod";
 import {
   vaultCatalogCursorSchema,
@@ -44,6 +48,17 @@ const historyQuery = z.strictObject({
     .optional(),
 });
 
+const reviewPage = reviewRequestSchema.shape.page;
+const versionQuery = z.strictObject({
+  page: z
+    .string()
+    .regex(/^[1-9][0-9]{0,2}$/u)
+    .transform(Number)
+    .pipe(reviewPage)
+    .optional(),
+  decision: vaultIdSchema.optional(),
+});
+
 export function readVaultRoute(segments: string[] | undefined, query: unknown) {
   if (!segments) {
     const result = catalogQuery.safeParse(query);
@@ -57,9 +72,17 @@ export function readVaultRoute(segments: string[] | undefined, query: unknown) {
     const ids = z
       .tuple([vaultIdSchema, z.literal("versions"), vaultIdSchema])
       .safeParse(segments);
-    if (ids.success && z.strictObject({}).safeParse(query).success) {
+    const result = versionQuery.safeParse(query);
+    if (ids.success && result.success) {
       const [documentId, , versionId] = ids.data;
-      return { type: "version", documentId, versionId } as const;
+      const { page, decision } = result.data;
+      if (decision && page === undefined) return null;
+      return {
+        type: "version",
+        documentId,
+        versionId,
+        ...result.data,
+      } as const;
     }
   }
   return null;
@@ -85,4 +108,16 @@ export function vaultHistoryPath(
   return before === undefined
     ? path
     : `${path}?before=${vaultVersionNumberSchema.parse(before)}`;
+}
+
+export function vaultReviewPath(
+  scope: WorkspaceScope,
+  target: Required<VaultTarget>,
+  page: number,
+  decisionId?: string,
+) {
+  const query = new URLSearchParams({ page: String(reviewPage.parse(page)) });
+  if (decisionId !== undefined)
+    query.set("decision", vaultIdSchema.parse(decisionId));
+  return `${vaultPath(scope, target)}?${query}`;
 }
