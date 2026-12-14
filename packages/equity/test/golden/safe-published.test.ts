@@ -52,6 +52,7 @@ describe.each(fixtures)("$id", ({ inputs, expected }) => {
   const { capitalization, safes, financing } = inputs;
   const safeA = BigInt(expected.safes["safe-a"].wholeShares);
   const safeB = BigInt(expected.safes["safe-b"].wholeShares);
+  const proRataParticipant = financing.proRataParticipant as keyof typeof safes;
   const poolIncrease = BigInt(financing.poolIncreaseShares);
   const before = {
     founders: BigInt(capitalization.commonShares),
@@ -64,6 +65,7 @@ describe.each(fixtures)("$id", ({ inputs, expected }) => {
     "available-options": BigInt(capitalization.availableOptions),
   };
   const beforeShares = sum(before);
+  const afterConversion = { ...before, "safe-a": safeA, "safe-b": safeB };
   const conversionShares = beforeShares + safeA + safeB;
 
   it("reconciles prices, conversion entitlements and share fractions", () => {
@@ -85,6 +87,7 @@ describe.each(fixtures)("$id", ({ inputs, expected }) => {
       const result = expected.safes[key];
       const cap = BigInt(terms.postMoneyCapUsd);
       const purchase = BigInt(terms.purchaseUsd);
+      expect(["cap", "round"]).toContain(result.conversionBasis);
       const [capNumerator, capDenominator] = ratio(result.capPriceUsd);
       expect(capNumerator * conversionShares).toBe(cap * capDenominator);
       const useCap = result.conversionBasis === "cap";
@@ -143,12 +146,9 @@ describe.each(fixtures)("$id", ({ inputs, expected }) => {
     expect(lead).toBe(
       (BigInt(financing.leadCashTargetUsd) * priceDenominator) / priceNumerator,
     );
+    expect(proRataParticipant).toBe("safe-b");
     expect(proRata).toBe(
-      (total *
-        BigInt(
-          expected.safes[financing.proRataParticipant as "safe-b"].wholeShares,
-        )) /
-        conversionShares,
+      (total * afterConversion[proRataParticipant]) / conversionShares,
     );
     expect(lead + proRata + other).toBe(total);
     expect(other).toBeGreaterThanOrEqual(0n);
@@ -161,10 +161,11 @@ describe.each(fixtures)("$id", ({ inputs, expected }) => {
 
   it("reconciles before, converted and closed ownership by participant and class", () => {
     const ownership = expected.ownership;
-    const afterConversion = { ...before, "safe-a": safeA, "safe-b": safeB };
     const afterFinancing = {
       ...afterConversion,
-      "safe-b": safeB + BigInt(expected.financing.proRataShares),
+      [proRataParticipant]:
+        afterConversion[proRataParticipant] +
+        BigInt(expected.financing.proRataShares),
       lead: BigInt(expected.financing.leadShares),
       "other-new": BigInt(expected.financing.otherNewShares),
       "available-options": before["available-options"] + poolIncrease,

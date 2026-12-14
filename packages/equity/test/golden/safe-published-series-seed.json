@@ -2,9 +2,9 @@
   "id": "series-seed",
   "simulatorExitCase": false,
   "source": {
-    "url": "https://bookface-static.ycombinator.com/assets/ycdc/SAFE%20User%20Guide-a47c6588327d73aa2799e61ed7c2cae9f1a0ee9acfa9c43b62039dc06e715832.pdf",
+    "url": "https://bookface-static.ycombinator.com/assets/ycdc/SAFE%20User%20Guide-a47c6588327d73aa2799e61ed7c2cae9f1a0ee9acfa9c43b62039dc06e715832.pdf#page=22",
     "edition": "Linked 33-page Post-Money SAFE User Guide with February 2023 v1.2 changelog",
-    "location": "Appendix II, Example 1, question 5, PDF pages 23\u201325",
+    "location": "Appendix II, Example 1, question 5, PDF pages 22\u201324",
     "reported": {
       "roundPriceUsd": "0.6577",
       "safeAShares": "590334",

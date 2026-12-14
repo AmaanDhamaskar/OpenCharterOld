@@ -9,7 +9,7 @@ from the worked scenarios, with fictional participant labels. [YC startup docume
 | Scenario | Source location | Fixture |
 | --- | --- | --- |
 | Series A, both SAFEs convert at their caps | Appendix II, Example 1, question 2, PDF pages 19–21 | [safe-published-series-a.json][series-a] |
-| Series Seed, one SAFE converts at the round price | Appendix II, Example 1, question 5, PDF pages 23–25 | [safe-published-series-seed.json][series-seed] |
+| Series Seed, one SAFE converts at the round price | Appendix II, Example 1, question 5, PDF pages 22–24 | [safe-published-series-seed.json][series-seed] |
 
 ## Capitalization and rounding
 
@@ -92,7 +92,7 @@ fully diluted shares at close.
 The guide uses its displayed $0.6577 quote to calculate 1,216,360 SAFE B conversion shares
 and 3,344,990 new shares. Its 1,216,360-share figure feeds the 590,334-share SAFE A result.
 It uses 10.3% as the pro rata rate. The fixtures use the exact round price and SAFE B’s
-actual fraction of conversion capitalization. [Guide, PDF pp. 23–25][yc-seed]
+actual fraction of conversion capitalization. [Guide, PDF pp. 22–24][yc-seed]
 
 ## Verification and distribution
 
@@ -105,6 +105,6 @@ version or licensing changes.
 [yc-documents]: https://www.ycombinator.com/documents
 [yc-guide]: https://bookface-static.ycombinator.com/assets/ycdc/SAFE%20User%20Guide-a47c6588327d73aa2799e61ed7c2cae9f1a0ee9acfa9c43b62039dc06e715832.pdf
 [yc-a]: https://bookface-static.ycombinator.com/assets/ycdc/SAFE%20User%20Guide-a47c6588327d73aa2799e61ed7c2cae9f1a0ee9acfa9c43b62039dc06e715832.pdf#page=19
-[yc-seed]: https://bookface-static.ycombinator.com/assets/ycdc/SAFE%20User%20Guide-a47c6588327d73aa2799e61ed7c2cae9f1a0ee9acfa9c43b62039dc06e715832.pdf#page=23
+[yc-seed]: https://bookface-static.ycombinator.com/assets/ycdc/SAFE%20User%20Guide-a47c6588327d73aa2799e61ed7c2cae9f1a0ee9acfa9c43b62039dc06e715832.pdf#page=22
 [series-a]: ../packages/equity/test/golden/safe-published-series-a.json
 [series-seed]: ../packages/equity/test/golden/safe-published-series-seed.json
