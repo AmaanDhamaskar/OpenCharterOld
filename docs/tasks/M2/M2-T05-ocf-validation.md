@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T05-ocf-validation |
 | Base | milestone/M2 |
 | Depends on | T01, T02 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T01, T02.
+
+- in_progress — Executor assigned offline validation and separate equity package entry. Check all 188 v1.2.1 schema registrations including versioned dispatchers. Document new dependency pins and licences.
