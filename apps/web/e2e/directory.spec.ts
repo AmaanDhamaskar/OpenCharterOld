@@ -1,4 +1,5 @@
 import { expect, signIn, test } from "./auth.fixture";
+import "./appointment-cases";
 
 const directoryPath = "/record/directory";
 
