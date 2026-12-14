@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T03-safe-examples |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Ready for assignment.
+
+- in_progress — Executor assigned independent primary-source derivations with fictional labels. Do not depend on engine implementation.
