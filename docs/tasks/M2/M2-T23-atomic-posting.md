@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T23-atomic-posting |
 | Base | milestone/M2 |
 | Depends on | T22, T48, T25, T56, T58 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Keep execution receipts compatible with T56 while retaining the T25 limits and atomicity requirements.
 
 - todo — Require the non-repeating grant version before consuming any approval. Preserve T25 capacity constraints and T56 receipts.
+
+- in_progress — Sole migration executor assigned atomic posting. Recheck approved identities and capacity under lock, consume once, permit safe receipt recovery. Include T56 receipt, T25 cumulative page bounds and rollback and race tests.
