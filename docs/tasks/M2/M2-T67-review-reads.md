@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T67-review-reads |
 | Base | milestone/M2 |
 | Depends on | T25, T57, T60, T66 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 2 confirmed the error mapping fix. The session helper can still dispatch after the deadline when the timer is late.
 
 - changes_requested — Fix 2 assigned. Permit an optional monotonic guard in web lib/auth/session.ts and lib/auth/supabase.ts for the review client's verified Auth requests. Preserve other callers and check browser regressions.
+
+- in_review — PR #146 at ae651ce. Third independent review assigned for full read and recovery protocol, monotonic Auth guard and browser compatibility.
