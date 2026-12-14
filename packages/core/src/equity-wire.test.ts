@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   equityCommandSchema,
   equityResponseSchema,
@@ -104,6 +104,21 @@ const acknowledgement = {
 };
 const encode = (value: unknown) => utf8.encode(JSON.stringify(value));
 
+function withoutJsonParse<T>(
+  message: string,
+  parseMessage: (bytes: Uint8Array) => T,
+): T {
+  const bytes = utf8.encode(message);
+  const parse = vi.spyOn(JSON, "parse");
+  try {
+    const result = parseMessage(bytes);
+    expect(parse).not.toHaveBeenCalledWith(message);
+    return result;
+  } finally {
+    parse.mockRestore();
+  }
+}
+
 function bindSubmission<T extends typeof native | typeof imported>(
   proposal: T,
 ) {
@@ -193,6 +208,7 @@ describe("Equity commands", () => {
     "1.0",
     " 1",
     "1\n",
+    "9223372036854775807",
     "9223372036854775808",
     0,
   ])(
@@ -205,13 +221,15 @@ describe("Equity commands", () => {
     },
   );
 
-  it.each(["0", "9223372036854775807"])(
-    "accepts the bigint boundary %s exactly",
+  it.each(["0", "9223372036854775806"])(
+    "accepts the prior revision boundary %s exactly",
     (expected_revision) => {
-      expect(
-        equityCommandSchema.parse({ ...native, expected_revision })
-          .expected_revision,
-      ).toBe(expected_revision);
+      for (const command of [native, imported, execution]) {
+        expect(
+          equityCommandSchema.parse({ ...command, expected_revision })
+            .expected_revision,
+        ).toBe(expected_revision);
+      }
     },
   );
 
@@ -316,14 +334,35 @@ describe("Equity commands", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("preserves portable OCF names with or without extensions", async () => {
+    const files = [
+      "Manifest",
+      "Transactions.JSON",
+      "Data_1-a.V2",
+      "a".repeat(128),
+    ].map((name) => ({ ...manifest, name }));
+    const command = await bindSubmission({ ...imported, files });
+    await expect(parseEquityCommand(encode(command))).resolves.toEqual(command);
+  });
+
   it("rejects ambiguous or unsafe import labels", () => {
     for (const name of [
-      "manifest.JSON",
       "..json",
       "..\\manifest.json",
       "../manifest.json",
       "nested/manifest.json",
       "file..json",
+      "file._json",
+      "file.-json",
+      "file.",
+      "file name.json",
+      "månifest.json",
+      "CON",
+      "prn.json",
+      "Aux.data",
+      "NuL.json",
+      "COM0.tar.json",
+      "lpt9",
       "https://example.test/file.json",
       "file.json\n",
       `${"a".repeat(124)}.json`,
@@ -413,6 +452,41 @@ describe("Equity commands", () => {
         ],
       }).success,
     ).toBe(false);
+  });
+
+  it("parses the largest permitted evidence and file arrays together", async () => {
+    const evidence = Array.from(
+      { length: equityWireLimits.evidenceLinks },
+      (_, index) => ({
+        ...evidenceLink,
+        transaction_id: `tx-${index}":{[,,]}\\`,
+      }),
+    );
+    const files = Array.from(
+      { length: equityWireLimits.importFiles },
+      (_, index) => ({ ...manifest, name: `file-${index}` }),
+    );
+    const command = await bindSubmission({ ...imported, evidence, files });
+    await expect(parseEquityCommand(encode(command))).resolves.toEqual(command);
+  });
+
+  it.each([
+    [
+      "nested containers",
+      `{"extra":${"[".repeat(10_000)}"leaf"${"]".repeat(10_000)}}`,
+    ],
+    ["array entries", `{"extra":[${'"x",'.repeat(75_000)}"x"]}`],
+    [
+      "object members",
+      `{"extra":{${Array.from({ length: 75_000 }, (_, index) => `"key${index}":"x"`).join(",")}}`,
+    ],
+  ])("rejects excessive %s before JSON.parse", async (_, message) => {
+    expect(utf8.encode(message).byteLength).toBeLessThan(
+      equityWireLimits.commandBytes,
+    );
+    await expect(
+      withoutJsonParse(message, parseEquityCommand),
+    ).resolves.toBeUndefined();
   });
 
   it("rejects duplicate keys, noncanonical outer JSON and invalid UTF-8", async () => {
@@ -537,6 +611,47 @@ describe("Equity responses", () => {
     }
   });
 
+  it("acknowledges a final posting at the bigint ceiling", async () => {
+    const command = { ...execution, expected_revision: "9223372036854775806" };
+    const response = {
+      ...acknowledgement,
+      receipt: {
+        ...executionReceipt,
+        expected_revision: command.expected_revision,
+        ledger_revision: "9223372036854775807",
+      },
+    };
+    await expect(parseEquityCommand(encode(command))).resolves.toEqual(command);
+    const parsed = parseEquityResponse(encode(response));
+    expect(parsed).toEqual(response);
+    expect(parsed && matchesEquityResponse(parsed, command)).toBe(true);
+
+    const receipt = { ...proposedReceipt, intent: native.intent };
+    const proposal = {
+      command: native.command,
+      submission_sha256: native.submission_sha256,
+    };
+    expect(
+      parseEquityResponse(
+        encode({
+          ...proposal,
+          receipt: { ...receipt, expected_revision: command.expected_revision },
+        }),
+      ),
+    ).toBeDefined();
+    expect(
+      parseEquityResponse(
+        encode({
+          ...proposal,
+          receipt: {
+            ...receipt,
+            expected_revision: response.receipt.ledger_revision,
+          },
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
   it("rejects duplicate receipt keys and overlong responses", () => {
     const duplicate = JSON.stringify(acknowledgement).replace(
       '"receipt":{',
@@ -546,5 +661,15 @@ describe("Equity responses", () => {
     expect(
       parseEquityResponse(new Uint8Array(equityWireLimits.responseBytes + 1)),
     ).toBeUndefined();
+  });
+
+  it.each([
+    ["nested containers", '{"receipt":{"extra":{}}}'],
+    ["array entries", `{"receipt":[${'"x",'.repeat(32)}"x"]}`],
+  ])("rejects excessive response %s before JSON.parse", (_, message) => {
+    expect(utf8.encode(message).byteLength).toBeLessThan(
+      equityWireLimits.responseBytes,
+    );
+    expect(withoutJsonParse(message, parseEquityResponse)).toBeUndefined();
   });
 });

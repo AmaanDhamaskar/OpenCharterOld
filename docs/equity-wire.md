@@ -18,19 +18,24 @@ All fields are required. Every command includes `command`, `intent`, `company_id
 | `propose_import` | `import_ocf` | `submission_id`, `submission_sha256`, `files`, `evidence` |
 | `execute_approved` | `post_native` or `import_ocf` | `request_id`, `decision_id`, `review_sha256`, `batch_sha256` |
 
-UUIDs use lowercase hyphenated spelling. Revisions are decimal strings between `0` and
-`9223372036854775807` inclusive, with leading zeroes excluded. Timestamps use UTC PostgreSQL
-JSON spelling, `YYYY-MM-DDTHH:MM:SS[.fraction]+00:00`. Include up to six fractional digits and
-omit trailing fractional zeroes. Canonicalize UTC strings directly when needed so the exact
-grant version survives. A JavaScript `Date` preserves milliseconds and would lose the last
-three microsecond digits. SHA-256 values use 64 lowercase hexadecimal characters.
+UUIDs use lowercase hyphenated spelling. `expected_revision` is a decimal string between `0`
+and `9223372036854775806` inclusive. Revisions use canonical spelling without leading zeroes.
+Timestamps use UTC PostgreSQL JSON spelling, `YYYY-MM-DDTHH:MM:SS[.fraction]+00:00`. Include up to
+six fractional digits and omit trailing fractional zeroes. Canonicalize UTC strings directly
+when needed so the exact grant version survives. A JavaScript `Date` preserves milliseconds and
+would lose the last three microsecond digits. SHA-256 values use 64 lowercase hexadecimal
+characters.
 
 Use compact JSON as emitted by `JSON.stringify`, encoded as UTF-8. Object field order can vary.
-The byte parsers reject a BOM, invalid UTF-8, duplicate members, alternate JSON escapes and
-extra whitespace. Every schema rejects unexpected fields, including added credentials, approval
-flags and partial receipts. `equityCommandSchema` and `equityResponseSchema` validate decoded
-shape. Use `parseEquityCommand` and `parseEquityResponse` at the byte boundary for message
-limits and ambiguity checks. `parseEquityCommand` also verifies the proposal submission digest.
+The byte parsers bound outer JSON nesting and structural punctuation outside strings before
+parsing. The command allows a nesting depth of three, including the outer object, and up to
+74,072 opening braces, opening brackets, colons and commas combined. The response allows a depth
+of two and up to 32 such characters combined. The byte parsers reject a BOM, invalid UTF-8,
+duplicate members, alternate JSON escapes and extra whitespace. Every schema rejects unexpected
+fields, including added credentials, approval flags and partial receipts. `equityCommandSchema`
+and `equityResponseSchema` validate decoded shape. Use `parseEquityCommand` and
+`parseEquityResponse` at the byte boundary for message limits and ambiguity checks.
+`parseEquityCommand` also verifies the proposal submission digest.
 The transport applies its byte limit while reading the body and relays failures with a fixed
 error. Keep bearer credentials in the transport only.
 
@@ -50,10 +55,11 @@ existing authoritative posting result under the allowed retry rules.
 
 `objects_base64url` contains the complete UTF-8 native batch JSON array. An import carries
 `files`, an array of `{name, bytes_base64url}` entries for the manifest and every supplied sibling
-file. Each name is an ASCII basename of at most 128 characters, starting with an alphanumeric
-character and ending in `.json`. Within the name, letters, digits, underscore, hyphen and period
-are allowed. Double periods and case-insensitive duplicate names are rejected. Preserve names and
-array order. Names are data passed to the offline package decoder.
+file. Each name is a flat ASCII basename of at most 128 characters. It consists of dot-separated
+segments, each beginning with an ASCII letter or digit and containing only ASCII letters, digits,
+underscores or hyphens. The first segment cannot be `CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9` or
+`LPT0`–`LPT9`, regardless of case. Extensions are optional and names must be unique ignoring case.
+Preserve exact names and array order for the offline package decoder.
 
 Source frames use unpadded Base64url with a nonempty decoded body and zero unused tail bits.
 The schemas never decode or reserialize OCF JSON. After validating the envelope, pass the
@@ -107,8 +113,9 @@ review. Reuse the same `submission_id` and exact inputs for a retry of that logi
 An `execute_approved` reply carries `command` and a `receipt` with `company_id`, `actor_id`,
 `membership_id`, `membership_updated_at`, `intent`, `expected_revision`, `request_id`, `decision_id`,
 `review_sha256` and `batch_sha256`. T23 supplies `posting_id`, `posted_at` and `ledger_revision`
-from the committed posting. `ledger_revision` equals the expected prior revision plus one. The
-wire `decision_id` corresponds to the posting journal's `approval_id`.
+from the committed posting. `ledger_revision` equals the expected prior revision plus one and is
+a decimal string between `1` and `9223372036854775807` inclusive. The wire `decision_id`
+corresponds to the posting journal's `approval_id`.
 Authorized recovery of an already committed posting returns the original posting ID, timestamp
 and resulting revision. The resulting revision is the revision of that posting even if the
 ledger later advances. [T06 posting identity](equity-storage.md#approval-and-batch-identity)

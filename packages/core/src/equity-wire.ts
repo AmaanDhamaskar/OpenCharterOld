@@ -21,11 +21,11 @@ const sha256 = z
   .string()
   .length(64)
   .regex(/^[0-9a-f]+$/u);
-const maxRevision = "9223372036854775807";
-const revision = z
-  .string()
-  .regex(/^(0|[1-9][0-9]{0,18})$/u, { abort: true })
-  .refine((value) => value.length < maxRevision.length || value <= maxRevision);
+const revision = (max: string) =>
+  z
+    .string()
+    .regex(/^(0|[1-9][0-9]{0,18})$/u, { abort: true })
+    .refine((value) => value.length < max.length || value <= max);
 const utcTimestamp = z
   .string()
   .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{0,5}[1-9])?\+00:00$/u, {
@@ -39,7 +39,7 @@ const identity = {
   actor_id: uuid,
   membership_id: uuid,
   membership_updated_at: utcTimestamp,
-  expected_revision: revision,
+  expected_revision: revision("9223372036854775806"),
 };
 const encoder = new TextEncoder();
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -99,8 +99,11 @@ const importFile = z.strictObject({
   name: z
     .string()
     .max(equityWireLimits.fileNameLength, { abort: true })
-    .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*\.json$/u)
-    .refine((value) => !value.includes("..")),
+    .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*)*$/u)
+    .refine(
+      (value) =>
+        !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/iu.test(value),
+    ),
   bytes_base64url: base64url,
 });
 const importFiles = boundedArray(
@@ -168,7 +171,7 @@ const executionReceipt = z
   .strictObject({
     ...approvedRequest,
     posting_id: uuid,
-    ledger_revision: revision,
+    ledger_revision: revision("9223372036854775807"),
     posted_at: utcTimestamp,
   })
   .refine(
@@ -244,14 +247,66 @@ export async function equitySubmissionSha256(
   ).join("");
 }
 
+// The import envelope uses 22 markers for its root and two for its arrays.
+// Each evidence link and import file use up to nine and five markers,
+// respectively, including the comma separating it from another entry.
+const commandStructure = {
+  depth: 3,
+  markers:
+    24 + equityWireLimits.evidenceLinks * 9 + equityWireLimits.importFiles * 5,
+};
+const responseStructure = { depth: 2, markers: 32 };
+
+function hasBoundedStructure(
+  text: string,
+  limits: { depth: number; markers: number },
+): boolean {
+  let depth = 0;
+  let markers = 0;
+  let inString = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    if (inString) {
+      if (character === "\\") index += 1;
+      else if (character === '"') inString = false;
+      continue;
+    }
+    switch (character) {
+      case '"':
+        inString = true;
+        break;
+      case "{":
+      case "[":
+        depth += 1;
+        if (depth > limits.depth) return false;
+        // Openers, member colons and commas together bound containers and entries.
+        markers += 1;
+        break;
+      case "}":
+      case "]":
+        depth -= 1;
+        if (depth < 0) return false;
+        break;
+      case ":":
+      case ",":
+        markers += 1;
+        break;
+    }
+    if (markers > limits.markers) return false;
+  }
+  return depth === 0 && !inString;
+}
+
 function parseMessage<T>(
   bytes: Uint8Array,
   limit: number,
+  structure: { depth: number; markers: number },
   schema: z.ZodType<T>,
 ): T | undefined {
   if (bytes.byteLength > limit) return undefined;
   try {
     const text = utf8.decode(bytes);
+    if (!hasBoundedStructure(text, structure)) return undefined;
     const input: unknown = JSON.parse(text);
     const parsed = schema.safeParse(input);
     // JSON.stringify cannot reproduce duplicate members or alternate escapes.
@@ -269,6 +324,7 @@ export async function parseEquityCommand(
   const command = parseMessage(
     bytes,
     equityWireLimits.commandBytes,
+    commandStructure,
     equityCommandSchema,
   );
   if (!command || command.command === "execute_approved") return command;
@@ -283,6 +339,7 @@ export function parseEquityResponse(
   return parseMessage(
     bytes,
     equityWireLimits.responseBytes,
+    responseStructure,
     equityResponseSchema,
   );
 }
