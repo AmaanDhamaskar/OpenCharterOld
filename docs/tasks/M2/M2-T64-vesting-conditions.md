@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T64-vesting-conditions |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -67,3 +67,5 @@ I read the full implementation, fixtures, tests and fixes through b6a015f. The t
 - in_review — PR #131 at dc3cd83. Conflicts are isolated by prerequisite and preference group. Regression checks 450 independent sibling allocations in order. Fifth independent review assigned.
 
 - in_review — APPROVE. Hosted run 49327209360 passed. Independent comparisons passed for 1,200 calendar graphs, 260 same-day allocation graphs, seven allocation modes and 450 unrelated siblings.
+
+- done — PR #131 squash-merged. Condition vesting approved in round 5. Bounded date ranges and priority resolution verified. T18 composes both engines.
