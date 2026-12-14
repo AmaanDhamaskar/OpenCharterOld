@@ -24,6 +24,24 @@ and target company. Treat client-supplied assignments and permission flags as un
 current server authorization and RLS for the requested record, and verify the scenario owner for
 private operations.
 
+## Direct ledger reads
+
+After migration `20261201002700_equity_ledger_session.sql`, reads of the OCF projection require
+the `authenticated` database role, a signed-in Supabase Auth subject, and a current membership with
+effective Equity scope in the row's company. As with the transaction-evidence and export RPCs,
+Supabase anonymous Auth sessions are denied even if they have a matching membership.
+
+The direct policy accepts signed claims with JSON boolean `is_anonymous: false` or with
+`is_anonymous` omitted for legacy sessions. Boolean `true`, JSON null, strings, numbers, arrays and
+objects are denied. Keep anonymous sign-ins disabled in Supabase Auth as required for
+[membership enrollment](decisions/0006-membership-invitations.md#credential-ownership-at-enrollment).
+
+The read projection exposes `company_id`, `id`, `ledger_revision`, `source`, `position`,
+`object_type`, `ocf_id` and `payload`. SQL `anon` and `service_role` have no direct read access.
+Direct writes are denied. This policy uses the existing PostgreSQL 17 runtime.
+
+## Ledger changes and scenario sharing
+
 A ledger change requires recorded human approval and a fresh authority check before posting. Bind
 the approval to the company, operation, immutable validated contents and expected ledger revision.
 Sharing requires a recorded admin approval for the exact scenario snapshot and a fresh authority
