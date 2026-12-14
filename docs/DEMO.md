@@ -64,17 +64,6 @@ UTF-16 `start` and `end`. `Notice Period` refers to the second occurrence of
 example. The earlier page 2 occurrence belongs to a delivery example. Use these three matches to
 exercise T17's exact highlight and version navigation.
 
-For T23, import the fixture from the Node-based Playwright spec and pass the bytes to the file
-input there.
-
-```ts
-await page.getByLabel("Choose file").setInputFiles({
-  name: lumenAgreementFilenames[1],
-  mimeType: "application/pdf",
-  buffer: createLumenAgreementPdf(1),
-});
-```
-
 Use the exports `createLumenPrivilegedMemoPdf` and `lumenPrivilegedMemoFilename` for the separate
 fictional privilege case. Upload the text-bearing memo only as a privileged Legal document.
 It shares `lumenAgreementSearchPhrase` (`violet lantern calibration`) with the public agreement
@@ -119,3 +108,61 @@ pnpm test apps/worker/src/documents/lumen-agreement-fixture.test.ts --maxWorkers
 The AGPL-3.0-or-later fixtures reuse the T08 PDF test helper with no new dependencies or
 configuration. The PDF tests use the existing sandbox, pikepdf and Poppler. See the converter
 prerequisites, versions and licences in [document inspection and conversion](document-conversion.md#setup-and-verification).
+
+## M1 record and vault walkthrough
+
+Run from the repository root with the pinned Node 24 and pnpm versions, a local Linux Docker
+Engine 28 or later, the Playwright Chromium browser and its system libraries, and the
+[PDF inspection and extraction tools](document-conversion.md#setup-and-verification).
+Use a clean checkout with no dotenv files under `apps/web` and leave loopback ports 3400 and
+3401 free. The walkthrough exercises PDF and spreadsheet inspection and needs no LibreOffice.
+Install the workspace with `pnpm install --frozen-lockfile` and Chromium with
+`pnpm exec playwright install chromium`.
+
+Run the walkthrough by itself:
+
+```sh
+OPENCHARTER_AUTH_BROWSER_EXTRACTION=1 pnpm test:e2e:auth walkthrough.vault-extraction.spec.ts --workers=1 --timeout=90000
+```
+
+Run the full browser check in this order to exercise cold startup and listener cleanup as well
+as the ordinary Auth and worker scenarios:
+
+```sh
+pnpm exec playwright test --workers=1 --timeout=90000
+OPENCHARTER_AUTH_BROWSER_EXTRACTION=1 pnpm test:e2e:auth --workers=1 --timeout=90000
+pnpm --filter @opencharter/ui test:e2e --workers=1 --timeout=90000
+```
+
+The Auth launcher starts its own local Supabase project, a production web build and the normal
+worker with the offline extractor scoped to its fictional Lumen Labs company. It provisions
+synthetic users with in-memory credentials and removes its project, volumes, private network
+and listeners at the end. It leaves the named development and demo projects alone. Gateway and
+production trace checks use synthetic probes. Browser traces, screenshots and videos are
+disabled. The unit suite covers startup failure and cancellation, worker shutdown with a claim
+in flight, and development callback traces with a noncredential marker. See the
+[disposable runner details and dependency versions](vault-browser-testing.md#company-scoped-extraction).
+
+The walkthrough exercises these steps through the signed-in browser and the real worker:
+
+1. Upload version 1 of the signed calibration PDF to Record. Open Version 1 after extraction.
+   Explicitly accept seven proposals and save the notice period correction to
+   `45 calendar days after written notice`. Reload and check each reviewed value, author and
+   source. The corrected value still cites the original wording at the second occurrence on page 2.
+2. Upload version 2 to the same document. In the Company Record timeline, set the UTC cutoff
+   to the last decision on version 1. The record at the cutoff shows all eight decisions and
+   version 1. Select the correction and follow its source link to the historical version,
+   page and highlighted quote.
+3. Upload the fictional delivery receipt to Compliance. Create a manual obligation, complete it
+   using the receipt as evidence, then follow the saved link to its exact version.
+4. Sign in as counsel and upload the separate memo with the Legal privilege checkbox selected.
+   Counsel and the administrator can open it directly. A Legal-scoped member, finance user and
+   advisor cannot open it. In the administrator's search, follow every window for both the shared
+   public phrase and the memo-only marker. The public agreement has a result and the memo has
+   no results, extraction job or search read.
+5. Upload a synthetic PDF whose container passes inspection but whose page cannot be processed.
+   Its review reports failure, shows no suggestions and keeps the original download available.
+   An unsupported XLSX receives a 415 and leaves no document in the vault.
+
+The full Auth stage also exercises company profiles, the directory and appointment history.
+The walkthrough adds no runtime configuration, API changes or dependencies.
