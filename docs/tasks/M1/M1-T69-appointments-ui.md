@@ -43,3 +43,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix assigned for distinct evidence choices, selected version labels and a browser regression. T19 and T21 should use the same distinction for evidence.
 
 - in_review — PR #83 at d97d901. Fresh second review assigned for same-title evidence choices and the exact version recorded on each event.
+
+- in_review — APPROVE. Hosted run 49190110554 passed. Independent checks passed with 2,088 unit and 53 browser tests. Same-title source selection retains the exact evidence on the original appointment event.
