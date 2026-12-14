@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T15-ocf-relationships |
 | Base | milestone/M2 |
 | Depends on | T05 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 verified vesting order on 80 graphs. Remaining gaps affect planless balances, award class eligibility and same-day capitalization dependencies.
 
 - changes_requested — Fix 2 assigned. Preserve absence of a plan on balances, enforce plan class eligibility for both exercise and release including inherited plans, and order explicitly included capitalization securities before conversion.
+
+- in_review — PR #114 at a41c46f. Fix 2 preserves planless balances, validates settlement class eligibility and orders explicitly included capitalization. All 46 index tests passed. Independent third review assigned.
