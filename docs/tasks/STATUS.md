@@ -213,7 +213,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T68](M2/M2-T68-posting-rpc.md) | Bind privileged Equity RPCs to verified worker inputs | todo | `task/M2-T68-posting-rpc` | 0 | Wait for T23, T24, T26, T60, T66. |
 | [M2-T69](M2/M2-T69-posting-preview.md) | Validate the complete proposed ledger for review and execution | todo | `task/M2-T69-posting-preview` | 0 | Wait for T13, T21, T24, T60. |
 | [M2-T70](M2/M2-T70-worker-restart-test.md) | Make extraction restart checks observe the bound listener | done | `task/M2-T70-worker-restart-test` | 2 | PR #129 squash-merged. Worker fixture uses distinct ports and checks readiness before each claim. No runtime change. |
-| [M2-T71](M2/M2-T71-proposal-json.md) | Decode complete Equity proposal responses without losing JSON tokens | todo | `task/M2-T71-proposal-json` | 0 | Wait for T54, T48, T59. |
+| [M2-T71](M2/M2-T71-proposal-json.md) | Decode complete Equity proposal responses without losing JSON tokens | in_progress | `task/M2-T71-proposal-json` | 0 | Executor assigned the T48 and T22 byte decoder. Preserve T54 file limits separately and test multi-file proposal envelopes near capacity. |
 | [M2-T72](M2/M2-T72-review-metadata.md) | Verify admin queue pages and historical decision receipts | todo | `task/M2-T72-review-metadata` | 0 | Wait for T22, T48, T56, T71. |
 
 ## Local verification environment
