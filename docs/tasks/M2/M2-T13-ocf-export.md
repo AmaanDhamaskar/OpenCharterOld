@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Pack consecutive records efficiently and preserve the inclusive manifest boundary using deterministic compact names. Add both round trips.
 
 - in_review — PR #124 at 84a8463. Both round trips now pass using consecutive packing and compact names. Independent second review assigned.
+
+- in_review — APPROVE. Hosted run 49295229488 passed. Both prior regressions and independent 8 MiB manifest and CSV boundary checks passed.
