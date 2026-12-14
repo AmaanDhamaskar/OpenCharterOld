@@ -1,0 +1,32 @@
+# M2-T37 Prepare grant packets and an approval-bound signature handoff
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T37-grant-packets |
+| Base | milestone/M2 |
+| Depends on | T36, T24 |
+| Requirements | EQ-5, EQ-7, REC-10 |
+| Security-sensitive | yes |
+
+## Goal
+
+Generate a human-reviewable draft grant packet from the approved grant and route an explicit send request for the signing milestone.
+
+## Scope
+
+Grant packet assembly, review page, typed handoff, tests and docs/grants.md. Coordinate persistence tasks separately. No external send or automatic signature.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Generate a deterministic draft from exact grant, holder, terms and sources. Require current admin review and approval before any signature request. Bind recipients, evidence and document versions. Prepare a tested adapter for M4 with a safe unavailable state until configured. Include a restricted stock 83(b) review reminder with reviewer role and source, no unsourced legal claim.
+- [ ] Test changed grant or evidence, stale or revoked authority, missing signer, denial, disabled handoff and idempotency. No automatic effect, ledger mutation or false delivered status.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T36, T24.

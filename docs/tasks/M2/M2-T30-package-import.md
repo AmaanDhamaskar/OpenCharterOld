@@ -1,0 +1,32 @@
+# M2-T30 Review and import official OCF file sets
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T30-package-import |
+| Base | milestone/M2 |
+| Depends on | T12, T28, T29 |
+| Requirements | EQ-1, EQ-2, EQ-11, REC-8 |
+| Security-sensitive | yes |
+
+## Goal
+
+Let authorized users propose a bounded official package and review the validated result before any ledger posting.
+
+## Scope
+
+Web Equity import flow, request adapter, fixtures, tests and docs/ocf-import.md. Only use the approved posting path. No generic attachment parser.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use explicit file selection for an OCF package and manifest. Validate file names, bytes, encoding and size before processing. Never follow external paths or render document HTML. Use the worker’s authoritative validation and give safe actionable failures. Show the effect of the proposed import and require T29 human review. Reject mismatched issuer or conflicting IDs without partial writes.
+- [ ] Test a real synthetic import through approval, unsupported and hostile file cases, extra precision, duplicate and changed data, wrong roles, refusal and cancellation. Document supported format, size and import semantics.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T12, T28, T29.

@@ -1,0 +1,32 @@
+# M2-T33 Enter stock, award and financing issuance proposals
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T33-native-issuance |
+| Base | milestone/M2 |
+| Depends on | T32, T24 |
+| Requirements | EQ-1, EQ-2, EQ-3, EQ-4, EQ-5, EQ-7, EQ-11 |
+| Security-sensitive | yes |
+
+## Goal
+
+Enable the full issuance families from the Equity workspace.
+
+## Scope
+
+Transaction proposal forms and builders for issuance, evidence pickers, tests and docs/equity-transactions.md. No independent ledger writes or client calculations.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Offer common, preferred, option, RSA, warrant, SAFE and note issuance with validated class, stakeholder and applicable terms. Capture completed financing instruments, investors, dates and amounts. Bind exact evidence versions and identify missing instrument and consent links, including two documents with identical titles. Show an explicit review step. Never trigger a closing.
+- [ ] Test valid official transactions for each family, wrong scopes, unavailable evidence, invalid dates, exact prices and conflicting identities. Include a real browser proposal through human review and denial cases.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T32, T24.

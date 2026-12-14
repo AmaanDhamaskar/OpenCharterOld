@@ -1,0 +1,32 @@
+# M2-T29 Show and decide exact Equity posting requests
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T29-posting-review |
+| Base | milestone/M2 |
+| Depends on | T22, T25, T26, T28 |
+| Requirements | EQ-1, EQ-2, EQ-4, EQ-5, EQ-8, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Present reviewable immutable posting proposals with approval or rejection by a current administrator.
+
+## Scope
+
+Equity review pages, web server actions, review request helpers and targeted browser tests only. No changes to the core approval or database policy.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Show proposed changes, affected IDs, evidence and exceptions, prior revision, proposer and consequences before confirmation. Expose explicit approval or rejection only to authorized admins. Recheck session, company, role, request, digest and revision at decision and execution. Recover ambiguous outcomes by reading authoritative receipts. Do not submit on navigation or prefetch.
+- [ ] Test scoped member proposals, admin approval, rejection, stale revision, lost acknowledgement, changed access, cross-company denial and keyboard navigation against disposable Supabase. No secrets, payloads or personal information in URLs, error details or traces.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T22, T25, T26, T28.

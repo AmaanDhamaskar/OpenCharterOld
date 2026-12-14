@@ -1,0 +1,32 @@
+# M2-T32 Propose issuer, stakeholder, class and plan records
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T32-native-objects |
+| Base | milestone/M2 |
+| Depends on | T28, T29 |
+| Requirements | EQ-1, EQ-2, EQ-6, EQ-11, REC-1, REC-2 |
+| Security-sensitive | yes |
+
+## Goal
+
+Support native setup without creating a second ownership system.
+
+## Scope
+
+Web Equity setup forms, builders using official OCF types, related tests and docs/equity-setup.md. Share request flow with T29. No independent ledger or direct database writes.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Offer accessible input for a fictional issuer, stakeholders, stock classes including authorizations, plan, vesting terms and valuation. Reference directory records where authorized. Build valid official OCF and preserve exact string amounts. Verify all selections against the current company. Stage only through validated review.
+- [ ] Test initial empty state, creating dependent records, stale inputs, unsupported terms and roles. Document how to choose an existing profile without destroying private data or copying sensitive information into URLs.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T28, T29.

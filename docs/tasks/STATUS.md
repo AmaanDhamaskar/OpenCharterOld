@@ -169,6 +169,19 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T24](M2/M2-T24-transaction-sources.md) | Bind transactions to exact instruments and consents | todo | `task/M2-T24-transaction-sources` | 0 | Wait for T23. |
 | [M2-T25](M2/M2-T25-ledger-read.md) | Read complete scoped OCF revisions with current authority | todo | `task/M2-T25-ledger-read` | 0 | Wait for T06, T04. |
 | [M2-T26](M2/M2-T26-equity-transport.md) | Add authenticated private Equity request transport | todo | `task/M2-T26-equity-transport` | 0 | Wait for T04, T06. |
+| [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Wait for T12, T15, T21, T24, T26. |
+| [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Wait for T27. |
+| [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Wait for T22, T25, T26, T28. |
+| [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Wait for T12, T28, T29. |
+| [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Wait for T13, T25, T28. |
+| [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Wait for T28, T29. |
+| [M2-T33](M2/M2-T33-native-issuance.md) | Enter stock, award and financing issuance proposals | todo | `task/M2-T33-native-issuance` | 0 | Wait for T32, T24. |
+| [M2-T34](M2/M2-T34-native-changes.md) | Enter security lifecycle, plan and vesting changes | todo | `task/M2-T34-native-changes` | 0 | Wait for T33. |
+| [M2-T35](M2/M2-T35-equity-dashboard.md) | Show as-of cap tables, checks and completed financings | todo | `task/M2-T35-equity-dashboard` | 0 | Wait for T20, T21, T25, T29. |
+| [M2-T36](M2/M2-T36-plans-and-grants.md) | Present vesting, equity pools and grant review | todo | `task/M2-T36-plans-and-grants` | 0 | Wait for T18, T19, T21, T35. |
+| [M2-T37](M2/M2-T37-grant-packets.md) | Prepare grant packets and an approval-bound signature handoff | todo | `task/M2-T37-grant-packets` | 0 | Wait for T36, T24. |
+| [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | todo | `task/M2-T38-holder-access` | 0 | Wait for T23, T24, T20. |
+| [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Wait for T38, T36. |
 
 ## Local verification environment
 

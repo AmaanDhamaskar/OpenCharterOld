@@ -1,0 +1,32 @@
+# M2-T35 Show as-of cap tables, checks and completed financings
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T35-equity-dashboard |
+| Base | milestone/M2 |
+| Depends on | T20, T21, T25, T29 |
+| Requirements | EQ-3, EQ-5, EQ-8, EQ-9, EQ-11, REC-1 |
+| Security-sensitive | yes |
+
+## Goal
+
+Connect complete Equity history to the working cap table and the company record.
+
+## Scope
+
+Equity dashboard pages, workspace links, company record share display, tests and docs/equity-dashboard.md. Coordinate shell changes. No engine math or database policy changes.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Show as-of date, frozen first column, stakeholder and class grouping, issued and fully diluted amounts, ownership percentages and totals, unresolved instruments, financing details, checks and authorized source links. Surface class authorizations on the company record only with current Equity access. Keep incomplete and unavailable states distinct. All math and formatting must come from the deterministic library.
+- [ ] Verify dashboard values against independent fixtures, keyboard, narrow and dark views, changed date, cross-scope denial, identical names and navigation to reviewable evidence. Avoid speculative downloads and no ledger writes.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T20, T21, T25, T29.

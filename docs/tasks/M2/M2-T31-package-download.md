@@ -1,0 +1,32 @@
+# M2-T31 Provide audited OCF and CSV downloads
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T31-package-download |
+| Base | milestone/M2 |
+| Depends on | T13, T25, T28 |
+| Requirements | EQ-1, EQ-2, EQ-9, REC-9, ROLE-3, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give an authorized user a complete export from a single checked ledger revision.
+
+## Scope
+
+Protected Equity download actions, archive assembly if needed, tests and docs/ocf-export.md. No sending or guest sharing. Coordinate an audit RPC separately if required.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use T13 for all calculations and serialization. Preserve official filenames and data. Provide a complete usable package and safe CSV with clear revision and scope. Enforce download authority, record an audit event, and recheck identity, current grant and revision. Send only on explicit request, no cache, no cross-origin or speculative access and no raw contents in diagnostics.
+- [ ] Test exact version and filename handling, complete export and round trip, spreadsheet safety, denied users, partial data, grant loss, audit failure and accessible download status.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T13, T25, T28.

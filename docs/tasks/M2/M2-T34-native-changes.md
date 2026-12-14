@@ -1,0 +1,32 @@
+# M2-T34 Enter security lifecycle, plan and vesting changes
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T34-native-changes |
+| Base | milestone/M2 |
+| Depends on | T33 |
+| Requirements | EQ-2, EQ-4, EQ-5, EQ-6, EQ-7, EQ-8 |
+| Security-sensitive | yes |
+
+## Goal
+
+Propose changes to active securities and plans with exact source and resulting OCF references.
+
+## Scope
+
+Equity lifecycle input and proposal builders, transaction tests and docs/equity-transactions.md only.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Support exercise, transfer, cancellation, repurchase, conversion, vesting start and acceleration and plan reserve adjustments. Derive exact resulting securities through packages/equity. Avoid duplicated ownership, unsupported partial transactions or assumed contractual terms. Show linked evidence and route through the same review process.
+- [ ] Include valid examples for each event family, stale and oversubscribed proposals, same-date operations, authorization failures and browser checks of approval and rejection. No direct ledger changes.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T33.
