@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T15-ocf-relationships |
 | Base | milestone/M2 |
 | Depends on | T05 |
@@ -74,3 +74,5 @@ Limit the next implementation to conversion and award outputs and their tests an
 - in_review — Round 6 review running. Hosted run 49298739552 saw no calls in the independent worker restart test. Retrying and tracking test port allocation separately in T70.
 
 - in_review — APPROVE. Hosted run 49298739552 passed. Successful retry. T70 addresses the unrelated startup test. Independent Node 24 cases and 600 ordering graphs passed.
+
+- done — PR #114 squash-merged. Round 6 approval. Award transfers preserve plan restrictions. T70 tracks worker restart test isolation.
