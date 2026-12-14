@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — PR #122 at 0b0e24a. Integrated T12 for the multi-file package regression. Fix 1 assigned on this base.
 
 - in_review — PR #122 at 0d1b837. Fix 1 verified 25 PostgreSQL digest pairs, including the text limit and a multi-file import. Independent second review assigned.
+
+- in_review — APPROVE. Hosted run 49291264935 passed. 25 synthetic digest pairs matched PostgreSQL 17. Independent inclusive 8 MiB boundary checks passed.
