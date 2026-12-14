@@ -171,8 +171,13 @@ describe("readEquityLedger", () => {
         ...Object.fromEntries(query.searchParams),
       };
     });
+    const membershipQuery = {
+      path: "/rest/v1/memberships",
+      user_id: `eq.${userId}`,
+      select: "company_id,user_id,id,updated_at,role,workspace_scopes",
+    };
     expect(queries).toMatchObject([
-      { path: "/rest/v1/memberships", user_id: `eq.${userId}` },
+      membershipQuery,
       {
         path: "/rest/v1/ocf_objects",
         select: "company_id,id,ledger_revision::text,position",
@@ -200,14 +205,14 @@ describe("readEquityLedger", () => {
         order: "ledger_revision.desc,position.desc",
         limit: "1",
       },
-      { path: "/rest/v1/memberships", user_id: `eq.${userId}` },
+      membershipQuery,
       {
         path: "/rest/v1/ocf_objects",
         select: "company_id,id,ledger_revision::text,position",
         order: "ledger_revision.desc,position.desc",
         limit: "1",
       },
-      { path: "/rest/v1/memberships", user_id: `eq.${userId}` },
+      membershipQuery,
     ]);
   });
 
@@ -277,6 +282,29 @@ describe("readEquityLedger", () => {
     { role: "advisor" },
   ])("rejects unexpected grant rows (%j)", async (change) => {
     fetchMock.mockResolvedValueOnce(reply([{ ...grant, ...change }]));
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["2026-12-01T12:00:00+00:00", "2026-12-01T12:00:00.00001+00:00"])(
+    "accepts PostgreSQL UTC versions with omitted trailing zeros (%s)",
+    async (updated_at) => {
+      successfulRead([object(1)], { ...grant, updated_at });
+      await expect(readEquityLedger(selection)).resolves.toMatchObject({
+        revision: "1",
+      });
+    },
+  );
+
+  it.each([
+    "infinity",
+    "2026-12-01T12:00+00:00",
+    "2026-12-01T12:00:00.1234567+00:00",
+    "2026-12-01T13:00:00.123456+01:00",
+  ])("rejects malformed grant versions (%s)", async (updated_at) => {
+    fetchMock.mockResolvedValueOnce(reply([{ ...grant, updated_at }]));
     await expect(readEquityLedger(selection)).rejects.toMatchObject({
       code: "unavailable",
     });
@@ -387,6 +415,48 @@ describe("readEquityLedger", () => {
       .mockImplementationOnce(async () => reply(activeGrants));
 
     await expect(readEquityLedger(selection)).rejects.toMatchObject({ code });
+    expect(getUser).toHaveBeenCalledExactlyOnceWith("fake-caller-token");
+  });
+
+  it.each([
+    {
+      change: "scope removal and restoration with two microsecond advances",
+      withdrawn: [
+        {
+          ...grant,
+          workspace_scopes: [],
+          updated_at: "2026-12-01T12:00:00.123457+00:00",
+        },
+      ],
+      restored: { ...grant, updated_at: "2026-12-01T12:00:00.123458+00:00" },
+    },
+    {
+      change: "grant deletion and re-invitation at the original timestamp",
+      withdrawn: [],
+      restored: { ...grant, id: otherId },
+    },
+  ])("rejects $change around final Auth", async ({ withdrawn, restored }) => {
+    const heads = readThroughPreAuth([object(1)]);
+    let activeGrants = [grant];
+    getUser.mockImplementationOnce(async () => {
+      activeGrants = withdrawn;
+      return { data: { user: { id: userId } }, error: null };
+    });
+    fetchMock
+      .mockImplementationOnce(async () => {
+        expect(
+          activeGrants.some(({ workspace_scopes }) =>
+            workspace_scopes.includes("equity"),
+          ),
+        ).toBe(false);
+        activeGrants = [restored];
+        return reply(heads);
+      })
+      .mockImplementationOnce(async () => reply(activeGrants));
+
+    await expect(readEquityLedger(selection)).rejects.toMatchObject({
+      code: "changed",
+    });
     expect(getUser).toHaveBeenCalledExactlyOnceWith("fake-caller-token");
   });
 

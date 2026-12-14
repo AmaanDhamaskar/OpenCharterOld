@@ -7,10 +7,11 @@ import {
   workspaceScopesSchema,
 } from "@opencharter/core";
 import { z } from "zod";
+import { membershipTimestampSchema } from "../auth/access-inputs";
 import { supabaseConfig } from "../auth/config";
 import { getVaultSession } from "../auth/session";
 import { createSessionClient } from "../auth/supabase";
-import { storedId, utcTimestamp } from "../compliance/schemas";
+import { storedId } from "../compliance/schemas";
 import {
   EquityLedgerReadError,
   readExactRows,
@@ -30,11 +31,15 @@ const inputSchema = z.strictObject({
   companyId: z.guid().toLowerCase(),
   userId: z.guid().toLowerCase(),
 });
+// Keep the UTC timestamptz spelling and all microseconds from the Data API.
+const membershipVersionSchema = membershipTimestampSchema
+  .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/u)
+  .refine((value) => !value.startsWith("0000-"));
 const membershipSchema = z.strictObject({
   company_id: storedId,
   user_id: storedId,
   id: storedId,
-  updated_at: utcTimestamp,
+  updated_at: membershipVersionSchema,
   role: membershipRoleSchema,
   workspace_scopes: workspaceScopesSchema,
 });
@@ -273,7 +278,8 @@ async function openRead({ companyId, userId }: Input, signal: AbortSignal) {
     }
   }
 
-  // Bracket Auth's verification instant with matching head, count and grant reads.
+  // The append-only ledger and M2-T58's non-repeating (id, updated_at) grant
+  // identity make matching reads on both sides of Auth evidence of one snapshot.
   await confirmSnapshot();
   const client = await createSessionClient(signal);
   if (!client) throw unavailable();

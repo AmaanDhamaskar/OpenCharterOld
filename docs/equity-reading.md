@@ -23,13 +23,21 @@ truncation and PostgREST row caps, including on the final page. The database com
 with all its positions and keeps those rows immutable. The reader checks revision and position
 continuity and row and payload identities.
 
-The point-in-time guarantee is anchored to Supabase Auth's final verification of the exact
-bearer used for the reads. Before and after that verification, the reader requires the same
-unfiltered head and exact count, and the same eligible membership ID, microsecond `updated_at`,
-role and scopes. The append-only ledger makes matching heads and counts evidence of the same
-complete revision at the verification instant. The membership check relies on grant replacements
-receiving a fresh ID and grant edits changing the stored version. A later posting, grant change or
-session revocation can occur after the verification instant, including while the response is in flight.
+Apply migration `20261201002200_membership_versions.sql` before deploying this adapter. The
+migration rotates legacy grant IDs. Afterward, every committed edit strictly advances `updated_at`
+by at least one microsecond, even when statement times repeat or move backwards. Deleting a
+grant retires its ID, and re-invitation uses a fresh ID even if the timestamp repeats. The reader
+compares the membership ID and the original UTC `updated_at` string, preserving the database's
+microsecond precision. [Membership versions](membership-versions.md)
+
+Supabase Auth's final verification of the exact bearer used for the reads anchors the snapshot.
+The reader requires matching unfiltered heads and exact counts before and after Auth, and an
+eligible membership with the same ID, version, role and scopes on both sides. The append-only
+ledger and the database's non-repeating grant identity establish that the complete revision and
+its Equity read authority held at that instant. Withdrawing and restoring the same permissions
+between grant checks changes the grant identity and causes the read to fail. A posting, grant
+change or session revocation can follow the verified instant, including while the response is in
+flight.
 
 A recheck that finds a different head, count or still-eligible grant yields `changed`. Missing
 authority yields `unauthenticated` or `forbidden`. Invalid input yields `invalid_request`, integrity
