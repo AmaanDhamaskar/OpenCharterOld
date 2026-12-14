@@ -82,7 +82,7 @@ SQL
     if [[ "$migration" == "$read_migration" ]]; then break; fi
   done
   cat scripts/db/membership_version_upgrade.sql "$version_migration"
-  printf '%s\n' 'select equity_race.check_reinstated_grants(true);'
+  printf '%s\n' 'select equity_race.check_reinstated_grants(true);' 'select equity_race.check_rotated_grants();'
   cat scripts/db/equity_decision_races.sql
 } 2>/dev/null | sql setup >/dev/null 2>&1 || fail 'Could not migrate or seed the disposable Equity decision database.'
 
@@ -183,12 +183,12 @@ SQL
 echo 'Unauthorized decisions returned before lock release. Waiting decisions rejected changed grants and ledger revision.'
 
 sql version_setup >/dev/null 2>&1 <<'SQL' || fail 'The membership upgrade did not preserve grants and reserve historical IDs.'
-create function equity_race.expect_retired_id(p_actor text, p_tenant text)
+create function equity_race.expect_retired_id(p_id uuid, p_tenant text, p_actor text)
 returns void language plpgsql as $$
 begin
   set local role service_role;
   insert into public.memberships (id, company_id, user_id, role, updated_at)
-  values (md5(p_actor || '-grant')::uuid, md5(p_tenant)::uuid, md5(p_actor)::uuid, 'member',
+  values (p_id, md5(p_tenant)::uuid, md5(p_actor)::uuid, 'member',
     '2100-02-03T04:05:06.123456Z');
   raise exception 'Retired ID accepted';
 exception when unique_violation then
@@ -196,20 +196,17 @@ exception when unique_violation then
 end;
 $$;
 
-select equity_race.expect_retired_id('legacy-audit', 'legacy-tenant');
-select equity_race.expect_retired_id('legacy-proposer', 'legacy-tenant');
-select equity_race.expect_retired_id('legacy-decider', 'legacy-tenant');
+select equity_race.expect_retired_id(md5('legacy-audit-grant')::uuid, 'legacy-tenant', 'legacy-audit');
+select equity_race.expect_retired_id(md5('legacy-proposer-grant')::uuid, 'legacy-tenant', 'legacy-proposer');
+select equity_race.expect_retired_id(md5('legacy-decider-grant')::uuid, 'legacy-tenant', 'legacy-decider');
+select equity_race.expect_retired_id(md5('legacy-form-grant')::uuid, 'legacy-tenant', 'legacy-audit');
 
 do $$
 begin
-  if not exists (select 1 from public.memberships where id = md5('legacy-floor-grant')::uuid
-    and updated_at = '2100-02-03T04:05:06.123457Z')
-    or not exists (select 1 from public.memberships as m
-      join public.equity_proposals as p on p.company_id = m.company_id and p.proposer_membership_id = m.id
-      where m.id = md5('admin-grant')::uuid and p.submission_id = md5('admin-request')::uuid
-        and m.updated_at = p.proposer_membership_updated_at and m.updated_at = equity_race.grant_version())
-    or exists (select 1 from public.audit_log where resource_type = 'memberships'
-      and resource_id in (md5('legacy-floor-grant')::uuid, md5('legacy-proposer-grant')::uuid, md5('legacy-decider-grant')::uuid))
+  if not exists (select 1 from public.memberships as m
+    join public.equity_proposals as p on p.company_id = m.company_id and p.proposer_membership_id = m.id
+    where m.id = md5('admin-grant')::uuid and p.submission_id = md5('admin-request')::uuid
+      and m.updated_at = p.proposer_membership_updated_at and m.updated_at = equity_race.grant_version())
   then
     raise exception 'Unexpected membership migration state';
   end if;
@@ -217,32 +214,36 @@ end;
 $$;
 SQL
 
+floor_grant=$(sql observer -c "select id from public.memberships where company_id = md5('legacy-tenant')::uuid
+  and user_id = md5('legacy-floor')::uuid;" 2>/dev/null)
+[[ -n "$floor_grant" ]] || fail 'Could not resolve the rotated membership for the race fixtures.'
+
 race 'simultaneous grant edits' '' \
   "do \$\$ declare version timestamptz; begin
     set local role service_role;
-    update public.memberships set workspace_scopes = array['equity', 'record'] where id = md5('legacy-floor-grant')::uuid
+    update public.memberships set workspace_scopes = array['equity', 'record'] where id = '$floor_grant'
       returning updated_at into strict version;
-    if version <> '2100-02-03T04:05:06.123459Z' then raise exception 'Concurrent version failed to advance'; end if;
+    if version <> '2100-02-03T04:05:06.123457Z' then raise exception 'Concurrent version failed to advance'; end if;
   end; \$\$;" \
   "set local role service_role;
-   update public.memberships set workspace_scopes = '{}' where id = md5('legacy-floor-grant')::uuid;"
+   update public.memberships set workspace_scopes = '{}' where id = '$floor_grant';"
 
 race 'concurrent reuse of a revoked ID' '' \
-  "select equity_race.expect_retired_id('legacy-floor', 'legacy-tenant');" \
-  "set local role service_role; delete from public.memberships where id = md5('legacy-floor-grant')::uuid;"
+  "select equity_race.expect_retired_id('$floor_grant', 'legacy-tenant', 'legacy-floor');" \
+  "set local role service_role; delete from public.memberships where id = '$floor_grant';"
 
-sql observer >/dev/null 2>&1 <<'SQL' || fail 'Concurrent membership changes did not retain the expected audit evidence.'
-do $$
+sql observer >/dev/null 2>&1 <<SQL || fail 'Concurrent membership changes did not retain the expected audit evidence.'
+do \$\$
 begin
-  if exists (select 1 from public.memberships where id = md5('legacy-floor-grant')::uuid)
-    or not exists (select 1 from opencharter_private.used_membership_ids where id = md5('legacy-floor-grant')::uuid)
+  if exists (select 1 from public.memberships where id = '$floor_grant')
+    or not exists (select 1 from opencharter_private.used_membership_ids where id = '$floor_grant')
     or (select array_agg(action order by action) from public.audit_log where resource_type = 'memberships'
-      and resource_id = md5('legacy-floor-grant')::uuid) is distinct from array['delete', 'update', 'update']
+      and resource_id = '$floor_grant') is distinct from array['delete', 'membership.identity.rotated', 'update', 'update']
   then
     raise exception 'Unexpected concurrent membership state';
   end if;
 end;
-$$;
+\$\$;
 SQL
-echo 'Membership upgrade reserved historical IDs and invalidated equal-version proposal and decision bindings.'
+echo 'Membership upgrade reserved historical IDs and invalidated stale access forms, proposals and decisions.'
 echo 'Simultaneous edits advanced the version and concurrent ID reuse failed.'

@@ -23,20 +23,20 @@ associated with each reserved ID for internal provenance and has no cascading re
 Application roles cannot read or write it directly.
 
 Migration `20261201002200` uses one PostgreSQL command to take an exclusive membership
-lock, backfill the registry, and install both guards. This keeps the change atomic during
-fresh Supabase CLI startup and in a migration runner with an existing transaction.
+lock, backfill the registry, rotate legacy IDs, and install both guards. This keeps
+the change atomic during fresh Supabase CLI startup and inside an existing transaction.
 The registry reserves IDs from active memberships, membership audit entries and the
 Equity proposal and decision journals. It relies on retained history for identities
 removed before installation.
 
 Legacy membership audit entries record permission changes without exact grant timestamps.
-An active grant can therefore have the same ID and timestamp as a revoked predecessor.
-The migration advances every active grant one microsecond past the later of its current
-version and its latest timestamp in either Equity journal. The grant's active version
-at cutover and its recorded journal versions lose their authority. Journal entries and
-audit evidence stay intact. Actors refresh their grant and record a new proposal or
-decision where needed. Nonfinite active versions or an exhausted timestamp range abort
-the entire migration.
+Earlier versions can exist only in an open access form. The migration assigns every
+active grant a new UUID and preserves its user, company, role, scopes, timestamps and
+creator. Both UUIDs are reserved. The append-only `membership.identity.rotated` audit
+entry uses the new UUID as its resource ID and records the previous UUID in
+`details.previous_membership_id`. Existing journals and audit entries stay intact.
+Users reload open access forms and record new proposals or decisions where needed.
+Nonfinite active versions or a UUID collision with the registry abort the entire migration.
 
 Existing membership and approval APIs continue to use `timestamptz` at microsecond precision.
 There are no dependency, configuration or licence changes.
@@ -44,6 +44,7 @@ There are no dependency, configuration or licence changes.
 The rollback-only SQL suite checks repeated and backwards statement times, edits and
 reversals, stale approvals, failed service-role restoration, re-invitation, role denials
 and audit evidence. The disposable database runner applies the upgrade without an outer
-transaction. It checks historical ID reservations, equal-version reinstatement and
-concurrent membership changes in a local PostgreSQL container with networking disabled.
+transaction. It checks historical ID reservations, equal-version reinstatement,
+stale access forms after a clock correction, audit continuity and concurrent membership
+changes in a local PostgreSQL container with networking disabled.
 [Race test runner](../scripts/db/equity_decision_races.sh)

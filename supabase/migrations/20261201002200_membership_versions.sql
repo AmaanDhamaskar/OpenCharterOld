@@ -43,23 +43,24 @@ begin
     add constraint memberships_finite_version check (isfinite(updated_at));
   drop trigger memberships_touch_updated_at on public.memberships;
 
-  -- Legacy audit entries lack exact versions, so continuity cannot be established.
-  -- Start every active grant above its current version and all journaled versions.
-  with historical_versions as (
-    select proposer_membership_id as id, proposer_membership_updated_at as version from public.equity_proposals
-    union all
-    select decider_membership_id, decider_membership_updated_at from public.equity_decisions
-  ), latest_versions as (
-    select id, max(version) as version from historical_versions group by id
-  ), cutover_versions as (
-    select m.id, greatest(m.updated_at, v.version) + interval '1 microsecond' as version
-    from public.memberships as m
-    left join latest_versions as v on v.id = m.id
+  -- An earlier timestamp may exist only in a client's open form. Replace all
+  -- legacy IDs while preserving timestamps, permissions and grant provenance.
+  with rotated as (
+    update public.memberships as current_grant
+    set id = gen_random_uuid()
+    from public.memberships as legacy_grant
+    where current_grant.id = legacy_grant.id
+    returning current_grant.company_id, current_grant.id, legacy_grant.id as previous_id
+  ), reserved as (
+    insert into opencharter_private.used_membership_ids (id, company_id)
+    select id, company_id from rotated
+    returning id, company_id
   )
-  update public.memberships as m
-  set updated_at = v.version
-  from cutover_versions as v
-  where m.id = v.id;
+  insert into public.audit_log (company_id, action, resource_type, resource_id, details)
+  select r.company_id, 'membership.identity.rotated', 'memberships', r.id,
+    jsonb_build_object('previous_membership_id', r.previous_id)
+  from rotated as r
+  join reserved as s using (id, company_id);
 
   create function opencharter_private.advance_membership_version()
   returns trigger
