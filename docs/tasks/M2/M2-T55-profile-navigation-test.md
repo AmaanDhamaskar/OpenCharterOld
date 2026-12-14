@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T55-profile-navigation-test |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #121 at df8eb9b. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49284272300 passed. Executor and reviewer each passed three focused tests and 62 authenticated tests with extraction enabled.
+
+- done — PR #121 squash-merged. All keyboard assertions preserved. The test waits for the company record and loaded appointments page.
