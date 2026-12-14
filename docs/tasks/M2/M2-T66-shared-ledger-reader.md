@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T66-shared-ledger-reader |
 | Base | milestone/M2 |
 | Depends on | T25, T26 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #138 at 810f3f7. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49321590576 passed. Web and worker allow and deny tests, Node 24 imports and root export checks passed.
+
+- done — PR #138 squash-merged. Shared ledger reader approved in round 1. Worker checks exact bearer and grant. T73 covers posted evidence.
