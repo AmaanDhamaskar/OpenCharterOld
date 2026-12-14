@@ -19,6 +19,12 @@ const third = "2024-03-03";
 const fifth = "2024-03-05";
 const [issuer, common, preferred] = terms.records;
 const price = { amount: "0.12500", currency: "USD" };
+const plan = {
+  id: "plan",
+  object_type: "STOCK_PLAN",
+  plan_name: "Fictional plan",
+  initial_shares_reserved: "9007199254741011",
+};
 const base = [
   issuer,
   common,
@@ -29,13 +35,7 @@ const base = [
     stakeholder_type: "INSTITUTION",
     name: { legal_name: `Fictional holder ${id}` },
   })),
-  {
-    id: "plan",
-    object_type: "STOCK_PLAN",
-    plan_name: "Fictional plan",
-    stock_class_ids: ["common"],
-    initial_shares_reserved: "9007199254741011",
-  },
+  { ...plan, stock_class_ids: ["common"] },
 ];
 
 function issueAward(
@@ -500,6 +500,82 @@ describe("compensation and instrument replay", () => {
     );
   });
 
+  it.each([
+    ["current", { stock_class_ids: ["common"] }],
+    ["legacy", { stock_class_id: "common" }],
+  ] as const)(
+    "requires class approval by issuance for a %s sole-class plan",
+    (_format, classFields) => {
+      const records = base.map((record) => {
+        if (record.id === common.id)
+          return { ...record, board_approval_date: third };
+        if (record.id === plan.id) return { ...plan, ...classFields };
+        return record;
+      });
+      const earlyGrant = { ...issueOption("dated-class", "10"), date: second };
+      for (const cutoff of [second, third]) {
+        expect(
+          replayInstruments([...records, earlyGrant], cutoff),
+        ).toMatchObject({
+          ok: false,
+          code: "invalid_date_order",
+          sourceId: earlyGrant.id,
+        });
+      }
+      const approvedGrant = { ...earlyGrant, date: third };
+      expect(
+        accepted([...records, approvedGrant], third).awards.outstanding,
+      ).toMatchObject([
+        { issuance: approvedGrant, stockClassId: "common", quantity: 10n },
+      ]);
+    },
+  );
+
+  it.each([
+    ["OPTION_ISO", "ISO"],
+    ["OPTION_NSO", "NSO"],
+  ] as const)(
+    "compares the effective %s subtype and preserves both recorded forms",
+    (compensation_type, option_grant_type) => {
+      const current = { compensation_type };
+      const redundant = { compensation_type, option_grant_type };
+      const legacy = { compensation_type: "OPTION", option_grant_type };
+
+      for (const [sourceTerms, balanceTerms] of [
+        [redundant, current],
+        [current, redundant],
+        [legacy, current],
+        [current, legacy],
+      ]) {
+        const source = {
+          ...issueAward("subtype-grant", "10", "plan"),
+          object_type: "TX_PLAN_SECURITY_ISSUANCE",
+          expiration_date: third,
+          exercise_price: price,
+          ...sourceTerms,
+        };
+        const balance = {
+          ...issueAward("subtype-balance", "6", "plan"),
+          object_type: source.object_type,
+          expiration_date: third,
+          exercise_price: price,
+          ...balanceTerms,
+        };
+        const cancel = {
+          ...cancellation,
+          security_id: source.security_id,
+          balance_security_id: balance.security_id,
+          quantity: "4",
+        };
+        const { awards } = accepted([...base, source, cancel, balance], first);
+        expect(awards.outstanding).toHaveLength(1);
+        expect(awards.outstanding[0].originalIssuance).toEqual(source);
+        expect(awards.outstanding[0].issuance).toEqual(balance);
+        expect(awards.outstanding[0].quantity).toBe(6n);
+      }
+    },
+  );
+
   it("rejects a successor that selects a class the original terms leave unresolved", () => {
     const input = base.map((record) =>
       record.id === "plan"
@@ -613,6 +689,13 @@ describe("compensation and instrument replay", () => {
       transfer.id,
     ],
     [toC, { quantity: "3" }, "award_result_mismatch", transfer.id],
+    [toC, { option_grant_type: "NSO" }, "award_terms_mismatch", transfer.id],
+    [
+      toC,
+      { compensation_type: "OPTION_NSO", option_grant_type: "NSO" },
+      "award_terms_mismatch",
+      transfer.id,
+    ],
     [
       toC,
       { exercise_price: { ...price, amount: "0.25" } },

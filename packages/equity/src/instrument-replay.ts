@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { replayConvertibles } from "./convertible-replay.ts";
 import { ExactValue } from "./exact-value.ts";
+import { effectiveDate } from "./ocf/object-relationships.ts";
 import { compareText, orderByDependencies } from "./ocf/replay-order.ts";
 import {
   addDependency,
@@ -49,6 +50,8 @@ const messages = {
   invalid_award_quantity: "Award quantities must be positive whole shares.",
   invalid_exercise_price: "An option requires a nonnegative exercise price.",
   invalid_award_expiration: "An award cannot expire before its issuance.",
+  invalid_date_order:
+    "An award cannot reference a class approved after its issuance.",
   unsupported_award_type: "The equity compensation type is unsupported.",
   unsupported_award_operation: "The transaction does not apply to this award.",
   unsupported_award_allocation:
@@ -94,22 +97,21 @@ function quantityOf(record: OcfTransaction): bigint {
   return quantity.numerator;
 }
 
-function awardKind(issuance: OcfIssuance): AwardPosition["kind"] {
+function effectiveAwardType(issuance: OcfIssuance): string | undefined {
   const legacyType = textField(issuance, "option_grant_type");
   switch (textField(issuance, "compensation_type")) {
     case "RSU":
-      if (legacyType === undefined) return "rsu";
+      if (legacyType === undefined) return "RSU";
       break;
     case "OPTION_ISO":
-      if (legacyType !== undefined && legacyType !== "ISO") break;
-      return "option";
+      if (legacyType === undefined || legacyType === "ISO") return "ISO";
+      break;
     case "OPTION_NSO":
-      if (legacyType !== undefined && legacyType !== "NSO") break;
-      return "option";
+      if (legacyType === undefined || legacyType === "NSO") return "NSO";
+      break;
     case "OPTION":
-      return "option";
+      return legacyType ?? "OPTION";
   }
-  reject("unsupported_award_type", issuance);
 }
 
 function effectiveClass(
@@ -123,14 +125,27 @@ function effectiveClass(
   const plan = snapshot.objectById(stockPlanId);
   if (!plan) return;
   const classes = textList(plan, "stock_class_ids");
-  return classes.length === 1 ? classes[0] : textField(plan, "stock_class_id");
+  const classId =
+    classes.length === 1 ? classes[0] : textField(plan, "stock_class_id");
+  if (classId === undefined) return;
+
+  // The reference is checked, so a class absent from the snapshot is still future-dated.
+  const stockClass = snapshot.objectById(classId);
+  if (
+    !stockClass ||
+    (effectiveDate(stockClass) ?? issuance.date) > issuance.date
+  )
+    reject("invalid_date_order", issuance);
+  return classId;
 }
 
 function initialPosition(
   snapshot: OcfSnapshot,
   issuance: OcfIssuance,
 ): AwardPosition {
-  const kind = awardKind(issuance);
+  const type = effectiveAwardType(issuance);
+  if (type === undefined) reject("unsupported_award_type", issuance);
+  const kind = type === "RSU" ? "rsu" : "option";
   if (kind === "option") {
     const price = recordField(issuance, "exercise_price");
     if (!price || exact(issuance, textField(price, "amount")!).numerator < 0n)
@@ -153,8 +168,6 @@ function initialPosition(
 }
 
 const termFields = [
-  "compensation_type",
-  "option_grant_type",
   "early_exercisable",
   "vesting_terms_id",
   "vesting_template_id",
@@ -188,6 +201,7 @@ function successor(
   transaction: OcfTransaction,
 ): AwardPosition {
   if (
+    effectiveAwardType(issuance) !== effectiveAwardType(source.issuance) ||
     effectiveClass(snapshot, issuance, source.stockPlanId) !==
       source.stockClassId ||
     !samePrice(source.issuance, issuance, "exercise_price") ||
