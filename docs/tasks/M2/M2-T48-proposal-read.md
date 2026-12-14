@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T48-proposal-read |
 | Base | milestone/M2 |
 | Depends on | T22 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Sole migration executor assigned scoped admin proposal and decision retrieval plus approved worker reads. Check exact current authority, distinguish a recoverable decision from an executable proposal, and protect the private journal.
 
 - in_review — PR #118 at 643520b. Fresh independent review assigned.
+
+- changes_requested — Round 1 found gaps proving the worker-only execution privilege and refusal of stale transaction isolation.
