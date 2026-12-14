@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Install the full change atomically without an external transaction. Advance grants past any legacy journal identities with uncertain continuity. Add equal-version upgrade tests and a fresh isolated CLI check.
 
 - in_review — PR #123 at 5ef11b2. Fix 1 invalidates legacy bindings at cutover. All 22 migrations now apply at fresh startup. Independent second review assigned.
+
+- in_review — Round 2 still running. CI 49292349380 now passes migrations. Auth browser fixture at auth.spec.ts line 550 tries to change existing membership identities. Extend test scope to seed stable IDs on creation and rerun this browser path. Keep production safeguards intact.
