@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T75-task-layout |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned a small repository test for the owner’s folder convention and relative task links. Keep the check independent of milestone and task counts.
 
 - in_review — PR #93 at 71ca824. Fresh independent review assigned.
+
+- changes_requested — Round 1 identified gaps with hidden or formatted ledger entries, uppercase file extensions and equivalent relative paths.
