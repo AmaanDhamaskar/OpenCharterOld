@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T85-completed-financings |
 | Base | milestone/M2 |
 | Depends on | T15, T16, T17, T63 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T15, T16, T17, T63.
 
 - in_progress — Executor assigned completed financing rows from the T17 snapshot. Include conversions and investor identities, with recorded amounts separated from derived values. No estimated cash proceeds.
+
+- in_review — PR #153 at 413b7d0. Fresh independent review assigned.
