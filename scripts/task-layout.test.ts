@@ -10,10 +10,10 @@ import { basename, extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
-const taskNameStart = /^M\d+-T\d+/;
+const taskNameStart = /^M\d+-T\d+/i;
 const ledgerUrl = new URL("../docs/tasks/STATUS.md", import.meta.url);
 
-function visibleMarkdown(markdown: string) {
+function withoutHiddenBlocks(markdown: string) {
   let fence = "";
   let inComment = false;
   return markdown
@@ -24,39 +24,21 @@ function visibleMarkdown(markdown: string) {
         if (close?.startsWith(fence)) fence = "";
         return "";
       }
-      if (!inComment) {
-        fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1] ?? "";
-        if (fence) return "";
+      // Block markers can hide a heading or table. Text within a table row
+      // cannot start a block here.
+      if (inComment || /^ {0,3}<!--/.test(line)) {
+        inComment = !line.includes("-->");
+        return "";
       }
-
-      // A code span ends with a backtick run of the same length.
-      const commentOrCode = /<!--|(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g;
-      let visible = "";
-      let offset = 0;
-      while (offset < line.length) {
-        if (inComment) {
-          const close = line.indexOf("-->", offset);
-          if (close === -1) break;
-          offset = close + "-->".length;
-          inComment = false;
-        } else {
-          commentOrCode.lastIndex = offset;
-          const token = commentOrCode.exec(line);
-          if (!token) return visible + line.slice(offset);
-          inComment = token[0] === "<!--";
-          const end = inComment ? token.index : commentOrCode.lastIndex;
-          visible += line.slice(offset, end);
-          offset = commentOrCode.lastIndex;
-        }
-      }
-      return visible;
+      fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1] ?? "";
+      return fence ? "" : line;
     })
     .join("\n");
 }
 
 function ledgerTaskCells(markdown: string) {
   const section =
-    visibleMarkdown(markdown)
+    withoutHiddenBlocks(markdown)
       .split(/^## Tasks[ \t]*$/m)[1]
       ?.split(/^## /m)[0] ?? "";
   const tables = section.matchAll(
@@ -75,9 +57,9 @@ function checkTaskLayout(files: ReadonlyMap<string, string>) {
 
   const tasks = new Map<string, string>();
   for (const [path, markdown] of files) {
-    const visible = visibleMarkdown(markdown);
+    const visible = withoutHiddenBlocks(markdown);
     const heading = /^ {0,3}#[ \t]+(.*)$/m.exec(visible);
-    const headingId = /^(M\d+-T\d+)(?=[ \t]|$)/.exec(heading?.[1] ?? "")?.[1];
+    const headingId = /^(M\d+-T\d+)(?=[ \t]|$)/i.exec(heading?.[1] ?? "")?.[1];
     if (!taskNameStart.test(basename(path)) && !headingId) continue;
 
     const match =
@@ -95,9 +77,12 @@ function checkTaskLayout(files: ReadonlyMap<string, string>) {
       /^ {0,3}\|[ \t]*Field[ \t]*\|[ \t]*Value[ \t]*\|[ \t]*\n {0,3}\|[ \t]*:?-+:?[ \t]*\|[ \t]*:?-+:?[ \t]*\|[ \t]*\n((?: {0,3}\|[^\n]*\n?)*)/m.exec(
         introduction,
       )?.[1] ?? "";
-    const field = /^ {0,3}\|[ \t]*Milestone[ \t]*\|([^|\n]*)\|/m.exec(
-      rows,
-    )?.[1];
+    const fields = [
+      ...rows.matchAll(/^ {0,3}\|[ \t]*Milestone[ \t]*\|(.*)$/gm),
+    ];
+    if (fields.length > 1)
+      throw new Error(`Expected exactly one Milestone field in ${path}`);
+    const field = /^([^|]*)\|/.exec(fields[0]?.[1] ?? "")?.[1];
     if (field?.trim() !== milestone)
       throw new Error(`Expected Milestone ${milestone} in ${path}`);
     if (tasks.has(id))
@@ -181,14 +166,17 @@ test("accepts future milestone and task numbers alongside unrelated documentatio
   checkTaskLayout(fixture());
 });
 
-test("discovers wrongly named task files before filtering by extension", () => {
+test.each([
+  ["M10-T124-flat.MD", "# M10-T124 Example"],
+  ["m10-t124-flat.md", "# m10-t124 Example"],
+])("discovers a flat task named %s", (filename, heading) => {
   const root = mkdtempSync(join(tmpdir(), "opencharter-task-layout-"));
   try {
     writeFileSync(join(root, "STATUS.md"), "## Tasks");
     writeFileSync(join(root, "TEMPLATE.md"), "# Task template");
-    writeFileSync(join(root, "M10-T124-flat.MD"), task.replace("T123", "T124"));
+    writeFileSync(join(root, filename), [heading, "", metadata].join("\n"));
     expect(() => checkTaskLayout(readTaskFiles(root))).toThrow(
-      "Invalid task file path: M10-T124-flat.MD",
+      `Invalid task file path: ${filename}`,
     );
   } finally {
     rmSync(root, { recursive: true });
@@ -216,7 +204,7 @@ test.each(hiddenTables)("ignores hidden task tables\n%s", (hidden) => {
   );
 });
 
-test.each(["`<!--`", "`` `<!--` ``"])(
+test.each(["`<!--`", "`` `<!--` ``", "\\<!--"])(
   "keeps a later ledger row visible after %s in a Notes cell",
   (marker) => {
     const nextPath = taskPath.replace("T123", "T124");
@@ -261,10 +249,30 @@ test.each([
   ["M10-T123-example.md", task, "Invalid task file path"],
   ["M9/M10-T123-example.md", task, "Folder milestone does not match"],
   [taskPath, task.replace("# M10", "# M9"), "Expected heading for M10-T123"],
+  [
+    taskPath,
+    task.replace("# M10-T123", "# m10-t123"),
+    "Expected heading for M10-T123",
+  ],
+  [
+    "notes/example.md",
+    task.replace("# M10-T123", "# m10-t123"),
+    "Invalid task file path",
+  ],
   [taskPath, task.replace("| M10 |", "| M9 |"), "Expected Milestone M10"],
 ])("rejects inconsistent layout or metadata in %s", (path, markdown, error) => {
   expect(() => checkTaskLayout(fixture(path, markdown))).toThrow(error);
 });
+
+test.each(["M9", "M10"])(
+  "rejects a second Milestone field with value %s",
+  (value) => {
+    const markdown = `${task}\n| Milestone | ${value} |`;
+    expect(() => checkTaskLayout(fixture(taskPath, markdown))).toThrow(
+      `Expected exactly one Milestone field in ${taskPath}`,
+    );
+  },
+);
 
 test("rejects a second task file with the same ID", () => {
   const files = fixture();

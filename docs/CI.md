@@ -24,9 +24,12 @@ pnpm exec playwright install --with-deps chromium
 pnpm test:e2e
 ```
 
-`pnpm test` checks that task paths, visible headings and Milestone fields in `docs/tasks/` agree
-with the milestone layout. Each task must have one visible link in the task tables in
-`docs/tasks/STATUS.md`, and the relative link must resolve to the task file.
+`pnpm test` checks the milestone layout in `docs/tasks/`. The uppercase task ID in
+`M<n>/M<n>-T<nn>-<slug>.md` must start the task heading, and the template's `Field | Value`
+table must contain one matching `Milestone` row. Under `## Tasks` in `docs/tasks/STATUS.md`,
+put one relative link per task in the first column, `Task`, of the milestone tables. Each link
+must resolve to its task file. The check skips fenced blocks and block HTML comments and
+reads only the first column of each ledger row.
 
 On the dedicated CI runner, `.github/ci/test-local-supabase.sh` starts a fresh local stack,
 keeps it running through the browser suite and stops it on exit. Startup and shutdown output
