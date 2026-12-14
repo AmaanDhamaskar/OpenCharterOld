@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M1-T17-review-ui |
 | Base | milestone/M1 |
-| Depends on | T14, T16, T59, T62, T63, T66, T55, T71 |
+| Depends on | T14, T16, T59, T62, T63, T66, T55, T71, T73 |
 | Requirements | REC-4, REC-5, REC-6, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Allow a validated one-based page selector for exact version navigation from T18. Use only IDs and a bounded page number in links. Never put search, document or correction text in URLs.
 
 - todo — Build the review alongside the T71 metadata and original attachment controls. Preserve exact selected version navigation.
+
+- todo — Use T73 for the exact authorized page and focused UTF-16 span. T17 owns T63 access checks and all authenticated navigation and human decisions.
