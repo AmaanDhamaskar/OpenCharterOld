@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T64-gateway-readiness |
 | Base | milestone/M1 |
 | Depends on | T47 |
@@ -49,3 +49,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #81 at be2c2c1. Third independent review assigned after verifying both streams per attempt and repeating preflight on one disposable gateway. Older projects may require a gateway restart.
 
 - in_review — APPROVE. Hosted run 49198502426 passed. Independent tests verified consecutive Auth runs, two checks on the same gateway, full cleanup and 2,087 unit tests. Both log streams are required per request.
+
+- done — PR #81 squash-merged. Round 3 approved. A gateway initialized by the older launcher may require a restart. Original hosted failure cause remains unknown.
