@@ -31,7 +31,7 @@ const integer = ExactValue.fromInteger;
 const zero = integer(0n);
 const one = integer(1n);
 
-function positiveShares(value: bigint): ExactValue {
+function positiveShares(value: unknown): ExactValue {
   if (typeof value !== "bigint" || value <= 0n || value >= shareLimit) {
     throw new RangeError(
       "Expected a positive whole share count within the digit limit",
@@ -40,7 +40,10 @@ function positiveShares(value: bigint): ExactValue {
   return integer(value);
 }
 
-function positiveMoney(text: string): ExactValue {
+function positiveMoney(text: unknown): ExactValue {
+  if (typeof text !== "string") {
+    throw new TypeError("Expected a decimal string");
+  }
   const money = ExactValue.fromDecimal(text);
   if (money.compare(zero) <= 0) {
     throw new RangeError("Expected a positive cash or valuation amount");
@@ -48,7 +51,7 @@ function positiveMoney(text: string): ExactValue {
   return money;
 }
 
-function validateId(id: string): void {
+function holderOrClassId(id: unknown): string {
   if (
     typeof id !== "string" ||
     id.length > 128 ||
@@ -57,6 +60,170 @@ function validateId(id: string): void {
   ) {
     throw new TypeError("Invalid round class or holder identifier");
   }
+  return id;
+}
+
+function inspect<T>(read: () => T): T {
+  try {
+    return read();
+  } catch {
+    throw new TypeError("Could not inspect priced round input");
+  }
+}
+
+function ownDataValue(input: object, key: PropertyKey): unknown {
+  const descriptor = inspect(() => Object.getOwnPropertyDescriptor(input, key));
+  if (!descriptor || !Object.hasOwn(descriptor, "value")) {
+    throw new TypeError("Priced round input requires own data properties");
+  }
+  return descriptor.value;
+}
+
+function captureRecord(
+  input: unknown,
+  allowed: readonly string[],
+): Record<string, unknown> {
+  if (typeof input !== "object" || input === null) {
+    throw new TypeError("Priced round terms require plain records");
+  }
+  const prototype: unknown = inspect(() => Object.getPrototypeOf(input));
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new TypeError("Priced round terms require plain records");
+  }
+
+  const keys = inspect(() => Reflect.ownKeys(input));
+  if (keys.length > allowed.length) {
+    throw new TypeError("Unsupported priced round term");
+  }
+  const captured: Record<string, unknown> = Object.create(null);
+  for (const key of keys) {
+    if (typeof key !== "string" || !allowed.includes(key)) {
+      throw new TypeError("Unsupported priced round term");
+    }
+    captured[key] = ownDataValue(input, key);
+  }
+  return captured;
+}
+
+function captureList<T>(
+  input: unknown,
+  limit: number,
+  captureEntry: (entry: unknown) => T,
+): T[] {
+  if (
+    !inspect(() => Array.isArray(input)) ||
+    inspect(() => Object.getPrototypeOf(input)) !== Array.prototype
+  ) {
+    throw new RangeError("Invalid round allocation lists or holder count");
+  }
+  const list = input as readonly unknown[];
+  const count = ownDataValue(list, "length");
+  if (
+    typeof count !== "number" ||
+    !Number.isInteger(count) ||
+    count < 0 ||
+    count > limit
+  ) {
+    throw new RangeError("Invalid round allocation lists or holder count");
+  }
+
+  const keys = inspect(() => Reflect.ownKeys(list));
+  if (keys.length !== count + 1) {
+    throw new TypeError("Expected dense round allocation lists");
+  }
+  const present = new Set(keys);
+  const entries: T[] = [];
+  for (let index = 0; index < count; index++) {
+    const key = String(index);
+    if (!present.has(key)) {
+      throw new TypeError("Expected dense round allocation lists");
+    }
+    entries.push(captureEntry(ownDataValue(list, key)));
+  }
+  return entries;
+}
+
+function captureTerms(input: PricedRoundInput) {
+  const terms = captureRecord(input, [
+    "classId",
+    "pricingShares",
+    "baseCash",
+    "valuation",
+    "checks",
+    "participation",
+    "remainderHolderId",
+  ]);
+  const classId = holderOrClassId(terms.classId);
+  const pricingShares = positiveShares(terms.pricingShares);
+  const baseCash = positiveMoney(terms.baseCash);
+  const { basis, amount } = captureRecord(terms.valuation, ["basis", "amount"]);
+  if (basis !== "pre-money" && basis !== "post-money") {
+    throw new TypeError("Unknown round valuation basis");
+  }
+  const quotedValuation = positiveMoney(amount);
+
+  const seen = new Set<string>();
+  function registerHolder(value: unknown): string {
+    const id = holderOrClassId(value);
+    if (seen.has(id)) {
+      throw new RangeError("Each round buyer needs a unique holder identifier");
+    }
+    seen.add(id);
+    return id;
+  }
+
+  const remainderHolderId =
+    terms.remainderHolderId === undefined
+      ? undefined
+      : registerHolder(terms.remainderHolderId);
+  const buyerLimit = maxHolders - Number(remainderHolderId !== undefined);
+  const checks = captureList(terms.checks, buyerLimit, (entry) => {
+    const { holderId, cash } = captureRecord(entry, ["holderId", "cash"]);
+    return { holderId: registerHolder(holderId), cash: positiveMoney(cash) };
+  });
+
+  let participation;
+  if (terms.participation !== undefined) {
+    const { mode, capitalization, holders } = captureRecord(
+      terms.participation,
+      ["mode", "capitalization", "holders"],
+    );
+    if (mode !== "included" && mode !== "extra") {
+      throw new TypeError("Unknown pro rata participation mode");
+    }
+    const ownershipBasis = positiveShares(capitalization);
+    const participants = captureList(
+      holders,
+      buyerLimit - checks.length,
+      (entry) => {
+        const { holderId, ownershipShares } = captureRecord(entry, [
+          "holderId",
+          "ownershipShares",
+        ]);
+        return {
+          holderId: registerHolder(holderId),
+          shares: positiveShares(ownershipShares),
+        };
+      },
+    );
+    if (participants.length === 0) {
+      throw new RangeError(
+        "Pro rata participation requires participating holders",
+      );
+    }
+    participation = { mode, ownershipBasis, participants } as const;
+  }
+
+  return {
+    classId,
+    pricingShares,
+    baseCash,
+    basis,
+    quotedValuation,
+    checks,
+    participation,
+    remainderHolderId,
+  };
 }
 
 function allocate(
@@ -78,14 +245,16 @@ function allocate(
 
 /** Simulate one class of new-money shares in a single caller-selected currency. */
 export function priceRound(input: PricedRoundInput) {
-  validateId(input.classId);
-  const pricingShares = positiveShares(input.pricingShares);
-  const baseCash = positiveMoney(input.baseCash);
-  const quotedValuation = positiveMoney(input.valuation.amount);
-  const basis = input.valuation.basis;
-  if (basis !== "pre-money" && basis !== "post-money") {
-    throw new TypeError("Unknown round valuation basis");
-  }
+  const {
+    classId,
+    pricingShares,
+    baseCash,
+    basis,
+    quotedValuation,
+    checks,
+    participation,
+    remainderHolderId,
+  } = captureTerms(input);
   const preMoney =
     basis === "pre-money"
       ? quotedValuation
@@ -99,44 +268,10 @@ export function priceRound(input: PricedRoundInput) {
     throw new RangeError("Base cash cannot buy a whole share");
   }
 
-  const { checks, participation, remainderHolderId } = input;
-  const holders = participation?.holders ?? [];
-  if (
-    !Array.isArray(checks) ||
-    !Array.isArray(holders) ||
-    checks.length + holders.length + Number(remainderHolderId !== undefined) >
-      maxHolders
-  ) {
-    throw new RangeError("Invalid round allocation lists or holder count");
-  }
-
-  const seen = new Set<string>();
-  function registerHolder(id: string): void {
-    validateId(id);
-    if (seen.has(id)) {
-      throw new RangeError("Each round buyer needs a unique holder identifier");
-    }
-    seen.add(id);
-  }
-
-  if (participation !== undefined) {
-    if (participation.mode !== "included" && participation.mode !== "extra") {
-      throw new TypeError("Unknown pro rata participation mode");
-    }
-    if (!Array.isArray(participation.holders) || holders.length === 0) {
-      throw new RangeError(
-        "Pro rata participation requires participating holders",
-      );
-    }
-  }
-  const ownershipBasis = participation
-    ? positiveShares(participation.capitalization)
-    : one;
+  const ownershipBasis = participation?.ownershipBasis ?? one;
   let participatingShares = zero;
   const participants = [];
-  for (const { holderId, ownershipShares } of holders) {
-    registerHolder(holderId);
-    const shares = positiveShares(ownershipShares);
+  for (const { holderId, shares } of participation?.participants ?? []) {
     participatingShares = participatingShares.add(shares);
     participants.push({
       holderId,
@@ -159,10 +294,8 @@ export function priceRound(input: PricedRoundInput) {
   let baseShares = 0n;
   const holderDeltas: HolderDelta[] = [];
   for (const { holderId, cash } of checks) {
-    registerHolder(holderId);
-    const target = positiveMoney(cash);
-    checkCash = checkCash.add(target);
-    const allocation = allocate(holderId, "check", target.divide(price), price);
+    checkCash = checkCash.add(cash);
+    const allocation = allocate(holderId, "check", cash.divide(price), price);
     baseShares += allocation.shares;
     holderDeltas.push(allocation);
   }
@@ -185,7 +318,6 @@ export function priceRound(input: PricedRoundInput) {
     );
   }
   if (remainderHolderId !== undefined) {
-    registerHolder(remainderHolderId);
     const remaining = integer(baseShareTarget - baseShares);
     const allocation = allocate(
       remainderHolderId,
@@ -237,7 +369,7 @@ export function priceRound(input: PricedRoundInput) {
       cashPaid: extraCashPaid,
       unspentCash: extraCashTarget.subtract(extraCashPaid),
     },
-    classDelta: { classId: input.classId, shares },
+    classDelta: { classId, shares },
     holderDeltas: holderDeltas.sort((left, right) =>
       left.holderId < right.holderId
         ? -1
