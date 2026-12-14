@@ -1,0 +1,32 @@
+# M2-T13 Produce a validating deterministic OCF package and safe CSV
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T13-ocf-export |
+| Base | milestone/M2 |
+| Depends on | T12 |
+| Requirements | EQ-1, EQ-2, EQ-11, REC-8, REC-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Produce the official export file set and a separately labeled tabular export without altering stored OCF data.
+
+## Scope
+
+packages/equity package encoder and matching test fixtures and documentation. No web, new storage, automatic sharing or network changes.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Emit the pinned official manifest, all applicable typed files, stable identifiers, version and references. Revalidate before returning output. Preserve all supported metadata and values across decode, encode, decode. Avoid implicit numeric coercion. Keep CSV distinct from OCF and quote fields including quotes, line breaks and delimiters. Mitigate spreadsheet formula injection including prefixed controls.
+- [ ] Test a multi-file round trip, deterministic bytes under defined ordering, unrelated tenants excluded by caller contract, malformed or missing references, decimal fidelity and spreadsheet edge cases. Document what round-trip equality means.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T12.

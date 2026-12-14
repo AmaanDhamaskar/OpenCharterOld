@@ -1,0 +1,32 @@
+# M2-T08 Convert pre-money and post-money SAFEs
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T08-safe-conversion |
+| Base | milestone/M2 |
+| Depends on | T02, T03 |
+| Requirements | EQ-12, EQ-13, EQ-16, EQ-17 |
+| Security-sensitive | yes |
+
+## Goal
+
+Implement deterministic SAFE conversions and execute the independent published examples.
+
+## Scope
+
+Internal packages/equity SAFE engine module, matching tests and additional golden fixtures, docs/safe-conversion.md. Do not edit T03 expectations, barrel, manifest or other engine modules.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Implement valuation cap, discount and explicit most-favored-nation election using exact terms supplied by the user. Support pre-money and post-money capitalization, a round price that beats the cap, interacting SAFEs and defined pool treatment. Do not guess a contract term. Validate bounds, infeasible ownership and inconsistent definitions. Report price, reason, shares and rounding residual by instrument.
+- [ ] Compare against T03 without deriving expected outputs from implementation. Add hand-verified tests for discount, cap, simultaneous and distinct cap bases, round-price branch, MFN, ties, inexact shares and invalid input. Preserve immutable inputs and deterministic results. Document scope and assumptions.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T02, T03.

@@ -1,0 +1,32 @@
+# M2-T05 Validate every OCF object and file offline
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T05-ocf-validation |
+| Base | milestone/M2 |
+| Depends on | T01, T02 |
+| Requirements | EQ-1, EQ-2, REC-8, REC-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Build the trusted offline schema validator used before any OCF posting and during import and export.
+
+## Scope
+
+packages/equity validation module, validator registration and fixtures, package and lockfile, tests, docs/decisions/0016-ocf-validation.md only. No edits to upstream files, no runtime URL or filesystem lookups from input.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use an established maintained draft-07 validator and necessary formats. Pin and document compatible versions. Register the entire pinned release offline by canonical ID, including nested and versioned definitions. Select official object and transaction schemas by object_type, and known file schemas explicitly. Reject unknown types, supplied schema overrides and ambiguous responses. No data mutation, defaults, coercion, format weakening or remote resolution.
+- [ ] Keep the pure engine entry free of validator code and runtime I/O. Expose a separate validation entry and document bundling. Bound depth, size and diagnostics, reject dangerous or lossy inputs, preserve exact decimal strings and never expose payload data in messages. Cover invalid types, reference resolution, dates, adversarial keys, representative objects, manifest and file cases. Compile all applicable entry schemas in CI.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T01, T02.

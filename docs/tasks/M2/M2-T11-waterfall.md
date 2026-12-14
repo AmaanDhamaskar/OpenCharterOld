@@ -1,0 +1,32 @@
+# M2-T11 Allocate liquidation proceeds by class and seniority
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T11-waterfall |
+| Base | milestone/M2 |
+| Depends on | T02 |
+| Requirements | EQ-12, EQ-16, EQ-17 |
+| Security-sensitive | yes |
+
+## Goal
+
+Compute deterministic exit proceeds under participating and nonparticipating preferred terms, including caps.
+
+## Scope
+
+Internal packages/equity waterfall module, tests, golden cases and docs/liquidation-waterfall.md. No changes to shared exports, storage or simulation UI.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use exact amounts, explicit preference multiples, seniority tiers and pari passu allocation, optional conversion, participating distributions and cumulative participation caps. Reallocate proceeds when a participant reaches a cap. Return traceable per-class results and residuals. Bound complexity and reject unsupported or inconsistent choices, negative terms and mixed currencies.
+- [ ] Cover low, medium and high exits, optional conversion breakpoints, caps, pari passu shortfalls, senior tiers, ties, zero and rounding. Hand-compute expected outcomes and assert conservation and deterministic ordering.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T02.

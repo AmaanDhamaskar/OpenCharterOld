@@ -1,0 +1,32 @@
+# M2-T09 Accrue and convert convertible notes
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T09-note-conversion |
+| Base | milestone/M2 |
+| Depends on | T02 |
+| Requirements | EQ-3, EQ-12, EQ-16, EQ-17 |
+| Security-sensitive | yes |
+
+## Goal
+
+Return interest, conversion basis, conversion price, and shares per note.
+
+## Scope
+
+Internal packages/equity note module, tests and new golden cases only. Document supported terms in docs/note-conversion.md. No barrel, manifests or other engine edits.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use exact decimal principal and rate, explicit dates, day-count and accrual method, accrued interest treatment, cap and discount inputs when applicable, price choice and explicit rounding. Use civil date arithmetic without reading the system clock. Reject unsupported terms, impossible dates, negatives and currency mixtures.
+- [ ] Test hand-computed interest and share outcomes, zero and partial periods, leap year boundaries, conversions with and without accrued interest, rounding and invalid contracts. Return residual amounts with units and preserve input values.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T02.

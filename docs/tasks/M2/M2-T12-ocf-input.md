@@ -1,0 +1,32 @@
+# M2-T12 Decode bounded OCF file packages without lossy conversions
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T12-ocf-input |
+| Base | milestone/M2 |
+| Depends on | T05 |
+| Requirements | EQ-1, EQ-2, REC-8 |
+| Security-sensitive | yes |
+
+## Goal
+
+Read official file packages with a single manifest and exact, verified references to sibling files.
+
+## Scope
+
+packages/equity offline OCF package decoder and tests, fixture files, docs/ocf-packages.md. No SQL, file upload endpoint or write operations.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Accept a bounded set of named bytes. Use strict UTF-8 and JSON with duplicate-key detection, bounded depth, exact safe numbers and preserved strings. Never fetch URLs or follow filesystem paths. Check manifest version, required files, counts, file types, checksums if present, unexpected or missing data, nested or ambiguous names, duplicate IDs and cross-file mismatches.
+- [ ] Validate against T05 and preserve all supported fields, object order and issuer identity. Generate synthetic positive and negative cases with safe fixed errors. Invalid inputs produce no partial result. Document limits and handling of optional sections and extensions.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T05.

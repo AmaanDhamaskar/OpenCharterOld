@@ -147,6 +147,16 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T02](M2/M2-T02-exact-arithmetic.md) | Create the equity package and exact arithmetic primitives | in_progress | `task/M2-T02-exact-arithmetic` | 0 | Executor assigned the new package manifest and exact arithmetic. Work independently of T01 reference files and T03 fixture data. |
 | [M2-T03](M2/M2-T03-safe-examples.md) | Independently derive published SAFE conversion golden cases | in_progress | `task/M2-T03-safe-examples` | 0 | Executor assigned independent primary-source derivations with fictional labels. Do not depend on engine implementation. |
 | [M2-T04](M2/M2-T04-equity-permissions.md) | Define and test company-scoped Equity permissions | in_progress | `task/M2-T04-equity-permissions` | 0 | Executor assigned the shared permission mapping for Equity in packages/core. Tests must check all roles and invalid or downgraded grants. |
+| [M2-T05](M2/M2-T05-ocf-validation.md) | Validate every OCF object and file offline | todo | `task/M2-T05-ocf-validation` | 0 | Wait for T01, T02. |
+| [M2-T06](M2/M2-T06-posting-storage.md) | Restrict the immutable OCF object store and posting journal | todo | `task/M2-T06-posting-storage` | 0 | Ready for assignment. |
+| [M2-T07](M2/M2-T07-priced-round.md) | Price a round and allocate new shares exactly | todo | `task/M2-T07-priced-round` | 0 | Wait for T02. |
+| [M2-T08](M2/M2-T08-safe-conversion.md) | Convert pre-money and post-money SAFEs | todo | `task/M2-T08-safe-conversion` | 0 | Wait for T02, T03. |
+| [M2-T09](M2/M2-T09-note-conversion.md) | Accrue and convert convertible notes | todo | `task/M2-T09-note-conversion` | 0 | Wait for T02. |
+| [M2-T10](M2/M2-T10-pool-top-up.md) | Compute pre-money and post-money pool top-ups | todo | `task/M2-T10-pool-top-up` | 0 | Wait for T02. |
+| [M2-T11](M2/M2-T11-waterfall.md) | Allocate liquidation proceeds by class and seniority | todo | `task/M2-T11-waterfall` | 0 | Wait for T02. |
+| [M2-T12](M2/M2-T12-ocf-input.md) | Decode bounded OCF file packages without lossy conversions | todo | `task/M2-T12-ocf-input` | 0 | Wait for T05. |
+| [M2-T13](M2/M2-T13-ocf-export.md) | Produce a validating deterministic OCF package and safe CSV | todo | `task/M2-T13-ocf-export` | 0 | Wait for T12. |
+| [M2-T14](M2/M2-T14-ocf-fixture.md) | Create the fictional Lumen Labs OCF package and CI round trip | todo | `task/M2-T14-ocf-fixture` | 0 | Wait for T05, T12, T13. |
 
 ## Local verification environment
 
