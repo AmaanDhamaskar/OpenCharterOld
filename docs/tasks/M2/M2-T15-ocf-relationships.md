@@ -54,3 +54,5 @@ Limit the next implementation to conversion and award outputs and their tests an
 - in_review — PR #114 at a41c46f. Fix 2 preserves planless balances, validates settlement class eligibility and orders explicitly included capitalization. All 46 index tests passed. Independent third review assigned.
 
 - changes_requested — Round 3 blocked. After personal review of both fixes and pinned schemas, rewrote the remaining scope for output relationships. Retain the existing reference and replay checks.
+
+- changes_requested — Rewritten task assigned for round 4. Check capitalization evidence separately from parentage, settlement plan continuity and determinate conversion classes.
