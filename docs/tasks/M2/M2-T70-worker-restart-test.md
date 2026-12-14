@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #129 at 78212b9. Fresh independent review assigned.
 
 - changes_requested — Round 1 verified ten consecutive restarts. Remove raw HTTP objects from assertion operands before merge. Fix 1 queued.
+
+- changes_requested — Fix 1 assigned. Assert calls.length and compare redacted method, path and body projections. Keep raw response objects and headers out of failed test output.
