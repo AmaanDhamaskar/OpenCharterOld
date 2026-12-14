@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T64-vesting-conditions |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 identified incorrect sibling priority and impossible dates obscured by unresolved prerequisites.
 
 - changes_requested — Fix 1 assigned. Preserve declared sibling order among payable conditions, propagate date bounds through unresolved conditions, and test the ancestry limit.
+
+- in_review — PR #131 at 2d9d5ed. Fix 1 adjusts same-day priority and lower bounds. Independent second review assigned.
