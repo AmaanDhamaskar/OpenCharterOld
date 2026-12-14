@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T74-history-presentation |
 | Base | milestone/M1 |
 | Depends on | T51, T52, T57, T58, T72 |
@@ -45,3 +45,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #92 at 7ceb85c. Fresh second review assigned for cross-company isolation and manual citations.
 
 - in_review — APPROVE. Hosted run 49212241185 passed. Reviewer passed 2,228 unit tests, including cross-company result isolation.
+
+- done — PR #92 squash-merged. Round 2 approved. Typed snapshots and change details preserve exact references for T22.
