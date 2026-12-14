@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T65-vesting-statements |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -27,6 +27,10 @@ Work only in these areas, their tests and directly related documentation. Follow
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
+## Rewritten scope after round 3
+
+I reviewed the diff through 39169bf after two fixes. The per-statement checks leave a gap when individually possible segments are incompatible. Validate the whole contingent chain against a common possible start, applying the same calendar and cliff rules as the dated path. Include adjusted first and last dates and document a bounded work policy that fails closed. Add the two round 3 counterexamples and nearby feasible cases. Preserve all previous acceptance criteria.
+
 ## Log
 
 - todo — Wait for T02, T15.
@@ -46,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 assigned. Check calendar duration bounds across units and the cumulative chain before returning any pending shares.
 
 - in_review — PR #132 at 13e0835. Fix 2 checks mixed calendar durations and the cumulative chain. Third independent review assigned.
+
+- changes_requested — Round 3 requires a shared feasible commencement across the full pending chain, including adjusted dates.
