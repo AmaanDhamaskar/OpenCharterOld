@@ -290,48 +290,154 @@ export async function gatewayLogs(projectId, since, options) {
   return `${stdout}\n${stderr}`;
 }
 
-export async function secureLocalGateway(projectId, apiPort, options) {
-  // CLI 3.5.0 has no project setting for these directives. Update Kong's
-  // generated Nginx files and reload Nginx without regenerating them.
-  await docker(
-    [
-      "exec",
-      `supabase_kong_${projectId}`,
-      "sh",
-      "-ec",
-      String.raw`sed -i -E 's/^([[:space:]]*)access_log[[:space:]]+[^;]+;/\1access_log off;/; s/^([[:space:]]*)error_log[[:space:]]+[^;]+;/\1error_log \/dev\/null;/' /usr/local/kong/nginx*.conf
-nginx -t -p /usr/local/kong -c nginx.conf
-nginx -s reload -p /usr/local/kong -c nginx.conf`,
-    ],
-    "Could not disable local gateway request logging.",
-    options,
-  );
-  await waitForHttp(
-    localUrl(apiPort, "/auth/v1/health"),
-    "Supabase Auth is unavailable through the local gateway.",
-    { signal: options?.signal },
-  );
+const gatewayProbeAttempts = 10;
+const workerWitness = "opencharter-gateway-worker";
+const probeWitness = "opencharter-gateway-log-check";
+const reloadFailure = "Could not disable local gateway request logging.";
+const turnoverFailure = "Could not confirm that the local gateway reloaded.";
+const logVisibilityFailure = "Could not confirm local gateway log collection.";
 
-  const deadline = AbortSignal.timeout(30_000);
+// Kong 2.8.1 includes nginx-kong.conf in the HTTP context. Give each
+// initialized worker a generation witness and allow only preflight requests
+// to write a constant witness through the proxy's access-log handler.
+const reloadGateway = String.raw`cd /usr/local/kong
+printf '%s\n' "$2" > opencharter-log-check.conf
+sed -i -E 's/^([[:space:]]*)access_log[[:space:]]+[^;]+;/\1access_log off;/; s/^([[:space:]]*)error_log[[:space:]]+[^;]+;/\1error_log \/dev\/null;/' nginx*.conf
+awk -v generation="$1" '
+  /OpenCharter gateway readiness$/ { next }
+  BEGIN { print "include /usr/local/kong/opencharter-log-check.conf; # OpenCharter gateway readiness" }
+  $1 == "server_name" && $2 == "kong;" { proxy = 1 }
+  proxy && $1 == "access_log" {
+    sub(/off;/, "/dev/stdout opencharter_check if=$opencharter_check;")
+    proxy = 0
+    access_logs++
+  }
+  { print }
+  /^[[:space:]]*Kong\.init_worker\(\)/ {
+    print "    assert(io.stdout:write(\"${workerWitness} " generation " \" .. ngx.worker.pid() .. \"\\n\")) -- OpenCharter gateway readiness"
+    print "    assert(io.stdout:flush()) -- OpenCharter gateway readiness"
+    worker_hooks++
+  }
+  END { if (access_logs != 1 || worker_hooks != 1) exit 1 }
+' nginx-kong.conf > opencharter-nginx-kong.conf.new
+mv opencharter-nginx-kong.conf.new nginx-kong.conf
+nginx -t -p /usr/local/kong -c nginx.conf
+nginx -s reload -p /usr/local/kong -c nginx.conf`;
+
+function gatewayExec(projectId, script, args, failure, signal) {
+  return docker(
+    ["exec", `supabase_kong_${projectId}`, "sh", "-ec", script, "sh", ...args],
+    failure,
+    { signal },
+  );
+}
+
+function nextGatewayCheck(signal) {
+  return setTimeout(250, undefined, { signal }).catch(() => {});
+}
+
+async function confirmGatewayWorkers(projectId, since, generation, signal) {
+  while (!signal.aborted) {
+    // Include workers still shutting down. Each current child must prove it
+    // initialized with this configuration, even if it started during reload.
+    const { stdout } = await gatewayExec(
+      projectId,
+      `master=$(cat /usr/local/kong/pids/nginx.pid)
+case "$master" in ''|0|*[!0-9]*) exit 1 ;; esac
+kill -0 "$master"
+processes=$(ps -o pid,ppid,args)
+printf '%s\n' "$processes" | awk -v master="$master" '
+  $2 == master && $3 == "nginx:" && $4 == "worker" && $5 == "process" { print $1 }
+'`,
+      [],
+      turnoverFailure,
+      signal,
+    );
+    const workers = stdout.trim();
+    if (workers) {
+      if (!/^[1-9][0-9]*(?:\n[1-9][0-9]*)*$/u.test(workers))
+        throw new Error(turnoverFailure);
+      const logs = await gatewayLogs(projectId, since, { signal });
+      const lines = new Set(logs.split("\n"));
+      if (
+        !signal.aborted &&
+        workers
+          .split("\n")
+          .every((worker) =>
+            lines.has(`${workerWitness} ${generation} ${worker}`),
+          )
+      )
+        return;
+    }
+    await nextGatewayCheck(signal);
+  }
+  throw new Error(turnoverFailure);
+}
+
+async function confirmGatewayProbe(projectId, since, witness, markers, signal) {
+  while (!signal.aborted) {
+    const logs = await gatewayLogs(projectId, since, { signal });
+    if (markers.some((marker) => logs.includes(marker)))
+      throw new Error(
+        "The local gateway verification check found a logged probe.",
+      );
+    if (!signal.aborted && logs.split("\n").includes(witness)) return;
+    await nextGatewayCheck(signal);
+  }
+  throw new Error(logVisibilityFailure);
+}
+
+export async function secureLocalGateway(projectId, apiPort, options) {
+  const deadline = AbortSignal.timeout(options?.timeout ?? 30_000);
   const signal = options?.signal
     ? AbortSignal.any([options.signal, deadline])
     : deadline;
   const since = new Date().toISOString();
+  const generation = randomUUID();
+  const checkKey = randomUUID();
+  const checks = Array.from({ length: gatewayProbeAttempts }, (_, index) => ({
+    header: `${checkKey}-${index}`,
+    witness: `${probeWitness} ${generation}-${index}`,
+  }));
+  const config = [
+    'map "$uri:$http_x_opencharter_log_check" $opencharter_check {',
+    '  default "";',
+    ...checks.map(
+      ({ header, witness }) => `  ~^/auth/v1/verify:${header}$ "${witness}";`,
+    ),
+    "}",
+    "log_format opencharter_check '$opencharter_check';",
+  ].join("\n");
+
+  await gatewayExec(
+    projectId,
+    reloadGateway,
+    [generation, config],
+    reloadFailure,
+    signal,
+  );
+  await confirmGatewayWorkers(projectId, since, generation, signal);
+  await waitForHttp(
+    localUrl(apiPort, "/auth/v1/health"),
+    "Supabase Auth is unavailable through the local gateway.",
+    { signal },
+  );
+
   const interrupted = "The local gateway verification check was interrupted.";
   let failure = interrupted;
-  for (let attempt = 0; attempt < 10 && !signal.aborted; attempt++) {
-    if (attempt > 0) {
-      await setTimeout(250, undefined, { signal }).catch(() => {});
-      if (signal.aborted) break;
-    }
+  const markers = [];
+  for (const { header, witness } of checks) {
+    if (markers.length) await nextGatewayCheck(signal);
+    if (signal.aborted) break;
     const marker = `logging-probe-${randomUUID()}`;
+    markers.push(marker);
     const probe = localUrl(apiPort, "/auth/v1/verify");
     probe.searchParams.set("token", marker);
     probe.searchParams.set("type", "magiclink");
     let status;
     try {
       const response = await fetch(probe, {
-        headers: { Connection: "close" },
+        headers: { Connection: "close", "X-OpenCharter-Log-Check": header },
         redirect: "manual",
         signal: AbortSignal.any([signal, AbortSignal.timeout(2_000)]),
       });
@@ -346,14 +452,11 @@ nginx -s reload -p /usr/local/kong -c nginx.conf`,
         "The local gateway verification check received an unexpected response status.";
       continue;
     }
-    // Give Docker time to collect the request log before checking for the marker.
-    await setTimeout(250, undefined, { signal }).catch(() => {});
     if (signal.aborted) throw new Error(interrupted);
-    const logs = await gatewayLogs(projectId, since, { ...options, signal });
-    if (signal.aborted) throw new Error(interrupted);
-    if (!logs.includes(marker)) return;
-    // A worker from before the reload may still have handled this probe.
-    failure = "The local gateway verification check found a logged probe.";
+    // The access-log handler writes the witness when it finalizes this exact
+    // request. An empty snapshot does not prove that Docker collected it.
+    await confirmGatewayProbe(projectId, since, witness, markers, signal);
+    return;
   }
   throw new Error(failure);
 }

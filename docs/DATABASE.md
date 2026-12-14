@@ -25,20 +25,26 @@ the `supabase_db_opencharter` Docker container and discover its published Postgr
 
 ### Verification logging preflight
 
-After reloading Kong, the launcher waits for Auth health and allows up to ten synthetic verification
-requests within 30 seconds. Each request uses a fresh invalid marker and a two-second timeout. It
-requires HTTP 303 without following the redirect, then checks that Docker can read the gateway logs
-and that the marker is absent. Connection failures, unexpected response statuses and logged probes
-have distinct fixed diagnostics and can recover on a later attempt. Unavailable logs fail the
-preflight immediately. The Auth browser runner checks again for logged verification requests after
-the tests complete or are interrupted.
+One 30-second deadline covers Kong's reload, Auth health, the verification probes and log
+collection. The launcher checks the current Kong workers and waits for a startup record from the
+new configuration for each worker before sending a verification probe. The Auth browser runner's
+cancellation also stops preflight work.
+
+The launcher allows up to ten synthetic verification attempts. Each request uses a fresh invalid
+marker, a two-second timeout and manual redirect handling. After HTTP 303, the launcher waits for
+Docker to collect a fixed-format access log record for that specific request and checks that all
+probe markers are absent. The record contains a launcher-generated check ID. Only the exact
+synthetic requests can produce those records. Connection failures and unexpected statuses can
+recover on a later attempt. Logged probes, unreadable logs, unconfirmed worker turnover and
+missing log records fail preflight with fixed diagnostics. The Auth browser runner checks for
+logged verification requests again after the tests finish or are interrupted.
 
 A disposable loopback run injected a connection failure and HTTP 503 after Auth passed its health
-check. The preflight recovered when the running gateway returned a clean redirect. Unit tests also
-reproduce a probe appearing in the log during reload. The earlier hosted runs reported a single
-error for these cases, so their specific cause is unknown. The failure did not recur during two
-consecutive production Auth runs on fresh disposable projects. The preflight uses the workspace's
-Supabase CLI 3.5.0 and Node 24 APIs and introduces no new configuration, dependencies or licences.
+check. The preflight recovered when the running gateway returned a clean redirect. Synthetic tests
+cover stalled reloads, overlapping worker generations and delayed log collection, including a
+logged probe that first appears when collection catches up. The specific cause of the earlier
+hosted failures is unknown. The preflight uses the workspace's Supabase CLI 3.5.0, its Kong 2.8.1
+gateway and Node 24 APIs. The launcher configures the checks inside the running Kong container.
 
 ### Existing local projects
 
