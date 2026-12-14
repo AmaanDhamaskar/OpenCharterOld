@@ -79,6 +79,36 @@ calling the [atomic posting operation](tasks/M2/M2-T23-atomic-posting.md). The p
 operation must independently lock and recheck authority, revision, evidence and
 approval consumption.
 
+## Verify review metadata
+
+The internal `packages/equity/src/review-metadata.ts` contract parses scalar JSON
+response bytes with `decodeProposalJsonBytes` and workspace-pinned Zod 4.6.7
+(MIT). Queue pages are limited to 48 KiB and receipts to 2 KiB. A malformed or
+mismatched response returns `undefined` for the caller to handle with a fixed
+error. The parsers require the canonical UTC spelling emitted by these SQL
+functions and preserve the full timestamp and revision strings.
+
+`parsePendingEquityPage` takes the independently verified company, actor, current
+admin grant ID and version, and expected revision, plus the requested `limit`
+(default 25) and optional `before` pair. It verifies that the page fits the limit,
+that `has_more` requires a full page, and that every item is scoped to the company
+and revision. Items must descend strictly by full `proposed_at` and `request_id`
+below the supplied cursor. Request and submission IDs must be unique within the
+page. Send the verified `nextCursor` pair for continuation when it is present.
+
+`parseEquityDecisionReceipt` verifies the result of either decision RPC against
+the independent company, actor, exact grant, request, expected revision, intent,
+review digest and attempted choice. Supply the decision ID as well when it is
+already known. For recovery, use the revision from the attempted decision. A
+verified receipt describes a recorded choice. Execution requires the worker's
+independent authorization, full response verification and atomic posting checks.
+
+The internal summary, admin identity and receipt schemas and matching helpers
+can also validate metadata in complete pending and execution responses. Use
+`matchesProposalReviewSummary` to bind all fields of a selected queue item to the
+detail. Complete responses additionally require validation of the OCF objects,
+evidence and import context, with recomputation of both proposal digests.
+
 ## Consistency and diagnostics
 
 Use POST for all four Supabase RPCs, send parameters in the request body and disable
