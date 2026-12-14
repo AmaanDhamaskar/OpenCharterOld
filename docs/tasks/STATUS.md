@@ -154,7 +154,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T09](M2/M2-T09-note-conversion.md) | Accrue and convert convertible notes | done | `task/M2-T09-note-conversion` | 2 | PR #103 squash-merged. Exact note accrual and conversion with explicit terms. T49 extends pricing to recurring ratios. |
 | [M2-T10](M2/M2-T10-pool-top-up.md) | Compute pre-money and post-money pool top-ups | done | `task/M2-T10-pool-top-up` | 2 | PR #105 squash-merged. Pre-money 250 and post-money 235 golden top-ups verified. |
 | [M2-T11](M2/M2-T11-waterfall.md) | Allocate liquidation proceeds by class and seniority | changes_requested | `task/M2-T11-waterfall` | 2 | Fix 2 assigned. Compare exact scalar values and project nested values for complete golden, conservation, trace and determinism coverage. Retain independent expectations. |
-| [M2-T12](M2/M2-T12-ocf-input.md) | Decode bounded OCF file packages without lossy conversions | todo | `task/M2-T12-ocf-input` | 0 | Wait for T05. |
+| [M2-T12](M2/M2-T12-ocf-input.md) | Decode bounded OCF file packages without lossy conversions | todo | `task/M2-T12-ocf-input` | 0 | Use T54 for raw JSON bytes and T05 for validation. Own the file collection, manifest, integrity and package checks. |
 | [M2-T13](M2/M2-T13-ocf-export.md) | Produce a validating deterministic OCF package and safe CSV | todo | `task/M2-T13-ocf-export` | 0 | Wait for T12. |
 | [M2-T14](M2/M2-T14-ocf-fixture.md) | Create the fictional Lumen Labs OCF package and CI round trip | todo | `task/M2-T14-ocf-fixture` | 0 | Wait for T05, T12, T13. |
 | [M2-T15](M2/M2-T15-ocf-relationships.md) | Verify ledger object references and deterministic replay order | todo | `task/M2-T15-ocf-relationships` | 0 | Wait for T05. |
@@ -165,15 +165,15 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T20](M2/M2-T20-cap-table.md) | Assemble point-in-time cap tables by class and stakeholder | todo | `task/M2-T20-cap-table` | 0 | Wait for T16, T17, T18, T19. |
 | [M2-T21](M2/M2-T21-ledger-checks.md) | Flag share, valuation, approval and evidence exceptions | todo | `task/M2-T21-ledger-checks` | 0 | Wait for T20. |
 | [M2-T22](M2/M2-T22-approval-requests.md) | Record immutable Equity proposals and explicit admin decisions | in_review | `task/M2-T22-approval-requests` | 0 | PR #112 at 198a2ab. Fresh independent review assigned. |
-| [M2-T23](M2/M2-T23-atomic-posting.md) | Commit one approved and validated OCF batch atomically | todo | `task/M2-T23-atomic-posting` | 0 | Run after proposal lookup and approval. Revalidate the complete approved proposal in the worker before posting. |
+| [M2-T23](M2/M2-T23-atomic-posting.md) | Commit one approved and validated OCF batch atomically | todo | `task/M2-T23-atomic-posting` | 0 | Preserve T25 readability. Check the cumulative 5,000-row and 16 MiB limits under the posting lock, including projected row overhead. Prove oversized writes cannot make the approved ledger unreadable. |
 | [M2-T24](M2/M2-T24-transaction-sources.md) | Bind transactions to exact instruments and consents | todo | `task/M2-T24-transaction-sources` | 0 | Wait for T23. |
 | [M2-T25](M2/M2-T25-ledger-read.md) | Read complete scoped OCF revisions with current authority | in_review | `task/M2-T25-ledger-read` | 0 | PR #111 at 8b698be. Fresh independent review assigned. |
 | [M2-T26](M2/M2-T26-equity-transport.md) | Add authenticated private Equity request transport | todo | `task/M2-T26-equity-transport` | 0 | Wait for T04, T06. |
-| [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Wait for T12, T15, T21, T24, T26. |
+| [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Check resulting ledger capacity before requesting review. Respect the T23 and T25 cumulative row and byte limits as well as the tighter of all applicable decoder and export limits. |
 | [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Wait for T27. |
 | [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Wait for T22, T25, T26, T28. |
 | [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Wait for T12, T28, T29. |
-| [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Wait for T13, T25, T28. |
+| [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Use T53 for the authorized manifest metadata and audit record, then recheck the current grant and ledger revision before release. |
 | [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Wait for T28, T29. |
 | [M2-T33](M2/M2-T33-native-issuance.md) | Enter stock, award and financing issuance proposals | todo | `task/M2-T33-native-issuance` | 0 | Wait for T32, T24. |
 | [M2-T34](M2/M2-T34-native-changes.md) | Enter security lifecycle, plan and vesting changes | todo | `task/M2-T34-native-changes` | 0 | Wait for T33. |
@@ -188,12 +188,15 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T43](M2/M2-T43-scenario-storage.md) | Isolate saved simulations and approved read-only shares | todo | `task/M2-T43-scenario-storage` | 0 | Wait for T04, T40, T24. |
 | [M2-T44](M2/M2-T44-saved-scenarios.md) | Save, duplicate and compare named scenarios | todo | `task/M2-T44-saved-scenarios` | 0 | Wait for T41, T43. |
 | [M2-T45](M2/M2-T45-scenario-sharing.md) | Approve and revoke read-only scenario links | todo | `task/M2-T45-scenario-sharing` | 0 | Wait for T43, T44. |
-| [M2-T46](M2/M2-T46-equity-exit.md) | Prove the M2 OCF and published SAFE exit tests | todo | `task/M2-T46-equity-exit` | 0 | Wait for T14, T30, T31, T34, T35, T36, T37, T39, T42, T45. |
+| [M2-T46](M2/M2-T46-equity-exit.md) | Prove the M2 OCF and published SAFE exit tests | todo | `task/M2-T46-equity-exit` | 0 | Include exact reordered allocation checks. Compare ExactValue results by ratios or .compare, including nested trace entries. |
 | [M2-T47](M2/M2-T47-proposal-storage.md) | Store immutable validated Equity proposals | done | `task/M2-T47-proposal-storage` | 2 | PR #107 squash-merged. Immutable worker submissions with separate review and batch digests. No approval or ledger mutation. |
 | [M2-T48](M2/M2-T48-proposal-read.md) | Retrieve exact Equity review and execution inputs | todo | `task/M2-T48-proposal-read` | 0 | Wait for T22. |
 | [M2-T49](M2/M2-T49-note-prices.md) | Preserve exact financing prices in note conversions | in_progress | `task/M2-T49-note-prices` | 0 | Executor assigned the exact T07 to T09 price path. Keep the string API and require explicit currency and trusted exact values. No changes to priced rounds or public exports. |
 | [M2-T50](M2/M2-T50-safe-financing.md) | Reconcile SAFE conversions and priced financing allocations | todo | `task/M2-T50-safe-financing` | 0 | Use the hardened T07 calculator after T51. Test the two T03 examples and changing inputs without reading live terms after validation. |
 | [M2-T51](M2/M2-T51-round-inputs.md) | Use one validated snapshot of priced round terms | done | `task/M2-T51-round-inputs` | 1 | PR #110 squash-merged. Validated snapshot and dense lists preserve T07 pricing and prevent changed terms. |
+| [M2-T52](M2/M2-T52-round-exact-tests.md) | Verify exact round values when buyer order changes | todo | `task/M2-T52-round-exact-tests` | 0 | Wait for T07, T51. |
+| [M2-T53](M2/M2-T53-export-audit.md) | Authorize and audit a download of one ledger revision | todo | `task/M2-T53-export-audit` | 0 | Wait for T24, T25. |
+| [M2-T54](M2/M2-T54-ocf-json.md) | Decode strict lossless OCF JSON bytes | todo | `task/M2-T54-ocf-json` | 0 | Wait for T01, T02. |
 
 ## Local verification environment
 

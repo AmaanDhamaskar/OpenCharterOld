@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T31-package-download |
 | Base | milestone/M2 |
-| Depends on | T13, T25, T28 |
+| Depends on | T13, T25, T28, T53 |
 | Requirements | EQ-1, EQ-2, EQ-9, REC-9, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T13, T25, T28.
+
+- todo — Use T53 for the authorized manifest metadata and audit record, then recheck the current grant and ledger revision before release.

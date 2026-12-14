@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T23-atomic-posting |
 | Base | milestone/M2 |
-| Depends on | T22, T48 |
+| Depends on | T22, T48, T25 |
 | Requirements | EQ-1, EQ-2, EQ-4, EQ-5, EQ-11, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T22.
 
 - todo — Run after proposal lookup and approval. Revalidate the complete approved proposal in the worker before posting.
+
+- todo — Preserve T25 readability. Check the cumulative 5,000-row and 16 MiB limits under the posting lock, including projected row overhead. Prove oversized writes cannot make the approved ledger unreadable.

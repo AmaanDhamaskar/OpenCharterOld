@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T46-equity-exit |
 | Base | milestone/M2 |
-| Depends on | T14, T30, T31, T34, T35, T36, T37, T39, T42, T45 |
+| Depends on | T14, T30, T31, T34, T35, T36, T37, T39, T42, T45, T52 |
 | Requirements | EQ-1 to EQ-17, REC-8, REC-9, ADM-6 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T14, T30, T31, T34, T35, T36, T37, T39, T42, T45.
+
+- todo — Include exact reordered allocation checks. Compare ExactValue results by ratios or .compare, including nested trace entries.

@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T12-ocf-input |
 | Base | milestone/M2 |
-| Depends on | T05 |
+| Depends on | T05, T54 |
 | Requirements | EQ-1, EQ-2, REC-8 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T05.
+
+- todo — Use T54 for raw JSON bytes and T05 for validation. Own the file collection, manifest, integrity and package checks.
