@@ -30,9 +30,6 @@ export type HistoryValue =
 
 type Fields = Record<string, HistoryValue>;
 
-const absent = { kind: "absent", text: "Not recorded" } as const;
-const unset = { kind: "null", text: "None" } as const;
-const emptyTags = { kind: "empty", text: "No tags" } as const;
 const months = [
   "Jan",
   "Feb",
@@ -90,6 +87,14 @@ function words(value: string | number): HistoryValue {
   return { kind: "text", text: String(value) };
 }
 
+function absent(): HistoryValue {
+  return { kind: "absent", text: "Not recorded" };
+}
+
+function unset(): HistoryValue {
+  return { kind: "null", text: "None" };
+}
+
 function date(iso: string): HistoryValue {
   const [year, month, day] = iso.split("-");
   return {
@@ -115,7 +120,7 @@ function reference(
   text?: string,
   documentId?: string,
 ): HistoryValue {
-  if (id === null) return unset;
+  if (id === null) return unset();
   return {
     kind: "reference",
     target,
@@ -143,7 +148,7 @@ function profileFields(
           agent.id,
           directory?.[agent.kind].get(agent.id.toLowerCase()),
         )
-      : unset,
+      : unset(),
     "Charter version": reference(
       "document-version",
       state.charter_document_version_id,
@@ -174,7 +179,7 @@ function appointmentFields(
     Role: words(state.kind === "director" ? "Director" : "Officer"),
     Title: words(state.title),
     "Start date": date(state.starts_on),
-    "End date": state.ends_on === null ? unset : date(state.ends_on),
+    "End date": state.ends_on === null ? unset() : date(state.ends_on),
   };
 }
 
@@ -198,7 +203,9 @@ function documentFields(state: VaultDocumentHistoryState): Fields {
   return {
     Title: words(state.title),
     Folder: words(folderLabels[state.folder]),
-    Tags: state.tags.length ? words(state.tags.join(", ")) : emptyTags,
+    Tags: state.tags.length
+      ? words(state.tags.join(", "))
+      : { kind: "empty", text: "No tags" },
     Access: words(visibility(state.privileged)),
     "Metadata revision": words(state.metadata_revision),
     ...versionFields(state.latest_version),
@@ -211,7 +218,7 @@ function obligationFields(state: State<"obligation">): Fields {
     Schedule: words(state.kind === "deadline" ? "Deadline" : "Recurring"),
     Cadence:
       state.cadence === null
-        ? unset
+        ? unset()
         : words(state.cadence[0].toUpperCase() + state.cadence.slice(1)),
     "Due date": date(state.due_on),
     Owner: reference("user", state.owner_id),
@@ -228,7 +235,7 @@ function obligationFields(state: State<"obligation">): Fields {
       state.evidence_document_id ?? undefined,
     ),
     "Completed at":
-      state.completed_at === null ? unset : instant(state.completed_at),
+      state.completed_at === null ? unset() : instant(state.completed_at),
     "Completed by": reference("user", state.completed_by),
     Revision: words(state.revision),
   };
@@ -241,8 +248,8 @@ function fields(state: Fields) {
 function describeChanges(before: Fields, after: Fields) {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap(
     (label) => {
-      const previous = before[label] ?? absent;
-      const next = after[label] ?? absent;
+      const previous = before[label] ?? absent();
+      const next = after[label] ?? absent();
       return isDeepStrictEqual(previous, next)
         ? []
         : [{ label, before: previous, after: next }];

@@ -36,8 +36,9 @@ function history(
   events: readonly unknown[],
   cutoff = time(90),
   includePrivileged = false,
+  tenantId = companyId,
 ) {
-  const input = { companyId, cutoff };
+  const input = { companyId: tenantId, cutoff };
   const vault = replayVaultHistory({
     ...input,
     workspaceScope,
@@ -253,9 +254,49 @@ it("describes every Record event family and uses names and appointments from the
   });
 });
 
-function document(n: number, privileged = false) {
+it("keeps explicit null display values isolated between companies", () => {
+  function replayProfile(tenantId: string, eventNumber: number) {
+    const creation = recordEvent(
+      eventNumber,
+      "company_profile",
+      tenantId,
+      null,
+      {
+        jurisdiction: "US-DE",
+        formation_date: "2028-02-29",
+        registered_agent: null,
+        charter_document_version_id: null,
+        bylaws_document_version_id: null,
+      },
+    );
+    return history(
+      "record",
+      [{ ...creation, company_id: tenantId }],
+      time(90),
+      false,
+      tenantId,
+    );
+  }
+
+  const first = describeHistoryEvent(replayProfile(companyId, 3).timeline[0]);
+  const bylaws = change(first, "Bylaws version");
+  if (!bylaws) throw new Error("Expected the bylaws change");
+  bylaws.after.text = "First synthetic company only";
+
+  const otherHistory = replayProfile(id(91), 4);
+  const second = describeHistoryEvent(otherHistory.timeline[0]);
+  const snapshot = describeHistorySnapshot(otherHistory);
+  const expected = { kind: "null", text: "None" };
+  expect(change(second, "Bylaws version")?.after).toEqual(expected);
+  expect(field(snapshot.companyRecord?.profile, "Bylaws version")).toEqual(
+    expected,
+  );
+});
+
+function document(n: number, privileged = false, tenantId = companyId) {
   return {
     ...envelope(n, "legal", "vault.document.created"),
+    company_id: tenantId,
     privileged,
     payload: {
       record_type: "document",
@@ -268,7 +309,7 @@ function document(n: number, privileged = false) {
         workspace_scope: "legal",
         privileged,
         latest_version: {
-          company_id: companyId,
+          company_id: tenantId,
           ...source,
           version_number: 1,
           media_type: "application/pdf",
@@ -447,6 +488,32 @@ it("keeps the catalog at cutoff and identifies same-title versions and human dec
   expect(change(appended, "Title")).toBeUndefined();
 });
 
+it("keeps absent and empty display values isolated between companies", () => {
+  const firstHistory = history("legal", [document(11)]);
+  const first = describeHistoryEvent(firstHistory.timeline[0]);
+  const tags = change(first, "Tags");
+  if (!tags) throw new Error("Expected the tags change");
+  tags.before.text = "First synthetic company only";
+  tags.after.text = "First synthetic company only";
+
+  const tenantId = id(91);
+  const otherHistory = history(
+    "legal",
+    [document(12, false, tenantId)],
+    time(90),
+    false,
+    tenantId,
+  );
+  const second = describeHistoryEvent(otherHistory.timeline[0]);
+  const snapshot = describeHistorySnapshot(otherHistory);
+  const empty = { kind: "empty", text: "No tags" };
+  expect(change(second, "Tags")).toMatchObject({
+    before: { kind: "absent", text: "Not recorded" },
+    after: empty,
+  });
+  expect(field(snapshot.documents[0], "Tags")).toEqual(empty);
+});
+
 it("preserves empty selections and only labels privileged records present in the authorized result", () => {
   const selection = [document(11, true)];
   const hidden = history("legal", selection);
@@ -482,6 +549,7 @@ it("preserves empty selections and only labels privileged records present in the
 });
 
 it("describes manual obligation updates and keeps closing evidence tied to its recorded version", () => {
+  const citation = "Fictional handbook, https://example.invalid/filings";
   const open = {
     title: "Fictional filing",
     kind: "deadline",
@@ -489,7 +557,7 @@ it("describes manual obligation updates and keeps closing evidence tied to its r
     due_on: "2028-03-01",
     owner_id: actorId,
     rule_reference: "Example rule",
-    source_citation: "Fictional handbook",
+    source_citation: citation,
     last_reviewed_on: "2028-02-29",
     source_type: "manual",
     revision: 1,
@@ -553,8 +621,9 @@ it("describes manual obligation updates and keeps closing evidence tied to its r
   expect(field(early, "Evidence version")).toMatchObject({ kind: "null" });
   const later = history("compliance", events);
   const obligation = describeHistorySnapshot(later).obligations?.[0];
-  expect(field(obligation, "Source citation")).toMatchObject({
-    text: "Fictional handbook",
+  expect(field(obligation, "Source citation")).toEqual({
+    kind: "text",
+    text: citation,
   });
   expect(field(obligation, "Evidence version")).toMatchObject({
     id: id(5),
@@ -566,6 +635,10 @@ it("describes manual obligation updates and keeps closing evidence tied to its r
     "Manual obligation updated",
     "Manual obligation completed",
   ]);
+  expect(change(created, "Source citation")?.after).toEqual({
+    kind: "text",
+    text: citation,
+  });
   expect(change(edited, "Cadence")).toMatchObject({
     before: { kind: "null" },
     after: { text: "Quarterly" },

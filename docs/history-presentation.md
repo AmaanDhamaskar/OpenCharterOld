@@ -27,10 +27,11 @@ Date and instant values also carry ISO strings. Civil dates have no time zone. I
 retain six fractional digits and use UTC. A version reference carries a parent document ID when
 recorded.
 
-Render display values as escaped text. For explicit event selections, match the recorded IDs to
-links returned by T72 for the current authorized caller. The presentation data carries field
-allowlists and identifiers. It excludes URLs, raw payloads, documents, proposal and reviewed
-values, and diagnostics. [Authorized history and source resolution](workspace-history.md)
+Render display values as escaped text, including any URL text in a manual source citation. For
+explicit event selections, match the recorded IDs to verified links returned by T72 for the current
+authorized caller. The presentation data carries allowlisted fields and identifiers. It excludes
+raw payloads, documents, proposal and reviewed values, and diagnostics.
+[Authorized history and source resolution](workspace-history.md)
 
 This internal interface uses the existing Node.js 24 runtime and `server-only` 0.0.1 (MIT). It
 adds no configuration, dependencies or licences.
