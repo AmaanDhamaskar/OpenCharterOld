@@ -84,7 +84,9 @@ Open the timeline from Company record or a workspace header. The route is
 `/[workspace]/timeline`. It starts at the current UTC instant. Enter a calendar date to include
 the whole UTC day, or enter a UTC timestamp with seconds and up to six fractional digits for
 an exact cutoff. The page shows the reconstructed state and its changes through that inclusive
-cutoff. Actor and owner identifiers are shown as text. Privileged Legal history is excluded
+cutoff. Each change and its selected details show the affected record's identifier from the
+event. Match it to the corresponding record or version in the snapshot at the cutoff.
+Actor and owner identifiers are shown as text. Privileged Legal history is excluded
 unless an admin or counsel checks **Include privileged events** and applies the cutoff.
 
 **View change** submits the event ID in a server action. The action reloads the authorized

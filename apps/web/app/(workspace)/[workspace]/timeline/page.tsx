@@ -16,6 +16,7 @@ import {
   getWorkspaceScope,
   workspacePages,
 } from "../../../../lib/workspace/routes";
+import { RecordIdentity } from "./details";
 import { EventSelection, type SelectedEvent } from "./event-selection";
 import { historyQuery } from "./query";
 import { selectWorkspaceHistoryEvent } from "./selection";
@@ -164,6 +165,7 @@ export default async function WorkspaceTimelinePage({
                       dateLabel: event.occurredAt.text,
                       description: (
                         <div className="grid justify-items-start gap-2">
+                          <RecordIdentity recordId={event.recordId} />
                           <p className="wrap-anywhere text-text-secondary">
                             By {event.actorId ?? "System"} · {event.accessLabel}
                           </p>
@@ -172,7 +174,7 @@ export default async function WorkspaceTimelinePage({
                             name="eventId"
                             value={event.eventId}
                             className="oc-button"
-                            aria-label={`View change for ${event.title}, ${event.occurredAt.text}`}
+                            aria-label={`View change for ${event.title}, record ID ${event.recordId}, ${event.occurredAt.text}`}
                           >
                             View change
                           </button>

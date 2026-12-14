@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { describeHistorySnapshot } from "../../../../lib/history/presentation";
-import { Fields, Value, type Field } from "./details";
+import { Fields, RecordIdentity, Value, type Field } from "./details";
 
 type Snapshot = ReturnType<typeof describeHistorySnapshot>;
 type Record = { id: string; fields: Field[] };
@@ -8,16 +8,23 @@ type Record = { id: string; fields: Field[] };
 function RecordDetails({
   record,
   label,
+  showRecordId = true,
   children,
 }: {
   record: Record;
   label: string;
+  showRecordId?: boolean;
   children?: ReactNode;
 }) {
   return (
     <details className="grid min-w-0 border-b border-outline-subtle py-2">
       <summary className="cursor-pointer wrap-anywhere font-semibold">
         <bdi>{label}</bdi>
+        {showRecordId && (
+          <span className="block">
+            <RecordIdentity recordId={record.id} />
+          </span>
+        )}
       </summary>
       <div className="grid gap-3 py-2">
         <Fields fields={record.fields} />
@@ -77,7 +84,10 @@ export function HistorySnapshot({ snapshot }: { snapshot: Snapshot }) {
           <section className="grid gap-2">
             <h3 className="font-semibold">Company profile</h3>
             {companyRecord.profile ? (
-              <Fields fields={companyRecord.profile.fields} />
+              <>
+                <RecordIdentity recordId={companyRecord.profile.id} />
+                <Fields fields={companyRecord.profile.fields} />
+              </>
             ) : (
               <p className="text-text-secondary">No profile at this cutoff.</p>
             )}
@@ -121,6 +131,7 @@ export function HistorySnapshot({ snapshot }: { snapshot: Snapshot }) {
                   key={version.id}
                   record={version}
                   label={`Version ${recordLabel(version, "Version")}`}
+                  showRecordId={false}
                 >
                   {version.extraction ? (
                     <>
@@ -144,6 +155,7 @@ export function HistorySnapshot({ snapshot }: { snapshot: Snapshot }) {
                     <ul className="grid gap-2" aria-label="Recorded decisions">
                       {version.decisions.map((decision) => (
                         <li key={decision.eventId}>
+                          <RecordIdentity recordId={decision.recordId} />
                           <Fields
                             fields={decision.changes.map(
                               ({ label, after }) => ({ label, value: after }),

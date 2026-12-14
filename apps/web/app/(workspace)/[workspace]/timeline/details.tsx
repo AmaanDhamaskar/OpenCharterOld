@@ -12,6 +12,14 @@ export function Value({ value }: { value: HistoryValue }) {
   );
 }
 
+export function RecordIdentity({ recordId }: { recordId: string }) {
+  return (
+    <span className="wrap-anywhere text-sm font-normal text-text-secondary">
+      Record ID <bdi>{recordId}</bdi>
+    </span>
+  );
+}
+
 export type Field = { label: string; value: HistoryValue };
 
 export function Fields({ fields }: { fields: Field[] }) {

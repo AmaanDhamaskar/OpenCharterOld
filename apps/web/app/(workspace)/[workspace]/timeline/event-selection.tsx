@@ -9,12 +9,12 @@ import {
   type RefObject,
 } from "react";
 import type { describeHistoryEvent } from "../../../../lib/history/presentation";
-import { Fields, Value, type DisplayValue } from "./details";
+import { Fields, RecordIdentity, Value, type DisplayValue } from "./details";
 
 export type SelectedEvent = {
   event: Pick<
     ReturnType<typeof describeHistoryEvent>,
-    "title" | "occurredAt" | "actorId" | "accessLabel"
+    "title" | "recordId" | "occurredAt" | "actorId" | "accessLabel"
   >;
   sourceVersionId: string | null;
   changes: { label: string; before: DisplayValue; after: DisplayValue }[];
@@ -72,12 +72,16 @@ function SelectedDetails({
     >
       <h3
         id="selected-change"
+        aria-describedby="selected-record"
         ref={heading}
         tabIndex={-1}
         className="font-semibold"
       >
         {event.title}
       </h3>
+      <p id="selected-record">
+        <RecordIdentity recordId={event.recordId} />
+      </p>
       <p className="wrap-anywhere text-text-secondary">
         By {event.actorId ?? "System"} · <Value value={event.occurredAt} /> ·{" "}
         {event.accessLabel}

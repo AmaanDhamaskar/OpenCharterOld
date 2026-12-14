@@ -38,7 +38,7 @@ export async function selectWorkspaceHistoryEvent(
         const selected = history.timeline.find(({ id }) => id === eventId.data);
         if (!selected) return "unavailable";
 
-        const { title, occurredAt, actorId, accessLabel, changes } =
+        const { title, recordId, occurredAt, actorId, accessLabel, changes } =
           describeHistoryEvent(selected);
         const links = await resolveWorkspaceHistorySources(history, {
           companyId,
@@ -76,7 +76,7 @@ export async function selectWorkspaceHistoryEvent(
           ];
         });
         return {
-          event: { title, occurredAt, actorId, accessLabel },
+          event: { title, recordId, occurredAt, actorId, accessLabel },
           changes: changes.map(({ label, before, after }) => ({
             label,
             before: displayValue(before),

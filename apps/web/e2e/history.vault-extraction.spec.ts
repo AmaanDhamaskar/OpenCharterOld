@@ -24,6 +24,113 @@ async function setCutoff(page: Page, cutoff: string) {
   await page.getByRole("button", { name: "Apply cutoff" }).press("Enter");
 }
 
+test("identical appointment changes identify each affected record in the timeline and snapshot", async ({
+  page,
+  createCompany,
+  createUser,
+}) => {
+  const companyId = await createCompany(
+    "Fictional Appointment Timeline Company",
+  );
+  const member = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["record"],
+  });
+  const people = ["Fictional Director Ash", "Fictional Director Rowan"];
+  const title = "Fictional Director";
+  const endedOn = "2026-02-28";
+  await signIn(page, member);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/record/directory");
+  for (const person of people) {
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill(person);
+    await page.getByRole("button", { name: "Add person" }).press("Enter");
+    await expect(
+      page.getByRole("link", { name: `Rename ${person}` }),
+    ).toBeVisible();
+  }
+  await page.getByRole("link", { name: "Leadership history" }).press("Enter");
+  const appointmentIds = new Map<string, string>();
+  for (const person of people) {
+    await page.getByRole("link", { name: "Add appointment" }).press("Enter");
+    await page
+      .getByLabel("Person", { exact: true })
+      .selectOption({ label: person });
+    await page.getByLabel("Role type").selectOption("director");
+    await page.getByLabel("Title", { exact: true }).fill(title);
+    await page.getByLabel("Start date").fill("2026-01-01");
+    await page.getByRole("button", { name: "Add appointment" }).press("Enter");
+    await expect(
+      page.getByText("Appointment added.", { exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("link", { name: "Back to appointments" })
+      .press("Enter");
+
+    const appointment = page.getByRole("listitem").filter({
+      has: page.getByRole("link", { name: person, exact: true }),
+    });
+    const end = appointment.getByRole("link", {
+      name: `End term for ${title}`,
+    });
+    const href = await end.getAttribute("href");
+    const id = z
+      .guid()
+      .parse(new URL(href!, page.url()).searchParams.get("id"));
+    appointmentIds.set(person, id);
+    await end.press("Enter");
+    await page.getByLabel("End date").fill(endedOn);
+    await page.getByRole("button", { name: "End appointment" }).press("Enter");
+    await expect(
+      page.getByText("Appointment end date saved.", { exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("link", { name: "Back to appointments" })
+      .press("Enter");
+  }
+
+  await page.goto("/record/timeline");
+  const changes = page.getByRole("list", { name: "Recorded changes" });
+  const selection = page.getByRole("region", {
+    name: "Appointment updated",
+    exact: true,
+  });
+  const heading = selection.getByRole("heading", {
+    name: "Appointment updated",
+    exact: true,
+  });
+  const snapshot = page.getByRole("region", { name: "Record at cutoff" });
+  for (const [person, id] of appointmentIds) {
+    const recordId = `Record ID ${id}`;
+    const button = page.getByRole("button", {
+      name: new RegExp(
+        `^View change for Appointment updated, record ID ${id},`,
+        "u",
+      ),
+    });
+    const row = changes.getByRole("listitem").filter({ has: button });
+    await expect(row.getByText(recordId, { exact: true })).toBeVisible();
+    await button.press("Enter");
+    await expect(heading).toBeFocused();
+    await expect(heading).toHaveAccessibleDescription(recordId);
+    await expect(selection.getByText(recordId, { exact: true })).toBeVisible();
+    await expect(selection.getByText("None", { exact: true })).toBeVisible();
+    await expect(
+      selection.getByText("28 Feb 2026", { exact: true }),
+    ).toHaveAttribute("datetime", endedOn);
+
+    const record = snapshot.locator("details").filter({
+      has: page.getByText(recordId, { exact: true }),
+    });
+    await record.locator("summary").press("Enter");
+    await expect(record.getByText(person, { exact: true })).toBeVisible();
+  }
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+});
+
 test("a selected recorded correction opens its audited citation on the original version", async ({
   page,
   createUser,

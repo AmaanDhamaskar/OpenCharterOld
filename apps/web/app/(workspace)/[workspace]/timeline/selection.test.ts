@@ -276,7 +276,11 @@ it("returns exact decision and source links for mixed-case UUIDs using the recor
   const versionPath = `/legal/vault/${documentId}/versions/${versionId}`;
 
   await expect(select(id("E03"))).resolves.toMatchObject({
-    event: { title: "Term review decision recorded", actorId },
+    event: {
+      title: "Term review decision recorded",
+      recordId: id("AbC"),
+      actorId,
+    },
     sourceVersionId: recordedSource.document_version_id,
     sourceAvailable: true,
     sourceLinks: [
@@ -291,6 +295,101 @@ it("returns exact decision and source links for mixed-case UUIDs using the recor
     1,
     expect.any(AbortSignal),
   );
+});
+
+it("identifies both appointments when their edit times and displayed changes match", async () => {
+  const recordMembership = {
+    ...membership,
+    role: "member",
+    workspace_scopes: ["record"],
+  };
+  const appointments = [
+    {
+      recordId: id("Aa1"),
+      personId: id("b01"),
+      added: id("c01"),
+      ended: id("d01"),
+    },
+    {
+      recordId: id("aa2"),
+      personId: id("b02"),
+      added: id("c02"),
+      ended: id("d02"),
+    },
+  ];
+  const historyEvents = appointments.flatMap(
+    ({ recordId, personId, added, ended }) => {
+      const open = {
+        person_id: personId,
+        kind: "director",
+        title: "Fictional Director",
+        starts_on: "2028-01-01",
+        ends_on: null,
+      };
+      const payload = {
+        record_type: "role_held",
+        record_id: recordId,
+        source: null,
+      };
+      const appointmentEvent = { ...event, workspace_scope: "record" };
+      return [
+        {
+          ...appointmentEvent,
+          id: added,
+          kind: "record.role_held.created",
+          payload: { ...payload, before: null, after: open },
+        },
+        {
+          ...appointmentEvent,
+          id: ended,
+          created_at: decisionTime,
+          kind: "record.role_held.updated",
+          payload: {
+            ...payload,
+            before: open,
+            after: { ...open, ends_on: "2028-02-29" },
+          },
+        },
+      ];
+    },
+  );
+  upstream.mockReset().mockImplementation(async (input) => {
+    const path = new URL(String(input)).pathname;
+    if (path === "/rest/v1/memberships")
+      return Response.json([recordMembership]);
+    expect(path).toBe("/rest/v1/events");
+    return Response.json(historyEvents, {
+      headers: {
+        "Preference-Applied": "count=exact, timezone=UTC",
+        "Content-Range": "0-3/4",
+      },
+    });
+  });
+
+  for (const { recordId, ended } of appointments) {
+    const form = new FormData();
+    form.set("eventId", ended);
+    await expect(
+      selectWorkspaceHistoryEvent(
+        { companyId, workspaceScope: "record", cutoff: decisionTime },
+        form,
+      ),
+    ).resolves.toMatchObject({
+      event: {
+        title: "Appointment updated",
+        recordId,
+        occurredAt: { iso: decisionTime },
+      },
+      changes: [
+        {
+          label: "End date",
+          before: { text: "None" },
+          after: { iso: "2028-02-29" },
+        },
+      ],
+      sourceLinks: [],
+    });
+  }
 });
 
 it("returns the normalized version link and preserves its recorded display value", async () => {
