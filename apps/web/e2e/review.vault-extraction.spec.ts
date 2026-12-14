@@ -225,6 +225,8 @@ test("records exact corrections and dismissals, recovers a lost acknowledgement 
   const term = lumenAgreementExpectations[1][0];
   const card = proposal(page, term);
   await page.goto(vaultPath("record", original));
+  const version = page.getByRole("region", { name: "Version 1", exact: true });
+  await expect(version.getByText("Current", { exact: true })).toBeVisible();
   const staleButton = card.getByRole("button", { name: "Accept", exact: true });
   const staleConfirmation = await openConfirmation(card, "Accept");
 
@@ -237,6 +239,15 @@ test("records exact corrections and dismissals, recovers a lost acknowledgement 
       .getByRole("alert")
       .filter({ hasText: "The version or decision changed." }),
   ).toBeFocused();
+  await expect(
+    page.getByText("This historical version is read-only."),
+  ).toBeVisible();
+  await expect(version.getByText("Historical", { exact: true })).toBeVisible();
+  await expect(version.getByText("Current", { exact: true })).toHaveCount(0);
+  await expect(staleButton).toHaveCount(0);
+
+  await page.reload();
+  await expect(version.getByText("Historical", { exact: true })).toBeVisible();
   await expect(
     page.getByText("This historical version is read-only."),
   ).toBeVisible();
@@ -406,6 +417,104 @@ test("keeps a same-reviewer stale tab conflict visible while refreshing the earl
   await expect(staleCard).toContainText(`Reviewer ${reviewer.id}`);
   await expect(staleConfirmation).toHaveCount(0);
   expect(decisionCount()).toBe("1");
+});
+
+test("keeps keyboard focus through refresh and recovers it when a page or citation read fails", async ({
+  page,
+  createUser,
+  extraction,
+}) => {
+  const { companyId } = extraction;
+  const reviewer = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["record"],
+  });
+  const target = await uploadLumenAgreement(reviewer, companyId);
+  const path = vaultPath("record", target);
+  await extraction.waitForExtraction(target);
+  await signIn(page, reviewer);
+  await page.goto(path);
+
+  const review = page.getByRole("region", { name: "Document review" });
+  const refresh = review.getByRole("button", { name: "Refresh review" });
+  const readError = review.getByRole("alert");
+  const firstPage = review.getByRole("region", { name: "Page 1", exact: true });
+  const secondPage = review.getByRole("region", {
+    name: "Page 2",
+    exact: true,
+  });
+  let releaseFirstRead: () => void = () => {};
+  const firstRead = new Promise<void>((resolve) => {
+    releaseFirstRead = resolve;
+  });
+  let reads = 0;
+  let failRead = false;
+  await page.route(
+    (url) => url.pathname === path,
+    async (route) => {
+      if (route.request().method() === "POST") {
+        if (++reads === 1) await firstRead;
+        if (failRead) {
+          await route.abort();
+          return;
+        }
+      }
+      await route.continue();
+    },
+  );
+
+  try {
+    await refresh.press("Enter");
+    await expect(review.getByText("Loading review…")).toBeVisible();
+    await expect(refresh).toBeFocused();
+    await page.keyboard.press("Enter");
+  } finally {
+    releaseFirstRead();
+  }
+  await expect(refresh).toBeEnabled();
+  await expect(refresh).toBeFocused();
+  await expect(firstPage).toBeVisible();
+  expect(reads).toBe(1);
+
+  const nextPage = review.getByRole("button", { name: "Next page" });
+  await nextPage.press("Enter");
+  await expect(secondPage).toBeVisible();
+  await expect(nextPage).toBeFocused();
+
+  failRead = true;
+  await review.getByRole("button", { name: "Previous page" }).press("Enter");
+  await expect(readError).toHaveText(
+    "Review could not be loaded. Try refreshing the review.",
+  );
+  await expect(readError).toBeFocused();
+  await expect(secondPage).toHaveCount(0);
+  const failedNavigationReads = reads;
+  await refresh.press("Enter");
+  await expect.poll(() => reads).toBe(failedNavigationReads + 1);
+  await expect(refresh).toBeEnabled();
+  await expect(readError).toBeVisible();
+  await expect(refresh).toBeFocused();
+
+  failRead = false;
+  await refresh.press("Enter");
+  await expect(firstPage).toBeVisible();
+  await expect(refresh).toBeFocused();
+
+  failRead = true;
+  const term = lumenAgreementExpectations[1][4];
+  const card = proposal(page, term);
+  await card
+    .getByRole("button", { name: /^Show source on page 2 for /u })
+    .press("Enter");
+  await expect(readError).toBeFocused();
+  await expect(card).toHaveCount(0);
+
+  failRead = false;
+  await refresh.press("Enter");
+  await expect(secondPage).toBeVisible();
+  await expect(refresh).toBeFocused();
+  await verifySource(page, card, term);
 });
 
 test("keeps foreign and privileged content out of exact review navigation", async ({

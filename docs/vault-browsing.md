@@ -28,6 +28,8 @@ including Legal privilege. Exact reads require both IDs to match within that ten
 A missing, inaccessible or mismatched record uses the same unavailable page. Metadata fetches
 skip caching and the app disables prefetch for vault links. The catalog and version history
 display metadata. Opening a nonprivileged exact version also opens its audited review.
+The version badge and review controls use the head status from the same successful review read,
+including on the first render. The badge shows the latest known status if the review is unavailable.
 
 - **T16 and T17.** The shared catalog, history and exact-version views live in
   `apps/web/app/(workspace)/_vault/`. Their server-rendered data comes from the [metadata

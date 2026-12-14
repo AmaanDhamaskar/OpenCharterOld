@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import {
   decideFromAction,
   readReviewFromAction,
@@ -7,47 +8,62 @@ import {
   readVaultTermReview,
   type VaultTermReviewTarget,
 } from "../../../lib/vault/term-review";
+import { VaultVersion } from "./vault-document";
 import { VaultTermReview } from "./vault-term-review";
 
 export async function VaultVersionReview({
+  result,
   target,
-  privileged,
-  canDecide,
+  canWrite,
   page,
   decisionId,
 }: {
+  result: ComponentProps<typeof VaultVersion>["result"];
   target: VaultTermReviewTarget;
-  privileged: boolean;
-  canDecide: boolean;
+  canWrite: boolean;
   page: number;
   decisionId?: string;
 }) {
-  if (privileged) {
+  const scope = target.workspaceScope;
+  if (result.document.privileged) {
     return (
-      <section className="mt-6" aria-labelledby="document-review-title">
-        <h2 id="document-review-title" className="text-xl font-semibold">
-          Document review
-        </h2>
-        <p className="text-text-secondary">
-          Extracted review is unavailable for privileged documents.
-        </p>
-      </section>
+      <>
+        <VaultVersion scope={scope} result={result} />
+        <section className="mt-6" aria-labelledby="document-review-title">
+          <h2 id="document-review-title" className="text-xl font-semibold">
+            Document review
+          </h2>
+          <p className="text-text-secondary">
+            Extracted review is unavailable for privileged documents.
+          </p>
+        </section>
+      </>
     );
   }
 
   const initial = await readVaultTermReview(target, page);
+  const version = (
+    <VaultVersion
+      scope={scope}
+      result={result}
+      isCurrent={initial.ok ? initial.review.isCurrent : undefined}
+    />
+  );
   const source =
     decisionId && initial.ok
       ? verifiedDecisionSource(initial.review, decisionId)
       : null;
   if (decisionId && !source) {
     return (
-      <section className="mt-6" aria-labelledby="document-review-title">
-        <h2 id="document-review-title" className="text-xl font-semibold">
-          Document review
-        </h2>
-        <p role="status">Decision source unavailable.</p>
-      </section>
+      <>
+        {version}
+        <section className="mt-6" aria-labelledby="document-review-title">
+          <h2 id="document-review-title" className="text-xl font-semibold">
+            Document review
+          </h2>
+          <p role="status">Decision source unavailable.</p>
+        </section>
+      </>
     );
   }
 
@@ -73,11 +89,12 @@ export async function VaultVersionReview({
   return (
     <VaultTermReview
       key={key}
+      version={version}
       initial={initial}
       initialPage={page}
       initialSource={source}
       readPageAction={readPageAction}
-      decideAction={canDecide ? decideAction : undefined}
+      decideAction={canWrite ? decideAction : undefined}
     />
   );
 }

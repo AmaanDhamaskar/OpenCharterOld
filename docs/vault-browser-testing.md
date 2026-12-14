@@ -85,7 +85,10 @@ version with no job, derivative or review audit.
 It checks each accepted value against the fixture's exact UTF-16 source, including the second
 occurrence of the repeated notice phrase, and verifies the citation's visible label in its
 accessible name. The suite checks explicit confirmation, cancellation and focus recovery after
-validation errors and stale or denied decisions. Two tabs for the same reviewer verify that a
+validation errors and stale or denied decisions. It checks that a stale head updates both the
+version badge and review controls. Refresh keeps keyboard focus while loading. Successful page
+navigation keeps focus on the page control, and a failed navigation or citation read moves focus
+to the error when its control disappears. Two tabs for the same reviewer verify that a
 stale submission reports a conflict and displays the earlier decision's provenance. A lost
 acknowledgement recovers through one review read. The suite also checks provenance after reload,
 exact page and recorded decision links, bounded polling, and unauthenticated, foreign-company and

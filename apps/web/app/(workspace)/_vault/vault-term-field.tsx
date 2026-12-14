@@ -134,8 +134,10 @@ export function VaultTermField({
       </dl>
       <Button
         variant="quiet"
-        disabled={busy}
-        onClick={onSource}
+        aria-disabled={busy || undefined}
+        onClick={() => {
+          if (!busy) onSource();
+        }}
         aria-label={`${sourceLabel} for ${label.toLowerCase()}`}
       >
         {sourceLabel}

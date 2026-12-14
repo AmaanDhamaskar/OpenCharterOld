@@ -17,7 +17,7 @@ import { readVaultRoute, vaultPath } from "../../../lib/vault/paths";
 import { requireWorkspaceMembership } from "../../../lib/workspace/membership";
 import { getWorkspace, workspacePages } from "../../../lib/workspace/routes";
 import { VaultCatalog } from "./vault-catalog";
-import { VaultHistory, VaultVersion } from "./vault-document";
+import { VaultHistory } from "./vault-document";
 import { VaultBackLink } from "./vault-links";
 import { VaultVersionReview } from "./vault-version-review";
 import { VaultUpload } from "./vault-upload";
@@ -178,24 +178,19 @@ export async function VaultPage({
       if (result === undefined) break;
       if (!result) notFound();
       return (
-        <>
-          <VaultVersion scope={scope} result={result} />
-          <VaultVersionReview
-            target={{
-              companyId: membership.company_id,
-              userId: user.id,
-              workspaceScope: scope,
-              documentId: result.document.id,
-              versionId: result.version.id,
-            }}
-            privileged={result.document.privileged}
-            canDecide={
-              canWrite && result.version.id === result.document.head.id
-            }
-            page={query.page ?? 1}
-            decisionId={query.decision}
-          />
-        </>
+        <VaultVersionReview
+          result={result}
+          target={{
+            companyId: membership.company_id,
+            userId: user.id,
+            workspaceScope: scope,
+            documentId: result.document.id,
+            versionId: result.version.id,
+          }}
+          canWrite={canWrite}
+          page={query.page ?? 1}
+          decisionId={query.decision}
+        />
       );
     }
   }

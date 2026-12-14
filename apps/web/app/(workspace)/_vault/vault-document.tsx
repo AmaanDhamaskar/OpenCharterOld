@@ -15,6 +15,7 @@ import { vaultHistoryPath, vaultPath } from "../../../lib/vault/paths";
 import { VaultEditForm } from "./vault-edit-form";
 import { VaultBackLink, VaultPagination } from "./vault-links";
 import { folderLabels, VaultDate, VaultLabels } from "./vault-metadata";
+import { VaultVersionStatus } from "./vault-term-review";
 
 type History = NonNullable<Awaited<ReturnType<typeof listVaultVersions>>>;
 type ExactVersion = NonNullable<Awaited<ReturnType<typeof getVaultVersion>>>;
@@ -155,9 +156,11 @@ export function VaultHistory({
 export function VaultVersion({
   scope,
   result: { document, version },
+  isCurrent = version.id === document.head.id,
 }: {
   scope: WorkspaceScope;
   result: ExactVersion;
+  isCurrent?: boolean;
 }) {
   return (
     <>
@@ -177,9 +180,7 @@ export function VaultVersion({
           <h2 id="version-title" className="text-xl font-semibold">
             Version {version.version_number}
           </h2>
-          <Badge>
-            {version.id === document.head.id ? "Current" : "Historical"}
-          </Badge>
+          <VaultVersionStatus initialIsCurrent={isCurrent} />
         </div>
         <dl className="grid gap-4 wrap-anywhere sm:grid-cols-3">
           <div>

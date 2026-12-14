@@ -1,8 +1,16 @@
 "use client";
 
 import type { ReviewProposal } from "@opencharter/core";
-import { Button, SinglePageDocumentViewer } from "@opencharter/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Badge, Button, SinglePageDocumentViewer } from "@opencharter/ui";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type {
   decideFromAction,
   readReviewFromAction,
@@ -55,6 +63,16 @@ const decisionErrors = {
 };
 const pollLimit = 6;
 const pollDelayMs = 2500;
+const VersionStatus = createContext<boolean | null>(null);
+
+export function VaultVersionStatus({
+  initialIsCurrent,
+}: {
+  initialIsCurrent: boolean;
+}) {
+  const isCurrent = useContext(VersionStatus) ?? initialIsCurrent;
+  return <Badge>{isCurrent ? "Current" : "Historical"}</Badge>;
+}
 
 async function requestPage(
   action: ReadAction,
@@ -68,19 +86,24 @@ async function requestPage(
 }
 
 export function VaultTermReview({
+  version,
   initial,
   initialPage,
   initialSource,
   readPageAction,
   decideAction,
 }: {
+  version: ReactNode;
   initial: ReadResult;
   initialPage: number;
   initialSource: Source | null;
   readPageAction: ReadAction;
   decideAction?: DecideAction;
 }) {
-  const [result, setResult] = useState(initial);
+  const [{ result, isCurrent }, setReview] = useState({
+    result: initial,
+    isCurrent: initial.ok ? initial.review.isCurrent : null,
+  });
   const [page, setPage] = useState(initialPage);
   const [source, setSource] = useState(initialSource);
   const [focusRequest, setFocusRequest] = useState(0);
@@ -88,6 +111,9 @@ export function VaultTermReview({
   const [feedback, setFeedback] = useState<Feedback>();
   const [polls, setPolls] = useState(0);
   const feedbackMessage = useRef<HTMLParagraphElement>(null);
+  const readError = useRef<HTMLParagraphElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusBeforeReadResult = useRef<Element | null>(null);
   const inFlight = useRef(false);
   const mounted = useRef(true);
   const review = result.ok ? result.review : null;
@@ -105,18 +131,39 @@ export function VaultTermReview({
     if (feedback?.focus === "feedback") feedbackMessage.current?.focus();
   }, [feedback]);
 
+  useEffect(() => {
+    const previous = focusBeforeReadResult.current;
+    focusBeforeReadResult.current = null;
+    // Keep focus where the user left it unless the read removed that control.
+    if (
+      previous &&
+      !previous.isConnected &&
+      document.activeElement === document.body
+    ) {
+      (readError.current ?? heading.current)?.focus();
+    }
+  }, [result]);
+
+  const applyReview = useCallback((next: ReadResult) => {
+    setReview((previous) => ({
+      result: next,
+      isCurrent: next.ok ? next.review.isCurrent : previous.isCurrent,
+    }));
+  }, []);
+
   const readPage = useCallback(
     async (requestedPage: number, selected?: Selection) => {
       if (inFlight.current) return;
       inFlight.current = true;
       setBusy("reading");
       setFeedback(undefined);
-      setSource(null);
       try {
         const next = await requestPage(readPageAction, requestedPage);
         if (!mounted.current) return;
+        focusBeforeReadResult.current = document.activeElement;
         setPage(requestedPage);
-        setResult(next);
+        applyReview(next);
+        setSource(null);
         if (selected && next.ok) {
           const verified = verifiedProposalSource(
             next.review,
@@ -138,7 +185,7 @@ export function VaultTermReview({
         if (mounted.current) setBusy(null);
       }
     },
-    [readPageAction],
+    [applyReview, readPageAction],
   );
 
   useEffect(() => {
@@ -179,7 +226,7 @@ export function VaultTermReview({
       // Only an ambiguous response can recover without a bound acknowledgement.
       const next = await requestPage(readPageAction, page);
       if (!mounted.current) return;
-      setResult(next);
+      applyReview(next);
       setSource(null);
       const recorded =
         next.ok &&
@@ -215,85 +262,103 @@ export function VaultTermReview({
   const ready = review?.status === "ready";
   const focus = feedback?.focus;
   return (
-    <section
-      className="mt-6 grid gap-3"
-      aria-labelledby="document-review-title"
-    >
-      <h2 id="document-review-title" className="text-xl font-semibold">
-        Document review
-      </h2>
-      <p role="status" className="text-text-secondary">
-        {busy === "deciding"
-          ? "Recording decision…"
-          : busy === "reading"
-            ? "Loading review…"
-            : review
-              ? reviewMessages[review.status]
-              : null}
-      </p>
-      {feedback && (
-        <p
-          role={feedback.error ? "alert" : "status"}
-          ref={feedbackMessage}
-          tabIndex={focus === "feedback" ? -1 : undefined}
+    <>
+      <VersionStatus.Provider value={isCurrent}>
+        {version}
+      </VersionStatus.Provider>
+      <section
+        className="mt-6 grid gap-3"
+        aria-labelledby="document-review-title"
+      >
+        <h2
+          id="document-review-title"
+          className="text-xl font-semibold"
+          ref={heading}
+          tabIndex={-1}
         >
-          {feedback.message}
+          Document review
+        </h2>
+        <p role="status" className="text-text-secondary">
+          {busy === "deciding"
+            ? "Recording decision…"
+            : busy === "reading"
+              ? "Loading review…"
+              : review
+                ? reviewMessages[review.status]
+                : null}
         </p>
-      )}
-      {!result.ok && <p role="alert">{readErrors[result.code]}</p>}
-      {review && !review.isCurrent && (
-        <p className="text-text-secondary">
-          This historical version is read-only.
-        </p>
-      )}
-      {queued && polls >= pollLimit && (
-        <p className="text-text-secondary">
-          Processing is still in progress. Refresh the review to check again.
-        </p>
-      )}
-      <div>
-        <Button disabled={busy !== null} onClick={() => void readPage(page)}>
-          Refresh review
-        </Button>
-      </div>
-      {ready && (
-        <SinglePageDocumentViewer
-          title="Extracted page text"
-          page={review.page}
-          pageCount={review.pageCount}
-          loadedPage={{ page: review.page, text: review.pageText }}
-          onPageChange={(next) => void readPage(next)}
-          selection={source}
-          focusRequest={focusRequest}
-          fields={
-            review.proposals.length ? (
-              <div className="divide-y divide-outline-subtle">
-                {review.proposals.map((proposal, index) => (
-                  <VaultTermField
-                    key={index}
-                    proposal={proposal}
-                    index={index}
-                    decision={decisions.get(index)}
-                    canDecide={canDecide}
-                    busy={busy !== null}
-                    focus={
-                      typeof focus === "object" && focus.proposalIndex === index
-                        ? focus
-                        : undefined
-                    }
-                    onSource={() =>
-                      void readPage(proposal.source.page, { index, proposal })
-                    }
-                    onDecide={(submission) => void submit(submission)}
-                  />
-                ))}
-              </div>
-            ) : (
-              <p className="text-text-secondary">No terms were suggested.</p>
-            )
-          }
-        />
-      )}
-    </section>
+        {feedback && (
+          <p
+            role={feedback.error ? "alert" : "status"}
+            ref={feedbackMessage}
+            tabIndex={focus === "feedback" ? -1 : undefined}
+          >
+            {feedback.message}
+          </p>
+        )}
+        {!result.ok && (
+          <p role="alert" ref={readError} tabIndex={-1}>
+            {readErrors[result.code]}
+          </p>
+        )}
+        {review && !review.isCurrent && (
+          <p className="text-text-secondary">
+            This historical version is read-only.
+          </p>
+        )}
+        {queued && polls >= pollLimit && (
+          <p className="text-text-secondary">
+            Processing is still in progress. Refresh the review to check again.
+          </p>
+        )}
+        <div>
+          <Button
+            aria-disabled={busy !== null || undefined}
+            onClick={() => void readPage(page)}
+          >
+            Refresh review
+          </Button>
+        </div>
+        {ready && (
+          <SinglePageDocumentViewer
+            title="Extracted page text"
+            page={review.page}
+            pageCount={review.pageCount}
+            loadedPage={{ page: review.page, text: review.pageText }}
+            onPageChange={(next) => void readPage(next)}
+            selection={source}
+            focusRequest={focusRequest}
+            fields={
+              review.proposals.length ? (
+                <div className="divide-y divide-outline-subtle">
+                  {review.proposals.map((proposal, index) => (
+                    <VaultTermField
+                      key={index}
+                      proposal={proposal}
+                      index={index}
+                      decision={decisions.get(index)}
+                      canDecide={canDecide}
+                      busy={busy !== null}
+                      focus={
+                        typeof focus === "object" &&
+                        focus.proposalIndex === index
+                          ? focus
+                          : undefined
+                      }
+                      onSource={() =>
+                        void readPage(proposal.source.page, { index, proposal })
+                      }
+                      onDecide={(submission) => void submit(submission)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <p className="text-text-secondary">No terms were suggested.</p>
+              )
+            }
+          />
+        )}
+      </section>
+    </>
   );
 }
