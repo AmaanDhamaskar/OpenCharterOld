@@ -1,0 +1,32 @@
+# M2-T77 Stage native and import proposals from the web server
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T77-proposal-submission |
+| Base | milestone/M2 |
+| Depends on | T57, T60, T66 |
+| Requirements | EQ-1, EQ-2, EQ-4, EQ-5, REC-8, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Provide the shared server entry for T30 and the T32 to T34 forms to request review without approving a posting.
+
+## Scope
+
+Only apps/web/lib/equity proposal submission code and tests plus docs/equity-submission.md. No public server action, UI, SQL, worker changes, posting or approvals.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the authenticated workspace and T66 to verify the expected company, actor, exact grant, role and revision. Preserve native and import source bytes, ordered names, exact evidence links and a stable submission ID. Construct only the appropriate T56 proposal command and submission digest, dispatch through T57. Handle stale selection, cancellation, invalid data and uncertain acknowledgements explicitly. Never retry automatically or describe a proposal as a committed change.
+- [ ] Verify both command shapes and digests independently with real synthetic examples. Test bounded input sizes, duplicate or unsupported links, wrong roles, malformed frames, changed session, stale revision, ambiguous results and no credential, evidence or payload disclosure. Document how a caller binds a retry to the same submission.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T57, T60, T66.

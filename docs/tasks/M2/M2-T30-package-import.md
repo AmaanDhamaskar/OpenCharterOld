@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T30-package-import |
 | Base | milestone/M2 |
-| Depends on | T12, T28, T29 |
+| Depends on | T12, T28, T29, T77 |
 | Requirements | EQ-1, EQ-2, EQ-11, REC-8 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T12, T28, T29.
+
+- todo — Use T77 for authenticated proposal submission. The browser must preserve exact package bytes.

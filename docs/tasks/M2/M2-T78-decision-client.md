@@ -1,0 +1,32 @@
+# M2-T78 Bind an explicit admin decision to an exact reviewed proposal
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T78-decision-client |
+| Base | milestone/M2 |
+| Depends on | T22, T57, T60, T67 |
+| Requirements | EQ-1, EQ-2, EQ-4, EQ-5, ROLE-3, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Separate the authenticated decision write and verified execution handoff from the review UI.
+
+## Scope
+
+Only apps/web/lib/equity decision client with tests and docs/equity-decision-client.md. No browser route, UI, service role, new database operations or worker changes.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Verify current authenticated workspace and administrator. Accept the exact reviewed metadata and an explicit approve or reject choice. Use T67 to check pending identity and T22 to record the decision in one bounded authenticated POST. Validate the receipt with T60. Handle uncertain decisions via exact T67 recovery. Only a verified approval for this request allows a matching T57 handoff. Keep historical recovery, current authority and posting status distinct. No implicit retry or effects on reads.
+- [ ] Test stale grants, swapped revision, target, tenant, actor, digest and operation, denial, rejection, cancellation, ambiguous outcomes and verified recovery for both decisions. Verify command identity, fixed diagnostics and no execution from an unbound receipt. T29 supplies the reviewed effect and explicit human confirmation.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T22, T57, T60, T67.

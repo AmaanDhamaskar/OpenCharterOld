@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T31-package-download |
 | Base | milestone/M2 |
-| Depends on | T13, T25, T28, T53 |
+| Depends on | T13, T25, T28, T53, T76 |
 | Requirements | EQ-1, EQ-2, EQ-9, REC-9, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T13, T25, T28.
 
 - todo — Use T53 for the authorized manifest metadata and audit record, then recheck the current grant and ledger revision before release.
+
+- todo — Use T76 for the exact authorized export and audit receipt. T31 owns assembly, final check and protected delivery.

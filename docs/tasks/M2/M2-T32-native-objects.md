@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T32-native-objects |
 | Base | milestone/M2 |
-| Depends on | T28, T29 |
+| Depends on | T28, T29, T77 |
 | Requirements | EQ-1, EQ-2, EQ-6, EQ-11, REC-1, REC-2 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T28, T29.
+
+- todo — Use T77 for validated native submission. Keep authority and evidence out of URLs.
