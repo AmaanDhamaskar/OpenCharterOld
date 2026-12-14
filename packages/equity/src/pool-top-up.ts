@@ -197,15 +197,25 @@ export function calculatePoolTopUp(input: PoolTopUpInput): PoolTopUpResult {
   ) {
     throw new TypeError("Expected exactly the pool top-up terms");
   }
-  if (input.timing !== "pre-money" && input.timing !== "post-money") {
+  // Capture each term once so calculation uses the values that were validated.
+  const {
+    timing,
+    existingHolderShares,
+    reservedShares,
+    grantedShares,
+    preMoneyValuation,
+    investmentBudget,
+    targetAvailableFraction,
+    issuanceRounding,
+  } = input;
+  if (timing !== "pre-money" && timing !== "post-money") {
     throw new TypeError("Expected explicit pool top-up timing");
   }
-  if (input.issuanceRounding !== "floor") {
+  if (issuanceRounding !== "floor") {
     throw new TypeError(
       "Expected explicit floor rounding for investor issuance",
     );
   }
-  const { existingHolderShares, reservedShares, grantedShares } = input;
   validateShares(existingHolderShares);
   validateShares(reservedShares);
   validateShares(grantedShares);
@@ -218,9 +228,9 @@ export function calculatePoolTopUp(input: PoolTopUpInput): PoolTopUpResult {
     );
   }
 
-  const valuation = ExactValue.fromDecimal(input.preMoneyValuation);
-  const budget = ExactValue.fromDecimal(input.investmentBudget);
-  const target = ExactValue.fromDecimal(input.targetAvailableFraction);
+  const valuation = ExactValue.fromDecimal(preMoneyValuation);
+  const budget = ExactValue.fromDecimal(investmentBudget);
+  const target = ExactValue.fromDecimal(targetAvailableFraction);
   if (
     valuation.compare(zero) <= 0 ||
     budget.compare(zero) < 0 ||
@@ -236,17 +246,14 @@ export function calculatePoolTopUp(input: PoolTopUpInput): PoolTopUpResult {
   const before = snapshot(existingHolderShares, grantedShares, available, 0n);
   const baseShares = before.fullyDilutedShares;
   const investmentRatio = budget.divide(valuation);
-  const preMoney = input.timing === "pre-money";
+  const preMoney = timing === "pre-money";
   const preMoneyIncrease = preMoney
     ? preMoneyTopUp(baseShares, available, investmentRatio, target)
     : 0n;
   const pricingShares = baseShares + preMoneyIncrease;
   const pricePerShare = valuation.divide(ExactValue.fromInteger(pricingShares));
   const exactInvestorEntitlement = budget.divide(pricePerShare);
-  const newInvestorShares = exactInvestorEntitlement.round(
-    0,
-    input.issuanceRounding,
-  );
+  const newInvestorShares = exactInvestorEntitlement.round(0, issuanceRounding);
   const topUpShares = preMoney
     ? preMoneyIncrease
     : postMoneyTopUp(before, newInvestorShares, target);

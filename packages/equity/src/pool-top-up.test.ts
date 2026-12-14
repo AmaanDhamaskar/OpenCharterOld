@@ -82,6 +82,19 @@ describe("pool top-up golden cases", () => {
           snapshot.newInvestorShares,
       );
       const ownership = snapshot.ownership;
+      const fraction = (shares: bigint) =>
+        ratio(ExactValue.fromRatio(shares, snapshot.fullyDilutedShares));
+      expect({
+        existingHolders: ratio(ownership.existingHolders),
+        granted: ratio(ownership.granted),
+        newInvestor: ratio(ownership.newInvestor),
+        available: ratio(ownership.available),
+      }).toEqual({
+        existingHolders: fraction(snapshot.existingHolderShares),
+        granted: fraction(snapshot.grantedShares),
+        newInvestor: fraction(snapshot.newInvestorShares),
+        available: fraction(snapshot.availableShares),
+      });
       expect(
         ratio(
           ownership.existingHolders
@@ -108,6 +121,50 @@ describe("pool top-up golden cases", () => {
       ).toBe(-1);
     }
   });
+});
+
+describe("pool top-up input snapshot", () => {
+  it.each([
+    ["pre-money", "post-money", 7n, 3n, 6n],
+    ["post-money", "pre-money", 1n, 0n, 2n],
+  ] as const)(
+    "uses the first %s timing and floor rounding throughout",
+    (
+      initialTiming,
+      laterTiming,
+      pricingShares,
+      investorShares,
+      topUpShares,
+    ) => {
+      let timingReads = 0;
+      let roundingReads = 0;
+      const terms = Object.defineProperties(
+        { ...baseline },
+        {
+          timing: {
+            get: () => (timingReads++ === 0 ? initialTiming : laterTiming),
+          },
+          issuanceRounding: {
+            get: () => (roundingReads++ === 0 ? "floor" : "ceil"),
+          },
+        },
+      );
+
+      const result = calculatePoolTopUp(terms);
+
+      expect(timingReads).toBe(1);
+      expect(roundingReads).toBe(1);
+      expect(result.pricingShares).toBe(pricingShares);
+      expect(result.after.newInvestorShares).toBe(investorShares);
+      expect(result.topUpShares).toBe(topUpShares);
+      expect(result.investmentUsed.compare(ExactValue.fromInteger(1n))).toBe(
+        -1,
+      );
+      expect(
+        result.after.ownership.available.compare(ExactValue.fromDecimal("0.6")),
+      ).toBeGreaterThanOrEqual(0);
+    },
+  );
 });
 
 describe("first feasible top-up", () => {
