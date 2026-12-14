@@ -144,7 +144,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
 | [M2-T01](M2/M2-T01-ocf-reference.md) | Pin and verify official Open Cap Format schemas | in_progress | `task/M2-T01-ocf-reference` | 0 | Executor assigned the separately licensed official schema files, attribution and offline integrity checks. Keep the unmodified upstream material separate from application code. |
-| [M2-T02](M2/M2-T02-exact-arithmetic.md) | Create the equity package and exact arithmetic primitives | in_review | `task/M2-T02-exact-arithmetic` | 0 | PR #98 at 3f0773f. Fresh independent review assigned. |
+| [M2-T02](M2/M2-T02-exact-arithmetic.md) | Create the equity package and exact arithmetic primitives | in_review | `task/M2-T02-exact-arithmetic` | 1 | APPROVE. Hosted run 49258047013 passed. Lint, types and unit suite passed. Independent Fraction reference verified 252 ratio pairs and 7,560 rounding cases. |
 | [M2-T03](M2/M2-T03-safe-examples.md) | Independently derive published SAFE conversion golden cases | in_review | `task/M2-T03-safe-examples` | 0 | PR #99 at c9b054a. Fresh independent review assigned. |
 | [M2-T04](M2/M2-T04-equity-permissions.md) | Define and test company-scoped Equity permissions | in_review | `task/M2-T04-equity-permissions` | 0 | PR #100 at 6ef29ad. Fresh independent review assigned. |
 | [M2-T05](M2/M2-T05-ocf-validation.md) | Validate every OCF object and file offline | todo | `task/M2-T05-ocf-validation` | 0 | Wait for T01, T02. |
