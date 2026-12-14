@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T09-note-conversion |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T02.
+
+- in_progress — Executor assigned the internal convertible note calculation module with exact interest and explicit day counts. No shared API or other engine edits.
