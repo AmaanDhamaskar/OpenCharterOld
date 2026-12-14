@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+set +x
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+fail() { echo "$*" >&2; exit 1; }
+[[ $# -eq 0 ]] || fail 'Usage: bash scripts/db/holder_mapping_races.sh'
+
+mapping_migration=supabase/migrations/20261201002600_holder_mapping.sql
+[[ -f "$mapping_migration" ]] || fail 'The holder mapping migration is missing.'
+image=public.ecr.aws/supabase/postgres:17.12.0.006
+local_docker=(docker --host unix:///var/run/docker.sock)
+"${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail "The local Docker image $image is required."
+
+work=$(mktemp -d)
+container=''
+writer_pid=''
+contender_pid=''
+cleanup() {
+  local status=$?
+  exec 3>&-
+  if [[ -n "$container" ]] && ! "${local_docker[@]}" rm --force --volumes "$container" >/dev/null 2>&1; then
+    echo 'Could not remove the disposable holder mapping test container.' >&2
+    status=1
+  fi
+  if [[ -n "$writer_pid" ]]; then wait "$writer_pid" || true; fi
+  if [[ -n "$contender_pid" ]]; then wait "$contender_pid" || true; fi
+  rm -r -- "$work"
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Use only a new container, a private Unix socket, and synthetic fixtures.
+container=$("${local_docker[@]}" run --pull=never --detach --network=none --log-driver=none --user postgres \
+  --tmpfs /tmp:rw,nosuid,nodev,size=300m,mode=1777 --entrypoint /bin/sh "$image" -ec '
+    initdb -D /tmp/holder-mapping-test -E UTF8 --locale=C -U postgres --auth-local=trust --auth-host=reject >/dev/null
+    exec postgres -D /tmp/holder-mapping-test -k /tmp -c listen_addresses="" -c shared_buffers=32MB \
+      -c statement_timeout=25000 -c idle_in_transaction_session_timeout=60000
+  ' 2>/dev/null) || fail 'Could not create the disposable holder mapping test container.'
+
+sql() {
+  local session=$1
+  shift
+  "${local_docker[@]}" exec -i -u postgres "$container" env PGAPPNAME="$session" PGCONNECT_TIMEOUT=5 \
+    psql -XqAtw -h /tmp -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate "$@"
+}
+
+ready=false
+for attempt in {1..100}; do
+  if sql setup -c 'select 1' </dev/null >/dev/null 2>&1; then ready=true; break; fi
+  sleep 0.2
+done
+[[ "$ready" == true ]] || fail 'The disposable holder mapping database did not start.'
+
+{
+  cat <<'SQL'
+create role anon;
+create role authenticated;
+create role service_role bypassrls;
+create role supabase_auth_admin;
+create schema auth;
+grant usage on schema auth to authenticated, service_role;
+create table auth.users (
+  id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text,
+  is_anonymous boolean not null default false
+);
+create function auth.jwt() returns jsonb language sql stable as $$
+  select nullif(current_setting('request.jwt.claims', true), '')::jsonb;
+$$;
+create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid; $$;
+SQL
+  for migration in supabase/migrations/*.sql; do
+    cat "$migration"
+    printf '\n'
+    if [[ "$migration" == "$mapping_migration" ]]; then break; fi
+  done
+  cat <<'SQL'
+create schema holder_race;
+insert into auth.users (id, email_confirmed_at)
+select md5(who)::uuid, '2026-01-01' from unnest(array['admin', 'member', 'advisor']) as x(who);
+insert into public.companies (id, name) values (md5('home')::uuid, 'Fictional Company');
+insert into public.memberships (company_id, user_id, id, role, updated_at)
+select md5('home')::uuid, md5(who)::uuid, md5(who || '-grant')::uuid, who, '2026-02-03T04:05:06.123456Z'
+from unnest(array['admin', 'member', 'advisor']) as x(who);
+
+begin;
+with fixture as (
+  select md5('home')::uuid as company_id, jsonb_build_array(
+    jsonb_build_object('id', 'stakeholder', 'object_type', 'STAKEHOLDER', 'stakeholder_type', 'INDIVIDUAL',
+      'name', jsonb_build_object('legal_name', 'Fictional Holder'))
+  ) as objects
+), posting as (
+  insert into public.equity_postings (company_id, ledger_revision, request_id, approval_id, proposed_by, approved_by,
+    proposed_at, approved_at, posted_at, intent, batch_size, batch_sha256)
+  select company_id, 1, gen_random_uuid(), gen_random_uuid(), md5('admin')::uuid, md5('admin')::uuid,
+    '2026-01-01', '2026-01-02', '2026-01-03', 'post_native', 1,
+    opencharter_private.equity_batch_sha256(company_id, 'post_native', 0, objects)
+  from fixture returning company_id, id
+)
+insert into public.ocf_objects (company_id, id, posting_id, ledger_revision, source, batch_size, position,
+  object_type, ocf_id, payload)
+select posting.company_id, md5('stakeholder')::uuid, posting.id, 1, 'native', 1, 1,
+  'STAKEHOLDER', 'stakeholder', fixture.objects -> 0
+from posting join fixture using (company_id);
+commit;
+
+create function holder_race.decide(
+  p_revision bigint, p_recipient text default 'member', p_action text default 'assign',
+  p_mapping_id uuid default null, p_actor text default 'admin'
+)
+returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', md5(p_actor)::uuid,
+    'role', 'authenticated', 'is_anonymous', false)::text, true);
+  set local role authenticated;
+  perform public.record_holder_mapping_decision(md5('home')::uuid, md5(p_actor)::uuid, md5(p_actor || '-grant')::uuid,
+    '2026-02-03T04:05:06.123456Z', md5(p_recipient)::uuid, md5(p_recipient || '-grant')::uuid,
+    '2026-02-03T04:05:06.123456Z', md5('stakeholder')::uuid, p_revision, p_action, p_mapping_id, true);
+  reset role;
+end;
+$$;
+
+create function holder_race.expect_denial(p_query text, p_state text, p_message text)
+returns void language plpgsql as $$
+begin
+  execute p_query;
+  raise exception 'Expected holder decision denial';
+exception when others then
+  if sqlstate is distinct from p_state or sqlerrm is distinct from p_message then raise; end if;
+end;
+$$;
+SQL
+} 2>/dev/null | sql setup >/dev/null 2>&1 || fail 'Could not migrate or seed the disposable holder mapping database.'
+
+start_writer() {
+  local setup=$1 attempt
+  mkfifo "$work/writer.in"
+  : > "$work/writer.out"
+  sql writer < "$work/writer.in" > "$work/writer.out" 2>/dev/null &
+  writer_pid=$!
+  exec 3> "$work/writer.in"
+  printf '%s\n' 'begin;' "$setup" '\echo ready' >&3
+  for attempt in {1..100}; do
+    if rg -qx ready "$work/writer.out"; then return; fi
+    kill -0 "$writer_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  fail 'The holder mapping writer did not reach its pause before commit.'
+}
+
+finish_writer() {
+  printf '%s\n' 'commit;' '\q' >&3
+  exec 3>&-
+  wait "$writer_pid" || fail 'The holder mapping writer could not commit.'
+  writer_pid=''
+  rm -- "$work/writer.in" "$work/writer.out"
+}
+
+race() {
+  local label=$1 setup=$2 check=$3 blocked=false attempt
+  start_writer "$setup"
+  sql contender -c "$check" 3>&- >/dev/null 2> "$work/contender.err" &
+  contender_pid=$!
+  for attempt in {1..100}; do
+    if [[ $(sql observer 3>&- 2>/dev/null <<'SQL'
+select exists (
+  select 1 from pg_stat_activity as contender, pg_stat_activity as writer
+  where contender.application_name = 'contender' and writer.application_name = 'writer'
+    and writer.pid = any (pg_blocking_pids(contender.pid))
+);
+SQL
+    ) == t ]]; then blocked=true; break; fi
+    kill -0 "$contender_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [[ "$blocked" != true ]]; then
+    local sqlstate
+    sqlstate=$(sed -nE 's/^ERROR:  ([0-9A-Z]{5})$/\1/p' "$work/contender.err")
+    fail "The contender did not wait for the writer during $label${sqlstate:+ ($sqlstate)}."
+  fi
+  finish_writer
+  wait "$contender_pid" || fail "The waiting contender failed during $label."
+  contender_pid=''
+}
+
+start_writer "select id from public.companies where id = md5('home')::uuid for no key update;"
+sql contender 3>&- >/dev/null 2>&1 <<'SQL' || fail 'An unauthorized decision did not return before lock release.'
+set lock_timeout = '500ms';
+select holder_race.expect_denial($q$select holder_race.decide(0, p_actor => 'member')$q$,
+  '42501', 'Holder mapping approval unavailable');
+SQL
+finish_writer
+
+race 'two assignments for one stakeholder' 'select holder_race.decide(0);' \
+  "select holder_race.expect_denial(\$q\$select holder_race.decide(0, 'advisor')\$q\$,
+    'P0002', 'Holder mapping revision changed');"
+
+mapping_id=$(sql observer 2>/dev/null -c 'select id from public.holder_mapping_decisions where revision = 1')
+[[ "$mapping_id" =~ ^[[:xdigit:]-]{36}$ ]] || fail 'Could not resolve the synthetic holder mapping.'
+revoke="select holder_race.decide(1, 'member', 'revoke', '$mapping_id')"
+race 'duplicate revocation' "$revoke;" \
+  "select holder_race.expect_denial(\$q\$$revoke\$q\$, 'P0002', 'Holder mapping revision changed');"
+
+race 'recipient membership edited while assignment waits' \
+  "update public.memberships set workspace_scopes = array['record'] where id = md5('member-grant')::uuid;" \
+  "select holder_race.expect_denial('select holder_race.decide(2)', 'P0002', 'Holder mapping recipient unavailable');"
+race 'recipient verification withdrawn while assignment waits' \
+  "update auth.users set email_confirmed_at = null where id = md5('advisor')::uuid;" \
+  "select holder_race.expect_denial(\$q\$select holder_race.decide(2, 'advisor')\$q\$,
+    'P0002', 'Holder mapping recipient unavailable');"
+race 'admin demoted while assignment waits' \
+  "update public.memberships set role = 'member' where id = md5('admin-grant')::uuid;" \
+  "select holder_race.expect_denial('select holder_race.decide(2)', '42501', 'Holder mapping approval unavailable');"
+
+sql observer >/dev/null 2>&1 <<'SQL' || fail 'The holder mapping race fixtures did not retain the expected decisions and audits.'
+do $$
+begin
+  if (select array_agg(revision order by revision) from public.holder_mapping_decisions) is distinct from array[1,2]::bigint[]
+    or (select array_agg(action order by action) from public.audit_log where resource_type = 'holder_mapping')
+      is distinct from array['equity.holder_mapping.assigned', 'equity.holder_mapping.revoked']
+    or exists (select 1 from opencharter_private.current_holder_assignments(md5('home')::uuid, md5('member')::uuid, null))
+  then
+    raise exception 'Unexpected holder mapping race state';
+  end if;
+end;
+$$;
+
+begin isolation level repeatable read;
+select holder_race.expect_denial('select holder_race.decide(2)', '25000',
+  'Holder mapping requires read committed isolation');
+select holder_race.expect_denial('select public.read_holder_mapping(null,null,null,null,null)', '25000',
+  'Holder mapping requires read committed isolation');
+rollback;
+SQL
+echo 'Holder mapping races passed for concurrent decisions, grant edits, verification changes and demotion.'
