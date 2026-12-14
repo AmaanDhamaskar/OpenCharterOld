@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T05-ocf-validation |
 | Base | milestone/M2 |
 | Depends on | T01, T02 |
@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 confirmed prior JSON and timestamp fixes. Duplicate __proto__ string values evade AJV uniqueness, and the SMTP profile excludes RFC 5322 comments.
 
 - changes_requested — Fix 2 assigned. Use prototype-safe uniqueness and draft-07 RFC 5322 addr-spec syntax for stored contacts. No SMTP transport limits or DNS checks. Exercise comments and folding whitespace and name the exact grammar in the decision.
+
+- in_review — PR #106 at 92d66b1. Fix 2 enforces uniqueItems using canonical JSON and checks RFC 5322 addr-spec including folded whitespace. Independent third review assigned.
