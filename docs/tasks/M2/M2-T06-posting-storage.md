@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T06-posting-storage |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Ready for assignment.
+
+- in_progress — Sole migration assignment. Store complete OCF data under an immutable posting journal, keep all writes closed until the approval and validated worker path lands. Test on the 17-migration M1 baseline with rollback.
