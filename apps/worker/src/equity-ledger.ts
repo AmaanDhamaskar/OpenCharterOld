@@ -1,6 +1,9 @@
 import {
   EquityLedgerReadError,
   readEquityLedgerSnapshot,
+  readEquityLedgerSnapshotWithEvidence,
+  type DecodeEquityEvidenceJson,
+  type OpenEquityLedgerSession,
 } from "@opencharter/core/server/equity-ledger";
 import { z } from "zod";
 import type { EquityGrant } from "./equity-auth.ts";
@@ -25,8 +28,14 @@ function tokenExpiry(accessToken: string) {
   throw new EquityLedgerReadError("unauthenticated");
 }
 
-// Internal only. The handler supplies its T26 grant and request signal.
-export function createSupabaseEquityLedgerReader(env: NodeJS.ProcessEnv) {
+function createReader<Snapshot>(
+  env: NodeJS.ProcessEnv,
+  readSnapshot: (
+    input: unknown,
+    openSession: OpenEquityLedgerSession,
+    signal: AbortSignal,
+  ) => Promise<Snapshot>,
+) {
   const transport = getVaultSessionTransport(env);
   if (!transport) return null;
   const { url, key, request } = transport;
@@ -41,7 +50,7 @@ export function createSupabaseEquityLedgerReader(env: NodeJS.ProcessEnv) {
       role: grant.role,
       workspace_scopes: [...grant.workspace_scopes],
     };
-    return readEquityLedgerSnapshot(
+    return readSnapshot(
       { companyId, userId },
       async ({ userId }, readSignal) => {
         // Claims can shorten the lifetime. Auth verifies the exact token and actor.
@@ -72,4 +81,23 @@ export function createSupabaseEquityLedgerReader(env: NodeJS.ProcessEnv) {
       signal,
     );
   };
+}
+
+// Internal only. The handler supplies its T26 grant and request signal.
+export function createSupabaseEquityLedgerReader(env: NodeJS.ProcessEnv) {
+  return createReader(env, readEquityLedgerSnapshot);
+}
+
+export function createSupabaseEquityLedgerReaderWithEvidence(
+  env: NodeJS.ProcessEnv,
+  decodeEvidenceJson: DecodeEquityEvidenceJson,
+) {
+  return createReader(env, (input, openSession, signal) =>
+    readEquityLedgerSnapshotWithEvidence(
+      input,
+      openSession,
+      decodeEvidenceJson,
+      signal,
+    ),
+  );
 }

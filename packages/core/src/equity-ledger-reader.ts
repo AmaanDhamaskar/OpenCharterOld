@@ -1,8 +1,13 @@
 import { z } from "zod";
 import {
+  readPostedEquityEvidence,
+  type DecodeEquityEvidenceJson,
+} from "./equity-ledger-evidence.ts";
+import {
   EquityLedgerReadError,
   readExactRows,
   type RowBounds,
+  storedId,
   unavailable,
 } from "./equity-ledger-response.ts";
 import { getEquityPermissions } from "./equity-permissions.ts";
@@ -13,6 +18,7 @@ import {
 } from "./roles.ts";
 
 export { EquityLedgerReadError } from "./equity-ledger-response.ts";
+export type { DecodeEquityEvidenceJson } from "./equity-ledger-evidence.ts";
 
 const deadlineMs = 10_000;
 const pageSize = 250;
@@ -25,7 +31,6 @@ const inputSchema = z.strictObject({
   userId: z.guid().toLowerCase(),
 });
 // Keep the UTC timestamptz spelling and all microseconds from the Data API.
-const storedId = z.guid().refine((value) => value === value.toLowerCase());
 const membershipVersionSchema = z.iso
   .datetime({ offset: true })
   .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/u)
@@ -96,7 +101,7 @@ function isNext(previous: LedgerObject | undefined, current: LedgerObject) {
   );
 }
 
-type OpenSession = (
+export type OpenEquityLedgerSession = (
   selection: Readonly<Input>,
   signal: AbortSignal,
 ) => Promise<{
@@ -125,9 +130,10 @@ function sameGrant(
 
 async function openRead(
   selection: Input,
-  openSession: OpenSession,
+  openSession: OpenEquityLedgerSession,
   signal: AbortSignal,
   checkDeadline: () => void,
+  decodeEvidenceJson?: DecodeEquityEvidenceJson,
 ) {
   const { companyId, userId } = selection;
   const {
@@ -147,6 +153,18 @@ async function openRead(
       throw new EquityLedgerReadError("unauthenticated");
   }
 
+  const requestOptions = {
+    cache: "no-store",
+    redirect: "error",
+    headers: {
+      Accept: "application/json",
+      apikey: key,
+      Authorization: bearer,
+      "Cache-Control": "no-store",
+    },
+    signal,
+  } as const;
+
   async function request<S extends z.ZodType>(
     resource: "memberships" | "ocf_objects",
     query: Record<string, string>,
@@ -160,16 +178,11 @@ async function openRead(
       company_id: `eq.${companyId}`,
     }).toString();
     const response = await fetch(url, {
-      cache: "no-store",
-      redirect: "error",
+      ...requestOptions,
       headers: {
-        Accept: "application/json",
-        apikey: key,
-        Authorization: bearer,
-        "Cache-Control": "no-store",
+        ...requestOptions.headers,
         Prefer: "handling=strict, timezone=UTC, count=exact",
       },
-      signal,
     });
     const result = await readExactRows(response, shape, bounds, signal);
     requireLiveSession();
@@ -282,6 +295,14 @@ async function openRead(
   if (objects.length !== total || !sameIdentity(head, objects.at(-1)))
     throw unavailable();
 
+  const postedEvidence =
+    decodeEvidenceJson &&
+    (await readPostedEquityEvidence(objects, grant, decodeEvidenceJson, {
+      origin,
+      request: requestOptions,
+      requireLiveSession,
+    }));
+
   await recheckSession?.();
 
   async function confirmSnapshot() {
@@ -303,15 +324,17 @@ async function openRead(
   await verifyBearer();
   requireLiveSession();
   await confirmSnapshot();
-  return { companyId, revision: head?.ledger_revision ?? "0", objects };
+  return {
+    snapshot: { companyId, revision: head?.ledger_revision ?? "0", objects },
+    postedEvidence,
+  };
 }
 
-// Both adapters supply a trusted, caller-scoped session and verify the same
-// bearer at the snapshot anchor. The snapshot contains no session material.
-export async function readEquityLedgerSnapshot(
+async function readSnapshot(
   input: unknown,
-  openSession: OpenSession,
+  openSession: OpenEquityLedgerSession,
   parentSignal?: AbortSignal,
+  decodeEvidenceJson?: DecodeEquityEvidenceJson,
 ) {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) throw new EquityLedgerReadError("invalid_request");
@@ -346,7 +369,13 @@ export async function readEquityLedgerSnapshot(
     });
     const result = await Promise.race([
       interrupted,
-      openRead(parsed.data, openSession, signal, checkDeadline),
+      openRead(
+        parsed.data,
+        openSession,
+        signal,
+        checkDeadline,
+        decodeEvidenceJson,
+      ),
     ]);
     checkDeadline();
     return result;
@@ -356,4 +385,32 @@ export async function readEquityLedgerSnapshot(
     clearTimeout(timer);
     if (onAbort) parentSignal?.removeEventListener("abort", onAbort);
   }
+}
+
+// Both adapters supply a trusted, caller-scoped session and verify the same
+// bearer at the snapshot anchor. The snapshot contains no session material.
+export async function readEquityLedgerSnapshot(
+  input: unknown,
+  openSession: OpenEquityLedgerSession,
+  signal?: AbortSignal,
+) {
+  const { snapshot } = await readSnapshot(input, openSession, signal);
+  return snapshot;
+}
+
+export async function readEquityLedgerSnapshotWithEvidence(
+  input: unknown,
+  openSession: OpenEquityLedgerSession,
+  decodeEvidenceJson: DecodeEquityEvidenceJson,
+  signal?: AbortSignal,
+) {
+  if (typeof decodeEvidenceJson !== "function") throw unavailable();
+  const { snapshot, postedEvidence } = await readSnapshot(
+    input,
+    openSession,
+    signal,
+    decodeEvidenceJson,
+  );
+  if (!postedEvidence) throw unavailable();
+  return { ...snapshot, postedEvidence };
 }

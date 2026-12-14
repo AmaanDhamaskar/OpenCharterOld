@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+export const storedId = z
+  .guid()
+  .refine((value) => value === value.toLowerCase());
+
 const messages = {
   invalid_request: "Choose a company and a user for the Equity ledger.",
   unauthenticated: "Sign in to access the Equity ledger.",

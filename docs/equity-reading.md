@@ -65,3 +65,34 @@ size. The adapters use the existing Supabase URL and public API key, Node.js 24,
 (MIT). The web entry uses `server-only` 0.0.1 (MIT). The worker reuses T26's HTTPS or literal
 IPv4 loopback origin validation. The application code remains AGPL-3.0-or-later. The read
 requires no additional configuration or dependencies.
+
+## Include authorized posted evidence
+
+For T29, call `readEquityLedgerWithEvidence({ companyId, userId }, decodeProposalJsonBytes, signal)`
+from the same web module. For T27, call
+`createSupabaseEquityLedgerReaderWithEvidence(env, decodeProposalJsonBytes)`, then pass the verified
+T26 grant and the request signal to the returned reader. The web signal is optional. Each server
+caller imports `decodeProposalJsonBytes` from the Node-only `@opencharter/equity/server` subpath
+and supplies it to the adapter. This uses the existing T71 bounded decoder and keeps Core independent
+of the Equity engine.
+
+The augmented snapshot also contains `postedEvidence` in ledger order, with one entry per T24
+transaction, including both stakeholder change events. Each entry has `transaction_row_id`, the
+immutable database row UUID, and `transaction_id`, the exact OCF ID from that validated row. The
+`instrument` and `consent` fields each contain either `{ document_id, document_version_id }` or
+`null`. An empty array means the snapshot contains no transactions. For T21 and T69, pass the same
+snapshot's ordered objects and use its evidence entries by `transaction_id`. Preserve the document
+and version IDs as a pair and handle a null instrument and a null consent as independent findings.
+T69 can combine these verified posted links with the separate evidence from the pending proposal.
+T21 can report the exact affected OCF ID and authorized link. Keep this data server-side and resolve
+links through the existing authorized vault route. [Transaction evidence](equity-transaction-sources.md)
+
+The reader calls the T24 RPC in pages of at most 250 unique transaction row UUIDs under the same
+bearer and exact grant. Each scalar response must return the expected company, actor, grant version
+and ordered row IDs, with a strict shape and complete cardinality. Each page allows at most 128 KiB
+of decoded JSON and requires identity encoding. All pages share the ledger's ten-second deadline
+and cancellation signal. The final Auth, grant and head checks run after evidence collection. Each
+T24 page reflects the vault catalog at its own database statement snapshot. A link that leaves the
+eligible catalog can be null on a later read. Any denial, malformed response, interruption or
+failed page rejects the full read. This API uses the existing server dependencies and licences
+listed above and requires migration `20261201002400_equity_transaction_sources.sql` for evidence.
