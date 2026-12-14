@@ -27,14 +27,22 @@ const { isRawJSON } = JSON as JSON & {
   isRawJSON(value: unknown): boolean;
 };
 
+type JsonIssue = "unsafe_input" | "input_limit";
+type JsonUsage = { nodes: number; depth: number; textLength: number };
+
 /** Inspect only ordinary JSON values before allowing a schema to read them. */
-export function inspectOcfJson(
-  input: unknown,
-): "unsafe_input" | "input_limit" | undefined {
+export function inspectOcfJson(input: unknown): JsonIssue | undefined {
+  const measured = measureOcfJson(input);
+  return typeof measured === "string" ? measured : undefined;
+}
+
+/** Count the JSON values and UTF-16 text used by a safe value. */
+export function measureOcfJson(input: unknown): JsonUsage | JsonIssue {
   const containers = new WeakSet<object>();
   const limits = OCF_VALIDATION_LIMITS;
   let nodes = 0;
   let textLength = 0;
+  let maxDepth = 0;
 
   function inspectText(value: string) {
     textLength += value.length;
@@ -44,11 +52,9 @@ export function inspectOcfJson(
       return "unsafe_input";
   }
 
-  function visit(
-    value: unknown,
-    depth: number,
-  ): ReturnType<typeof inspectOcfJson> {
+  function visit(value: unknown, depth: number): JsonIssue | undefined {
     if (++nodes > limits.nodes || depth > limits.depth) return "input_limit";
+    maxDepth = Math.max(maxDepth, depth);
     if (value === null || typeof value === "boolean") return;
     if (typeof value === "string") return inspectText(value);
     if (typeof value === "number") {
@@ -106,7 +112,7 @@ export function inspectOcfJson(
     containers.delete(value);
   }
 
-  return visit(input, 0);
+  return visit(input, 0) ?? { nodes, depth: maxDepth, textLength };
 }
 
 export function isOcfJsonObject(value: OcfJson): value is OcfJsonObject {
