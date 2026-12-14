@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #146 at 763651c. Second independent review assigned for deadline checks and bounded PostgREST error handling.
 
 - changes_requested — Review 2 confirmed the error mapping fix. The session helper can still dispatch after the deadline when the timer is late.
+
+- changes_requested — Fix 2 assigned. Permit an optional monotonic guard in web lib/auth/session.ts and lib/auth/supabase.ts for the review client's verified Auth requests. Preserve other callers and check browser regressions.
