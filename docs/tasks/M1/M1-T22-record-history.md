@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T22-record-history |
 | Base | milestone/M1 |
 | Depends on | T13, T19, T21, T51, T52, T57, T58, T72, T17, T74 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T72 for authorized exact source links after explicit event selection. Keep timeline rendering free of speculative content reads.
 
 - todo — Use T74 for point-in-time display and change details. Resolve only selected sources with T72, then use T17 exact page and decision navigation with prefetch disabled. Cover authorization and browser behavior in T22.
+
+- in_progress — Executor assigned the timeline for each authorized workspace, with links from Record and workspace content including Compliance. Use T58, T74, T72 and T17. Leave the toolbar, vault catalog and search to T18. Update docs/workspace-history.md.
