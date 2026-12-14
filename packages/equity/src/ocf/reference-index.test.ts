@@ -1108,6 +1108,120 @@ describe("OCF reference and replay index", () => {
   );
 
   it.each([
+    "TX_EQUITY_COMPENSATION_TRANSFER",
+    "TX_PLAN_SECURITY_TRANSFER",
+    "TX_EQUITY_COMPENSATION_CANCELLATION",
+    "TX_PLAN_SECURITY_CANCELLATION",
+  ])("compares effective award classes on %s", (object_type) => {
+    const { stock_class_id, stock_plan_id, ...award } = grant;
+    const { stock_class_ids, ...planFields } = plan;
+    const preferred = {
+      ...stockClass,
+      id: "preferred",
+      class_type: "PREFERRED",
+    };
+    const recipient = object_type.endsWith("_TRANSFER");
+    const successor = {
+      ...award,
+      object_type: "TX_EQUITY_COMPENSATION_ISSUANCE",
+      id: "successor-issuance",
+      security_id: "successor-award",
+      stakeholder_id: recipient ? buyer.id : holder.id,
+      quantity: recipient ? "4" : "8",
+    };
+    const operation = {
+      object_type,
+      id: "award-operation",
+      date: day,
+      security_id: grant.security_id,
+      quantity: "4",
+      ...(recipient
+        ? { resulting_security_ids: [successor.security_id] }
+        : {
+            balance_security_id: successor.security_id,
+            reason_text: "Synthetic cancellation",
+          }),
+    };
+    const history = [
+      issuer,
+      holder,
+      buyer,
+      stockClass,
+      preferred,
+      otherPlan,
+      terms,
+      operation,
+    ];
+    const explicit = { ...successor, stock_class_id };
+    const implicitGrant = { ...award, stock_plan_id };
+
+    for (const soleClassPlan of [plan, { ...planFields, stock_class_id }]) {
+      const records = [...history, soleClassPlan];
+      for (const [source, child] of [
+        [grant, successor],
+        [implicitGrant, { ...explicit, stock_plan_id }],
+      ]) {
+        const checked = snapshot([...records, source, child]);
+        expect(checked.securityById(child.security_id)?.issuance).toEqual(
+          child,
+        );
+        expect(checked.resultParentBySecurityId(child.security_id)).toEqual(
+          operation,
+        );
+      }
+      expect(
+        buildOcfIndex(
+          [...records, grant, { ...successor, stock_plan_id: otherPlan.id }],
+          day,
+        ),
+      ).toMatchObject({ code: "inconsistent_edge" });
+      expect(
+        buildOcfIndex(
+          [...records, grant, { ...successor, stock_plan_id: "missing" }],
+          day,
+        ),
+      ).toMatchObject({ code: "missing_reference" });
+    }
+
+    const multiClassPlan = {
+      ...planFields,
+      stock_class_ids: [...stock_class_ids, preferred.id],
+    };
+    const multi = [...history, multiClassPlan];
+    for (const [source, child] of [
+      [grant, explicit],
+      [implicitGrant, successor],
+      [planlessAward, explicit],
+      [award, successor],
+    ]) {
+      expect(
+        snapshot([...multi, source, child]).securityById(child.security_id)
+          ?.issuance,
+      ).toEqual(child);
+    }
+    for (const [source, child] of [
+      [grant, successor],
+      [grant, { ...successor, stock_class_id: preferred.id }],
+      [implicitGrant, explicit],
+      [planlessAward, successor],
+      [award, explicit],
+      [planlessAward, { ...explicit, stock_plan_id }],
+    ]) {
+      expect(buildOcfIndex([...multi, source, child], day)).toMatchObject({
+        code: "inconsistent_edge",
+      });
+    }
+    const unrelated = stock(
+      "unrelated-stock",
+      successor.security_id,
+      successor.stakeholder_id,
+    );
+    expect(buildOcfIndex([...multi, grant, unrelated], day)).toMatchObject({
+      code: "wrong_reference_type",
+    });
+  });
+
+  it.each([
     {
       firstType: "TX_EQUITY_COMPENSATION_TRANSFER",
       secondType: "TX_PLAN_SECURITY_TRANSFER",
