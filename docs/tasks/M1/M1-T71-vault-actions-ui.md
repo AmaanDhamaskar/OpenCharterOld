@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T71-vault-actions-ui |
 | Base | milestone/M1 |
 | Depends on | T16, T35, T41, T45, T47, T55 |
@@ -31,3 +31,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T16, T35, T41, T45, T47, T55.
+
+- in_progress — Executor assigned metadata editing and audited original downloads on the T16 vault pages. Verify exact historical bytes and audit events in the disposable worker suite. Preserve T16 uploads and T55 navigation.
