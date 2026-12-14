@@ -106,6 +106,7 @@ export function VaultTermReview({
   });
   const [page, setPage] = useState(initialPage);
   const [source, setSource] = useState(initialSource);
+  const [focusSelection, setFocusSelection] = useState(true);
   const [focusRequest, setFocusRequest] = useState(0);
   const [busy, setBusy] = useState<"reading" | "deciding" | null>(null);
   const [feedback, setFeedback] = useState<Feedback>();
@@ -155,13 +156,15 @@ export function VaultTermReview({
   const readPage = useCallback(
     async (requestedPage: number, selected?: Selection) => {
       if (inFlight.current) return;
+      const focusAtRequest = document.activeElement;
       inFlight.current = true;
       setBusy("reading");
       setFeedback(undefined);
       try {
         const next = await requestPage(readPageAction, requestedPage);
         if (!mounted.current) return;
-        focusBeforeReadResult.current = document.activeElement;
+        const activeElement = document.activeElement;
+        focusBeforeReadResult.current = activeElement;
         setPage(requestedPage);
         applyReview(next);
         setSource(null);
@@ -172,6 +175,7 @@ export function VaultTermReview({
             selected.proposal,
           );
           if (verified) {
+            setFocusSelection(activeElement === focusAtRequest);
             setSource(verified);
             setFocusRequest((previous) => previous + 1);
           } else {
@@ -280,6 +284,10 @@ export function VaultTermReview({
   );
   const ready = review?.status === "ready";
   const focus = feedback?.focus;
+  const processingStatus =
+    queued && polls >= pollLimit
+      ? "Processing is still in progress. Refresh the review to check again."
+      : review && reviewMessages[review.status];
   return (
     <>
       <VersionStatus.Provider value={isCurrent}>
@@ -302,9 +310,7 @@ export function VaultTermReview({
             ? "Recording decision…"
             : busy === "reading"
               ? "Loading review…"
-              : review
-                ? reviewMessages[review.status]
-                : null}
+              : processingStatus}
         </p>
         {feedback && (
           <p
@@ -325,11 +331,6 @@ export function VaultTermReview({
             This historical version is read-only.
           </p>
         )}
-        {queued && busy === null && polls >= pollLimit && (
-          <p className="text-text-secondary">
-            Processing is still in progress. Refresh the review to check again.
-          </p>
-        )}
         <div>
           <Button
             aria-disabled={busy !== null || undefined}
@@ -346,6 +347,7 @@ export function VaultTermReview({
             loadedPage={{ page: review.page, text: review.pageText }}
             onPageChange={(next) => void readPage(next)}
             selection={source}
+            focusSelection={focusSelection}
             focusRequest={focusRequest}
             fields={
               review.proposals.length ? (

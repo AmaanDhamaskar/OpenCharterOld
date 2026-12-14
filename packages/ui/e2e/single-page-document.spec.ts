@@ -82,6 +82,28 @@ test("invalid, stale and failed selections leave no highlighted passage", async 
   await expect(page.getByLabel("Page read requests")).toHaveText("0");
 });
 
+test("a selection can highlight the exact passage without moving focus", async ({
+  page,
+}) => {
+  const trigger = page.getByRole("button", {
+    name: "Highlight in place",
+  });
+  const mark = page
+    .getByRole("region", { name: "Page 3", exact: true })
+    .locator("mark");
+  await trigger.press("Enter");
+  await expect(mark).toHaveText("Notice due");
+  expect(await mark.evaluate((node) => node.previousSibling?.textContent)).toBe(
+    "🚀 Notice due after review.\nSupplement says ",
+  );
+  await expect(trigger).toBeFocused();
+
+  await page
+    .getByRole("button", { name: "Second notice", exact: true })
+    .press("Enter");
+  await expect(mark).toBeFocused();
+});
+
 test("page navigation requests one read and searches only the loaded page", async ({
   page,
 }) => {

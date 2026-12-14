@@ -25,6 +25,8 @@ Handle `onPageChange(page)` through the app's audited read and validate the requ
 
 Pass proposal and decision controls in `fields`. When a user activates a citation, pass its validated `{ page, start, end, quote }` as `selection` and request its page through the same audited action if necessary. Offsets use half-open UTF-16 positions within the original page text. A valid selection highlights, scrolls to and focuses that exact passage. Increment `focusRequest` to focus the same selection again, and clear `selection` when leaving its review context. Keep the page and quote in component state and use only permitted identifiers and page numbers for navigation URLs. Authorization, response validation and saved decisions belong to the app.
 
+`focusSelection` defaults to `true`. Pass `false` to highlight the verified selection in place while preserving keyboard focus and scroll position. For example, preserve focus when a user tabs away from the citation button before its page arrives.
+
 This API uses the existing UI package dependencies and licence. It requires no configuration or dependency changes.
 
 ### Tests

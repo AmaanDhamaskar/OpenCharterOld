@@ -573,6 +573,62 @@ test("recovers focus from a search field disabled by a blank page and preserves 
   expect(reads).toBe(2);
 });
 
+test("highlights a delayed citation without taking focus from the page search", async ({
+  page,
+  createUser,
+  extraction,
+}) => {
+  const { companyId } = extraction;
+  const reviewer = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["record"],
+  });
+  const target = await uploadLumenAgreement(reviewer, companyId);
+  const path = vaultReviewPath("record", target, 2);
+  await extraction.waitForExtraction(target);
+  await signIn(page, reviewer);
+  await page.goto(path);
+
+  const read = holdRead();
+  let readStarted = false;
+  await page.route(
+    (url) => url.pathname === vaultPath("record", target),
+    async (route) => {
+      if (route.request().method() === "POST") {
+        readStarted = true;
+        await read.pending;
+      }
+      await route.continue();
+    },
+  );
+  const term = lumenAgreementExpectations[1][0];
+  const card = proposal(page, term);
+  const secondPage = page.getByRole("region", { name: "Page 2", exact: true });
+  const search = page.getByRole("searchbox", { name: "Search this page" });
+  const refresh = page.getByRole("button", { name: "Refresh review" });
+  try {
+    await card
+      .getByRole("button", { name: /^Show source on page 1 for /u })
+      .press("Enter");
+    await expect.poll(() => readStarted).toBe(true);
+    await expect(refresh).toBeDisabled();
+    await page.keyboard.press("Shift+Tab");
+    await expect(secondPage).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(search).toBeFocused();
+  } finally {
+    read.release();
+  }
+  const mark = page
+    .getByRole("region", { name: "Page 1", exact: true })
+    .locator("mark");
+  await expect(mark).toHaveText(term.quote);
+  await expect(refresh).toBeEnabled();
+  await expect(search).toBeFocused();
+  await verifySource(page, card, term);
+});
+
 test("keeps keyboard focus through refresh and recovers it when a page or citation read fails", async ({
   page,
   createUser,
@@ -754,12 +810,14 @@ test("bounds queued review polling to the selected version and allows an explici
   const reviewPath = vaultPath("record", target);
   const reads: string[] = [];
   const sixthRead = holdRead();
+  const manualRead = holdRead();
   await page.route(
     (url) => url.pathname.startsWith("/vault/"),
     async (route) => {
       if (route.request().method() === "POST") {
         reads.push(new URL(route.request().url()).pathname);
         if (reads.length === 6) await sixthRead.pending;
+        if (reads.length === 7) await manualRead.pending;
       }
       await route.continue();
     },
@@ -767,32 +825,36 @@ test("bounds queued review polling to the selected version and allows an explici
   await signIn(page, member);
   await page.clock.install();
   await page.goto(reviewPath);
-  await expect(
-    page.getByText("Document processing is in progress."),
-  ).toBeVisible();
+  const status = page
+    .getByRole("region", { name: "Document review" })
+    .getByRole("status");
+  await expect(status).toHaveText("Document processing is in progress.");
   const refresh = page.getByRole("button", { name: "Refresh review" });
-  const prompt = page.getByText(
-    "Processing is still in progress. Refresh the review to check again.",
-  );
+  const prompt =
+    "Processing is still in progress. Refresh the review to check again.";
   try {
     await expect.poll(() => reads.length, { timeout: 35_000 }).toBe(6);
     await expect(refresh).toBeDisabled();
-    await expect(prompt).toHaveCount(0);
+    await expect(status).toHaveText("Loading review…");
+    await expect(page.getByText(prompt)).toHaveCount(0);
   } finally {
     sixthRead.release();
   }
-  await expect(prompt).toBeVisible();
+  await expect(status).toHaveText(prompt);
   await expect(refresh).toBeEnabled();
   expect(reads).toEqual(Array.from({ length: 6 }, () => reviewPath));
   await page.clock.fastForward(30_000);
   await expect(page.getByRole("article")).toHaveCount(0);
   expect(reads).toHaveLength(6);
-  await refresh.press("Enter");
-  await expect.poll(() => reads.length).toBe(7);
+  try {
+    await refresh.press("Enter");
+    await expect.poll(() => reads.length).toBe(7);
+    await expect(status).toHaveText("Loading review…");
+  } finally {
+    manualRead.release();
+  }
   await expect(refresh).toBeEnabled();
-  await expect(
-    page.getByText("Document processing is in progress."),
-  ).toBeVisible();
+  await expect(status).toHaveText(prompt);
   await page.clock.fastForward(30_000);
   expect(reads).toEqual(Array.from({ length: 7 }, () => reviewPath));
 });

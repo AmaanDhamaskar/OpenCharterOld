@@ -18,6 +18,7 @@ export function SinglePageDocumentViewer({
   loadedPage,
   onPageChange,
   selection,
+  focusSelection = true,
   focusRequest,
   fields,
 }: {
@@ -27,6 +28,7 @@ export function SinglePageDocumentViewer({
   loadedPage: { page: number; text: string } | null;
   onPageChange: (page: number) => void;
   selection?: DocumentSourceSpan | null;
+  focusSelection?: boolean;
   focusRequest?: number;
   fields?: ReactNode;
 }) {
@@ -100,6 +102,7 @@ export function SinglePageDocumentViewer({
                 <FocusedCitation
                   text={text}
                   span={citation}
+                  focusSelection={focusSelection}
                   focusRequest={focusRequest}
                 />
               ) : (
@@ -142,17 +145,20 @@ function isExactSpan(text: string, { start, end, quote }: DocumentSourceSpan) {
 function FocusedCitation({
   text,
   span: { page, start, end, quote },
+  focusSelection,
   focusRequest,
 }: {
   text: string;
   span: DocumentSourceSpan;
+  focusSelection: boolean;
   focusRequest: number | undefined;
 }) {
   const mark = useRef<HTMLElement>(null);
   useEffect(() => {
+    if (!focusSelection) return;
     mark.current?.focus({ preventScroll: true });
     mark.current?.scrollIntoView({ block: "nearest" });
-  }, [page, start, end, quote, focusRequest]);
+  }, [page, start, end, quote, focusSelection, focusRequest]);
 
   return (
     <>

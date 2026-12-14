@@ -158,7 +158,7 @@ reads one extracted text page at a time and displays processing status and the i
 proposals and recorded decisions. Page search runs locally. An explicit page or source button
 loads its page through an uncached Server Action. Queued processing checks the selected version
 and page at most six times at 2.5-second intervals while the view stays open. If the sixth check
-still reports queued, the review prompts for manual refresh once that read has settled. The
+still reports queued, the live status prompts for manual refresh once that read has settled. The
 refresh button requests the selected page on demand. Privileged versions have no extracted review
 or polling.
 
@@ -171,7 +171,9 @@ scope and version. Correction input stays in the POST body. After a conflict or 
 to the submission error while the review shows any provenance the user can still access. An access
 denial also removes the decision controls until a review read verifies current write authority.
 When a page read removes or disables the focused control, focus moves to the read error or review
-heading. On reload, the page shows the original suggestion, reviewed value where applicable,
+heading. A verified citation focuses and scrolls to the highlight when focus stays where it was
+at activation. If the user moves focus while the read is pending, the exact highlight appears in
+place. On reload, the page shows the original suggestion, reviewed value where applicable,
 reviewer, UTC time and source.
 
 The page uses the existing Next.js 16.4.6, React 19.3.1 and Zod 4.6.7 (MIT),
