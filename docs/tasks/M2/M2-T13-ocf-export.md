@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #124 at 1dd844a. Fresh independent review assigned.
 
 - changes_requested — Round 1 blocked on two T12 inputs that cannot be exported under the same limits.
+
+- changes_requested — Fix 1 assigned. Pack consecutive records efficiently and preserve the inclusive manifest boundary using deterministic compact names. Add both round trips.
