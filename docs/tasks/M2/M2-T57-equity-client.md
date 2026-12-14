@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T57-equity-client |
 | Base | milestone/M2 |
 | Depends on | T04, T56 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the web server client. Enforce T56, exact session and receipt identity, cancellation and no retries. No worker startup, UI or browser changes.
 
 - in_review — PR #127 at e21d616. Fresh independent review assigned.
+
+- changes_requested — Round 1 blocked. A response could look complete despite a parser error or silently discarded headers.
