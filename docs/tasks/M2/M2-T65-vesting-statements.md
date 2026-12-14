@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #132 at e611b69. Zero-period policies, cliff feasibility and statement ordering covered. Independent second review assigned.
 
 - changes_requested — Round 2 verified zero-period dates and chaining. The remaining blockers concern unknown starts with impossible mixed-unit cliffs or cumulative durations.
+
+- changes_requested — Fix 2 assigned. Check calendar duration bounds across units and the cumulative chain before returning any pending shares.
