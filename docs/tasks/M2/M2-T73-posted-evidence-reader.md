@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T73-posted-evidence-reader |
 | Base | milestone/M2 |
 | Depends on | T24, T66, T71 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T24, T66, T71.
 
 - in_progress — Executor assigned the shared T24 evidence read. Support TX_ and both stakeholder change events. Inject bounded decoding from the server caller so core stays independent of Equity. T60 exposes the T71 decoder.
+
+- in_review — PR #144 at a2a083f. Fresh independent review assigned.
