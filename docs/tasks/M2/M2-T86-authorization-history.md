@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T86-authorization-history |
 | Base | milestone/M2 |
 | Depends on | T16, T62 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #158 at 42f4274. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49362471180 passed. Independent reconciliation of historical and current balances, same-day changes and exact half-share excess beyond safe integers passed.
+
+- done — PR #158 squash-merged. Closing authorization histories approved. T21 uses current and resolved exceptions separately.
