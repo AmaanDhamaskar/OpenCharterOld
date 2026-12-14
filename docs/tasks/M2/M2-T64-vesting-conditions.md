@@ -61,3 +61,5 @@ I read the full implementation, fixtures, tests and fixes through b6a015f. The t
 - in_review — PR #131 at 4ca35b8. Rewritten scope submitted for independent review. Fixed descendant dates constrain earlier pending installments and same-day ties preserve feasible sibling order.
 
 - changes_requested — Round 4 verified the dates, allocations and sibling permutations. I checked 3d4ec72. One small conflict still expands all same-day lists and can exhaust the limit for 450 unrelated siblings.
+
+- changes_requested — First fix to rewritten scope assigned. Localize preference expansion, keep global ordering and resource limits, test the unrelated group and clarify the start anchor.
