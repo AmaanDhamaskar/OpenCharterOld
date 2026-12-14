@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T58-grant-version |
 | Base | milestone/M2 |
 | Depends on | T48 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 confirmed failed installation and a stale equal-version approval after pre-migration reinstatement. Fix 1 queued. Require a fresh Supabase start and invalidate legacy matches without verifiable continuity.
 
 - changes_requested — Fix 1 assigned. Install the full change atomically without an external transaction. Advance grants past any legacy journal identities with uncertain continuity. Add equal-version upgrade tests and a fresh isolated CLI check.
+
+- in_review — PR #123 at 5ef11b2. Fix 1 invalidates legacy bindings at cutover. All 22 migrations now apply at fresh startup. Independent second review assigned.
