@@ -1,0 +1,23 @@
+{
+  "asOf": "2025-12-31",
+  "commonByHolder": {
+    "lumen-holder-founder-a": "5325000",
+    "lumen-holder-founder-b": "3925000"
+  },
+  "outstandingByClass": {
+    "lumen-common": "9250000",
+    "lumen-bridge-preferred": "0"
+  },
+  "plan": {
+    "authorized": "800000",
+    "issuedFromPlan": "50000",
+    "outstandingOptions": "300000",
+    "vestedOutstandingOptions": "50000",
+    "available": "450000"
+  },
+  "fullyDilutedShares": "10000000",
+  "outstandingConvertiblePrincipalUsd": {
+    "lumen-security-safe-a": "200000",
+    "lumen-security-safe-b": "800000"
+  }
+}

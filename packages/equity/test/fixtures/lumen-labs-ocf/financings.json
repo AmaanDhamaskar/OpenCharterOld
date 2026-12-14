@@ -1,0 +1,27 @@
+{
+  "file_type": "OCF_FINANCINGS_FILE",
+  "items": [
+    {
+      "object_type": "FINANCING",
+      "id": "lumen-financing-bridge-note",
+      "name": "Bridge note financing",
+      "date": "2024-03-15",
+      "issuance_ids": ["lumen-tx-issue-bridge-note"]
+    },
+    {
+      "object_type": "FINANCING",
+      "id": "lumen-financing-bridge-preferred",
+      "name": "Bridge preferred conversion",
+      "date": "2025-03-15",
+      "issuance_ids": ["lumen-tx-issue-bridge-preferred"],
+      "comments": ["Conversion of existing debt. No additional cash proceeds."]
+    },
+    {
+      "object_type": "FINANCING",
+      "id": "lumen-financing-safe",
+      "name": "Post-money SAFE financing",
+      "date": "2025-09-01",
+      "issuance_ids": ["lumen-tx-issue-safe-a", "lumen-tx-issue-safe-b"]
+    }
+  ]
+}

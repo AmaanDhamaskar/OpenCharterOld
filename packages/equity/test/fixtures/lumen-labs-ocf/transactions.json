@@ -1,0 +1,466 @@
+{
+  "file_type": "OCF_TRANSACTIONS_FILE",
+  "items": [
+    {
+      "object_type": "TX_STOCK_ISSUANCE",
+      "id": "lumen-tx-issue-founder-a",
+      "date": "2024-03-04",
+      "security_id": "lumen-security-founder-a",
+      "stakeholder_id": "lumen-holder-founder-a",
+      "custom_id": "C-001",
+      "security_law_exemptions": [],
+      "stock_class_id": "lumen-common",
+      "quantity": "5500000",
+      "share_price": {
+        "amount": "0.00010",
+        "currency": "USD"
+      },
+      "stock_legend_ids": ["lumen-legend"],
+      "issuance_type": "FOUNDERS_STOCK"
+    },
+    {
+      "object_type": "TX_STOCK_ISSUANCE",
+      "id": "lumen-tx-issue-founder-b",
+      "date": "2024-03-04",
+      "security_id": "lumen-security-founder-b",
+      "stakeholder_id": "lumen-holder-founder-b",
+      "custom_id": "C-002",
+      "security_law_exemptions": [],
+      "stock_class_id": "lumen-common",
+      "quantity": "3675000",
+      "share_price": {
+        "amount": "0.00010",
+        "currency": "USD"
+      },
+      "stock_legend_ids": ["lumen-legend"],
+      "issuance_type": "FOUNDERS_STOCK"
+    },
+    {
+      "object_type": "TX_CONVERTIBLE_ISSUANCE",
+      "id": "lumen-tx-issue-bridge-note",
+      "date": "2024-03-15",
+      "security_id": "lumen-security-bridge-note",
+      "stakeholder_id": "lumen-holder-bridge",
+      "custom_id": "N-001",
+      "security_law_exemptions": [],
+      "convertible_type": "NOTE",
+      "investment_amount": {
+        "amount": "100000.00",
+        "currency": "USD"
+      },
+      "seniority": 1,
+      "conversion_triggers": [
+        {
+          "type": "AUTOMATIC_ON_DATE",
+          "trigger_id": "note-maturity",
+          "conversion_right": {
+            "type": "CONVERTIBLE_CONVERSION_RIGHT",
+            "conversion_mechanism": {
+              "type": "CONVERTIBLE_NOTE_CONVERSION",
+              "interest_rates": [
+                {
+                  "rate": "0.0600",
+                  "accrual_start_date": "2024-03-15"
+                }
+              ],
+              "day_count_convention": "ACTUAL_365",
+              "interest_payout": "DEFERRED",
+              "interest_accrual_period": "DAILY",
+              "compounding_type": "SIMPLE"
+            },
+            "converts_to_stock_class_id": "lumen-bridge-preferred"
+          },
+          "trigger_date": "2025-03-15",
+          "trigger_description": "Full principal and accrued interest convert at USD 1.0000 per share."
+        }
+      ]
+    },
+    {
+      "object_type": "TX_STOCK_TRANSFER",
+      "id": "lumen-tx-transfer-founders",
+      "date": "2024-04-01",
+      "security_id": "lumen-security-founder-a",
+      "quantity": "200000.00",
+      "balance_security_id": "lumen-security-founder-a-balance",
+      "resulting_security_ids": ["lumen-security-founder-b-transfer"],
+      "consideration_text": "Synthetic transfer between founders at original cost."
+    },
+    {
+      "object_type": "TX_STOCK_ISSUANCE",
+      "id": "lumen-tx-issue-founder-a-balance",
+      "date": "2024-04-01",
+      "security_id": "lumen-security-founder-a-balance",
+      "stakeholder_id": "lumen-holder-founder-a",
+      "custom_id": "C-003",
+      "security_law_exemptions": [],
+      "stock_class_id": "lumen-common",
+      "quantity": "5300000",
+      "share_price": {
+        "amount": "0.00010",
+        "currency": "USD"
+      },
+      "stock_legend_ids": ["lumen-legend"],
+      "issuance_type": "FOUNDERS_STOCK"
+    },
+    {
+      "object_type": "TX_STOCK_ISSUANCE",
+      "id": "lumen-tx-issue-founder-b-transfer",
+      "date": "2024-04-01",
+      "security_id": "lumen-security-founder-b-transfer",
+      "stakeholder_id": "lumen-holder-founder-b",
+      "custom_id": "C-004",
+      "security_law_exemptions": [],
+      "stock_class_id": "lumen-common",
+      "quantity": "200000",
+      "share_price": {
+        "amount": "0.00010",
+        "currency": "USD"
+      },
+      "stock_legend_ids": ["lumen-legend"],
+      "issuance_type": "FOUNDERS_STOCK"
+    },
+    {
+      "object_type": "TX_WARRANT_ISSUANCE",
+      "id": "lumen-tx-issue-warrant",
+      "date": "2024-04-05",
+      "security_id": "lumen-security-warrant",
+      "stakeholder_id": "lumen-holder-founder-a",
+      "custom_id": "W-001",
+      "security_law_exemptions": [],
+      "quantity": "25000",
+      "quantity_source": "INSTRUMENT_FIXED",
+      "exercise_price": {
+        "amount": "0.1000",
+        "currency": "USD"
+      },
+      "purchase_price": {
+        "amount": "250.00",
+        "currency": "USD"
+      },
+      "warrant_expiration_date": "2029-04-05",
+      "exercise_triggers": [
+        {
+          "type": "ELECTIVE_AT_WILL",
+          "trigger_id": "warrant-exercise",
+          "conversion_right": {
+            "type": "WARRANT_CONVERSION_RIGHT",
+            "conversion_mechanism": {
+              "type": "FIXED_AMOUNT_CONVERSION",
+              "converts_to_quantity": "25000"
+            },
+            "converts_to_stock_class_id": "lumen-common"
+          }
+        }
+      ]
+    },
+    {
+      "object_type": "TX_EQUITY_COMPENSATION_ISSUANCE",
+      "id": "lumen-tx-issue-exercise-option",
+      "date": "2024-06-01",
+      "security_id": "lumen-security-exercise-option",
+      "stakeholder_id": "lumen-holder-founder-b",
+      "custom_id": "O-001",
+      "security_law_exemptions": [],
+      "stock_plan_id": "lumen-plan",
+      "stock_class_id": "lumen-common",
+      "compensation_type": "OPTION_NSO",
+      "quantity": "25000",
+      "exercise_price": {
+        "amount": "0.12500",
+        "currency": "USD"
+      },
+      "early_exercisable": false,
+      "expiration_date": "2034-06-01",
+      "termination_exercise_windows": []
+    },
+    {
+      "object_type": "TX_EQUITY_COMPENSATION_ISSUANCE",
+      "id": "lumen-tx-issue-cancelled-option",
+      "date": "2024-07-01",
+      "security_id": "lumen-security-cancelled-option",
+      "stakeholder_id": "lumen-holder-employee",
+      "custom_id": "O-002",
+      "security_law_exemptions": [],
+      "stock_plan_id": "lumen-plan",
+      "stock_class_id": "lumen-common",
+      "compensation_type": "OPTION_NSO",
+      "quantity": "50000",
+      "exercise_price": {
+        "amount": "0.12500",
+        "currency": "USD"
+      },
+      "early_exercisable": false,
+      "expiration_date": "2034-07-01",
+      "termination_exercise_windows": []
+    },
+    {
+      "object_type": "TX_STOCK_ISSUANCE",
+      "id": "lumen-tx-issue-restricted-award",
+      "date": "2024-08-01",
+      "security_id": "lumen-security-restricted-award",
+      "stakeholder_id": "lumen-holder-founder-b",
+      "custom_id": "C-005",
+      "security_law_exemptions": [],
+      "stock_class_id": "lumen-common",
+      "quantity": "25000",
+      "share_price": {
+        "amount": "0.12500",
+        "currency": "USD"
+      },
+      "stock_legend_ids": ["lumen-legend"],
+      "stock_plan_id": "lumen-plan",
+      "vesting_terms_id": "lumen-cliff-terms",
+      "issuance_type": "RSA"
+    },
+    {
+      "object_type": "TX_VESTING_START",
+      "id": "lumen-tx-start-rsa",
+      "date": "2024-08-01",
+      "security_id": "lumen-security-restricted-award",
+      "vesting_condition_id": "lumen-vesting-start"
+    },
+    {
+      "object_type": "TX_CONVERTIBLE_CONVERSION",
+      "id": "lumen-tx-convert-bridge-note",
+      "date": "2025-03-15",
+      "security_id": "lumen-security-bridge-note",
+      "reason_text": "Full conversion at maturity.",
+      "trigger_id": "note-maturity",
+      "resulting_security_ids": ["lumen-security-bridge-preferred"]
+    },
+    {
+      "object_type": "TX_STOCK_ISSUANCE",
+      "id": "lumen-tx-issue-bridge-preferred",
+      "date": "2025-03-15",
+      "security_id": "lumen-security-bridge-preferred",
+      "stakeholder_id": "lumen-holder-bridge",
+      "custom_id": "P-001",
+      "security_law_exemptions": [],
+      "stock_class_id": "lumen-bridge-preferred",
+      "quantity": "106000",
+      "share_price": {
+        "amount": "1.0000",
+        "currency": "USD"
+      },
+      "stock_legend_ids": ["lumen-legend"],
+      "consideration_text": "USD 100,000 principal and USD 6,000 accrued interest."
+    },
+    {
+      "object_type": "TX_STOCK_REPURCHASE",
+      "id": "lumen-tx-repurchase-preferred",
+      "date": "2025-05-01",
+      "security_id": "lumen-security-bridge-preferred",
+      "quantity": "106000",
+      "price": {
+        "amount": "1.1000",
+        "currency": "USD"
+      },
+      "consideration_text": "Full cash repurchase and retirement."
+    },
+    {
+      "object_type": "TX_STOCK_PLAN_POOL_ADJUSTMENT",
+      "id": "lumen-tx-amend-pool",
+      "date": "2025-05-15",
+      "stock_plan_id": "lumen-plan",
+      "board_approval_date": "2025-05-15",
+      "stockholder_approval_date": "2025-05-15",
+      "shares_reserved": "800000"
+    },
+    {
+      "object_type": "TX_EQUITY_COMPENSATION_ISSUANCE",
+      "id": "lumen-tx-issue-active-option",
+      "date": "2025-06-01",
+      "security_id": "lumen-security-active-option",
+      "stakeholder_id": "lumen-holder-founder-b",
+      "custom_id": "O-003",
+      "security_law_exemptions": [],
+      "stock_plan_id": "lumen-plan",
+      "stock_class_id": "lumen-common",
+      "compensation_type": "OPTION_NSO",
+      "quantity": "300000",
+      "exercise_price": {
+        "amount": "0.12500",
+        "currency": "USD"
+      },
+      "early_exercisable": false,
+      "expiration_date": "2035-06-01",
+      "termination_exercise_windows": [],
+      "vesting_terms_id": "lumen-cliff-terms"
+    },
+    {
+      "object_type": "TX_VESTING_START",
+      "id": "lumen-tx-start-option",
+      "date": "2025-06-01",
+      "security_id": "lumen-security-active-option",
+      "vesting_condition_id": "lumen-vesting-start"
+    },
+    {
+      "object_type": "TX_WARRANT_EXERCISE",
+      "id": "lumen-tx-exercise-warrant",
+      "date": "2025-06-12",
+      "security_id": "lumen-security-warrant",
+      "trigger_id": "warrant-exercise",
+      "resulting_security_ids": ["lumen-security-from-warrant"]
+    },
+    {
+      "object_type": "TX_STOCK_ISSUANCE",
+      "id": "lumen-tx-issue-from-warrant",
+      "date": "2025-06-12",
+      "security_id": "lumen-security-from-warrant",
+      "stakeholder_id": "lumen-holder-founder-a",
+      "custom_id": "C-006",
+      "security_law_exemptions": [],
+      "stock_class_id": "lumen-common",
+      "quantity": "25000",
+      "share_price": {
+        "amount": "0.1000",
+        "currency": "USD"
+      },
+      "stock_legend_ids": ["lumen-legend"]
+    },
+    {
+      "object_type": "TX_EQUITY_COMPENSATION_EXERCISE",
+      "id": "lumen-tx-exercise-option",
+      "date": "2025-06-25",
+      "security_id": "lumen-security-exercise-option",
+      "quantity": "25000",
+      "resulting_security_ids": ["lumen-security-from-option"]
+    },
+    {
+      "object_type": "TX_STOCK_ISSUANCE",
+      "id": "lumen-tx-issue-from-option",
+      "date": "2025-06-25",
+      "security_id": "lumen-security-from-option",
+      "stakeholder_id": "lumen-holder-founder-b",
+      "custom_id": "C-007",
+      "security_law_exemptions": [],
+      "stock_class_id": "lumen-common",
+      "quantity": "25000",
+      "share_price": {
+        "amount": "0.12500",
+        "currency": "USD"
+      },
+      "stock_legend_ids": ["lumen-legend"],
+      "stock_plan_id": "lumen-plan"
+    },
+    {
+      "object_type": "TX_EQUITY_COMPENSATION_CANCELLATION",
+      "id": "lumen-tx-cancel-option",
+      "date": "2025-07-01",
+      "security_id": "lumen-security-cancelled-option",
+      "quantity": "50000",
+      "reason_text": "Holder surrendered the full grant."
+    },
+    {
+      "object_type": "TX_STOCK_PLAN_RETURN_TO_POOL",
+      "id": "lumen-tx-return-cancelled-option",
+      "date": "2025-07-01",
+      "security_id": "lumen-security-cancelled-option",
+      "stock_plan_id": "lumen-plan",
+      "quantity": "50000",
+      "reason_text": "Return of surrendered options before any exercise."
+    },
+    {
+      "object_type": "TX_CONVERTIBLE_ISSUANCE",
+      "id": "lumen-tx-issue-safe-a",
+      "date": "2025-09-01",
+      "security_id": "lumen-security-safe-a",
+      "stakeholder_id": "lumen-holder-safe-a",
+      "custom_id": "S-001",
+      "security_law_exemptions": [],
+      "convertible_type": "SAFE",
+      "investment_amount": {
+        "amount": "200000.00",
+        "currency": "USD"
+      },
+      "seniority": 2,
+      "conversion_triggers": [
+        {
+          "type": "AUTOMATIC_ON_CONDITION",
+          "trigger_id": "safe-a-equity-financing",
+          "conversion_right": {
+            "type": "CONVERTIBLE_CONVERSION_RIGHT",
+            "conversion_mechanism": {
+              "type": "SAFE_CONVERSION",
+              "conversion_mfn": false,
+              "conversion_valuation_cap": {
+                "amount": "4000000.0000",
+                "currency": "USD"
+              },
+              "conversion_timing": "POST_MONEY",
+              "capitalization_definition_rules": {
+                "include_outstanding_shares": true,
+                "include_outstanding_options": true,
+                "include_outstanding_unissued_options": true,
+                "include_this_security": true,
+                "include_other_converting_securities": true,
+                "include_option_pool_topup_for_promised_options": true,
+                "include_additional_option_pool_topup": false,
+                "include_new_money": false
+              }
+            },
+            "converts_to_future_round": true
+          },
+          "trigger_condition": "Closing of the next priced equity financing"
+        }
+      ]
+    },
+    {
+      "object_type": "TX_CONVERTIBLE_ISSUANCE",
+      "id": "lumen-tx-issue-safe-b",
+      "date": "2025-09-01",
+      "security_id": "lumen-security-safe-b",
+      "stakeholder_id": "lumen-holder-safe-b",
+      "custom_id": "S-002",
+      "security_law_exemptions": [],
+      "convertible_type": "SAFE",
+      "investment_amount": {
+        "amount": "800000.00",
+        "currency": "USD"
+      },
+      "seniority": 2,
+      "conversion_triggers": [
+        {
+          "type": "AUTOMATIC_ON_CONDITION",
+          "trigger_id": "safe-b-equity-financing",
+          "conversion_right": {
+            "type": "CONVERTIBLE_CONVERSION_RIGHT",
+            "conversion_mechanism": {
+              "type": "SAFE_CONVERSION",
+              "conversion_mfn": false,
+              "conversion_valuation_cap": {
+                "amount": "8000000.0000",
+                "currency": "USD"
+              },
+              "conversion_timing": "POST_MONEY",
+              "capitalization_definition_rules": {
+                "include_outstanding_shares": true,
+                "include_outstanding_options": true,
+                "include_outstanding_unissued_options": true,
+                "include_this_security": true,
+                "include_other_converting_securities": true,
+                "include_option_pool_topup_for_promised_options": true,
+                "include_additional_option_pool_topup": false,
+                "include_new_money": false
+              }
+            },
+            "converts_to_future_round": true
+          },
+          "trigger_condition": "Closing of the next priced equity financing"
+        }
+      ],
+      "pro_rata": "0.10",
+      "comments": [
+        "Separate side letter provides participation based on pre-round ownership."
+      ]
+    },
+    {
+      "object_type": "TX_VESTING_ACCELERATION",
+      "id": "lumen-tx-accelerate-option",
+      "date": "2025-12-01",
+      "security_id": "lumen-security-active-option",
+      "quantity": "50000.00",
+      "reason_text": "Synthetic board action accelerated the first 50,000 shares."
+    }
+  ]
+}
