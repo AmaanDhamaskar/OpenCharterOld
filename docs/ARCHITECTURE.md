@@ -12,7 +12,7 @@ orchestrator records the choice in `docs/decisions/`.
             |                                          |
       Supabase: Postgres + Auth + Storage + RLS        |
             |            ^                             |
-        queue (pgmq), scheduler (pg_cron)              |
+        job queues, scheduler (pg_cron)                |
             |            |                             |
       apps/worker (Node): LangGraph runs, sweeps, extraction, rendering
             |
@@ -22,6 +22,9 @@ orchestrator records the choice in `docs/decisions/`.
 - The web app handles interactive requests and streams assistant responses.
 - Anything that can outlive a request (sweeps, extraction, page rendering, long agent runs) is a job
   on the queue, executed by the worker.
+- Extraction uses a [PostgreSQL work table](decisions/0010-extraction-jobs.md) with one job per
+  eligible version. Tenant policies, leases and retry state apply to the same row. The worker polls
+  for its configured company. The pgmq design for agent runs and scheduled sweeps belongs to M3.
 - The worker is the only place that holds long-lived service credentials. Every query it makes is
   scoped by `company_id` taken from the job, never from model output.
 
@@ -37,8 +40,8 @@ All tables have `id uuid`, `company_id uuid`, `created_at`, `updated_at`, `creat
 | Area | Tables |
 | --- | --- |
 | Tenancy | `companies`, `memberships` (user, role, workspace scopes), `invitations` |
-| Directory | `people`, `organizations`, `roles_held` (officer, director history) |
-| Vault | `documents`, `document_versions`, `document_extractions` (suggested and confirmed fields), `document_links`, `tags` |
+| Directory | `company_profiles`, `people`, `organizations`, `roles_held` (officer, director history) |
+| Vault | `documents`, `document_versions`, `document_tags`, `document_extraction_jobs`, `document_extraction_results`, `document_term_decisions` |
 | Events | `events` (append-only), `audit_log` (append-only) |
 | Equity | `ocf_objects` (type, ocf_id, jsonb payload, source: native or external), `ocf_transactions`, `scenarios` |
 | Governance | `approvals`, `consents`, `meetings`, `minutes`, `rights` |
@@ -55,7 +58,16 @@ Notes:
   schema for its `object_type`. Generated columns and views give relational access for queries. The
   export job writes the standard OCF file set from these rows without transformation.
 - **Append-only tables** reject UPDATE and DELETE through triggers.
-- **Point-in-time views** are computed from `events` and OCF transactions by date.
+- **Point-in-time views** use [workspace events](workspace-history.md) at an inclusive UTC cutoff.
+  Equity reconstruction also needs dated OCF transactions from M2.
+- **Vault storage.** The worker [encrypts the original and each derivative](decisions/0008-document-encryption.md)
+  separately. The bounded payloads live in PostgreSQL so metadata, versions and events commit together.
+  [Human decisions](decisions/0011-term-decisions.md) retain their own encrypted evidence and actor.
+  [Search](vault-search.md) scans audited, authorized text for current nonprivileged versions in
+  small batches. The offline ranker covers lexical matches and four English concepts.
+- **Record links.** [Company records](decisions/0007-record-vault.md) and
+  [manual obligations](decisions/0012-manual-obligations.md) reference exact versions in their own
+  workspace. Add typed links for transactions, approvals and envelopes as their tables arrive.
 
 ## 4. Access control
 
