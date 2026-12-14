@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T09-note-conversion |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #103 at da443ee. Fix 1 enforces the supported terms and Bond Basis boundary. Independent second review assigned.
 
 - in_review — APPROVE. Hosted run 49264997015 passed. Six golden fixtures and the Bond Basis boundary reproduced. Unsupported terms denied. 2,462 tests passed.
+
+- done — PR #103 squash-merged. Exact note accrual and conversion with explicit terms. T49 extends pricing to recurring ratios.
