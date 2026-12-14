@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T20-cap-table |
 | Base | milestone/M2 |
-| Depends on | T16, T17, T18, T19, T62, T74, T75 |
+| Depends on | T16, T17, T18, T19, T62, T74, T75, T85, T87 |
 | Requirements | EQ-1, EQ-3, EQ-4, EQ-6, EQ-7, EQ-9, EQ-11, EQ-17, REC-1 |
 | Security-sensitive | yes |
 
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Combine T74 warrant positions with T17 awards. Retain explicit uncertainty and never duplicate exercised stock or converted principal.
 
 - todo — Use T75 for remaining vested balances, pending releases and early-exercise restrictions. Include T74 warrant quantities and provenance.
+
+- todo — Compose T85 financing rows and T87 conversion basis with the existing histories. Bound total vesting replay work across the ledger. Reconcile denominators for each view.

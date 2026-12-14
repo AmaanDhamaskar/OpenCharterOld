@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T84-equity-session-checks |
 | Base | milestone/M2 |
-| Depends on | T26, T57, T68, T73, T80 |
+| Depends on | T26, T57, T68, T73, T80, T67 |
 | Requirements | EQ-1, EQ-4, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T26, T57, T68, T73, T80.
+
+- todo — Use the T67 pre-fetch deadline guard inside T80 web session verification. Confirm no late Auth dispatch. Require non-anonymous sessions on review, ledger and transport paths before enabling the worker.

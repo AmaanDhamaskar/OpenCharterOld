@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T21-ledger-checks |
 | Base | milestone/M2 |
-| Depends on | T20 |
+| Depends on | T20, T86 |
 | Requirements | EQ-5, EQ-6, EQ-7, EQ-8, EQ-9 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T20.
+
+- todo — Use T86 for historical and current issuer and class authorization checks. Retain resolved evidence separately from current exceptions.
