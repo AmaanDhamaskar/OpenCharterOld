@@ -6,7 +6,11 @@
   "license": "AGPL-3.0-or-later",
   "exports": {
     ".": "./src/index.ts",
-    "./validation": "./src/validation.ts"
+    "./validation": "./src/validation.ts",
+    "./server": {
+      "types": "./src/server.ts",
+      "node": "./src/server.ts"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

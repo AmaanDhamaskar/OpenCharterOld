@@ -227,6 +227,9 @@ importers:
       '@opencharter/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@opencharter/equity':
+        specifier: workspace:*
+        version: link:../../packages/equity
       '@opencharter/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -282,6 +285,9 @@ importers:
       '@opencharter/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@opencharter/equity':
+        specifier: workspace:*
+        version: link:../../packages/equity
       '@opencharter/signing':
         specifier: workspace:*
         version: link:../../packages/signing
