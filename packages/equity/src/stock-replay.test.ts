@@ -275,6 +275,38 @@ describe("point-in-time stock replay", () => {
     expect(result.positions.map(({ quantity }) => quantity)).toEqual([1n, 1n]);
   });
 
+  it.each(["a-acceptance", "z-acceptance"])(
+    "preserves ownership when same-day acceptance %s is recorded for a transferred source",
+    (id) => {
+      const result = accepted(
+        [
+          ...base,
+          original,
+          transfer(),
+          toB,
+          toC,
+          balance,
+          {
+            id,
+            object_type: "TX_STOCK_ACCEPTANCE",
+            security_id: "original",
+            date: first,
+          },
+        ],
+        first,
+      );
+      expect(result.positions).toMatchObject([
+        { securityId: "to-b", stakeholderId: "b", quantity: 4n },
+        { securityId: "to-c", stakeholderId: "c", quantity: 2n },
+        {
+          securityId: "transfer-balance",
+          stakeholderId: "a",
+          quantity: 9007199254740990n,
+        },
+      ]);
+    },
+  );
+
   it("conserves full transfers, reverse splits, consolidation and ordinary reissuance", () => {
     const source = issuance("original", "8");
     const result = accepted([
@@ -417,6 +449,22 @@ describe("stock replay denials", () => {
 
   it("rejects reuse after a partial transfer and after full cancellation", () => {
     const transferred = [...base, original, transfer(), toB, toC, balance];
+    expect(
+      replayStock(
+        [
+          ...transferred,
+          {
+            ...cancel("original", "9007199254740996"),
+            id: "z-cancel-original",
+          },
+        ],
+        first,
+      ),
+    ).toMatchObject({
+      ok: false,
+      code: "retired_stock_security",
+      sourceId: "z-cancel-original",
+    });
     expect(
       replayStock([...transferred, cancel("original", "1", second)], second),
     ).toMatchObject({

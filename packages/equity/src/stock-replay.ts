@@ -78,6 +78,7 @@ function stockQuantity(source: OcfTransaction, field = "quantity"): bigint {
 function replay(history: ClassHistory) {
   const { snapshot } = history;
   const outstanding = new Map<string, StockPosition>();
+  const retiredOn = new Map<string, string>();
   const byClass = new Map<string, Set<StockPosition>>();
   let splitUpdates = 0;
 
@@ -123,8 +124,9 @@ function replay(history: ClassHistory) {
     classPositions.add(position);
   }
 
-  function retire(position: StockPosition) {
+  function retire(position: StockPosition, date: string) {
     outstanding.delete(position.securityId);
+    retiredOn.set(position.securityId, date);
     byClass.get(position.stockClassId)!.delete(position);
   }
 
@@ -177,7 +179,6 @@ function replay(history: ClassHistory) {
       transaction,
     );
     const type = transaction.object_type;
-    if (type === "TX_STOCK_ACCEPTANCE") return;
 
     const consumed =
       type === "TX_STOCK_REISSUANCE"
@@ -221,7 +222,7 @@ function replay(history: ClassHistory) {
           reject("stock_result_mismatch", transaction);
         break;
     }
-    retire(source);
+    retire(source, transaction.date);
   }
 
   function consolidate(transaction: OcfTransaction) {
@@ -237,7 +238,7 @@ function replay(history: ClassHistory) {
     );
     if (stockQuantity(result) !== total)
       reject("stock_result_mismatch", transaction);
-    for (const position of sources) retire(position);
+    for (const position of sources) retire(position, transaction.date);
   }
 
   for (const transaction of snapshot.transactions) {
@@ -251,7 +252,13 @@ function replay(history: ClassHistory) {
       case "TX_STOCK_CONSOLIDATION":
         consolidate(transaction);
         break;
-      case "TX_STOCK_ACCEPTANCE":
+      case "TX_STOCK_ACCEPTANCE": {
+        const id = textField(transaction, "security_id")!;
+        // Acceptance is quantity-neutral, and the ID tie-break gives no time of day.
+        if (!outstanding.has(id) && retiredOn.get(id) !== transaction.date)
+          reject("retired_stock_security", transaction);
+        break;
+      }
       case "TX_STOCK_CANCELLATION":
       case "TX_STOCK_CONVERSION":
       case "TX_STOCK_REISSUANCE":
