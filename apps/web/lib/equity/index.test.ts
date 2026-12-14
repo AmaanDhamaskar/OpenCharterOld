@@ -3,10 +3,30 @@ import {
   equityWireLimits,
   type EquityCommand,
 } from "@opencharter/core";
-import { EventEmitter } from "node:events";
-import { connect as connectTcp, type Socket } from "node:net";
-import { connect as connectTls, type TLSSocket } from "node:tls";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { spawnSync } from "node:child_process";
+import { EventEmitter, once } from "node:events";
+import {
+  connect as connectTcp,
+  createServer,
+  type Socket,
+  type TcpNetConnectOpts,
+} from "node:net";
+import {
+  connect as connectTls,
+  createSecureContext,
+  TLSSocket,
+  type ConnectionOptions,
+  type SecureContext,
+} from "node:tls";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { createSessionClient } from "../auth/supabase";
 import { sendEquityCommand } from "./index";
 
@@ -16,10 +36,13 @@ vi.mock("node:net", async (original) => ({
   ...(await original<typeof import("node:net")>()),
   connect: vi.fn(),
 }));
-vi.mock("node:tls", () => ({ connect: vi.fn() }));
+vi.mock("node:tls", async (original) => ({
+  ...(await original<typeof import("node:tls")>()),
+  connect: vi.fn(),
+}));
 
-const http = vi.mocked(connectTcp);
-const https = vi.mocked(connectTls);
+const http = vi.mocked<(options: TcpNetConnectOpts) => Socket>(connectTcp);
+const https = vi.mocked<(options: ConnectionOptions) => TLSSocket>(connectTls);
 const DEFAULT_RESPONSE_HEADER_COUNT = 1_000;
 const uuid = (last: string) => `00000000-0000-4000-8000-00000000000${last}`;
 const identity = {
@@ -97,7 +120,6 @@ function serve(
     holdOpen?: boolean;
     fragmented?: boolean;
     suffix?: Buffer;
-    tls?: boolean;
   } = {},
 ) {
   const headers = {
@@ -155,17 +177,10 @@ function serve(
     return true;
   });
   const connection = Object.assign(socket, { write, destroy });
-  if (options.tls) {
-    https.mockImplementationOnce(() => {
-      queueMicrotask(() => socket.emit("secureConnect"));
-      return connection as unknown as TLSSocket;
-    });
-  } else {
-    http.mockImplementationOnce(() => {
-      queueMicrotask(() => socket.emit("connect"));
-      return connection as unknown as Socket;
-    });
-  }
+  http.mockImplementationOnce(() => {
+    queueMicrotask(() => socket.emit("connect"));
+    return connection as unknown as Socket;
+  });
   return { write, destroy, sent, emitBytes, close };
 }
 
@@ -200,8 +215,7 @@ afterEach(() => {
 });
 
 it("posts the validated command once using the exact verified bearer and current grant", async () => {
-  vi.stubEnv("VAULT_WORKER_ORIGIN", "https://worker.internal:8443/");
-  const { write } = serve(undefined, { tls: true, fragmented: true });
+  const { write } = serve(undefined, { fragmented: true });
   await expect(sendEquityCommand(execution)).resolves.toEqual(confirmation);
   const bearer = `Bearer ${token}`;
   expect(getUser.mock.calls).toEqual([[], [token]]);
@@ -217,12 +231,9 @@ it("posts the validated command once using the exact verified bearer and current
     ["company_id", identity.company_id],
     ["user_id", identity.actor_id],
   ]);
-  expect(https).toHaveBeenCalledExactlyOnceWith({
-    host: "worker.internal",
-    port: 8443,
-    servername: "worker.internal",
-    rejectUnauthorized: true,
-    ALPNProtocols: ["http/1.1"],
+  expect(http).toHaveBeenCalledExactlyOnceWith({
+    host: "127.0.0.1",
+    port: 4210,
   });
   expect(write).toHaveBeenCalledTimes(2);
   const body = write.mock.calls[1]?.[0].toString() ?? "";
@@ -231,7 +242,7 @@ it("posts the validated command once using the exact verified bearer and current
     1,
     [
       "POST /equity HTTP/1.1",
-      "Host: worker.internal:8443",
+      "Host: 127.0.0.1:4210",
       `Authorization: ${bearer}`,
       "Content-Type: application/json",
       `Content-Length: ${Buffer.byteLength(body)}`,
@@ -243,7 +254,138 @@ it("posts the validated command once using the exact verified bearer and current
       "",
     ].join("\r\n"),
   );
-  expect(http).not.toHaveBeenCalled();
+  expect(https).not.toHaveBeenCalled();
+});
+
+describe("Equity HTTPS shutdown", () => {
+  let context: SecureContext;
+  let certificate: string;
+
+  beforeAll(() => {
+    // Keep the one-use private key in process memory, out of files and test diagnostics.
+    const { status, stdout: pem } = spawnSync(
+      "openssl",
+      [
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "1",
+        "-subj",
+        "/CN=worker.internal",
+        "-addext",
+        "subjectAltName=DNS:worker.internal",
+        "-keyout",
+        "-",
+      ],
+      { stdio: ["ignore", "pipe", "ignore"], timeout: 5_000 },
+    );
+    try {
+      const certificateStart =
+        pem?.indexOf("-----BEGIN CERTIFICATE-----") ?? -1;
+      if (status !== 0 || certificateStart <= 0)
+        throw new Error("Could not generate the loopback TLS fixture");
+      certificate = pem.toString("ascii", certificateStart);
+      context = createSecureContext({
+        key: pem.subarray(0, certificateStart),
+        cert: certificate,
+      });
+    } finally {
+      pem?.fill(0);
+    }
+  });
+
+  it.each([true, false])(
+    "requires an authenticated shutdown (alert sent: %s)",
+    async (clean) => {
+      const { connect: realTcp } =
+        await vi.importActual<typeof import("node:net")>("node:net");
+      const { connect: realTls } =
+        await vi.importActual<typeof import("node:tls")>("node:tls");
+      http.mockImplementation((options) =>
+        realTcp({ ...options, host: "127.0.0.1" }),
+      );
+      https.mockImplementation((options) =>
+        realTls({ ...options, host: "127.0.0.1", ca: certificate }),
+      );
+
+      const peers = new Set<Socket>();
+      const requestBodyLength = JSON.stringify(execution).length;
+      const reply = JSON.stringify(confirmation);
+      const frame = [
+        "HTTP/1.1 200 OK",
+        "Content-Type: application/json",
+        "Cache-Control: no-store",
+        "Connection: close",
+        `Content-Length: ${Buffer.byteLength(reply)}`,
+        "",
+        reply,
+      ].join("\r\n");
+      let posts = 0;
+      const server = createServer((raw) => {
+        peers.add(raw);
+        raw.once("close", () => peers.delete(raw));
+        const peer = new TLSSocket(raw, {
+          isServer: true,
+          secureContext: context,
+        });
+        peer.on("error", () => peer.destroy());
+        let request = "";
+        peer.on("data", (chunk: Buffer) => {
+          request += chunk.toString("utf8");
+          const end = request.indexOf("\r\n\r\n");
+          if (end === -1 || request.length < end + 4 + requestBodyLength)
+            return;
+          if (!request.startsWith("POST /equity HTTP/1.1\r\n")) {
+            peer.destroy();
+            return;
+          }
+          posts += 1;
+          request = request.slice(end + 4 + requestBodyLength);
+          if (clean) peer.end(frame);
+          else peer.write(frame, () => raw.end());
+        });
+      });
+
+      server.listen(0, "127.0.0.1");
+      try {
+        await once(server, "listening");
+        const address = server.address();
+        if (!address || typeof address === "string")
+          throw new Error(
+            "Expected a TCP address for the loopback TLS fixture",
+          );
+        vi.stubEnv(
+          "VAULT_WORKER_ORIGIN",
+          `https://worker.internal:${address.port}`,
+        );
+        const result = sendEquityCommand(execution);
+        if (clean) await expect(result).resolves.toEqual(confirmation);
+        else
+          await expect(result).rejects.toMatchObject({
+            code: "uncertain",
+            message:
+              "The Equity result is unconfirmed. Check the authoritative record.",
+          });
+        expect(posts).toBe(1);
+        expect(https).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            host: "worker.internal",
+            servername: "worker.internal",
+            rejectUnauthorized: true,
+            ALPNProtocols: ["http/1.1"],
+          }),
+        );
+      } finally {
+        const closed = once(server, "close");
+        server.close();
+        for (const peer of peers) peer.destroy();
+        await closed;
+      }
+    },
+  );
 });
 
 async function proposal(importing: boolean) {
@@ -377,6 +519,7 @@ it.each([
   "http://0x7f000001",
   "http://[::1]",
   "https://@worker.internal",
+  "https://worker.internal:",
   "https://worker.internal/a",
   "https://worker.internal?",
   "https://worker.internal/#",

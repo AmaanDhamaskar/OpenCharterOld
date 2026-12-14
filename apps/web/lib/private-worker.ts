@@ -16,13 +16,15 @@ export function privateWorkerEndpoint(path: "/vault" | "/equity"): URL {
   const origin = process.env.VAULT_WORKER_ORIGIN;
   // Constrain the raw input before URL normalizes credentials, paths or IP aliases.
   const parts = origin?.match(
-    /^(https?):\/\/([a-z0-9._-]+|\[[a-f0-9:.]+\])(?::[0-9]+)?\/?$/i,
+    /^(https?):\/\/([a-z0-9._-]+|\[[a-f0-9:.]+\])(?::([0-9]*))?\/?$/i,
   );
+  const cleartext = parts?.[1]?.toLowerCase() === "http";
   if (
     !origin ||
     !parts ||
     parts[0] !== origin ||
-    (parts[1]?.toLowerCase() === "http" && parts[2] !== "127.0.0.1")
+    (cleartext && parts[2] !== "127.0.0.1") ||
+    (parts[3] === "" && (cleartext || path === "/equity"))
   ) {
     throw new Error("The private worker origin is unavailable.");
   }

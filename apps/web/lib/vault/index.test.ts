@@ -212,34 +212,42 @@ it("checks the forwarded credential and reads the default company and current me
   expect(frameworkFetch).not.toHaveBeenCalled();
 });
 
-it("returns raw download bytes through the configured private HTTPS endpoint", async () => {
-  vi.stubEnv("VAULT_WORKER_ORIGIN", "https://vault.internal:8443/");
-  const bytes = Uint8Array.of(0, 255, 128);
-  serve(
-    response(Buffer.from(bytes), {
-      "content-type": "application/octet-stream",
-      "content-length": "3",
-    }),
-    httpsVault,
-  );
-  const input = z.strictObject({ versionId: z.uuid() });
-  await expect(vaultDownload({ versionId: anotherId }, input)).resolves.toEqual(
-    bytes,
-  );
-  const [url, request] = httpsVault.mock.calls[0]!;
-  expect(url).toEqual(new URL("https://vault.internal:8443/vault"));
-  expect(request?.headers).toMatchObject({
-    Accept: "application/octet-stream",
-  });
-  expect(httpsVault.mock.results[0]?.value.end).toHaveBeenCalledExactlyOnceWith(
-    JSON.stringify({
-      companyId,
-      userId,
-      operation: "download",
-      payload: { versionId: anotherId },
-    }),
-  );
-});
+it.each([
+  ["https://vault.internal:8443/", "https://vault.internal:8443/vault"],
+  ["https://vault.internal:", "https://vault.internal/vault"],
+])(
+  "returns raw download bytes through the private HTTPS origin %s",
+  async (origin, endpoint) => {
+    vi.stubEnv("VAULT_WORKER_ORIGIN", origin);
+    const bytes = Uint8Array.of(0, 255, 128);
+    serve(
+      response(Buffer.from(bytes), {
+        "content-type": "application/octet-stream",
+        "content-length": "3",
+      }),
+      httpsVault,
+    );
+    const input = z.strictObject({ versionId: z.uuid() });
+    await expect(
+      vaultDownload({ versionId: anotherId }, input),
+    ).resolves.toEqual(bytes);
+    const [url, request] = httpsVault.mock.calls[0]!;
+    expect(url).toEqual(new URL(endpoint));
+    expect(request?.headers).toMatchObject({
+      Accept: "application/octet-stream",
+    });
+    expect(
+      httpsVault.mock.results[0]?.value.end,
+    ).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        companyId,
+        userId,
+        operation: "download",
+        payload: { versionId: anotherId },
+      }),
+    );
+  },
+);
 
 describe("shared term review contract", () => {
   const identity = { companyId, userId };

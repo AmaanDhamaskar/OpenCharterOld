@@ -3,6 +3,7 @@ import "server-only";
 import { equityWireLimits } from "@opencharter/core";
 import { validateHeaderValue } from "node:http";
 import { connect as connectTcp, isIP } from "node:net";
+import { Duplex } from "node:stream";
 import { connect as connectTls } from "node:tls";
 import { PrivateWorkerResponseError } from "../private-worker";
 
@@ -59,6 +60,73 @@ function receiptLength(block: string): number {
   return Number(length);
 }
 
+function connectEquityTls(host: string, port: number) {
+  const tcp = connectTcp({ host, port, allowHalfOpen: true });
+  const wire = new Duplex({
+    read() {
+      tcp.resume();
+    },
+    write(chunk: Buffer, encoding, callback) {
+      tcp.write(chunk, encoding, callback);
+    },
+    final(callback) {
+      tcp.end(callback);
+    },
+    destroy(error, callback) {
+      tcp.destroy();
+      callback(error);
+    },
+  });
+  let tcpEnded = false;
+  let tlsEnded = false;
+
+  function failWire() {
+    wire.destroy(new PrivateWorkerResponseError("invalid_response"));
+  }
+
+  // Forward ciphertext with backpressure. Signal premature TCP closure as an error.
+  tcp.on("data", (chunk: Buffer) => {
+    if (!wire.push(chunk)) tcp.pause();
+  });
+  tcp.once("end", () => {
+    tcpEnded = true;
+    rejectBareEof();
+  });
+  tcp.once("error", failWire);
+  tcp.once("close", () => {
+    if (!tcpEnded && !tlsEnded) failWire();
+  });
+
+  function rejectBareEof() {
+    if (tcpEnded && wire.readableLength === 0) {
+      // Let TLS process the final queued ciphertext and deliver its readable end.
+      setImmediate(() => {
+        if (!tlsEnded) failWire();
+      });
+    }
+  }
+
+  try {
+    const socket = connectTls({
+      host,
+      socket: wire,
+      ...(isIP(host) ? {} : { servername: host }),
+      rejectUnauthorized: true,
+      ALPNProtocols: ["http/1.1"],
+    });
+    wire.on("data", rejectBareEof);
+    socket.once("end", () => {
+      tlsEnded = true;
+      socket.end(() => socket.destroy());
+    });
+    socket.once("close", () => wire.destroy());
+    return socket;
+  } catch (error) {
+    wire.destroy();
+    throw error;
+  }
+}
+
 export function postEquityWorker(
   endpoint: URL,
   bearer: string,
@@ -87,13 +155,7 @@ export function postEquityWorker(
     const host = endpoint.hostname.replace(/^\[|\]$/gu, "");
     const port = endpoint.port ? Number(endpoint.port) : useTls ? 443 : 80;
     const socket = useTls
-      ? connectTls({
-          host,
-          port,
-          ...(isIP(host) ? {} : { servername: host }),
-          rejectUnauthorized: true,
-          ALPNProtocols: ["http/1.1"],
-        })
+      ? connectEquityTls(host, port)
       : connectTcp({ host, port });
     const bytes = Buffer.alloc(HEADER_LIMIT + BODY_LIMIT);
     let size = 0;
