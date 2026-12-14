@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned issuer and class overage history. Reuse T16 replay with current contracts preserved, evaluate each relevant date's closing balance, and avoid a full scan per day.
 
 - in_review — PR #158 at 42f4274. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49362471180 passed. Independent reconciliation of historical and current balances, same-day changes and exact half-share excess beyond safe integers passed.
