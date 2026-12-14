@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned migration 02800 to align the review actor and decision RPC with T83. Preserve decisions and lock order. Confirm latest definitions under isolated race tests.
 
 - in_review — PR #157 at bdcbdc7. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49360845495 passed. Rollback-only database suite, decision, posting and holder mapping races passed on the new functions. Denials leave no history or audit entries.

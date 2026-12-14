@@ -230,7 +230,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T85](M2/M2-T85-completed-financings.md) | Describe recorded financings from dated issuance evidence | done | `task/M2-T85-completed-financings` | 1 | PR #153 squash-merged. T20 can include dated financing evidence with recorded and computed amounts kept separate. |
 | [M2-T86](M2/M2-T86-authorization-history.md) | Track historical stock authorization exceptions | in_review | `task/M2-T86-authorization-history` | 0 | PR #158 at 42f4274. Fresh independent review assigned. |
 | [M2-T87](M2/M2-T87-conversion-basis.md) | Normalize share positions for as-converted reporting | in_progress | `task/M2-T87-conversion-basis` | 0 | Executor assigned dated conversion basis for T20. Use T62 terms and T16 positions without changing either module. Explicitly report unresolved or incomparable quantities. |
-| [M2-T88](M2/M2-T88-equity-rpc-session.md) | Require strict session claims across authenticated Equity RPCs | in_review | `task/M2-T88-equity-rpc-session` | 0 | PR #157 at bdcbdc7. Fresh independent review assigned. |
+| [M2-T88](M2/M2-T88-equity-rpc-session.md) | Require strict session claims across authenticated Equity RPCs | in_review | `task/M2-T88-equity-rpc-session` | 1 | APPROVE. Hosted run 49360845495 passed. Rollback-only database suite, decision, posting and holder mapping races passed on the new functions. Denials leave no history or audit entries. |
 
 ## Local verification environment
 
