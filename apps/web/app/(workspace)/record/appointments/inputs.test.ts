@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   appointmentsPath,
   appointmentsQuery,
+  documentChoice,
   parseAppointmentForm,
   personPath,
   versionChoice,
@@ -132,10 +133,34 @@ describe("appointment links", () => {
     expect(personPath(person)).toBe(
       `/record/directory?kind=person&edit=${person}`,
     );
-    expect(versionChoice(document, version, 1, "Fictional Minutes")).toEqual({
-      id: version,
-      label: "Fictional Minutes · Version 1",
-      href: `/vault/${document}/versions/${version}`,
+    const source = documentChoice({
+      id: document,
+      title: "Fictional Minutes",
+      folder: "governance",
+      created_at: "2026-01-02T12:00:00.000001Z",
     });
+    expect(versionChoice(source, version, 1)).toEqual({
+      id: version,
+      label: "Version 1",
+      href: `/vault/${document}/versions/${version}`,
+      linkLabel: `Fictional Minutes · Governance · Added 2 Jan 2026 · Document ID ${document} · Version 1`,
+    });
+  });
+
+  it("distinguishes documents with matching titles, folders, timestamps and ID prefixes", () => {
+    const metadata = {
+      title: "Fictional Minutes",
+      folder: "governance",
+      created_at: "2026-01-02T12:00:00.000001Z",
+    } as const;
+    const first = documentChoice({ ...metadata, id: document });
+    const second = documentChoice({
+      ...metadata,
+      id: "10000000-0000-4000-8000-000000000005",
+    });
+    expect(first.label).not.toBe(second.label);
+    expect(versionChoice(first, version, 1).linkLabel).not.toBe(
+      versionChoice(second, version, 1).linkLabel,
+    );
   });
 });

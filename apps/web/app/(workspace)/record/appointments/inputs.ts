@@ -1,6 +1,7 @@
 import { civilDateSchema, roleHeldInputSchema } from "@opencharter/core";
 import { z } from "zod";
-import { vaultPath } from "../../../../lib/vault/paths";
+import { vaultPath, type VaultFolder } from "../../../../lib/vault/paths";
+import { folderLabels } from "../../_vault/vault-metadata";
 
 const id = z.guid().toLowerCase();
 const cursor = z
@@ -38,7 +39,7 @@ export const appointmentKinds = { director: "Director", officer: "Officer" };
 export type EditorMode = Editor["mode"];
 export type AppointmentValue = z.output<typeof roleHeldInputSchema>;
 export type Choice = { id: string; label: string };
-export type EvidenceChoice = Choice & { href: string };
+export type EvidenceChoice = Choice & { href: string; linkLabel: string };
 export type Choices<T extends Choice> = {
   items: T[];
   next: string | null;
@@ -84,15 +85,37 @@ export function parseAppointmentForm(
     : null;
 }
 
+const evidenceDate = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function documentChoice(document: {
+  id: string;
+  title: string;
+  folder: VaultFolder;
+  created_at: string;
+}): Choice {
+  const { id, title, folder, created_at } = document;
+  const added = evidenceDate.format(new Date(created_at));
+  return {
+    id,
+    label: `${title} · ${folderLabels[folder]} · Added ${added} · Document ID ${id}`,
+  };
+}
+
 export function versionChoice(
-  documentId: string,
+  document: Choice,
   versionId: string,
   versionNumber: number,
-  title: string,
 ): EvidenceChoice {
+  const label = `Version ${versionNumber}`;
   return {
     id: versionId,
-    label: `${title} · Version ${versionNumber}`,
-    href: vaultPath("record", { documentId, versionId }),
+    label,
+    href: vaultPath("record", { documentId: document.id, versionId }),
+    linkLabel: `${document.label} · ${label}`,
   };
 }

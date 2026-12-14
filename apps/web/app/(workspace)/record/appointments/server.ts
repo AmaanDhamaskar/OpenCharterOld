@@ -15,6 +15,7 @@ import {
 } from "../../../../lib/vault/listing";
 import { readVaultRoute } from "../../../../lib/vault/paths";
 import {
+  documentChoice,
   parseAppointmentForm,
   versionChoice,
   type AppointmentValue,
@@ -59,9 +60,7 @@ export async function readDocumentChoices(
     cursor: query.after,
   });
   return {
-    items: items
-      .filter((doc) => !doc.privileged)
-      .map((doc) => ({ id: doc.id, label: doc.title })),
+    items: items.filter((doc) => !doc.privileged).map(documentChoice),
     next: nextCursor && `${nextCursor.createdAt}~${nextCursor.id}`,
   };
 }
@@ -80,14 +79,10 @@ export async function readVersionChoices(
     cursor: query.before,
   });
   if (!page || page.document.privileged) return null;
+  const document = documentChoice(page.document);
   return {
     items: page.items.map((version) =>
-      versionChoice(
-        page.document.id,
-        version.id,
-        version.version_number,
-        page.document.title,
-      ),
+      versionChoice(document, version.id, version.version_number),
     ),
     next: page.nextCursor === null ? null : String(page.nextCursor),
   };

@@ -28,8 +28,8 @@ function syntheticEvidence(
         '${company}', jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1,
           'nonce', repeat('A', 16), 'ciphertext', repeat('A', 43), 'tag', repeat('A', 22))
       ) on conflict (company_id) do nothing;
-      insert into public.documents (id, company_id, title, folder, workspace_scope, privileged, created_by)
-      values ('${document}', '${company}', 'Fictional ${scope} minutes', 'governance', '${scope}', false, '${actor}');
+      insert into public.documents (id, company_id, title, folder, workspace_scope, privileged, created_by, created_at)
+      values ('${document}', '${company}', 'Fictional ${scope} minutes', 'governance', '${scope}', false, '${actor}', '2026-01-02T12:00:00.000001Z');
       insert into public.document_versions (
         id, company_id, document_id, version_number, media_type, size_bytes,
         content_sha256, encrypted_payload, created_by
@@ -87,7 +87,8 @@ test("a Record member manages dated appointments and chooses an exact evidence v
     )
     .split("|");
   const evidence = syntheticEvidence(company, member.id, "record", 22);
-  authEnvironment.query(`begin; ${evidence.sql} commit;`);
+  const duplicate = syntheticEvidence(company, member.id, "record", 22);
+  authEnvironment.query(`begin; ${evidence.sql} ${duplicate.sql} commit;`);
   await page.setViewportSize({ width: 360, height: 740 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await signIn(page, member);
@@ -121,25 +122,42 @@ test("a Record member manages dated appointments and chooses an exact evidence v
   await page
     .getByRole("button", { name: "Load evidence document choices" })
     .press("Enter");
-  const documentChoice = page.getByLabel("Evidence document");
-  await expect(documentChoice).toBeFocused();
+  const documents = page.getByRole("radiogroup", { name: "Evidence document" });
   await expect(
-    documentChoice.locator(`option[value="${evidence.document}"]`),
-  ).toHaveCount(1);
-  await documentChoice.press("End");
-  await expect(documentChoice).toHaveValue(evidence.document);
-  await page
-    .getByRole("button", { name: "Load evidence version choices" })
-    .press("Enter");
-  await page
-    .getByRole("button", { name: "Next page of evidence version choices" })
-    .press("Enter");
-  await page.getByLabel("Evidence version").selectOption(evidence.versions[0]);
+    documents.getByRole("radio", { name: "No evidence document" }),
+  ).toBeFocused();
+  const documentLabel = (id: string) =>
+    `Fictional record minutes · Governance · Added 2 Jan 2026 · Document ID ${id}`;
+  await expect(documents.getByRole("radio")).toHaveCount(3);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+
+  for (const source of [duplicate, evidence]) {
+    const label = documentLabel(source.document);
+    const choice = documents.getByRole("radio", { name: label, exact: true });
+    await choice.press("Space");
+    await expect(choice).toBeChecked();
+    await page
+      .getByRole("button", { name: "Load evidence version choices" })
+      .press("Enter");
+    await page
+      .getByRole("button", { name: "Next page of evidence version choices" })
+      .press("Enter");
+    await page
+      .getByLabel("Evidence version")
+      .selectOption({ label: "Version 1" });
+    await expect(
+      page.getByRole("link", {
+        name: `${label} · Version 1 (opens in a new tab)`,
+        exact: true,
+      }),
+    ).toHaveAttribute(
+      "href",
+      `/vault/${source.document}/versions/${source.versions[0]}`,
+    );
+  }
   const exactPath = `/vault/${evidence.document}/versions/${evidence.versions[0]}`;
-  const link = page.getByRole("link", {
-    name: /Fictional record minutes · Version 1/u,
-  });
-  await expect(link).toHaveAttribute("href", exactPath);
   const vault = await page.context().newPage();
   await vault.goto(exactPath);
   await expect(vault.getByText("Version 1", { exact: true })).toBeVisible();

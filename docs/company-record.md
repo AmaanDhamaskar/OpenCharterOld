@@ -225,8 +225,10 @@ the corresponding `mode`. Edit and end take an appointment `id` in the route. Th
 the authorized company, appointment and displayed revision when opening the form.
 
 The person picker goes through the Record directory a page at a time. For optional evidence,
-choose a Record vault document and its exact version. Use the selected version link to review
-it before saving. Evidence remains on the change event so later edits preserve earlier sources.
+choose a Record vault document and its exact version. The document choices and selected version
+link show the title, folder, date added and full document ID so even identical metadata identifies
+distinct sources. Use the selected version link to review it before saving. Evidence remains on the
+change event so later edits preserve earlier sources.
 The route uses the existing directory, Record and vault operations. It requires no new
 configuration, dependency versions or licenses.
 

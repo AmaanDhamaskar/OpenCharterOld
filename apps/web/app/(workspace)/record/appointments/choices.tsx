@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@opencharter/ui";
+import { Button, Radio } from "@opencharter/ui";
 import { useId, useRef, useState, useTransition } from "react";
 import type { Choice, Choices, EvidenceChoice } from "./inputs";
 
@@ -15,6 +15,7 @@ export function PagedSelect<T extends Choice>({
   load,
   initial,
   required,
+  wrapOptions,
 }: {
   label: string;
   choice: T | null;
@@ -22,9 +23,11 @@ export function PagedSelect<T extends Choice>({
   load: LoadChoices<T>;
   initial?: Choices<T> | null;
   required?: boolean;
+  wrapOptions?: boolean;
 }) {
   const id = useId();
   const field = useRef<HTMLSelectElement>(null);
+  const radioGroup = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(initial ?? null);
   const [cursor, setCursor] = useState<string>();
   const [error, setError] = useState(initial === null);
@@ -36,7 +39,7 @@ export function PagedSelect<T extends Choice>({
       : items;
 
   function browse(after?: string) {
-    if (page === null) field.current?.focus();
+    if (page === null) (field.current ?? radioGroup.current)?.focus();
     startTransition(async () => {
       setError(false);
       try {
@@ -53,29 +56,50 @@ export function PagedSelect<T extends Choice>({
     });
   }
 
+  function choose(value: string) {
+    onChoose(options.find((item) => item.id === value) ?? null);
+  }
+
   return (
     <div className="grid min-w-0 gap-1">
-      <label htmlFor={id}>{label}</label>
-      <select
-        ref={field}
-        id={id}
-        className="oc-field w-full min-w-0"
-        required={required}
-        aria-describedby={`${id}-status`}
-        value={choice?.id ?? ""}
-        onChange={(event) =>
-          onChoose(
-            options.find((item) => item.id === event.target.value) ?? null,
-          )
-        }
-      >
-        <option value="">Choose {label.toLowerCase()}</option>
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      {wrapOptions ? (
+        <>
+          <span id={id}>{label}</span>
+          <Radio
+            ref={radioGroup}
+            label={label}
+            aria-labelledby={id}
+            aria-describedby={`${id}-status`}
+            className="oc-radios min-w-0 gap-1 [&>button]:min-h-11 [&>button]:wrap-anywhere [&>button>span]:shrink-0"
+            value={choice?.id ?? ""}
+            onValueChange={choose}
+            items={[
+              { value: "", label: `No ${label.toLowerCase()}` },
+              ...options.map(({ id, label }) => ({ value: id, label })),
+            ]}
+          />
+        </>
+      ) : (
+        <>
+          <label htmlFor={id}>{label}</label>
+          <select
+            ref={field}
+            id={id}
+            className="oc-field w-full min-w-0"
+            required={required}
+            aria-describedby={`${id}-status`}
+            value={choice?.id ?? ""}
+            onChange={(event) => choose(event.target.value)}
+          >
+            <option value="">Choose {label.toLowerCase()}</option>
+            {options.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
       <div className="flex flex-wrap gap-1">
         <Button
           variant="quiet"
@@ -138,6 +162,7 @@ export function EvidencePicker({
         </p>
         <PagedSelect
           label="Evidence document"
+          wrapOptions
           load={loadDocuments}
           choice={document}
           onChoose={(selected) => {
@@ -161,7 +186,7 @@ export function EvidencePicker({
             rel="noopener noreferrer"
             className="w-fit wrap-anywhere text-accent underline underline-offset-2"
           >
-            <bdi>{choice.label}</bdi> (opens in a new tab)
+            <bdi>{choice.linkLabel}</bdi> (opens in a new tab)
           </a>
         )}
       </div>
