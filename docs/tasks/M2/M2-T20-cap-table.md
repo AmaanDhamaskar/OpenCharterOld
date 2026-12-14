@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T20-cap-table |
 | Base | milestone/M2 |
-| Depends on | T16, T17, T18, T19 |
+| Depends on | T16, T17, T18, T19, T62 |
 | Requirements | EQ-1, EQ-3, EQ-4, EQ-6, EQ-7, EQ-9, EQ-11, EQ-17, REC-1 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T16, T17, T18, T19.
+
+- todo — Reuse T62 history for authorized and as-converted views, and T17 for both monetary and share instruments.

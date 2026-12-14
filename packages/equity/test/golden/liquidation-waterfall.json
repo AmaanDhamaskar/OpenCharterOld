@@ -1,0 +1,460 @@
+[
+  {
+    "classes": [
+      {
+        "classId": "preferred",
+        "kind": "preferred",
+        "outstandingShares": "25",
+        "preferred": {
+          "seniority": "1",
+          "issuePrice": {
+            "currency": "USD",
+            "amount": "2"
+          },
+          "preferenceMultiple": "2",
+          "election": "retain",
+          "conversionAllowed": true,
+          "participation": "none",
+          "commonEquivalentShares": "25"
+        }
+      },
+      {
+        "classId": "common",
+        "kind": "common",
+        "outstandingShares": "75"
+      }
+    ],
+    "cases": [
+      {
+        "name": "low exit with retained preference",
+        "derivation": "25 shares × $2 × 2 = $100 claim. The claim absorbs all $40.",
+        "proceeds": "40",
+        "allocations": {
+          "common": ["0", "0", 0],
+          "preferred": ["40", "0", 4000]
+        },
+        "election": null,
+        "roundingResidual": "0",
+        "unallocated": "0"
+      },
+      {
+        "name": "low exit with conversion",
+        "derivation": "25 of 100 common equivalents receive $10, which is $30 less than retaining the preference.",
+        "proceeds": "40",
+        "allocations": {
+          "common": ["0", "30", 3000],
+          "preferred": ["0", "10", 1000]
+        },
+        "election": "preferred",
+        "roundingResidual": "0",
+        "unallocated": "0"
+      },
+      {
+        "name": "conversion breakpoint with retained preference",
+        "derivation": "The $100 preference leaves $300 for common.",
+        "proceeds": "400",
+        "allocations": {
+          "common": ["0", "300", 30000],
+          "preferred": ["100", "0", 10000]
+        },
+        "election": null,
+        "roundingResidual": "0",
+        "unallocated": "0"
+      },
+      {
+        "name": "conversion breakpoint with conversion",
+        "derivation": "25 of 100 common equivalents receive $100, tying the retained preference.",
+        "proceeds": "400",
+        "allocations": {
+          "common": ["0", "300", 30000],
+          "preferred": ["0", "100", 10000]
+        },
+        "election": "preferred",
+        "roundingResidual": "0",
+        "unallocated": "0"
+      },
+      {
+        "name": "high exit with retained preference",
+        "derivation": "The $100 preference leaves $700 for common.",
+        "proceeds": "800",
+        "allocations": {
+          "common": ["0", "700", 70000],
+          "preferred": ["100", "0", 10000]
+        },
+        "election": null,
+        "roundingResidual": "0",
+        "unallocated": "0"
+      },
+      {
+        "name": "high exit with conversion",
+        "derivation": "25 of 100 common equivalents receive $200, which is $100 more than retaining the preference.",
+        "proceeds": "800",
+        "allocations": {
+          "common": ["0", "600", 60000],
+          "preferred": ["0", "200", 20000]
+        },
+        "election": "preferred",
+        "roundingResidual": "0",
+        "unallocated": "0"
+      }
+    ]
+  },
+  {
+    "classes": [
+      {
+        "classId": "junior",
+        "kind": "preferred",
+        "outstandingShares": "50",
+        "preferred": {
+          "seniority": "1.75",
+          "issuePrice": {
+            "currency": "USD",
+            "amount": "1"
+          },
+          "preferenceMultiple": "1",
+          "election": "retain",
+          "conversionAllowed": false,
+          "participation": "none"
+        }
+      },
+      {
+        "classId": "senior-b",
+        "kind": "preferred",
+        "outstandingShares": "75",
+        "preferred": {
+          "seniority": "2.5",
+          "issuePrice": {
+            "currency": "USD",
+            "amount": "4"
+          },
+          "preferenceMultiple": "1",
+          "election": "retain",
+          "conversionAllowed": false,
+          "participation": "none"
+        }
+      },
+      {
+        "classId": "common",
+        "kind": "common",
+        "outstandingShares": "75"
+      },
+      {
+        "classId": "senior-a",
+        "kind": "preferred",
+        "outstandingShares": "25",
+        "preferred": {
+          "seniority": "2.50",
+          "issuePrice": {
+            "currency": "USD",
+            "amount": "4"
+          },
+          "preferenceMultiple": "1",
+          "election": "retain",
+          "conversionAllowed": false,
+          "participation": "none"
+        }
+      }
+    ],
+    "cases": [
+      {
+        "name": "zero proceeds",
+        "derivation": "Every claim remains unpaid and every class receives $0.",
+        "proceeds": "0",
+        "allocations": {
+          "common": ["0", "0", 0],
+          "junior": ["0", "0", 0],
+          "senior-a": ["0", "0", 0],
+          "senior-b": ["0", "0", 0]
+        },
+        "election": null,
+        "roundingResidual": "0",
+        "unallocated": "0"
+      },
+      {
+        "name": "pari passu shortfall and rounding",
+        "derivation": "The $100 and $300 senior claims split $201.01 in a 1:3 ratio. Flooring both payouts to cents leaves $0.01.",
+        "proceeds": "201.01",
+        "allocations": {
+          "common": ["0", "0", 0],
+          "junior": ["0", "0", 0],
+          "senior-a": ["50.2525", "0", 5025],
+          "senior-b": ["150.7575", "0", 15075]
+        },
+        "election": null,
+        "roundingResidual": "0.01",
+        "unallocated": "0"
+      },
+      {
+        "name": "senior claims paid before junior shortfall",
+        "derivation": "The senior claims use $400. The $20 left goes to the $50 junior claim.",
+        "proceeds": "420",
+        "allocations": {
+          "common": ["0", "0", 0],
+          "junior": ["20", "0", 2000],
+          "senior-a": ["100", "0", 10000],
+          "senior-b": ["300", "0", 30000]
+        },
+        "election": null,
+        "roundingResidual": "0",
+        "unallocated": "0"
+      },
+      {
+        "name": "all senior and junior claims paid",
+        "derivation": "The claims total $450, leaving $50 for common.",
+        "proceeds": "500",
+        "allocations": {
+          "common": ["0", "50", 5000],
+          "junior": ["50", "0", 5000],
+          "senior-a": ["100", "0", 10000],
+          "senior-b": ["300", "0", 30000]
+        },
+        "election": null,
+        "roundingResidual": "0",
+        "unallocated": "0"
+      }
+    ]
+  },
+  {
+    "classes": [
+      {
+        "classId": "series-c",
+        "kind": "preferred",
+        "outstandingShares": "25",
+        "preferred": {
+          "seniority": "1",
+          "issuePrice": {
+            "currency": "USD",
+            "amount": "4"
+          },
+          "preferenceMultiple": "1",
+          "election": "retain",
+          "conversionAllowed": false,
+          "participation": "participating",
+          "commonEquivalentShares": "25",
+          "participationCapMultiple": "2"
+        }
+      },
+      {
+        "classId": "series-b",
+        "kind": "preferred",
+        "outstandingShares": "25",
+        "preferred": {
+          "seniority": "1",
+          "issuePrice": {
+            "currency": "USD",
+            "amount": "4"
+          },
+          "preferenceMultiple": "1",
+          "election": "retain",
+          "conversionAllowed": false,
+          "participation": "participating",
+          "commonEquivalentShares": "25",
+          "participationCapMultiple": "1.5"
+        }
+      },
+      {
+        "classId": "common",
+        "kind": "common",
+        "outstandingShares": "25"
+      },
+      {
+        "classId": "series-a",
+        "kind": "preferred",
+        "outstandingShares": "25",
+        "preferred": {
+          "seniority": "1",
+          "issuePrice": {
+            "currency": "USD",
+            "amount": "4"
+          },
+          "preferenceMultiple": "1",
+          "election": "retain",
+          "conversionAllowed": false,
+          "participation": "participating",
+          "commonEquivalentShares": "25",
+          "participationCapMultiple": "1.5"
+        }
+      }
+    ],
+    "cases": [
+      {
+        "name": "coincident caps followed by a second cap",
+        "derivation": "The $300 preference leaves $350. Paying $2 across 100 shares costs $200 and caps A and B. The next $2 across 50 shares costs $100 and caps C. Common receives the last $50 in addition to its $100 from both bands.",
+        "proceeds": "650",
+        "allocations": {
+          "common": ["0", "150", 15000],
+          "series-a": ["100", "50", 15000],
+          "series-b": ["100", "50", 15000],
+          "series-c": ["100", "100", 20000]
+        },
+        "election": null,
+        "roundingResidual": "0",
+        "unallocated": "0"
+      }
+    ]
+  },
+  {
+    "classes": [
+      {
+        "classId": "capped",
+        "kind": "preferred",
+        "outstandingShares": "25",
+        "preferred": {
+          "seniority": "1",
+          "issuePrice": {
+            "currency": "USD",
+            "amount": "4"
+          },
+          "preferenceMultiple": "1",
+          "election": "retain",
+          "conversionAllowed": true,
+          "participation": "participating",
+          "commonEquivalentShares": "25",
+          "participationCapMultiple": "1.5"
+        }
+      },
+      {
+        "classId": "common",
+        "kind": "common",
+        "outstandingShares": "25"
+      }
+    ],
+    "cases": [
+      {
+        "name": "retained participating preferred honors cumulative cap",
+        "derivation": "After the $100 preference, the first $100 in residual gives $50 per class. Common alone gets the remaining $200.",
+        "proceeds": "400",
+        "allocations": {
+          "capped": ["100", "50", 15000],
+          "common": ["0", "250", 25000]
+        },
+        "election": null,
+        "roundingResidual": "0",
+        "unallocated": "0"
+      },
+      {
+        "name": "converted participating preferred relinquishes preference and cap",
+        "derivation": "Both classes have 25 of 50 common-equivalent shares and split $400 equally.",
+        "proceeds": "400",
+        "allocations": {
+          "capped": ["0", "200", 20000],
+          "common": ["0", "200", 20000]
+        },
+        "election": "capped",
+        "roundingResidual": "0",
+        "unallocated": "0"
+      }
+    ]
+  },
+  {
+    "classes": [
+      {
+        "classId": "zero-room",
+        "kind": "preferred",
+        "outstandingShares": "25",
+        "preferred": {
+          "seniority": "1",
+          "issuePrice": {
+            "currency": "USD",
+            "amount": "4"
+          },
+          "preferenceMultiple": "1",
+          "election": "retain",
+          "conversionAllowed": false,
+          "participation": "participating",
+          "commonEquivalentShares": "25",
+          "participationCapMultiple": "1"
+        }
+      },
+      {
+        "classId": "capped",
+        "kind": "preferred",
+        "outstandingShares": "25",
+        "preferred": {
+          "seniority": "1",
+          "issuePrice": {
+            "currency": "USD",
+            "amount": "4"
+          },
+          "preferenceMultiple": "1",
+          "election": "retain",
+          "conversionAllowed": false,
+          "participation": "participating",
+          "commonEquivalentShares": "25",
+          "participationCapMultiple": "1.5"
+        }
+      }
+    ],
+    "cases": [
+      {
+        "name": "all participants are capped",
+        "derivation": "The $200 preference leaves $200. Zero-room is capped immediately. The second class claims another $50 and the remaining $150 has no recipient.",
+        "proceeds": "400",
+        "allocations": {
+          "capped": ["100", "50", 15000],
+          "zero-room": ["100", "0", 10000]
+        },
+        "election": null,
+        "roundingResidual": "0",
+        "unallocated": "150"
+      }
+    ]
+  },
+  {
+    "classes": [
+      {
+        "classId": "preferred",
+        "kind": "preferred",
+        "outstandingShares": "25",
+        "preferred": {
+          "seniority": "1",
+          "issuePrice": {
+            "currency": "USD",
+            "amount": "4"
+          },
+          "preferenceMultiple": "1",
+          "election": "retain",
+          "conversionAllowed": false,
+          "participation": "none"
+        }
+      },
+      {
+        "classId": "common",
+        "kind": "common",
+        "outstandingShares": "25"
+      },
+      {
+        "classId": "participant",
+        "kind": "preferred",
+        "outstandingShares": "25",
+        "preferred": {
+          "seniority": "1",
+          "issuePrice": {
+            "currency": "USD",
+            "amount": "4"
+          },
+          "preferenceMultiple": "1",
+          "election": "retain",
+          "conversionAllowed": false,
+          "participation": "participating",
+          "commonEquivalentShares": "25"
+        }
+      }
+    ],
+    "cases": [
+      {
+        "name": "uncapped participation beside nonparticipating preferred",
+        "derivation": "After $200 in preferences, common and the uncapped participant each take $100 because they each have 25 of the 50 eligible shares.",
+        "proceeds": "400",
+        "allocations": {
+          "common": ["0", "100", 10000],
+          "participant": ["100", "100", 20000],
+          "preferred": ["100", "0", 10000]
+        },
+        "election": null,
+        "roundingResidual": "0",
+        "unallocated": "0"
+      }
+    ]
+  }
+]

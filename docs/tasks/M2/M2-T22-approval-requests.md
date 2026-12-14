@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | done |
 | Branch | task/M2-T22-approval-requests |
 | Base | milestone/M2 |
 | Depends on | T04, T06, T47 |
@@ -32,3 +32,17 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T04, T06.
 
 - todo — T47 owns the immutable proposal. Implement only explicit approval and rejection with verified current authority. T48 owns read operations.
+
+- in_progress — Sole migration executor assigned after T47. Require explicit authorized human approval or rejection of the exact review digest. Serialize against grant and ledger changes. No posting.
+
+- in_review — PR #112 at 198a2ab. Fresh independent review assigned.
+
+- changes_requested — Round 1 found contention on the company row before authorization and no concurrency proof of the grant and revision rechecks.
+
+- changes_requested — Fix 1 assigned. Check the exact admin grant before the company lock and again under lock. Add scoped local concurrency tests of both rechecks and foreign denial on a disposable database.
+
+- in_review — PR #112 at 35f5c96. Fix 1 checks admin before locking and after waiting. Isolated races exercise foreign denial and grant and revision changes. Independent second review assigned.
+
+- in_review — APPROVE. Hosted run 49275144051 passed. 18 rollback suites and disposable races passed. Independent rerun verified authorization before lock wait and both grant and revision checks.
+
+- done — PR #112 squash-merged. One explicit admin decision per proposal with exact digest and grant versions. Decision and audit commit together.

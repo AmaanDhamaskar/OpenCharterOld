@@ -1,0 +1,32 @@
+# M2-T67 Load exact Equity proposals for admin review
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T67-review-reads |
+| Base | milestone/M2 |
+| Depends on | T25, T57, T60, T66 |
+| Requirements | EQ-1, EQ-2, EQ-4, EQ-5, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Separate server-only pending queue, detail and historical decision recovery reads from T29 UI and mutation.
+
+## Scope
+
+Only apps/web/lib/equity review readers and tests, docs/equity-review-client.md. Use T60 contracts. No web actions, UI, SQL, service role, decision or posting commands.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Call the three authenticated T48 read operations with the exact caller bearer after verifying selected workspace and current administrator. Bind pages to expected revision and cursor, details to the exact selected summary and both digests, and recovery to the intended decision. Revalidate current authority. Recovering a receipt cannot authorize a new execution. Enforce bounded transport, deadlines, no redirects, no caching and fixed errors.
+- [ ] Test continuation order, same-time proposals, wrong tenant and actor, stale grant, changed ledger, substituted or partial responses, denial, cancellation and uncertain outcomes. Verify evidence is returned only as authorized identifiers and cannot become URLs or diagnostics.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T25, T57, T60, T66.

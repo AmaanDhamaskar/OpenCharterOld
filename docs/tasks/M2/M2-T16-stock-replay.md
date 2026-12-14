@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T16-stock-replay |
 | Base | milestone/M2 |
-| Depends on | T02, T15 |
+| Depends on | T02, T15, T62 |
 | Requirements | EQ-3, EQ-4, EQ-9, EQ-11, EQ-17 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T02, T15.
+
+- todo — Use dated class terms from T62. T16 owns stock quantities and checks split and conversion outputs against those terms.

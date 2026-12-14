@@ -1,0 +1,32 @@
+# M2-T68 Bind privileged Equity RPCs to verified worker inputs
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T68-posting-rpc |
+| Base | milestone/M2 |
+| Depends on | T23, T24, T26, T60, T66 |
+| Requirements | EQ-1, EQ-2, EQ-4, EQ-5, ROLE-3, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Provide the narrow storage calls for T27 preparation and approved posting. T28 alone enables production use.
+
+## Scope
+
+Internal apps/worker Equity RPC adapter, tests and docs/equity-worker-rpc.md. No startup, new SQL, web imports, service-role ledger queries or handler registration.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use fixed operation names for proposal, execution input, authorized posting recovery and commit. Bind caller, grant, revision, intent, evidence, exact ordered objects, decision identity and digests. Use T59 and T60 including independent receipt checks. Restrict privileged credentials to the worker. Apply bounded bytes, exact response shape, cancellation, deadlines, private origins, no redirects or caching, sanitized errors and no automatic retries. Keep reads separate from writes.
+- [ ] Exercise each RPC with synthetic PostgreSQL shapes and denied substitutions, oversized and truncated input, changed grants, consumed requests, missing credentials and ambiguous acknowledgements. Ensure no sensitive upstream details or credential crossover.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T23, T24, T26, T60, T66.

@@ -1,0 +1,32 @@
+# M2-T69 Validate the complete proposed ledger for review and execution
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T69-posting-preview |
+| Base | milestone/M2 |
+| Depends on | T13, T21, T24, T60 |
+| Requirements | EQ-1, EQ-2, EQ-4, EQ-5, EQ-8, EQ-11, REC-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Keep the authoritative preview and the human review on the same deterministic engine. T27 supplies verified inputs and rechecks at execution.
+
+## Scope
+
+Pure packages/equity posting validation, dedicated server export, tests and docs/equity-preview.md. No network, authorization, mutation or UI. Coordinate package exports.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Check the entire ordered result against pinned schemas, reference and replay checks, source, transaction evidence identities, and cumulative T23, T25 and T13 capacity. Retain original objects. Handle the issuer once, preserve import metadata and require a validating re-export. Report exact affected IDs, effects and T21 findings. Distinguish hard validation errors from review findings including missing instruments and consents. Never imply approval.
+- [ ] Cover imports, incremental proposals, cross-batch references, stale duplicates, overspend and unsupported history, byte and count boundaries, evidence substitutions, checks on old and new positions, deterministic order and input immutability. Use golden examples and real validation code.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T13, T21, T24, T60.

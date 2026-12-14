@@ -14,7 +14,10 @@ type Accrual =
       readonly capitalizationDates: readonly string[];
     };
 
-type MoneyInput = { readonly amount: string; readonly currency: string };
+type MoneyInput<Amount = string> = {
+  readonly amount: Amount;
+  readonly currency: string;
+};
 type Money = { readonly amount: ExactValue; readonly currency: string };
 type PriceSource = "round" | "cap" | "discount";
 type Candidate = { readonly source: PriceSource; readonly amount: ExactValue };
@@ -27,7 +30,7 @@ export interface NoteConversionInput {
   readonly dayCount: DayCount;
   readonly accrual: Accrual;
   readonly interestTreatment: "convert" | "exclude";
-  readonly roundPrice: MoneyInput;
+  readonly roundPrice: MoneyInput<string | ExactValue>;
   readonly cap: {
     readonly valuation: MoneyInput;
     readonly capitalizationShares: bigint;
@@ -68,32 +71,45 @@ const ZERO = ExactValue.fromInteger(0n);
 const ONE = ExactValue.fromInteger(1n);
 const MONEY_FIELDS = ["amount", "currency"];
 
-function assertTermFields(
-  input: unknown,
+function inspectTerm<T>(read: () => T): T {
+  try {
+    return read();
+  } catch {
+    throw new RangeError("Could not inspect note conversion terms");
+  }
+}
+
+function captureTermFields<T extends object>(
+  input: T,
   label: string,
   allowed: readonly string[],
-): void {
+): { -readonly [Key in keyof T]: T[Key] } {
   if (typeof input !== "object" || input === null) {
     throw new RangeError(`${label} must be a plain object`);
   }
-  const prototype: unknown = Object.getPrototypeOf(input);
+  const prototype: unknown = inspectTerm(() => Object.getPrototypeOf(input));
   if (prototype !== Object.prototype && prototype !== null) {
     throw new RangeError(`${label} must be a plain object`);
   }
 
-  for (const key of Reflect.ownKeys(input)) {
+  const captured: Record<string, unknown> = Object.create(null);
+  for (const key of inspectTerm(() => Reflect.ownKeys(input))) {
     if (typeof key !== "string" || !allowed.includes(key)) {
       throw new RangeError(`${label} contains an unsupported field`);
     }
-    const property = Object.getOwnPropertyDescriptor(input, key);
+    const property = inspectTerm(() =>
+      Object.getOwnPropertyDescriptor(input, key),
+    );
     if (!property || !Object.hasOwn(property, "value")) {
       throw new RangeError(`${label} must contain only data properties`);
     }
+    captured[key] = property.value;
   }
+  return captured as { -readonly [Key in keyof T]: T[Key] };
 }
 
-function validateTermFields(input: NoteConversionInput): void {
-  assertTermFields(input, "Note conversion input", [
+function captureTerms(input: NoteConversionInput): NoteConversionInput {
+  const terms = captureTermFields(input, "Note conversion input", [
     "principal",
     "annualRate",
     "accrualStart",
@@ -107,28 +123,51 @@ function validateTermFields(input: NoteConversionInput): void {
     "priceChoice",
     "shareRounding",
   ]);
-  assertTermFields(input.principal, "Principal", MONEY_FIELDS);
-  assertTermFields(input.roundPrice, "Round price", MONEY_FIELDS);
-  if (input.cap !== null && input.cap !== undefined) {
-    assertTermFields(input.cap, "Cap", ["valuation", "capitalizationShares"]);
-    assertTermFields(input.cap.valuation, "Cap valuation", MONEY_FIELDS);
+  terms.principal = captureTermFields(
+    terms.principal,
+    "Principal",
+    MONEY_FIELDS,
+  );
+  terms.roundPrice = captureTermFields(
+    terms.roundPrice,
+    "Round price",
+    MONEY_FIELDS,
+  );
+  if (terms.cap !== null && terms.cap !== undefined) {
+    const cap = captureTermFields(terms.cap, "Cap", [
+      "valuation",
+      "capitalizationShares",
+    ]);
+    cap.valuation = captureTermFields(
+      cap.valuation,
+      "Cap valuation",
+      MONEY_FIELDS,
+    );
+    terms.cap = cap;
   }
 
-  assertTermFields(input.dayCount, "Day count", ["convention", "variant"]);
+  terms.dayCount = captureTermFields(terms.dayCount, "Day count", [
+    "convention",
+    "variant",
+  ]);
   if (
-    input.dayCount.convention !== "30_360" &&
-    Object.hasOwn(input.dayCount, "variant")
+    terms.dayCount.convention !== "30_360" &&
+    Object.hasOwn(terms.dayCount, "variant")
   ) {
     throw new RangeError("A day-count variant requires 30_360");
   }
 
-  assertTermFields(input.accrual, "Accrual", ["method", "capitalizationDates"]);
+  terms.accrual = captureTermFields(terms.accrual, "Accrual", [
+    "method",
+    "capitalizationDates",
+  ]);
   if (
-    input.accrual.method !== "COMPOUNDING" &&
-    Object.hasOwn(input.accrual, "capitalizationDates")
+    terms.accrual.method !== "COMPOUNDING" &&
+    Object.hasOwn(terms.accrual, "capitalizationDates")
   ) {
     throw new RangeError("Capitalization dates require COMPOUNDING accrual");
   }
+  return terms;
 }
 
 function civilDate(value: unknown): CivilDate {
@@ -219,24 +258,38 @@ function accrue(
     case "COMPOUNDING": {
       const { capitalizationDates } = input.accrual;
       if (
-        !Array.isArray(capitalizationDates) ||
-        Object.getPrototypeOf(capitalizationDates) !== Array.prototype ||
-        capitalizationDates.length > MAX_CAPITALIZATION_DATES
+        !inspectTerm(() => Array.isArray(capitalizationDates)) ||
+        inspectTerm(() => Object.getPrototypeOf(capitalizationDates)) !==
+          Array.prototype
       ) {
         throw new RangeError("Expected a bounded list of capitalization dates");
       }
-      const count = capitalizationDates.length;
-      if (Reflect.ownKeys(capitalizationDates).length !== count + 1) {
+      const length = inspectTerm(() =>
+        Object.getOwnPropertyDescriptor(capitalizationDates, "length"),
+      );
+      const count: unknown = length?.value;
+      if (
+        typeof count !== "number" ||
+        !Number.isInteger(count) ||
+        count < 0 ||
+        count > MAX_CAPITALIZATION_DATES
+      ) {
+        throw new RangeError("Expected a bounded list of capitalization dates");
+      }
+      const keys = new Set(
+        inspectTerm(() => Reflect.ownKeys(capitalizationDates)),
+      );
+      if (keys.size !== count + 1) {
         throw new RangeError(
           "Expected only date entries in capitalization dates",
         );
       }
       for (let index = 0; index < count; index++) {
-        const entry = Object.getOwnPropertyDescriptor(
-          capitalizationDates,
-          index,
+        const key = String(index);
+        const entry = inspectTerm(() =>
+          Object.getOwnPropertyDescriptor(capitalizationDates, key),
         );
-        if (!entry || !Object.hasOwn(entry, "value")) {
+        if (!keys.has(key) || !entry || !Object.hasOwn(entry, "value")) {
           throw new RangeError(
             "Expected only date entries in capitalization dates",
           );
@@ -263,11 +316,17 @@ function accrue(
   return balance.multiply(ONE.add(finalRate)).subtract(principal);
 }
 
-function positiveMoney(input: MoneyInput, currency: string): ExactValue {
+function amountInCurrency<Amount>(
+  input: MoneyInput<Amount>,
+  currency: string,
+): Amount {
   if (input?.currency !== currency) {
     throw new RangeError("Note amounts must use one currency");
   }
-  const amount = ExactValue.fromDecimal(input.amount);
+  return input.amount;
+}
+
+function positiveAmount(amount: ExactValue): ExactValue {
   if (amount.numerator <= 0n) {
     throw new RangeError(
       "Note principal, round price and valuation cap must be positive",
@@ -276,11 +335,34 @@ function positiveMoney(input: MoneyInput, currency: string): ExactValue {
   return amount;
 }
 
+function positiveMoney(input: MoneyInput, currency: string): ExactValue {
+  return positiveAmount(
+    ExactValue.fromDecimal(amountInCurrency(input, currency)),
+  );
+}
+
+function readRoundPrice(amount: string | ExactValue): ExactValue {
+  if (typeof amount === "string") {
+    return ExactValue.fromDecimal(amount);
+  }
+  try {
+    // Multiplication by one reads the class's private ratio fields without
+    // invoking any methods or getters on the supplied object.
+    return ONE.multiply(amount);
+  } catch {
+    throw new TypeError(
+      "Round price must be a decimal string or an ExactValue",
+    );
+  }
+}
+
 function choosePrice(
   input: NoteConversionInput,
   currency: string,
 ): { amount: ExactValue; sources: readonly PriceSource[] } {
-  const round = positiveMoney(input.roundPrice, currency);
+  const round = positiveAmount(
+    readRoundPrice(amountInCurrency(input.roundPrice, currency)),
+  );
   const candidates: Candidate[] = [{ source: "round", amount: round }];
   if (input.cap !== null) {
     const valuation = positiveMoney(input.cap?.valuation, currency);
@@ -328,8 +410,8 @@ function choosePrice(
 }
 
 /** Calculate a conversion from confirmed terms for one note. */
-export function convertNote(input: NoteConversionInput): NoteConversionResult {
-  validateTermFields(input);
+export function convertNote(terms: NoteConversionInput): NoteConversionResult {
+  const input = captureTerms(terms);
   const currency = input.principal?.currency;
   if (
     typeof currency !== "string" ||

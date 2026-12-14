@@ -63,3 +63,13 @@ Rounding occurs only through `round` and `format`. Both require the caller to su
 
 The package uses platform `BigInt` with no runtime dependencies or configuration. See
 [decision 0015](../../docs/decisions/0015-equity-arithmetic.md) for the toolchain and licence.
+
+## Testing exact values
+
+Use `expect(actual.compare(expected)).toBe(0)` to compare two `ExactValue` instances, or assert
+their reduced `numerator` and `denominator` directly. Vitest's object equality can treat different
+`ExactValue` instances as equal because their ratio components are private.
+
+For nested results, use a test-local projection that converts each `ExactValue` to its reduced
+ratio before deep comparison. Check for `ExactValue` before walking arrays and plain record fields
+so exact values in nested allocations and optional fields are included.

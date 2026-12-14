@@ -178,10 +178,11 @@ The schema uses PostgreSQL 17 and adds no dependencies, licences or deployment c
 ## Local concurrency checks
 
 With the local Supabase PostgreSQL container running, run `bash scripts/db/vault_write_races.sh`
-from the repository root. The script uses the `opencharter` project by default. Set
-`OPENCHARTER_LOCAL_PROJECT_ID` to select a different local project's container. It runs the
-migrations and synthetic fixtures in a disposable PostgreSQL cluster reachable only through a
-private Unix socket and removes the cluster on exit.
+from the repository root. The script uses the local Docker socket at `/var/run/docker.sock`
+and the `opencharter` project by default. Set `OPENCHARTER_LOCAL_PROJECT_ID` to select a
+different local project's container. The script applies each migration in its own transaction
+before loading synthetic fixtures. The disposable PostgreSQL cluster is reachable only through
+a private Unix socket and is removed on exit.
 
 The check verifies that two concurrent key initializers receive the same stored envelope.
 Concurrent appends against the same head produce one version event, and concurrent catalog edits

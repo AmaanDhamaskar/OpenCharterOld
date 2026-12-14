@@ -1,0 +1,32 @@
+# M2-T64 Resolve OCF v1 vesting conditions by security
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T64-vesting-conditions |
+| Base | milestone/M2 |
+| Depends on | T02, T15 |
+| Requirements | EQ-4, EQ-7, EQ-10, EQ-17 |
+| Security-sensitive | yes |
+
+## Goal
+
+Evaluate condition graphs and produce dated tranches and unresolved events for T18.
+
+## Scope
+
+New internal packages/equity v1 vesting conditions module, its fixtures and tests and docs/vesting-conditions.md. No package exports, v2 templates, acceleration or app changes.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the T15 snapshot and T02 exact quantities. Resolve explicit starts, absolute and relative times, days and calendar months, cliffs, portions, remainders, quantity conditions and recorded events scoped to this security. Apply defined allocation rules. Reject unsupported combinations explicitly. Keep calculations bounded. Return original grant and condition identities with dates, quantities and unresolved portions.
+- [ ] Hand-check multiple grants sharing a template, skipped events, cutoff dates, 29 February, month ends, residuals, branches, missing dependencies, duplicate events, invalid allocation or frequency and excessive expansion. Document the internal contract for T18.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T02, T15.

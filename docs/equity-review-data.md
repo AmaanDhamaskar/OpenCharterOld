@@ -1,0 +1,105 @@
+# Equity review and execution reads
+
+These PostgreSQL operations read the immutable [Equity proposal](equity-proposals.md) and
+[decision](equity-approvals.md) journals. Use the acting administrator's authenticated
+Supabase session for review and decision recovery. The worker uses its existing
+`service_role` credential for execution input after independently verifying the human
+session and resolving the company, user and current membership. The journals and internal
+SQL helpers remain private.
+
+## Review pending proposals
+
+Call `public.list_pending_equity_proposals` with the workspace company and the admin
+membership UUID and current `updated_at` version. PostgreSQL derives the actor from
+`auth.uid()` and checks all four identifiers. The call takes the expected ledger revision
+from the current company context. The initial empty ledger has revision zero.
+
+| Parameter | Required value |
+| --- | --- |
+| `p_company_id` | Company UUID under review |
+| `p_membership_id`, `p_membership_updated_at` | Exact current admin grant UUID and timestamp |
+| `p_expected_revision` | Expected ledger head as a bigint, sent as an exact decimal string when the client cannot represent it as an integer |
+| `p_limit` | Integer from 1 to 50, default 25 |
+| `p_before_proposed_at`, `p_before_request_id` | Both omitted on the first page. Copy both from the last item for the next page. |
+
+The scalar JSON response echoes `company_id`, `actor_id`, `membership_id`,
+`membership_updated_at` and `expected_revision`. It contains `item_count`, `has_more` and
+`items`, ordered newest first by `proposed_at` and then descending `request_id`.
+Each page reflects the state at the start of that SQL statement. A decision or grant
+change may remove an item between pages. If the ledger changes, reload the current
+head and restart the list.
+
+Each summary contains `company_id`, `request_id`, `submission_id`, `proposed_by`,
+`proposer_membership_id`, `proposer_membership_updated_at`, `proposed_at`, `intent`,
+`source`, `expected_revision`, `batch_size`, `batch_sha256` and `review_sha256`.
+Use those exact identifiers and digests to fetch a proposal for display and explicit
+confirmation. Pending requests require an undecided proposal, the live ledger head,
+the original current proposer grant and all referenced evidence versions.
+
+Call `public.read_pending_equity_proposal` with the same company, grant, timestamp and
+expected revision, plus the item's `p_request_id` and `p_review_sha256`. The detail
+contains the same summary fields, the acting admin's `actor_id`, `membership_id` and
+`membership_updated_at`, the complete ordered `objects` and `evidence` arrays,
+`evidence_count` and `import_context` (JSON null for native proposals). The evidence
+array holds exact version links. Retrieve any document content through the existing
+authorized vault read path. A transaction without an instrument or consent link must
+be shown with the corresponding missing evidence.
+
+## Recover a decision receipt
+
+If `record_equity_decision` returns an ambiguous outcome, call
+`public.read_equity_decision_status` with the same authenticated administrator and
+the exact company, request UUID, review digest, prior ledger revision and grant used
+for the attempted decision. The parameters are the same as for pending detail.
+A matching response has precisely the [decision receipt](equity-approvals.md#record-a-decision)
+shape. It carries the recorded choice, which the caller compares with the attempted one.
+
+The grant must still be current and must match the grant recorded in the decision.
+Either an approval or a rejection can be recovered after other state changes,
+including a changed ledger head or a revoked proposer grant. The response contains
+decision metadata only. An unavailable receipt leaves the outcome unconfirmed for
+that exact lookup. Recover authoritative state before offering another confirmation,
+and require an explicit human decision for any fresh review.
+
+## Load approved worker input
+
+Call `public.read_approved_equity_proposal` only in the trusted worker. Pass the
+verified actor as `p_actor_id` and the exact decision UUID as `p_decision_id`, along
+with the parameters used for the review detail. The actor and current grant must be
+the ones that recorded the approval. The request, approval, company, review digest
+and expected revision must agree. The read rechecks the current ledger head, the
+original proposer grant and all evidence versions. A rejected, consumed, replaced
+or stale approval is unavailable.
+
+The result contains the same summary, batch and evidence fields as review detail,
+with the decision receipt under `approval`. Validate the complete response and its
+identities before using it. Revalidate every OCF object against the pinned v1.2.1
+schemas, resolve references and validate the resulting state at that revision before
+calling the [atomic posting operation](tasks/M2/M2-T23-atomic-posting.md). The posting
+operation must independently lock and recheck authority, revision, evidence and
+approval consumption.
+
+## Consistency and diagnostics
+
+Use POST for all four Supabase RPCs, send parameters in the request body and disable
+caching on the caller and any intermediary.
+
+All four functions require READ COMMITTED and use the statement snapshot without
+row locks. These reads create no decision, posting, audit record or reservation.
+The database sends each result as one scalar JSON value so a transport row limit
+cannot remove individual objects or evidence links. Reject missing or malformed
+responses and verify that array lengths match `item_count`, `batch_size` and
+`evidence_count` where applicable. Use exact JSON decoding for OCF numbers and
+preserve revision strings and all available timestamp digits, including
+microseconds. Digests are lowercase hex. Use bound parameters and keep requests,
+responses, digests, evidence and credentials out of URLs, logs and caches.
+
+| SQLSTATE | Meaning |
+| --- | --- |
+| `22023` | Invalid read parameters |
+| `25000` | Transaction isolation must be READ COMMITTED |
+| `42501` | Required execution privilege or current authority unavailable |
+| `P0002` | Exact review, receipt or execution input unavailable |
+
+The migration uses the existing PostgreSQL 17 and Supabase Auth APIs. It adds no
+dependencies or runtime configuration and is licensed under AGPL-3.0-or-later.

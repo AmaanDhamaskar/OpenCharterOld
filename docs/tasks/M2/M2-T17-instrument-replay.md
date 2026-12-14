@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T17-instrument-replay |
 | Base | milestone/M2 |
-| Depends on | T16 |
+| Depends on | T16, T63 |
 | Requirements | EQ-3, EQ-4, EQ-9, EQ-11, EQ-17 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T16.
+
+- todo — Implement awards and warrants. Compose T63 convertible history and T16 issued shares to prove reconciliation without duplicating their calculations.

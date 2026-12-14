@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | done |
 | Branch | task/M2-T13-ocf-export |
 | Base | milestone/M2 |
 | Depends on | T12 |
@@ -30,3 +30,17 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T12.
+
+- in_progress — Executor assigned deterministic OCF and safe CSV export. Respect T12 limits and exact metadata. Verify emitted packages through T12 and preserve fields across regrouping. T15 separately checks object relationships.
+
+- in_review — PR #124 at 1dd844a. Fresh independent review assigned.
+
+- changes_requested — Round 1 blocked on two T12 inputs that cannot be exported under the same limits.
+
+- changes_requested — Fix 1 assigned. Pack consecutive records efficiently and preserve the inclusive manifest boundary using deterministic compact names. Add both round trips.
+
+- in_review — PR #124 at 84a8463. Both round trips now pass using consecutive packing and compact names. Independent second review assigned.
+
+- in_review — APPROVE. Hosted run 49295229488 passed. Both prior regressions and independent 8 MiB manifest and CSV boundary checks passed.
+
+- done — PR #124 squash-merged. Deterministic file packing, manifest revalidation and CSV protection approved in round 2.

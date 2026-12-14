@@ -538,20 +538,18 @@ test("admins can navigate and revoke access on later company access pages", asyn
   const company = await createCompany("Fictional paged access company");
   const otherCompany = await createCompany("Fictional foreign access company");
   const admin = await createUser({
+    id: `ffffffff${company.slice(8)}`,
     companyId: company,
     role: "admin",
     workspaceScopes: [],
   });
-  const otherAdmin = await createUser({
+  await createUser({
+    id: `fffffffe${company.slice(8)}`,
     companyId: company,
     role: "admin",
     workspaceScopes: [],
   });
   authEnvironment.query(`
-    update public.memberships set id = ('ffffffff' || substr('${company}', 9))::uuid
-      where company_id = '${company}' and user_id = '${admin.id}';
-    update public.memberships set id = ('fffffffe' || substr('${company}', 9))::uuid
-      where company_id = '${company}' and user_id = '${otherAdmin.id}';
     with identities as (
       insert into auth.users (id, aud, role, email, email_confirmed_at, created_at, updated_at)
       select gen_random_uuid(), 'authenticated', 'authenticated',
