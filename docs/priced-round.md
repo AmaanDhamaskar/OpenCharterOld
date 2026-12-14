@@ -55,6 +55,12 @@ digits per whole-share count. Money uses the T02 decimal grammar with at most 12
 inconsistent capitalization, duplicate buyers and overallocated rounds. The included
 participation fraction can reach 100% when the allocated shares fit the base.
 
+The calculator captures and validates its input before pricing or allocating shares. Pass
+plain records with own data properties and dense arrays of buyer records. Frozen records and
+arrays are supported. Unsupported fields, accessor properties, inherited terms and extra
+array properties are rejected. The 1,000-buyer limit applies across both lists and the
+remainder buyer. Validation errors omit supplied identifiers and term values.
+
 The caller validates and authorizes external input before reaching this internal module.
 The computation has no I/O, persistence or model calls. Golden cases use fictional buyers
 and exact integer or reduced-ratio strings. This task adds an internal TypeScript entry point

@@ -261,3 +261,257 @@ describe("priced round terms", () => {
     expect(() => priceRound({ ...input, ...terms })).toThrow(error);
   });
 });
+
+describe("priced round input snapshot", () => {
+  const includedRound = {
+    classId: "A",
+    pricingShares: 100n,
+    baseCash: "50",
+    valuation: { basis: "pre-money", amount: "100" },
+    checks: [],
+    participation: {
+      mode: "included",
+      capitalization: 100n,
+      holders: [{ holderId: "existing", ownershipShares: 50n }],
+    },
+    remainderHolderId: "remainder",
+  } as const satisfies Input;
+
+  it("denies the changing class ID and participation mode", () => {
+    let classReads = 0;
+    let modeReads = 0;
+    const terms: Input = {
+      ...includedRound,
+      get classId() {
+        return ++classReads === 1 ? "A" : "";
+      },
+      participation: {
+        ...includedRound.participation,
+        get mode() {
+          return ++modeReads <= 2 ? "included" : ("unknown" as "included");
+        },
+      },
+    };
+    expect(() => priceRound(terms)).toThrow("requires own data properties");
+    expect(() =>
+      priceRound({ ...includedRound, participation: terms.participation }),
+    ).toThrow("requires own data properties");
+    expect(classReads).toBe(0);
+    expect(modeReads).toBe(0);
+  });
+
+  it("captures a single set of checked nested values and list entries", () => {
+    const reads: PropertyKey[] = [];
+    let liveReads = 0;
+    const holder = new Proxy(includedRound.participation.holders[0], {
+      getOwnPropertyDescriptor(target, key) {
+        const property = Reflect.getOwnPropertyDescriptor(target, key);
+        const seen = reads.includes(key);
+        reads.push(key);
+        if (seen && key === "ownershipShares" && property) {
+          return { ...property, value: 1n };
+        }
+        return property;
+      },
+      get() {
+        liveReads++;
+        throw new Error("Do not read the live record");
+      },
+    });
+    const holders = new Proxy([holder], {
+      get() {
+        liveReads++;
+        throw new Error("Do not use the live list");
+      },
+    });
+
+    const result = priceRound({
+      ...includedRound,
+      participation: { ...includedRound.participation, holders },
+    });
+    expect(reads).toEqual(["holderId", "ownershipShares"]);
+    expect(liveReads).toBe(0);
+    expect(result.classDelta).toEqual({ classId: "A", shares: 50n });
+    expect(result.base.shares).toBe(50n);
+    expect(result.extra.shares).toBe(0n);
+    expect(
+      result.holderDeltas.map(({ holderId, source, shares }) => [
+        holderId,
+        source,
+        shares,
+      ]),
+    ).toEqual([
+      ["existing", "included", 25n],
+      ["remainder", "remainder", 25n],
+    ]);
+  });
+
+  it("supports frozen ordinary records and lists", () => {
+    const terms = Object.freeze({
+      ...includedRound,
+      valuation: Object.freeze({ ...includedRound.valuation }),
+      checks: Object.freeze([Object.freeze({ holderId: "lead", cash: "5" })]),
+      participation: Object.freeze({
+        ...includedRound.participation,
+        holders: Object.freeze([
+          Object.freeze({ ...includedRound.participation.holders[0] }),
+        ]),
+      }),
+    });
+    const result = priceRound(terms);
+    expect(result.classDelta).toEqual({ classId: "A", shares: 50n });
+    expect(
+      result.holderDeltas.map(({ holderId, shares }) => [holderId, shares]),
+    ).toEqual([
+      ["existing", 25n],
+      ["lead", 5n],
+      ["remainder", 20n],
+    ]);
+  });
+
+  it("rejects nested accessors without invoking them", () => {
+    let reads = 0;
+    const valuation = {
+      get basis(): "pre-money" | "post-money" {
+        return ++reads === 1 ? "pre-money" : "post-money";
+      },
+      amount: "100",
+    } as const;
+    const check = {
+      holderId: "lead",
+      get cash() {
+        return ++reads === 1 ? "5" : "50";
+      },
+    };
+    expect(() => priceRound({ ...includedRound, valuation })).toThrow(
+      "requires own data properties",
+    );
+    expect(() => priceRound({ ...includedRound, checks: [check] })).toThrow(
+      "requires own data properties",
+    );
+    expect(reads).toBe(0);
+  });
+
+  it.each<[string, unknown]>([
+    ["a second valuation", { ...includedRound, postMoney: "150" }],
+    [
+      "a conflicting valuation basis",
+      {
+        ...includedRound,
+        valuation: { ...includedRound.valuation, postMoney: "150" },
+      },
+    ],
+    [
+      "an unknown valuation basis",
+      {
+        ...includedRound,
+        valuation: { ...includedRound.valuation, basis: "unknown" },
+      },
+    ],
+    [
+      "a conflicting participation term",
+      {
+        ...includedRound,
+        participation: { ...includedRound.participation, extra: true },
+      },
+    ],
+    [
+      "an unknown participation mode",
+      {
+        ...includedRound,
+        participation: { ...includedRound.participation, mode: "unknown" },
+      },
+    ],
+    ["a missing valuation record", { ...includedRound, valuation: null }],
+    [
+      "a missing participation record",
+      { ...includedRound, participation: null },
+    ],
+    ["a malformed check", { ...includedRound, checks: [null] }],
+    [
+      "a malformed holder",
+      {
+        ...includedRound,
+        participation: { ...includedRound.participation, holders: [null] },
+      },
+    ],
+    [
+      "an inherited optional term",
+      Object.assign(Object.create({ remainderHolderId: "inherited" }), input),
+    ],
+    [
+      "an inherited required term",
+      {
+        ...includedRound,
+        valuation: Object.assign(Object.create({ basis: "pre-money" }), {
+          amount: "100",
+        }),
+      },
+    ],
+    [
+      "a hidden unsupported term",
+      Object.defineProperty({ ...includedRound }, "postMoney", {
+        value: "150",
+      }),
+    ],
+  ])("rejects %s", (_, terms) => {
+    expect(() => priceRound(terms as Input)).toThrow(TypeError);
+  });
+
+  it("rejects sparse, accessor, and decorated lists", () => {
+    const sparse: Input["checks"] = new Array(1);
+    let reads = 0;
+    const accessor = Object.defineProperty([], "0", {
+      get() {
+        reads++;
+        return { holderId: "lead", cash: "5" };
+      },
+    });
+    const decorated = Object.assign([], {
+      [Symbol.iterator]: () => [{ holderId: "lead", cash: "5" }].values(),
+    });
+    const inherited = Object.setPrototypeOf(new Array(1), [
+      { holderId: "lead", cash: "5" },
+    ]);
+    expect(() => priceRound({ ...includedRound, checks: sparse })).toThrow(
+      "Expected dense round allocation lists",
+    );
+    expect(() => priceRound({ ...includedRound, checks: accessor })).toThrow(
+      "requires own data properties",
+    );
+    expect(() => priceRound({ ...includedRound, checks: decorated })).toThrow(
+      "Expected dense round allocation lists",
+    );
+    expect(() => priceRound({ ...includedRound, checks: inherited })).toThrow(
+      "Invalid round allocation lists",
+    );
+    expect(reads).toBe(0);
+  });
+
+  it("enforces one buyer limit across both lists and the remainder", () => {
+    const checks = Array.from({ length: 998 }, (_, i) => ({
+      holderId: `check-${i}`,
+      cash: "0.01",
+    }));
+    const result = priceRound({ ...includedRound, checks });
+    expect(result.holderDeltas).toHaveLength(1_000);
+    expect(result.classDelta).toEqual({ classId: "A", shares: 50n });
+    expect(() =>
+      priceRound({
+        ...includedRound,
+        checks: [...checks, { holderId: "lead", cash: "5" }],
+      }),
+    ).toThrow("holder count");
+  });
+
+  it("keeps errors from collection inspection out of diagnostics", () => {
+    const checks = new Proxy([], {
+      ownKeys() {
+        throw new Error("synthetic private input");
+      },
+    });
+    expect(() => priceRound({ ...includedRound, checks })).toThrow(
+      /^Could not inspect priced round input$/,
+    );
+  });
+});
