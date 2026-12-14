@@ -101,3 +101,19 @@ export type {
   ReviewRequest,
   ReviewResponse,
 } from "./term-review.ts";
+
+export {
+  equityCommandSchema,
+  equityResponseSchema,
+  equitySubmissionSha256,
+  equityWireLimits,
+  matchesEquityCommandContext,
+  matchesEquityResponse,
+  parseEquityCommand,
+  parseEquityResponse,
+} from "./equity-wire.ts";
+export type {
+  EquityCommand,
+  EquityCommandContext,
+  EquityResponse,
+} from "./equity-wire.ts";
