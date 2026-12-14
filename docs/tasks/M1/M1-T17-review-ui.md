@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T17-review-ui |
 | Base | milestone/M1 |
 | Depends on | T14, T16, T59, T62, T63, T66, T55, T71, T73 |
@@ -74,3 +74,5 @@ I will require a fresh reviewer for the full branch. The backend correctly rejec
 - in_review — PR #90 at f88e545. Fresh third review assigned for synchronized version indicators and keyboard focus on refresh, page and citation reads.
 
 - changes_requested — After the second fix I read the full diff through 268a74e. Hosted run 49218156588 passed but a local polling test needed a retry. Rework review state transitions on PR #90 before integration. Executor assigned.
+
+- in_review — PR #90 at cb59b23. Fresh fourth review assigned after rewriting review state transitions. The executor passed 72 browser tests and two polling repeats.
