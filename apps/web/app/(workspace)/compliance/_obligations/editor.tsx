@@ -1,10 +1,44 @@
 "use client";
 
 import { DatePicker, Input } from "@opencharter/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Obligation } from "../../../../lib/compliance/operations";
 import { ObligationForm, type WriteObligation } from "./form";
 import { cadences, compliancePath, obligationPath, type Owner } from "./model";
+
+type FieldProps = {
+  id: string;
+  "aria-invalid"?: true;
+  "aria-describedby"?: string;
+};
+
+function EditorField({
+  label,
+  error,
+  children,
+}: {
+  label: string;
+  error?: string;
+  children: (props: FieldProps) => ReactNode;
+}) {
+  const id = useId();
+  const errorId = `${id}-error`;
+  return (
+    <div className="grid min-w-0 gap-1">
+      <label htmlFor={id}>{label}</label>
+      {children({
+        id,
+        "aria-invalid": error ? true : undefined,
+        "aria-describedby": error ? errorId : undefined,
+      })}
+      {error && (
+        <p id={errorId} className="text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 type Fields = Pick<
   Obligation,
@@ -43,113 +77,144 @@ export function ObligationEditor({
       backHref={row ? obligationPath(row.id) : compliancePath}
       reloadLabel={row ? "Reload obligation" : "Reload obligations"}
       writeAction={saveAction}
+      mode="save"
     >
-      <label className="grid min-w-0 gap-1">
-        Title
-        <Input
-          ref={title}
-          name="title"
-          required
-          maxLength={400}
-          defaultValue={initial.row?.title}
-        />
-      </label>
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <label className="grid min-w-0 gap-1">
-          Schedule
-          <select
-            className="oc-field w-full min-w-0"
-            name="kind"
-            value={kind}
-            onChange={(event) =>
-              setKind(
-                event.target.value === "recurring" ? "recurring" : "deadline",
-              )
-            }
-          >
-            <option value="deadline">Deadline</option>
-            <option value="recurring">Recurring occurrence</option>
-          </select>
-        </label>
-        <label className="grid min-w-0 gap-1">
-          Due date
-          <DatePicker
-            className="w-full min-w-0"
-            name="due_on"
-            required
-            min="0001-01-01"
-            max="9999-12-31"
-            defaultValue={initial.row?.due_on}
-          />
-        </label>
-        {kind === "recurring" && (
-          <label className="grid min-w-0 gap-1">
-            Recurrence
-            <select
-              className="oc-field w-full min-w-0"
-              name="cadence"
-              required
-              value={cadence}
-              onChange={(event) => setCadence(event.target.value)}
+      {(errors) => (
+        <>
+          <EditorField label="Title" error={errors.title}>
+            {(props) => (
+              <Input
+                {...props}
+                ref={title}
+                name="title"
+                required
+                defaultValue={initial.row?.title}
+              />
+            )}
+          </EditorField>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+            <EditorField
+              label="Schedule"
+              error={
+                errors.kind ??
+                (kind === "deadline" ? errors.cadence : undefined)
+              }
             >
-              <option value="">Choose a cadence</option>
-              {Object.entries(cadences).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label className="grid min-w-0 gap-1">
-          Owner
-          <select
-            className="oc-field w-full min-w-0"
-            name="owner_id"
-            required
-            defaultValue={ownerId}
-          >
-            <option value="">Choose an eligible owner</option>
-            {initial.owners.map((owner) => (
-              <option key={owner.userId} value={owner.userId}>
-                {owner.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <fieldset className="grid min-w-0 gap-3">
-        <legend className="pb-2 font-semibold">Manually entered rule</legend>
-        <label className="grid min-w-0 gap-1">
-          Rule reference
-          <Input
-            name="rule_reference"
-            required
-            maxLength={400}
-            defaultValue={initial.row?.rule_reference}
-          />
-        </label>
-        <label className="grid min-w-0 gap-1">
-          Source citation
-          <Input
-            name="source_citation"
-            required
-            maxLength={2000}
-            defaultValue={initial.row?.source_citation}
-          />
-        </label>
-        <label className="grid min-w-0 gap-1">
-          Last reviewed date
-          <DatePicker
-            className="w-full min-w-0"
-            name="last_reviewed_on"
-            required
-            min="0001-01-01"
-            max="9999-12-31"
-            defaultValue={initial.row?.last_reviewed_on}
-          />
-        </label>
-      </fieldset>
+              {(props) => (
+                <select
+                  {...props}
+                  className="oc-field w-full min-w-0"
+                  name="kind"
+                  value={kind}
+                  onChange={(event) =>
+                    setKind(
+                      event.target.value === "recurring"
+                        ? "recurring"
+                        : "deadline",
+                    )
+                  }
+                >
+                  <option value="deadline">Deadline</option>
+                  <option value="recurring">Recurring occurrence</option>
+                </select>
+              )}
+            </EditorField>
+            <EditorField label="Due date" error={errors.due_on}>
+              {(props) => (
+                <DatePicker
+                  {...props}
+                  className="w-full min-w-0"
+                  name="due_on"
+                  required
+                  min="0001-01-01"
+                  max="9999-12-31"
+                  defaultValue={initial.row?.due_on}
+                />
+              )}
+            </EditorField>
+            {kind === "recurring" && (
+              <EditorField label="Recurrence" error={errors.cadence}>
+                {(props) => (
+                  <select
+                    {...props}
+                    className="oc-field w-full min-w-0"
+                    name="cadence"
+                    required
+                    value={cadence}
+                    onChange={(event) => setCadence(event.target.value)}
+                  >
+                    <option value="">Choose a cadence</option>
+                    {Object.entries(cadences).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </EditorField>
+            )}
+            <EditorField label="Owner" error={errors.owner_id}>
+              {(props) => (
+                <select
+                  {...props}
+                  className="oc-field w-full min-w-0"
+                  name="owner_id"
+                  required
+                  defaultValue={ownerId}
+                >
+                  <option value="">Choose an eligible owner</option>
+                  {initial.owners.map((owner) => (
+                    <option key={owner.userId} value={owner.userId}>
+                      {owner.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </EditorField>
+          </div>
+          <fieldset className="grid min-w-0 gap-3">
+            <legend className="pb-2 font-semibold">
+              Manually entered rule
+            </legend>
+            <EditorField label="Rule reference" error={errors.rule_reference}>
+              {(props) => (
+                <Input
+                  {...props}
+                  name="rule_reference"
+                  required
+                  defaultValue={initial.row?.rule_reference}
+                />
+              )}
+            </EditorField>
+            <EditorField label="Source citation" error={errors.source_citation}>
+              {(props) => (
+                <Input
+                  {...props}
+                  name="source_citation"
+                  required
+                  defaultValue={initial.row?.source_citation}
+                />
+              )}
+            </EditorField>
+            <EditorField
+              label="Last reviewed date"
+              error={errors.last_reviewed_on}
+            >
+              {(props) => (
+                <DatePicker
+                  {...props}
+                  className="w-full min-w-0"
+                  name="last_reviewed_on"
+                  required
+                  min="0001-01-01"
+                  max="9999-12-31"
+                  defaultValue={initial.row?.last_reviewed_on}
+                />
+              )}
+            </EditorField>
+          </fieldset>
+        </>
+      )}
     </ObligationForm>
   );
 }

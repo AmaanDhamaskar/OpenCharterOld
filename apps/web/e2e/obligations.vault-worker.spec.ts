@@ -136,7 +136,7 @@ test("completing an obligation links the selected exact Compliance evidence acro
   ).toBeLessThanOrEqual(360);
 
   const form = page.getByRole("form", { name: "Complete obligation" });
-  const status = form.locator(":scope > [role=status]");
+  const evidence = form.getByRole("group", { name: "Completion evidence" });
   const documentField = form.locator('input[name="documentId"]');
   const versionField = form.locator('input[name="versionId"]');
   await documentField.evaluate((element, id) => {
@@ -146,7 +146,8 @@ test("completing an obligation links the selected exact Compliance evidence acro
     (element as HTMLInputElement).value = id;
   }, record.versionId);
   await close.press("Enter");
-  await expect(status).toHaveText(
+  await expect(evidence).toBeFocused();
+  await expect(evidence).toHaveAccessibleDescription(
     "Choose an available Compliance evidence version.",
   );
   await documentField.evaluate((element, id) => {
@@ -156,7 +157,8 @@ test("completing an obligation links the selected exact Compliance evidence acro
     (element as HTMLInputElement).value = id;
   }, sameTitle.versionId);
   await close.press("Enter");
-  await expect(status).toHaveText(
+  await expect(evidence).toBeFocused();
+  await expect(evidence).toHaveAccessibleDescription(
     "Choose an available Compliance evidence version.",
   );
   expect(

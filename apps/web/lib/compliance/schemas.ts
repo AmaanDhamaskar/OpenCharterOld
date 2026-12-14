@@ -6,12 +6,14 @@ import {
 } from "@opencharter/core";
 import { z } from "zod";
 
-const id = z.guid().toLowerCase();
+import { civilDate, details, id, validSchedule } from "./inputs";
+
+export { evidenceSelection, obligationFields } from "./inputs";
+
 export const storedId = z
   .guid()
   .refine((value) => value === value.toLowerCase());
 const revision = z.int().min(1).max(2_147_483_647);
-const civilDate = z.iso.date().refine((date) => !date.startsWith("0000-"));
 const status = z.enum(["open", "completed"]);
 
 export const utcTimestamp = z.iso
@@ -31,43 +33,6 @@ export const utcTimestamp = z.iso
     }
     return `${match[1]}.${(match[2] ?? "").padEnd(6, "0")}Z`;
   });
-
-function manualText(limit: number) {
-  return z
-    .string()
-    .refine(
-      (value) =>
-        value.length <= limit * 2 &&
-        [...value].length <= limit &&
-        /\S/u.test(value) &&
-        !/[\p{Cc}\u2028\u2029\uD800-\uDFFF]/u.test(value),
-    );
-}
-
-const details = {
-  title: manualText(200),
-  kind: z.enum(["deadline", "recurring"]),
-  cadence: z
-    .enum(["daily", "weekly", "monthly", "quarterly", "yearly"])
-    .nullable(),
-  due_on: civilDate,
-  owner_id: id,
-  rule_reference: manualText(200),
-  source_citation: manualText(1000),
-  last_reviewed_on: civilDate,
-};
-
-function validSchedule({
-  kind,
-  cadence,
-}: {
-  kind: z.output<typeof details.kind>;
-  cadence: z.output<typeof details.cadence>;
-}): boolean {
-  return (kind === "deadline") === (cadence === null);
-}
-
-export const obligationFields = z.strictObject(details).refine(validSchedule);
 
 const stored = z.strictObject({
   ...details,
@@ -124,10 +89,6 @@ export const obligationSelection = z.strictObject({ obligationId: id });
 export const obligationTarget = companyTarget.extend({
   obligationId: id,
   revision,
-});
-export const evidenceSelection = z.strictObject({
-  documentId: id,
-  versionId: id,
 });
 export const listInput = z.strictObject({
   status: status.optional(),

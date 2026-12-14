@@ -6,20 +6,26 @@ import { useRouter } from "next/navigation";
 import {
   startTransition,
   useActionState,
+  useEffect,
   useRef,
   useState,
   type ReactNode,
   type SubmitEvent,
 } from "react";
 import { obligationPath } from "./model";
+import {
+  validateObligationForm,
+  type FieldErrors,
+  type FormMode,
+} from "./validation";
 import type { WriteResult } from "./writes";
 
 export type WriteObligation = (form: FormData) => Promise<WriteResult>;
 
 const notices = {
-  invalid_request: "Check the obligation fields and try again.",
-  owner_unavailable: "Choose an eligible owner.",
-  evidence_unavailable: "Choose an available Compliance evidence version.",
+  invalid_request:
+    "The form could not be submitted. Reload the page and try again.",
+  invalid_fields: "Correct the marked fields and try again.",
   conflict: "This obligation changed. Reload it before submitting again.",
   unauthenticated: "Sign in to access Compliance.",
   forbidden: "Compliance access is unavailable.",
@@ -34,39 +40,59 @@ export function ObligationForm({
   backHref,
   reloadLabel,
   writeAction,
+  mode,
   disabled,
 }: {
-  children: ReactNode;
+  children: (errors: FieldErrors) => ReactNode;
   submitLabel: string;
   backHref: string;
   reloadLabel: string;
   writeAction: WriteObligation;
+  mode: FormMode;
   disabled?: boolean;
 }) {
   // Keep the server's displayed revision paired with this editor until a full reload.
   const [write] = useState(() => writeAction);
   const submitting = useRef(false);
+  const formElement = useRef<HTMLFormElement>(null);
   const router = useRouter();
   const [result, submit, pending] = useActionState<
-    WriteResult["status"] | "idle",
+    WriteResult | { status: "idle" },
     FormData
-  >(async (_, form) => {
-    const saved = await write(form).catch((): WriteResult => ({
-      status: "unavailable",
-    }));
-    if (saved.status === "saved") router.replace(obligationPath(saved.id));
-    submitting.current = false;
-    return saved.status;
-  }, "idle");
+  >(
+    async (_, form) => {
+      const validation = validateObligationForm(form, mode);
+      if (validation.status === "invalid_fields") {
+        submitting.current = false;
+        return validation;
+      }
 
-  const reload = result === "conflict" || result === "unavailable";
+      const saved = await write(form).catch((): WriteResult => ({
+        status: "unavailable",
+      }));
+      if (saved.status === "saved") router.replace(obligationPath(saved.id));
+      submitting.current = false;
+      return saved;
+    },
+    { status: "idle" },
+  );
+
+  const { status } = result;
+  useEffect(() => {
+    if (!pending && result.status === "invalid_fields")
+      formElement.current
+        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?.focus();
+  }, [pending, result]);
+
+  const reload = status === "conflict" || status === "unavailable";
   const locked =
     pending ||
     reload ||
-    result === "forbidden" ||
-    result === "unauthenticated" ||
-    result === "not_found" ||
-    result === "saved";
+    status === "forbidden" ||
+    status === "unauthenticated" ||
+    status === "not_found" ||
+    status === "saved";
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,13 +104,15 @@ export function ObligationForm({
 
   return (
     <form
+      ref={formElement}
       method="post"
+      noValidate
       onSubmit={handleSubmit}
       aria-label={submitLabel}
       className="grid max-w-xl gap-3"
     >
       <fieldset disabled={locked} className="grid min-w-0 gap-4">
-        {children}
+        {children(result.status === "invalid_fields" ? result.errors : {})}
       </fieldset>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="primary" disabled={locked || disabled}>
@@ -102,9 +130,9 @@ export function ObligationForm({
       <p role="status" className="text-text-secondary">
         {pending
           ? "Saving…"
-          : result === "idle" || result === "saved"
+          : status === "idle" || status === "saved"
             ? ""
-            : notices[result]}
+            : notices[status]}
       </p>
       {reload && (
         <a href={backHref} className="oc-button w-fit">

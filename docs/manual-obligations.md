@@ -13,6 +13,10 @@ obligation has a detail page at `/compliance/obligations/<id>`. Open rows can be
 from that page. Dates and editable text stay out of the address bar, including when paging through
 the list. The Record page links to Compliance after checking current access.
 
+An invalid submission keeps the entered values and displays correction guidance beside each
+affected field. Focus moves to the first field to correct. The title and rule reference each
+allow 200 Unicode scalar values. The source citation allows 1,000.
+
 Completion records one exact evidence version. The picker and completed record display the
 document ID alongside its title to distinguish documents with the same name. Follow the evidence
 link to see that exact vault version. A conflict requires a fresh read before another submission.

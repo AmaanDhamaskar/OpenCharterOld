@@ -141,6 +141,87 @@ test("a scoped member creates and filters a recurring obligation with a keyboard
   }
 });
 
+test("identifies rejected obligation fields and accepts keyboard corrections at the Unicode limits", async ({
+  page,
+  createCompany,
+  createUser,
+}) => {
+  const companyId = await createCompany(
+    "Fictional Obligation Validation Company",
+  );
+  const member = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["compliance"],
+  });
+  await signIn(page, member);
+  await page.goto(newObligation);
+
+  const title = page.getByLabel("Title", { exact: true });
+  const reference = page.getByLabel("Rule reference", { exact: true });
+  const citation = page.getByLabel("Source citation", { exact: true });
+  const schedule = page.getByLabel("Schedule", { exact: true });
+  const due = page.getByLabel("Due date", { exact: true });
+  const cadence = page.getByLabel("Recurrence", { exact: true });
+  const owner = page.getByLabel("Owner", { exact: true });
+  const reviewed = page.getByLabel("Last reviewed date", { exact: true });
+  const submit = page.getByRole("button", { name: "Add obligation" });
+  const correctedTitle = "T".repeat(200);
+  const correctedReference = "🙂".repeat(200);
+  const correctedCitation = "🙂".repeat(1000);
+
+  await title.fill(correctedTitle + "T");
+  await reference.fill(correctedReference + "🙂");
+  await citation.fill(correctedCitation + "🙂");
+  await schedule.press("ArrowDown");
+  await owner.press("Home");
+  await submit.press("Enter");
+
+  await expect(title).toBeFocused();
+  await expect(submit).toBeEnabled();
+  await expect(page).toHaveURL(newObligation);
+  for (const [field, guidance] of [
+    [title, /title.*200 characters/u],
+    [reference, /rule reference.*200 characters/u],
+    [citation, /source citation.*1000 characters/u],
+    [due, /valid due date/u],
+    [cadence, /choose a cadence/iu],
+    [owner, /choose an eligible owner/iu],
+    [reviewed, /valid last reviewed date/u],
+  ] as const) {
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveAccessibleDescription(guidance);
+    await expect(page.locator("p").filter({ hasText: guidance })).toBeVisible();
+  }
+
+  await expect(title).toHaveValue(correctedTitle + "T");
+  await expect(reference).toHaveValue(correctedReference + "🙂");
+  await expect(citation).toHaveValue(correctedCitation + "🙂");
+  await title.press("End");
+  await title.press("Backspace");
+  await title.press("Tab");
+  await expect(schedule).toBeFocused();
+  await cadence.press("ArrowDown");
+  await owner.press("ArrowDown");
+  for (const field of [reference, citation]) {
+    await field.press("End");
+    await field.press("Backspace");
+  }
+  await due.fill("2040-01-30");
+  await reviewed.fill("2039-12-15");
+  await submit.press("Enter");
+
+  await expect(
+    page.getByRole("heading", { name: correctedTitle, exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(correctedReference, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(correctedCitation, { exact: true }),
+  ).toBeVisible();
+});
+
 test("finance edits only in scope and a displayed stale draft requires a fresh submission", async ({
   page,
   browser,
