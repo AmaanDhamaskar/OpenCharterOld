@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T53-export-audit |
 | Base | milestone/M2 |
 | Depends on | T24, T25 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #143 at 4397dda. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49329716393 passed. All 21 database suites passed with rollback. Verified manifest scope, role, grant reinstatement and atomic audit.
+
+- done — PR #143 squash-merged. Export authorization approved in round 1. T76 will bind the exact grant during the ledger read and clarify its role in the documentation.
