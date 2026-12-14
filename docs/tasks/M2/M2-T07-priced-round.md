@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T07-priced-round |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T02.
 
 - in_progress — Executor assigned the internal round pricing and allocation module. Reconcile lead, pro rata and residual fills with exact fractions including the published cases.
+
+- in_review — PR #104 at 6e548da. Fresh independent review assigned.
