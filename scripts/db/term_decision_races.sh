@@ -55,7 +55,10 @@ create role authenticated;
 create role service_role bypassrls;
 create role supabase_auth_admin;
 create schema auth;
-create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text);
+create table auth.users (
+  id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text,
+  is_anonymous boolean not null default false
+);
 create function auth.uid() returns uuid language sql stable as $$ select null::uuid; $$;
 create function auth.jwt() returns jsonb language sql stable as $$ select null::jsonb; $$;
 SQL
