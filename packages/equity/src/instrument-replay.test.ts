@@ -482,23 +482,81 @@ describe("compensation and instrument replay", () => {
     },
   );
 
-  it("accepts an explicit successor class from its inherited sole-class plan", () => {
-    const successor = {
-      ...issueOption(cancelBalance.security_id, cancelBalance.quantity, null),
-      stock_class_id: "common",
-    };
-    const input = awardRecords.map((record) =>
-      record.id === cancelBalance.id ? successor : record,
-    );
-    expect(accepted(input, first).awards.outstanding).toContainEqual(
-      expect.objectContaining({
-        issuance: successor,
-        originalIssuance: option,
-        stockPlanId: "plan",
-        stockClassId: "common",
-      }),
-    );
-  });
+  it.each([
+    [
+      "current",
+      { stock_class_ids: ["common"] },
+      "TX_EQUITY_COMPENSATION_TRANSFER",
+      "TX_PLAN_SECURITY_CANCELLATION",
+    ],
+    [
+      "legacy",
+      { stock_class_id: "common" },
+      "TX_PLAN_SECURITY_TRANSFER",
+      "TX_EQUITY_COMPENSATION_CANCELLATION",
+    ],
+  ] as const)(
+    "reconciles successors with both class representations under a %s plan",
+    (_format, classFields, transferType, cancellationType) => {
+      const source = { ...option, stock_class_id: "common" };
+      const remainder = issueOption(
+        transferBalance.security_id,
+        transferBalance.quantity,
+        null,
+      );
+      const successor = {
+        ...issueOption(cancelBalance.security_id, cancelBalance.quantity, null),
+        stock_class_id: "common",
+      };
+      const replacements = new Map<string, object>([
+        [plan.id, { ...plan, ...classFields }],
+        [option.id, source],
+        [transfer.id, { ...transfer, object_type: transferType }],
+        [transferBalance.id, remainder],
+        [cancellation.id, { ...cancellation, object_type: cancellationType }],
+        [cancelBalance.id, successor],
+      ]);
+      const input = awardRecords.map(
+        (record) => replacements.get(record.id) ?? record,
+      );
+      expect(accepted(input, "2024-02-29").awards.movements).toEqual([]);
+      const { awards } = accepted(input, first);
+      expect(awardBalances(awards.outstanding)).toEqual(
+        golden.checkpoints[0].outstanding,
+      );
+      expect(awards.movements).toMatchObject([
+        {
+          kind: "transfer",
+          source: { issuance: source },
+          quantity: 4n,
+          balance: { quantity: 9007199254740999n },
+          recipients: [
+            { issuance: toB, quantity: 2n },
+            { issuance: toC, quantity: 2n },
+          ],
+        },
+        {
+          kind: "cancellation",
+          quantity: 1n,
+          balance: { quantity: 9007199254740998n },
+        },
+      ]);
+      expect(awards.movements[0].balance?.issuance).toEqual(remainder);
+      expect(awards.movements[1].source.issuance).toEqual(remainder);
+      expect(awards.outstanding).toContainEqual(
+        expect.objectContaining({
+          issuance: successor,
+          originalIssuance: source,
+          stockPlanId: "plan",
+          stockClassId: "common",
+        }),
+      );
+      expect(accepted([...input].reverse(), first).awards).toEqual(awards);
+      expect(awardBalances(accepted(input, second).awards.outstanding)).toEqual(
+        golden.checkpoints[1].outstanding,
+      );
+    },
+  );
 
   it.each([
     ["current", { stock_class_ids: ["common"] }],
@@ -594,8 +652,7 @@ describe("compensation and instrument replay", () => {
       ),
     ).toMatchObject({
       ok: false,
-      code: "award_terms_mismatch",
-      sourceId: cancellation.id,
+      code: "inconsistent_edge",
     });
   });
 

@@ -179,7 +179,7 @@ export function checkSecurityRelationships(
     const child = lookup.securityById(childId);
     if (child.kind !== policy.result)
       rejectRelationship("wrong_reference_type");
-    verifyResult(child.issuance, settlement, keepsHolder);
+    verifyResult(child, settlement, keepsHolder);
   }
 
   const balanceId = textField(transaction, "balance_security_id");
@@ -187,11 +187,11 @@ export function checkSecurityRelationships(
     const balance = lookup.securityById(balanceId);
     if (balance.kind !== policy.subject)
       rejectRelationship("wrong_reference_type");
-    verifyResult(balance.issuance, transaction.date, true, true);
+    verifyResult(balance, transaction.date, true, true);
   }
 
   function verifyResult(
-    child: OcfIssuance,
+    { issuance: child, kind }: IssuedSecurity,
     date: string,
     sameHolder: boolean,
     balance = false,
@@ -209,7 +209,10 @@ export function checkSecurityRelationships(
           : targetClass;
       if (
         (sameHolder && child.stakeholder_id !== parent.stakeholder_id) ||
-        (expectedClass !== undefined && childClass !== expectedClass)
+        // Award successors compare effective classes after plan inheritance.
+        (kind !== "compensation" &&
+          expectedClass !== undefined &&
+          childClass !== expectedClass)
       ) {
         rejectRelationship("inconsistent_edge");
       }
@@ -257,15 +260,24 @@ export function checkStockPlanRelationships(
       rejectRelationship("wrong_reference_type");
     if (carriesAwardPlan) {
       for (const id of textList(transaction, "resulting_security_ids"))
-        carryPlan(securityById(id).issuance, plan);
+        checkSuccessor(source.issuance, securityById(id), plan);
     }
     if (balanceId !== undefined)
-      carryPlan(securityById(balanceId).issuance, plan);
+      checkSuccessor(source.issuance, securityById(balanceId), plan);
   }
 
-  function carryPlan(result: OcfIssuance, plan: string | undefined) {
+  function checkSuccessor(
+    source: OcfIssuance,
+    { issuance: result, kind }: IssuedSecurity,
+    plan: string | undefined,
+  ) {
     const explicitPlan = textField(result, "stock_plan_id");
     if (explicitPlan !== undefined && explicitPlan !== plan)
+      rejectRelationship("inconsistent_edge");
+    if (
+      kind === "compensation" &&
+      effectiveAwardClass(source, plan) !== effectiveAwardClass(result, plan)
+    )
       rejectRelationship("inconsistent_edge");
     if (plan !== undefined && explicitPlan === undefined)
       inheritedPlans.set(result, plan);
@@ -273,6 +285,17 @@ export function checkStockPlanRelationships(
 
   function effectivePlan(issuance: OcfIssuance): string | undefined {
     return textField(issuance, "stock_plan_id") ?? inheritedPlans.get(issuance);
+  }
+
+  function effectiveAwardClass(
+    issuance: OcfIssuance,
+    plan: string | undefined,
+  ): string | undefined {
+    const explicitClass = textField(issuance, "stock_class_id");
+    if (explicitClass !== undefined || plan === undefined) return explicitClass;
+
+    const classes = planClasses.get(plan);
+    if (classes?.size === 1) return classes.values().next().value;
   }
 
   function verifyPlanClass(issuance: OcfIssuance, plan: string | undefined) {
