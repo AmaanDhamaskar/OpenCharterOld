@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #111 at 564245b. Fix 1 adds final Auth verification, original numeric token and monotonic deadline checks, and shared T04 permissions. Independent second review assigned.
 
 - changes_requested — Round 2 confirmed prior fixes. A grant change or posting during Auth can escape the current comparison. Queue fix 2 to bracket the final validation point with matching head and grant reads and accurately specify the consistency guarantee.
+
+- changes_requested — Fix 2 assigned. Confirm one consistent snapshot at the last Auth verification by comparing the exact grant and immutable ledger head and count before and after. Cover delayed changes and explain the point-in-time boundary.
