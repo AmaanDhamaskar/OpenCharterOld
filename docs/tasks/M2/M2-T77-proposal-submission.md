@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T77-proposal-submission |
 | Base | milestone/M2 |
 | Depends on | T57, T60, T66, T80 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T57, T60, T66.
 
 - todo — Use T80 to pin the actor, grant and revision before proposal dispatch.
+
+- in_progress — Executor assigned authenticated submission of native and import proposals using T80, T84 and T57. Keep the original selection and submission identity. T78 and T76 own separate decision and export clients.
