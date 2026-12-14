@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T05-ocf-validation |
 | Base | milestone/M2 |
 | Depends on | T01, T02 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — The official anyOf dispatcher permits shared v1 and v2 grant fields. Preserve common-shape grants without inferring a version. Reject conflicting schema choices and mixed incompatible variants. Cover both cases in tests.
 
 - in_review — PR #106 at 98e636e. Fresh independent review assigned.
+
+- changes_requested — PR #106 round 1 requests precise date-time and email formats, and rejection of boxed primitive values whose serialization can change the validated payload.
