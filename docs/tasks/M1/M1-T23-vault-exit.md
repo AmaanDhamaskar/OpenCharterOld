@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T23-vault-exit |
 | Base | milestone/M1 |
 | Depends on | T17, T18, T21, T22, T59, T61, T64, T67, T68 |
@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #96 at eb3b51d. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49250747531 passed. Independent checks passed with 2,350 unit and 95 browser tests plus the three standalone walkthrough cases. The reviewer verified cleanup of the disposable test project and listeners.
+
+- done — PR #96 squash-merged. Signed fictional agreement, eight citations, privileged search exclusion, historical decisions and closing evidence verified. The milestone review repeats the walkthrough from a clean checkout.
