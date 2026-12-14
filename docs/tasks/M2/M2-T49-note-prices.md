@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T49-note-prices |
 | Base | milestone/M2 |
 | Depends on | T07, T09 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T07, T09.
 
 - in_progress — Executor assigned the exact T07 to T09 price path. Keep the string API and require explicit currency and trusted exact values. No changes to priced rounds or public exports.
+
+- in_review — PR #113 at d8749e9. Fresh independent review assigned.
