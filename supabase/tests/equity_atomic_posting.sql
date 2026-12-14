@@ -1,0 +1,414 @@
+create temporary table posting_cases (
+  label text primary key,
+  proposal jsonb not null,
+  decision jsonb not null,
+  objects jsonb not null
+);
+select set_config('opencharter.posting_test', gen_random_uuid()::text, true);
+
+create function pg_temp.post_id(p_label text)
+returns uuid language sql stable as $$
+  select md5(current_setting('opencharter.posting_test') || p_label)::uuid;
+$$;
+
+create function pg_temp.post_assert(p_condition boolean, p_label text)
+returns void language plpgsql as $$
+begin
+  if p_condition is distinct from true then raise exception 'Failed: %', p_label; end if;
+end;
+$$;
+
+insert into auth.users (id, email)
+select pg_temp.post_id(actor), pg_temp.post_id(actor)::text || '@example.test'
+from unnest(array['admin', 'second-admin', 'member', 'unscoped', 'counsel', 'finance', 'advisor', 'foreign', 'guest'])
+  as actors(actor);
+
+insert into public.companies (id, name)
+select pg_temp.post_id(tenant), 'Fictional Equity Posting Company'
+from unnest(array['home', 'away', 'row-limit', 'byte-limit']) as tenants(tenant);
+
+insert into public.memberships (company_id, user_id, role, workspace_scopes, updated_at)
+select pg_temp.post_id(tenant), pg_temp.post_id(actor), role, scopes, '2026-02-03T04:05:06.123456Z'
+from (values
+  ('home', 'admin', 'admin', '{}'::text[]),
+  ('home', 'second-admin', 'admin', '{}'::text[]),
+  ('home', 'member', 'member', array['equity']),
+  ('home', 'unscoped', 'member', array['record']),
+  ('home', 'counsel', 'counsel', array['equity']),
+  ('home', 'finance', 'finance', array['equity']),
+  ('home', 'advisor', 'advisor', array['fundraising']),
+  ('away', 'foreign', 'admin', '{}'::text[]),
+  ('row-limit', 'admin', 'admin', '{}'::text[]),
+  ('byte-limit', 'admin', 'admin', '{}'::text[])
+) as grants(tenant, actor, role, scopes);
+
+insert into public.company_keys (company_id, wrapped_key)
+values (pg_temp.post_id('home'), jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1,
+  'nonce', repeat('A', 16), 'ciphertext', repeat('A', 43), 'tag', repeat('A', 22)));
+
+insert into public.documents (company_id, id, title, folder, workspace_scope, created_by)
+values (pg_temp.post_id('home'), pg_temp.post_id('instrument'), 'Fictional instrument', 'equity',
+  'equity', pg_temp.post_id('admin'));
+
+insert into public.document_versions (
+  company_id, document_id, id, version_number, media_type, size_bytes, content_sha256, encrypted_payload, created_by
+) values (
+  pg_temp.post_id('home'), pg_temp.post_id('instrument'), pg_temp.post_id('instrument-v1'), 1,
+  'application/pdf', 1, repeat('0', 64),
+  jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16), 'tag', repeat('A', 22), 'ciphertext', 'AA'),
+  pg_temp.post_id('admin')
+);
+
+create function pg_temp.post_prepare(
+  p_label text, p_objects jsonb, p_revision bigint default 0, p_actor text default 'admin',
+  p_tenant text default 'home', p_decision text default 'approve', p_evidence jsonb default '[]',
+  p_import jsonb default null, p_seed_duplicate boolean default false
+)
+returns void language plpgsql as $$
+declare
+  company uuid := pg_temp.post_id(p_tenant);
+  decider uuid := pg_temp.post_id(case when p_tenant = 'away' then 'foreign' else 'admin' end);
+  decider_grant public.memberships;
+  proposer_grant public.memberships;
+  proposal jsonb;
+  decision jsonb;
+begin
+  select * into strict proposer_grant from public.memberships
+  where company_id = company and user_id = pg_temp.post_id(p_actor);
+  select * into strict decider_grant from public.memberships
+  where company_id = company and user_id = decider;
+  if p_seed_duplicate then
+    -- Seed a historical request directly to exercise T23's independent check.
+    with seed as (
+      select pg_temp.post_id(p_label || '-request') as request_id, pg_temp.post_id(p_label) as submission_id,
+        clock_timestamp() as proposed_at,
+        opencharter_private.equity_batch_sha256(company, 'post_native', p_revision, p_objects) as batch_digest
+    )
+    insert into public.equity_proposals (
+      company_id, id, submission_id, proposed_by, proposer_membership_id, proposer_membership_updated_at,
+      proposed_at, intent, expected_revision, objects, evidence, batch_sha256, review_sha256
+    )
+    select company, request_id, submission_id, proposer_grant.user_id, proposer_grant.id, proposer_grant.updated_at,
+      proposed_at, 'post_native', p_revision, p_objects, '[]', batch_digest,
+      opencharter_private.equity_review_sha256(request_id, submission_id, proposer_grant.user_id,
+        proposer_grant.id, proposer_grant.updated_at, proposed_at, batch_digest, '[]', null)
+    from seed
+    returning jsonb_build_object('request_id', id, 'batch_sha256', encode(batch_sha256, 'hex'),
+      'review_sha256', encode(review_sha256, 'hex')) into strict proposal;
+  else
+    set local role service_role;
+    proposal := public.record_equity_proposal(company, proposer_grant.user_id, proposer_grant.id,
+      proposer_grant.updated_at, pg_temp.post_id(p_label),
+      case when p_import is null then 'post_native' else 'import_ocf' end, p_revision, p_objects, p_evidence, p_import);
+    reset role;
+  end if;
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', decider,
+    'role', 'authenticated', 'is_anonymous', false)::text, true);
+  set local role authenticated;
+  decision := public.record_equity_decision(company, (proposal ->> 'request_id')::uuid,
+    proposal ->> 'review_sha256', p_decision, decider_grant.id, decider_grant.updated_at);
+  reset role;
+  insert into posting_cases values (p_label, proposal, decision, p_objects);
+end;
+$$;
+
+create function pg_temp.post_attempt(
+  p_label text, p_role text default 'service_role', p_patch jsonb default '{}',
+  p_objects jsonb default null, p_recovery boolean default false
+)
+returns jsonb language plpgsql as $$
+declare
+  fixture posting_cases;
+  args jsonb;
+  receipt jsonb;
+begin
+  select * into strict fixture from posting_cases where label = p_label;
+  args := fixture.proposal || fixture.decision || p_patch;
+  execute format('set local role %I', p_role);
+  receipt := public.commit_equity_posting(
+    (args ->> 'company_id')::uuid, (args ->> 'actor_id')::uuid, (args ->> 'membership_id')::uuid,
+    (args ->> 'membership_updated_at')::timestamptz, (args ->> 'request_id')::uuid,
+    (args ->> 'decision_id')::uuid, (args ->> 'expected_revision')::bigint, args ->> 'intent',
+    args ->> 'review_sha256', args ->> 'batch_sha256',
+    case when p_recovery then null else coalesce(p_objects, fixture.objects) end
+  );
+  reset role;
+  return receipt;
+end;
+$$;
+
+create function pg_temp.post_denied(p_sql text, p_code text, p_label text, p_message text default null)
+returns void language plpgsql as $$
+declare
+  failure_message text;
+  failure_detail text;
+begin
+  execute p_sql;
+  raise exception 'Operation succeeded unexpectedly';
+exception when others then
+  get stacked diagnostics failure_message = message_text, failure_detail = pg_exception_detail;
+  if sqlstate <> p_code or (p_message is not null and (failure_message <> p_message or failure_detail <> '')) then
+    raise exception 'Failed: % (expected SQLSTATE %, got %)', p_label, p_code, sqlstate;
+  end if;
+end;
+$$;
+
+create function pg_temp.post_count(p_count bigint, p_objects bigint, p_tenant text default 'home')
+returns void language plpgsql as $$
+declare
+  tenant uuid := pg_temp.post_id(p_tenant);
+begin
+  perform pg_temp.post_assert(
+    (select count(*) from public.equity_postings where company_id = tenant) = p_count
+    and (select count(*) from public.ocf_objects where company_id = tenant) = p_objects
+    and (select count(*) from public.events where company_id = tenant and kind = 'equity.posting.committed') = p_count
+    and (select count(*) from public.audit_log where company_id = tenant and action = 'equity.posting.committed') = p_count,
+    'posting consumption, rows, history and audit counts'
+  );
+end;
+$$;
+
+create function pg_temp.post_issuer(p_id text)
+returns jsonb language sql immutable as $$
+  select jsonb_build_object('id', p_id, 'object_type', 'ISSUER', 'legal_name', 'Fictional Issuer',
+    'formation_date', '2025-12-01', 'country_of_formation', 'US', 'initial_shares_authorized', '1000');
+$$;
+
+create function pg_temp.post_stakeholders(p_first integer, p_last integer)
+returns jsonb language sql immutable as $$
+  select jsonb_agg(jsonb_build_object('id', 'holder-' || n, 'object_type', 'STAKEHOLDER',
+    'name', jsonb_build_object('legal_name', 'Fictional Holder'), 'stakeholder_type', 'INSTITUTION') order by n)
+  from generate_series(p_first, p_last) as series(n);
+$$;
+
+select pg_temp.post_prepare('initial', jsonb_build_array(pg_temp.post_issuer('issuer')) ||
+  '[{"id":"common","object_type":"STOCK_CLASS","name":"Fictional Common Stock","class_type":"COMMON",
+    "default_id_prefix":"CS-","initial_shares_authorized":"1000","votes_per_share":"1","seniority":"1"}]'::jsonb
+  || pg_temp.post_stakeholders(1, 1), p_actor => 'member');
+select pg_temp.post_prepare('rejected', pg_temp.post_stakeholders(2, 2), p_decision => 'reject');
+select pg_temp.post_prepare('stale', pg_temp.post_stakeholders(3, 3));
+select pg_temp.post_prepare('foreign', pg_temp.post_stakeholders(4, 4), p_actor => 'foreign', p_tenant => 'away');
+
+do $$
+declare
+  actor text;
+  role_name text;
+  table_name text;
+  operation text;
+  grant_row public.memberships;
+begin
+  foreach actor in array array['admin','second-admin','member','unscoped','counsel','finance','advisor','foreign','guest','anon','auth-anon','service-role'] loop
+    role_name := case actor when 'anon' then 'anon' when 'service-role' then 'service_role' else 'authenticated' end;
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.post_id(actor),
+      'is_anonymous', actor = 'auth-anon', 'role', role_name)::text, true);
+    if role_name <> 'service_role' then
+      perform pg_temp.post_denied(format('select pg_temp.post_attempt(%L, %L)', 'initial', role_name),
+        '42501', 'posting function denied to ' || actor, 'permission denied for function commit_equity_posting');
+      select * into grant_row from public.memberships
+      where company_id = pg_temp.post_id(case when actor = 'foreign' then 'away' else 'home' end)
+        and user_id = pg_temp.post_id(actor);
+      if actor not in ('admin', 'second-admin') then
+        perform pg_temp.post_denied(format('select pg_temp.post_attempt(%L, p_patch => %L)', 'initial',
+          jsonb_build_object('actor_id', pg_temp.post_id(actor), 'membership_id', coalesce(grant_row.id, gen_random_uuid()),
+            'membership_updated_at', coalesce(grant_row.updated_at, now()))),
+          '42501', 'worker rejected authority for ' || actor);
+      end if;
+    end if;
+    execute format('set local role %I', role_name);
+    foreach table_name in array array['equity_postings', 'ocf_objects'] loop
+      foreach operation in array array[
+        format('insert into public.%I default values', table_name),
+        format('update public.%I set id = null', table_name),
+        format('delete from public.%I', table_name),
+        format('truncate public.%I', table_name)
+      ] loop
+        perform pg_temp.post_denied(operation, '42501', 'direct write denied to ' || actor);
+      end loop;
+    end loop;
+    reset role;
+  end loop;
+end;
+$$;
+
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial', p_recovery => true)$$,
+  'P0002', 'recovery cannot consume an approval');
+select pg_temp.post_denied($$select pg_temp.post_attempt('rejected')$$, 'P0002', 'rejected approval');
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial', p_patch => jsonb_build_object('company_id', pg_temp.post_id('away')))$$,
+  '42501', 'cross-company authority');
+select pg_temp.post_denied($$select pg_temp.post_attempt('foreign', p_patch => jsonb_build_object(
+  'request_id', (select proposal ->> 'request_id' from posting_cases where label = 'initial')))$$,
+  'P0002', 'foreign request with current foreign grant');
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial', p_patch => (select jsonb_build_object(
+  'actor_id', m.user_id, 'membership_id', m.id, 'membership_updated_at', m.updated_at)
+  from public.memberships as m where m.user_id = pg_temp.post_id('second-admin')))$$,
+  'P0002', 'another current company admin');
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial', p_patch => '{"expected_revision":"1"}')$$,
+  'P0002', 'altered prior revision');
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial', p_patch => '{"intent":"import_ocf"}')$$,
+  'P0002', 'altered intent');
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial', p_patch => jsonb_build_object('decision_id', gen_random_uuid()))$$,
+  'P0002', 'altered decision ID');
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial', p_patch => jsonb_build_object('review_sha256', repeat('0', 64)))$$,
+  'P0002', 'altered review digest');
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial', p_patch => jsonb_build_object('batch_sha256', repeat('0', 64)))$$,
+  'P0002', 'altered batch digest');
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial', p_patch => '{"batch_sha256":"00"}')$$,
+  '22023', 'malformed digest');
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial', p_objects => (
+  select jsonb_build_array(objects -> 1, objects -> 0, objects -> 2) from posting_cases where label = 'initial'))$$,
+  'P0002', 'reordered batch');
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial', p_objects => pg_temp.post_stakeholders(9, 9))$$,
+  'P0002', 'different batch');
+
+create function pg_temp.post_inject_failure()
+returns trigger language plpgsql as $$
+begin
+  if current_setting('opencharter.posting_failure', true) = 'skip' then return null; end if;
+  raise exception 'Injected posting failure' using detail = 'Fictional failure detail';
+end;
+$$;
+
+create trigger posting_test_history_failure before insert on public.events
+for each row when (new.kind = 'equity.posting.committed') execute function pg_temp.post_inject_failure();
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial')$$, 'P0001', 'history insert throws',
+  'Equity posting storage unavailable');
+select pg_temp.post_count(0, 0);
+drop trigger posting_test_history_failure on public.events;
+
+select set_config('opencharter.posting_failure', 'skip', true);
+create trigger posting_test_audit_failure before insert on public.audit_log
+for each row when (new.action = 'equity.posting.committed') execute function pg_temp.post_inject_failure();
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial')$$, 'P0001', 'audit insert is skipped',
+  'Equity posting storage unavailable');
+select pg_temp.post_count(0, 0);
+drop trigger posting_test_audit_failure on public.audit_log;
+
+create function pg_temp.post_alter_payload()
+returns trigger language plpgsql as $$
+begin
+  new.payload := new.payload || '{"comments":["Fictional mutation"]}'::jsonb;
+  return new;
+end;
+$$;
+
+create trigger posting_test_digest_failure before insert on public.ocf_objects
+for each row execute function pg_temp.post_alter_payload();
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial')$$, 'P0001', 'deferred digest check fails',
+  'Equity posting storage unavailable');
+select pg_temp.post_count(0, 0);
+drop trigger posting_test_digest_failure on public.ocf_objects;
+
+create temporary table posting_receipts as select pg_temp.post_attempt('initial') as receipt;
+select pg_temp.post_count(1, 3);
+select pg_temp.post_assert((select r.receipt = jsonb_build_object(
+  'company_id', p.company_id, 'actor_id', d.decided_by, 'membership_id', d.decider_membership_id,
+  'membership_updated_at', d.decider_membership_updated_at, 'intent', p.intent, 'expected_revision', '0',
+  'request_id', p.id, 'decision_id', d.id, 'review_sha256', encode(p.review_sha256, 'hex'),
+  'batch_sha256', encode(p.batch_sha256, 'hex'), 'posting_id', s.id, 'posted_at', s.posted_at,
+  'ledger_revision', '1'
+) from posting_receipts as r
+join public.equity_postings as s on s.company_id = pg_temp.post_id('home')
+join public.equity_proposals as p on p.company_id = s.company_id and p.id = s.request_id
+join public.equity_decisions as d on d.company_id = s.company_id and d.id = s.approval_id), 'exact T56 receipt');
+
+select pg_temp.post_assert((select jsonb_agg(o.payload order by o.position) from public.ocf_objects as o
+  where company_id = pg_temp.post_id('home')) = (select objects from posting_cases where label = 'initial'),
+  'ordered immutable OCF');
+select pg_temp.post_assert(exists (
+  select 1 from public.equity_postings as s
+  join public.events as e on e.company_id = s.company_id and e.kind = 'equity.posting.committed'
+  join public.audit_log as a on a.company_id = s.company_id and a.action = e.kind and a.resource_id = s.id
+  where s.company_id = pg_temp.post_id('home') and s.approved_by = pg_temp.post_id('admin')
+    and s.proposed_by = pg_temp.post_id('member') and e.workspace_scope = 'equity'
+    and e.created_at = s.posted_at and a.created_at = s.posted_at and a.resource_type = 'equity_posting'
+    and e.created_by = s.approved_by and a.created_by = s.approved_by and a.details = '{}'::jsonb
+    and e.payload = jsonb_build_object('record_type', 'equity_posting', 'record_id', s.id,
+      'after', jsonb_build_object('ledger_revision', '1'))
+), 'metadata-only event and audit evidence');
+select pg_temp.post_assert(pg_temp.post_attempt('initial') = (select receipt from posting_receipts),
+  'exact replay returns the committed receipt');
+select pg_temp.post_denied($$select pg_temp.post_attempt('stale')$$, 'P0002', 'stale unconsumed approval');
+select pg_temp.post_denied($$select pg_temp.post_prepare('duplicate', pg_temp.post_stakeholders(1, 1), 1)$$,
+  '23505', 'T47 rejects an already-posted ID');
+select pg_temp.post_prepare('duplicate', pg_temp.post_stakeholders(1, 1), 1, p_seed_duplicate => true);
+select pg_temp.post_denied($$select pg_temp.post_attempt('duplicate')$$, '23505', 'duplicate stored OCF ID',
+  'Equity object ID already used');
+select pg_temp.post_denied($$select pg_temp.post_prepare('duplicate-in-batch',
+  pg_temp.post_stakeholders(9, 9) || pg_temp.post_stakeholders(9, 9), 1)$$,
+  '22023', 'duplicate proposed OCF IDs by batch');
+select pg_temp.post_count(1, 3);
+
+select pg_temp.post_prepare('evidence', '[{"id":"issuance","object_type":"TX_STOCK_ISSUANCE","security_id":"security",
+  "custom_id":"CS-1","stock_class_id":"common","stakeholder_id":"holder-1",
+  "date":"2026-01-01","quantity":"7","share_price":{"amount":"0.01","currency":"USD"},
+  "stock_legend_ids":[],"security_law_exemptions":[]}]'::jsonb, 1, p_actor => 'member',
+  p_evidence => jsonb_build_array(jsonb_build_object('transaction_id', 'issuance', 'kind', 'instrument',
+    'document_id', pg_temp.post_id('instrument'), 'document_version_id', pg_temp.post_id('instrument-v1'))));
+-- Simulate stale catalog metadata inside the rollback-only fixture.
+alter table public.documents disable trigger documents_enforce_privilege;
+update public.documents set workspace_scope = 'record' where id = pg_temp.post_id('instrument');
+select pg_temp.post_denied($$select pg_temp.post_attempt('evidence')$$, 'P0002', 'evidence scope changed after approval');
+update public.documents set workspace_scope = 'equity' where id = pg_temp.post_id('instrument');
+alter table public.documents enable trigger documents_enforce_privilege;
+select pg_temp.post_assert((pg_temp.post_attempt('evidence') ->> 'ledger_revision') = '2', 'post with verified evidence');
+
+select pg_temp.post_prepare('stale-proposer', pg_temp.post_stakeholders(5, 5), 2, p_actor => 'member');
+update public.memberships set workspace_scopes = array['record'] where user_id = pg_temp.post_id('member');
+update public.memberships set workspace_scopes = array['equity'] where user_id = pg_temp.post_id('member');
+select pg_temp.post_denied($$select pg_temp.post_attempt('stale-proposer')$$, '42501', 'restored proposer scope has a newer grant version');
+select pg_temp.post_assert(pg_temp.post_attempt('initial', p_recovery => true) = (select receipt from posting_receipts),
+  'metadata-only recovery after ledger and proposer grant advance');
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial', p_objects => pg_temp.post_stakeholders(7, 7))$$,
+  'P0002', 'altered batch cannot recover receipt');
+
+select pg_temp.post_prepare('unsafe-number', '[{"id":"number-fixture","object_type":"STAKEHOLDER",
+  "name":{"legal_name":"Fictional Holder"},"stakeholder_type":"INSTITUTION","extra":{"nested":[9007199254740993]}}]', 2);
+select pg_temp.post_denied($$select pg_temp.post_attempt('unsafe-number')$$, '22023', 'nested number exceeds safe range');
+select pg_temp.post_prepare('fraction', '[{"id":"fraction-fixture","object_type":"STAKEHOLDER",
+  "name":{"legal_name":"Fictional Holder"},"stakeholder_type":"INSTITUTION","extra":[-1.5]}]', 2);
+select pg_temp.post_denied($$select pg_temp.post_attempt('fraction')$$, '22023', 'non-integer numeric token');
+select pg_temp.post_prepare('scaled', '[{"id":"scaled-fixture","object_type":"STAKEHOLDER","name":{"legal_name":"Fictional Holder"},
+  "stakeholder_type":"INSTITUTION","extra":[1.00]}]', 2);
+select pg_temp.post_denied($$select pg_temp.post_attempt('scaled', p_objects =>
+  '[{"id":"scaled-fixture","object_type":"STAKEHOLDER","name":{"legal_name":"Fictional Holder"},
+    "stakeholder_type":"INSTITUTION","extra":[1]}]')$$, 'P0002', 'JSONB equal number has different digest bytes');
+
+select pg_temp.post_prepare('stale-approver', pg_temp.post_stakeholders(6, 6), 2);
+update public.memberships set role = 'member', workspace_scopes = array['equity']
+where company_id = pg_temp.post_id('home') and user_id = pg_temp.post_id('admin');
+select pg_temp.post_denied($$select pg_temp.post_attempt('stale-approver')$$, '42501', 'revoked approver');
+update public.memberships set role = 'admin', workspace_scopes = '{}'
+where company_id = pg_temp.post_id('home') and user_id = pg_temp.post_id('admin');
+select pg_temp.post_denied($$select pg_temp.post_attempt('stale-approver')$$, '42501', 'restored approver has a newer grant version');
+select pg_temp.post_denied($$select pg_temp.post_attempt('initial', p_recovery => true)$$, '42501',
+  'historical receipt requires the exact current approval grant');
+select pg_temp.post_count(2, 4);
+
+select pg_temp.post_prepare('import', jsonb_build_array(pg_temp.post_issuer('issuer')), p_actor => 'foreign', p_tenant => 'away',
+  p_import => jsonb_build_object('ocf_version', '1.2.1', 'issuer_id', 'issuer', 'package_sha256', repeat('a', 64),
+    'as_of', '2026-01-01', 'generated_at', '2026-01-02T00:00:00Z'));
+select pg_temp.post_assert((pg_temp.post_attempt('import') ->> 'intent') = 'import_ocf', 'approved OCF import');
+select pg_temp.post_assert(exists (select 1 from public.ocf_objects where company_id = pg_temp.post_id('away')
+  and ledger_revision = 1 and ocf_id = 'issuer' and source = 'external'), 'tenant-qualified ID and import provenance');
+select pg_temp.post_count(1, 1, 'away');
+
+select pg_temp.post_prepare('row-first', pg_temp.post_stakeholders(1, 4096), p_tenant => 'row-limit');
+select pg_temp.post_assert((pg_temp.post_attempt('row-first') ->> 'ledger_revision') = '1', 'row budget first batch');
+select pg_temp.post_prepare('row-fit', pg_temp.post_stakeholders(4097, 5000), 1, p_tenant => 'row-limit');
+select pg_temp.post_assert((pg_temp.post_attempt('row-fit') ->> 'ledger_revision') = '2', '5,000 rows fit exactly');
+select pg_temp.post_prepare('row-over', pg_temp.post_stakeholders(5001, 5001), 2, p_tenant => 'row-limit');
+select pg_temp.post_denied($$select pg_temp.post_attempt('row-over')$$, '54000', 'cumulative row limit');
+select pg_temp.post_count(2, 5000, 'row-limit');
+
+select pg_temp.post_prepare('byte-first', jsonb_build_array(pg_temp.post_issuer('issuer-' || repeat('é', 2150000))),
+  p_tenant => 'byte-limit');
+select pg_temp.post_assert((pg_temp.post_attempt('byte-first') ->> 'ledger_revision') = '1', 'first projected batch fits');
+select pg_temp.post_prepare('byte-over', jsonb_build_array(jsonb_build_object(
+  'id', 'holder-' || repeat('à', 2150000), 'object_type', 'STAKEHOLDER',
+  'name', jsonb_build_object('legal_name', 'Fictional Holder'), 'stakeholder_type', 'INSTITUTION'
+)), 1, p_tenant => 'byte-limit');
+select pg_temp.post_assert((select sum(octet_length(objects::text)) from posting_cases
+  where label in ('byte-first', 'byte-over')) < 16777216, 'payloads alone would both fit');
+select pg_temp.post_denied($$select pg_temp.post_attempt('byte-over')$$, '54000',
+  'cumulative projected byte limit includes duplicated UTF-8 ID', 'Equity ledger byte limit exceeded');
+select pg_temp.post_count(1, 1, 'byte-limit');
