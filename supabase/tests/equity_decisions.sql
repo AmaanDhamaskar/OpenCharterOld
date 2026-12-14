@@ -389,6 +389,9 @@ begin
   update public.memberships set workspace_scopes = array['equity', 'record'] where id = member_grant;
   perform pg_temp.decision_denied(format('select pg_temp.decide_fixture(%L, ''approve'')', pending),
     '42501', 'proposer grant edit invalidates review even with retained Equity scope');
+  update public.memberships set workspace_scopes = array['equity'] where id = member_grant;
+  perform pg_temp.decision_denied(format('select pg_temp.decide_fixture(%L, ''approve'')', pending),
+    '42501', 'restored proposer scope cannot revive stale decision authority');
   delete from public.memberships where id = member_grant;
   perform pg_temp.decision_denied(format('select pg_temp.decide_fixture(%L, ''reject'')', pending),
     '42501', 'revoked proposer cannot have request decided');

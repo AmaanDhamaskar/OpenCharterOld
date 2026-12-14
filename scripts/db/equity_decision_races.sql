@@ -1,5 +1,3 @@
-create schema equity_race;
-
 create function equity_race.grant_version()
 returns timestamptz language sql immutable as $$
   select '2026-02-03T04:05:06.123456Z'::timestamptz;
@@ -20,12 +18,6 @@ from (values
   ('home', 'member', 'member', array['equity']),
   ('away', 'foreign-admin', 'admin', '{}'::text[])
 ) as x(tenant, actor, role, scopes);
-
-create function equity_race.issuer(p_id text)
-returns jsonb language sql immutable as $$
-  select jsonb_build_object('id', p_id, 'object_type', 'ISSUER', 'legal_name', 'Fictional Equity Issuer',
-    'formation_date', '2025-12-01', 'country_of_formation', 'US', 'initial_shares_authorized', '1000');
-$$;
 
 select md5('home')::uuid as home, equity_race.grant_version() as grant_version,
   md5('admin')::uuid as admin, md5('admin-grant')::uuid as admin_grant,
