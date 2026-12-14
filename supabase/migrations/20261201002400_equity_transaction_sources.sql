@@ -1,3 +1,117 @@
+-- The pinned OCF v1.2.1 Transactions file includes these two change events
+-- alongside the schema-validated TX_ objects. Share this rule between writes and reads.
+create function opencharter_private.is_equity_evidence_transaction(p_object_type text)
+returns boolean
+language sql
+immutable
+strict
+set search_path = ''
+as $$
+  select starts_with(p_object_type, 'TX_')
+    or p_object_type collate "C" in ('CE_STAKEHOLDER_RELATIONSHIP', 'CE_STAKEHOLDER_STATUS');
+$$;
+
+revoke all on function opencharter_private.is_equity_evidence_transaction(text)
+  from public, anon, authenticated, service_role;
+
+-- Replace the T19 validator in place, retaining its signature and privileges.
+create or replace function opencharter_private.check_equity_proposal_input(
+  p_company_id uuid, p_intent text, p_objects jsonb, p_evidence jsonb, p_import_context jsonb
+)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  link jsonb;
+  uuid_pattern constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+begin
+  if jsonb_typeof(p_objects) is distinct from 'array' or jsonb_typeof(p_evidence) is distinct from 'array'
+    or octet_length(p_objects::text) > 8388608 or octet_length(p_evidence::text) > 2097152
+    or octet_length(p_import_context::text) > 65536 then
+    raise exception 'Invalid Equity proposal payload' using errcode = '22023';
+  end if;
+  if jsonb_array_length(p_objects) not between 1 and 4096 or jsonb_array_length(p_evidence) > 8192
+    or exists (
+      select 1 from jsonb_array_elements(p_objects) as o(payload)
+      where jsonb_typeof(o.payload) <> 'object' or jsonb_typeof(o.payload -> 'id') is distinct from 'string'
+        or jsonb_typeof(o.payload -> 'object_type') is distinct from 'string' or btrim(o.payload ->> 'object_type') = ''
+    ) then
+    raise exception 'Invalid Equity proposal objects' using errcode = '22023';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(p_objects) as o(payload)
+    group by opencharter_private.equity_ocf_id_sha256(o.payload ->> 'id') having count(*) > 1
+  ) then
+    raise exception 'Duplicate Equity proposal object' using errcode = '22023';
+  end if;
+
+  if p_intent = 'post_native' then
+    if p_import_context is not null then
+      raise exception 'Invalid Equity import context' using errcode = '22023';
+    end if;
+  else
+    if jsonb_typeof(p_import_context) is distinct from 'object' then
+      raise exception 'Invalid Equity import context' using errcode = '22023';
+    end if;
+    if p_import_context - array['ocf_version', 'issuer_id', 'package_sha256', 'as_of', 'generated_at', 'comments']
+      <> '{}'::jsonb
+      or (p_import_context -> 'ocf_version') is distinct from '"1.2.1"'::jsonb
+      or jsonb_typeof(p_import_context -> 'issuer_id') is distinct from 'string'
+      or jsonb_typeof(p_import_context -> 'package_sha256') is distinct from 'string'
+      or (p_import_context ->> 'package_sha256') collate "C" !~ '^[0-9a-f]{64}$'
+      or not coalesce((p_import_context ->> 'as_of') collate "C" ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$', false)
+      or not coalesce((p_import_context ->> 'generated_at') collate "C" ~
+        '^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$', false)
+      or (case when p_import_context ? 'comments' then
+        case when jsonb_typeof(p_import_context -> 'comments') = 'array' then exists (
+          select 1 from jsonb_array_elements(p_import_context -> 'comments') as c(comment)
+          where jsonb_typeof(c.comment) <> 'string'
+        ) else true end
+        else false end)
+      or (select count(*) from jsonb_array_elements(p_objects) as o(payload)
+        where o.payload -> 'object_type' = '"ISSUER"'::jsonb) <> 1
+      or not exists (
+        select 1 from jsonb_array_elements(p_objects) as o(payload)
+        where o.payload -> 'object_type' = '"ISSUER"'::jsonb and o.payload -> 'id' = p_import_context -> 'issuer_id'
+      ) then
+      raise exception 'Invalid Equity import context' using errcode = '22023';
+    end if;
+  end if;
+
+  for link in select value from jsonb_array_elements(p_evidence) loop
+    if jsonb_typeof(link) <> 'object' then
+      raise exception 'Invalid Equity proposal evidence' using errcode = '22023';
+    end if;
+    if link - array['transaction_id', 'kind', 'document_id', 'document_version_id'] <> '{}'::jsonb
+      or jsonb_typeof(link -> 'transaction_id') is distinct from 'string'
+      or not coalesce(link -> 'kind' in ('"instrument"'::jsonb, '"consent"'::jsonb), false)
+      or not coalesce((link ->> 'document_id') collate "C" ~ uuid_pattern, false)
+      or not coalesce((link ->> 'document_version_id') collate "C" ~ uuid_pattern, false) then
+      raise exception 'Invalid Equity proposal evidence' using errcode = '22023';
+    end if;
+  end loop;
+  if exists (
+    select 1 from jsonb_array_elements(p_evidence) as e(link)
+    group by e.link -> 'transaction_id', e.link -> 'kind' having count(*) > 1
+  ) or exists (
+    select 1 from jsonb_to_recordset(p_evidence) as e(transaction_id text, document_id uuid, document_version_id uuid)
+    where not exists (
+      select 1 from jsonb_array_elements(p_objects) as o(payload)
+      where opencharter_private.is_equity_evidence_transaction(o.payload ->> 'object_type')
+        and (o.payload ->> 'id') collate "C" = e.transaction_id
+    ) or not exists (
+      select 1 from public.document_versions as v
+      join public.documents as d on d.company_id = v.company_id and d.id = v.document_id
+      where v.company_id = p_company_id and v.document_id = e.document_id and v.id = e.document_version_id
+        and d.workspace_scope = 'equity' and not d.privileged
+    )
+  ) then
+    raise exception 'Invalid Equity proposal evidence' using errcode = '22023';
+  end if;
+end;
+$$;
+
 -- T23 commits the OCF rows and the journal that consumes the exact reviewed
 -- request together. Project that immutable association without copying evidence.
 create function public.read_posted_equity_evidence(
@@ -40,7 +154,7 @@ begin
     select o.id, o.posting_id, o.ocf_id, ids.ordinal
     from unnest(p_transaction_row_ids) with ordinality as ids(id, ordinal)
     join public.ocf_objects as o on o.company_id = p_company_id and o.id = ids.id
-    where starts_with(o.object_type, 'TX_')
+    where opencharter_private.is_equity_evidence_transaction(o.object_type)
   ), links as materialized (
     select j.id as posting_id, e.transaction_id, e.kind, jsonb_build_object(
       'document_id', v.document_id, 'document_version_id', v.id

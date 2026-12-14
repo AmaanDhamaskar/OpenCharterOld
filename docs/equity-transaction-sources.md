@@ -6,6 +6,10 @@ transaction ID, evidence kind, vault document UUID and vault version UUID. The r
 those links. It changes when any link changes, even if the substituted document has the same title.
 The version remains the one reviewed when another version is added.
 
+Proposal submission and posted evidence reads use the same OCF v1.2.1 transaction classification.
+It covers the schema-validated `TX_` records and the `CE_STAKEHOLDER_RELATIONSHIP` and
+`CE_STAKEHOLDER_STATUS` change events in the OCF Transactions file.
+
 [Atomic posting](equity-posting.md) rechecks the approved links and current authority under the company
 lock. The committed OCF row points to the posting journal entry that consumed the approved request.
 The posting, matching approval decision and review digest connect that row to the exact immutable
@@ -28,14 +32,17 @@ membership version. Access is limited to admins and Equity-scoped members, couns
 | --- | --- |
 | `p_company_id` | Workspace company UUID |
 | `p_membership_id`, `p_membership_updated_at` | Reader's current grant UUID and timestamp, including all microseconds |
-| `p_transaction_row_ids` | 1–250 unique `ocf_objects.id` UUIDs for `TX_` records from the [scoped ledger read](equity-reading.md) |
+| `p_transaction_row_ids` | 1–250 unique `ocf_objects.id` UUIDs for OCF transactions from the [scoped ledger read](equity-reading.md) |
 
 The scalar JSON result echoes `company_id`, `actor_id`, `membership_id` and `membership_updated_at`.
 `items` contains one object per requested row in the same order as the input. Each item has
 `transaction_row_id`, `instrument` and `consent`. Each evidence field is JSON null if the corresponding
 authorized version is absent. A present field contains only `document_id` and `document_version_id`.
-Postings with no source links retain both nulls. Resolve displayed links with `vaultPath("equity", { documentId,
-versionId })` and use the existing vault authorization at the destination.
+Each link is checked separately against the current vault catalog. If a reviewed version is missing
+or its document leaves the nonprivileged Equity catalog, that field becomes null. The read
+continues to return any eligible counterpart and the reviewed version remains recorded in proposal
+history. Postings with no source links retain both nulls. Resolve displayed links with
+`vaultPath("equity", { documentId, versionId })` and use the existing vault authorization at the destination.
 
 Callers should validate the exact response shape, echoed identities, length and ordered row IDs,
 then associate the returned row UUIDs with the OCF IDs from their validated ledger. Review and
@@ -44,7 +51,8 @@ The pending proposal reader provides the same link kinds in its `evidence` array
 transport or response error makes the review unavailable. A complete response with null links
 supports the missing-evidence findings. Keep links and identifiers out of logs and shared caches.
 
-Each read uses a single READ COMMITTED statement snapshot. Grant changes invalidate the old version.
+Each read uses a single READ COMMITTED statement snapshot. The grant must belong to the authenticated
+reader. Grant changes invalidate the old version.
 When loading evidence in multiple batches for one snapshot, use the same grant version for all batches
 and reject the result if the reader's verified grant or session changes. Read OCF objects using the
 existing [bounded ledger projection](equity-reading.md).
