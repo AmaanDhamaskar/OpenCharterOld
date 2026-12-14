@@ -38,6 +38,13 @@ entry uses the new UUID as its resource ID and records the previous UUID in
 Users reload open access forms and record new proposals or decisions where needed.
 Nonfinite active versions or a UUID collision with the registry abort the entire migration.
 
+Schedule the migration during a quiet period for invitation and access changes.
+An invitation acceptance can hold a company lock while waiting for membership access.
+The migration locks memberships and can then wait for that company while recording its
+audit entry. If PostgreSQL aborts the migration with a deadlock, the entire change rolls
+back. Let the competing transaction finish, check migration history and retry the pending
+migration. If the invitation transaction was aborted, reload its status before trying again.
+
 Existing membership and approval APIs continue to use `timestamptz` at microsecond precision.
 There are no dependency, configuration or licence changes.
 
