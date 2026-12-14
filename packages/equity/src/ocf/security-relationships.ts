@@ -145,10 +145,11 @@ export function checkSecurityRelationships(
   if (triggerId !== undefined) {
     const trigger = lookup.triggerById(source, triggerId);
     if (!trigger) rejectRelationship("missing_reference");
-    targetClass = textField(
-      recordField(trigger, "conversion_right")!,
-      "converts_to_stock_class_id",
-    );
+    const right = recordField(trigger, "conversion_right")!;
+    targetClass =
+      right.converts_to_future_round === true
+        ? undefined
+        : textField(right, "converts_to_stock_class_id");
   }
   const splitId = textField(transaction, "split_transaction_id");
   if (splitId !== undefined) {

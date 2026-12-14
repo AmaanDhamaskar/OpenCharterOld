@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { buildOcfIndex } from "./reference-index.ts";
 
@@ -271,6 +272,24 @@ function snapshot(input: unknown, cutoff = day) {
 }
 
 describe("OCF reference and replay index", () => {
+  it("loads the internal entry through Node's native TypeScript support", () => {
+    const entry = new URL("./reference-index.ts", import.meta.url).href;
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `import { buildOcfIndex } from ${JSON.stringify(entry)};
+         if (buildOcfIndex([], ${JSON.stringify(day)}).code !== "issuer_count") {
+           process.exitCode = 1;
+         }`,
+      ],
+      { env: {}, encoding: "utf8", timeout: 10_000 },
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.status, result.stderr).toBe(0);
+  });
+
   it("replays a golden mixed ledger in the same order under input permutations", () => {
     const future = stock("0-future", "future", holder.id, later);
     const input = [
@@ -480,6 +499,75 @@ describe("OCF reference and replay index", () => {
       conversion,
     );
     expect(snapshot(input).securityById(shares.security_id)).toBeUndefined();
+  });
+
+  it("accepts a future-round SAFE result when its selected right also names a known class", () => {
+    const instrument = safe("mixed-safe");
+    const fixedTrigger = instrument.conversion_triggers[0]!;
+    const mixedTrigger = {
+      ...fixedTrigger,
+      trigger_id: "mixed-right",
+      conversion_right: {
+        ...fixedTrigger.conversion_right,
+        converts_to_future_round: true,
+      },
+    };
+    const roundClass = {
+      ...stockClass,
+      id: "round-preferred",
+      class_type: "PREFERRED",
+      board_approval_date: later,
+    };
+    const existing = { ...original, quantity: "90" };
+    const shares = {
+      ...converted,
+      stock_class_id: roundClass.id,
+      quantity: "10",
+    };
+    const conversion = {
+      ...convert,
+      security_id: instrument.security_id,
+      trigger_id: mixedTrigger.trigger_id,
+      capitalization_definition: capitalization(
+        existing.security_id,
+        shares.security_id,
+      ),
+    };
+    const records = [...base, roundClass, existing, shares];
+    const issuance = {
+      ...instrument,
+      conversion_triggers: [fixedTrigger, mixedTrigger],
+    };
+    expect(
+      snapshot(
+        [...records, issuance, conversion],
+        later,
+      ).resultParentBySecurityId(shares.security_id),
+    ).toEqual(conversion);
+
+    const fixedConversion = {
+      ...conversion,
+      trigger_id: fixedTrigger.trigger_id,
+    };
+    const selectedFixed = {
+      ...fixedTrigger,
+      conversion_right: {
+        ...fixedTrigger.conversion_right,
+        converts_to_future_round: false,
+      },
+    };
+    for (const trigger of [fixedTrigger, selectedFixed]) {
+      expect(
+        buildOcfIndex(
+          [
+            ...records,
+            { ...issuance, conversion_triggers: [trigger, mixedTrigger] },
+            fixedConversion,
+          ],
+          later,
+        ),
+      ).toMatchObject({ code: "inconsistent_edge" });
+    }
   });
 
   it("accepts recorded output shares from simultaneous SAFE conversions", () => {
