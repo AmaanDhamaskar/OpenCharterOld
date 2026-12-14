@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T26-equity-transport |
 | Base | milestone/M2 |
 | Depends on | T04, T06, T56 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T04, T06.
 
 - todo — Worker receiver and authorization only. Use T56 contracts at POST /equity. T57 owns the caller. T28 enables the handlers.
+
+- in_progress — Executor assigned the private worker receiver. Enforce T56 wire checks, independently verify the caller and current grant, and keep every operation disabled in production pending T28.
