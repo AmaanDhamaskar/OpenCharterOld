@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T16-stock-replay |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T62 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #134 at 9d72d49. Same-day acceptance is now independent of ID ordering. Independent second review assigned.
 
 - in_review — APPROVE. Hosted run 49317368209 passed. Five golden cutoffs, 64 synthetic histories, rounding and work limits verified independently.
+
+- done — PR #134 squash-merged. Stock replay approved in round 2. Both same-day acceptance orders pass. T17 reconciles linked instruments.
