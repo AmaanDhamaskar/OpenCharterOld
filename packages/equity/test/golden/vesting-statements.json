@@ -1,0 +1,52 @@
+{
+  "derivation": "The Jan 31 start gives installments on Feb 29, Mar 31, Apr 30 and May 31. A 40-day cliff lands on Mar 11 with 20% of the grant, replacing the Feb 29 installment. The first statement's remaining 30% is split among the three later installments. Cumulative floors of 20.6, 30.9, 41.2 and 51.5 produce 20, 10, 11 and 10 shares. Both remaining statements cover 25% and get 26 shares each from the next cumulative floors of 77 and 103. The pure milestone does not move the schedule's May 31 endpoint. The final statement's June 1 installment waits until the July 1 gate.",
+  "start": "2024-01-31",
+  "quantity": "103",
+  "statements": [
+    {
+      "order": 3,
+      "percentage": "0.25",
+      "schedule": { "occurrences": 1, "period": 1, "period_type": "DAYS" },
+      "event_condition": { "event_id": "gate" }
+    },
+    {
+      "order": 1,
+      "percentage": "0.5",
+      "schedule": {
+        "occurrences": 4,
+        "period": 1,
+        "period_type": "MONTHS",
+        "cliff": { "length": 40, "period_type": "DAYS", "percentage": "0.2" }
+      }
+    },
+    {
+      "order": 2,
+      "percentage": "0.25",
+      "event_condition": { "event_id": "milestone" }
+    }
+  ],
+  "events": [
+    { "id": "milestone-firing", "event_id": "milestone", "date": "2024-05-15" },
+    { "id": "gate-firing", "event_id": "gate", "date": "2024-07-01" }
+  ],
+  "expected": [
+    { "statementOrder": 1, "date": "2024-03-11", "quantity": "20" },
+    { "statementOrder": 1, "date": "2024-03-31", "quantity": "10" },
+    { "statementOrder": 1, "date": "2024-04-30", "quantity": "11" },
+    {
+      "statementOrder": 2,
+      "date": "2024-05-15",
+      "quantity": "26",
+      "eventId": "milestone",
+      "eventTransactionId": "milestone-firing"
+    },
+    { "statementOrder": 1, "date": "2024-05-31", "quantity": "10" },
+    {
+      "statementOrder": 3,
+      "date": "2024-07-01",
+      "quantity": "26",
+      "eventId": "gate",
+      "eventTransactionId": "gate-firing"
+    }
+  ]
+}
