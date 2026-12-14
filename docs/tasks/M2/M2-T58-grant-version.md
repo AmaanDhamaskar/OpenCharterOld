@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T58-grant-version |
 | Base | milestone/M2 |
 | Depends on | T48 |
@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #123 at ad2017c. Fix 2 rotates legacy IDs with linked audit history and seeds stable IDs for pagination. Local authenticated browser, race and fresh startup checks passed. Independent third review assigned.
 
 - in_review — APPROVE. Hosted run 49297423479 passed. All 62 authenticated browser tests and all 19 SQL suites passed. Independently ran the three concurrency suites with T61 and T58 together.
+
+- done — PR #123 squash-merged. Grant ID rotation approved after two fixes. Cutover invalidates stale forms, proposals and decisions and preserves permissions and audit history.
