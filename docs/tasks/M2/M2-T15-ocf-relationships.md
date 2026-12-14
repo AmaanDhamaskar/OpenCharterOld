@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T15-ocf-relationships |
 | Base | milestone/M2 |
 | Depends on | T05 |
@@ -62,3 +62,5 @@ Limit the next implementation to conversion and award outputs and their tests an
 - changes_requested — Round 4 confirmed replay on 300 graphs and the SAFE example. Blocked on a Node 24 import and a selected trigger with mixed rights.
 
 - changes_requested — Rewritten scope fix 1 assigned. Check the documented entry with native Node 24 and permit explicit future-round rights on a trigger that also names a known class. Retain fixed-only denial.
+
+- in_review — PR #114 at cb9a363. Native Node 24 import and mixed-trigger regressions passed. Independent fifth review assigned.
