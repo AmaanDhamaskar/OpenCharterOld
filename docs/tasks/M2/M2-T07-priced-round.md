@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T07-priced-round |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #104 at 6e548da. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49262221526 passed. All three successful golden cases independently verified. Runtime limits and rejection paths passed.
+
+- done — PR #104 squash-merged. Exact pricing, whole-share allocation, pro rata inclusion and extra participation. T50 connects SAFE conversions.
