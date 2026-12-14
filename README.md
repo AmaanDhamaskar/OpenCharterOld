@@ -131,3 +131,9 @@ under [AGPL-3.0-or-later](LICENSE).
 
 The [investor dataset](data/investors/README.md) is licensed under
 [Creative Commons Attribution 4.0 International (CC BY 4.0)](data/investors/LICENSE).
+
+The [Open Cap Format v1.2.1 reference schemas](packages/equity/ocf-schema/NOTICE.md) are unmodified
+third-party specification material. Copyright © 2026 Open Cap Table Coalition. The schemas are
+separately distributed under the Coalition's [Schema and Documentation License](packages/equity/ocf-schema/LICENSE.md),
+which requires attribution and restricts publication of modified specifications. See the
+[provenance and maintenance procedure](docs/decisions/0014-ocf-reference.md).
