@@ -9,16 +9,16 @@ verified token's expiry after the membership lookup and again immediately before
 
 ```ts
 import { z } from "zod";
-import { vaultDownload, vaultJson } from "../lib/vault";
+import { vaultDownload } from "../lib/vault";
 
-// Illustrative shapes. Use the actual worker handler's contract in each action.
-const searchInput = z.strictObject({ query: z.string().trim().min(1).max(250) });
-const searchOutput = z.strictObject({ matches: z.array(z.uuid()) });
+// Supply the actual worker handler's contract in each action.
 const downloadInput = z.strictObject({ versionId: z.uuid() });
 
-const result = await vaultJson("search", input, searchInput, searchOutput);
 const fileBytes = await vaultDownload(downloadRequest, downloadInput);
 ```
+
+For search, use the [server search helper](vault-search.md#calling-search-from-the-web-server)
+to validate results and resolve current workspace links.
 
 Choose the operation and schemas in trusted server code. Use strict schemas for nested objects,
 explicit field limits and the shape expected by the worker. `vaultJson` returns the validated
