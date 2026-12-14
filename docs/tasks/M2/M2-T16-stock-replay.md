@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T16-stock-replay |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T62 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 verified all five golden totals. Same-day acceptance can fail solely because of ID ordering.
 
 - changes_requested — Fix 1 assigned. Make same-day acceptance independent of ID order, keep later-day denials and prevent any reuse of consumed shares.
+
+- in_review — PR #134 at 9d72d49. Same-day acceptance is now independent of ID ordering. Independent second review assigned.
