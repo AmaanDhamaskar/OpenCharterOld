@@ -19,6 +19,13 @@ quantity, source, any event evidence and either `contingent_start` or `missing_e
 An unavailable start takes precedence when a hybrid statement is also waiting for its event.
 The sum of dated and unresolved quantities equals the grant quantity. T18 owns reconciliation
 with materialized vesting rows and applies termination and acceleration separately.
+`pendingDateBounds` supplies the earliest possible date and exact amount for each positive
+pending installment, along with its nominal date before applying the gate, its event ID and
+the reason it is pending. A pure milestone has no nominal date. With a contingent start, the
+bound covers the whole pending statement and has no nominal date. The recorded gate date is a
+lower bound when present. A missing gate cannot occur before issuance under T15. A scheduled
+statement with a contingent start and no gate has an undated bound. Only the resolved
+tranches supply effective vesting dates.
 
 ## Dates and gates
 

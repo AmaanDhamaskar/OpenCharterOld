@@ -83,6 +83,14 @@ export interface UnresolvedVestingStatement extends StatementSource {
   readonly quantity: ExactValue;
 }
 
+interface PendingVestingDateBound {
+  readonly earliestDate: string | undefined;
+  readonly nominalDate: string | undefined;
+  readonly reason: UnresolvedVestingStatement["reason"];
+  readonly eventId: string | undefined;
+  readonly quantity: ExactValue;
+}
+
 export interface VestingStatementResolution {
   readonly securityId: string;
   readonly issuanceId: string;
@@ -92,6 +100,7 @@ export interface VestingStatementResolution {
   readonly grantQuantity: ExactValue;
   readonly tranches: readonly VestingStatementTranche[];
   readonly unresolved: readonly UnresolvedVestingStatement[];
+  readonly pendingDateBounds: readonly PendingVestingDateBound[];
 }
 
 function readAmount(text: string) {
@@ -358,6 +367,7 @@ function resolve(
 
   const tranches: VestingStatementTranche[] = [];
   const unresolved: UnresolvedVestingStatement[] = [];
+  const pendingDateBounds: PendingVestingDateBound[] = [];
   const pendingSchedules: Schedule[] = [];
   let cumulative = zero;
   let allocated = 0n;
@@ -412,20 +422,38 @@ function resolve(
         anchor = days.end;
       }
     }
-    if ((schedule && !points) || (eventId !== undefined && !event)) {
-      const reason = schedule && !points ? "contingent_start" : "missing_event";
-      const quantity = allocate(fraction);
-      unresolved.push({ ...source, reason, quantity });
-    } else {
-      for (const point of points ?? [
-        { date: event!.date, through: fraction },
-      ]) {
-        const quantity = allocate(point.through);
-        const date = event && event.date > point.date ? event.date : point.date;
-        if (quantity.compare(zero) > 0)
-          tranches.push({ ...source, date, quantity });
+    const reason =
+      schedule && !points
+        ? "contingent_start"
+        : eventId !== undefined && !event
+          ? "missing_event"
+          : undefined;
+    // T15 requires every vesting event to occur on or after its security's issuance.
+    const gateDate =
+      event?.date ?? (eventId === undefined ? undefined : issuance.date);
+    let pendingQuantity = zero;
+    for (const point of points ?? [{ date: undefined, through: fraction }]) {
+      const quantity = allocate(point.through);
+      if (quantity.compare(zero) <= 0) continue;
+      const date =
+        gateDate && (!point.date || gateDate > point.date)
+          ? gateDate
+          : point.date;
+      if (reason) {
+        pendingQuantity = pendingQuantity.add(quantity);
+        pendingDateBounds.push({
+          earliestDate: date,
+          nominalDate: point.date,
+          reason,
+          eventId,
+          quantity,
+        });
+      } else {
+        tranches.push({ ...source, date: date!, quantity });
       }
     }
+    if (reason)
+      unresolved.push({ ...source, reason, quantity: pendingQuantity });
     cumulative = next;
   }
   if (cumulative.compare(one) !== 0) reject("invalid_total_percentage");
@@ -446,5 +474,6 @@ function resolve(
     grantQuantity,
     tranches,
     unresolved,
+    pendingDateBounds,
   };
 }

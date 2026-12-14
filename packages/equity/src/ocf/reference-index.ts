@@ -41,6 +41,7 @@ type Failure =
   | { ok: false; code: OcfRelationshipError["code"]; message: string };
 
 interface OcfSnapshot {
+  readonly asOf: string;
   readonly issuer: OcfRecord | undefined;
   readonly records: readonly OcfRecord[];
   readonly transactions: readonly OcfTransaction[];
@@ -273,6 +274,7 @@ function indexRecords(
     return date === undefined || date <= asOf;
   }
   return Object.freeze({
+    asOf,
     issuer: visible(issuer) ? issuer : undefined,
     records: Object.freeze(
       records
