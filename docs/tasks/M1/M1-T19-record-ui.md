@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T19-record-ui |
 | Base | milestone/M1 |
 | Depends on | T03, T10, T32, T36, T37, T46, T55, T69 |
@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 found a native GET fallback for profile data, a false confirmation on evidence-only submissions and ambiguous saved link labels.
 
 - changes_requested — First fix assigned for a safe native form method, preserving evidence when no profile changes were saved and disambiguating saved references after reload.
+
+- in_review — PR #87 at 2bf28c1. Fresh second review assigned for native POST fallback, retained evidence on unchanged facts and disambiguated saved labels.
