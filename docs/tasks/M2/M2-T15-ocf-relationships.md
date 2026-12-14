@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T15-ocf-relationships |
 | Base | milestone/M2 |
 | Depends on | T05 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Support plan-backed award returns and transitive vesting order per security. Preserve the original plan on balances and allow explicit returns to a different plan.
 
 - in_review — PR #114 at aa6e389. Fix 1 covers award returns, plan preservation and transitive vesting order. Independent second review assigned.
+
+- changes_requested — Round 2 verified vesting order on 80 graphs. Remaining gaps affect planless balances, award class eligibility and same-day capitalization dependencies.

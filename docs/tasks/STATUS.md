@@ -157,7 +157,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T12](M2/M2-T12-ocf-input.md) | Decode bounded OCF file packages without lossy conversions | in_review | `task/M2-T12-ocf-input` | 0 | PR #119 at 092817b. Fresh independent review assigned. |
 | [M2-T13](M2/M2-T13-ocf-export.md) | Produce a validating deterministic OCF package and safe CSV | todo | `task/M2-T13-ocf-export` | 0 | Wait for T12. |
 | [M2-T14](M2/M2-T14-ocf-fixture.md) | Create the fictional Lumen Labs OCF package and CI round trip | todo | `task/M2-T14-ocf-fixture` | 0 | Wait for T05, T12, T13. |
-| [M2-T15](M2/M2-T15-ocf-relationships.md) | Verify ledger object references and deterministic replay order | in_review | `task/M2-T15-ocf-relationships` | 1 | PR #114 at aa6e389. Fix 1 covers award returns, plan preservation and transitive vesting order. Independent second review assigned. |
+| [M2-T15](M2/M2-T15-ocf-relationships.md) | Verify ledger object references and deterministic replay order | changes_requested | `task/M2-T15-ocf-relationships` | 2 | Round 2 verified vesting order on 80 graphs. Remaining gaps affect planless balances, award class eligibility and same-day capitalization dependencies. |
 | [M2-T16](M2/M2-T16-stock-replay.md) | Replay stock issues and changes in ownership | todo | `task/M2-T16-stock-replay` | 0 | Wait for T02, T15. |
 | [M2-T17](M2/M2-T17-instrument-replay.md) | Replay grants, warrants and convertible instruments | todo | `task/M2-T17-instrument-replay` | 0 | Wait for T16. |
 | [M2-T18](M2/M2-T18-vesting.md) | Replay vesting dates, cliffs and acceleration | todo | `task/M2-T18-vesting` | 0 | Wait for T02, T15. |
