@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T65-vesting-statements |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 verified all 103 shares. Correct zero-length calendar rules and reject impossible cliffs on contingent starts.
 
 - changes_requested — Fix 1 assigned. Apply or explicitly reject zero-period calendar policies. Validate cliff feasibility before returning pending amounts and clarify statement chaining.
+
+- in_review — PR #132 at e611b69. Zero-period policies, cliff feasibility and statement ordering covered. Independent second review assigned.
