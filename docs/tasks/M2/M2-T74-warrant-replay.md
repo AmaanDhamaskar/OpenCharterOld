@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #141 at 16a3242. Fresh independent review assigned.
 
 - changes_requested — Round 1 verified 48 histories over six cutoffs. Correct impossible windows, unresolved automatic settlement and cutoff matching.
+
+- changes_requested — Fix 1 assigned. Also allow the internal class-history.ts result to expose its original asOf date for exact comparison. Keep the package surface unchanged and preserve stock behavior.
