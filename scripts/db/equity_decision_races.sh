@@ -68,16 +68,22 @@ create function auth.jwt() returns jsonb language sql stable as $$
   select nullif(current_setting('request.jwt.claims', true), '')::jsonb;
 $$;
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid; $$;
+create schema equity_race;
+
+create function equity_race.issuer(p_id text)
+returns jsonb language sql immutable as $$
+  select jsonb_build_object('id', p_id, 'object_type', 'ISSUER', 'legal_name', 'Fictional Equity Issuer',
+    'formation_date', '2025-12-01', 'country_of_formation', 'US', 'initial_shares_authorized', '1000');
+$$;
 SQL
   for migration in supabase/migrations/*.sql; do
     cat "$migration"
     printf '\n'
     if [[ "$migration" == "$read_migration" ]]; then break; fi
   done
-  cat scripts/db/equity_decision_races.sql scripts/db/membership_version_upgrade.sql
-  printf '%s\n' 'begin;'
-  cat "$version_migration"
-  printf '%s\n' 'commit;'
+  cat scripts/db/membership_version_upgrade.sql "$version_migration"
+  printf '%s\n' 'select equity_race.check_reinstated_grants(true);'
+  cat scripts/db/equity_decision_races.sql
 } 2>/dev/null | sql setup >/dev/null 2>&1 || fail 'Could not migrate or seed the disposable Equity decision database.'
 
 sql read_isolation < scripts/db/equity_proposal_read_isolation.sql >/dev/null 2>&1 \
@@ -238,4 +244,5 @@ begin
 end;
 $$;
 SQL
-echo 'Membership upgrade retained historical IDs. Simultaneous edits advanced the version and concurrent ID reuse failed.'
+echo 'Membership upgrade reserved historical IDs and invalidated equal-version proposal and decision bindings.'
+echo 'Simultaneous edits advanced the version and concurrent ID reuse failed.'

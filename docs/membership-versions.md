@@ -22,26 +22,28 @@ access, and a valid re-invitation creates a fresh UUID. The registry retains the
 associated with each reserved ID for internal provenance and has no cascading references.
 Application roles cannot read or write it directly.
 
-Migration `20261201002200` takes an exclusive membership lock while it reserves IDs from
-active memberships, membership audit entries and the Equity proposal and decision
-journals. It preserves the stored version of an active grant unless an exact Equity record
-contains a later timestamp for that UUID. In that case, it advances the active version past
-the recorded timestamp and the existing authority checks require a fresh version.
-Nonfinite active versions or an exhausted timestamp range abort the migration transaction.
-The migration relies on retained history for identities removed before installation.
-Legacy membership audit entries record permission changes without their exact grant
-timestamps, so the migration cannot reconstruct those earlier timestamps. A proposal or
-decision whose recorded version equals the active version at cutover keeps that binding.
-To rely on an approval recorded before this migration, its grant identity must have been
-continuous since it was recorded. If that history is uncertain, the actor must obtain a
-fresh grant version and record a fresh approval. Exact versions observed under the new
-trigger remain distinct across subsequent committed changes.
+Migration `20261201002200` uses one PostgreSQL command to take an exclusive membership
+lock, backfill the registry, and install both guards. This keeps the change atomic during
+fresh Supabase CLI startup and in a migration runner with an existing transaction.
+The registry reserves IDs from active memberships, membership audit entries and the
+Equity proposal and decision journals. It relies on retained history for identities
+removed before installation.
+
+Legacy membership audit entries record permission changes without exact grant timestamps.
+An active grant can therefore have the same ID and timestamp as a revoked predecessor.
+The migration advances every active grant one microsecond past the later of its current
+version and its latest timestamp in either Equity journal. The grant's active version
+at cutover and its recorded journal versions lose their authority. Journal entries and
+audit evidence stay intact. Actors refresh their grant and record a new proposal or
+decision where needed. Nonfinite active versions or an exhausted timestamp range abort
+the entire migration.
 
 Existing membership and approval APIs continue to use `timestamptz` at microsecond precision.
 There are no dependency, configuration or licence changes.
 
 The rollback-only SQL suite checks repeated and backwards statement times, edits and
 reversals, stale approvals, failed service-role restoration, re-invitation, role denials
-and audit evidence. The disposable database runner checks legacy backfill and concurrent
-membership changes on a local PostgreSQL container with networking disabled.
+and audit evidence. The disposable database runner applies the upgrade without an outer
+transaction. It checks historical ID reservations, equal-version reinstatement and
+concurrent membership changes in a local PostgreSQL container with networking disabled.
 [Race test runner](../scripts/db/equity_decision_races.sh)
