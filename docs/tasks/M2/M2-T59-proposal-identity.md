@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #122 at 14ac824. Fresh independent review assigned.
 
 - changes_requested — Round 1 confirmed all PostgreSQL digests but found aggregate validation rejected valid boundary and multi-file proposals.
+
+- changes_requested — Fix 1 assigned. Apply independent limits to each section without losing validation or bounding work too late. Test maximum native input and multi-file import with PostgreSQL answers.
