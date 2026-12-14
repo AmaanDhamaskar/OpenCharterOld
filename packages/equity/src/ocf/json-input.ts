@@ -23,6 +23,9 @@ const forbiddenKeys = new Set([
   "$defs",
 ]);
 const unpairedSurrogate = /[\ud800-\udfff]/u;
+const { isRawJSON } = JSON as JSON & {
+  isRawJSON(value: unknown): boolean;
+};
 
 /** Inspect only ordinary JSON values before allowing a schema to read them. */
 export function inspectOcfJson(
@@ -56,6 +59,8 @@ export function inspectOcfJson(
     if (
       typeof value !== "object" ||
       types.isProxy(value) ||
+      types.isBoxedPrimitive(value) ||
+      isRawJSON(value) ||
       containers.has(value)
     ) {
       return "unsafe_input";

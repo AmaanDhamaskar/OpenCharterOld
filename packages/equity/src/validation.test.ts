@@ -122,6 +122,47 @@ it("uses full calendar and email format validation and closes the object shape",
     expect(validateOcfObject(value)).toMatchObject({ code: "invalid_schema" });
 });
 
+it("accepts SMTP mailbox syntax including quoted local parts and address literals", () => {
+  for (const email_address of [
+    '"cap table"@example.invalid',
+    String.raw`"a\"b\\c@d"@example.invalid`,
+    '""@example.invalid',
+    "ledger+notice@example.invalid",
+    "ledger@host",
+    "ledger@[192.000.002.001]",
+    "ledger@[IPv6:2001:db8::1]",
+    "ledger@[ipv6:::ffff:192.000.002.001]",
+  ]) {
+    const value = { ...issuer, email: { ...issuer.email, email_address } };
+    expect(validateOcfObject(value)).toEqual({ ok: true, value });
+  }
+});
+
+it("rejects malformed SMTP mailboxes, including long malformed input", () => {
+  for (const email_address of [
+    '"unclosed@example.invalid',
+    '"tabs\tinside"@example.invalid',
+    '"escaped\\\ttab"@example.invalid',
+    '"end"extra@example.invalid',
+    ".ledger@example.invalid",
+    "led..ger@example.invalid",
+    "ledger@example.invalid.",
+    "ledger@-example.invalid",
+    "ledger@example-.invalid",
+    "ledger@exa_mple.invalid",
+    "ledger@[192.0.2.256]",
+    "ledger@[2001:db8::1]",
+    "ledger@[IPv6:fe80::1%eth0]",
+    "ledger@[IPv6:1:2:3:4:5:6::8]",
+    "ledger@[Unknown:example]",
+    "ledger@example.invalid\n",
+    `${"a.".repeat(8_000)}..@example.invalid`,
+  ]) {
+    const value = { ...issuer, email: { ...issuer.email, email_address } };
+    expect(validateOcfObject(value)).toMatchObject({ code: "invalid_schema" });
+  }
+});
+
 it("validates legacy acceptance aliases and both versions of vesting events", () => {
   for (const value of [
     { ...transaction, object_type: "TX_PLAN_SECURITY_ACCEPTANCE" },
@@ -226,8 +267,6 @@ it("checks every known file with its explicit type and validates the full manife
   }
   for (const value of [
     { ...manifest, ocf_version: "1.2.0" },
-    { ...manifest, generated_at: "2024-02-30T10:00:00Z" },
-    { ...manifest, generated_at: "2024-03-01T10:00:00" },
     {
       ...manifest,
       stakeholders_files: [{ filepath: "stakeholders.json", md5: "bad" }],
@@ -248,6 +287,48 @@ it("checks every known file with its explicit type and validates the full manife
   expect(validateOcfFile("constructor" as OcfFileType, file)).toMatchObject({
     code: "unknown_file_type",
   });
+});
+
+it("accepts RFC 3339 timestamps, including leap seconds across offset dates", () => {
+  for (const generated_at of [
+    "2024-02-29t10:00:00.123456789z",
+    "2024-03-01T00:00:00-00:00",
+    "2024-03-01T10:00:00+05:30",
+    "2016-12-31T23:59:60Z",
+    "2016-12-31T20:29:60-03:30",
+    "2017-01-01T00:29:60.5+00:30",
+  ]) {
+    const value = { ...manifest, generated_at };
+    expect(validateOcfFile("OCF_MANIFEST_FILE", value)).toEqual({
+      ok: true,
+      value,
+    });
+  }
+});
+
+it("rejects timestamps outside the RFC 3339 date-time production", () => {
+  for (const generated_at of [
+    "2024-02-30T10:00:00Z",
+    "2024-03-01T10:00:00",
+    "2024-03-01T10:00:00+01",
+    "2024-03-01T10:00:00-0130",
+    "2024-03-01\t10:00:00Z",
+    "2024-03-01 10:00:00Z",
+    "2024-03-01T24:00:00Z",
+    "2024-03-01T10:00:00+24:00",
+    "2024-03-01T10:00:00+00:60",
+    "2024-03-01T10:00:00.Z",
+    "2024-03-01T10:00:00Z\n",
+    "2016-12-30T23:59:60Z",
+    "2016-12-31T23:59:60+01:00",
+    "2016-12-31T23:59:61Z",
+    "2024-12-31T23:59:60Z",
+    `2024-03-01T10:00:00.${"1".repeat(16_000)}ZZ`,
+  ]) {
+    expect(
+      validateOcfFile("OCF_MANIFEST_FILE", { ...manifest, generated_at }),
+    ).toMatchObject({ code: "invalid_schema" });
+  }
 });
 
 describe("rejects unsafe input without reflecting payload data", () => {
@@ -315,6 +396,47 @@ describe("rejects unsafe input without reflecting payload data", () => {
     ]) {
       expect(validateOcfObject(value)).toMatchObject({ code: "unsafe_input" });
     }
+  });
+
+  it("rejects boxed primitives with replaced prototypes before schema validation", () => {
+    const boxedBoolean = Object.assign(
+      Object.setPrototypeOf(Object(false), Object.prototype),
+      issuer,
+    );
+    const boxedNumber = Object.assign(
+      Object.setPrototypeOf(Object(7), null),
+      issuer,
+    );
+    const boxedString = Object.assign(
+      Object.setPrototypeOf(Object(""), Object.prototype),
+      issuer,
+    );
+    expect(JSON.stringify(boxedBoolean)).toBe("false");
+    expect(() => JSON.stringify(boxedNumber)).toThrow(TypeError);
+    expect(JSON.stringify(boxedString)).toBe('"[object String]"');
+    for (const value of [
+      boxedBoolean,
+      boxedNumber,
+      boxedString,
+      Object.setPrototypeOf(Object(1n), null),
+      Object.setPrototypeOf(Object(Symbol()), null),
+    ]) {
+      expect(validateOcfObject(value)).toMatchObject({ code: "unsafe_input" });
+      expect(
+        validateOcfFile("OCF_MANIFEST_FILE", { ...manifest, issuer: value }),
+      ).toMatchObject({ code: "unsafe_input" });
+    }
+    const plain = Object.assign(Object.create(null), issuer);
+    expect(validateOcfObject(plain)).toEqual({ ok: true, value: plain });
+  });
+
+  it("rejects raw JSON wrappers whose serialized shape differs", () => {
+    const { rawJSON } = JSON as JSON & { rawJSON(value: string): object };
+    const raw = rawJSON('"comment"');
+    expect(JSON.stringify(raw)).toBe('"comment"');
+    expect(validateOcfObject({ ...issuer, comments: [raw] })).toMatchObject({
+      code: "unsafe_input",
+    });
   });
 
   it("denies lossy numbers, strings and non-JSON shapes", () => {

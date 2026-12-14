@@ -1,5 +1,5 @@
 import Ajv from "ajv";
-import addFormats from "ajv-formats";
+import { isDate, isDateTime, isEmail } from "./schema-formats.ts";
 import { ocfSchemas } from "./schema-inventory.ts";
 
 export const OCF_SCHEMA_BASE =
@@ -18,11 +18,9 @@ const ajv = new Ajv({
   logger: false,
 });
 
-addFormats(ajv, {
-  mode: "full",
-  formats: ["date", "date-time", "email"],
-  keywords: false,
-});
+ajv.addFormat("date", isDate);
+ajv.addFormat("date-time", isDateTime);
+ajv.addFormat("email", isEmail);
 ajv.addKeyword("x-ocf-version-dispatcher");
 ajv.addKeyword("x-ocf-stability");
 for (const schema of ocfSchemas) ajv.addSchema(schema);
