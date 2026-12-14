@@ -61,3 +61,5 @@ The task is to enforce the repository’s file layout and links. Keep validation
 - in_review — PR #93 at c960dd3. Fresh fourth review assigned after narrowing detection to the template and the Task column.
 
 - changes_requested — Round 4 verified all 95 task files and previous regressions. The Task column still skips a lowercase duplicate or dangling ID.
+
+- changes_requested — First fix after the rewrite assigned. Apply the canonical ID check to every task cell, including lowercase duplicates and missing targets.
