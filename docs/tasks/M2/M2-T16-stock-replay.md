@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #134 at a6973f8. Fresh independent review assigned.
 
 - changes_requested — Round 1 verified all five golden totals. Same-day acceptance can fail solely because of ID ordering.
+
+- changes_requested — Fix 1 assigned. Make same-day acceptance independent of ID order, keep later-day denials and prevent any reuse of consumed shares.
