@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T08-safe-conversion |
 | Base | milestone/M2 |
 | Depends on | T02, T03 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — PR #108 round 1 reproduced both T03 examples but found changing properties and silently ignored selective cap terms.
 
 - changes_requested — Fix 1 assigned. Use a stable bounded input snapshot, reject unsupported original and adopted terms, test the convergence limit.
+
+- in_review — PR #108 at 33a4f27. Fix 1 checks original and adopted terms, captures each input and tests the feasible 128-step limit. Independent second review assigned.
