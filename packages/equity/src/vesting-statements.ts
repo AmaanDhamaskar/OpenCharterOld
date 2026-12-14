@@ -7,7 +7,11 @@ import {
 } from "./ocf/relationship-types.ts";
 import type { JsonFields, OcfTransaction } from "./ocf/relationship-types.ts";
 import { compareText } from "./ocf/replay-order.ts";
-import { vestingStatementDate } from "./vesting-statement-dates.ts";
+import {
+  firstVestingStatementDate,
+  vestingStatementDate,
+  vestingStatementMonthBounds,
+} from "./vesting-statement-dates.ts";
 import type {
   VestingStatementDayPolicy,
   VestingStatementPeriod,
@@ -114,6 +118,59 @@ interface Schedule {
   };
 }
 
+function validateCliffDates(
+  duration: number,
+  unit: VestingStatementPeriod,
+  length: number,
+  cliffUnit: VestingStatementPeriod,
+  policy: VestingStatementDayPolicy,
+  partialCliff: boolean,
+  atCommencement: boolean,
+) {
+  const durationMonths = unit === "YEARS" ? 12 * duration : duration;
+  const cliffMonths = cliffUnit === "YEARS" ? 12 * length : length;
+  let earliestCliff = length;
+  let latestEnd = duration;
+  let latestInstallment = duration;
+
+  if (unit === "DAYS") {
+    if (cliffUnit !== "DAYS")
+      earliestCliff =
+        vestingStatementMonthBounds(cliffMonths).earliestNominalEnd;
+  } else if (cliffUnit === "DAYS") {
+    const { latestNominalEnd, latestMonthEnd } =
+      vestingStatementMonthBounds(durationMonths);
+    latestEnd = latestNominalEnd;
+    latestInstallment =
+      policy === "LAST_DAY_OF_MONTH" ||
+      (!atCommencement && policy !== "FIRST_DAY_OF_MONTH")
+        ? latestMonthEnd
+        : latestNominalEnd;
+    if (policy === "VESTING_START_DAY_MINUS_ONE") latestInstallment--;
+  } else {
+    // For two calendar durations, compare target months directly. The last
+    // installment can follow its nominal end when the grid uses month end or
+    // an original commencement day later than the chained anchor day.
+    const installmentCannotFollowNominalEnd =
+      policy === "FIRST_DAY_OF_MONTH" ||
+      (atCommencement && policy !== "LAST_DAY_OF_MONTH");
+    if (
+      cliffMonths > durationMonths ||
+      (cliffMonths === durationMonths &&
+        installmentCannotFollowNominalEnd &&
+        partialCliff)
+    )
+      reject("invalid_cliff");
+    return;
+  }
+
+  if (
+    earliestCliff > Math.max(latestEnd, latestInstallment) ||
+    (partialCliff && earliestCliff >= latestInstallment)
+  )
+    reject("invalid_cliff");
+}
+
 function readSchedule(
   fields: JsonFields,
   fraction: ExactValue,
@@ -147,34 +204,15 @@ function readSchedule(
   const allocation = cliffFraction.compare(fraction);
   if (allocation > 0) reject("invalid_cliff");
 
-  const durationMonths = unit === "YEARS" ? 12 * duration : duration;
-  const cliffMonths = cliffUnit === "YEARS" ? 12 * length : length;
-  const installmentCannotFollowNominalEnd =
-    common.policy === "FIRST_DAY_OF_MONTH" ||
-    (atCommencement && common.policy !== "LAST_DAY_OF_MONTH");
-  if (unit !== "DAYS" && (cliffUnit !== "DAYS" || length === 0)) {
-    if (cliffMonths > durationMonths) reject("invalid_cliff");
-    if (
-      cliffMonths === durationMonths &&
-      installmentCannotFollowNominalEnd &&
-      allocation < 0
-    )
-      reject("invalid_cliff");
-  }
-
-  // Calendar months span 28–31 days. These bounds can rule out a cliff
-  // before the anchor is known. Expansion still checks the actual dates.
-  const latestEnd = unit === "DAYS" ? duration : 31 * durationMonths;
-  const latestInstallment =
-    unit === "DAYS" || installmentCannotFollowNominalEnd
-      ? latestEnd
-      : latestEnd + 30;
-  const earliestCliff = cliffUnit === "DAYS" ? length : 28 * cliffMonths;
-  if (
-    earliestCliff > latestInstallment ||
-    (earliestCliff === latestInstallment && allocation < 0)
-  )
-    reject("invalid_cliff");
+  validateCliffDates(
+    duration,
+    unit,
+    length,
+    cliffUnit,
+    common.policy,
+    allocation < 0,
+    atCommencement,
+  );
 
   return {
     ...common,
@@ -192,11 +230,9 @@ function expandSchedule(
   fraction: ExactValue,
   anchor: string,
   commencement: string,
+  end: string,
 ) {
   const { occurrences, period, unit, policy, cliff } = schedule;
-  const end = dateOrReject(
-    vestingStatementDate(anchor, period * occurrences, unit),
-  );
   const dates = Array.from({ length: occurrences }, (_, index) =>
     dateOrReject(
       vestingStatementDate(anchor, period * (index + 1), unit, {
@@ -228,7 +264,7 @@ function expandSchedule(
     ),
   }));
   if (cliffDate) points.unshift({ date: cliffDate, through: cliffFraction });
-  return { end, points };
+  return points;
 }
 
 function eventsFor(snapshot: OcfSnapshot, securityId: string) {
@@ -294,7 +330,9 @@ function resolve(
     reject("invalid_quantity");
   const start = textField(issuance, "vesting_start_date")!;
   const commencementDate = start === contingentStart ? undefined : start;
-  let anchor = commencementDate;
+  // Civil advances are nondecreasing in the anchor. A contingent nominal
+  // chain that overflows from the earliest date cannot fit from a later date.
+  let anchor = commencementDate ?? firstVestingStatementDate;
   let atCommencement = true;
   const events = eventsFor(snapshot, securityId);
   const records = recordList(terms, "statements");
@@ -342,15 +380,23 @@ function resolve(
     if (remainingWork < 0) reject("calculation_limit");
 
     let points;
-    if (schedule && anchor !== undefined) {
-      const expanded = expandSchedule(
-        schedule,
-        fraction,
-        anchor,
-        commencementDate!,
+    if (schedule) {
+      const end = dateOrReject(
+        vestingStatementDate(
+          anchor,
+          schedule.period * schedule.occurrences,
+          schedule.unit,
+        ),
       );
-      points = expanded.points;
-      anchor = expanded.end;
+      if (commencementDate !== undefined)
+        points = expandSchedule(
+          schedule,
+          fraction,
+          anchor,
+          commencementDate,
+          end,
+        );
+      anchor = end;
     }
     if ((schedule && !points) || (eventId !== undefined && !event)) {
       const reason = schedule && !points ? "contingent_start" : "missing_event";

@@ -2,6 +2,50 @@ import { isDate } from "./ocf/schema-formats.ts";
 
 export type VestingStatementPeriod = "DAYS" | "MONTHS" | "YEARS";
 
+export const firstVestingStatementDate = "0000-01-01";
+const monthsInCycle = 400 * 12;
+const monthsInCalendar = 10_000 * 12;
+const daysInCycle = 146_097;
+const millisecondsPerDay = 86_400_000;
+const monthStarts = Array.from(
+  { length: 2 * monthsInCycle + 1 },
+  (_, month) => {
+    const date = new Date(`${firstVestingStatementDate}T00:00:00Z`);
+    return date.setUTCMonth(month) / millisecondsPerDay;
+  },
+);
+
+/** Elapsed civil days across the possible anchor months for a nominal duration. */
+export function vestingStatementMonthBounds(months: number) {
+  // Gregorian month lengths repeat every 400 years. Scan at most one cycle,
+  // restricted to anchor months whose target stays in the four-digit calendar.
+  const remainder = months % monthsInCycle;
+  const cycleDays = ((months - remainder) / monthsInCycle) * daysInCycle;
+  const anchorMonths = Math.min(monthsInCycle, monthsInCalendar - months);
+  let earliestNominalEnd = Infinity;
+  let latestNominalEnd = -Infinity;
+  let latestMonthEnd = -Infinity;
+  for (let anchor = 0; anchor < anchorMonths; anchor++) {
+    const target = anchor + remainder;
+    const elapsedDays = monthStarts[target] - monthStarts[anchor];
+    const anchorDays = monthStarts[anchor + 1] - monthStarts[anchor];
+    const targetDays = monthStarts[target + 1] - monthStarts[target];
+    // Clamping can shorten the duration for a late anchor day. An anchor on
+    // the first day gives the latest nominal end and month end in elapsed days.
+    earliestNominalEnd = Math.min(
+      earliestNominalEnd,
+      elapsedDays + Math.min(0, targetDays - anchorDays),
+    );
+    latestNominalEnd = Math.max(latestNominalEnd, elapsedDays);
+    latestMonthEnd = Math.max(latestMonthEnd, elapsedDays + targetDays - 1);
+  }
+  return {
+    earliestNominalEnd: earliestNominalEnd + cycleDays,
+    latestNominalEnd: latestNominalEnd + cycleDays,
+    latestMonthEnd: latestMonthEnd + cycleDays,
+  };
+}
+
 export type VestingStatementDayPolicy =
   | "VESTING_START_DAY"
   | "FIRST_DAY_OF_MONTH"

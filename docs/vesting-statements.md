@@ -67,10 +67,14 @@ amounts stable across snapshots. Pending portions aggregate the same rounded sta
 
 Expansion consumes one slot per milestone, scheduled occurrence and cliff, including pending
 statements. A single grant may use 10,000 slots. Durations and output dates are bounded to the
-four-digit civil calendar. Allocation checks and date-independent duration checks apply before
-returning a contingent portion. Any remaining cliff feasibility checks use the actual
-installment dates once commencement is available. Failure returns a fixed code and message
-without the input contents or partial output.
+four-digit civil calendar. Before returning contingent portions, the resolver checks whether
+the whole nominal schedule chain fits from the earliest civil date, `0000-01-01`. A chain
+that overflows from that date cannot fit from a later start. Cliff checks use Gregorian
+elapsed-day bounds when comparing days with calendar months or years. A twelve-month duration
+and a one-year duration use the same calendar rules. A partial cliff must leave a later
+installment within the bounds of its calendar policy. Once commencement is available,
+the resolver checks the actual cliff and installment dates. Failure returns a fixed code and
+message without the input contents or partial output.
 
 The resolver operates on T15's validated snapshot and adds semantic validation for allocation,
 calendar terms and work bounds. It performs no I/O and makes no changes to the snapshot or

@@ -545,6 +545,118 @@ describe("resolveVestingStatements", () => {
     },
   );
 
+  it.each([
+    ["DAYS", 365, "YEARS", 1, "0.5"],
+    ["DAYS", 365, "MONTHS", 12, "0.5"],
+    ["DAYS", 364, "YEARS", 1, "1"],
+    ["YEARS", 1, "DAYS", 366, "0.5"],
+    ["MONTHS", 12, "DAYS", 366, "0.5"],
+    ["YEARS", 1, "DAYS", 367, "1"],
+    ["YEARS", 1, "MONTHS", 12, "0.5"],
+    ["MONTHS", 12, "YEARS", 1, "0.5"],
+  ])(
+    "rejects a %s segment of %i with a %s cliff of %i allocating %s",
+    (period_type, period, cliffUnit, length, percentage) => {
+      const terms = template([
+        {
+          ...scheduled,
+          schedule: {
+            occurrences: 1,
+            period,
+            period_type,
+            cliff: { length, period_type: cliffUnit, percentage },
+          },
+        },
+      ]);
+      const index = snapshot([
+        terms,
+        grant("pending", "9999-12-31"),
+        grant("common-year", "2023-01-10"),
+        grant("leap-year", "2024-01-10"),
+      ]);
+      for (const securityId of ["pending", "common-year", "leap-year"]) {
+        expect(resolveVestingStatements(index, securityId)).toMatchObject({
+          ok: false,
+          code: "invalid_cliff",
+        });
+      }
+    },
+  );
+
+  it.each([
+    {
+      period_type: "DAYS",
+      period: 366,
+      cliffUnit: "YEARS",
+      length: 1,
+      validStart: "2023-01-10",
+      invalidStart: "2024-01-10",
+      dates: ["2024-01-10", "2024-01-11"],
+    },
+    {
+      period_type: "YEARS",
+      period: 1,
+      cliffUnit: "DAYS",
+      length: 365,
+      validStart: "2024-01-10",
+      invalidStart: "2023-01-10",
+      dates: ["2025-01-09", "2025-01-10"],
+    },
+    {
+      period_type: "YEARS",
+      period: 1,
+      cliffUnit: "DAYS",
+      length: 395,
+      policy: "LAST_DAY_OF_MONTH",
+      validStart: "2024-01-01",
+      invalidStart: "2023-01-01",
+      dates: ["2025-01-30", "2025-01-31"],
+    },
+  ])(
+    "waits for commencement when a $length-$cliffUnit cliff can leave a later installment",
+    ({
+      period_type,
+      period,
+      cliffUnit,
+      length,
+      policy,
+      validStart,
+      invalidStart,
+      dates,
+    }) => {
+      const terms = template([
+        {
+          ...scheduled,
+          schedule: {
+            occurrences: 1,
+            period,
+            period_type,
+            ...(policy && { vesting_day_of_month: policy }),
+            cliff: { length, period_type: cliffUnit, percentage: "0.5" },
+          },
+        },
+      ]);
+      const index = snapshot([
+        terms,
+        grant("pending", "9999-12-31"),
+        grant("valid", validStart),
+        grant("invalid", invalidStart),
+      ]);
+      const pending = resolution(resolveVestingStatements(index, "pending"));
+      expect(pending.unresolved).toMatchObject([
+        { reason: "contingent_start", quantity: ExactValue.fromInteger(100n) },
+      ]);
+      const result = resolution(resolveVestingStatements(index, "valid"));
+      expect(amounts(result.tranches)).toEqual(
+        dates.map((date) => ({ statementOrder: 1, date, quantity: "50" })),
+      );
+      expect(resolveVestingStatements(index, "invalid")).toMatchObject({
+        ok: false,
+        code: "invalid_cliff",
+      });
+    },
+  );
+
   it("waits for commencement when month-end adjustment can leave room after the cliff", () => {
     const terms = template([
       {
@@ -686,5 +798,61 @@ describe("resolveVestingStatements", () => {
         resolveVestingStatements(snapshot(records), "award"),
       ).toMatchObject({ code: "calculation_limit" });
     }
+  });
+
+  it("rejects consecutive 6,000-year segments even with a contingent start", () => {
+    const schedule = { occurrences: 1, period: 6000, period_type: "YEARS" };
+    const terms = template([
+      { ...scheduled, percentage: "0.5", schedule },
+      { order: 2, percentage: "0.5", schedule },
+    ]);
+    const index = snapshot([terms, grant("pending", "9999-12-31")]);
+    expect(resolveVestingStatements(index, "pending")).toMatchObject({
+      ok: false,
+      code: "calculation_limit",
+    });
+  });
+
+  it("accepts a mixed-unit contingent chain up to the last civil day", () => {
+    function records(days: number) {
+      return [
+        template([
+          {
+            order: 1,
+            percentage: "0.5",
+            schedule: { occurrences: 1, period: 9999, period_type: "YEARS" },
+          },
+          {
+            order: 2,
+            percentage: "0.25",
+            schedule: { occurrences: 1, period: 11, period_type: "MONTHS" },
+          },
+          {
+            order: 3,
+            percentage: "0.25",
+            schedule: { occurrences: 1, period: days, period_type: "DAYS" },
+          },
+        ]),
+        grant("pending", "9999-12-31"),
+        grant("earliest", "0000-01-01"),
+      ];
+    }
+    const index = snapshot(records(30));
+    const pending = resolution(resolveVestingStatements(index, "pending"));
+    expect(pending.unresolved.map(({ reason }) => reason)).toEqual([
+      "contingent_start",
+      "contingent_start",
+      "contingent_start",
+    ]);
+    assertConserved(pending);
+    const earliest = resolution(resolveVestingStatements(index, "earliest"));
+    expect(amounts(earliest.tranches)).toEqual([
+      { statementOrder: 1, date: "9999-01-01", quantity: "50" },
+      { statementOrder: 2, date: "9999-12-01", quantity: "25" },
+      { statementOrder: 3, date: "9999-12-31", quantity: "25" },
+    ]);
+    expect(
+      resolveVestingStatements(snapshot(records(31)), "pending"),
+    ).toMatchObject({ ok: false, code: "calculation_limit" });
   });
 });
