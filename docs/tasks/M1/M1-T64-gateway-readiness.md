@@ -47,3 +47,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Second fix assigned to require completion on both streams for each attempt which could have reached Kong. Fail closed on ambiguous transport. Exercise both delayed-log orderings.
 
 - in_review — PR #81 at be2c2c1. Third independent review assigned after verifying both streams per attempt and repeating preflight on one disposable gateway. Older projects may require a gateway restart.
+
+- in_review — APPROVE. Hosted run 49198502426 passed. Independent tests verified consecutive Auth runs, two checks on the same gateway, full cleanup and 2,087 unit tests. Both log streams are required per request.
