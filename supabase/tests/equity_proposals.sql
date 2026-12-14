@@ -77,15 +77,29 @@ join unnest(array['instrument', 'consent', 'private', 'wrong-scope', 'foreign'])
   on id = pg_temp.proposal_id(doc)
 cross join generate_series(1, 2) as v(version);
 
-create function pg_temp.proposal_objects()
+create function pg_temp.proposal_foundation()
 returns jsonb language sql immutable as $$
   select '[
-    {"id":"issuer","object_type":"ISSUER","legal_name":"Fictional Issuer"},
-    {"id":" synthetic-β ","object_type":"TX_STOCK_ISSUANCE","security_id":"synthetic-security",
-      "custom_id":"synthetic-id","stock_class_id":"synthetic-class","stakeholder_id":"synthetic-holder",
-      "date":"2026-01-01","quantity":"9007199254740993","share_price":{"amount":"0.0000000100","currency":"USD"},
-      "stock_legend_ids":[],"security_law_exemptions":[]}
+    {"id":"issuer","object_type":"ISSUER","legal_name":"Fictional Issuer","formation_date":"2025-12-01",
+      "country_of_formation":"US","initial_shares_authorized":"10000000000000000"},
+    {"id":"synthetic-class","object_type":"STOCK_CLASS","name":"Fictional Common Stock","class_type":"COMMON",
+      "default_id_prefix":"CS-","initial_shares_authorized":"10000000000000000","votes_per_share":"1","seniority":"1"},
+    {"id":"synthetic-holder","object_type":"STAKEHOLDER","name":{"legal_name":"Fictional Holder"},
+      "stakeholder_type":"INSTITUTION"}
   ]'::jsonb;
+$$;
+
+create function pg_temp.proposal_issuance()
+returns jsonb language sql immutable as $$
+  select '{"id":" synthetic-β ","object_type":"TX_STOCK_ISSUANCE","security_id":"synthetic-security",
+    "custom_id":"synthetic-id","stock_class_id":"synthetic-class","stakeholder_id":"synthetic-holder",
+    "date":"2026-01-01","quantity":"9007199254740993","share_price":{"amount":"0.0000000100","currency":"USD"},
+    "stock_legend_ids":[],"security_law_exemptions":[]}'::jsonb;
+$$;
+
+create function pg_temp.proposal_objects()
+returns jsonb language sql immutable as $$
+  select pg_temp.proposal_foundation() || jsonb_build_array(pg_temp.proposal_issuance());
 $$;
 
 create function pg_temp.proposal_evidence(p_doc text, p_version integer, p_kind text default 'instrument')
@@ -200,8 +214,8 @@ begin
   select * into strict r from public.equity_proposals
     where company_id = pg_temp.proposal_id('home') and id = (receipt ->> 'request_id')::uuid;
 
-  perform pg_temp.proposal_assert(r.objects = batch and r.evidence = links and r.source = 'native' and r.batch_size = 2
-    and r.objects #>> '{1,share_price,amount}' = '0.0000000100'
+  perform pg_temp.proposal_assert(r.objects = batch and r.evidence = links and r.source = 'native' and r.batch_size = 4
+    and r.objects #>> '{3,share_price,amount}' = '0.0000000100'
     and r.proposer_membership_id = pg_temp.proposal_id('member-grant')
     and r.proposer_membership_updated_at = '2026-01-02T03:04:05.123456Z'::timestamptz
     and r.batch_sha256 = opencharter_private.equity_batch_sha256(r.company_id, 'post_native', 0, batch)
@@ -217,7 +231,8 @@ begin
     'native proposal and receipt bind exact stored fields and ordered T06 digest');
 
   perform pg_temp.proposal_assert(
-    (select source = 'external' and import_context = context and evidence = links from public.equity_proposals
+    (select source = 'external' and objects = batch and import_context = context and evidence = links
+      from public.equity_proposals
       where company_id = r.company_id and id = (imported ->> 'request_id')::uuid)
     and foreign_receipt ->> 'request_id' <> receipt ->> 'request_id'
     and foreign_receipt ->> 'submission_id' = receipt ->> 'submission_id',
@@ -230,10 +245,10 @@ begin
 
   perform pg_temp.proposal_denied(format(
     'select pg_temp.propose_equity(''shared'', p_objects => %L, p_evidence => %L)',
-    jsonb_build_array(batch -> 1, batch -> 0), links), '23505', 'changed object order');
+    jsonb_build_array(batch -> 0, batch -> 2, batch -> 1, batch -> 3), links), '23505', 'changed object order');
   perform pg_temp.proposal_denied(format(
     'select pg_temp.propose_equity(''shared'', p_objects => %L, p_evidence => %L)',
-    jsonb_set(batch, '{1,share_price,amount}', '"0.00000001"'), links), '23505', 'changed exact decimal spelling');
+    jsonb_set(batch, '{3,share_price,amount}', '"0.00000001"'), links), '23505', 'changed exact decimal spelling');
   perform pg_temp.proposal_denied(format('select pg_temp.propose_equity(''shared'', ''admin'', p_evidence => %L)', links),
     '23505', 'changed proposer and grant');
   perform pg_temp.proposal_denied(format('select pg_temp.propose_equity(''shared'', p_evidence => %L)',
@@ -364,7 +379,9 @@ declare
   home uuid := pg_temp.proposal_id('home');
   admin uuid := pg_temp.proposal_id('admin');
   posting uuid := gen_random_uuid();
-  obj jsonb := pg_temp.proposal_objects() -> 0;
+  foundation jsonb := pg_temp.proposal_foundation();
+  issuance_batch jsonb := jsonb_build_array(pg_temp.proposal_issuance());
+  fresh_receipt jsonb;
   journal text;
 begin
   foreach journal in array array['events', 'audit_log'] loop
@@ -380,25 +397,36 @@ begin
   perform set_config('opencharter.proposal_failure', '', true);
   perform pg_temp.propose_equity('aborted', 'admin');
 
+  -- At revision 1, the issuance can resolve its class and holder from the existing ledger.
   set constraints public.equity_postings_complete deferred;
   insert into public.equity_postings (
     company_id, id, ledger_revision, request_id, approval_id, proposed_by, approved_by, proposed_at,
     approved_at, posted_at, intent, batch_size, batch_sha256
   ) values (home, posting, 1, gen_random_uuid(), gen_random_uuid(), admin, admin, '2026-01-01', '2026-01-02', '2026-01-03',
-    'post_native', 1, opencharter_private.equity_batch_sha256(home, 'post_native', 0, jsonb_build_array(obj)));
+    'post_native', jsonb_array_length(foundation),
+    opencharter_private.equity_batch_sha256(home, 'post_native', 0, foundation));
   insert into public.ocf_objects (
     company_id, posting_id, ledger_revision, source, batch_size, position, object_type, ocf_id, payload
-  ) values (home, posting, 1, 'native', 1, 1, 'ISSUER', 'issuer', obj);
+  )
+  select home, posting, 1, 'native', jsonb_array_length(foundation), position, payload ->> 'object_type',
+    payload ->> 'id', payload
+  from jsonb_array_elements(foundation) with ordinality as objects(payload, position);
   set constraints public.equity_postings_complete immediate;
 
   perform pg_temp.proposal_denied('select pg_temp.propose_equity(''aborted'', ''admin'')', 'P0002', 'stale replay');
   perform pg_temp.proposal_denied('select pg_temp.propose_equity(''stale'', ''admin'')', 'P0002', 'stale new submission');
   perform pg_temp.proposal_denied('select pg_temp.propose_equity(''posted-id'', ''admin'', p_revision => 1)',
     '23505', 'existing ledger object ID');
-  perform pg_temp.propose_equity('fresh', 'admin', p_revision => 1, p_objects => jsonb_build_array(pg_temp.proposal_objects() -> 1));
+  fresh_receipt := pg_temp.propose_equity('fresh', 'admin', p_revision => 1, p_objects => issuance_batch);
+  perform pg_temp.proposal_assert(
+    (select objects = issuance_batch and expected_revision = 1 and batch_size = 1
+      and batch_sha256 = opencharter_private.equity_batch_sha256(home, 'post_native', 1, issuance_batch)
+      from public.equity_proposals where company_id = home and id = (fresh_receipt ->> 'request_id')::uuid)
+    and pg_temp.propose_equity('fresh', 'admin', p_revision => 1, p_objects => issuance_batch) = fresh_receipt,
+    'proposal at a nonzero head stores the exact issuance and supports an exact retry');
   perform pg_temp.proposal_assert(
     (select count(*) = 1 and max(ledger_revision) = 1 from public.equity_postings where company_id = home)
-    and (select count(*) = 1 from public.ocf_objects where company_id = home),
+    and (select jsonb_agg(payload order by position) = foundation from public.ocf_objects where company_id = home),
     'proposal at a nonzero head leaves existing ledger intact');
 end;
 $$;
