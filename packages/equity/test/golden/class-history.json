@@ -1,0 +1,121 @@
+{
+  "derivation": "The class starts at 9007199254740993 exactly. On March 1, class authorizations 101 and 202 and issuer authorizations 300 and 400 replace the prior values in ID order. The separate 3-for-2 and 1-for-4 splits each leave authorization alone. The original preferred right delivers 3/2 common shares per preferred share. March 2 replaces it with 0.75/1.5 = 1/2. On three source shares, FLOOR of 9/2 is four, and NORMAL of 3/2 is two.",
+  "asOf": "2024-03-02",
+  "records": [
+    {
+      "object_type": "ISSUER",
+      "id": "issuer",
+      "legal_name": "Fictional Class History Issuer",
+      "formation_date": "2024-02-29",
+      "country_of_formation": "US"
+    },
+    {
+      "object_type": "STOCK_CLASS",
+      "id": "common",
+      "name": "Fictional Common",
+      "class_type": "COMMON",
+      "default_id_prefix": "C-",
+      "initial_shares_authorized": "9007199254740993",
+      "board_approval_date": "2024-02-29",
+      "votes_per_share": "1",
+      "seniority": "1"
+    },
+    {
+      "object_type": "STOCK_CLASS",
+      "id": "preferred",
+      "name": "Fictional Preferred",
+      "class_type": "PREFERRED",
+      "default_id_prefix": "P-",
+      "initial_shares_authorized": "UNLIMITED",
+      "votes_per_share": "1",
+      "seniority": "2",
+      "conversion_rights": [
+        {
+          "type": "STOCK_CLASS_CONVERSION_RIGHT",
+          "converts_to_stock_class_id": "common",
+          "conversion_mechanism": {
+            "type": "RATIO_CONVERSION",
+            "ratio": { "numerator": "3", "denominator": "2" },
+            "conversion_price": { "amount": "2.00", "currency": "USD" },
+            "rounding_type": "FLOOR"
+          }
+        }
+      ]
+    },
+    {
+      "object_type": "TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT",
+      "id": "z-class",
+      "stock_class_id": "common",
+      "date": "2024-03-01",
+      "new_shares_authorized": "202"
+    },
+    {
+      "object_type": "TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT",
+      "id": "z-issuer",
+      "issuer_id": "issuer",
+      "date": "2024-03-01",
+      "new_shares_authorized": "400"
+    },
+    {
+      "object_type": "TX_STOCK_CLASS_SPLIT",
+      "id": "m-split",
+      "stock_class_id": "common",
+      "date": "2024-03-01",
+      "split_ratio": { "numerator": "3", "denominator": "2" }
+    },
+    {
+      "object_type": "TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT",
+      "id": "a-issuer",
+      "issuer_id": "issuer",
+      "date": "2024-03-01",
+      "new_shares_authorized": "300"
+    },
+    {
+      "object_type": "TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT",
+      "id": "a-class",
+      "stock_class_id": "common",
+      "date": "2024-03-01",
+      "new_shares_authorized": "101"
+    },
+    {
+      "object_type": "TX_STOCK_CLASS_SPLIT",
+      "id": "reverse-split",
+      "stock_class_id": "common",
+      "date": "2024-03-02",
+      "split_ratio": { "numerator": "1", "denominator": "4" }
+    },
+    {
+      "object_type": "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT",
+      "id": "adjust-ratio",
+      "stock_class_id": "preferred",
+      "date": "2024-03-02",
+      "new_ratio_conversion_mechanism": {
+        "type": "RATIO_CONVERSION",
+        "ratio": { "numerator": "0.75", "denominator": "1.50" },
+        "conversion_price": { "amount": "1.50", "currency": "USD" },
+        "rounding_type": "NORMAL"
+      }
+    }
+  ],
+  "expected": {
+    "orderedIds": [
+      "a-class",
+      "a-issuer",
+      "m-split",
+      "z-class",
+      "z-issuer",
+      "adjust-ratio",
+      "reverse-split"
+    ],
+    "classLimits": {
+      "initial": "9007199254740993",
+      "beforeSplit": "101",
+      "afterSplit": "101",
+      "endOfDay": "202"
+    },
+    "issuerLimits": { "beforeSplit": "300", "afterBothSplits": "400" },
+    "splitRatios": { "m-split": "3/2", "reverse-split": "1/4" },
+    "conversionBefore": { "ratio": "3/2", "shares": "4" },
+    "conversionAfter": { "ratio": "1/2", "shares": "2" }
+  }
+}
