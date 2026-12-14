@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T11-waterfall |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the internal liquidation waterfall. Model pari passu shortfalls, higher OCF stock class seniority first, participation caps and explicit conversion choices with traceable residuals.
 
 - in_review — PR #109 at 901bc6a. Fresh independent review assigned.
+
+- changes_requested — PR #109 round 1 found changing inputs, an iterator bypass of the 256-class limit and unused cap arithmetic overflowing on an exhausted 103-class shortfall. Fix queued for the next executor.
