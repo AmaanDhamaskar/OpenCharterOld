@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T68-posting-rpc |
 | Base | milestone/M2 |
 | Depends on | T23, T24, T26, T60, T66 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T23, T24, T26, T60, T66.
+
+- in_progress — Executor assigned internal worker proposal, execution input, recovery and commit RPCs. Use T60 and separate exact sender and approver checks. Do not enable production operations.
