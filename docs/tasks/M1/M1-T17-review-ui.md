@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M1-T17-review-ui |
 | Base | milestone/M1 |
 | Depends on | T14, T16, T59, T62, T63, T66, T55, T71, T73 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Build the review alongside the T71 metadata and original attachment controls. Preserve exact selected version navigation.
 
 - todo — Use T73 for the exact authorized page and focused UTF-16 span. T17 owns T63 access checks and all authenticated navigation and human decisions.
+
+- in_progress — Executor assigned interactive review. Use T73 exact page focus and T63 bound actions in T71’s exact-version view. Verify human decisions and provenance on T66’s disposable worker. Support T18 one-based page links and T22 selected citations without embedding content in URLs.
