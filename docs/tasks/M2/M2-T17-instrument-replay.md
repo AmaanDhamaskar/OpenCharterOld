@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T16.
 
 - todo — Implement awards and warrants. Compose T63 convertible history and T16 issued shares to prove reconciliation without duplicating their calculations.
+
+- todo — T74 now owns warrants and T20 composes them. T17 focuses on award and option transitions, RSA treatment and reconciliation with T16 and T63.

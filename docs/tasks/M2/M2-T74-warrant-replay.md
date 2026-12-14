@@ -1,0 +1,32 @@
+# M2-T74 Reconcile warrant exercises and outstanding rights
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T74-warrant-replay |
+| Base | milestone/M2 |
+| Depends on | T02, T15, T16 |
+| Requirements | EQ-3, EQ-4, EQ-9, EQ-11, EQ-17 |
+| Security-sensitive | yes |
+
+## Goal
+
+Track warrants through the same as-of snapshot as stock without treating estimated or absent quantities as exact entitlements.
+
+## Scope
+
+Internal packages/equity warrant replay module, its fixtures, tests and docs/warrant-replay.md. Keep package exports, compensation, stock, principal and vesting modules unchanged.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Replay issuances, acceptance, transfers, cancellation, expiration and exercise against T15. Retain the original and current terms, holder, target class when known, trigger and linked issuance IDs. Preserve unsettled and unknown amounts explicitly or reject unsupported operations. Reconcile exercise with T16 resulting stock once, ruling out reuse, wrong quantities and unexplained changes to rights.
+- [ ] Verify independent exact goldens for outstanding and exercised warrants, including partial operations where supported, missing or estimated quantity, inclusive cutoff, expiration, wrong dates and inconsistent triggers or results. Document limits and how T20 uses the result.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T02, T15, T16.
