@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T05-ocf-validation |
 | Base | milestone/M2 |
 | Depends on | T01, T02 |
@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #106 at 92d66b1. Fix 2 enforces uniqueItems using canonical JSON and checks RFC 5322 addr-spec including folded whitespace. Independent third review assigned.
 
 - in_review — APPROVE. Hosted run 49271649742 passed. All 188 schemas and 66 public mappings independently checked. CI passed on retry after the compact leadership navigation timeout tracked by T55.
+
+- done — PR #106 squash-merged. Offline OCF v1.2.1 validator, exact JSON checks, prototype-safe uniqueness and draft-07 stored contact grammar.
