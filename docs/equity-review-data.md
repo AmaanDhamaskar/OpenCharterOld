@@ -81,6 +81,9 @@ approval consumption.
 
 ## Consistency and diagnostics
 
+Use POST for all four Supabase RPCs, send parameters in the request body and disable
+caching on the caller and any intermediary.
+
 All four functions require READ COMMITTED and use the statement snapshot without
 row locks. These reads create no decision, posting, audit record or reservation.
 The database sends each result as one scalar JSON value so a transport row limit

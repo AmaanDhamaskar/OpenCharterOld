@@ -204,10 +204,10 @@ begin
         '42501', 'private journal update');
       perform pg_temp.equity_read_denied(format('delete from public.%I', relation_case), '42501', 'private journal delete');
     end loop;
-    if role_case <> 'service_role' then
-      perform pg_temp.equity_read_denied('select public.read_approved_equity_proposal(null,null,null,null,null,null,null,null)',
-        '42501', 'worker RPC denied even with admin claims');
-    end if;
+    perform pg_temp.equity_read_assert(
+      has_function_privilege('public.read_approved_equity_proposal(uuid,uuid,uuid,timestamptz,uuid,uuid,bigint,text)',
+        'EXECUTE') = (role_case = 'service_role'),
+      'only service_role can execute the worker read RPC');
     if role_case <> 'authenticated' then
       perform pg_temp.equity_read_denied('select public.list_pending_equity_proposals(null,null,null,null)',
         '42501', 'admin list execute denied');
