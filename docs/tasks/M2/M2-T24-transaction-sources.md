@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T24-transaction-sources |
 | Base | milestone/M2 |
 | Depends on | T23 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T23.
+
+- in_progress — Sole migration executor assigned exact transaction evidence. Preserve T23 atomicity and T25 read boundaries. Expose authorized version links and distinguish missing instruments from missing consents.
