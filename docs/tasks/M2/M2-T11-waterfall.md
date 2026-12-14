@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T11-waterfall |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 confirmed correct results and the three previous fixes. Vitest object equality skips private ExactValue amounts in the golden assertions.
 
 - changes_requested — Fix 2 assigned. Compare exact scalar values and project nested values for complete golden, conservation, trace and determinism coverage. Retain independent expectations.
+
+- in_review — PR #109 at 0769c99. Fix 2 tests actual scalar and nested exact quantities, traces and conservation for all 15 golden cases. Independent third review assigned.
