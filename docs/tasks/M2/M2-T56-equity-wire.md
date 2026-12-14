@@ -34,3 +34,9 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the private command and receipt contracts. Preserve original bytes, bind exact current grants, revision and receipt identities, and keep decisions out of the worker protocol.
 
 - in_review — PR #120 at 95d1a30. Fresh independent review assigned.
+
+- changes_requested — Round 1 found excessive JSON expansion possible before validation and a prior revision one higher than T47 permits. Align filenames with T12. Fix 1 queued.
+
+- changes_requested — Fix 1 assigned. Bound structural work before parsing, split prior and resulting revision maxima and accept the same portable filenames as T12.
+
+- in_review — PR #120 at 66d2e5d. Fix 1 caps outer JSON structure before materializing data. File naming agrees with T12 and prior revisions with T47. Independent second review assigned.

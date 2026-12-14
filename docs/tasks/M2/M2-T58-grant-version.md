@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_review |
 | Branch | task/M2-T58-grant-version |
 | Base | milestone/M2 |
 | Depends on | T48 |
@@ -30,3 +30,7 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T48 to finish the preceding migration. Resolves the access race in T25 round 3 across all exact-grant comparisons.
+
+- in_progress — Sole migration executor assigned non-repeating grant identity. Cover revoke, same-ID replacement, simultaneous edits and stale decisions, preserving RLS and audit.
+
+- in_review — PR #123 at d42f53d. Fresh independent review assigned.

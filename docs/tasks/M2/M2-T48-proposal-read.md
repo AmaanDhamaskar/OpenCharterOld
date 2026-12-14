@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | done |
 | Branch | task/M2-T48-proposal-read |
 | Base | milestone/M2 |
 | Depends on | T22 |
@@ -38,3 +38,9 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 found gaps proving the worker-only execution privilege and refusal of stale transaction isolation.
 
 - changes_requested — Fix 1 assigned. Add precise execution privilege regressions, demonstrate denial at repeatable read using a disposable test, and document uncached POST calls. T58 separately protects grant version uniqueness.
+
+- in_review — PR #118 at d56aac0. Fix 1 checks direct execution privileges and denies identical calls under repeatable read. Independent second review assigned.
+
+- in_review — APPROVE. Hosted run 49283010187 passed. Independently reran the isolated races and transaction isolation checks. An authorized list succeeds at READ COMMITTED and fails at REPEATABLE READ.
+
+- done — PR #118 squash-merged. Admin list and detail, original decision receipt and worker-only execution read verified. T58 enforces grant version uniqueness.

@@ -6,8 +6,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 fail() { echo "$*" >&2; exit 1; }
 [[ $# -eq 0 ]] || fail 'Usage: bash scripts/db/equity_decision_races.sh'
 
-decision_migration=supabase/migrations/20261201002000_equity_decisions.sql
-[[ -f "$decision_migration" ]] || fail 'The Equity decision migration is missing.'
+read_migration=supabase/migrations/20261201002100_equity_proposal_reads.sql
+[[ -f "$read_migration" ]] || fail 'The Equity proposal read migration is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail "The local Docker image $image is required."
@@ -70,10 +70,14 @@ SQL
   for migration in supabase/migrations/*.sql; do
     cat "$migration"
     printf '\n'
-    if [[ "$migration" == "$decision_migration" ]]; then break; fi
+    if [[ "$migration" == "$read_migration" ]]; then break; fi
   done
   cat scripts/db/equity_decision_races.sql
 } 2>/dev/null | sql setup >/dev/null 2>&1 || fail 'Could not migrate or seed the disposable Equity decision database.'
+
+sql read_isolation < scripts/db/equity_proposal_read_isolation.sql >/dev/null 2>&1 \
+  || fail 'The authorized Equity proposal list did not pass at READ COMMITTED and return 25000 at REPEATABLE READ.'
+echo 'Authorized Equity proposal list passed at READ COMMITTED and was denied at REPEATABLE READ.'
 
 start_writer() {
   local attempt

@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T13-ocf-export |
 | Base | milestone/M2 |
 | Depends on | T12 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T12.
+
+- in_progress — Executor assigned deterministic OCF and safe CSV export. Respect T12 limits and exact metadata. Verify emitted packages through T12 and preserve fields across regrouping. T15 separately checks object relationships.

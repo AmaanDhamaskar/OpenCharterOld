@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T55-profile-navigation-test |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Ready for assignment.
 
 - in_progress — Executor assigned the shared leadership link race. Verify the directory to record to leadership transitions independently and keep all assertions.
+
+- in_review — PR #121 at df8eb9b. Fresh independent review assigned.
