@@ -21,7 +21,7 @@ import { VaultHistory, VaultVersion } from "./vault-document";
 import { VaultBackLink } from "./vault-links";
 import { VaultUpload } from "./vault-upload";
 
-function canUpload(view: RoleView, scope: WorkspaceScope) {
+function canWriteVault(view: RoleView, scope: WorkspaceScope) {
   // Counsel and Finance can read Equity when scoped for it. The worker checks writes again.
   return (
     Boolean(getWorkspace(view, scope)) &&
@@ -79,7 +79,7 @@ export async function VaultPage({
     workspaceScope: scope,
     expectedCompanyId: membership.company_id,
   };
-  const user = canUpload(view, scope) ? await getSessionUser() : null;
+  const user = canWriteVault(view, scope) ? await getSessionUser() : null;
   const identity = user && {
     expectedCompanyId: membership.company_id,
     expectedUserId: user.id,
@@ -109,7 +109,9 @@ export async function VaultPage({
                       scope,
                       folder: query.folder,
                       destinations: workspaceScopeSchema.options
-                        .filter((destination) => canUpload(view, destination))
+                        .filter((destination) =>
+                          canWriteVault(view, destination),
+                        )
                         .map((destination) => ({
                           scope: destination,
                           canMarkPrivileged:
@@ -139,6 +141,7 @@ export async function VaultPage({
           scope={scope}
           page={page}
           before={query.before}
+          canEdit={Boolean(identity)}
           uploadAction={
             identity && (
               <VaultUpload
