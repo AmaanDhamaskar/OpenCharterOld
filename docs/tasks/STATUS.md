@@ -137,7 +137,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T72](M1/M1-T72-history-sources.md) | Verify exact source links for workspace history | done | `task/M1-T72-history-sources` | 2 | PR #84 squash-merged. The helper resolves exact source links for an explicitly selected event. T22 owns timeline integration. |
 | [M1-T73](M1/M1-T73-viewer-citations.md) | Show an exact citation on one authorized page at a time | done | `task/M1-T73-viewer-citations` | 1 | PR #86 squash-merged. T17 can present one authorized page and focus the exact occurrence without preloading the entire file. |
 | [M1-T74](M1/M1-T74-history-presentation.md) | Describe historical states and event changes for the timeline | done | `task/M1-T74-history-presentation` | 2 | PR #92 squash-merged. Round 2 approved. Typed snapshots and change details preserve exact references for T22. |
-| [M1-T75](M1/M1-T75-task-layout.md) | Check milestone folders and task links in CI | in_review | `task/M1-T75-task-layout` | 3 | PR #93 at c960dd3. Fresh fourth review assigned after narrowing detection to the template and the Task column. |
+| [M1-T75](M1/M1-T75-task-layout.md) | Check milestone folders and task links in CI | changes_requested | `task/M1-T75-task-layout` | 4 | Round 4 verified all 95 task files and previous regressions. The Task column still skips a lowercase duplicate or dangling ID. |
 
 ## Local verification environment
 

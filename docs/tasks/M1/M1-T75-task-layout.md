@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T75-task-layout |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -59,3 +59,5 @@ The task is to enforce the repository’s file layout and links. Keep validation
 - changes_requested — After two fixes I read the full 0460279 diff. Hosted run 49224180128 passed. Rework detection around the template and first ledger column. Executor assigned.
 
 - in_review — PR #93 at c960dd3. Fresh fourth review assigned after narrowing detection to the template and the Task column.
+
+- changes_requested — Round 4 verified all 95 task files and previous regressions. The Task column still skips a lowercase duplicate or dangling ID.
