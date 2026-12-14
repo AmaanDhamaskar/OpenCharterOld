@@ -1,0 +1,94 @@
+{
+  "actor": {
+    "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
+    "reviewSha256": "29cb81fd1155a2e471c7b9ab7442c02747dfdf131b2f412e88e6e88cdec90795"
+  },
+  "company": {
+    "batchSha256": "f3731c46eee3f035a5f5b71fff61ea5c6e4eb94af950606083c0138c478f6691",
+    "reviewSha256": "3eab1556e7ecfb72f2bcd0c15055f344920b7ee38dfb8a9b1ca6a71c6a01bf68"
+  },
+  "decimal": {
+    "batchSha256": "34b5c35e5b55fef304353361ed0a637af09c1e57117f9c3bd1869e0edcedf6f6",
+    "reviewSha256": "826b7780dc0838b71fda90dcc128b365b39c84d3fc9dfd0410cfbb539e6541ec"
+  },
+  "evidence": {
+    "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
+    "reviewSha256": "bd360538f56b5b880b5c1ee983a08cc80a5b4d6d5688f17cd7bd15d2961880aa"
+  },
+  "evidence_order": {
+    "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
+    "reviewSha256": "c829bc4c9e733ded444ee7d29166a030c6d9e23fd59f45f20a8b9672b60bbae1"
+  },
+  "grant_time": {
+    "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
+    "reviewSha256": "de27d284d75ae70ab3020edb6b0fb685c2ed2af44ae0115562aa0cbd161bcc8d"
+  },
+  "import": {
+    "batchSha256": "de6bebaf9f834337334b8f86fe63db6e465612f6890bce8a351ed631d51a8309",
+    "reviewSha256": "ce9a49bcec5d8f23c7397eed22142aab902779e67c38302e499a2b54872e2a5e"
+  },
+  "import_context": {
+    "batchSha256": "de6bebaf9f834337334b8f86fe63db6e465612f6890bce8a351ed631d51a8309",
+    "reviewSha256": "9c3756d93857ff2f4e7a079f138c1ea466a611bd96446a5fd64c876c4577cfa0"
+  },
+  "jsonb_keys": {
+    "batchSha256": "aa8d06dc3eeec522ea55616a7646e61d3a7330d39a67a8d1e943cedd107e3c6b",
+    "reviewSha256": "3471f3f7e0360177337ddd3c81475bc144c9a913f4435bcf2d1d4ca8a1b4d0d6"
+  },
+  "membership": {
+    "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
+    "reviewSha256": "84cf79feef023051152f14817446aa9ee6099cd9c9cad30d8c2750c1e304f043"
+  },
+  "native": {
+    "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
+    "reviewSha256": "42ff74d4e38df3569c4a92b930d4f60bee5700a5d76a189f03d6b30ebad7d0d7"
+  },
+  "native_import_objects": {
+    "batchSha256": "52bfaff9177d11c996bb58b106ff976f88861296fcb695dd23ed8d6c48bcff4d",
+    "reviewSha256": "83d04804ba520d6ab07b4ecbf03da85a769f46595994d8b6b93e53ece5925ed9"
+  },
+  "negative_epoch": {
+    "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
+    "reviewSha256": "c131697b79c628e6cbc5ed53fbce626851100abf313b24230ab26fc6ead4c463"
+  },
+  "no_comments": {
+    "batchSha256": "de6bebaf9f834337334b8f86fe63db6e465612f6890bce8a351ed631d51a8309",
+    "reviewSha256": "f1ff317ce8da5c195802a7bbbb19d18dd4c05c70e43aca9c33f362e7a6d86e0b"
+  },
+  "no_evidence": {
+    "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
+    "reviewSha256": "33df3371a46118b9c35e9682ef19709d45357d47a23c397ad75790010135615f"
+  },
+  "object_order": {
+    "batchSha256": "7c18cf536110cb7ede7b3ad9ce9a38c3e665282b240790ecdc0b90973740fc29",
+    "reviewSha256": "106f5518445496a7cd0561c87a8607ae6d31173c93c9113229d0edd459c4db9c"
+  },
+  "plain_integer": {
+    "batchSha256": "a97a156729143863a225aec833d321c6717c410322b457d25067e685074003e4",
+    "reviewSha256": "c8fc50aa898af127f81c6599c5d1e1b6624c8f9cb054e3e3f841e8158880fad2"
+  },
+  "proposal_time": {
+    "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
+    "reviewSha256": "da0b73f9c8beaa2c07759071a7d47bd0f0e12feb545caba7e981a4faa201808a"
+  },
+  "request": {
+    "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
+    "reviewSha256": "8ff7dd7afe9de517fdbe07ab9ce463b3d261729e4b85942d940ee16c81550a7b"
+  },
+  "revision": {
+    "batchSha256": "1ed06c2a31726ed99178c9e8a2e625dfc8e5657974a6674b54f76b79318910a3",
+    "reviewSha256": "51df304bf0500d8942f98d9a08a515e572ca6252e785f55135f902b8665c28fd"
+  },
+  "scaled_integer": {
+    "batchSha256": "4b7a87bac4729b6e62bb6f71d9c6bf9a5c07c4e34cf6b374e181f0491dc88dc4",
+    "reviewSha256": "0fceb39875a95455a10e4aec84c18fec9460bf0186fc627ba4bdb77e49cee552"
+  },
+  "submission": {
+    "batchSha256": "a20022fa450dec3cc8a7343706c32a0d5dd3c3430eb718e368d1c554dfe5002c",
+    "reviewSha256": "f1766cd0252471a0324339e87668a8347fdce14718be668dbd9ddeaf69997729"
+  },
+  "whole_epoch": {
+    "batchSha256": "6c7b99670212efb422e5b9abb7329e2e3afaac6a71e61aa7d7d6cd87c3cb2ed5",
+    "reviewSha256": "62592a939047ac784615f3d1e0b1f4dd326dfc5f013a58db433c8355f6fb5864"
+  }
+}

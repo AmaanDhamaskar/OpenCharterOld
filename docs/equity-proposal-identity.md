@@ -1,0 +1,21 @@
+# Equity proposal identity
+
+The internal `packages/equity/src/ocf/proposal-identity.ts` helper computes the [posting batch digest](equity-storage.md#approval-and-batch-identity) and [proposal review digest](equity-proposals.md#identity-and-retries). Both use SHA-256 over PostgreSQL 17 UTF-8 JSONB text. The batch digest covers the company, intent, expected ledger revision and complete ordered objects. The review digest covers the request and submission IDs, proposer and membership IDs, exact membership and proposal timestamps, computed batch digest, ordered evidence and import context.
+
+## Calling the helper
+
+Pass the complete bounded JSON after [byte decoding](ocf-json.md), official OCF schema validation and proposal metadata validation. Preserve array order, all fields and the exact strings used for OCF decimals and import metadata. Represent the absence of import context as `null` on native proposals. On imports, pass the validated context object, keeping omitted optional fields absent. The helper accepts canonical lowercase UUID strings, a canonical decimal revision string from `0` through `9223372036854775806`, and ISO timestamps in years 0001 through 9999. Timestamps require a full Gregorian date and time with seconds, up to six fractional digits, and either `Z` or a signed `HH:MM` offset through `15:59`. Pass the exact database strings without converting them through a JavaScript `Date`.
+
+`computeProposalIdentity(input)` returns both lowercase hex digests. To check a proposal for review or execution, use `verifyProposalIdentity(input, expected)` and provide both digests from a separate, authorized binding to the same company and proposal. A self-consistent set of digests carried by the data being checked cannot establish that binding. Continue to apply the caller's company scope, current authorization, approval, revision and ledger validations.
+
+The JSONB representation orders object keys by UTF-8 byte length and then by byte value. It preserves array order and retains each string's Unicode characters without normalization. JSON numbers in the decoded payload are safe canonical integers. PostgreSQL can retain a decimal scale on a JSONB number such as `2.0`. If decoding has erased a scale that was stored in PostgreSQL, verification against its independently supplied digest fails. Keep exact decimals in strings. The import context's package digest binds the original import package separately. Recomputing the batch and review digests does not verify original file bytes.
+
+The proposal input uses the existing OCF limits for depth, nodes, array entries, object keys and text. The database framing limits apply to JSONB text bytes, with up to 4,096 objects and 8 MiB for the object array, 8,192 links and 2 MiB for evidence, and 64 KiB for import context. The helper returns a fixed message and code on failure. The codes are `unsafe_input` for unsupported values or metadata, `input_limit` for exceeded bounds and `identity_mismatch` when either digest differs. Failures include neither digests nor proposal data.
+
+## Independent vectors
+
+The unit tests pin synthetic known answers returned by the two PostgreSQL functions. The read-only query in [proposal-identity.vectors.sql](../packages/equity/src/ocf/proposal-identity.vectors.sql) provides the inputs and queries the existing functions directly. The query includes JSONB-only probes for key ordering and numeric scale beyond the official OCF object schemas.
+
+To reproduce the vectors on the local development database, confirm the M1 migration baseline through `20261201001700` and PostgreSQL 17 with UTF-8 encoding. Use one local Unix-socket session with `ON_ERROR_STOP`. Begin a transaction, load migrations `20261201001800` through `20261201002000` with a short lock timeout, run the vector query, and roll back in that session. The named rows contain only synthetic vector digests. Confirm the new relations are absent after rollback and compare the output to [proposal-identity.vectors.json](../packages/equity/src/ocf/proposal-identity.vectors.json).
+
+The helper uses the existing Node.js 24 `node:crypto` API and is licensed under AGPL-3.0-or-later. It requires no configuration changes or additional dependencies.
