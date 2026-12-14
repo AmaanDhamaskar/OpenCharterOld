@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T19-record-ui |
 | Base | milestone/M1 |
 | Depends on | T03, T10, T32, T36, T37, T46, T55, T69 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the company profile and existing directory and appointment links. Use T46 and exact T55 paths. Reuse T69’s distinction between same-title documents, preserve stale-edit checks and defer stock-class facts to OCF in M2.
 
 - in_review — PR #87 at f1d6577. Fresh independent review assigned.
+
+- changes_requested — Round 1 found a native GET fallback for profile data, a false confirmation on evidence-only submissions and ambiguous saved link labels.
