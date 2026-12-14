@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T70-worker-restart-test |
 | Base | milestone/M2 |
 | Depends on | T26 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #129 at 5362c53. Fixed diagnostics and request assertions. Independent second review assigned.
 
 - in_review — APPROVE. Hosted run 49308436142 passed. Independent review confirmed all ten repeated restart checks and safe failure output.
+
+- done — PR #129 squash-merged. Worker fixture uses distinct ports and checks readiness before each claim. No runtime change.
