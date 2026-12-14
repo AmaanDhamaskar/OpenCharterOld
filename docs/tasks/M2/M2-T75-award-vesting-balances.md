@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T75-award-vesting-balances |
 | Base | milestone/M2 |
-| Depends on | T17, T18 |
+| Depends on | T17, T18, T79 |
 | Requirements | EQ-3, EQ-4, EQ-7, EQ-9, EQ-10, EQ-17 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T17, T18.
+
+- todo — Reconcile award successors using T79 effective classes. Retain source restrictions through early exercise.

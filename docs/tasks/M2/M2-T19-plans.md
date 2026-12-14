@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T19-plans |
 | Base | milestone/M2 |
-| Depends on | T17, T18 |
+| Depends on | T17, T18, T79 |
 | Requirements | EQ-6, EQ-7, EQ-8, EQ-9, EQ-17 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T17, T18.
+
+- todo — Use T79 for plan and class continuity when following transfer and cancellation balances.

@@ -161,7 +161,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T16](M2/M2-T16-stock-replay.md) | Replay stock issues and changes in ownership | done | `task/M2-T16-stock-replay` | 2 | PR #134 squash-merged. Stock replay approved in round 2. Both same-day acceptance orders pass. T17 reconciles linked instruments. |
 | [M2-T17](M2/M2-T17-instrument-replay.md) | Replay grants, warrants and convertible instruments | changes_requested | `task/M2-T17-instrument-replay` | 1 | Fix 1 assigned. Support native Node 24, order retained quantities before retirement and compare effective class and exact same-currency prices while preserving raw terms. |
 | [M2-T18](M2/M2-T18-vesting.md) | Replay vesting dates, cliffs and acceleration | in_progress | `task/M2-T18-vesting` | 0 | Executor assigned T64 and T65 composition, materialized dates, termination and acceleration per security and cutoff. T75 owns award consumption, exercise eligibility and resulting stock restrictions. |
-| [M2-T19](M2/M2-T19-plans.md) | Calculate equity plan commitments and reserves | todo | `task/M2-T19-plans` | 0 | Wait for T17, T18. |
+| [M2-T19](M2/M2-T19-plans.md) | Calculate equity plan commitments and reserves | todo | `task/M2-T19-plans` | 0 | Use T79 for plan and class continuity when following transfer and cancellation balances. |
 | [M2-T20](M2/M2-T20-cap-table.md) | Assemble point-in-time cap tables by class and stakeholder | todo | `task/M2-T20-cap-table` | 0 | Use T75 for remaining vested balances, pending releases and early-exercise restrictions. Include T74 warrant quantities and provenance. |
 | [M2-T21](M2/M2-T21-ledger-checks.md) | Flag share, valuation, approval and evidence exceptions | todo | `task/M2-T21-ledger-checks` | 0 | Wait for T20. |
 | [M2-T22](M2/M2-T22-approval-requests.md) | Record immutable Equity proposals and explicit admin decisions | done | `task/M2-T22-approval-requests` | 2 | PR #112 squash-merged. One explicit admin decision per proposal with exact digest and grant versions. Decision and audit commit together. |
@@ -217,10 +217,11 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T72](M2/M2-T72-review-metadata.md) | Verify admin queue pages and historical decision receipts | done | `task/M2-T72-review-metadata` | 1 | PR #139 squash-merged. Admin queue and historical receipt checks approved in round 1. T60 owns the full payloads and server export. |
 | [M2-T73](M2/M2-T73-posted-evidence-reader.md) | Load authorized instrument and consent links with a ledger snapshot | in_progress | `task/M2-T73-posted-evidence-reader` | 0 | Executor assigned the shared T24 evidence read. Support TX_ and both stakeholder change events. Inject bounded decoding from the server caller so core stays independent of Equity. T60 exposes the T71 decoder. |
 | [M2-T74](M2/M2-T74-warrant-replay.md) | Reconcile warrant exercises and outstanding rights | in_review | `task/M2-T74-warrant-replay` | 0 | PR #141 at 16a3242. Fresh independent review assigned. |
-| [M2-T75](M2/M2-T75-award-vesting-balances.md) | Reconcile award movements with vesting and exercise windows | todo | `task/M2-T75-award-vesting-balances` | 0 | Wait for T17, T18. |
+| [M2-T75](M2/M2-T75-award-vesting-balances.md) | Reconcile award movements with vesting and exercise windows | todo | `task/M2-T75-award-vesting-balances` | 0 | Reconcile award successors using T79 effective classes. Retain source restrictions through early exercise. |
 | [M2-T76](M2/M2-T76-export-receipt.md) | Verify an authorized export receipt and manifest context | todo | `task/M2-T76-export-receipt` | 0 | Wait for T53, T60, T66. |
 | [M2-T77](M2/M2-T77-proposal-submission.md) | Stage native and import proposals from the web server | todo | `task/M2-T77-proposal-submission` | 0 | Wait for T57, T60, T66. |
 | [M2-T78](M2/M2-T78-decision-client.md) | Bind an explicit admin decision to an exact reviewed proposal | todo | `task/M2-T78-decision-client` | 0 | Wait for T22, T57, T60, T67. |
+| [M2-T79](M2/M2-T79-award-class-continuity.md) | Resolve effective classes on award successors | todo | `task/M2-T79-award-class-continuity` | 0 | Wait for T15, T17. |
 
 ## Local verification environment
 
