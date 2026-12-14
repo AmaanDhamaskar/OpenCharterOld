@@ -1,5 +1,19 @@
 # Upload a document or version from the browser
 
+Open **Upload document** in a writable vault. Choose a workspace you can write to, select a
+folder and enter a title. The active workspace and folder filter supply the initial selections.
+In Legal, authorized counsel and admins can mark a new document **Privileged**. Counsel can
+reach the Legal vault from **Open vault** on the Legal workspace page.
+
+Open **Upload new version** in a document's version history. The dialog identifies the current
+version it will append after and shows the workspace and privilege inherited by the new version.
+The vault opens the document's version history once the upload is confirmed. **Stop waiting**
+cancels the browser request. The upload may have committed by then, so **Retry upload** resends
+the same submission. If the head has changed, **Reload document** reads the latest history
+before starting another submission.
+
+## Browser request
+
 Send a same-origin `POST /api/vault/upload` with the signed-in browser's cookies and
 `Content-Type: application/json`. The route checks the browser's `Origin` and the request's
 `Host` against the public origin in `APP_URL`. A supplied `Sec-Fetch-Site` must be
@@ -111,5 +125,6 @@ receive the body, up to 10 seconds for an append's scoped metadata lookup and up
 including while either exchange is verifying the session. An operation may already have
 committed by the time cancellation arrives.
 
-The web route uses the workspace versions of Node.js 24 LTS, Next.js 16.4.6 (MIT) and
-Zod 4.6.7 (MIT). It adds no dependencies. [Private worker upload contract](worker-vault.md)
+The upload uses the workspace versions of Node.js 24 LTS, Next.js 16.4.6 (MIT),
+React 19.3.1 (MIT) and Zod 4.6.7 (MIT). There are no new configuration settings or dependencies.
+[Private worker upload contract](worker-vault.md)

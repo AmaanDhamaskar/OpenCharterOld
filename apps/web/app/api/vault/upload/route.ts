@@ -1,40 +1,16 @@
 import "server-only";
 
-import { z } from "zod";
 import { appOrigin } from "../../../../lib/auth/config";
 import { VaultError, vaultJson } from "../../../../lib/vault";
-import { vaultVersionNumberSchema } from "../../../../lib/vault/browse-inputs";
 import { getVaultVersion } from "../../../../lib/vault/listing";
+import { vaultUploadReceiptSchema } from "../../../../lib/vault/upload-fields";
 import {
   appendUploadPayload,
   createUploadPayload,
   readUploadInput,
-  uploadFileLimit,
 } from "../../../../lib/vault/upload-input";
 
 export const runtime = "nodejs";
-
-const receiptId = z.guid().refine((value) => value === value.toLowerCase());
-const receiptSchema = z.strictObject({
-  company_id: receiptId,
-  document_id: receiptId,
-  document_version_id: receiptId,
-  version_number: vaultVersionNumberSchema,
-  media_type: z.enum([
-    "application/pdf",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  ]),
-  size_bytes: z.int().min(1).max(uploadFileLimit),
-  created_at: z.iso
-    .datetime({ offset: true })
-    .refine(
-      (value) =>
-        !value.startsWith("0000-") &&
-        /T\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/u.test(value),
-    ),
-  created_by: receiptId,
-});
 
 const headers = {
   "Cache-Control": "no-store",
@@ -92,7 +68,7 @@ export async function POST(request: Request) {
         "upload",
         input,
         createUploadPayload,
-        receiptSchema,
+        vaultUploadReceiptSchema,
         controls,
       );
     } else {
@@ -114,7 +90,7 @@ export async function POST(request: Request) {
         "upload",
         payload,
         appendUploadPayload,
-        receiptSchema,
+        vaultUploadReceiptSchema,
         controls,
       );
     }
