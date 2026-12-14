@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #137 at 6b01ca4. Fresh independent review assigned.
 
 - changes_requested — Round 1 requires the two CE stakeholder transaction types on submission and read, foreign-grant denial and per-version catalog removal coverage. Queued for the next executor.
+
+- changes_requested — Fix 1 assigned. Align proposal and read transaction classification in the new migration and prove the read-side denials under grant and catalog changes.
