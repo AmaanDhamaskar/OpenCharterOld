@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T47-proposal-storage |
 | Base | milestone/M2 |
 | Depends on | T04, T06 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T04, T06.
+
+- in_progress — Sole migration assignment after T06. Bind worker-validated proposals and source evidence immutably to the verified grant and ledger revision. No decisions or posting.

@@ -189,7 +189,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T44](M2/M2-T44-saved-scenarios.md) | Save, duplicate and compare named scenarios | todo | `task/M2-T44-saved-scenarios` | 0 | Wait for T41, T43. |
 | [M2-T45](M2/M2-T45-scenario-sharing.md) | Approve and revoke read-only scenario links | todo | `task/M2-T45-scenario-sharing` | 0 | Wait for T43, T44. |
 | [M2-T46](M2/M2-T46-equity-exit.md) | Prove the M2 OCF and published SAFE exit tests | todo | `task/M2-T46-equity-exit` | 0 | Wait for T14, T30, T31, T34, T35, T36, T37, T39, T42, T45. |
-| [M2-T47](M2/M2-T47-proposal-storage.md) | Store immutable validated Equity proposals | todo | `task/M2-T47-proposal-storage` | 0 | Wait for T04, T06. |
+| [M2-T47](M2/M2-T47-proposal-storage.md) | Store immutable validated Equity proposals | in_progress | `task/M2-T47-proposal-storage` | 0 | Sole migration assignment after T06. Bind worker-validated proposals and source evidence immutably to the verified grant and ledger revision. No decisions or posting. |
 | [M2-T48](M2/M2-T48-proposal-read.md) | Retrieve exact Equity review and execution inputs | todo | `task/M2-T48-proposal-read` | 0 | Wait for T22. |
 
 ## Local verification environment
