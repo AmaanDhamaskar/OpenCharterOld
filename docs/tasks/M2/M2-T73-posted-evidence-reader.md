@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the shared T24 evidence read. Support TX_ and both stakeholder change events. Inject bounded decoding from the server caller so core stays independent of Equity. T60 exposes the T71 decoder.
 
 - in_review — PR #144 at a2a083f. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49332637334 passed. The first run timed out in the existing Vault scope browser test. Rerunning the failed job on the same commit passed. Independent checks covered exact caller, grant, head and evidence pages with the T71 decoder.
