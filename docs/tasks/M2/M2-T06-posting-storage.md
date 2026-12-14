@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T06-posting-storage |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #102 at e579ba5. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49260442351 passed. Independent approval. Orchestrator also reran all 16 SQL suites with confirmed rollback.
+
+- done — PR #102 squash-merged. Immutable storage and private posting journal. Direct writes denied. T22–T24 and T27–T28 supply recorded approval, evidence and the validated write path.
