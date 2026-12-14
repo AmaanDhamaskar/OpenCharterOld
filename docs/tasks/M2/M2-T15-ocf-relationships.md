@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #114 at aa6e389. Fix 1 covers award returns, plan preservation and transitive vesting order. Independent second review assigned.
 
 - changes_requested — Round 2 verified vesting order on 80 graphs. Remaining gaps affect planless balances, award class eligibility and same-day capitalization dependencies.
+
+- changes_requested — Fix 2 assigned. Preserve absence of a plan on balances, enforce plan class eligibility for both exercise and release including inherited plans, and order explicitly included capitalization securities before conversion.
