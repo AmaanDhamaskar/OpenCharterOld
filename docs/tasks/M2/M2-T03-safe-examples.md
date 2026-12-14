@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned on PR #99. Correct Series Seed citation and enforce recipient and basis in fixture checks.
 
 - in_review — PR #99 at 2861c76. Fix 1 corrects the Series Seed citation and checks the recipient and conversion basis. Independent second review assigned.
+
+- in_review — APPROVE. Hosted run 49260611898 passed. Both worked examples reproduced, citations verified and both negative mutations rejected.
