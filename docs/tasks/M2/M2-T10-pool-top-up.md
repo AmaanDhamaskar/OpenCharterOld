@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T10-pool-top-up |
 | Base | milestone/M2 |
 | Depends on | T02 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — PR #105 round 1 verified 4,000 synthetic cases. Re-reading a changing timing or rounding field can violate the target and budget.
 
 - changes_requested — Fix 1 assigned. Use a consistent snapshot for every term, exercise changing properties and verify the ownership fractions individually.
+
+- in_review — PR #105 at b2aeaaa. Fix 1 captures every term once and verifies all ownership fractions and both timing cases. Independent second review assigned.
