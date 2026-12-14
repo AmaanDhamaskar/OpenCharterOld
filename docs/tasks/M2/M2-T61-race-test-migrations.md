@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T61-race-test-migrations |
 | Base | milestone/M2 |
 | Depends on | T48 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #125 at 157477b. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49291052656 passed. Local rollback, vault and term race suites passed. Repeat with T58 integrated.
+
+- done — PR #125 squash-merged. Both race suites passed against 21 migrations. Repeat with T58 integrated.
