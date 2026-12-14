@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 assigned. Reject unsupported keys throughout the round, scenario and instrument definitions. Cover selective financing and reject sparse or inherited entries.
 
 - in_review — PR #108 at 356aa9e. Fix 2 rejects unsupported capitalization fields and sparse or inherited entries. Reordered results compare exact ratios. Independent third review assigned.
+
+- in_review — APPROVE. Hosted run 49273826116 passed. Both published cases and 800 independent synthetic cases verified. Explicit 128-step limit tested.
