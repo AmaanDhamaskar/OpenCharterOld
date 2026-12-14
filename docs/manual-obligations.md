@@ -5,6 +5,26 @@ workspace is the authority for current rows, exact evidence and history. The dat
 membership and scope. Admins have implicit Compliance access. Members and finance operators need an
 explicit Compliance assignment. [Decision 0012](decisions/0012-manual-obligations.md)
 
+## Compliance workspace
+
+Open `/compliance` to see obligations. Finance users find the list under Filing tracker. Use All,
+Open or Completed to filter the list, or add an obligation at `/compliance/obligations/new`. Each
+obligation has a detail page at `/compliance/obligations/<id>`. Open rows can be edited or completed
+from that page. Dates and editable text stay out of the address bar, including when paging through
+the list. The Record page links to Compliance after checking current access.
+
+An invalid submission keeps the entered values and displays correction guidance beside each
+affected field. Focus moves to the first field to correct. The title and rule reference each
+allow 200 Unicode scalar values. The source citation allows 1,000.
+
+Completion records one exact evidence version. The picker and completed record display the
+document ID alongside its title to distinguish documents with the same name. Follow the evidence
+link to see that exact vault version. A conflict requires a fresh read before another submission.
+
+T22 can use `/compliance/timeline` for history and link back to `/compliance` or to the relevant
+`/compliance/obligations/<id>` detail. History evidence links should keep using exact scoped vault
+version paths. This UI adds no dependency or deployment configuration.
+
 ## T21 reads and writes
 
 Import the internal server helpers from `apps/web/lib/compliance/operations.ts`. Each call verifies
@@ -16,7 +36,7 @@ and existing RLS. All table reads are scoped by `company_id`.
 | `getComplianceAccess()` | Import from `apps/web/lib/compliance/access.ts`. Use its `{ companyId, userId, role }` for navigation, direct route access and capturing the company in the create action. |
 | `listObligations({ status?, limit?, cursor? })` | Returns `{ items, nextCursor }` ordered by ascending `due_on, id`. Omit status for both `open` and `completed`. Page size is 1–50, with a default of 20. Pass `{ dueOn, id }` from `nextCursor` unchanged with the same filters. A null cursor ends pagination. Restart from the first page when filters change. |
 | `getObligation({ obligationId })` | Returns the exact row or null for a missing or inaccessible row. |
-| `getObligationOwnerChoices(displayed?)` | Returns `{ userId, label }[]`. For an edit, supply the displayed target defined below. Admins receive eligible company users through `list_company_membership_access`, paged by user ID in batches of up to 100 under the operation deadline. The helper rechecks the acting admin's own membership before returning labels. Other users receive themselves and, on an edit, the current owner if different. The save RPC checks whether an existing owner is still eligible. Use `owner_id` as an identifier and render labels as text. |
+| `getObligationOwnerChoices(displayed?)` | Returns `{ userId, label }[]`. Supply `{ companyId }` for the displayed company or the full displayed target for an edit. Admins receive eligible company users through `list_company_membership_access`, paged by user ID in batches of up to 100 under the operation deadline. The helper rechecks the acting admin's own membership before returning labels. Other users receive themselves and, on an edit, the current owner if different. The save RPC checks whether an existing owner is still eligible. Use `owner_id` as an identifier and render labels as text. |
 | `saveObligation(displayed, fields)` | Pass the captured `{ companyId }` for creation or `{ companyId, obligationId, revision }` for edits. The fields are `title`, `kind`, `cadence`, `due_on`, `owner_id`, `rule_reference`, `source_citation` and `last_reviewed_on`. A save with identical fields preserves the revision and event history. |
 | `closeObligation(displayed, { documentId, versionId })` | Pass the captured `{ companyId, obligationId, revision }`. Submit an exact version of a nonprivileged Compliance document in the same company. Closing preserves the recorded owner, including after their membership has ended. |
 | `resolveObligationEvidence({ obligationId })` | Reads the obligation and resolves its recorded evidence under the current user's session. Returns `{ documentId, versionId, title, versionNumber }` or null when the row or evidence is unavailable or the row is open. Use both IDs for navigation. |

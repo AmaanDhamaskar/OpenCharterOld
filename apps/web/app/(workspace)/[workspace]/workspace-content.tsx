@@ -1,6 +1,7 @@
 import type { RoleView, WorkspaceScope } from "@opencharter/core";
 import { EmptyState, PageHeader, Tabs } from "@opencharter/ui";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { vaultPath } from "../../../lib/vault/paths";
 import {
   canOpenCompanyPage,
@@ -71,9 +72,11 @@ const operatorTools: Record<
 export function WorkspaceContent({
   workspace,
   view,
+  filingTracker,
 }: {
   workspace: Workspace;
   view: RoleView;
+  filingTracker?: ReactNode;
 }) {
   const copy = workspacePages[workspace.scope];
   const showPrivileged = canOpenCompanyPage(view, "privileged");
@@ -98,23 +101,28 @@ export function WorkspaceContent({
           items={tools.map((tool) => ({
             value: tool,
             label: operatorTools[tool].label,
-            content: (
-              <EmptyState
-                title={operatorTools[tool].emptyTitle}
-                description={operatorTools[tool].description}
-                action={
-                  tool === "privileged_notes" ? <PrivilegedLink /> : undefined
-                }
-              />
-            ),
+            content:
+              tool === "filing_tracker" && filingTracker ? (
+                filingTracker
+              ) : (
+                <EmptyState
+                  title={operatorTools[tool].emptyTitle}
+                  description={operatorTools[tool].description}
+                  action={
+                    tool === "privileged_notes" ? <PrivilegedLink /> : undefined
+                  }
+                />
+              ),
           }))}
         />
       ) : (
-        <EmptyState
-          title={copy.emptyTitle}
-          description={copy.description}
-          action={getWorkspaceAction(workspace.scope, showPrivileged)}
-        />
+        (filingTracker ?? (
+          <EmptyState
+            title={copy.emptyTitle}
+            description={copy.description}
+            action={getWorkspaceAction(workspace.scope, showPrivileged)}
+          />
+        ))
       )}
     </>
   );

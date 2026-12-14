@@ -124,14 +124,19 @@ async function readDisplayedOpen(
   return row;
 }
 
-export async function getObligationOwnerChoices(displayed?: ObligationTarget) {
+export async function getObligationOwnerChoices(
+  displayed?: ObligationCompanyTarget | ObligationTarget,
+) {
   const target =
-    displayed === undefined
-      ? undefined
-      : parse(obligationTarget, displayed, "invalid_request");
+    displayed && "obligationId" in displayed
+      ? parse(obligationTarget, displayed, "invalid_request")
+      : undefined;
+  const company =
+    target ?? (displayed && parse(companyTarget, displayed, "invalid_request"));
   return withComplianceSession(async (session) => {
     const { access, request } = session;
-    const current = target && (await readDisplayedOpen(session, target));
+    if (company) requireCompany(session, company.companyId);
+    const current = target ? await readDisplayedOpen(session, target) : null;
     const self = { userId: access.userId, label: "You" };
     if (access.role !== "admin") {
       // Membership RLS permits no lookup of a different current owner's eligibility.
