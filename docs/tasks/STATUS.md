@@ -16,18 +16,18 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 ## Resume checkpoint
 
-The [M1 review](../reviews/M1.md) passed on 2026-12-14. All 75 tasks merged after independent review. The clean checkout passed the complete suite and the signed-document exit test. The loopback development project now has all 17 migrations. No disposable browser project remains.
+M2 Equity starts from main at 236df73 after the [M1 review](../reviews/M1.md) and [PR #97](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/97). Use the [milestone folder convention](../agents/ORCHESTRATION.md#3-task-files) for each new task, including fixes. The unit suite verifies every task file and ledger link.
 
 The GitHub repository for this build is AmaanDhamaskar/OpenCharterOld. Local snapshots and published commits can have different commit IDs. Verify tree IDs and publish through the GitHub connector with expected branch heads. Do not touch the original Supabase project named stack. Use the development project opencharter on ports 54821/54822/54824/54825 only for approved migrations. Use isolated projects for task verification. Serialize browser builds on this host.
 
-[PR #97](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/97) merged into main at `af955e7` after [CI passed](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/49255091008). Next, start M2 Equity from the updated main.
+M2 arithmetic belongs only in packages/equity. Validate each stored OCF payload against pinned official schemas. No change to a ledger or sharing without recorded approval and a fresh authority check. No live models, real data, real signing or external delivery. Reserve migration work for one task at a time.
 
 ## Current state
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M1 Record and vault (merged) |
-| Milestone branch | `milestone/M1` |
+| Current milestone | M2 Equity (opened) |
+| Milestone branch | `milestone/M2` |
 | Last milestone review | [M1](../reviews/M1.md) · [PR #97](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/97) |
 
 ## Tasks
@@ -138,6 +138,11 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T73](M1/M1-T73-viewer-citations.md) | Show an exact citation on one authorized page at a time | done | `task/M1-T73-viewer-citations` | 1 | PR #86 squash-merged. T17 can present one authorized page and focus the exact occurrence without preloading the entire file. |
 | [M1-T74](M1/M1-T74-history-presentation.md) | Describe historical states and event changes for the timeline | done | `task/M1-T74-history-presentation` | 2 | PR #92 squash-merged. Round 2 approved. Typed snapshots and change details preserve exact references for T22. |
 | [M1-T75](M1/M1-T75-task-layout.md) | Check milestone folders and task links in CI | done | `task/M1-T75-task-layout` | 6 | PR #93 squash-merged. The existing unit suite now enforces milestone folders, matching metadata and one ledger link per task. Keep STATUS.md and TEMPLATE.md at the shared root. |
+
+### M2 Equity
+
+| Task | Title | State | Branch | Review rounds | Notes |
+| --- | --- | --- | --- | --- | --- |
 
 ## Local verification environment
 
