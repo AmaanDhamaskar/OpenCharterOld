@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T17-review-ui |
 | Base | milestone/M1 |
 | Depends on | T14, T16, T59, T62, T63, T66, T55, T71, T73 |
@@ -54,3 +54,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Resumed first fix after workspace restart. Keep the uncommitted changes, verify all four findings and repeat all browser stages.
 
 - changes_requested — Resumed first fix after the second workspace restart. Preserve ongoing changes, rerun checks and commit locally.
+
+- in_review — PR #90 at 0318121. Fresh second review assigned for explicit confirmation, truthful conflict notices and keyboard recovery. All three browser stages passed after the interrupted run’s ports were released.
