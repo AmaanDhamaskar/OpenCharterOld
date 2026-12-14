@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T75-task-layout |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -73,3 +73,5 @@ The task is to enforce the repository’s file layout and links. Keep validation
 - in_review — PR #93 at dda0b47. Fresh sixth review assigned to verify task paths, canonical labels and all previous findings against the documented format.
 
 - in_review — APPROVE. Hosted run 49229167074 passed. The independent reviewer verified all 95 files and the regressions from rounds 1–5. I read the final diff and verified the 198 local links.
+
+- done — PR #93 squash-merged. The existing unit suite now enforces milestone folders, matching metadata and one ledger link per task. Keep STATUS.md and TEMPLATE.md at the shared root.
