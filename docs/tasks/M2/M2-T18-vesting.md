@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T18-vesting |
 | Base | milestone/M2 |
 | Depends on | T02, T15, T64, T65 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T02, T15.
 
 - todo — Compose T64 condition graphs and T65 statements. Reconcile materialized dates, apply accelerations, termination and cutoffs, and expose the combined vesting calculation.
+
+- in_progress — Executor assigned T64 and T65 composition, materialized dates, termination and acceleration per security and cutoff. T75 owns award consumption, exercise eligibility and resulting stock restrictions.
