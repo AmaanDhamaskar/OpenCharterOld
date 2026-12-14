@@ -134,7 +134,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T69](M1/M1-T69-appointments-ui.md) | Manage officer and director appointments from the directory | done | `task/M1-T69-appointments-ui` | 2 | PR #83 squash-merged. Round 2 approved. Dated leadership terms link directory entries and immutable evidence. |
 | [M1-T70](M1/M1-T70-search-client.md) | Resolve authorized search results to current vault versions | done | `task/M1-T70-search-client` | 2 | PR #79 squash-merged. Round 2 approved. Search verifies current nonprivileged versions before navigation. T18 owns browser coverage. |
 | [M1-T71](M1/M1-T71-vault-actions-ui.md) | Edit vault metadata and download exact originals | todo | `task/M1-T71-vault-actions-ui` | 0 | Wait for T16, T35, T41, T45, T47, T55. |
-| [M1-T72](M1/M1-T72-history-sources.md) | Verify exact source links for workspace history | in_review | `task/M1-T72-history-sources` | 1 | PR #84 at d32f861. Fresh second review assigned after adding a regression for the shared ten-second selection deadline across metadata and the audited read. |
+| [M1-T72](M1/M1-T72-history-sources.md) | Verify exact source links for workspace history | in_review | `task/M1-T72-history-sources` | 2 | APPROVE. Hosted run 49193993101 passed. Independent review verified the shared deadline and 2,093 passing tests. |
 
 ## Local verification environment
 
