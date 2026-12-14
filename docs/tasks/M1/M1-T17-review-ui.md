@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix assigned for explicit confirmation of final decisions, truthful conflict feedback, visible-label matching and keyboard recovery. Include same-reviewer concurrent tabs and lost acknowledgement regressions.
 
 - changes_requested — Resumed first fix after workspace restart. Keep the uncommitted changes, verify all four findings and repeat all browser stages.
+
+- changes_requested — Resumed first fix after the second workspace restart. Preserve ongoing changes, rerun checks and commit locally.
