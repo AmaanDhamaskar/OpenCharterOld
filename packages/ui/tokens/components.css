@@ -670,6 +670,10 @@
     @apply flex flex-wrap gap-2;
   }
 
+  .oc-document-navigation {
+    @apply flex flex-wrap items-center gap-2;
+  }
+
   .oc-document-fields button {
     @apply flex w-full flex-wrap justify-between text-start;
   }
@@ -687,6 +691,12 @@
           10rem,
           1fr
         );
+    }
+    .oc-document-single > .oc-document-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .oc-document.oc-document-single[data-fields="true"] > .oc-document-layout {
+      grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr);
     }
     .oc-document nav ol {
       @apply grid;
