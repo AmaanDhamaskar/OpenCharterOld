@@ -15,6 +15,9 @@ Both OCF compensation aliases use the same calculations. `vestedQuantity` and
 whole `exercisableQuantity` and RSUs report whole `releasableQuantity`. Explicit early
 exercise can make unvested shares exercisable before termination. For schedules with
 fractional vesting, the whole shares available for exercise or release are rounded down.
+Explicit vesting rows select the smallest decimal scale that preserves every amount, up to
+T18's ten-place limit. Template schedules without fractional rows use whole-share rounding.
+Legacy condition schedules retain their stated OCF allocation policy.
 
 Each exercise or release consumes rights on its transaction date. Use the [T18 schedule](equity-vesting.md)
 from the original grant with the starts, events and accelerations visible through that date.
@@ -39,9 +42,10 @@ provides no grant termination. Vesting stops after the recorded civil date and o
 shares can be exercised from the termination date onward. Previously early-exercised stock
 keeps its schedule through termination.
 
-A recorded option exercisable on the termination date requires exactly one explicit
+A recorded option with at least one whole vested share remaining at termination requires exactly one explicit
 `termination_exercise_windows` entry matching its termination reason. There is no default
-window. Add the nonnegative integer period to the civil termination date. Days are calendar
+window. An option without a whole vested share remaining keeps its explicit expiration, if any.
+Add the nonnegative integer period to the civil termination date. Days are calendar
 days. Months and years preserve the day where possible and clamp to the last day of the
 destination month otherwise. A zero period ends on the termination date. The earlier of
 that date and the grant's explicit expiration is the last exercisable date, inclusive.
@@ -90,10 +94,12 @@ full repurchase.
 The reconciliation indexes vesting transactions once and reuses the latest per-grant schedule
 for cutoffs with the same evidence and termination state. It uses cumulative amounts and
 binary searches to check movement dates without traversing each schedule again. The per-run
-guard charges up to 150,000 estimated expansion slots for explicit rows, installments and
-evidence. It also limits weighted schedule work to 12,000,000 units. The weight covers
-additional legacy graph work, contingent calendar checks and potential historical schedule
-resolutions inside T18. An exhausted bound returns `calculation_limit` with no partial result.
+guard charges up to 150,000 estimated expansion slots for explicit rows, installments,
+dependencies and evidence. It also limits weighted schedule work to 12,000,000 units.
+The charge includes upper bounds for legacy ancestry, date propagation, and same-day
+dependency and sibling ordering, as well as contingent calendar checks and potential
+historical resolutions inside T18. An exhausted bound returns `calculation_limit` with no
+partial result.
 
 This is an internal pure calculation. There are no new configuration keys, public exports
 or dependencies. It uses the existing exact arithmetic, T05 Ajv 8.20.0 and pinned

@@ -276,6 +276,58 @@ describe("award vesting balances", () => {
     });
   });
 
+  it("preserves fractional materialized vesting while allowing only whole shares to be exercised", () => {
+    const dated = {
+      ...option,
+      quantity: "5",
+      vestings: [
+        { date: cliff, amount: "2.5000" },
+        { date: "2024-04-30", amount: "1.2" },
+        { date: "2024-05-31", amount: "1.3" },
+      ],
+    };
+    const records = [...base, template, dated];
+    const [initial] = accepted(balances(records, cliff)).outstanding;
+    expect(initial.exercisableQuantity).toBe(2n);
+    expectQuantity(initial.vestedQuantity, "2.5");
+    expectQuantity(initial.unvestedQuantity, "2.5");
+
+    const exercised = [...records, ...exercise("first-two", cliff, "2")];
+    const [position] = accepted(balances(exercised, cliff)).outstanding;
+    expect(position.exercisableQuantity).toBe(0n);
+    expectQuantity(position.vestedQuantity, "0.5");
+    expectQuantity(position.unvestedQuantity, "2.5");
+    expect(
+      balances([...exercised, ...exercise("extra", cliff, "1")], cliff),
+    ).toMatchObject({ ok: false, code: "insufficient_vested_award" });
+
+    const [stopped] = accepted(
+      balances(exercised, "2024-04-01", [
+        { ...termination, date: "2024-04-01" },
+      ]),
+    ).outstanding;
+    expect(stopped.exercisableQuantity).toBe(0n);
+    expectQuantity(stopped.vestedQuantity, "0.5");
+    expectQuantity(stopped.stoppedQuantity, "2.5");
+  });
+
+  it("keeps whole-share template rounding for integral materializations with trailing zeros", () => {
+    const dated = {
+      ...option,
+      quantity: "5",
+      vestings: [
+        { date: cliff, amount: "2.000" },
+        { date: "2024-04-30", amount: "1.00" },
+        { date: "2024-05-31", amount: "2" },
+      ],
+    };
+    const [position] = accepted(
+      balances([...base, template, dated], cliff),
+    ).outstanding;
+    expect(position.exercisableQuantity).toBe(2n);
+    expectQuantity(position.vestedQuantity, "2");
+  });
+
   it("rejects early stock settlements with ambiguous lot allocations", () => {
     const date = "2024-02-10";
     const [movement] = exercise("mixed-results", date, "10");
@@ -640,6 +692,31 @@ describe("award vesting balances", () => {
     ).toMatchObject({ ok: false, code: "unsupported_termination_window" });
   });
 
+  it("reports the stopped balance before a cliff without requiring an exercise window", () => {
+    const records = [...base, template, { ...option, early_exercisable: true }];
+    const evidence = { ...termination, date: "2024-03-30" };
+    const [position] = accepted(
+      balances(records, cliff, [evidence]),
+    ).outstanding;
+    expect(position).toMatchObject({
+      termination: evidence,
+      exercisableQuantity: 0n,
+      expiresOn: undefined,
+    });
+    expectQuantity(position.vestedQuantity, "0");
+    expectQuantity(position.unvestedQuantity, "120");
+    expectQuantity(position.stoppedQuantity, "120");
+    expect(
+      balances([...records, ...exercise("on-cliff", cliff, "1")], cliff, [
+        evidence,
+      ]),
+    ).toMatchObject({
+      ok: false,
+      code: "insufficient_vested_award",
+      sourceId: "on-cliff",
+    });
+  });
+
   it("keeps the stock lapse schedule past award expiration and stops it at recorded termination", () => {
     const dated = {
       ...option,
@@ -705,6 +782,43 @@ describe("award vesting balances", () => {
       accepted(balances([...base, template, grants[0]], start)).outstanding,
     ).toHaveLength(1);
     expect(balances([...base, template, ...grants], start)).toMatchObject({
+      ok: false,
+      code: "calculation_limit",
+    });
+  });
+
+  it("rejects aggregate legacy ancestry work across individually valid grants", () => {
+    const conditions = 300;
+    const terms = {
+      object_type: "VESTING_TERMS",
+      id: "legacy-terms",
+      name: "Fictional legacy schedule",
+      description: "A chain of absolute conditions with remainder allocations.",
+      allocation_type: "CUMULATIVE_ROUND_DOWN",
+      vesting_conditions: Array.from({ length: conditions }, (_, index) => ({
+        id: `condition-${index}`,
+        trigger: { type: "VESTING_SCHEDULE_ABSOLUTE", date: start },
+        next_condition_ids:
+          index + 1 < conditions ? [`condition-${index + 1}`] : [],
+        portion: { numerator: "1", denominator: "1", remainder: true },
+      })),
+    };
+    const grants = Array.from({ length: 250 }, (_, index) => ({
+      ...grant,
+      compensation_type: option.compensation_type,
+      exercise_price: price,
+      vesting_terms_id: terms.id,
+      id: `grant-${index}`,
+      security_id: `option-${index}`,
+      custom_id: `option-${index}`,
+    }));
+    const [position] = accepted(
+      balances([...base, terms, grants[0]], start),
+    ).outstanding;
+    expect(position.exercisableQuantity).toBe(120n);
+    // Each remainder searches its ancestors and descendants. Together the
+    // searches visit 89,700 edges per grant, before other schedule work.
+    expect(balances([...base, terms, ...grants], start)).toMatchObject({
       ok: false,
       code: "calculation_limit",
     });

@@ -32,6 +32,8 @@ type VestingFailure = Extract<ReturnType<typeof replayVesting>, { ok: false }>;
 const zero = ExactValue.fromInteger(0n);
 const MAX_SCHEDULE_WORK = 12_000_000;
 const MAX_SCHEDULE_SLOTS = 150_000;
+// Each T64 traversal can visit one more entry when it rejects at its limit.
+const LEGACY_TRAVERSAL_LIMIT = 100_001;
 
 const messages = {
   invalid_termination:
@@ -108,8 +110,9 @@ function windowEnd(grant: OcfIssuance, termination: VestingTermination) {
 
 function makeExerciseEnd(
   terminations: ReadonlyMap<string, VestingTermination>,
+  scheduleAt: Schedules,
 ) {
-  const byGrant = new Map<string, string>();
+  const byGrant = new Map<string, string | null>();
   return (award: Award, date: string) => {
     const grant = award.originalIssuance;
     const id = grant.security_id;
@@ -122,9 +125,17 @@ function makeExerciseEnd(
     )
       return award.expiresOn;
 
-    const cutoff = byGrant.get(id) ?? windowEnd(grant, termination);
-    byGrant.set(id, cutoff);
-    return minDate(award.expiresOn, cutoff);
+    let cutoff = byGrant.get(id);
+    if (cutoff === undefined) {
+      // The first applicable movement or position includes rights not yet
+      // consumed on or after termination. Later movements use the same window.
+      const projection = scheduleAt(grant, termination.date);
+      const remaining = vestedAt(projection, termination.date, award.quantity);
+      cutoff =
+        remaining.round(0, "floor") > 0n ? windowEnd(grant, termination) : null;
+      byGrant.set(id, cutoff);
+    }
+    return minDate(award.expiresOn, cutoff ?? undefined);
   };
 }
 
@@ -185,6 +196,73 @@ function upperBound<T>(
   return start;
 }
 
+function legacyScheduleCost(snapshot: Snapshot, termsId: string) {
+  const conditions = recordList(
+    snapshot.objectById(termsId)!,
+    "vesting_conditions",
+  );
+  let slots = 0;
+  let nextEdges = 0;
+  let anchorEdges = 0;
+  let starts = 0;
+  let remainders = 0;
+  let maxOccurrences = 1;
+  let maxChildren = 0;
+  let hasPeriod = false;
+  for (const condition of conditions) {
+    const trigger = recordField(condition, "trigger")!;
+    const period = recordField(trigger, "period");
+    const occurrences = Number(period?.occurrences ?? 1);
+    const children = textList(condition, "next_condition_ids").length;
+    slots += 1 + Number(period?.occurrences ?? 0);
+    nextEdges += children;
+    anchorEdges += Number(trigger.relative_to_condition_id !== undefined);
+    starts += Number(trigger.type === "VESTING_START_DATE");
+    remainders += Number(recordField(condition, "portion")?.remainder === true);
+    maxOccurrences = Math.max(maxOccurrences, occurrences);
+    maxChildren = Math.max(maxChildren, children);
+    hasPeriod ||= period !== undefined;
+  }
+
+  const edges = nextEdges + anchorEdges;
+  const expansion = 1 + slots + edges;
+  // Each ancestry search can visit every edge. Remainders search both ways,
+  // then inspect the related conditions, at most one per visit plus the root.
+  const ancestry = Math.min(
+    LEGACY_TRAVERSAL_LIMIT,
+    edges * (Number(starts === 1) + 2 * remainders),
+  );
+  // Fixed and unresolved dates propagate once in each direction, followed by
+  // a confirmation pass each way. Relative periods can hit T64's visit cap
+  // and can initialize the ranges for up to 31 possible start days.
+  const ranges = hasPeriod
+    ? 2 * LEGACY_TRAVERSAL_LIMIT + 31 * conditions.length
+    : 4 * (conditions.length + edges);
+  // Each child can have at most one installment on a date. Conflicts can
+  // group dependencies in both directions and search for a cycle per pair.
+  const siblingEntries = nextEdges * maxOccurrences;
+  const pairs = siblingEntries * Math.max(0, maxChildren - 1);
+  const orderingVisits = Math.min(
+    LEGACY_TRAVERSAL_LIMIT,
+    pairs === 0
+      ? siblingEntries
+      : 2 * siblingEntries +
+          2 * (edges + siblingEntries) +
+          pairs * (1 + edges + pairs),
+  );
+  // The same-day topological passes can also revisit the combined dependency
+  // and preference edges introduced by the bounded work above.
+  const ordering =
+    pairs === 0 ? 3 * edges + orderingVisits : 8 * (edges + orderingVisits);
+  // Indexing, dependency ordering and installment construction each make
+  // linear passes over the graph or its expansion outside these traversals.
+  const linearPasses = 12 * expansion;
+  return {
+    expansion,
+    work: linearPasses + 2 * ancestry + remainders + ranges + ordering,
+  };
+}
+
 function workPerSchedule(snapshot: Snapshot, grant: OcfIssuance) {
   const rows = recordList(grant, "vestings").length;
   const templateId = textField(grant, "vesting_template_id");
@@ -209,21 +287,22 @@ function workPerSchedule(snapshot: Snapshot, grant: OcfIssuance) {
   const termsId = textField(grant, "vesting_terms_id");
   if (termsId === undefined || rows > 0)
     return { expansion: 1 + rows, work: 1 + rows };
-  const conditions = recordList(
-    snapshot.objectById(termsId)!,
-    "vesting_conditions",
-  );
-  const slots = conditions.reduce((sum, condition) => {
-    const trigger = recordField(condition, "trigger")!;
-    const period = recordField(trigger, "period");
-    return (
-      sum +
-      1 +
-      Number(period?.occurrences ?? 0) +
-      textList(condition, "next_condition_ids").length
-    );
-  }, 0);
-  return { expansion: 1 + slots, work: 1 + slots * Math.min(64, slots) };
+  return legacyScheduleCost(snapshot, termsId);
+}
+
+function materializedShareScale(grant: OcfIssuance) {
+  let scale = 0;
+  let quantumDenominator = 1n;
+  for (const row of recordList(grant, "vestings")) {
+    const { denominator } = ExactValue.fromDecimal(textField(row, "amount")!);
+    // T18 rejects any amount outside its supported scale. Trailing zeros
+    // disappear in the reduced denominator and leave whole-share rounding intact.
+    while (scale < 10 && quantumDenominator % denominator !== 0n) {
+      scale++;
+      quantumDenominator *= 10n;
+    }
+  }
+  return scale;
 }
 
 function makeSchedules(
@@ -238,6 +317,7 @@ function makeSchedules(
       visible: number;
       terminated: boolean;
       unitCost: ReturnType<typeof workPerSchedule>;
+      shareScale: number;
       projection: Projection;
     }
   >();
@@ -270,10 +350,11 @@ function makeSchedules(
     if (work > MAX_SCHEDULE_WORK || slots > MAX_SCHEDULE_SLOTS)
       reject("calculation_limit", grant.id);
 
+    const shareScale = previous?.shareScale ?? materializedShareScale(grant);
     const result = replayVesting(
       { ...snapshot, asOf: date, transactions: evidence },
       id,
-      { termination },
+      { shareScale, termination },
     );
     if (!result.ok) throw new ReconciliationError(result);
     let total = zero;
@@ -282,7 +363,13 @@ function makeSchedules(
       return total;
     });
     const projection = { schedule: result.value, through };
-    lastByGrant.set(id, { visible, terminated, unitCost, projection });
+    lastByGrant.set(id, {
+      visible,
+      terminated,
+      unitCost,
+      shareScale,
+      projection,
+    });
     return projection;
   };
 }
@@ -508,7 +595,7 @@ export function reconcileAwardVesting(
     const terminations = terminationByGrant(snapshot, terminationEvidence);
     const evidence = vestingEvidence(snapshot);
     const scheduleAt = makeSchedules(snapshot, terminations, evidence);
-    const exerciseEnd = makeExerciseEnd(terminations);
+    const exerciseEnd = makeExerciseEnd(terminations, scheduleAt);
     const settlements = checkMovements(
       awards.movements,
       scheduleAt,
