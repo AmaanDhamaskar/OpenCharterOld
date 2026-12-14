@@ -17,13 +17,33 @@ export type UploadSelection = { workspaceScope: WorkspaceScope } & (
   | { mode: "append"; documentId: string; expectedVersionId: string }
 );
 
+async function readVaultFile(file: File, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const reader = new FileReader();
+  const abortRead = () => reader.abort();
+  signal.addEventListener("abort", abortRead, { once: true });
+  try {
+    return await new Promise<ArrayBuffer>((resolve, reject) => {
+      reader.onload = () => {
+        if (reader.result instanceof ArrayBuffer) resolve(reader.result);
+        else reject(new Error("Could not read the vault file."));
+      };
+      reader.onerror = () => reject(reader.error);
+      reader.onabort = () => reject(signal.reason);
+      reader.readAsArrayBuffer(file);
+    });
+  } finally {
+    signal.removeEventListener("abort", abortRead);
+  }
+}
+
 export async function prepareVaultUpload(
   file: File,
   identity: UploadIdentity,
   selection: UploadSelection,
   signal: AbortSignal,
 ) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  const bytes = new Uint8Array(await readVaultFile(file, signal));
   try {
     signal.throwIfAborted();
     const documentId =
@@ -49,29 +69,39 @@ export async function prepareVaultUpload(
     return {
       historyPath,
       async send(signal: AbortSignal) {
-        const response = await fetch("/api/vault/upload", {
-          method: "POST",
-          credentials: "same-origin",
-          mode: "same-origin",
-          redirect: "error",
-          headers: { "Content-Type": "application/json" },
-          body,
-          signal: AbortSignal.any([signal, AbortSignal.timeout(80_000)]),
-        });
-        if (response.status !== 200) {
-          void response.body?.cancel().catch(() => {});
-          return response.status;
+        signal.throwIfAborted();
+        const controller = new AbortController();
+        const abortRequest = () => controller.abort(signal.reason);
+        signal.addEventListener("abort", abortRequest, { once: true });
+        const deadline = setTimeout(() => controller.abort(), 80_000);
+        try {
+          const response = await fetch("/api/vault/upload", {
+            method: "POST",
+            credentials: "same-origin",
+            mode: "same-origin",
+            redirect: "error",
+            headers: { "Content-Type": "application/json" },
+            body,
+            signal: controller.signal,
+          });
+          if (response.status !== 200) {
+            void response.body?.cancel().catch(() => {});
+            return response.status;
+          }
+          const receipt = vaultUploadReceiptSchema.parse(await response.json());
+          if (
+            receipt.company_id !== identity.expectedCompanyId ||
+            receipt.created_by !== identity.expectedUserId ||
+            receipt.document_id !== documentId ||
+            receipt.document_version_id !== versionId ||
+            receipt.size_bytes !== byteLength
+          )
+            return 503;
+          return 200;
+        } finally {
+          clearTimeout(deadline);
+          signal.removeEventListener("abort", abortRequest);
         }
-        const receipt = vaultUploadReceiptSchema.parse(await response.json());
-        if (
-          receipt.company_id !== identity.expectedCompanyId ||
-          receipt.created_by !== identity.expectedUserId ||
-          receipt.document_id !== documentId ||
-          receipt.document_version_id !== versionId ||
-          receipt.size_bytes !== byteLength
-        )
-          return 503;
-        return 200;
       },
     };
   } finally {

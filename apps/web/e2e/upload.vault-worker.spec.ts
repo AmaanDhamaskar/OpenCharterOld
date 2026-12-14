@@ -49,6 +49,10 @@ test("Record uploads validate, retry a lost receipt and preserve historical vers
   const receipts: number[] = [];
 
   await signIn(page, member);
+  await page.context().addInitScript(() => {
+    // Older target browsers have AbortController but lack AbortSignal.any().
+    Reflect.deleteProperty(AbortSignal, "any");
+  });
   await page.setViewportSize({ width: 360, height: 740 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/vault?folder=formation");
@@ -104,6 +108,33 @@ test("Record uploads validate, retry a lost receipt and preserve historical vers
   ).toBeLessThanOrEqual(1);
 
   await choosePdf(upload, "Fictional original");
+  await fileInput.evaluate((input) => {
+    const { readAsArrayBuffer } = FileReader.prototype;
+    const { arrayBuffer } = Blob.prototype;
+    Blob.prototype.arrayBuffer = function () {
+      input.setAttribute("data-test-read", "pending");
+      return new Promise<ArrayBuffer>(() => {});
+    };
+    FileReader.prototype.readAsArrayBuffer = function () {
+      input.setAttribute("data-test-read", "pending");
+      this.abort = function () {
+        FileReader.prototype.readAsArrayBuffer = readAsArrayBuffer;
+        Blob.prototype.arrayBuffer = arrayBuffer;
+        input.setAttribute("data-test-read", "aborted");
+        this.dispatchEvent(new ProgressEvent("abort"));
+      };
+    };
+  });
+  await submit.press("Enter");
+  await expect(fileInput).toHaveAttribute("data-test-read", "pending");
+  await expect(fileInput).toBeDisabled();
+  await upload.getByRole("button", { name: "Stop waiting" }).press("Enter");
+  await expect(upload.getByRole("alert")).toHaveText(/Upload stopped/);
+  await expect(fileInput).toHaveAttribute("data-test-read", "aborted");
+  await expect(fileInput).toBeEnabled();
+  await expect(titleInput).toBeEnabled();
+  expect(sent).toHaveLength(0);
+
   await submit.press("Enter");
   const retry = upload.getByRole("button", { name: "Retry upload" });
   await expect(upload.getByRole("alert")).toHaveText(/may have finished/);
