@@ -154,6 +154,11 @@ $$;
 do $$
 declare
   actor record;
+  session_claim record;
+  subject text;
+  claims jsonb;
+  home_count integer;
+  other_count integer;
   target text;
   home uuid := pg_temp.equity_id('home');
   other uuid := pg_temp.equity_id('foreign');
@@ -165,22 +170,53 @@ begin
     ('finance', 4, 0), ('finance-unscoped', 0, 0), ('advisor', 0, 0),
     ('foreign-admin', 0, 2), ('nonmember', 0, 0), ('', 0, 0)
   ) as actors(label, home_count, other_count) loop
-    perform set_config('request.jwt.claim.sub',
-      case when actor.label = '' then '' else pg_temp.equity_id(actor.label)::text end, true);
+    subject := case when actor.label = '' then null else pg_temp.equity_id(actor.label)::text end;
     set local role authenticated;
 
-    perform pg_temp.equity_assert(
-      (select count(ocf_id) from public.ocf_objects where company_id = home) = actor.home_count
-      and (select count(id) from public.ocf_objects where company_id = other) = actor.other_count
-      and (select count(id) from public.ocf_objects) = actor.home_count + actor.other_count,
-      'scoped object projection for ' || actor.label);
+    for session_claim in select * from (values
+      ('legacy subject', true, '{}', true),
+      ('legacy JWT', false, '{}', true),
+      ('ordinary', false, '{"is_anonymous":false}', true),
+      ('anonymous', false, '{"is_anonymous":true}', false),
+      ('null flag', false, '{"is_anonymous":null}', false),
+      ('false string flag', false, '{"is_anonymous":"false"}', false),
+      ('true string flag', false, '{"is_anonymous":"true"}', false),
+      ('numeric flag', false, '{"is_anonymous":0}', false),
+      ('array flag', false, '{"is_anonymous":[]}', false),
+      ('object flag', false, '{"is_anonymous":{}}', false)
+    ) as sessions(label, legacy_subject, flags, allowed) loop
+      claims := jsonb_build_object('role', 'authenticated') || session_claim.flags::jsonb;
+      if not session_claim.legacy_subject and subject is not null then
+        claims := claims || jsonb_build_object('sub', subject);
+      end if;
+      perform set_config('request.jwt.claims', claims::text, true);
+      perform set_config('request.jwt.claim.sub',
+        case when session_claim.legacy_subject then coalesce(subject, '') else '' end, true);
+      home_count := case when session_claim.allowed then actor.home_count else 0 end;
+      other_count := case when session_claim.allowed then actor.other_count else 0 end;
+
+      perform pg_temp.equity_assert(
+        (select count(*) from (
+          select company_id, id, ledger_revision, source, position, object_type, ocf_id, payload
+          from public.ocf_objects where company_id = home order by ledger_revision, position
+        ) as ledger) = home_count
+        and (select count(id) from public.ocf_objects where company_id = other) = other_count
+        and (select count(id) from public.ocf_objects) = home_count + other_count,
+        'scoped object projection for ' || coalesce(nullif(actor.label, ''), 'missing subject')
+          || ' (' || session_claim.label || ')');
+    end loop;
+
+    perform set_config('request.jwt.claims', jsonb_build_object(
+      'sub', subject, 'role', 'authenticated', 'is_anonymous', false)::text, true);
     perform pg_temp.equity_assert(
       (select count(payload) from public.ocf_objects
        where id = pg_temp.equity_id('native-1') and ocf_id = 'Shared Synthetic ID')
         = case when actor.home_count + actor.other_count > 0 then 1 else 0 end,
       'overlapping IDs do not reveal both companies to ' || actor.label);
-    perform pg_temp.equity_reject('select posting_id, batch_size from public.ocf_objects', '42501',
-      'private object columns for ' || actor.label);
+    perform pg_temp.equity_reject('select posting_id from public.ocf_objects', '42501',
+      'private posting ID for ' || actor.label);
+    perform pg_temp.equity_reject('select batch_size from public.ocf_objects', '42501',
+      'private batch size for ' || actor.label);
     perform pg_temp.equity_reject('select to_jsonb(o) from public.ocf_objects as o', '42501',
       'whole-row projection for ' || actor.label);
     perform pg_temp.equity_reject('select approval_id, proposed_by, approved_by from public.equity_postings', '42501',
@@ -201,8 +237,12 @@ begin
 
   foreach role_name in array array['anon', 'service_role'] loop
     -- A spoofed or residual user claim must not make the service or anonymous role a reader.
-    perform set_config('request.jwt.claim.sub', pg_temp.equity_id('admin')::text, true);
+    perform set_config('request.jwt.claims', jsonb_build_object(
+      'sub', pg_temp.equity_id('admin'), 'role', 'authenticated', 'is_anonymous', false)::text, true);
     execute format('set local role %I', role_name);
+    perform pg_temp.equity_reject(
+      format('select payload from public.ocf_objects where company_id = %L', home), '42501',
+      'company-filtered select denied for ' || role_name);
     foreach target in array array['ocf_objects', 'equity_postings'] loop
       perform pg_temp.equity_reject(format('select company_id, id from public.%I', target), '42501',
         'select denied for ' || role_name);
@@ -218,7 +258,7 @@ begin
     reset role;
   end loop;
 
-  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims', '{}', true);
   perform pg_temp.equity_assert(
     not exists (
       select 1 from pg_catalog.pg_proc as p
@@ -370,11 +410,14 @@ begin
   perform pg_temp.equity_assert(
     (select proposed_by = pg_temp.equity_id('member') from public.equity_postings where company_id = home and ledger_revision = 1),
     'membership revocation preserves historical actor identity');
-  perform set_config('request.jwt.claim.sub', pg_temp.equity_id('member')::text, true);
+  perform set_config('request.jwt.claims', jsonb_build_object(
+    'sub', pg_temp.equity_id('member'), 'role', 'authenticated', 'is_anonymous', false)::text, true);
   set local role authenticated;
-  perform pg_temp.equity_assert(not exists (select id from public.ocf_objects where company_id = home),
+  perform pg_temp.equity_assert(
+    not exists (select id from public.ocf_objects where company_id = home)
+    and not exists (select id from public.ocf_objects),
     'current membership revocation removes object reads');
   reset role;
-  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims', '{}', true);
 end;
 $$;
