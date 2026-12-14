@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T88-equity-rpc-session |
 | Base | milestone/M2 |
 | Depends on | T22, T24, T53, T81, T83 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T22, T24, T53, T81, T83.
 
 - in_progress — Executor assigned migration 02800 to align the review actor and decision RPC with T83. Preserve decisions and lock order. Confirm latest definitions under isolated race tests.
+
+- in_review — PR #157 at bdcbdc7. Fresh independent review assigned.

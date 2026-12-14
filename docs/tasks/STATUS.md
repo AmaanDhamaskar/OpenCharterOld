@@ -230,7 +230,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T85](M2/M2-T85-completed-financings.md) | Describe recorded financings from dated issuance evidence | in_review | `task/M2-T85-completed-financings` | 0 | PR #153 at 413b7d0. Fresh independent review assigned. |
 | [M2-T86](M2/M2-T86-authorization-history.md) | Track historical stock authorization exceptions | in_progress | `task/M2-T86-authorization-history` | 0 | Executor assigned issuer and class overage history. Reuse T16 replay with current contracts preserved, evaluate each relevant date's closing balance, and avoid a full scan per day. |
 | [M2-T87](M2/M2-T87-conversion-basis.md) | Normalize share positions for as-converted reporting | todo | `task/M2-T87-conversion-basis` | 0 | Wait for T16, T62. |
-| [M2-T88](M2/M2-T88-equity-rpc-session.md) | Require strict session claims across authenticated Equity RPCs | in_progress | `task/M2-T88-equity-rpc-session` | 0 | Executor assigned migration 02800 to align the review actor and decision RPC with T83. Preserve decisions and lock order. Confirm latest definitions under isolated race tests. |
+| [M2-T88](M2/M2-T88-equity-rpc-session.md) | Require strict session claims across authenticated Equity RPCs | in_review | `task/M2-T88-equity-rpc-session` | 0 | PR #157 at bdcbdc7. Fresh independent review assigned. |
 
 ## Local verification environment
 
