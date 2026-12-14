@@ -3,6 +3,7 @@ import { EmptyState, PageHeader } from "@opencharter/ui";
 import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { getComplianceAccess } from "../../../lib/compliance/access";
 import {
   getCompanyProfile,
   RecordOperationError,
@@ -10,6 +11,7 @@ import {
 import { vaultPath } from "../../../lib/vault/paths";
 import { getWorkspaceMembership } from "../../../lib/workspace/membership";
 import { getWorkspace } from "../../../lib/workspace/routes";
+import { compliancePath } from "../compliance/_obligations/model";
 import { ProfileForm } from "./_profile/form";
 import {
   agentKinds,
@@ -145,6 +147,9 @@ export default async function CompanyRecordPage({
     );
   }
 
+  const compliance = getWorkspace(workspace.view, "compliance")
+    ? await getComplianceAccess().catch(() => null)
+    : null;
   return (
     <div className="grid min-w-0 gap-5">
       <PageHeader
@@ -170,6 +175,11 @@ export default async function CompanyRecordPage({
         <Link href={vaultPath("record")} prefetch={false} className="oc-button">
           Open vault
         </Link>
+        {compliance?.companyId === companyId && (
+          <Link href={compliancePath} prefetch={false} className="oc-button">
+            Compliance obligations
+          </Link>
+        )}
       </nav>
       <section
         aria-labelledby="company-profile-title"

@@ -458,6 +458,16 @@ it("pages past the Data API cap with the actor and an eligible owner beyond the 
   expect(upstream).toHaveBeenCalledTimes(pageCount + 2);
 });
 
+it("withholds owner choices when the displayed company is no longer current", async () => {
+  membership("admin", []);
+  await expect(
+    getObligationOwnerChoices({ companyId: otherCompany }),
+  ).rejects.toMatchObject({
+    code: "not_found",
+  });
+  expect(upstream).toHaveBeenCalledTimes(1);
+});
+
 it("withholds the roster if the actor loses admin authority while paging", async () => {
   membership("admin", []);
   respond([
