@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T15-ocf-relationships |
 | Base | milestone/M2 |
 | Depends on | T05 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T05.
 
 - in_progress — Executor assigned the internal reference and replay index. Keep one issuer, distinct ID domains, typed links and deterministic ordering. No shared API or arithmetic changes.
+
+- in_review — PR #114 at 36d1de0. Fresh independent review assigned.
