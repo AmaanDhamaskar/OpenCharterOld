@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T75-task-layout |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix assigned to cover all three findings with small fixtures. Keep validation specific to the documented task tables and avoid new dependencies.
 
 - in_review — PR #93 at 59f7824. Fresh second review assigned to check the repository, path normalization and hidden and emphasized rows.
+
+- changes_requested — All 95 task files passed round 2 checks. Two fixture cases revealed hidden metadata and literal comment markers affecting subsequent rows.
