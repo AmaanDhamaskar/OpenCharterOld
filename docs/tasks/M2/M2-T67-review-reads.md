@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T67-review-reads |
 | Base | milestone/M2 |
 | Depends on | T25, T57, T60, T66 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Verify bounded PostgREST errors and check time before every dispatch and after synchronous decoding.
 
 - in_review — PR #146 at 763651c. Second independent review assigned for deadline checks and bounded PostgREST error handling.
+
+- changes_requested — Review 2 confirmed the error mapping fix. The session helper can still dispatch after the deadline when the timer is late.
