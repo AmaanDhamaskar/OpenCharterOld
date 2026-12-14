@@ -116,6 +116,29 @@ function amendment(id: string, date: string, shares_reserved: string) {
   };
 }
 
+function split(
+  id: string,
+  numerator: string,
+  denominator: string,
+  classId = "common",
+) {
+  return {
+    id,
+    date: second,
+    object_type: "TX_STOCK_CLASS_SPLIT",
+    stock_class_id: classId,
+    split_ratio: { numerator, denominator },
+  };
+}
+
+function planWithReserve(reserve: string) {
+  return base.map((record) =>
+    record.id === "plan-a"
+      ? { ...record, initial_shares_reserved: reserve }
+      : record,
+  );
+}
+
 const grant = { ...option("option", "70"), stock_plan_id: "plan-a" };
 const rsa = {
   ...stock("rsa", "30"),
@@ -393,6 +416,286 @@ it("uses only the original award charge from release through delayed settlement"
     available: 72n,
   });
   expect(valueOf(input, third)).toEqual(valueOf(input, second));
+});
+
+it("reconciles a reverse split with an amended reserve in the same day's units", () => {
+  const splitEvent = split("z-reverse-split", "1", "2");
+  const input = [
+    ...planWithReserve("10"),
+    { ...rsa, quantity: "10" },
+    splitEvent,
+    amendment("a-reverse-amendment", second, "5"),
+  ];
+  const [before] = valueOf(input, first);
+  const [after] = valueOf(input, second);
+  expect(before).toMatchObject({
+    authorized: 10n,
+    charged: 10n,
+    available: 0n,
+  });
+  expect(after).toMatchObject({
+    initialAuthorized: 10n,
+    authorized: 5n,
+    authorizationSourceId: "a-reverse-amendment",
+    charged: 5n,
+    available: 0n,
+    firstOverdraw: undefined,
+  });
+  expect(after.history[0]).toEqual(before.history[0]);
+  expect(after.history[1].changes.map(({ source }) => source.id)).toEqual([
+    splitEvent.id,
+    "a-reverse-amendment",
+  ]);
+  expect(valueOf([...input].reverse(), second)).toEqual(valueOf(input, second));
+});
+
+it("charges a settled option once through a forward split, reissuance, and full return", () => {
+  const splitEvent = split("forward-split", "2", "1");
+  const input = [
+    ...base,
+    { ...grant, quantity: "10" },
+    { ...exercise, date: first, quantity: "10" },
+    stock("exercised-stock", "10"),
+    splitEvent,
+    amendment("forward-amendment", second, "200"),
+    {
+      id: "reissue-split-stock",
+      object_type: "TX_STOCK_REISSUANCE",
+      date: second,
+      security_id: "exercised-stock",
+      resulting_security_ids: ["split-stock"],
+      split_transaction_id: splitEvent.id,
+    },
+    stock("split-stock", "20", second),
+    {
+      ...movement("cancel-split-stock", third, "split-stock", "20"),
+      object_type: "TX_STOCK_CANCELLATION",
+      reason_text: "Fictional cancellation.",
+    },
+    poolReturn("return-split-stock", third, "split-stock", "20"),
+  ];
+  const [plan] = valueOf(input, third);
+  expect(plan).toMatchObject({
+    authorized: 200n,
+    charged: 20n,
+    returned: 20n,
+    committed: 0n,
+    available: 200n,
+  });
+  expect(plan.history[0].changes[0].source).toMatchObject({ id: grant.id });
+  expect(plan.history[2].changes[0]).toMatchObject({
+    issuance: { id: "issue-split-stock" },
+  });
+});
+
+it("restates a dated reserve, earlier credit and unused disposal capacity while preserving an earlier overdraw", () => {
+  const input = [
+    ...planWithReserve("6"),
+    { ...rsa, quantity: "10" },
+    {
+      ...movement("disposal-before-split", first, "rsa", "10"),
+      object_type: "TX_STOCK_CANCELLATION",
+      reason_text: "Fictional cancellation.",
+    },
+    poolReturn("return-before-split", first, "rsa", "2"),
+    split("reverse-split", "1", "2"),
+    poolReturn("return-after-split", third, "rsa", "4"),
+  ];
+  const [atSplit] = valueOf(input, second);
+  expect(atSplit).toMatchObject({
+    authorized: 3n,
+    charged: 5n,
+    returned: 1n,
+    available: -1n,
+  });
+  const [plan] = valueOf(input, third);
+  expect(plan).toMatchObject({
+    authorized: 3n,
+    charged: 5n,
+    returned: 5n,
+    available: 3n,
+  });
+  expect(plan.firstOverdraw).toBe(plan.history[0]);
+  expect(plan.firstOverdraw).toMatchObject({
+    date: first,
+    returned: 2n,
+    available: -2n,
+  });
+  expect(
+    run([...input, poolReturn("return-excess", fourth, "rsa", "1")], fourth),
+  ).toMatchObject({
+    ok: false,
+    code: "pool_return_exceeds_disposal",
+    sourceId: "return-excess",
+  });
+});
+
+const preferred = { ...common, id: "preferred", name: "Fictional Preferred" };
+const multiClass = [
+  ...base.map((record) =>
+    record.id === "plan-a"
+      ? { ...record, stock_class_ids: ["common", "preferred"] }
+      : record,
+  ),
+  preferred,
+  { ...rsa, quantity: "10" },
+  {
+    ...stock("preferred-plan-stock", "20"),
+    stock_plan_id: "plan-a",
+    stock_class_id: "preferred",
+  },
+];
+
+it("applies a common split factor across classes and leaves plans in unrelated classes unchanged", () => {
+  const [plan, other] = valueOf(
+    [
+      ...multiClass,
+      split("a-preferred-split", "2", "1", "preferred"),
+      split("z-common-split", "4", "2"),
+    ],
+    second,
+  );
+  expect(plan).toMatchObject({
+    authorized: 200n,
+    charged: 60n,
+    available: 140n,
+  });
+  expect(plan.history[1].changes[0]).toMatchObject({
+    splitSourceIds: ["a-preferred-split", "z-common-split"],
+  });
+  expect(other).toMatchObject({ authorized: 24n, charged: 0n });
+  const [unaffected] = valueOf(
+    [...base, preferred, rsa, split("preferred-only", "2", "1", "preferred")],
+    second,
+  );
+  expect(unaffected).toMatchObject({
+    authorized: 100n,
+    charged: 30n,
+    available: 70n,
+  });
+});
+
+it("uses post-split units for a plan and stock issuance effective on the split date", () => {
+  const input = [
+    ...base.map((record) =>
+      record.id === "plan-a"
+        ? { ...record, board_approval_date: second }
+        : record,
+    ),
+    split("new-plan-split", "2", "1"),
+    { ...stock("new-plan-stock", "25", second), stock_plan_id: "plan-a" },
+  ];
+  expect(valueOf(input, first).map(({ plan }) => plan.id)).toEqual(["plan-b"]);
+  expect(valueOf(input, second)[0]).toMatchObject({
+    authorized: 100n,
+    charged: 25n,
+    available: 75n,
+  });
+});
+
+it("denies a return from a split class into a plan without comparable units", () => {
+  const input = [
+    ...base,
+    preferred,
+    { ...stock("preferred-stock", "10"), stock_class_id: "preferred" },
+    split("preferred-return-split", "2", "1", "preferred"),
+    {
+      ...movement("cancel-preferred", third, "preferred-stock", "20"),
+      object_type: "TX_STOCK_CANCELLATION",
+      reason_text: "Fictional cancellation.",
+    },
+    poolReturn("return-preferred", third, "preferred-stock", "20"),
+  ];
+  expect(run(input, third)).toMatchObject({
+    ok: false,
+    code: "unresolved_plan_split",
+    sourceId: "return-preferred",
+  });
+});
+
+it("rejects a plan split when its classes do not have a common factor", () => {
+  const input = [
+    ...multiClass,
+    split("preferred-only", "2", "1", "preferred"),
+    amendment("multiclass-amendment", second, "200"),
+  ];
+  expect(run(input, first).ok).toBe(true);
+  expect(run(input, second)).toMatchObject({
+    ok: false,
+    code: "unresolved_plan_split",
+    sourceId: "preferred-only",
+  });
+  expect(
+    run([...input, split("a-common-different", "3", "1")], second),
+  ).toMatchObject({
+    ok: false,
+    code: "unresolved_plan_split",
+    sourceId: "preferred-only",
+  });
+});
+
+it.each([
+  { state: "outstanding", award: { ...grant, quantity: "20" }, movements: [] },
+  {
+    state: "pending settlement",
+    award: {
+      ...issue("option", "20"),
+      object_type: "TX_EQUITY_COMPENSATION_ISSUANCE",
+      compensation_type: "RSU",
+      stock_plan_id: "plan-a",
+      expiration_date: "2024-03-06",
+      early_exercisable: false,
+      termination_exercise_windows: [],
+    },
+    movements: [
+      {
+        ...exercise,
+        object_type: "TX_EQUITY_COMPENSATION_RELEASE",
+        date: first,
+        settlement_date: third,
+        release_price: price,
+      },
+      stock("exercised-stock", "20", third),
+    ],
+  },
+])(
+  "rejects unresolved award units when a class split occurs during $state",
+  ({ award, movements }) => {
+    const input = [
+      ...base,
+      award,
+      ...movements,
+      split("award-split", "2", "1"),
+    ];
+    expect(run(input, second)).toMatchObject({
+      ok: false,
+      code: "unresolved_plan_split",
+      sourceId: "award-split",
+    });
+  },
+);
+
+it("rejects an unresolved undated reserve and a fractional reverse split", () => {
+  const undated = base.map((record) => {
+    if (record.id !== "plan-a") return record;
+    const plan: Record<string, unknown> = { ...record };
+    delete plan.board_approval_date;
+    return plan;
+  });
+  expect(
+    run([...undated, split("undated-split", "2", "1")], second),
+  ).toMatchObject({
+    ok: false,
+    code: "unresolved_plan_split",
+    sourceId: "undated-split",
+  });
+  expect(
+    run([...planWithReserve("9"), split("fractional-split", "1", "2")], second),
+  ).toMatchObject({
+    ok: false,
+    code: "fractional_plan_split",
+    sourceId: "fractional-split",
+  });
 });
 
 it("reconciles the fictional Lumen plan through the final cutoff", () => {

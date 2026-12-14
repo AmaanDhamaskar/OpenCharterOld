@@ -1,5 +1,6 @@
 import { ExactValue } from "./exact-value.ts";
 import type { replayInstruments } from "./instrument-replay.ts";
+import { effectiveDate } from "./ocf/object-relationships.ts";
 import { textField, textList } from "./ocf/relationship-types.ts";
 import type {
   OcfIssuance,
@@ -16,21 +17,31 @@ type Disposal = {
   readonly transaction: OcfTransaction;
   readonly issuance: OcfIssuance;
   readonly originalGrant?: OcfIssuance;
+  readonly awardPlanId?: string;
+  readonly stockClassId: string | undefined;
+  units: ExactValue;
   remaining: bigint;
 };
 
-type PlanChange = Readonly<{ quantity: bigint }> &
-  (
-    | Readonly<{ kind: "amendment"; source: OcfTransaction }>
-    | Readonly<{ kind: "award" | "stock"; source: OcfIssuance }>
-    | Readonly<{
-        kind: "return";
-        source: OcfTransaction;
-        issuance: OcfIssuance;
-        disposal: OcfTransaction;
-        originalGrant?: OcfIssuance;
-      }>
-  );
+type PlanChange =
+  | Readonly<{
+      kind: "split";
+      source: OcfTransaction;
+      splitSourceIds: readonly string[];
+      ratio: ExactValue;
+    }>
+  | (Readonly<{ quantity: bigint }> &
+      (
+        | Readonly<{ kind: "amendment"; source: OcfTransaction }>
+        | Readonly<{ kind: "award" | "stock"; source: OcfIssuance }>
+        | Readonly<{
+            kind: "return";
+            source: OcfTransaction;
+            issuance: OcfIssuance;
+            disposal: OcfTransaction;
+            originalGrant?: OcfIssuance;
+          }>
+      ));
 
 type PlanBalance = Readonly<{
   authorized: bigint;
@@ -49,15 +60,20 @@ type PlanDay = PlanBalance &
 
 type PlanState = {
   plan: OcfRecord;
+  classIds: ReadonlySet<string>;
   initialAuthorized: bigint;
   authorized: bigint;
   authorizationSourceId: string;
   charged: bigint;
   returned: bigint;
+  unsettledAwards: bigint;
+  hasSplit: boolean;
   changes: PlanChange[];
   history: PlanDay[];
   firstOverdraw?: PlanDay;
 };
+
+type ClassSplits = { ratio: ExactValue; sources: OcfTransaction[] };
 
 const failures = {
   invalid_plan_reserve:
@@ -67,6 +83,11 @@ const failures = {
     "A pool return exceeds the unreturned quantity disposed of for this security.",
   inconsistent_stock_plan:
     "A replacement stock issuance changes its source plan attribution.",
+  unresolved_plan_split:
+    "The ledger does not establish a common share unit for this plan or return.",
+  fractional_plan_split:
+    "A split produces a fractional plan quantity without a rounding policy.",
+  plan_split_work_limit: "Plan split replay exceeds the plan update limit.",
   numeric_limit: "A plan amount exceeds the exact arithmetic limits.",
 } as const;
 
@@ -81,13 +102,29 @@ class PlanReplayError extends Error {
   }
 }
 
-function quantityOf(record: OcfRecord, field: string): ExactValue {
+const ONE = ExactValue.fromInteger(1n);
+const MAX_SPLIT_PLAN_UPDATES = 100_000;
+
+function exact(record: OcfRecord, calculate: () => ExactValue): ExactValue {
   try {
-    return ExactValue.fromDecimal(textField(record, field)!);
+    return calculate();
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     throw new PlanReplayError("numeric_limit", record.id);
   }
+}
+
+function quantityOf(record: OcfRecord, field: string): ExactValue {
+  return exact(record, () => ExactValue.fromDecimal(textField(record, field)!));
+}
+
+function convertShares(quantity: bigint, ratio: ExactValue, source: OcfRecord) {
+  const amount = exact(source, () =>
+    ExactValue.fromInteger(quantity).multiply(ratio),
+  );
+  if (amount.denominator !== 1n)
+    throw new PlanReplayError("fractional_plan_split", source.id);
+  return amount.numerator;
 }
 
 function reserveOf(record: OcfRecord, field: string): bigint {
@@ -111,7 +148,8 @@ function balanceOf(plan: PlanState): PlanBalance {
 }
 
 function replay(instruments: Instruments) {
-  const { snapshot } = instruments.stock.history;
+  const { history } = instruments.stock;
+  const { snapshot } = history;
   const awardMovements = new Map(
     instruments.awards.movements.map((movement) => [
       movement.transaction.id,
@@ -119,27 +157,130 @@ function replay(instruments: Instruments) {
     ]),
   );
   const plans = new Map<string, PlanState>();
+  const plansByClass = new Map<string, PlanState[]>();
   for (const plan of snapshot.records) {
     if (plan.object_type !== "STOCK_PLAN") continue;
     const initialAuthorized = reserveOf(plan, "initial_shares_reserved");
-    plans.set(plan.id, {
+    const legacyClass = textField(plan, "stock_class_id");
+    const classIds = new Set(
+      legacyClass === undefined
+        ? textList(plan, "stock_class_ids")
+        : [legacyClass],
+    );
+    const state: PlanState = {
       plan,
+      classIds,
       initialAuthorized,
       authorized: initialAuthorized,
       authorizationSourceId: plan.id,
       charged: 0n,
       returned: 0n,
+      unsettledAwards: 0n,
+      hasSplit: false,
       changes: [],
       history: [],
-    });
+    };
+    plans.set(plan.id, state);
+    for (const classId of classIds) {
+      const classPlans = plansByClass.get(classId);
+      if (classPlans) classPlans.push(state);
+      else plansByClass.set(classId, [state]);
+    }
   }
 
   const mixedPlans = Symbol("mixed stock plan attribution");
   const stockPlans = new Map<string, string | typeof mixedPlans | undefined>();
   const disposals = new Map<string, Disposal>();
   const changed = new Set<PlanState>();
+  const classUnits = new Map<string, ExactValue>();
+  let splitUpdates = 0;
 
-  function add(planId: string, change: PlanChange) {
+  function unitsFor(classId: string | undefined) {
+    return (classId === undefined ? undefined : classUnits.get(classId)) ?? ONE;
+  }
+
+  function applySplits(date: string, transactions: readonly OcfTransaction[]) {
+    const classSplits = new Map<string, ClassSplits>();
+    const amended = new Set<string>();
+    for (const transaction of transactions) {
+      if (transaction.object_type === "TX_STOCK_PLAN_POOL_ADJUSTMENT")
+        amended.add(textField(transaction, "stock_plan_id")!);
+      const split = history.splitById(transaction.id);
+      if (!split || split.direction === "unchanged") continue;
+      const change = classSplits.get(split.stockClassId) ?? {
+        ratio: ONE,
+        sources: [],
+      };
+      change.ratio = exact(transaction, () =>
+        change.ratio.multiply(split.ratio),
+      );
+      change.sources.push(transaction);
+      classSplits.set(split.stockClassId, change);
+      classUnits.set(
+        split.stockClassId,
+        exact(transaction, () =>
+          unitsFor(split.stockClassId).multiply(split.ratio),
+        ),
+      );
+    }
+
+    const affected = new Map<
+      PlanState,
+      { ratio: ExactValue; splits: ClassSplits[] }
+    >();
+    for (const [classId, split] of classSplits) {
+      if (split.ratio.compare(ONE) === 0) continue;
+      for (const plan of plansByClass.get(classId) ?? []) {
+        const start = effectiveDate(plan.plan);
+        splitUpdates += split.sources.length;
+        if (splitUpdates > MAX_SPLIT_PLAN_UPDATES)
+          throw new PlanReplayError(
+            "plan_split_work_limit",
+            split.sources[0].id,
+          );
+        if (start !== undefined && start >= date) continue;
+        const entry = affected.get(plan) ?? { ratio: split.ratio, splits: [] };
+        if (entry.ratio.compare(split.ratio) !== 0)
+          throw new PlanReplayError(
+            "unresolved_plan_split",
+            split.sources[0].id,
+          );
+        entry.splits.push(split);
+        affected.set(plan, entry);
+      }
+    }
+
+    for (const [plan, { ratio, splits }] of affected) {
+      const source = splits[0].sources[0];
+      if (splits.length !== plan.classIds.size || plan.unsettledAwards !== 0n)
+        throw new PlanReplayError("unresolved_plan_split", source.id);
+      if (!amended.has(plan.plan.id)) {
+        if (
+          plan.authorizationSourceId === plan.plan.id &&
+          effectiveDate(plan.plan) === undefined &&
+          plan.authorized !== 0n
+        )
+          throw new PlanReplayError("unresolved_plan_split", source.id);
+        plan.authorized = convertShares(plan.authorized, ratio, source);
+      }
+      plan.charged = convertShares(plan.charged, ratio, source);
+      plan.returned = convertShares(plan.returned, ratio, source);
+      plan.hasSplit = true;
+      plan.changes.push(
+        Object.freeze({
+          kind: "split",
+          source,
+          splitSourceIds: Object.freeze(
+            splits.flatMap(({ sources }) => sources.map(({ id }) => id)),
+          ),
+          ratio,
+        }),
+      );
+      changed.add(plan);
+    }
+  }
+
+  function add(planId: string, change: Exclude<PlanChange, { kind: "split" }>) {
     const plan = plans.get(planId)!;
     switch (change.kind) {
       case "amendment":
@@ -147,6 +288,9 @@ function replay(instruments: Instruments) {
         plan.authorizationSourceId = change.source.id;
         break;
       case "award":
+        plan.unsettledAwards += change.quantity;
+        plan.charged += change.quantity;
+        break;
       case "stock":
         plan.charged += change.quantity;
         break;
@@ -183,7 +327,13 @@ function replay(instruments: Instruments) {
     } else {
       const award = parent && awardMovements.get(parent.id);
       if (award) {
-        stockPlans.set(issuance.security_id, award.source.stockPlanId);
+        const awardPlan = award.source.stockPlanId;
+        stockPlans.set(issuance.security_id, awardPlan);
+        if (awardPlan !== undefined)
+          plans.get(awardPlan)!.unsettledAwards -= quantityOf(
+            issuance,
+            "quantity",
+          ).numerator;
         return;
       }
       if (parent?.object_type.startsWith("TX_STOCK_")) {
@@ -216,10 +366,30 @@ function replay(instruments: Instruments) {
     if (amount.denominator !== 1n || amount.numerator <= 0n)
       throw new PlanReplayError("invalid_pool_return", transaction.id);
     const disposal = disposals.get(textField(transaction, "security_id")!);
-    if (!disposal || amount.numerator > disposal.remaining)
+    if (!disposal)
+      throw new PlanReplayError("pool_return_exceeds_disposal", transaction.id);
+    const plan = plans.get(textField(transaction, "stock_plan_id")!)!;
+    const units = unitsFor(disposal.stockClassId);
+    const sourceAwardPlan = plans.get(disposal.awardPlanId ?? "");
+    if (
+      (units !== ONE || plan.hasSplit || sourceAwardPlan?.hasSplit) &&
+      (disposal.stockClassId === undefined ||
+        !plan.classIds.has(disposal.stockClassId))
+    )
+      throw new PlanReplayError("unresolved_plan_split", transaction.id);
+    if (disposal.units !== units) {
+      const ratio = exact(transaction, () => units.divide(disposal.units));
+      disposal.remaining = convertShares(
+        disposal.remaining,
+        ratio,
+        transaction,
+      );
+      disposal.units = units;
+    }
+    if (amount.numerator > disposal.remaining)
       throw new PlanReplayError("pool_return_exceeds_disposal", transaction.id);
     disposal.remaining -= amount.numerator;
-    add(textField(transaction, "stock_plan_id")!, {
+    add(plan.plan.id, {
       kind: "return",
       source: transaction,
       quantity: amount.numerator,
@@ -229,10 +399,7 @@ function replay(instruments: Instruments) {
     });
   }
 
-  let date: string | undefined;
-  for (const transaction of snapshot.transactions) {
-    if (date !== undefined && date !== transaction.date) closeDay(date);
-    date = transaction.date;
+  function apply(transaction: OcfTransaction) {
     switch (transaction.object_type) {
       case "TX_STOCK_PLAN_POOL_ADJUSTMENT":
         add(textField(transaction, "stock_plan_id")!, {
@@ -249,10 +416,16 @@ function replay(instruments: Instruments) {
       case "TX_EQUITY_COMPENSATION_CANCELLATION":
       case "TX_PLAN_SECURITY_CANCELLATION": {
         const movement = awardMovements.get(transaction.id)!;
+        const { stockPlanId, stockClassId } = movement.source;
+        if (stockPlanId !== undefined)
+          plans.get(stockPlanId)!.unsettledAwards -= movement.quantity;
         disposals.set(movement.source.issuance.security_id, {
           transaction,
           issuance: movement.source.issuance,
           originalGrant: movement.source.originalIssuance,
+          awardPlanId: stockPlanId,
+          stockClassId,
+          units: unitsFor(stockClassId),
           remaining: movement.quantity,
         });
         break;
@@ -260,9 +433,13 @@ function replay(instruments: Instruments) {
       case "TX_STOCK_CANCELLATION":
       case "TX_STOCK_REPURCHASE": {
         const securityId = textField(transaction, "security_id")!;
+        const issuance = snapshot.securityById(securityId)!.issuance;
+        const stockClassId = textField(issuance, "stock_class_id")!;
         disposals.set(securityId, {
           transaction,
-          issuance: snapshot.securityById(securityId)!.issuance,
+          issuance,
+          stockClassId,
+          units: unitsFor(stockClassId),
           remaining: quantityOf(transaction, "quantity").numerator,
         });
         break;
@@ -272,7 +449,19 @@ function replay(instruments: Instruments) {
         break;
     }
   }
-  if (date !== undefined) closeDay(date);
+
+  for (
+    let start = 0, end = 0;
+    start < snapshot.transactions.length;
+    start = end
+  ) {
+    const { date } = snapshot.transactions[start];
+    while (snapshot.transactions[end]?.date === date) end += 1;
+    const transactions = snapshot.transactions.slice(start, end);
+    applySplits(date, transactions);
+    for (const transaction of transactions) apply(transaction);
+    closeDay(date);
+  }
 
   return Object.freeze(
     [...plans.values()].map((plan) =>
