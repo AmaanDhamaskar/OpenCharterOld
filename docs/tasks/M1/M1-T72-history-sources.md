@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M1-T72-history-sources |
 | Base | milestone/M1 |
 | Depends on | T41, T51, T52, T55, T57, T58, T63 |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T41, T51, T52, T55, T57, T58, T63.
 
 - in_progress — Executor assigned one-event source resolution under current access. Use T41 with expected user and tenant, T63 only for selected decisions, and T55 paths.
+
+- in_review — PR #84 at ca82ba5. Fresh independent review assigned.
