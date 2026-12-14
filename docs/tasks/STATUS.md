@@ -193,7 +193,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T48](M2/M2-T48-proposal-read.md) | Retrieve exact Equity review and execution inputs | todo | `task/M2-T48-proposal-read` | 0 | Wait for T22. |
 | [M2-T49](M2/M2-T49-note-prices.md) | Preserve exact financing prices in note conversions | todo | `task/M2-T49-note-prices` | 0 | Wait for T07, T09. |
 | [M2-T50](M2/M2-T50-safe-financing.md) | Reconcile SAFE conversions and priced financing allocations | todo | `task/M2-T50-safe-financing` | 0 | Use the hardened T07 calculator after T51. Test the two T03 examples and changing inputs without reading live terms after validation. |
-| [M2-T51](M2/M2-T51-round-inputs.md) | Use one validated snapshot of priced round terms | in_review | `task/M2-T51-round-inputs` | 0 | PR #110 at ae46418. Fresh independent review assigned. |
+| [M2-T51](M2/M2-T51-round-inputs.md) | Use one validated snapshot of priced round terms | in_review | `task/M2-T51-round-inputs` | 1 | APPROVE. Hosted run 49269741248 passed. Three exact golden rounds and the 25/25 split verified. Changing getters rejected without invocation. |
 
 ## Local verification environment
 

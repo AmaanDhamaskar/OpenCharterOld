@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the reproduced T07 changing-input issue. Keep original pricing and allocation conventions, reject unsupported terms, capture stable values before calculation.
 
 - in_review — PR #110 at ae46418. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49269741248 passed. Three exact golden rounds and the 25/25 split verified. Changing getters rejected without invocation.
