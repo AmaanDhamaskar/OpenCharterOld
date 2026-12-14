@@ -298,16 +298,144 @@ it("rejects duplicate instruments and over-limit input", () => {
   ).toThrow("scenario options");
 });
 
+it("uses the round, rounding and tie options captured before pricing", () => {
+  let roundReads = 0;
+  let roundingReads = 0;
+  let tieBreakReads = 0;
+  const input = {
+    ...scenario,
+    get round() {
+      return {
+        ...scenario.round,
+        includeSafeConversions: roundReads++ !== 0,
+      };
+    },
+    get rounding() {
+      return roundingReads++ === 0 ? "floor" : "ceil";
+    },
+    get tieBreak() {
+      return tieBreakReads++ === 0 ? "cap" : "financing";
+    },
+    instruments: [
+      {
+        ...instrument,
+        purchaseAmount: "11",
+        terms: { cap: preMoney, discountRate: null },
+      },
+    ],
+  } as SafeConversionInput;
+  const result = convertSafes(input);
+  expect(result.roundCapitalizationShares).toBe(100n);
+  expect(result.conversions[0].reason).toBe("cap");
+  expect(result.conversions[0].wholeShares).toBe(1n);
+  expect(ratio(result.conversions[0].unissuedFractionalShares)).toBe("1/10");
+  expect([roundReads, roundingReads, tieBreakReads]).toEqual([1, 1, 1]);
+});
+
+it("captures the bounded list and each identifier once", () => {
+  let listReads = 0;
+  let idReads = 0;
+  const initial = [
+    { ...instrument, id: "second" },
+    {
+      ...instrument,
+      get id() {
+        return idReads++ === 0 ? "first" : (undefined as unknown as string);
+      },
+    },
+  ];
+  initial[Symbol.iterator] = () => {
+    throw new Error("Unexpected iteration of the input array");
+  };
+  const result = convertSafes({
+    ...scenario,
+    get instruments() {
+      return listReads++ === 0
+        ? initial
+        : Array.from({ length: 65 }, (_, index) => ({
+            ...instrument,
+            id: `extra-${index}`,
+          }));
+    },
+  });
+  expect(result.conversions.map((grant) => grant.id)).toEqual([
+    "first",
+    "second",
+  ]);
+  expect([listReads, idReads]).toEqual([1, 1]);
+});
+
+it("uses the captured MFN decision, cap basis and discount for adopted terms", () => {
+  let decisionReads = 0;
+  let basisReads = 0;
+  let discountReads = 0;
+  const mfn = {
+    get decision() {
+      return decisionReads++ === 0 ? "adopt" : "decline";
+    },
+    terms: {
+      cap: {
+        ...preMoney,
+        valuation: "500",
+        get basis() {
+          return basisReads++ === 0 ? "pre-money" : "post-money";
+        },
+      },
+      get discountRate() {
+        return discountReads++ === 0 ? null : "0.9";
+      },
+    },
+  } as SafeConversionInput["instruments"][number]["mfn"];
+  const { conversions } = convertSafes({
+    ...scenario,
+    instruments: [{ ...instrument, mfn }],
+  });
+  expect(conversions[0].mfnElection).toBe("adopt");
+  expect(conversions[0].reason).toBe("cap");
+  expect(ratio(conversions[0].price)).toBe("5/1");
+  expect(conversions[0].wholeShares).toBe(20n);
+  expect([decisionReads, basisReads, discountReads]).toEqual([1, 1, 1]);
+});
+
 it.each([
   {},
   { decision: "adopt" },
   { decision: "decline", terms: instrument.terms },
+  { decision: "adopt", terms: instrument.terms, extra: true },
 ])("rejects incomplete and conflicting MFN elections", (mfn) => {
   const invalid = { ...instrument, mfn } as unknown as typeof instrument;
   expect(() => convertSafes({ ...scenario, instruments: [invalid] })).toThrow(
     "MFN election",
   );
 });
+
+it.each([
+  {
+    terms: {
+      cap: { ...postMoney, conversionIds: ["first"] },
+      discountRate: null,
+    },
+    message: "Unsupported or missing SAFE cap fields",
+  },
+  {
+    terms: { cap: preMoney, discountRate: null, conversionTrigger: "sale" },
+    message: "Unsupported or missing SAFE term fields",
+  },
+])(
+  "rejects extra fields in original and adopted terms ($message)",
+  ({ terms, message }) => {
+    const adopted = { decision: "adopt", terms: instrument.terms } as const;
+    for (const invalid of [
+      { ...instrument, terms },
+      { ...instrument, terms, mfn: adopted },
+      { ...instrument, mfn: { ...adopted, terms } },
+    ]) {
+      expect(() =>
+        convertSafes({ ...scenario, instruments: [invalid] }),
+      ).toThrow(message);
+    }
+  },
+);
 
 it("rejects unsupported cap definitions even when an MFN election replaces them", () => {
   const invalid = {
@@ -334,4 +462,29 @@ it("rejects fractional capitalization and fractional grants in exact mode", () =
       instruments: [{ ...instrument, purchaseAmount: "1" }],
     }),
   ).toThrow("requested scale");
+});
+
+it("rejects a feasible whole-share conversion beyond the step limit", () => {
+  // x = 0.4995(1 + x) + 0.4995(2 + x) gives 1498.5 shares before rounding.
+  // The initial floors total 1498 and re-quoting loses one share per step
+  // down to the greatest consistent total of 998 shares.
+  const instruments = ["0", "1"].map((poolIncreaseIncludedShares) => ({
+    ...instrument,
+    id: poolIncreaseIncludedShares,
+    purchaseAmount: "499.5",
+    terms: {
+      cap: { ...postMoney, poolIncreaseIncludedShares },
+      discountRate: null,
+    },
+  }));
+  expect(() =>
+    convertSafes({
+      ...scenario,
+      existingFullyDilutedShares: "1",
+      round: { ...scenario.round, poolIncreaseShares: "1" },
+      instruments,
+    }),
+  ).toThrow(
+    "SAFE whole-share conversion did not converge within the step limit",
+  );
 });

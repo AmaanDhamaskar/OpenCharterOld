@@ -84,11 +84,36 @@ function candidate(price: Price, purchase: ExactValue): Candidate {
   };
 }
 
+function validateFields(
+  value: unknown,
+  fields: readonly string[],
+  message: string,
+): void {
+  if (typeof value !== "object" || value === null) {
+    throw new TypeError(message);
+  }
+  const prototype: unknown = Object.getPrototypeOf(value);
+  const keys = Reflect.ownKeys(value);
+  if (
+    (prototype !== Object.prototype && prototype !== null) ||
+    keys.length !== fields.length ||
+    keys.some((key) => typeof key !== "string" || !fields.includes(key))
+  ) {
+    throw new TypeError(message);
+  }
+}
+
 function capPrice(cap: Cap, base: ExactValue, pool: ExactValue): Price {
-  if (cap.basis !== "pre-money" && cap.basis !== "post-money") {
+  validateFields(
+    cap,
+    ["valuation", "basis", "poolIncreaseIncludedShares"],
+    "Unsupported or missing SAFE cap fields",
+  );
+  const { basis, valuation, poolIncreaseIncludedShares } = cap;
+  if (basis !== "pre-money" && basis !== "post-money") {
     throw new TypeError("Unknown SAFE cap basis");
   }
-  const includedPool = wholeShares(cap.poolIncreaseIncludedShares);
+  const includedPool = wholeShares(poolIncreaseIncludedShares);
   if (includedPool.compare(pool) > 0) {
     throw new RangeError(
       "SAFE cap pool inclusion exceeds the round pool increase",
@@ -96,9 +121,9 @@ function capPrice(cap: Cap, base: ExactValue, pool: ExactValue): Price {
   }
   return {
     reason: "cap",
-    valuation: positive(cap.valuation),
+    valuation: positive(valuation),
     base: base.add(includedPool),
-    includesConversions: cap.basis === "post-money",
+    includesConversions: basis === "post-money",
   };
 }
 
@@ -108,9 +133,15 @@ function prepareTerms(
   pool: ExactValue,
   round: Price,
 ) {
-  const cap = terms.cap === null ? null : capPrice(terms.cap, base, pool);
-  if (terms.discountRate === null) return { cap, financing: round };
-  const discount = ExactValue.fromDecimal(terms.discountRate);
+  validateFields(
+    terms,
+    ["cap", "discountRate"],
+    "Unsupported or missing SAFE term fields",
+  );
+  const { cap: capTerms, discountRate } = terms;
+  const cap = capTerms === null ? null : capPrice(capTerms, base, pool);
+  if (discountRate === null) return { cap, financing: round };
+  const discount = ExactValue.fromDecimal(discountRate);
   if (discount.compare(zero) <= 0 || discount.compare(one) >= 0) {
     throw new RangeError(
       "SAFE discount must be greater than zero and less than one",
@@ -128,31 +159,36 @@ function prepareTerms(
 
 function prepareInstrument(
   instrument: Instrument,
+  seen: Set<string>,
   base: ExactValue,
   pool: ExactValue,
   round: Price,
 ): PreparedInstrument {
-  const purchase = positive(instrument.purchaseAmount);
-  const original = prepareTerms(instrument.terms, base, pool, round);
-  const election = instrument.mfn;
-  if (
-    election !== null &&
-    !(
-      (election?.decision === "adopt" && election.terms) ||
-      (election?.decision === "decline" && !("terms" in election))
-    )
-  ) {
-    throw new TypeError("Invalid SAFE MFN election");
+  const { id, purchaseAmount, terms, mfn } = instrument;
+  if (typeof id !== "string" || id.length > 128 || !id.trim() || seen.has(id)) {
+    throw new TypeError("Invalid or duplicate SAFE identifier");
   }
-  const terms =
-    election?.decision === "adopt"
-      ? prepareTerms(election.terms, base, pool, round)
-      : original;
+  seen.add(id);
+  const purchase = positive(purchaseAmount);
+  let preparedTerms = prepareTerms(terms, base, pool, round);
+  let decision: PreparedInstrument["mfnElection"] = null;
+  if (mfn !== null) {
+    const { decision: requested } = mfn;
+    if (requested === "adopt") {
+      validateFields(mfn, ["decision", "terms"], "Invalid SAFE MFN election");
+      preparedTerms = prepareTerms(mfn.terms, base, pool, round);
+    } else if (requested === "decline") {
+      validateFields(mfn, ["decision"], "Invalid SAFE MFN election");
+    } else {
+      throw new TypeError("Invalid SAFE MFN election");
+    }
+    decision = requested;
+  }
   return {
-    id: instrument.id,
-    mfnElection: election?.decision ?? null,
-    cap: terms.cap && candidate(terms.cap, purchase),
-    financing: candidate(terms.financing, purchase),
+    id,
+    mfnElection: decision,
+    cap: preparedTerms.cap && candidate(preparedTerms.cap, purchase),
+    financing: candidate(preparedTerms.financing, purchase),
   };
 }
 
@@ -221,14 +257,15 @@ function quote(price: Price, conversions: ExactValue): ExactValue {
 function conversionGrants(
   instruments: readonly PreparedInstrument[],
   conversions: ExactValue,
-  input: SafeConversionInput,
+  tieBreak: SafeConversionInput["tieBreak"],
+  rounding: SafeConversionInput["rounding"],
 ) {
   return instruments.map((instrument) => {
-    const selected = select(instrument, conversions, input.tieBreak);
+    const selected = select(instrument, conversions, tieBreak);
     return {
       instrument,
       ...selected,
-      wholeShares: selected.shares.round(0, input.rounding),
+      wholeShares: selected.shares.round(0, rounding),
     };
   });
 }
@@ -241,48 +278,56 @@ function sumGrants(grants: ReturnType<typeof conversionGrants>): ExactValue {
 
 /** Computes the deterministic SAFE conversions and exact financing quote for a scenario. */
 export function convertSafes(input: SafeConversionInput) {
+  const { instruments: supplied, rounding, tieBreak } = input;
+  const instrumentCount = Array.isArray(supplied) ? supplied.length : -1;
   if (
-    !Array.isArray(input.instruments) ||
-    input.instruments.length > maxInstruments ||
-    (input.rounding !== "floor" && input.rounding !== "exact") ||
-    (input.tieBreak !== "cap" && input.tieBreak !== "financing") ||
-    typeof input.round.includeSafeConversions !== "boolean"
+    !Number.isInteger(instrumentCount) ||
+    instrumentCount < 0 ||
+    instrumentCount > maxInstruments ||
+    (rounding !== "floor" && rounding !== "exact") ||
+    (tieBreak !== "cap" && tieBreak !== "financing")
   ) {
     throw new TypeError("Invalid SAFE scenario options");
   }
-
-  const base = positive(input.existingFullyDilutedShares);
+  const { existingFullyDilutedShares, round: suppliedRound } = input;
+  const { preMoneyValuation, poolIncreaseShares, includeSafeConversions } =
+    suppliedRound;
+  if (typeof includeSafeConversions !== "boolean") {
+    throw new TypeError("Invalid SAFE scenario options");
+  }
+  const base = positive(existingFullyDilutedShares);
   base.round(0, "exact");
-  const pool = wholeShares(input.round.poolIncreaseShares);
+  const pool = wholeShares(poolIncreaseShares);
   const round: Price = {
     reason: "round",
-    valuation: positive(input.round.preMoneyValuation),
+    valuation: positive(preMoneyValuation),
     base: base.add(pool),
-    includesConversions: input.round.includeSafeConversions,
+    includesConversions: includeSafeConversions,
   };
 
   const seen = new Set<string>();
-  for (const { id } of input.instruments) {
-    if (
-      typeof id !== "string" ||
-      id.length > 128 ||
-      !id.trim() ||
-      seen.has(id)
-    ) {
-      throw new TypeError("Invalid or duplicate SAFE identifier");
-    }
-    seen.add(id);
+  const instruments: PreparedInstrument[] = [];
+  // Bound reads by the captured length even when the input defines an iterator.
+  for (let index = 0; index < instrumentCount; index++) {
+    instruments.push(
+      prepareInstrument(supplied[index], seen, base, pool, round),
+    );
   }
-  const instruments = [...input.instruments]
-    .sort((left, right) => (left.id < right.id ? -1 : 1))
-    .map((instrument) => prepareInstrument(instrument, base, pool, round));
+  instruments.sort((left, right) => (left.id < right.id ? -1 : 1));
 
-  const fractional = solveFractional(instruments, input.tieBreak);
-  let conversions = sumGrants(conversionGrants(instruments, fractional, input));
+  const fractional = solveFractional(instruments, tieBreak);
+  let conversions = sumGrants(
+    conversionGrants(instruments, fractional, tieBreak, rounding),
+  );
   // Start from the individual floors of the exact solution and work down to
   // the greatest whole-share solution consistent with its own quotes.
   for (let step = 0; step < maxRoundingSteps; step++) {
-    const grants = conversionGrants(instruments, conversions, input);
+    const grants = conversionGrants(
+      instruments,
+      conversions,
+      tieBreak,
+      rounding,
+    );
     const total = sumGrants(grants);
     if (total.compare(conversions) === 0) {
       return {

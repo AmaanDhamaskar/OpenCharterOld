@@ -25,9 +25,10 @@ once each when they belong to that base. A financing can specify zero SAFEs.
   Use `mfn: null` for an instrument without MFN. An MFN election explicitly declines
   or adopts a complete confirmed term set. Adoption replaces the original terms as a
   unit. The caller confirms the election and the terms available under it.
-- Pool targeting, selective inclusion of other converters, conversion of notes and
-  legal interpretation of instruments belong to other calculations or caller review.
-  This calculator supports the stated pre-money and post-money capitalization definitions.
+- Supply terms, cap definitions and elections as plain records containing the stated
+  fields. The calculator rejects additional fields in both original and adopted term
+  sets, including selective inclusion of other converters. Pool targeting, conversion
+  of notes and legal interpretation belong to other calculations or caller review.
 
 ## Exact solution and whole-share issuance
 
@@ -50,9 +51,11 @@ pool increase, the whole financing price denominator, and the exact round price.
 It provides each instrument's chosen price and reason, effective cap price if
 present, MFN decision, whole shares and unissued fraction, in identifier order.
 Identifiers are unique nonblank strings of up to 128 code units. The engine accepts
-at most 64 instruments and 128 whole-share adjustment steps and inherits the T02
-decimal and exact-component limits. Infeasible terms and calculations beyond these
-bounds raise errors.
+at most 64 instruments and uses the validated values captured at entry for all
+pricing and issuance. The 128-step whole-share iteration limit can reject a
+feasible scenario near the ownership bound. The engine also inherits the T02
+decimal and exact-component limits. Infeasible terms and calculations beyond
+these bounds raise errors.
 
 The [published Series A and Series Seed fixtures](equity-safe-examples.md) use
 post-money caps, exclude the new pool shares from both cap bases and include the
