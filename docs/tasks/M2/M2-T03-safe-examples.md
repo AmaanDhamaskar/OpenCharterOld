@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T03-safe-examples |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -33,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Ready for assignment.
 
 - in_progress — Executor assigned independent primary-source derivations with fictional labels. Do not depend on engine implementation.
+
+- in_review — PR #99 at c9b054a. Fresh independent review assigned.
