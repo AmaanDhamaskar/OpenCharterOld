@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T85-completed-financings |
 | Base | milestone/M2 |
 | Depends on | T15, T16, T17, T63 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T15, T16, T17, T63.
+
+- in_progress — Executor assigned completed financing rows from the T17 snapshot. Include conversions and investor identities, with recorded amounts separated from derived values. No estimated cash proceeds.
