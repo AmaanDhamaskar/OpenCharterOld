@@ -1,0 +1,43 @@
+{
+  "file_type": "OCF_VESTING_TERMS_FILE",
+  "items": [
+    {
+      "object_type": "VESTING_TERMS",
+      "id": "lumen-cliff-terms",
+      "name": "One-year cliff",
+      "description": "Single installment at the first anniversary.",
+      "allocation_type": "CUMULATIVE_ROUND_DOWN",
+      "vesting_conditions": [
+        {
+          "id": "lumen-vesting-start",
+          "trigger": {
+            "type": "VESTING_START_DATE"
+          },
+          "next_condition_ids": ["lumen-vesting-cliff"],
+          "portion": {
+            "numerator": "0",
+            "denominator": "1"
+          }
+        },
+        {
+          "id": "lumen-vesting-cliff",
+          "next_condition_ids": [],
+          "portion": {
+            "numerator": "1",
+            "denominator": "1"
+          },
+          "trigger": {
+            "type": "VESTING_SCHEDULE_RELATIVE",
+            "relative_to_condition_id": "lumen-vesting-start",
+            "period": {
+              "type": "MONTHS",
+              "length": 12,
+              "occurrences": 1,
+              "day_of_month": "01"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

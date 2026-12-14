@@ -1,0 +1,40 @@
+{
+  "file_type": "OCF_STOCK_CLASSES_FILE",
+  "items": [
+    {
+      "object_type": "STOCK_CLASS",
+      "id": "lumen-common",
+      "name": "Common",
+      "class_type": "COMMON",
+      "default_id_prefix": "C-",
+      "initial_shares_authorized": "20000000",
+      "votes_per_share": "1.00",
+      "seniority": "0",
+      "board_approval_date": "2024-03-01",
+      "par_value": {
+        "amount": "0.00010",
+        "currency": "USD"
+      }
+    },
+    {
+      "object_type": "STOCK_CLASS",
+      "id": "lumen-bridge-preferred",
+      "name": "Bridge Preferred",
+      "class_type": "PREFERRED",
+      "default_id_prefix": "P-",
+      "initial_shares_authorized": "5000000",
+      "votes_per_share": "1.00",
+      "seniority": "1",
+      "board_approval_date": "2024-03-01",
+      "price_per_share": {
+        "amount": "1.0000",
+        "currency": "USD"
+      },
+      "par_value": {
+        "amount": "0.00010",
+        "currency": "USD"
+      },
+      "liquidation_preference_multiple": "1.00"
+    }
+  ]
+}
