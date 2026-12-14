@@ -66,3 +66,5 @@ Limit the next implementation to conversion and award outputs and their tests an
 - in_review — PR #114 at cb9a363. Native Node 24 import and mixed-trigger regressions passed. Independent fifth review assigned.
 
 - changes_requested — Round 5 confirmed the runtime import and 500 ordering graphs. A transferred award can evade its original plan restrictions.
+
+- changes_requested — Rewritten scope fix 2 assigned. Preserve the effective plan or absence of one through every award transfer result. Test subsequent exercise and release, including multi-step and partial transfers.
