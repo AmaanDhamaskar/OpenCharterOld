@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T08-safe-conversion |
 | Base | milestone/M2 |
 | Depends on | T02, T03 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned the internal pre-money and post-money SAFE calculator. Use both verified T03 examples without editing expectations. T50 composes this with T07 cash allocation.
 
 - in_review — PR #108 at eaea2d4. Fresh independent review assigned.
+
+- changes_requested — PR #108 round 1 reproduced both T03 examples but found changing properties and silently ignored selective cap terms.
