@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T63-convertible-replay |
 | Base | milestone/M2 |
 | Depends on | T02, T15 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T02, T15.
 
 - in_progress — Executor assigned SAFE and note replay. Conserve principal by currency and link each converted security to its recorded share results. No pricing assumptions.
+
+- in_review — PR #135 at 0526891. Fresh independent review assigned.
