@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T27-posting-service |
 | Base | milestone/M2 |
-| Depends on | T12, T15, T21, T24, T26, T25, T60, T66, T68, T69 |
+| Depends on | T12, T15, T21, T24, T26, T25, T60, T66, T68, T69, T73 |
 | Requirements | EQ-1, EQ-2, EQ-4, EQ-5, EQ-8, EQ-11, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use shared verified inputs. Validate the complete resulting ledger, evidence and export capacity before proposal and execution.
 
 - todo — Compose T26 operations using shared snapshots, verified storage calls and the same deterministic preview as the reviewer. Recheck inputs at execution.
+
+- todo — Read existing transaction evidence via T73 alongside T66 before validating a proposal or its execution.

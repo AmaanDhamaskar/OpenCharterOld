@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T35-equity-dashboard |
 | Base | milestone/M2 |
-| Depends on | T20, T21, T25, T29 |
+| Depends on | T20, T21, T25, T29, T73 |
 | Requirements | EQ-3, EQ-5, EQ-8, EQ-9, EQ-11, REC-1 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T20, T21, T25, T29.
+
+- todo — Show T73 authorized exact evidence and individual missing-link findings. Keep the whole view unavailable on incomplete reads.

@@ -169,15 +169,15 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T24](M2/M2-T24-transaction-sources.md) | Bind transactions to exact instruments and consents | in_progress | `task/M2-T24-transaction-sources` | 0 | Sole migration executor assigned exact transaction evidence. Preserve T23 atomicity and T25 read boundaries. Expose authorized version links and distinguish missing instruments from missing consents. |
 | [M2-T25](M2/M2-T25-ledger-read.md) | Read complete scoped OCF revisions with current authority | done | `task/M2-T25-ledger-read` | 4 | PR #111 squash-merged. Round 4 verified complete RLS-scoped reads around the final bearer verification instant. |
 | [M2-T26](M2/M2-T26-equity-transport.md) | Add authenticated private Equity request transport | done | `task/M2-T26-equity-transport` | 1 | PR #126 squash-merged. Receiver verified with all operations disabled pending T58 and T28. |
-| [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Compose T26 operations using shared snapshots, verified storage calls and the same deterministic preview as the reviewer. Recheck inputs at execution. |
+| [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Read existing transaction evidence via T73 alongside T66 before validating a proposal or its execution. |
 | [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Connect only the verified T68 adapter and T27 handlers. Own isolated end-to-end storage verification. |
-| [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Build on T67 for scoped review and recovery and T69 for authoritative effects. Never trust a browser-supplied summary. |
+| [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Use the same verified T73 evidence and T69 effects as the worker, with explicit review of missing corporate consent. |
 | [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Wait for T12, T28, T29. |
 | [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Use T53 for the authorized manifest metadata and audit record, then recheck the current grant and ledger revision before release. |
 | [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Wait for T28, T29. |
 | [M2-T33](M2/M2-T33-native-issuance.md) | Enter stock, award and financing issuance proposals | todo | `task/M2-T33-native-issuance` | 0 | Wait for T32, T24. |
 | [M2-T34](M2/M2-T34-native-changes.md) | Enter security lifecycle, plan and vesting changes | todo | `task/M2-T34-native-changes` | 0 | Wait for T33. |
-| [M2-T35](M2/M2-T35-equity-dashboard.md) | Show as-of cap tables, checks and completed financings | todo | `task/M2-T35-equity-dashboard` | 0 | Wait for T20, T21, T25, T29. |
+| [M2-T35](M2/M2-T35-equity-dashboard.md) | Show as-of cap tables, checks and completed financings | todo | `task/M2-T35-equity-dashboard` | 0 | Show T73 authorized exact evidence and individual missing-link findings. Keep the whole view unavailable on incomplete reads. |
 | [M2-T36](M2/M2-T36-plans-and-grants.md) | Present vesting, equity pools and grant review | todo | `task/M2-T36-plans-and-grants` | 0 | Wait for T18, T19, T21, T35. |
 | [M2-T37](M2/M2-T37-grant-packets.md) | Prepare grant packets and an approval-bound signature handoff | todo | `task/M2-T37-grant-packets` | 0 | Wait for T36, T24. |
 | [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | todo | `task/M2-T38-holder-access` | 0 | Wait for T23, T24, T20. |
@@ -215,6 +215,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T70](M2/M2-T70-worker-restart-test.md) | Make extraction restart checks observe the bound listener | done | `task/M2-T70-worker-restart-test` | 2 | PR #129 squash-merged. Worker fixture uses distinct ports and checks readiness before each claim. No runtime change. |
 | [M2-T71](M2/M2-T71-proposal-json.md) | Decode complete Equity proposal responses without losing JSON tokens | in_review | `task/M2-T71-proposal-json` | 0 | PR #136 at ae6ce3e. Fresh independent review assigned. |
 | [M2-T72](M2/M2-T72-review-metadata.md) | Verify admin queue pages and historical decision receipts | todo | `task/M2-T72-review-metadata` | 0 | Wait for T22, T48, T56, T71. |
+| [M2-T73](M2/M2-T73-posted-evidence-reader.md) | Load authorized instrument and consent links with a ledger snapshot | todo | `task/M2-T73-posted-evidence-reader` | 0 | Wait for T24, T66, T71. |
 
 ## Local verification environment
 

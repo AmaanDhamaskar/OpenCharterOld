@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T29-posting-review |
 | Base | milestone/M2 |
-| Depends on | T22, T25, T26, T28, T57, T60, T67, T69 |
+| Depends on | T22, T25, T26, T28, T57, T60, T67, T69, T73 |
 | Requirements | EQ-1, EQ-2, EQ-4, EQ-5, EQ-8, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use shared verified proposal and receipt contracts. Independently verify the current grant for each read or decision.
 
 - todo — Build on T67 for scoped review and recovery and T69 for authoritative effects. Never trust a browser-supplied summary.
+
+- todo — Use the same verified T73 evidence and T69 effects as the worker, with explicit review of missing corporate consent.

@@ -1,0 +1,32 @@
+# M2-T73 Load authorized instrument and consent links with a ledger snapshot
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T73-posted-evidence-reader |
+| Base | milestone/M2 |
+| Depends on | T24, T66, T71 |
+| Requirements | EQ-4, EQ-5, EQ-8, EQ-11, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give both T27 and T29 the same checked view of existing evidence for T69. Keep a complete response with missing links distinct from an incomplete read.
+
+## Scope
+
+Only the shared server ledger reader and testable evidence helpers in packages/core, narrow adapter wiring for web and worker snapshot reads, tests and docs/equity-reading.md. T24 owns SQL. Coordinate any server subpath exports. No root export, client-facing code, service credentials or new dependencies.
+
+Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use T24 under the same verified caller grant and T66 snapshot checks. Send unique transaction row UUIDs in bounded pages. Check the full response against strict Zod shapes, company, actor, exact grant, cardinality, order and requested row IDs. Preserve exact document and version IDs and missing states independently. Attach by immutable transaction identity for the authorized server. Enforce deadlines, cancellation, decoded byte bounds, private origins, fixed errors, no redirects, no caching and no logs of data. Reject incomplete, ambiguous or unauthorized results as a whole. Keep ordinary T25 reads working.
+- [ ] Test empty and multipage results, both link kinds, missing and stale evidence, same title, identity and version substitutions, malformed and truncated replies, cross-company denial, authority changes, cancellation, timeout and failure on the final page. Document how consumers pass the verified records to T21 and T69.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
+- [ ] Document any configuration or API changes, including dependency versions and licensing.
+
+## Log
+
+- todo — Wait for T24, T66, T71.
