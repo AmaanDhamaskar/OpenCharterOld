@@ -178,29 +178,20 @@ function indexRecords(
     objectById,
     securityById,
     issuanceByObjectId: issuances.get.bind(issuances),
-  };
-  for (const record of records) {
-    checkObjectRelationships(record, lookup);
-    const issued = issuances.get(record.id);
-    if (!issued) continue;
-    checkVestingReferences(issued.issuance, terms);
-    const plan = textField(record, "stock_plan_id");
-    const stockClass = textField(record, "stock_class_id");
-    if (
-      plan !== undefined &&
-      stockClass !== undefined &&
-      !planClasses.get(plan)?.has(stockClass)
-    )
-      rejectRelationship("inconsistent_edge");
-  }
-
-  const securityLookup = {
-    ...lookup,
     depend(item: OcfTransaction, dependency: OcfTransaction) {
       if (dependency.date > item.date) rejectRelationship("invalid_date_order");
       if (dependency.date === item.date)
         addDependency(prerequisites, item, dependency);
     },
+  };
+  for (const record of records) {
+    checkObjectRelationships(record, lookup);
+    const issued = issuances.get(record.id);
+    if (issued) checkVestingReferences(issued.issuance, terms);
+  }
+
+  const securityLookup = {
+    ...lookup,
     claimResult(issuance: OcfIssuance, parent: OcfTransaction) {
       const existing = resultParents.get(issuance);
       if (existing === parent) rejectRelationship("duplicate_edge");
@@ -258,7 +249,7 @@ function indexRecords(
   const replay = ordered.filter(
     (node): node is OcfTransaction => "object_type" in node,
   );
-  checkStockPlanRelationships(replay, securityById);
+  checkStockPlanRelationships(replay, securityById, planClasses);
 
   function visible(record: OcfRecord | undefined): record is OcfRecord {
     if (!record) return false;

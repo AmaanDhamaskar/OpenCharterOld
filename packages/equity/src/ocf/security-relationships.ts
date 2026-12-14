@@ -217,25 +217,52 @@ export function checkSecurityRelationships(
 export function checkStockPlanRelationships(
   ordered: readonly OcfTransaction[],
   securityById: SecurityRelationships["securityById"],
+  planClasses: ReadonlyMap<string, ReadonlySet<string>>,
 ) {
   const inheritedPlans = new Map<OcfIssuance, string>();
   for (const transaction of ordered) {
+    const policy = transactionPolicies[transaction.object_type]!;
+    if (policy.issuance) {
+      const issuance = transaction as OcfIssuance;
+      verifyPlanClass(issuance, effectivePlan(issuance));
+    }
+
     const balanceId = textField(transaction, "balance_security_id");
     const isReturn = transaction.object_type === "TX_STOCK_PLAN_RETURN_TO_POOL";
-    if (balanceId === undefined && !isReturn) continue;
+    const settlesAward =
+      policy.subject === "compensation" && policy.result === "stock";
+    if (balanceId === undefined && !isReturn && !settlesAward) continue;
 
     const source = securityById(textField(transaction, "security_id")!);
-    const plan =
-      textField(source.issuance, "stock_plan_id") ??
-      inheritedPlans.get(source.issuance);
+    const plan = effectivePlan(source.issuance);
     if (isReturn && source.kind === "compensation" && plan === undefined)
       rejectRelationship("wrong_reference_type");
-    if (balanceId === undefined || plan === undefined) continue;
+    if (settlesAward && plan !== undefined) {
+      for (const id of textList(transaction, "resulting_security_ids")) {
+        verifyPlanClass(securityById(id).issuance, plan);
+      }
+    }
+    if (balanceId === undefined) continue;
 
     const balance = securityById(balanceId).issuance;
     const explicitPlan = textField(balance, "stock_plan_id");
     if (explicitPlan !== undefined && explicitPlan !== plan)
       rejectRelationship("inconsistent_edge");
-    inheritedPlans.set(balance, plan);
+    if (plan !== undefined && explicitPlan === undefined)
+      inheritedPlans.set(balance, plan);
+  }
+
+  function effectivePlan(issuance: OcfIssuance): string | undefined {
+    return textField(issuance, "stock_plan_id") ?? inheritedPlans.get(issuance);
+  }
+
+  function verifyPlanClass(issuance: OcfIssuance, plan: string | undefined) {
+    const stockClass = textField(issuance, "stock_class_id");
+    if (
+      plan !== undefined &&
+      stockClass !== undefined &&
+      !planClasses.get(plan)?.has(stockClass)
+    )
+      rejectRelationship("inconsistent_edge");
   }
 }

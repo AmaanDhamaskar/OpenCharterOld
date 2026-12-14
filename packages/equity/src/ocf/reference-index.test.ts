@@ -376,6 +376,56 @@ describe("OCF reference and replay index", () => {
     ).toMatchObject({ code: "duplicate_edge" });
   });
 
+  it("orders explicitly included capitalization securities before a same-day conversion", () => {
+    const included = stock("z-included", "included", holder.id, later);
+    const excluded = stock("zz-excluded", "excluded", holder.id, later);
+    const conversion = {
+      ...convert,
+      capitalization_definition: {
+        include_stock_class_ids: [],
+        include_stock_plans_ids: [],
+        include_security_ids: [included.security_id],
+        exclude_security_ids: [excluded.security_id],
+      },
+    };
+    const input = [...base, conversion, excluded, convertible, converted];
+    const records = [...input, included];
+    const expected = [
+      convertible.id,
+      included.id,
+      conversion.id,
+      converted.id,
+      excluded.id,
+    ];
+    expect(snapshot(records, later).transactions.map(({ id }) => id)).toEqual(
+      expected,
+    );
+    expect(
+      snapshot([...records].reverse(), later).transactions.map(({ id }) => id),
+    ).toEqual(expected);
+    expect(snapshot(records).transactions.map(({ id }) => id)).toEqual([
+      convertible.id,
+    ]);
+    expect(
+      buildOcfIndex([...input, { ...included, date: "2024-03-03" }], day),
+    ).toMatchObject({ code: "invalid_date_order" });
+    expect(
+      buildOcfIndex(
+        [
+          ...records.filter((record) => record !== conversion),
+          {
+            ...conversion,
+            capitalization_definition: {
+              ...conversion.capitalization_definition,
+              include_security_ids: [converted.security_id],
+            },
+          },
+        ],
+        later,
+      ),
+    ).toMatchObject({ code: "cyclic_relationship" });
+  });
+
   it("requires a typed same-class split before reissuance", () => {
     const split = {
       object_type: "TX_STOCK_CLASS_SPLIT",
@@ -554,6 +604,126 @@ describe("OCF reference and replay index", () => {
       returnToPool.id,
     ]);
   });
+
+  it.each([
+    ["stock", original, cancel],
+    [
+      "award",
+      planlessAward,
+      { ...cancel, object_type: "TX_PLAN_SECURITY_CANCELLATION" },
+    ],
+  ])(
+    "preserves the absence of a plan on a %s balance",
+    (_kind, source, cancellation) => {
+      const remainder = {
+        ...source,
+        id: "remainder-issue",
+        security_id: "remainder",
+      };
+      const partial = {
+        ...cancellation,
+        security_id: source.security_id,
+        balance_security_id: remainder.security_id,
+      };
+      const records = [...base, terms, source, partial];
+      expect(
+        snapshot([...records, remainder]).resultParentBySecurityId(
+          remainder.security_id,
+        ),
+      ).toEqual(partial);
+      expect(
+        buildOcfIndex(
+          [...records, { ...remainder, stock_plan_id: plan.id }],
+          day,
+        ),
+      ).toMatchObject({ code: "inconsistent_edge" });
+    },
+  );
+
+  it.each([
+    {
+      object_type: "TX_PLAN_SECURITY_EXERCISE",
+      date: later,
+      quantity: "12",
+      resulting_security_ids: release.resulting_security_ids,
+    },
+    {
+      object_type: "TX_EQUITY_COMPENSATION_EXERCISE",
+      date: later,
+      quantity: "12",
+      resulting_security_ids: release.resulting_security_ids,
+    },
+    release,
+    { ...release, object_type: "TX_EQUITY_COMPENSATION_RELEASE" },
+  ])(
+    "enforces direct and inherited plan classes on $object_type results",
+    (settlement) => {
+      const { stock_class_id: allowedClass, ...planlessGrant } = planlessAward;
+      const classlessGrant = { ...planlessGrant, stock_plan_id: plan.id };
+      const ineligibleClass = {
+        ...stockClass,
+        id: "preferred",
+        class_type: "PREFERRED",
+      };
+      const settled = {
+        ...stock("settled-issue", "settled", holder.id, later),
+        stock_class_id: allowedClass,
+      };
+      const ineligibleStock = {
+        ...settled,
+        stock_class_id: ineligibleClass.id,
+      };
+      const records = [...base, terms, ineligibleClass];
+      const direct = {
+        ...settlement,
+        id: "settlement",
+        security_id: classlessGrant.security_id,
+      };
+      const directRecords = [...records, classlessGrant, direct];
+      expect(
+        snapshot([...directRecords, settled], later).resultParentBySecurityId(
+          settled.security_id,
+        ),
+      ).toEqual(direct);
+      expect(
+        buildOcfIndex([...directRecords, ineligibleStock], day),
+      ).toMatchObject({
+        code: "inconsistent_edge",
+      });
+
+      const remainder = {
+        ...planlessGrant,
+        id: "remainder-issue",
+        security_id: "remainder",
+      };
+      const partial = {
+        ...cancel,
+        object_type: "TX_PLAN_SECURITY_CANCELLATION",
+        security_id: classlessGrant.security_id,
+        balance_security_id: remainder.security_id,
+      };
+      const inherited = { ...direct, security_id: remainder.security_id };
+      const inheritedRecords = [...records, partial, remainder, inherited];
+      expect(
+        snapshot(
+          [...inheritedRecords, classlessGrant, settled],
+          later,
+        ).securityById(remainder.security_id)?.issuance,
+      ).toEqual(remainder);
+      expect(
+        buildOcfIndex(
+          [...inheritedRecords, classlessGrant, ineligibleStock],
+          day,
+        ),
+      ).toMatchObject({ code: "inconsistent_edge" });
+      expect(
+        snapshot(
+          [...inheritedRecords, planlessGrant, ineligibleStock],
+          later,
+        ).resultParentBySecurityId(ineligibleStock.security_id),
+      ).toEqual(inherited);
+    },
+  );
 
   it("checks named vesting events against a v2 template on the same grant", () => {
     const template = {
