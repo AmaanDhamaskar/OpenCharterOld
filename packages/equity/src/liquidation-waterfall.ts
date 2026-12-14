@@ -63,18 +63,20 @@ function shareCount(shares: bigint): ExactValue {
 }
 
 function readClass(row: StockClass, currency: string): ClassTerms {
+  const classId = row?.classId;
   if (
     !row ||
-    typeof row.classId !== "string" ||
-    row.classId.length > 128 ||
-    !/\S/.test(row.classId) ||
-    /\p{Cc}/u.test(row.classId)
+    typeof classId !== "string" ||
+    classId.length > 128 ||
+    !/\S/.test(classId) ||
+    /\p{Cc}/u.test(classId)
   ) {
     throw new TypeError("Invalid waterfall class identifier");
   }
-  const outstanding = shareCount(row.outstandingShares);
-  const base = { classId: row.classId, preferencePaid: zero };
-  if (row.kind === "common" && row.preferred === undefined) {
+  const { outstandingShares, kind, preferred: terms } = row;
+  const outstanding = shareCount(outstandingShares);
+  const base = { classId, preferencePaid: zero };
+  if (kind === "common" && terms === undefined) {
     return {
       ...base,
       treatment: "common",
@@ -84,19 +86,26 @@ function readClass(row: StockClass, currency: string): ClassTerms {
       residualShares: outstanding,
     };
   }
-  if (row.kind !== "preferred" || !row.preferred) {
+  if (kind !== "preferred" || !terms) {
     throw new TypeError("Invalid waterfall class terms");
   }
 
-  const terms = row.preferred;
-  const { election, participation, conversionAllowed, commonEquivalentShares } =
-    terms;
+  const {
+    election,
+    participation,
+    conversionAllowed,
+    commonEquivalentShares,
+    issuePrice,
+    preferenceMultiple,
+    participationCapMultiple,
+    seniority,
+  } = terms;
   if (
     (election !== "retain" && election !== "convert") ||
     (participation !== "none" && participation !== "participating") ||
     typeof conversionAllowed !== "boolean" ||
     (election === "convert" && !conversionAllowed) ||
-    (participation === "none" && terms.participationCapMultiple !== undefined)
+    (participation === "none" && participationCapMultiple !== undefined)
   ) {
     throw new TypeError(
       "Invalid preferred waterfall election or participation terms",
@@ -119,15 +128,15 @@ function readClass(row: StockClass, currency: string): ClassTerms {
       "Common-equivalent shares must match the presence of outstanding shares",
     );
   }
-  if (terms.issuePrice?.currency !== currency) {
+  if (issuePrice?.currency !== currency) {
     throw new TypeError("Waterfall money must use the proceeds currency");
   }
-  const basis = outstanding.multiply(amount(terms.issuePrice.amount));
-  const multiple = amount(terms.preferenceMultiple);
+  const basis = outstanding.multiply(amount(issuePrice.amount));
+  const multiple = amount(preferenceMultiple);
   const capMultiple =
-    terms.participationCapMultiple === undefined
+    participationCapMultiple === undefined
       ? undefined
-      : amount(terms.participationCapMultiple);
+      : amount(participationCapMultiple);
   if (capMultiple && capMultiple.compare(multiple) < 0) {
     throw new RangeError(
       "Participation cap cannot be below the liquidation preference",
@@ -136,7 +145,7 @@ function readClass(row: StockClass, currency: string): ClassTerms {
   return {
     ...base,
     treatment: election,
-    seniority: amount(terms.seniority),
+    seniority: amount(seniority),
     preferenceClaim: basis.multiply(multiple),
     participationCap: capMultiple?.multiply(basis),
     residualShares:
@@ -191,7 +200,21 @@ type Cap = {
   shares: ExactValue;
 };
 
+type ParticipationBand = {
+  fromPerShare: ExactValue;
+  toPerShare: ExactValue;
+  activeShares: ExactValue;
+  paid: ExactValue;
+  cappedClassIds: string[];
+};
+
 function payResidual(classes: ClassTerms[], proceeds: ExactValue) {
+  const bands: ParticipationBand[] = [];
+  const capLevels = new Map<string, ExactValue>();
+  if (proceeds.numerator === 0n) {
+    return { bands, perShare: zero, capLevels, unallocated: zero };
+  }
+
   const caps: Cap[] = [];
   let activeShares = zero;
   for (const row of classes) {
@@ -199,16 +222,17 @@ function payResidual(classes: ClassTerms[], proceeds: ExactValue) {
     activeShares = activeShares.add(row.residualShares);
     if (row.treatment === "retain" && row.participationCap) {
       const room = row.participationCap.subtract(row.preferencePaid);
+      const level = room.divide(row.residualShares);
       caps.push({
         classId: row.classId,
         room,
-        level: room.divide(row.residualShares),
+        level,
         shares: row.residualShares,
       });
+      capLevels.set(row.classId, level);
     }
   }
   caps.sort((left, right) => left.level.compare(right.level));
-  const bands = [];
   let settled = zero;
   let spent = zero;
   let perShare = zero;
@@ -251,13 +275,12 @@ function payResidual(classes: ClassTerms[], proceeds: ExactValue) {
     perShare = level;
     spent = proceeds;
   }
-  const capLevels = new Map(caps.map((cap) => [cap.classId, cap.level]));
   return { bands, perShare, capLevels, unallocated: proceeds.subtract(spent) };
 }
 
 /** Allocate one exit under caller-provided class-level elections. */
 export function waterfall(input: WaterfallInput) {
-  const { currency } = input.proceeds;
+  const { currency, amount: proceedsText } = input.proceeds;
   if (
     typeof currency !== "string" ||
     currency.length !== 3 ||
@@ -265,7 +288,7 @@ export function waterfall(input: WaterfallInput) {
   ) {
     throw new TypeError("Invalid waterfall currency code");
   }
-  const proceeds = amount(input.proceeds.amount);
+  const proceeds = amount(proceedsText);
   const { classes, payoutScale } = input;
   if (
     !Number.isInteger(payoutScale) ||
@@ -274,17 +297,23 @@ export function waterfall(input: WaterfallInput) {
   ) {
     throw new RangeError("Invalid waterfall payout scale");
   }
-  if (!Array.isArray(classes) || classes.length > maxClasses) {
+  if (!Array.isArray(classes)) {
+    throw new RangeError("Invalid waterfall class list or count");
+  }
+  const count = classes.length;
+  if (!Number.isInteger(count) || count < 0 || count > maxClasses) {
     throw new RangeError("Invalid waterfall class list or count");
   }
   const seen = new Set<string>();
-  const ordered = Array.from(classes, (row) => {
-    const terms = readClass(row, currency);
+  const ordered: ClassTerms[] = [];
+  for (let index = 0; index < count; index++) {
+    const terms = readClass(classes[index], currency);
     if (seen.has(terms.classId))
       throw new TypeError("Duplicate waterfall class identifier");
     seen.add(terms.classId);
-    return terms;
-  }).sort((left, right) =>
+    ordered.push(terms);
+  }
+  ordered.sort((left, right) =>
     left.classId < right.classId ? -1 : left.classId > right.classId ? 1 : 0,
   );
 

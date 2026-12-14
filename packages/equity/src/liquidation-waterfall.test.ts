@@ -170,6 +170,127 @@ const preferred = classFromFixture(fixtures[0].classes[0], null);
 if (preferred.kind !== "preferred")
   throw new TypeError("Missing preferred fixture");
 
+it("uses the captured length and indexed classes instead of the array iterator", () => {
+  const rows = [common("indexed")];
+  Object.defineProperty(rows, Symbol.iterator, {
+    value: function* () {
+      for (let index = 0; index < 257; index++) yield common(String(index));
+    },
+  });
+  let lengthReads = 0;
+  let indexReads = 0;
+  const classes = new Proxy(rows, {
+    get(target, property, receiver) {
+      if (property === "length") return ++lengthReads === 1 ? 1 : 257;
+      if (property === "0") indexReads++;
+      return Reflect.get(target, property, receiver);
+    },
+  });
+  const result = waterfall(input(classes));
+
+  expect(result.allocations.map((row) => row.classId)).toEqual(["indexed"]);
+  expect(lengthReads).toBe(1);
+  expect(indexReads).toBe(1);
+});
+
+it("allocates under the same class ID it validates", () => {
+  let reads = 0;
+  const row: StockClass = {
+    ...common("valid"),
+    get classId() {
+      return ++reads === 1 ? "valid" : "invalid\n";
+    },
+  };
+  const result = waterfall(input([row]));
+
+  expect(result.allocations[0].classId).toBe("valid");
+  expect(reads).toBe(1);
+});
+
+it("uses the currency and amount from the same proceeds and issue price records", () => {
+  let proceedsReads = 0;
+  let issuePriceReads = 0;
+  const row: StockClass = {
+    ...preferred,
+    preferred: {
+      ...preferred.preferred,
+      get issuePrice() {
+        return ++issuePriceReads === 1
+          ? money("2")
+          : { currency: "CAD", amount: "0" };
+      },
+    },
+  };
+  const scenario: WaterfallInput = {
+    ...input([row]),
+    get proceeds() {
+      return ++proceedsReads === 1
+        ? money("80")
+        : { currency: "CAD", amount: "200" };
+    },
+  };
+  const result = waterfall(scenario);
+
+  expect(result.currency).toBe("USD");
+  expect(result.proceeds.numerator).toBe(80n);
+  expect(result.allocations[0].preferenceClaim.numerator).toBe(100n);
+  expect(result.payoutUnits).toBe(8_000n);
+  expect(proceedsReads).toBe(1);
+  expect(issuePriceReads).toBe(1);
+});
+
+it("pays a large pari passu shortfall without computing unused cap room", () => {
+  const large = "9".repeat(64);
+  const small = `0.${"0".repeat(62)}1`;
+  const largeShares = BigInt(large);
+  const capped = (
+    classId: string,
+    outstandingShares: bigint,
+    term: string,
+  ): StockClass => ({
+    classId,
+    kind: "preferred",
+    outstandingShares,
+    preferred: {
+      election: "retain",
+      conversionAllowed: false,
+      participation: "participating",
+      commonEquivalentShares: outstandingShares,
+      seniority: "1",
+      issuePrice: money(term),
+      preferenceMultiple: term,
+      participationCapMultiple: term,
+    },
+  });
+  const classes = Array.from({ length: 102 }, (_, index) =>
+    capped(`large-${index}`, largeShares, large),
+  );
+  classes.push(capped("tiny", 1n, small));
+  const result = waterfall(input(classes, small));
+
+  // Claims are L^3 and 10^-126 with proceeds of 10^-63. Every class receives
+  // its claim divided by their sum times the proceeds.
+  const largeClaim = largeShares ** 3n;
+  const totalClaimNumerator = 102n * largeClaim * 10n ** 126n + 1n;
+  const largePaid = ExactValue.fromRatio(
+    largeClaim * 10n ** 63n,
+    totalClaimNumerator,
+  );
+  const tinyPaid = ExactValue.fromRatio(1n, totalClaimNumerator * 10n ** 63n);
+  let exactPaid = zero;
+  expect(result.allocations).toHaveLength(103);
+  for (const row of result.allocations) {
+    const expected = row.classId === "tiny" ? tinyPaid : largePaid;
+    expect(row.preferencePaid.compare(expected)).toBe(0);
+    expect(row.residualPaid.numerator).toBe(0n);
+    exactPaid = exactPaid.add(row.exactPayout);
+  }
+  expect(exactPaid.compare(result.proceeds)).toBe(0);
+  expect(result.participationBands).toEqual([]);
+  expect(result.unallocated.numerator).toBe(0n);
+  expect(result.roundingResidual.compare(result.proceeds)).toBe(0);
+});
+
 it.each([
   ["unknown election", { election: "auto" }],
   ["unknown participation", { participation: "custom" }],

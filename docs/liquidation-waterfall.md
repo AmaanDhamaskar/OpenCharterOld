@@ -25,6 +25,8 @@ share rights, dividends and other liquidation terms require separate handling by
    proportion to their eligible shares. A retained participating class's cumulative cap is
    outstanding shares × issue price × cap multiple. Subtract its preference payout to find the
    amount it can still receive. A cap equal to the preference can leave zero residual capacity.
+   When preferences use all proceeds, the residual payout is zero and there are no participation
+   bands.
 3. The participation trace shows each band of distributable proceeds as an increase in the
    cumulative amount per eligible share. It gives the active share count, proceeds allocated and
    class IDs that reach their caps at the band's end. After a cap, later bands split proceeds among
@@ -39,8 +41,10 @@ share rights, dividends and other liquidation terms require separate handling by
 The internal contract accepts at most 256 classes, whole share counts below `10^64`, and decimals
 with at most 64 digits under the exact arithmetic grammar. It rejects negative terms, duplicate or
 malformed IDs, mixed currencies, unsupported elections and inconsistent share or cap terms. A
-currency code is a three-letter uppercase label. The application boundary is responsible for
-validating OCF and resolving the scenario's contractual terms before calling the calculator.
+currency code is a three-letter uppercase label. The calculator reads the class array by index up
+to its captured length and validates the field values it captures for the calculation. The
+application boundary is responsible for validating OCF and resolving the scenario's contractual
+terms before calling the calculator.
 Sorting and a single sweep of cap thresholds bound the engine to O(n log n) work and O(n) space at
 these fixed limits. Exact calculations use the existing `ExactValue` primitives.
 
