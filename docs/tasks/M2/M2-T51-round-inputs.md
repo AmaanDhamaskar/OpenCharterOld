@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T51-round-inputs |
 | Base | milestone/M2 |
 | Depends on | T07 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #110 at ae46418. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49269741248 passed. Three exact golden rounds and the 25/25 split verified. Changing getters rejected without invocation.
+
+- done — PR #110 squash-merged. Validated snapshot and dense lists preserve T07 pricing and prevent changed terms.
