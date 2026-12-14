@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #108 at 33a4f27. Fix 1 checks original and adopted terms, captures each input and tests the feasible 128-step limit. Independent second review assigned.
 
 - changes_requested — Round 2 matched both published cases and the first fixes. Selective financing capitalization is still silently ignored at round level. Fix 2 queued for next executor.
+
+- changes_requested — Fix 2 assigned. Reject unsupported keys throughout the round, scenario and instrument definitions. Cover selective financing and reject sparse or inherited entries.
