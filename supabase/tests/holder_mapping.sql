@@ -62,10 +62,13 @@ declare
   posting uuid := pg_temp.holder_id(p_tenant || '-posting');
   objects jsonb;
 begin
-  select jsonb_agg(jsonb_build_object(
-    'id', label, 'object_type', case when label = 'issuer' then 'ISSUER' else 'STAKEHOLDER' end,
+  select jsonb_agg(case when label = 'issuer' then jsonb_build_object(
+    'id', label, 'object_type', 'ISSUER', 'legal_name', 'Fictional Holder Company',
+    'formation_date', '2025-01-01', 'country_of_formation', 'US'
+  ) else jsonb_build_object(
+    'id', label, 'object_type', 'STAKEHOLDER', 'stakeholder_type', 'INDIVIDUAL',
     'name', jsonb_build_object('legal_name', 'Fictional Holder')
-  ) order by position) into objects from unnest(p_labels) with ordinality as entry(label, position);
+  ) end order by position) into objects from unnest(p_labels) with ordinality as entry(label, position);
 
   insert into public.equity_postings (company_id, id, ledger_revision, request_id, approval_id,
     proposed_by, approved_by, proposed_at, approved_at, posted_at, intent, batch_size, batch_sha256)
@@ -274,6 +277,52 @@ begin
   perform pg_temp.holder_assert(revoke_receipt ->> 'mapping_id' = first_mapping::text
     and revoke_receipt ->> 'decision_id' <> first_mapping::text
     and pg_temp.holder_read('member', 'member') is null, 'revoke exact assignment');
+
+  perform pg_temp.holder_login('second-admin');
+  set local role authenticated;
+  perform pg_temp.holder_assert((select count(distinct resource_id) = 2 and bool_and(details = '{}'::jsonb)
+    from public.audit_log where company_id = pg_temp.holder_id('home') and resource_type = 'holder_mapping'
+      and (id, action) in (
+        ((first_receipt ->> 'audit_id')::uuid, 'equity.holder_mapping.assigned'),
+        ((revoke_receipt ->> 'audit_id')::uuid, 'equity.holder_mapping.revoked')
+      )), 'verified admin sees opaque assignment and revocation audits');
+  reset role;
+
+  foreach actor in array array['member', 'counsel', 'finance', 'advisor', 'foreign-admin', 'unverified-admin',
+    'anonymous'] loop
+    perform pg_temp.holder_login(actor);
+    set local role authenticated;
+    perform pg_temp.holder_assert(not exists (select 1 from public.audit_log
+      where company_id = pg_temp.holder_id('home') and resource_type = 'holder_mapping'),
+      'holder audits unavailable to ' || actor);
+    reset role;
+  end loop;
+
+  perform pg_temp.holder_login('second-admin', true);
+  set local role authenticated;
+  perform pg_temp.holder_assert(not exists (select 1 from public.audit_log
+    where company_id = pg_temp.holder_id('home') and resource_type = 'holder_mapping'),
+    'anonymous JWT cannot read holder audits');
+  reset role;
+  perform set_config('request.jwt.claims', '{}', true);
+  set local role anon;
+  perform pg_temp.holder_reject('select * from public.audit_log', '42501');
+  reset role;
+
+  -- The admin still holds the current grant and uses the same JWT after verification is withdrawn.
+  insert into public.audit_log (company_id, action, resource_type, resource_id)
+  values (pg_temp.holder_id('home'), 'fictional.event', 'fictional', pg_temp.holder_id('ordinary-audit'));
+  perform pg_temp.holder_login('second-admin');
+  update auth.users set email_confirmed_at = null where id = pg_temp.holder_id('second-admin');
+  set local role authenticated;
+  perform pg_temp.holder_assert(not exists (select 1 from public.audit_log
+    where company_id = pg_temp.holder_id('home') and resource_type = 'holder_mapping'),
+    'withdrawing email verification denies holder audit reads');
+  perform pg_temp.holder_assert(exists (select 1 from public.audit_log where company_id = pg_temp.holder_id('home')
+    and resource_id = pg_temp.holder_id('ordinary-audit')), 'other audit entries follow existing access policy');
+  reset role;
+  update auth.users set email_confirmed_at = '2026-01-01' where id = pg_temp.holder_id('second-admin');
+
   perform pg_temp.holder_reject(format(
     'select pg_temp.holder_call(p_revision => 1, p_action => %L, p_mapping => %L)', 'revoke', first_mapping),
     'P0002', 'Holder mapping revision changed');
@@ -332,15 +381,11 @@ begin
     where company_id = pg_temp.holder_id('home')) = 6, 'exact decision count');
   perform pg_temp.holder_assert((select count(*) from public.holder_mapping_decisions as d
     join public.audit_log as a on a.company_id = d.company_id and a.created_by = d.created_by
-      and a.created_at = d.created_at and a.resource_id = coalesce(d.revokes_mapping_id, d.id)
+      and a.created_at = d.created_at and a.resource_type = 'holder_mapping' and a.resource_id = d.audit_reference
       and a.action = case when d.revokes_mapping_id is null then 'equity.holder_mapping.assigned'
         else 'equity.holder_mapping.revoked' end
-      and a.details = jsonb_build_object('decision_id', d.id, 'revision', d.revision::text,
-        'stakeholder_id', d.stakeholder_id, 'recipient_id', d.recipient_id,
-        'recipient_membership_id', d.recipient_membership_id,
-        'recipient_membership_updated_at', d.recipient_membership_updated_at, 'actor_membership_id', d.actor_membership_id,
-        'actor_membership_updated_at', d.actor_membership_updated_at)
-    where d.company_id = pg_temp.holder_id('home')) = 6, 'every decision has one exact audit entry');
+      and a.details = '{}'::jsonb and a.resource_id <> d.id and a.resource_id is distinct from d.revokes_mapping_id
+    where d.company_id = pg_temp.holder_id('home')) = 6, 'every decision has one opaque audit entry');
   perform pg_temp.holder_assert((select count(*) from public.audit_log where company_id = pg_temp.holder_id('home')
     and resource_type = 'holder_mapping') = 6, 'denials emitted no audit entries');
 end;

@@ -35,6 +35,11 @@ assignment. Denials and audit failures leave the decision revision unchanged. Th
 `42501` for unavailable caller authority, `22023` for malformed decisions, `25000` for unsupported
 isolation, `P0002` for stale or missing targets or revisions, and `23505` for assignment conflicts.
 
+Only verified, non-anonymous company admins can read holder mapping entries in the shared audit
+log. Each entry records the company, actor, action and time, with a distinct opaque decision
+reference as `resource_id` and empty `details`. The restricted decision journal holds the
+association and the reference that links it to the audit entry.
+
 A grant edit or removal retires its mappings through the current membership join. Restoring the
 old role or scopes advances the grant version again, and a rejoin gets a fresh UUID. An admin may
 assign a new mapping after either change. When the recipient's verification alone is withdrawn,
