@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T72-review-metadata |
 | Base | milestone/M2 |
 | Depends on | T22, T48, T56, T71 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #139 at 761444b. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49322663181 passed. Licence, microsecond and UUID ordering, exact receipt binding and strict schema composition checks passed.
+
+- done — PR #139 squash-merged. Admin queue and historical receipt checks approved in round 1. T60 owns the full payloads and server export.
