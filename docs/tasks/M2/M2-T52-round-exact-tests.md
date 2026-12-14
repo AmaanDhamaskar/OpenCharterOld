@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T52-round-exact-tests |
 | Base | milestone/M2 |
 | Depends on | T07, T51 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T07, T51.
+
+- in_progress — Executor assigned exact deterministic-order comparison for priced rounds. Keep existing golden and conservation checks and document private field comparison.
