@@ -340,7 +340,8 @@ begin
 
   perform pg_temp.proposal_denied('update public.equity_proposals set evidence = evidence', '55000', 'owner update');
   perform pg_temp.proposal_denied('delete from public.equity_proposals', '55000', 'owner delete');
-  perform pg_temp.proposal_denied('truncate public.equity_proposals', '55000', 'owner truncate');
+  -- Include dependent tables so PostgreSQL reaches the append-only trigger.
+  perform pg_temp.proposal_denied('truncate public.equity_proposals, public.equity_decisions', '55000', 'owner truncate');
 
   update public.memberships set workspace_scopes = array['equity','record']
     where id = pg_temp.proposal_id('member-grant');
