@@ -1,5 +1,7 @@
 import Ajv from "ajv";
-import { isDate, isDateTime, isEmail } from "./schema-formats.ts";
+import type { OcfJson } from "./json-input.ts";
+import { isEmail } from "./schema-email.ts";
+import { isDate, isDateTime } from "./schema-formats.ts";
 import { ocfSchemas } from "./schema-inventory.ts";
 
 export const OCF_SCHEMA_BASE =
@@ -16,6 +18,37 @@ const ajv = new Ajv({
   useDefaults: false,
   removeAdditional: false,
   logger: false,
+});
+
+function uniqueItems(enabled: boolean, items: OcfJson[]): boolean {
+  if (!enabled) return true;
+
+  const keys = new Set<string>();
+  for (const item of items) {
+    const key = JSON.stringify(item, (_key, value: OcfJson) => {
+      // JSON Schema compares object properties independently of their order.
+      if (value === null || typeof value !== "object" || Array.isArray(value))
+        return value;
+      return Object.fromEntries(
+        Object.keys(value)
+          .sort()
+          .map((key) => [key, value[key]]),
+      );
+    });
+    if (keys.has(key)) return false;
+    keys.add(key);
+  }
+  return true;
+}
+
+// AJV's optimized uniqueItems uses ordinary object properties as an index.
+ajv.removeKeyword("uniqueItems");
+ajv.addKeyword({
+  keyword: "uniqueItems",
+  type: "array",
+  schemaType: "boolean",
+  validate: uniqueItems,
+  errors: false,
 });
 
 ajv.addFormat("date", isDate);
