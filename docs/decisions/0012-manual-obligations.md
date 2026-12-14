@@ -10,7 +10,7 @@ A manual save or close is a direct action by the verified user. Store the actor 
 
 ## Dates and sources
 
-Track a due date as a civil date, separate from the UTC instant of each edit. A recurring duty records the cadence and the due date of the tracked occurrence. Keep completed occurrences and their evidence. M5 supplies the rule engine and generates subsequent occurrences. M1 users can enter another occurrence directly. Record the user-supplied rule reference, source citation and last-reviewed date for display, and identify the source as manually entered. Use plain text and do not fetch a citation. Avoid presenting user-entered rules as verified guidance.
+Track a due date as a civil date, separate from the UTC instant of each edit. A recurring duty records the cadence and the due date of the tracked occurrence. Keep completed occurrences and their evidence. [M6 Compliance](../ROADMAP.md#m6-compliance) supplies the rule engine and generates subsequent occurrences. M1 users can enter another occurrence directly. Record the user-supplied rule reference, source citation and last-reviewed date for display, and identify the source as manually entered. Use plain text and do not fetch a citation. Avoid presenting user-entered rules as verified guidance.
 
 ## Evidence and links
 

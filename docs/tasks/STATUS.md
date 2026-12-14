@@ -18,7 +18,7 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 M1 Record and vault starts from main at bf29be6 after M0 merged via [PR #21](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/21). The GitHub repository for this build is AmaanDhamaskar/OpenCharterOld. The replacement cloud checkout uses verified local snapshots. Compare Git trees, since local commit IDs differ. Publish with the GitHub connector and expected branch heads. Git HTTPS and gh authentication failed on this machine.
 
-The second 2026-12-14 restart interrupted two browser runs. Confirmed matching trees on milestone/M1 and PRs #90 and #91, then removed the abandoned disposable project after verifying its checkout and network ownership. T17 resumes the first fix. T21 repeats only its interrupted second review. T74 merged through PR #92. Use the task table and the latest log entries for dispatch context.
+Two workspace restarts on 2026-12-14 interrupted disposable browser checks. Both affected task branches matched their published trees. The isolated project and two orphaned test listeners were removed, and the browser checks passed on rerun. Refer to the task table and the last log entry in each task for the current assignment.
 
 Only one task owns new migrations at a time. Use dedicated disposable Supabase projects with alternate ports for migration tests. Do not change the original project named stack. A loopback-only development project named opencharter uses ports 54821/54822/54824/54825 and has the four approved M0 migrations. Apply only reviewed changes there. The built-in browser runner creates isolated projects. Avoid simultaneous browser builds on the two-CPU host. No live evaluations or real company data.
 
@@ -140,7 +140,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 
 ## Local verification environment
 
-The full stack reached 44 GB during image pulls on Docker's vfs driver. The M0 probe uses a disposable local project named `stack` with database, auth, gateway, PostgREST and Mailpit selected. Use `OPENCHARTER_LOCAL_PROJECT_ID=stack` for the test runner on this machine. The cloud proxy caused the Auth container's internal health probe to return 403. Its direct loopback probe succeeded with wget proxying disabled. The scratch project uses disabled optional services, repeated exclusion flags and `--ignore-health-check`, followed by explicit HTTP and DB checks. Never print the CLI's connection summary. No remote database changes or live model evaluations have been made.
+The full stack reached 44 GB during image pulls on Docker's vfs driver. The initial M0 probe used a disposable local project named `stack` with database, auth, gateway, PostgREST and Mailpit selected. Leave `stack` untouched. Use `OPENCHARTER_LOCAL_PROJECT_ID=opencharter` only for the loopback development project with approved migrations. Use isolated projects for all other runs. The cloud proxy caused the Auth container's internal health probe to return 403. Its direct loopback probe succeeded with wget proxying disabled. The initial M0 probe used disabled optional services, repeated exclusion flags and `--ignore-health-check`, followed by explicit HTTP and DB checks. Never print the CLI's connection summary. No remote database changes or live model evaluations have been made.
 
 ### Local authentication checks
 
