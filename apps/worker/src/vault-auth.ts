@@ -112,16 +112,13 @@ export function createSupabaseVaultAuthorizer(
   if (!request) return null;
 
   return async ({ userId, companyId, accessToken }, signal) => {
-    const userResponse = await request("/auth/v1/user", accessToken, signal);
-    if ([400, 401, 403].includes(userResponse.status)) return { status: 401 };
-    const user = authUser.safeParse(userResponse.data);
-    if (userResponse.status !== 200 || !user.success) return { status: 503 };
-    if (user.data.id !== userId) return { status: 403 };
+    const user = await verifySupabaseUser(request, accessToken, userId, signal);
+    if (user.status !== 200) return user;
 
     const params = new URLSearchParams({
       select: "company_id,user_id",
       company_id: `eq.${companyId}`,
-      user_id: `eq.${user.data.id}`,
+      user_id: `eq.${user.id}`,
       limit: "2",
     });
     const membershipResponse = await request(
@@ -136,19 +133,34 @@ export function createSupabaseVaultAuthorizer(
     if (membershipResponse.status !== 200 || !parsed.success)
       return { status: 503 };
     const membership = parsed.data[0];
-    if (
-      membership?.company_id !== companyId ||
-      membership.user_id !== user.data.id
-    )
+    if (membership?.company_id !== companyId || membership.user_id !== user.id)
       return { status: 403 };
 
     return {
       status: 200,
       identity: {
         companyId: membership.company_id,
-        userId: user.data.id,
+        userId: user.id,
         accessToken,
       },
     };
   };
+}
+
+type SessionRequest = NonNullable<ReturnType<typeof createVaultSessionRequest>>;
+
+export async function verifySupabaseUser(
+  request: SessionRequest,
+  accessToken: string,
+  claimedId: string,
+  signal: AbortSignal,
+) {
+  const response = await request("/auth/v1/user", accessToken, signal);
+  signal.throwIfAborted();
+  if ([400, 401, 403].includes(response.status))
+    return { status: 401 } as const;
+  const user = authUser.safeParse(response.data);
+  if (response.status !== 200 || !user.success) return { status: 503 } as const;
+  if (user.data.id !== claimedId) return { status: 403 } as const;
+  return { status: 200, id: user.data.id } as const;
 }
