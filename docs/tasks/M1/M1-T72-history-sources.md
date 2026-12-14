@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | done |
 | Branch | task/M1-T72-history-sources |
 | Base | milestone/M1 |
 | Depends on | T41, T51, T52, T55, T57, T58, T63 |
@@ -43,3 +43,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #84 at d32f861. Fresh second review assigned after adding a regression for the shared ten-second selection deadline across metadata and the audited read.
 
 - in_review — APPROVE. Hosted run 49193993101 passed. Independent review verified the shared deadline and 2,093 passing tests.
+
+- done — PR #84 squash-merged. The helper resolves exact source links for an explicitly selected event. T22 owns timeline integration.
