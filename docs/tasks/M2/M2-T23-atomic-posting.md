@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T23-atomic-posting |
 | Base | milestone/M2 |
 | Depends on | T22, T48, T25, T56, T58 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #133 at 4867776. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49308207897 passed. All 20 SQL suites passed. Independent races verified single consumption, stale grant denial and exact receipt recovery.
+
+- done — PR #133 squash-merged. One approved proposal per posting. T24 binds the instrument and consent versions. T27 must revalidate at the worker.
