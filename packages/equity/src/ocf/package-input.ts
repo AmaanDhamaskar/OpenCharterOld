@@ -15,7 +15,7 @@ import {
   type OcfJsonObject,
 } from "./json-input.ts";
 
-const collections = {
+export const OCF_COLLECTION_TYPES = Object.freeze({
   stock_plans_files: "OCF_STOCK_PLANS_FILE",
   stock_legend_templates_files: "OCF_STOCK_LEGEND_TEMPLATES_FILE",
   stock_classes_files: "OCF_STOCK_CLASSES_FILE",
@@ -25,11 +25,11 @@ const collections = {
   stakeholders_files: "OCF_STAKEHOLDERS_FILE",
   financings_files: "OCF_FINANCINGS_FILE",
   documents_files: "OCF_DOCUMENTS_FILE",
-} as const satisfies Record<string, OcfFileType>;
+} as const satisfies Record<string, OcfFileType>);
 
-type Collection = keyof typeof collections;
+type Collection = keyof typeof OCF_COLLECTION_TYPES;
 type OptionalCollection = "financings_files" | "documents_files";
-type DataFileType = (typeof collections)[Collection];
+type DataFileType = (typeof OCF_COLLECTION_TYPES)[Collection];
 type FileReference = OcfJsonObject & { filepath: string; md5: string };
 type PackageObject = OcfObject & { id: string };
 
@@ -260,7 +260,7 @@ export function decodeOcfPackage(
   const objectIds = new Set([manifest.issuer.id]);
   const seenFiles = new Set([manifestName]);
   const files: OcfPackage["files"][number][] = [];
-  for (const collection of Object.keys(collections) as Collection[]) {
+  for (const collection of Object.keys(OCF_COLLECTION_TYPES) as Collection[]) {
     for (const { filepath, md5 } of manifest[collection] ?? []) {
       if (!isPortableName(filepath)) return reject("invalid_name");
       if (seenFiles.has(filepath)) return reject("duplicate_reference");
@@ -271,7 +271,7 @@ export function decodeOcfPackage(
       const checksumError = checkChecksum(bytes, md5);
       if (checksumError) return checksumError;
       const result = validateOcfFile(
-        collections[collection],
+        OCF_COLLECTION_TYPES[collection],
         decoded.get(filepath),
       );
       if (!result.ok) return result;
