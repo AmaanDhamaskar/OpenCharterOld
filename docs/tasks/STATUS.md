@@ -197,6 +197,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T52](M2/M2-T52-round-exact-tests.md) | Verify exact round values when buyer order changes | todo | `task/M2-T52-round-exact-tests` | 0 | Wait for T07, T51. |
 | [M2-T53](M2/M2-T53-export-audit.md) | Authorize and audit a download of one ledger revision | todo | `task/M2-T53-export-audit` | 0 | Wait for T24, T25. |
 | [M2-T54](M2/M2-T54-ocf-json.md) | Decode strict lossless OCF JSON bytes | todo | `task/M2-T54-ocf-json` | 0 | Wait for T01, T02. |
+| [M2-T55](M2/M2-T55-profile-navigation-test.md) | Wait for the company record before testing the leadership link | todo | `task/M2-T55-profile-navigation-test` | 0 | Ready for assignment. |
 
 ## Local verification environment
 
