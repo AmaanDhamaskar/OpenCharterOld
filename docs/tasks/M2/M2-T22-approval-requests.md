@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Check the exact admin grant before the company lock and again under lock. Add scoped local concurrency tests of both rechecks and foreign denial on a disposable database.
 
 - in_review — PR #112 at 35f5c96. Fix 1 checks admin before locking and after waiting. Isolated races exercise foreign denial and grant and revision changes. Independent second review assigned.
+
+- in_review — APPROVE. Hosted run 49275144051 passed. 18 rollback suites and disposable races passed. Independent rerun verified authorization before lock wait and both grant and revision checks.
