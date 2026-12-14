@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T80 to pin the actor, grant and revision before proposal dispatch.
 
 - in_progress — Executor assigned authenticated submission of native and import proposals using T80, T84 and T57. Keep the original selection and submission identity. T78 and T76 own separate decision and export clients.
+
+- in_progress — Permit small internal T80 and T57 extensions in web lib/equity to bind the same session at dispatch. Do not pass bearer material to caller-provided callbacks, return credentials or change other callers.
