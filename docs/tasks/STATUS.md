@@ -223,7 +223,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T78](M2/M2-T78-decision-client.md) | Bind an explicit admin decision to an exact reviewed proposal | todo | `task/M2-T78-decision-client` | 0 | Wait for T22, T57, T60, T67. |
 | [M2-T79](M2/M2-T79-award-class-continuity.md) | Resolve effective classes on award successors | todo | `task/M2-T79-award-class-continuity` | 0 | Wait for T15, T17. |
 | [M2-T80](M2/M2-T80-bound-ledger-read.md) | Bind web ledger reads to an exact grant and revision | todo | `task/M2-T80-bound-ledger-read` | 0 | Wait for T60, T66, T73. |
-| [M2-T81](M2/M2-T81-holder-mapping.md) | Bind an authenticated member to an approved stakeholder record | todo | `task/M2-T81-holder-mapping` | 0 | Wait for T23, T58. |
+| [M2-T81](M2/M2-T81-holder-mapping.md) | Bind an authenticated member to an approved stakeholder record | in_progress | `task/M2-T81-holder-mapping` | 0 | Executor assigned 02600, the only active migration. Bind exact recipient and admin grants to the posted stakeholder row. No extra workspace, ledger or document permissions. |
 
 ## Local verification environment
 
