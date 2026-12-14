@@ -1,15 +1,21 @@
 import { createServer, type RequestListener } from "node:http";
-import {
-  createVaultRoute,
-  vaultDeadlineMs,
-  type VaultRouteOptions,
-} from "./vault.ts";
+import { createEquityRoute, type EquityRouteOptions } from "./equity.ts";
+import { privateRequestDeadlineMs } from "./private-http.ts";
+import { createVaultRoute, type VaultRouteOptions } from "./vault.ts";
 
-export function createHealthServer(options: VaultRouteOptions = {}) {
+export function createHealthServer(
+  options: VaultRouteOptions = {},
+  equityOptions: EquityRouteOptions = {},
+) {
   const vault = createVaultRoute(options);
+  const equity = createEquityRoute(equityOptions);
   const serve: RequestListener = (request, response) => {
     const path = request.url?.split("?", 1)[0];
 
+    if (path === "/equity") {
+      void equity(request, response);
+      return;
+    }
     if (path === "/vault") {
       void vault(request, response);
       return;
@@ -32,15 +38,20 @@ export function createHealthServer(options: VaultRouteOptions = {}) {
   const server = createServer(
     {
       headersTimeout: 10_000,
-      requestTimeout: vaultDeadlineMs,
+      requestTimeout: privateRequestDeadlineMs,
       connectionsCheckingInterval: 1_000,
     },
     serve,
   );
   server.timeout = 30_000;
   server.on("checkContinue", (request, response) => {
-    if (request.url?.split("?", 1)[0] !== "/vault") response.writeContinue();
+    const path = request.url?.split("?", 1)[0];
+    if (path !== "/vault" && path !== "/equity") response.writeContinue();
     serve(request, response);
+  });
+  server.on("checkExpectation", (request, response) => {
+    if (request.url?.split("?", 1)[0] === "/equity") serve(request, response);
+    else response.writeHead(417).end();
   });
   return server;
 }

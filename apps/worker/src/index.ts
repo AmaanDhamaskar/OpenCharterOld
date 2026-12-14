@@ -1,6 +1,7 @@
 import { loadMasterKey, type CompanyKeyWrapper } from "@opencharter/signing";
 import { createExtractionRpc } from "./documents/extraction-rpc.ts";
 import { runDocumentExtraction } from "./documents/extraction-worker.ts";
+import { createSupabaseEquityAuthorizer } from "./equity-auth.ts";
 import { createHealthServer } from "./health.ts";
 import { createWorkerVaultOptions } from "./worker-vault.ts";
 
@@ -31,7 +32,9 @@ if (rpc) {
   }
 }
 
-const server = createHealthServer(createWorkerVaultOptions(companyKeys));
+const server = createHealthServer(createWorkerVaultOptions(companyKeys), {
+  authorize: createSupabaseEquityAuthorizer(process.env),
+});
 const shutdown = new AbortController();
 function stop() {
   if (shutdown.signal.aborted) return;
