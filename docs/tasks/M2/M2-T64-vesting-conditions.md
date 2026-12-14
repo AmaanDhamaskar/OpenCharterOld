@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #131 at 2d9d5ed. Fix 1 adjusts same-day priority and lower bounds. Independent second review assigned.
 
 - changes_requested — Round 2 blocked on relative dates behind missing evidence and unrelated sibling conflicts changing allocations.
+
+- changes_requested — Fix 2 assigned. Propagate scheduled dates through blocked gates and resolve competing priority locally without losing other same-day orders.
