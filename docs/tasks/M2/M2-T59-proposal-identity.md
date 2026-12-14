@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T59-proposal-identity |
 | Base | milestone/M2 |
 | Depends on | T06, T47, T54 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T06, T47, T54.
+
+- in_progress — Executor assigned independent verification of PostgreSQL digests over validated JSON. Use isolated synthetic SQL vectors and keep package entry points untouched.
