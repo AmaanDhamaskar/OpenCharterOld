@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T12-ocf-input |
 | Base | milestone/M2 |
 | Depends on | T05, T54 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #119 at 508936f. Fix 1 enforces issuer equality across files. Matching, mismatched and case-only identifiers covered. Independent second review assigned.
 
 - in_review — APPROVE. Hosted run 49284824399 passed. Full decoder and regression review passed including exact issuer IDs, case sensitivity and raw byte limits.
+
+- done — PR #119 squash-merged. Offline package verification, exact issuer and metadata retention confirmed. A read-only TypeScript type for nested frozen values remains optional.
