@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T16-vault-ui |
 | Base | milestone/M1 |
 | Depends on | T07, T09, T28, T41, T45, T47, T48, T55 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 found unsupported AbortSignal.any in target browsers and a locked form during cancellation of a pending file read.
 
 - changes_requested — First fix assigned for compatible upload deadlines and immediate file-read cancellation without sending a request.
+
+- in_review — PR #82 at ab92936. Fresh second review assigned for request deadlines without AbortSignal.any, cancellation during a delayed file read and retry identity.
