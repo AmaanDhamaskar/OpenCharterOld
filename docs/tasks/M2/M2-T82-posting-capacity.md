@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T82-posting-capacity |
 | Base | milestone/M2 |
 | Depends on | T13, T15, T23, T59, T66 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #151 at 5c8acdc. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49352008420 passed. Independent PostgreSQL byte verification across pages and 16 MiB. 65,536-byte import context round-tripped after append, 65,537 bytes denied.
+
+- done — PR #151 squash-merged. Capacity approved. T69 checks full replay and T31 uses whole-second UTC after native additions. Conservative reserve for retained comments.
