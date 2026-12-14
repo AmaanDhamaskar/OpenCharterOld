@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M1-T64-gateway-readiness |
 | Base | milestone/M1 |
 | Depends on | T47 |
@@ -45,3 +45,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 found that the successful stdout record alone does not establish stderr or earlier request completion. The reviewer reproduced both delays with synthetic fixtures.
 
 - changes_requested — Second fix assigned to require completion on both streams for each attempt which could have reached Kong. Fail closed on ambiguous transport. Exercise both delayed-log orderings.
+
+- in_review — PR #81 at be2c2c1. Third independent review assigned after verifying both streams per attempt and repeating preflight on one disposable gateway. Older projects may require a gateway restart.
