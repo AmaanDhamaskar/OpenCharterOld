@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T03-safe-examples |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -39,3 +39,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — PR #99 round 1 requests the correct Series Seed pages and checks for pro rata recipient and conversion basis. Numerical results verified independently.
 
 - changes_requested — Fix 1 assigned on PR #99. Correct Series Seed citation and enforce recipient and basis in fixture checks.
+
+- in_review — PR #99 at 2861c76. Fix 1 corrects the Series Seed citation and checks the recipient and conversion basis. Independent second review assigned.

@@ -145,7 +145,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | --- | --- | --- | --- | --- | --- |
 | [M2-T01](M2/M2-T01-ocf-reference.md) | Pin and verify official Open Cap Format schemas | in_review | `task/M2-T01-ocf-reference` | 0 | PR #101 at 37403b9. Fresh independent review assigned. |
 | [M2-T02](M2/M2-T02-exact-arithmetic.md) | Create the equity package and exact arithmetic primitives | done | `task/M2-T02-exact-arithmetic` | 1 | PR #98 squash-merged. Bounded exact equity arithmetic and explicit rounding. No runtime dependencies. |
-| [M2-T03](M2/M2-T03-safe-examples.md) | Independently derive published SAFE conversion golden cases | changes_requested | `task/M2-T03-safe-examples` | 1 | Fix 1 assigned on PR #99. Correct Series Seed citation and enforce recipient and basis in fixture checks. |
+| [M2-T03](M2/M2-T03-safe-examples.md) | Independently derive published SAFE conversion golden cases | in_review | `task/M2-T03-safe-examples` | 1 | PR #99 at 2861c76. Fix 1 corrects the Series Seed citation and checks the recipient and conversion basis. Independent second review assigned. |
 | [M2-T04](M2/M2-T04-equity-permissions.md) | Define and test company-scoped Equity permissions | done | `task/M2-T04-equity-permissions` | 1 | PR #100 squash-merged. Company-scoped eligibility helper. Server authorization, RLS and recorded approvals remain mandatory. |
 | [M2-T05](M2/M2-T05-ocf-validation.md) | Validate every OCF object and file offline | todo | `task/M2-T05-ocf-validation` | 0 | Wait for T01, T02. |
 | [M2-T06](M2/M2-T06-posting-storage.md) | Restrict the immutable OCF object store and posting journal | in_review | `task/M2-T06-posting-storage` | 0 | PR #102 at e579ba5. Fresh independent review assigned. |
