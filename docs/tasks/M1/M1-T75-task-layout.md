@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M1 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M1-T75-task-layout |
 | Base | milestone/M1 |
 | Depends on | none |
@@ -28,6 +28,14 @@ Work only in these areas, their tests and directly related documentation. Follow
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
+## Rewritten scope after round 3
+
+The task is to enforce the repository’s file layout and links. Keep validation specific to the task template and the existing ledger tables. Parsing unrelated notes as control syntax caused false positives. Use the table structure to isolate the first column and leave ordinary Notes text alone. The check need not implement a general Markdown renderer. Preserve the earlier fixtures and document the supported format.
+
+- [ ] Recognize task-like filenames and headings regardless of case, then require the uppercase ID and the milestone directory in the canonical path.
+- [ ] Require a single unambiguous Milestone value in the template table. Reject conflicting duplicate rows.
+- [ ] Handle the reviewer’s escaped literal in a Notes cell without losing the next entry. Include the three round 3 regressions and run against all current task files.
+
 ## Log
 
 - todo — Requested by owner. Independent of ongoing browser checks.
@@ -47,3 +55,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Second fix assigned. Read the visible heading and Field/Value table from each task. Keep a literal comment marker in a code span from hiding the next ledger entry.
 
 - in_review — PR #93 at ef11f86. Fresh third review assigned to verify template metadata, inline code and all 95 task links.
+
+- changes_requested — After two fixes I read the full 0460279 diff. Hosted run 49224180128 passed. Rework detection around the template and first ledger column. Executor assigned.
