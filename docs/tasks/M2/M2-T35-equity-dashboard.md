@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T20, T21, T25, T29.
 
 - todo — Show T73 authorized exact evidence and individual missing-link findings. Keep the whole view unavailable on incomplete reads.
+
+- todo — Own the common Equity entry point. Link authorized users to /equity/download with prefetch disabled and the T29 review page. Coordinate import, setup and simulator links with the respective routes. Keep T73 evidence checks and withhold incomplete data.
