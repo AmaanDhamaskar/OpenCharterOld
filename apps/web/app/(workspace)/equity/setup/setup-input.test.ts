@@ -11,6 +11,30 @@ function fields(entries: Record<string, string>) {
 }
 
 describe("Equity setup form input", () => {
+  it("validates the optional OCF formation subdivision code", () => {
+    const form = fields({
+      name: "Fictional Issuer",
+      date: "2026-01-01",
+      country: "US",
+      subdivision: "",
+    });
+    expect(readSetupInput("issuer", form).record).not.toHaveProperty(
+      "country_subdivision_of_formation",
+    );
+
+    for (const code of ["California", "ca", "B-2"]) {
+      form.set("subdivision", code);
+      expect(() => readSetupInput("issuer", form)).toThrow(
+        expect.objectContaining({ field: "subdivision" }),
+      );
+    }
+
+    form.set("subdivision", "A12");
+    expect(readSetupInput("issuer", form).record).toMatchObject({
+      country_subdivision_of_formation: "A12",
+    });
+  });
+
   it("preserves exact decimal strings for a class authorization", () => {
     const form = fields({
       stockClass: "class-selection",

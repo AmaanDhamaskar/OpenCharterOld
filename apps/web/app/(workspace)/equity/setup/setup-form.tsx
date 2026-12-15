@@ -7,8 +7,10 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { z } from "zod";
 import type {
   DirectoryAction,
   SetupOutcome,
@@ -32,12 +34,78 @@ const labels: Record<SetupKind, string> = {
 type PreviewAction = (kind: SetupKind, form: FormData) => Promise<SetupPreview>;
 type Confirmable = Extract<SetupPreview, { confirmAction: unknown }>;
 
+const recoveryId = z.uuid();
+
+function storedSubmission(key: string) {
+  try {
+    const saved = recoveryId.safeParse(sessionStorage.getItem(key));
+    return saved.success ? saved.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function subscribeToStorage(notify: () => void) {
+  window.addEventListener("storage", notify);
+  return () => window.removeEventListener("storage", notify);
+}
+
+function clearRecovery(key: string, submissionId: string) {
+  try {
+    if (sessionStorage.getItem(key) === submissionId) {
+      sessionStorage.removeItem(key);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function SetupRecovery({
+  storageKey,
+  submissionId,
+}: {
+  storageKey: string;
+  submissionId: string;
+}) {
+  const [clearFailed, setClearFailed] = useState(false);
+  return (
+    <section aria-labelledby="setup-recovery" className="grid gap-3">
+      <h2 id="setup-recovery" className="text-lg font-semibold">
+        Setup submission unconfirmed
+      </h2>
+      <p className="wrap-anywhere">{`Submission ${submissionId}.`}</p>
+      <p>
+        Ask an administrator to match this submission ID to the original
+        request in the posting review queue before starting a new proposal.
+      </p>
+      <Button
+        variant="quiet"
+        className="w-fit"
+        onClick={() => {
+          if (clearRecovery(storageKey, submissionId)) window.location.reload();
+          else setClearFailed(true);
+        }}
+      >
+        Clear reference after administrator check
+      </Button>
+      {clearFailed && (
+        <p role="alert">The browser could not clear the recovery reference.</p>
+      )}
+    </section>
+  );
+}
+
 function Confirmation({
   preview,
   edit,
+  storageKey,
+  onSubmission,
 }: {
   preview: Confirmable;
   edit: () => void;
+  storageKey: string;
+  onSubmission: (submissionId: string) => void;
 }) {
   async function confirm(
     current: SetupOutcome | null,
@@ -48,10 +116,31 @@ function Confirmation({
       (current.status !== "uncertain" || data.get("attempt") !== "retry")
     )
       return current;
+
+    try {
+      const saved = storedSubmission(storageKey);
+      if (saved && saved !== preview.submissionId) {
+        return {
+          status: "error",
+          message: "Reload setup to recover the existing submission.",
+        };
+      }
+      sessionStorage.setItem(storageKey, preview.submissionId);
+      onSubmission(preview.submissionId);
+    } catch {
+      if (current) return { ...current, retryFailed: true };
+      return {
+        status: "error",
+        message: "The browser could not save a recovery reference. Try again.",
+      };
+    }
+
     try {
       const result = await preview.confirmAction();
       if (current?.status === "uncertain" && result.status === "error")
         return { ...current, retryFailed: true };
+      if (result.status !== "uncertain")
+        clearRecovery(storageKey, preview.submissionId);
       return result;
     } catch {
       return { status: "uncertain", submissionId: preview.submissionId };
@@ -63,18 +152,6 @@ function Confirmation({
   useEffect(() => {
     heading.current?.focus();
   }, []);
-
-  // The pending submission and its exact preview live in the open page.
-  const keepPreview = pending || outcome?.status === "uncertain";
-  useEffect(() => {
-    if (!keepPreview) return;
-    function warnBeforeLeaving(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = true;
-    }
-    window.addEventListener("beforeunload", warnBeforeLeaving);
-    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
-  }, [keepPreview]);
 
   return (
     <section aria-labelledby="setup-preview" className="grid min-w-0 gap-4">
@@ -127,8 +204,8 @@ function Confirmation({
         <div role="alert" className="grid gap-2 wrap-anywhere">
           <p>{`Submission unconfirmed. Submission ${outcome.submissionId}.`}</p>
           <p>
-            Keep this page open to retry the same submission. If the result
-            remains unconfirmed, ask an administrator to check the review queue.
+            Retry the same submission from this preview. You can also find the
+            submission ID here after returning to setup in this tab.
           </p>
           {outcome.retryFailed && (
             <p>The retry could not confirm the original submission.</p>
@@ -153,6 +230,8 @@ function Editor({
   canUseDirectory,
   previewAction,
   directoryAction,
+  storageKey,
+  onSubmission,
   children,
 }: {
   kind: SetupKind;
@@ -160,6 +239,8 @@ function Editor({
   canUseDirectory: boolean;
   previewAction: PreviewAction;
   directoryAction: DirectoryAction;
+  storageKey: string;
+  onSubmission: (submissionId: string) => void;
   children: ReactNode;
 }) {
   const [showPreview, setShowPreview] = useState(false);
@@ -229,19 +310,26 @@ function Editor({
         {issue && !issue.field && <p role="alert">{issue.message}</p>}
       </form>
       {showPreview && preview && "confirmAction" in preview && (
-        <Confirmation preview={preview} edit={() => setShowPreview(false)} />
+        <Confirmation
+          preview={preview}
+          edit={() => setShowPreview(false)}
+          storageKey={storageKey}
+          onSubmission={onSubmission}
+        />
       )}
     </>
   );
 }
 
 export function SetupForm({
+  recoveryScope,
   kinds,
   classes,
   canUseDirectory,
   previewAction,
   directoryAction,
 }: {
+  recoveryScope: string;
   kinds: readonly SetupKind[];
   classes: readonly { value: string; label: string }[];
   canUseDirectory: boolean;
@@ -249,6 +337,18 @@ export function SetupForm({
   directoryAction: DirectoryAction;
 }) {
   const [kind, setKind] = useState<SetupKind>(kinds[0] ?? "issuer");
+  const [activeSubmission, setActiveSubmission] = useState<string>();
+  const storageKey = `opencharter.equity.setup:${recoveryScope}`;
+  const saved = useSyncExternalStore(
+    subscribeToStorage,
+    () => storedSubmission(storageKey),
+    () => undefined,
+  );
+  if (saved === undefined) return null;
+  if (saved && saved !== activeSubmission) {
+    return <SetupRecovery storageKey={storageKey} submissionId={saved} />;
+  }
+
   return (
     <div className="grid min-w-0 max-w-2xl gap-5">
       <Editor
@@ -258,6 +358,8 @@ export function SetupForm({
         canUseDirectory={canUseDirectory}
         previewAction={previewAction}
         directoryAction={directoryAction}
+        storageKey={storageKey}
+        onSubmission={setActiveSubmission}
       >
         {kinds.length > 1 && (
           <label className="grid gap-1">

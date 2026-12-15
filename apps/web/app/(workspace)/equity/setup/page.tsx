@@ -1,6 +1,7 @@
 import { getEquityPermissions, roleViewSchema } from "@opencharter/core";
 import { EmptyState, PageHeader } from "@opencharter/ui";
 import Link from "next/link";
+import { createHash } from "node:crypto";
 import { getSessionUser } from "../../../../lib/auth/session";
 import { readBoundEquityLedger } from "../../../../lib/equity/ledger-read";
 import { requireWorkspaceMembership } from "../../../../lib/workspace/membership";
@@ -65,6 +66,15 @@ function SetupEditor({
   ledger: Awaited<ReturnType<typeof readBoundEquityLedger>>;
 }) {
   const { selection, snapshot } = ledger;
+  const recoveryScope = createHash("sha256")
+    .update(
+      JSON.stringify([
+        "opencharter.equity.setup.recovery.v1",
+        selection.companyId,
+        selection.userId,
+      ]),
+    )
+    .digest("hex");
   const assignment = {
     role: selection.role,
     workspace_scopes: selection.workspaceScopes,
@@ -116,6 +126,7 @@ function SetupEditor({
           selection.membershipUpdatedAt +
           selection.revision
         }
+        recoveryScope={recoveryScope}
         kinds={kinds}
         classes={classes}
         canUseDirectory={Boolean(getWorkspace(view, "record"))}

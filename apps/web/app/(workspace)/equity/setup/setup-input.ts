@@ -32,6 +32,7 @@ const authorization = z.union([
   z.enum(["UNLIMITED", "NOT APPLICABLE"]),
 ]);
 const countryCode = z.string().regex(/^[A-Z]{2}$/u);
+const subdivisionCode = z.string().regex(/^[A-Z0-9]{1,3}$/u);
 const currencyCode = z.string().regex(/^[A-Z]{3}$/u);
 const fraction = decimal.regex(/^\+?0*(?:0(?:\.\d{1,10})?|1(?:\.0{1,10})?)$/u);
 const profileKind = z.enum(["person", "organization"]);
@@ -67,6 +68,7 @@ const fieldMessages: Readonly<Record<string, string>> = {
   boardDate: "Enter a valid board approval date.",
   stockholderDate: "Enter a valid stockholder approval date.",
   country: "Enter a two-letter uppercase country code.",
+  subdivision: "Enter one to three uppercase letters or digits.",
   currency: "Enter a three-letter uppercase currency code.",
   authorized: "Enter a share amount with up to 10 decimal places.",
   reserved: "Enter a whole number of shares.",
@@ -178,7 +180,7 @@ export function readSetupInput(
   let profile: ProfileLookup | undefined;
   switch (kind) {
     case "issuer": {
-      const subdivision = optional("subdivision", text);
+      const subdivision = optional("subdivision", subdivisionCode);
       const authorized = optional(
         "authorized",
         authorization,

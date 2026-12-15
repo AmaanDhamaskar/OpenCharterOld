@@ -44,6 +44,51 @@ async function submittedRequest(page: Page) {
   return request;
 }
 
+async function loseFirstAcknowledgement(page: Page) {
+  const attempt = {
+    delivered: false,
+    submissions: 0,
+    references: [] as { key: string; id: string | null }[],
+  };
+  await page.route("**/equity/setup", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    attempt.submissions += 1;
+    if (attempt.submissions !== 1) {
+      await route.continue();
+      return;
+    }
+
+    try {
+      attempt.references = await page.evaluate(() =>
+        Object.keys(sessionStorage)
+          .filter((key) => key.startsWith("opencharter.equity.setup:"))
+          .map((key) => ({ key, id: sessionStorage.getItem(key) })),
+      );
+      const response = await route.fetch({ timeout: 45_000 });
+      attempt.delivered = response.ok();
+      await response.dispose();
+    } finally {
+      await route.abort();
+    }
+  });
+  return attempt;
+}
+
+async function unconfirmedSubmission(page: Page) {
+  const notice = page.getByRole("alert").filter({
+    hasText: "Submission unconfirmed.",
+  });
+  await expect(notice).toBeVisible({ timeout: 50_000 });
+  const message = await notice.innerText();
+  const submissionId = message.match(/Submission ([a-f0-9-]+)\./u)?.[1];
+  if (!submissionId)
+    throw new Error("The unconfirmed proposal has no submission ID.");
+  return submissionId;
+}
+
 async function approve(admin: Page, requestId: string, revision: number) {
   await admin.goto("/equity/review");
   await admin
@@ -83,7 +128,19 @@ test("a member proposes an issuer and dependent records", async ({
   await page.goto(setupPath);
   await expect(page.getByLabel("Record type")).toHaveCount(0);
   await fillIssuer(page, "Fictional Lunar Terns");
+  const subdivision = page.getByLabel("Formation subdivision code");
+  await subdivision.fill("California");
+  await page.getByRole("button", { name: "Preview proposal" }).press("Enter");
+  await expect(subdivision).toBeFocused();
+  await expect(subdivision).toHaveAttribute("aria-invalid", "true");
+  await expect(subdivision).toHaveAccessibleDescription(
+    "Enter one to three uppercase letters or digits.",
+  );
+  await subdivision.fill("CA");
   await preview(page);
+  await expect(page.locator("pre")).toContainText(
+    '"country_subdivision_of_formation": "CA"',
+  );
   expect(
     query(`
       select count(*) from public.equity_proposals where company_id = '${companyId}';
@@ -358,35 +415,11 @@ test("setup retries a lost acknowledgement", async ({
   const exactSource = page.locator("pre");
   const originalSource = await exactSource.innerText();
 
-  let acknowledgementLost = false;
-  let submissions = 0;
-  await page.route("**/equity/setup", async (route) => {
-    if (route.request().method() !== "POST") {
-      await route.continue();
-      return;
-    }
-
-    submissions++;
-    if (submissions !== 1) {
-      await route.continue();
-      return;
-    }
-
-    try {
-      const response = await route.fetch({ timeout: 45_000 });
-      acknowledgementLost = response.ok();
-      await response.dispose();
-    } finally {
-      await route.abort();
-    }
-  });
+  const attempt = await loseFirstAcknowledgement(page);
   await page.getByRole("button", { name: "Submit for review" }).press("Enter");
-  const notice = page.getByRole("alert").filter({
-    hasText: "Submission unconfirmed.",
-  });
-  await expect(notice).toBeVisible({ timeout: 50_000 });
-  expect(acknowledgementLost).toBe(true);
-  expect(submissions).toBe(1);
+  const submissionId = await unconfirmedSubmission(page);
+  expect(attempt.delivered).toBe(true);
+  expect(attempt.submissions).toBe(1);
   await expect(
     page.getByText(/Proposal submitted for administrator review/u),
   ).toHaveCount(0);
@@ -394,10 +427,6 @@ test("setup retries a lost acknowledgement", async ({
   await expect(reload).toHaveCount(0);
   expect(await exactSource.innerText()).toBe(originalSource);
 
-  const message = await notice.innerText();
-  const submissionId = message.match(/Submission ([a-f0-9-]+)\./u)?.[1];
-  if (!submissionId)
-    throw new Error("The unconfirmed proposal has no submission ID.");
   const { query } = authEnvironment;
   const originalRequest = query(`
     select id from public.equity_proposals
@@ -407,13 +436,103 @@ test("setup retries a lost acknowledgement", async ({
   const retry = page.getByRole("button", { name: "Retry same submission" });
   await retry.press("Enter");
   expect(await submittedRequest(page)).toBe(originalRequest);
-  expect(submissions).toBe(2);
+  expect(attempt.submissions).toBe(2);
   expect(
     query(`
       select count(*) from public.equity_proposals where company_id = '${companyId}';
     `),
   ).toBe("1");
   expect(new URL(page.url()).search).toBe("");
+});
+
+test("setup recovers the original request after navigation and reload", async ({
+  page,
+  createCompany,
+  createUser,
+  authEnvironment,
+}) => {
+  test.setTimeout(120_000);
+  const companyId = await createCompany("Fictional Setup Recovery Company");
+  const member = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["equity"],
+  });
+  const admin = await createUser({
+    companyId,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  await signIn(page, member);
+  await page.goto(setupPath);
+  await fillIssuer(page, "Fictional Recovery Issuer");
+  await preview(page);
+
+  const attempt = await loseFirstAcknowledgement(page);
+  await page.getByRole("button", { name: "Submit for review" }).press("Enter");
+  const submissionId = await unconfirmedSubmission(page);
+  expect(attempt.delivered).toBe(true);
+  expect(attempt.references).toEqual([
+    {
+      key: expect.stringMatching(/^opencharter\.equity\.setup:[a-f0-9]{64}$/u),
+      id: submissionId,
+    },
+  ]);
+
+  await page.getByRole("link", { name: "Back to Equity" }).click();
+  await page.waitForURL("**/equity");
+  await page.goto(setupPath);
+  const recovered = page.getByRole("region", {
+    name: "Setup submission unconfirmed",
+  });
+  await expect(
+    recovered.getByText(`Submission ${submissionId}.`, { exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    recovered.getByText(`Submission ${submissionId}.`, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Preview proposal" }),
+  ).toHaveCount(0);
+  expect(new URL(page.url()).search).toBe("");
+
+  const { query } = authEnvironment;
+  const requestId = query(`
+    select id from public.equity_proposals
+    where company_id = '${companyId}' and submission_id = '${submissionId}';
+  `);
+  expect(requestId).toMatch(/^[a-f0-9-]{36}$/u);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL("**/sign-in");
+  await signIn(page, admin);
+  await page.goto(setupPath);
+  await expect(page.getByLabel("Issuer legal name")).toBeVisible();
+  await expect(recovered).toHaveCount(0);
+  await page.getByRole("link", { name: "Review posting requests" }).click();
+  await expect(
+    page.getByRole("button", {
+      name: `Review request ${requestId}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL("**/sign-in");
+  await signIn(page, member);
+  await page.goto(setupPath);
+  await recovered
+    .getByRole("button", { name: "Clear reference after administrator check" })
+    .click();
+  await expect(page.getByLabel("Issuer legal name")).toBeVisible();
+  await expect(recovered).toHaveCount(0);
+  expect(attempt.submissions).toBe(1);
+  expect(
+    query(`
+      select count(*) from public.equity_proposals where company_id = '${companyId}';
+    `),
+  ).toBe("1");
 });
 
 test("setup enforces current proposal and directory access", async ({

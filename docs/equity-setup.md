@@ -2,10 +2,11 @@
 
 Open `/equity/setup` as a company administrator or a member with Equity access.
 On an empty ledger, propose the issuer first. Enter the legal name, formation
-date, two-letter country code and any known authorization. After an administrator
-posts the issuer, reload setup. Stock plans, 409A valuations and class
-authorization changes use posted classes from the same company. Each option
-shows its posted OCF identifier so you can distinguish classes with the same
+date, two-letter country code and any known authorization. An optional formation
+subdivision code uses one to three uppercase letters or digits. After an
+administrator posts the issuer, reload setup. Stock plans, 409A valuations
+and class authorization changes use posted classes from the same company. Each
+option shows its posted OCF identifier so you can distinguish classes with the same
 name. Spaces and Unicode characters in identifiers appear percent-encoded in
 the picker. The exact record preview retains the original identifier.
 
@@ -45,13 +46,17 @@ Preview the exact OCF object and prior ledger revision. Editing requires a new
 preview. **Submit for review** creates a request for a separate administrator
 decision at `/equity/review`. Setup submissions have no attached evidence.
 The posting review displays any missing-evidence findings. If a submission is
-unconfirmed, keep the page open and choose **Retry same submission** to resend
-the exact preview with the original submission ID. The preview stays in the
-open page, and the browser can warn before a reload while the outcome is pending
-or unconfirmed. If the retry remains unconfirmed or the page is closed, ask an
-administrator to check the review queue using the submission ID before
-proposing again. For a draft that has not been sent, reload and prepare a
-fresh preview if the ledger, access or selected profile changed.
+unconfirmed, choose **Retry same submission** from the open confirmation to
+resend the exact preview with the original submission ID.
+
+Before sending the proposal, setup saves the submission ID in this tab for
+the signed-in user and company. Returning to setup in the same tab after
+navigation or reload shows that ID in place of a new form. The browser
+stores only the submission ID under a scoped key. Ask an administrator to
+match the ID to the original request in the posting review queue, then use
+**Clear reference after administrator check** to continue. For a draft that
+has not been sent, reload and prepare a fresh preview if the ledger, access
+or selected profile changed.
 
 Setup reuses the [native builders](equity-setup-builders.md), [proposal
 submission](equity-submission.md) and [administrator review](equity-posting-review.md).
