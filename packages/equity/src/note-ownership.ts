@@ -292,7 +292,9 @@ export function applyNoteOwnership(
       sources.push({ kind: "cash", amount: roundPrice.amount });
     }
     const { amount } = sources[0];
-    const uniform = sources.every((price) => amount.compare(price.amount) === 0);
+    const uniform = sources.every(
+      (price) => amount.compare(price.amount) === 0,
+    );
     const status = uniform ? "uniform" : "mixed";
     return {
       classId,
