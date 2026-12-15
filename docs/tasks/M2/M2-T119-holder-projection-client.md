@@ -16,7 +16,7 @@ Give T39 a server-only client for the private T107 holder position response with
 
 ## Scope
 
-New apps/web/lib/equity holder projection client, existing web worker transport reuse if required, tests and docs/holder-projection-client.md. No changes to worker, SQL, document authorization, UI, posting, arithmetic or public packages.
+New apps/web/lib/equity holder projection client, existing web worker transport reuse if required, tests and docs/holder-projection-client.md. Extend the private T107 response in holder-replay/reader.ts and projection.ts, their tests and docs/holder-transport.md to bind the confirmed mapping and stakeholder row UUIDs. No changes to SQL, document authorization, UI, posting, arithmetic or public packages.
 
 Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer) and [product requirements](../../PRODUCT.md). Do not edit applied migrations, unrelated code, reviews or the build ledger.
 
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Separate the T107 web client and validation from T39 mapping controls, document delivery and holder pages.
 
 - in_progress — Assigned the web client for T107 positions. Bind both sides of the read to the same verified session, grant and T94 self-mapping.
+
+- in_progress — Scope extended. T94 returns a database row UUID and T107 returned only the OCF ID. Require both confirmed mapping and stakeholder row UUIDs in the private response. Compare to T94 on the server. T96 remains authoritative for the OCF ID. Keep the binding out of the browser.

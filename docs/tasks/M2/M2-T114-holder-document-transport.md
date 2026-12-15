@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — T108 RPCs are service-only. Keep that credential on the private worker and separate the checks from T39 web delivery.
+
+- todo — Queue behind T119 because both tasks use the private holder replay reader. Preserve the confirmed binding on the position response.
