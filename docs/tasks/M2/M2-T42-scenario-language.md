@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T42-scenario-language |
 | Base | milestone/M2 |
 | Depends on | T40, T130, T134 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 requested explicit minimum pool semantics. Reject exact targets and reductions and test an existing reserve above the minimum.
 
 - changes_requested — First fix assigned at f2cd296. Keep the question, editable confirmation, adapter contract and engine semantics aligned. Verify zero additions when the minimum is already met.
+
+- in_review — PR #224 at 67c14fe. Hosted run 49559488289 passed. Round 2 assigned. Verify the minimum wording, exact percentage and reduction denials and zero additional pool shares for an 8.3333% existing reserve against a 5% minimum.
