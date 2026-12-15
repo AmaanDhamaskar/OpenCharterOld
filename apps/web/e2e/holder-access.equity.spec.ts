@@ -124,6 +124,7 @@ test("admin holder access decisions are exact and audited", async ({
   }
 
   const status = page.getByRole("main").getByRole("status");
+  const recipientLookup = page.getByLabel("Recipient membership ID or email");
   await signIn(page, admin);
   await page.goto(route);
   await lookup(page, foreignGrant);
@@ -139,9 +140,7 @@ test("admin holder access decisions are exact and audited", async ({
   await expect(page.getByText(grant, { exact: true })).toBeVisible();
   await expect(page.getByText(recipient.id, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(
-    page.getByLabel("Recipient membership ID or email"),
-  ).toBeVisible();
+  await expect(recipientLookup).toBeVisible();
   expect(auditCount()).toBe("0");
 
   await lookup(page, grant);
@@ -166,9 +165,7 @@ test("admin holder access decisions are exact and audited", async ({
   await expect(
     page.getByRole("heading", { name: "Page unavailable" }),
   ).toBeVisible();
-  await expect(
-    page.getByLabel("Recipient membership ID or email"),
-  ).toHaveCount(0);
+  await expect(recipientLookup).toHaveCount(0);
 
   await context.clearCookies();
   await signIn(page, admin);
@@ -209,7 +206,5 @@ test("admin holder access decisions are exact and audited", async ({
   await page.getByRole("button", { name: "Look up a recipient" }).click();
   await lookup(page, grant);
   await expect(page.getByText("None", { exact: true })).toBeVisible();
-  await expect(page).toHaveURL(
-    (url) => url.pathname === route && url.search === "",
-  );
+  await expect(page).toHaveURL(/\/equity\/holder-access\??$/u);
 });
