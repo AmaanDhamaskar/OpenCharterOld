@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T89-stock-vesting |
 | Base | milestone/M2 |
 | Depends on | T16, T18, T75 |
@@ -58,3 +58,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 4. Orchestrator decision after reading the full diff — The unconditional ten-place test loses exact FRACTIONAL legacy results. T18 permits rational quantities for these terms. Retain the correct donor projection while preserving unsupported precision for limited schedules and missing basis for retired lots.
 
 - changes_requested — Revised task assigned at 1a08750. Apply the schedule-specific T18 precision policy and verify the three-for-one split cases.
+
+- in_review — PR #170 at 85da9c0. Hosted run 49475815997 passed. Round 5 assigned. Verify the exact FRACTIONAL case, coexistence with materialized rows, and prior evidence and split cases.
