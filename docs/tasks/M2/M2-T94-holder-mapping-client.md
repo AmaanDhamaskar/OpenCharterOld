@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T94-holder-mapping-client |
 | Base | milestone/M2 |
 | Depends on | T81, T84, T88 |
@@ -45,3 +45,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — The audit read can serialize the same instant in a different timezone from T81.
 
 - changes_requested — Fix 2 assigned for the UTC preference and exact microsecond confirmation with non-UTC defaults. Preserve the committed audit and mapping checks.
+
+- in_review — PR #167 at 3f2ba1a. Hosted run 49467004828 passed. Round 3 assigned for UTC receipt and audit verification.
