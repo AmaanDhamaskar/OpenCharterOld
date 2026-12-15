@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T111-issuance-builders |
 | Base | milestone/M2 |
 | Depends on | T05, T15, T20, T63, T77, T85 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 needs explicit exemptions and representable termination windows under the pinned OCF and replay rules. Fix queued for the next executor slot.
 
 - changes_requested — Fix 1 assigned. Preserve documented exemptions and validate representable exercise windows. Use existing exports only.
+
+- in_review — PR #187 at 4a08889. Hosted run 49494332596 passed. Round 2 assigned to verify exemptions, exact terms and supported exercise windows.
