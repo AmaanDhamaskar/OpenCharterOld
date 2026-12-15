@@ -2,6 +2,7 @@
 
 import { Button } from "@opencharter/ui";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { stockChoiceKey } from "../../../../lib/equity/successor-fields/contract";
 import type {
   ChangePreview,
   RecoveryAction,
@@ -187,10 +188,13 @@ export function ChangeConfirmation({
       </p>
       <p className="wrap-anywhere">
         Source OCF object{" "}
-        <span className="font-mono">{preview.priorObjectId}</span>
+        <span className="font-mono">
+          {stockChoiceKey(preview.priorObjectId)}
+        </span>
       </p>
       <p className="wrap-anywhere">
-        Transaction order {preview.transactionIds.join(" · ")}
+        Transaction order{" "}
+        {preview.transactionIds.map(stockChoiceKey).join(" · ")}
       </p>
       <section aria-label="Transaction evidence" className="grid gap-3">
         <h3 className="font-semibold">Transaction evidence</h3>
@@ -198,7 +202,9 @@ export function ChangeConfirmation({
           <dl className="grid gap-1 wrap-anywhere" key={row.transaction_id}>
             <div>
               <dt>Transaction</dt>
-              <dd className="font-mono">{row.transaction_id}</dd>
+              <dd className="font-mono">
+                {stockChoiceKey(row.transaction_id)}
+              </dd>
             </div>
             <div>
               <dt>Instrument</dt>

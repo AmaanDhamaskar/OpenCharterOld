@@ -222,7 +222,7 @@ test("posts exact stock results and rejects a separate change", async ({
   });
   await balanceEvidence
     .getByLabel("Related issuance object ID")
-    .fill("fictional-object-balance");
+    .selectOption(JSON.stringify("fictional-object-balance"));
   await balanceEvidence
     .getByLabel("Instrument", { exact: true })
     .selectOption(first + "/" + newer);
@@ -304,6 +304,89 @@ test("posts exact stock results and rejects a separate change", async ({
   await expect(rejected).toBeVisible({ timeout: 25_000 });
   expect(counts()).toBe("2");
   await reviewer.context().close();
+});
+
+test("links evidence to issuance IDs that differ by a line break", async ({
+  page,
+  changesCompany,
+}) => {
+  const { member, first, older, newer } = changesCompany;
+  const { issuanceA, holderB } = dashboardFixture;
+  const plainId = "fictional-advanced-issuance";
+  const lineBreakId = "fictional-advanced-\nissuance";
+  const date = "2020-03-01";
+  await signIn(page, member);
+  await page.goto(changesPath);
+  await change(page, "transfer", issuanceA.id, "10");
+  await page.getByLabel("Enter advanced OCF issuance records").check();
+  await page
+    .getByLabel("Advanced OCF issuance records", { exact: true })
+    .fill(
+      JSON.stringify({
+        results: [
+          {
+            ...issuanceA,
+            id: plainId,
+            security_id: "fictional-advanced-security-a",
+            custom_id: "C-3",
+            stakeholder_id: holderB.id,
+            date,
+            quantity: "4",
+          },
+          {
+            ...issuanceA,
+            id: lineBreakId,
+            security_id: "fictional-advanced-security-b",
+            custom_id: "C-4",
+            stakeholder_id: holderB.id,
+            date,
+            quantity: "6",
+          },
+        ],
+        balance: {
+          ...issuanceA,
+          id: "fictional-advanced-balance",
+          security_id: "fictional-advanced-security-c",
+          custom_id: "C-5",
+          date,
+          quantity: "50",
+        },
+      }),
+    );
+
+  const add = page.getByRole("button", { name: "Add issuance evidence" });
+  for (const [index, id, version] of [
+    [1, plainId, older],
+    [2, lineBreakId, newer],
+  ] as const) {
+    await add.press("Enter");
+    const group = page.getByRole("group", {
+      name: "Issuance evidence " + index,
+    });
+    await group.getByLabel("Related issuance object ID").selectOption({
+      label: JSON.stringify(id) + " · Resulting issuance",
+    });
+    await group
+      .getByLabel("Instrument", { exact: true })
+      .selectOption(first + "/" + version);
+  }
+
+  await preview(page);
+  const evidence = page.getByRole("region", { name: "Transaction evidence" });
+  const plain = evidence
+    .locator("dl")
+    .filter({ hasText: JSON.stringify(plainId) });
+  const escaped = evidence
+    .locator("dl")
+    .filter({ hasText: JSON.stringify(lineBreakId) });
+  await expect(plain).toContainText(older);
+  await expect(escaped).toContainText(newer);
+  const source = page
+    .getByText("Exact OCF records", { exact: true })
+    .locator("..")
+    .locator("pre");
+  const records: unknown = JSON.parse(await source.innerText());
+  expect(records).toMatchObject([{}, { id: plainId }, { id: lineBreakId }, {}]);
 });
 
 test("retries evidence reads and denies a withdrawn grant", async ({

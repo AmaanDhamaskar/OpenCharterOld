@@ -423,7 +423,7 @@ it("binds distinct evidence pairs to the exact resulting issuance IDs", () => {
       consent: null,
     }),
     successor_evidence: "on",
-    "issuance.0": "issue-balance",
+    "issuance.0": stockChoiceKey("issue-balance"),
     "evidence.0": JSON.stringify({
       instrument: null,
       consent: { documentId: uuid(12), versionId: uuid(13), page: 1 },
@@ -445,7 +445,9 @@ it("binds distinct evidence pairs to the exact resulting issuance IDs", () => {
     [uuid(11), undefined],
     [undefined, uuid(13)],
   ]);
-  data.set("issuance.0", "unrelated");
+  data.set("issuance.0", stockChoiceKey("unrelated"));
+  expect(() => draft(data, ledger)).toThrow();
+  data.set("issuance.0", "issue-balance");
   expect(() => draft(data, ledger)).toThrow();
 });
 

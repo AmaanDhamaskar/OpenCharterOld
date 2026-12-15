@@ -19,7 +19,6 @@ import { ChangeConfirmation, ChangeRecovery } from "./confirmation";
 import {
   changeLabels,
   eventFields,
-  maxSuccessorEvidence,
   type EvidencePage,
   type EvidenceAction,
   type ChangeChoices,
@@ -27,7 +26,10 @@ import {
   type ChangePreview,
   type RecoveryAction,
 } from "./contract";
-import { stockChoiceKey } from "../../../../lib/equity/successor-fields/contract";
+import {
+  stockChoiceKey,
+  type StockChoice,
+} from "../../../../lib/equity/successor-fields/contract";
 import { ChangeReference, EventFields } from "./fields";
 import {
   parseRecovery,
@@ -114,9 +116,11 @@ function EvidenceFields({
 function DraftEvidence({
   catalog,
   includeSuccessors,
+  issuances,
 }: {
   catalog: ReturnType<typeof useEvidenceCatalog>;
   includeSuccessors: boolean;
+  issuances: readonly StockChoice[];
 }) {
   const [entries, setEntries] = useState(0);
   return (
@@ -150,15 +154,11 @@ function DraftEvidence({
           {Array.from({ length: entries }, (_, index) => (
             <fieldset className="grid min-w-0 gap-2" key={index}>
               <legend>Issuance evidence {index + 1}</legend>
-              <label className="grid gap-1">
-                Related issuance object ID
-                <input
-                  name={"issuance." + index}
-                  className="oc-field w-full min-w-0"
-                  required
-                  maxLength={256}
-                />
-              </label>
+              <ChangeReference
+                label="Related issuance object ID"
+                name={"issuance." + index}
+                choices={issuances}
+              />
               <EvidenceFields {...catalog} name={"evidence." + index} />
             </fieldset>
           ))}
@@ -166,7 +166,7 @@ function DraftEvidence({
             <Button
               type="button"
               variant="quiet"
-              disabled={entries >= maxSuccessorEvidence}
+              disabled={entries >= issuances.length}
               onClick={() => setEntries(entries + 1)}
             >
               Add issuance evidence
@@ -242,6 +242,16 @@ function Editor({
 
   if (!kind) return <p>No eligible securities or plans have been recorded.</p>;
 
+  function renderEvidence(issuances: readonly StockChoice[]) {
+    return (
+      <DraftEvidence
+        catalog={evidence}
+        includeSuccessors={Boolean(fields?.results || fields?.balance)}
+        issuances={issuances}
+      />
+    );
+  }
+
   return (
     <>
       <form
@@ -282,19 +292,17 @@ function Editor({
             selected={sourceKey}
             onChange={setSourceKey}
           />
-          {source && (
+          {source ? (
             <EventFields
-              key={kind + ":" + source.objectId}
+              key={kind + ":" + sourceKey}
               kind={kind}
               source={source}
               stock={choices.stock}
+              renderEvidence={renderEvidence}
             />
+          ) : (
+            renderEvidence([])
           )}
-          <DraftEvidence
-            key={kind + ":" + sourceKey}
-            catalog={evidence}
-            includeSuccessors={Boolean(fields?.results || fields?.balance)}
-          />
           <Button
             ref={editButton}
             type="submit"

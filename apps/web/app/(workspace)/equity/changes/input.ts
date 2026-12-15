@@ -196,25 +196,22 @@ export function readChangeInput(
     throw new ChangeInputError("Enter distinct new object and security IDs.");
 
   const overrides = new Map<string, typeof evidence.data>();
-  const successorIds = new Set(successors.map((item) => item.id));
+  const successorIds = new Map(
+    successors.map(({ id }) => [stockChoiceKey(id), id]),
+  );
   for (let index = 0; index < maxSuccessorEvidence; index++) {
-    const issuanceId = fields.take("issuance." + index);
+    const key = fields.take("issuance." + index);
     const pair = fields.take("evidence." + index);
-    if (issuanceId === undefined && pair === undefined) break;
-    if (
-      !issuanceId ||
-      !pair ||
-      !successorIds.has(issuanceId) ||
-      overrides.has(issuanceId)
-    )
-      invalid();
+    if (key === undefined && pair === undefined) break;
+    const issuanceId = key === undefined ? undefined : successorIds.get(key);
+    if (!issuanceId || !pair || overrides.has(issuanceId)) invalid();
     const parsedPair = evidencePair.safeParse(json(pair));
     if (!parsedPair.success) invalid();
     overrides.set(issuanceId, parsedPair.data);
   }
   fields.done();
 
-  const transactionIds = [parsed.id, ...successorIds];
+  const transactionIds = [parsed.id, ...successorIds.values()];
   const fallback = includeSuccessors
     ? evidence.data
     : { instrument: null, consent: null };
@@ -223,7 +220,7 @@ export function readChangeInput(
     source,
     evidenceChoices: [
       evidence.data,
-      ...[...successorIds].map((id) => overrides.get(id) ?? fallback),
+      ...successors.map(({ id }) => overrides.get(id) ?? fallback),
     ],
     transactionIds,
   };

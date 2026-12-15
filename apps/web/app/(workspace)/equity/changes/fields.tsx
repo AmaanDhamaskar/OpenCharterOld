@@ -1,14 +1,21 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { SuccessorFields } from "../../../../components/equity/successor-fields";
 import {
+  includeBalanceField,
   stockChoiceKey,
   stockChoiceLabel,
+  stockField,
   type StockChoice,
   type StockChoices,
 } from "../../../../lib/equity/successor-fields/contract";
-import { eventFields, type ChangeKind, type Source } from "./contract";
+import {
+  eventFields,
+  maxSuccessorEvidence,
+  type ChangeKind,
+  type Source,
+} from "./contract";
 
 const fieldClass = "oc-field w-full min-w-0";
 
@@ -71,21 +78,74 @@ export function ChangeReference({
   );
 }
 
+function issuanceChoice(record: unknown, label: string) {
+  if (
+    record &&
+    typeof record === "object" &&
+    "id" in record &&
+    typeof record.id === "string" &&
+    record.id.length > 0 &&
+    record.id.length <= 256
+  )
+    return [{ id: record.id, label }];
+  return [];
+}
+
+function advancedChoices(
+  value: string,
+  fields: ReturnType<typeof eventFields>,
+) {
+  let input: unknown;
+  try {
+    input = JSON.parse(value);
+  } catch {
+    return [];
+  }
+  if (!input || typeof input !== "object") return [];
+
+  const results =
+    fields.results && "results" in input && Array.isArray(input.results)
+      ? input.results
+          .slice(0, maxSuccessorEvidence - 1)
+          .flatMap((record: unknown) =>
+            issuanceChoice(record, "Resulting issuance"),
+          )
+      : [];
+  const balance =
+    fields.balance && "balance" in input
+      ? issuanceChoice(input.balance, "Retained issuance")
+      : [];
+  return [...results, ...balance];
+}
+
 export function EventFields({
   kind,
   source,
   stock,
+  renderEvidence,
 }: {
   kind: ChangeKind;
   source: Source;
   stock: StockChoices;
+  renderEvidence: (issuances: readonly StockChoice[]) => ReactNode;
 }) {
   const [eventDate, setEventDate] = useState("");
   const [advanced, setAdvanced] = useState(false);
+  const [stockIds, setStockIds] = useState({ result: "", balance: "" });
+  const [advancedIssuances, setAdvancedIssuances] = useState<StockChoice[]>([]);
   const fields = eventFields(kind, source);
   const advancedMode = advanced || fields.requiresAdvanced;
   const help = useId();
   const hasSuccessors = fields.results || fields.balance;
+  const issuances = advancedMode
+    ? advancedIssuances
+    : [
+        ...issuanceChoice({ id: stockIds.result }, "Resulting issuance"),
+        ...issuanceChoice({ id: stockIds.balance }, "Retained issuance"),
+      ];
+  const distinctIssuances = [
+    ...new Map(issuances.map((item) => [item.id, item])).values(),
+  ];
 
   return (
     <>
@@ -165,7 +225,11 @@ export function EventFields({
           <input
             type="checkbox"
             checked={advanced}
-            onChange={(event) => setAdvanced(event.currentTarget.checked)}
+            onChange={(event) => {
+              setAdvanced(event.currentTarget.checked);
+              setStockIds({ result: "", balance: "" });
+              setAdvancedIssuances([]);
+            }}
           />
           Enter advanced OCF issuance records
         </label>
@@ -182,6 +246,11 @@ export function EventFields({
               maxLength={250_000}
               aria-describedby={help}
               required
+              onChange={(event) =>
+                setAdvancedIssuances(
+                  advancedChoices(event.currentTarget.value, fields),
+                )
+              }
             />
           </label>
           <div id={help} className="grid gap-2">
@@ -213,13 +282,30 @@ export function EventFields({
           </div>
         </>
       ) : (
-        <SuccessorFields
-          eventDate={eventDate}
-          includeResult={fields.results}
-          allowBalance={fields.stockBalance}
-          choices={stock}
-        />
+        <div
+          className="contents"
+          onChange={({ target }) => {
+            if (!(target instanceof HTMLInputElement)) return;
+            if (target.name === stockField("result", "id")) {
+              const result = target.value;
+              setStockIds((prior) => ({ ...prior, result }));
+            } else if (target.name === stockField("balance", "id")) {
+              const balance = target.value;
+              setStockIds((prior) => ({ ...prior, balance }));
+            } else if (target.name === includeBalanceField && !target.checked) {
+              setStockIds((prior) => ({ ...prior, balance: "" }));
+            }
+          }}
+        >
+          <SuccessorFields
+            eventDate={eventDate}
+            includeResult={fields.results}
+            allowBalance={fields.stockBalance}
+            choices={stock}
+          />
+        </div>
       )}
+      {renderEvidence(distinctIssuances)}
     </>
   );
 }

@@ -68,10 +68,11 @@ Wait for the authorized evidence catalog to load and retry a failed read.
 Choose the instrument and corporate consent versions independently. When those
 same versions also cover the resulting and retained issuances, explicitly apply
 them to those issuances. To select different versions or mark evidence missing
-for an individual issuance, add an evidence entry using its OCF object ID.
-Review shows each transaction's links or individual
-missing evidence, the exact OCF records in the batch, comparison date, before
-and after positions and ledger findings.
+for an individual issuance, add an evidence entry and select it by OCF object
+ID. The selector and preview escape whitespace and other special characters
+in IDs so closely matching issuances remain distinguishable. Review shows each
+transaction's links or missing evidence, the exact OCF records in the batch,
+comparison date, before and after positions and ledger findings.
 
 Confirm the proposal for an administrator to approve and post or reject in
 `/equity/review`. If the acknowledgment is lost, retry the same submission
