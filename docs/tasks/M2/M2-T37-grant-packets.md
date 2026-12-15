@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T37-grant-packets |
 | Base | milestone/M2 |
 | Depends on | T36, T24 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T36, T24.
+
+- in_progress — Assigned a deterministic grant packet from approved records and explicit administrative review. Bind the handoff to exact parties, action and evidence. M4 will record signing approval and enable sending. Keep this adapter unavailable and effect-free.
