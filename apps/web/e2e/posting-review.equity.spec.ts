@@ -229,8 +229,11 @@ test("a scoped member can propose and an admin can review and approve the exact 
   await expect(
     review.getByText("Prior revision", { exact: false }),
   ).toBeVisible();
+  const consequences = review.getByRole("region", {
+    name: "Ledger consequences",
+  });
   await expect(
-    review.getByText("9007199254740993", { exact: true }),
+    consequences.getByText("9007199254740993", { exact: true }).first(),
   ).toBeVisible();
   await expect(
     review.getByText("Missing instrument evidence", { exact: true }),
