@@ -364,7 +364,8 @@ async function checkPersistedHoldings(
 
     holdOpen = true;
     const read = page.waitForRequest((request) => isOpen(request, holdings));
-    await page.goBack();
+    // A persisted document reports pageshow without a new load event.
+    await page.evaluate(() => window.history.back());
     await read;
     const html = page.locator("html");
     await expect(
