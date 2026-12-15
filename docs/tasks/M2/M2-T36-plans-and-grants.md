@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T36-plans-and-grants |
 | Base | milestone/M2 |
 | Depends on | T18, T19, T21, T35 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 requested fixed-date vesting, dated successor holders and original-only restricted stock cards. First fix queued.
 
 - changes_requested — First fix assigned at 206bf21. Show absolute vesting dates and distinguish original grantees, successor positions and replacement certificates using the existing replay.
+
+- in_review — PR #222 at 52eee56. Hosted run 49559675547 passed. Round 2 assigned to check dated vesting installments, transfer recipients and restricted-stock original classification.
