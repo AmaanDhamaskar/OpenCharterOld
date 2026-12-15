@@ -31,6 +31,7 @@ const target = {
   request_id: uuid,
   review_sha256: digest,
 };
+const choice = z.enum(["approve", "reject"]);
 
 export const reviewPageInput = reviewSelection
   .extend({
@@ -70,9 +71,13 @@ export const reviewDetailInput = z
       identity.expected_revision === summary.expected_revision,
   );
 
+export const reviewDecisionInput = reviewDetailInput.safeExtend({
+  decision: choice,
+});
+
 export const reviewRecoveryInput = identity.extend({
   ...target,
-  decision: z.enum(["approve", "reject"]),
+  decision: choice,
   decision_id: uuid.optional(),
 });
 
