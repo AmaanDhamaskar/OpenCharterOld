@@ -180,10 +180,7 @@ function IssuanceFields({
           <legend>Stock legends</legend>
           {choices.legends.map((item) => (
             <label className="flex items-start gap-2" key={item.id}>
-              <input
-                type="checkbox"
-                name={stockLegendField(slot, item.id)}
-              />
+              <input type="checkbox" name={stockLegendField(slot, item.id)} />
               <span className="break-all">{stockChoiceLabel(item)}</span>
             </label>
           ))}
