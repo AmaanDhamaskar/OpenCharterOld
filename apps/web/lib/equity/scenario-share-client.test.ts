@@ -443,7 +443,7 @@ describe("scenario share management", () => {
     { actor_id: id(10) },
     { membership_id: id(10) },
     { membership_updated_at: "2020-12-01T12:00:00.123457+00:00" },
-  ])("leaves a substituted historical decision unknown (%j)", async (change) => {
+  ])("leaves a substituted decision unknown (%j)", async (change) => {
     sessionAs(admin, "admin");
     receipt = { ...approved, approval: { ...decision(admin), ...change } };
     await expect(
