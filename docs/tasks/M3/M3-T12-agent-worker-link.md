@@ -70,3 +70,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #251 at 83a0ceb. Hosted run 49669998247 passed. Independent review assigned. Round 4 covers the rewritten static import criteria and prior findings.
 
 - changes_requested — Round 4 on PR #251. The static guard misses literal bracket access to module.require and links in the source tree.
+
+- changes_requested — Rewritten task fix 1 assigned at 83a0ceb. Cover both forms in the rewritten import guard with focused regression tests. Preserve the specific conventions and documented limits of static checks.
