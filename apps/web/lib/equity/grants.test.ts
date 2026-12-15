@@ -65,9 +65,9 @@ it("has a valid fictional OCF fixture", () => {
   for (const record of grantsFixture.objects) {
     expect(validateOcfObject(record), record.id).toMatchObject({ ok: true });
   }
-  expect(buildOcfIndex(grantsFixture.objects, "2025-06-01")).toMatchObject({
-    ok: true,
-  });
+  expect(
+    buildOcfIndex(grantsFixture.objects, grantsFixture.fixedDate),
+  ).toMatchObject({ ok: true });
 });
 
 it.each([
@@ -114,6 +114,65 @@ it.each([
     expect(data.evidence.has(adjustment.id)).toBe(adjusted);
   },
 );
+
+it("uses the fixed schedule and positions through the selected date", async () => {
+  const { fixedGrant, fixedDate, transferDate, awardSuccessor, holderA, holderB } =
+    grantsFixture;
+  const expectedDates = [
+    ["2025-06-14", fixedGrant, holderA, "0"],
+    [transferDate, awardSuccessor, holderB, "0"],
+    [fixedDate, awardSuccessor, holderB, "3"],
+  ] as const;
+
+  for (const [date, issuance, holder, vestedQuantity] of expectedDates) {
+    const data = await readGrantReview(companyId, date);
+    expect(data).toMatchObject({ status: "ready", vestingAvailable: true });
+    if (data.status !== "ready") continue;
+    const grants = data.byPlan.get(plan.id);
+    const option = grants?.find(({ issuance }) => issuance.id === fixedGrant.id);
+    expect(option).toMatchObject({
+      originalGranteeName: holderA.name.legal_name,
+      awardInstallments: [
+        { date: fixedDate, quantity: "3" },
+        { date: "2025-08-01", quantity: "9" },
+      ],
+      outstanding: [
+        {
+          award: { issuance },
+          holderName: holder.name.legal_name,
+          vestedQuantity,
+        },
+      ],
+    });
+    expect(grants?.filter(({ kind }) => kind === "stock")).toMatchObject([
+      { issuance: stock },
+    ]);
+    expect(
+      grants?.some(({ issuance }) => issuance.id === awardSuccessor.id),
+    ).toBe(false);
+  }
+});
+
+it("keeps only original RSA issuances when vesting reconciliation fails", async () => {
+  readBoundEquityLedgerWithEvidence.mockResolvedValueOnce({
+    selection,
+    snapshot: {
+      ...snapshot,
+      objects: objects.map((row) =>
+        row.ocf_id === acceleration.id
+          ? { ...row, payload: { ...acceleration, quantity: "41" } }
+          : row,
+      ),
+    },
+  });
+  const data = await readGrantReview(companyId, grantsFixture.transferDate);
+  expect(data).toMatchObject({ status: "ready", vestingAvailable: false });
+  if (data.status !== "ready") return;
+  const restricted = data.byPlan
+    .get(plan.id)
+    ?.filter(({ kind }) => kind === "stock");
+  expect(restricted).toMatchObject([{ issuance: stock }]);
+});
 
 it("withholds data after denial or incomplete evidence", async () => {
   readBoundEquityLedgerWithEvidence

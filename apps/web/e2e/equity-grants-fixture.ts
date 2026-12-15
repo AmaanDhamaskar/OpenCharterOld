@@ -1,7 +1,11 @@
 import { dashboardFixture } from "./equity-dashboard-fixture";
 
 const [issuer, common] = dashboardFixture.objects;
-const { holderA, holderB, issuanceA } = dashboardFixture;
+const { holderA, issuanceA } = dashboardFixture;
+const holderB = {
+  ...dashboardFixture.holderB,
+  name: { legal_name: "Fictional grant recipient" },
+};
 
 const plan = {
   id: "fictional-grants-plan",
@@ -118,6 +122,73 @@ const acceleration = {
   reason_text: "Fictional acceleration",
 };
 
+const fixedDate = "2025-07-01";
+const transferDate = "2025-06-15";
+const fixedTerms = {
+  ...terms,
+  id: "fictional-grants-fixed-terms",
+  name: "Fixed-date vesting",
+  description: "Fictional award with two fixed dates.",
+  vesting_conditions: [
+    {
+      id: "fictional-grants-fixed-first",
+      trigger: { type: "VESTING_SCHEDULE_ABSOLUTE", date: fixedDate },
+      next_condition_ids: [],
+      portion: { numerator: "1", denominator: "4" },
+    },
+    {
+      id: "fictional-grants-fixed-second",
+      trigger: { type: "VESTING_SCHEDULE_ABSOLUTE", date: "2025-08-01" },
+      next_condition_ids: [],
+      portion: { numerator: "3", denominator: "4" },
+    },
+  ],
+};
+const fixedGrant = {
+  ...grant,
+  id: "fictional-grants-fixed-option",
+  security_id: "fictional-grants-fixed-option-security",
+  date: "2025-06-02",
+  custom_id: "O-003",
+  quantity: "12",
+  vesting_terms_id: fixedTerms.id,
+};
+const awardSuccessor = {
+  ...fixedGrant,
+  id: "fictional-grants-option-successor",
+  security_id: "fictional-grants-option-successor-security",
+  date: transferDate,
+  stakeholder_id: holderB.id,
+  custom_id: "O-004",
+};
+const awardTransfer = {
+  id: "fictional-grants-award-transfer",
+  object_type: "TX_EQUITY_COMPENSATION_TRANSFER",
+  date: transferDate,
+  security_id: fixedGrant.security_id,
+  quantity: fixedGrant.quantity,
+  resulting_security_ids: [awardSuccessor.security_id],
+};
+const stockSuccessor = {
+  ...issuanceA,
+  id: "fictional-grants-stock-successor",
+  security_id: "fictional-grants-stock-successor-security",
+  date: transferDate,
+  stakeholder_id: holderB.id,
+  custom_id: "C-3",
+  issuance_type: "RSA",
+  stock_plan_id: plan.id,
+  quantity: stock.quantity,
+};
+const stockTransfer = {
+  id: "fictional-grants-stock-transfer",
+  object_type: "TX_STOCK_TRANSFER",
+  date: transferDate,
+  security_id: stock.security_id,
+  quantity: stock.quantity,
+  resulting_security_ids: [stockSuccessor.security_id],
+};
+
 export const grantsFixture = {
   objects: [
     issuer,
@@ -134,8 +205,21 @@ export const grantsFixture = {
     stock,
     adjustment,
     acceleration,
+    fixedTerms,
+    fixedGrant,
+    awardTransfer,
+    awardSuccessor,
+    stockTransfer,
+    stockSuccessor,
   ],
   plan,
+  holderA,
+  holderB,
+  fixedDate,
+  transferDate,
+  fixedGrant,
+  awardSuccessor,
+  stockSuccessor,
   grant,
   stock,
   adjustment,

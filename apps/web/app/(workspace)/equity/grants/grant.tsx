@@ -74,8 +74,13 @@ function Schedule({
   grant: Grant;
   evidence: GrantEvidence;
 }) {
-  const { scheduleSource, terms, events, stock } = grant;
+  const { scheduleSource, terms, events, stock, awardInstallments } = grant;
   const materialized = rows(scheduleSource.vestings);
+  const installments =
+    awardInstallments ??
+    (stock?.origin.kind === "direct_stock"
+      ? stock.schedule?.tranches
+      : undefined);
   const descriptions = scheduleDescriptions(terms);
   const start = scheduleSource.vesting_start_date;
   return (
@@ -120,13 +125,18 @@ function Schedule({
             </ul>
           </div>
         )}
-        {stock?.schedule && stock.origin.kind === "direct_stock" && (
+        {awardInstallments === null && (
+          <p>Calculated award vesting installments are unavailable.</p>
+        )}
+        {installments && installments.length > 0 && (
           <div>
             <h5 className="font-semibold">
-              Calculated stock vesting installments
+              {awardInstallments
+                ? "Calculated award vesting installments"
+                : "Calculated stock vesting installments"}
             </h5>
             <ul>
-              {stock.schedule.tranches.map(({ date, quantity }, index) => (
+              {installments.map(({ date, quantity }, index) => (
                 <li key={index}>
                   <time dateTime={date}>{date}</time>
                   {" · "}
@@ -167,7 +177,8 @@ function AwardBalance({
   position: GrantAward;
   expired: boolean;
 }) {
-  const { award, vestedQuantity, unvestedQuantity, expiresOn } = position;
+  const { award, holderName, vestedQuantity, unvestedQuantity, expiresOn } =
+    position;
   return (
     <li className="grid gap-1">
       <p>
@@ -178,6 +189,12 @@ function AwardBalance({
               : "Outstanding award balance",
             id: award.issuance.security_id,
           }}
+        />
+      </p>
+      <p>
+        Position holder{" · "}
+        <Identity
+          label={{ name: holderName, id: award.issuance.stakeholder_id }}
         />
       </p>
       {expiresOn && (
@@ -251,8 +268,12 @@ export function GrantList({
             className="grid min-w-0 gap-2 border-t border-outline-subtle pt-3"
           >
             <h4 className="font-semibold">
+              Original grantee{" · "}
               <Identity
-                label={{ name: grant.holderName, id: issuance.stakeholder_id }}
+                label={{
+                  name: grant.originalGranteeName,
+                  id: issuance.stakeholder_id,
+                }}
               />
             </h4>
             <p>

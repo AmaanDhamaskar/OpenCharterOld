@@ -10,14 +10,16 @@ adjustments with their closing available balances. A cancellation leaves the
 plan charge in place until a recorded return. The history uses the share units
 of each closing date. See [dated equity plans](equity-plans.md).
 
-Each plan lists original grants by holder. Award positions show the remaining
-vested and unvested rights and the quantities currently exercisable or
-releasable. Expired balances and pending settlements have separate labels.
-The vesting disclosure shows recorded installment amounts, cliff terms and
-dated vesting events, including acceleration. Recorded installments describe
-the underlying terms. Dated remaining-rights balances include adjustments and
-consumption from the deterministic engine. The stock vesting schedule and
-balances describe the original lot before subsequent stock movements. See
+Each plan lists grants by original grantee. Each award position names its
+holder as of the selected date and shows the remaining vested and unvested
+rights and the quantities currently exercisable or releasable. Expired
+balances and pending settlements have separate labels. The vesting disclosure
+shows recorded installments, cliff terms and dated events, including
+acceleration. For awards with terms and no recorded installments, it shows
+the engine’s dated schedule, including fixed-date installments. Dated
+remaining-rights balances include adjustments and consumption. The stock
+vesting schedule and balances describe the original lot before subsequent
+stock movements. See
 [award vesting balances](award-vesting-balances.md) and
 [stock restriction evidence](stock-vesting.md).
 

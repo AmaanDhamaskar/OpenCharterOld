@@ -24,7 +24,8 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   const version = randomUUID();
   const latest = randomUUID();
   const title = "Fictional option instrument";
-  const { objects, grant } = grantsFixture;
+  const { objects, grant, fixedGrant, awardSuccessor, stockSuccessor } =
+    grantsFixture;
   const evidence = [
     {
       transaction_id: grant.id,
@@ -142,6 +143,39 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await source.press("Enter");
   await expect(page).toHaveURL(new RegExp(`${sourcePath}$`));
   await expect(page.getByRole("heading", { name: "Version 1" })).toBeVisible();
+
+  await page.goto("/equity/grants?asOf=2025-06-14");
+  const fixedOption = main
+    .getByRole("listitem")
+    .filter({ has: page.getByText(fixedGrant.security_id, { exact: true }) })
+    .first();
+  await expect(fixedOption.getByRole("heading", { level: 4 })).toContainText(
+    "Original grantee · Fictional investor",
+  );
+  const positionHolder = fixedOption.getByText(/^Position holder/u);
+  await expect(positionHolder).toContainText("Fictional investor");
+  await fixedOption
+    .getByText("Vesting terms and events", { exact: true })
+    .press("Enter");
+  await expect(
+    fixedOption.getByText(grantsFixture.fixedDate, { exact: true }).locator(".."),
+  ).toHaveText(`${grantsFixture.fixedDate} · 3`);
+
+  await date.fill(grantsFixture.transferDate);
+  await apply.press("Enter");
+  await expect(positionHolder).toContainText("Fictional grant recipient");
+  await expect(fixedOption.getByRole("heading", { level: 4 })).toContainText(
+    "Original grantee · Fictional investor",
+  );
+  await expect(
+    fixedOption.getByText(awardSuccessor.security_id, { exact: true }),
+  ).toBeVisible();
+  await expect(main.getByText("Restricted stock", { exact: true })).toHaveCount(
+    1,
+  );
+  await expect(
+    main.getByText(stockSuccessor.security_id, { exact: true }),
+  ).toHaveCount(0);
 
   authEnvironment.query(`
     update public.memberships set workspace_scopes = '{record}'

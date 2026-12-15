@@ -8,6 +8,11 @@ import {
   decodeProposalJsonBytes,
   type CapTable,
 } from "@opencharter/equity/server";
+import {
+  makeVestingSchedules,
+  VestingScheduleError,
+  type Schedules,
+} from "../../../../packages/equity/src/vesting-schedules";
 import { getSessionUser } from "../auth/session";
 import {
   EquityLedgerReadError,
@@ -37,6 +42,26 @@ function byKey<T, K>(items: readonly T[], key: (item: T) => K) {
   return groups;
 }
 
+function awardInstallments(
+  scheduleAt: Schedules,
+  issuance: Award["award"]["issuance"],
+  asOf: string,
+) {
+  try {
+    return scheduleAt(issuance, asOf).schedule.tranches.map(
+      ({ date, quantity: { numerator, denominator } }) => ({
+        date,
+        quantity:
+          denominator === 1n ? String(numerator) : `${numerator}/${denominator}`,
+      }),
+    );
+  } catch (error) {
+    if (error instanceof VestingScheduleError || error instanceof RangeError)
+      return null;
+    throw error;
+  }
+}
+
 const vestingEvents = new Set([
   "TX_VESTING_START",
   "TX_VESTING_EVENT",
@@ -49,8 +74,6 @@ function originalGrants(
   findings: readonly Finding[],
 ) {
   const vesting = table.vesting.ok ? table.vesting.value : undefined;
-  const outstanding = byKey(vesting?.awards.outstanding ?? [], grantId);
-  const expired = byKey(vesting?.awards.expired ?? [], grantId);
   const restricted = new Map(
     vesting?.originals.map((lot) => [lot.issuance.security_id, lot]),
   );
@@ -66,6 +89,19 @@ function originalGrants(
     ),
     ({ security_id }) => String(security_id),
   );
+  const scheduleAt = makeVestingSchedules(
+    index,
+    new Map(),
+    events,
+    (sourceId) => {
+      throw new VestingScheduleError({
+        ok: false,
+        code: "calculation_limit",
+        message: "Vesting replay exceeds the supported calculation bounds.",
+        sourceId,
+      });
+    },
+  );
   const followUps = byKey(
     findings.filter(
       ({ code }) =>
@@ -76,6 +112,16 @@ function originalGrants(
   const holders = new Map<string, string>(
     table.stakeholders.map(({ id, legalName }) => [id, legalName]),
   );
+  const holderName = (id: string) => holders.get(id) ?? "Unnamed holder";
+  const withHolder = (position: Award) => ({
+    ...position,
+    holderName: holderName(position.award.issuance.stakeholder_id),
+  });
+  const outstanding = byKey(
+    vesting?.awards.outstanding.map(withHolder) ?? [],
+    grantId,
+  );
+  const expired = byKey(vesting?.awards.expired.map(withHolder) ?? [], grantId);
   const grants = [];
 
   for (const transaction of index.transactions) {
@@ -84,10 +130,14 @@ function originalGrants(
     const security = index.securityById(id);
     if (!security || security.issuance.id !== transaction.id) continue;
     const { issuance, kind } = security;
-    const stock = restricted.get(issuance.security_id);
+    const stock = restricted.get(id);
+    const parent = index.resultParentBySecurityId(id);
     if (kind === "stock") {
-      if (!stock && issuance.issuance_type !== "RSA") continue;
-    } else if (kind !== "compensation" || index.resultParentBySecurityId(id)) {
+      const isOriginal = vesting
+        ? stock !== undefined
+        : !parent && issuance.issuance_type === "RSA";
+      if (!isOriginal) continue;
+    } else if (kind !== "compensation" || parent) {
       continue;
     }
 
@@ -106,9 +156,15 @@ function originalGrants(
       stock,
       planId:
         typeof source.stock_plan_id === "string" ? source.stock_plan_id : null,
-      holderName: holders.get(issuance.stakeholder_id) ?? "Unnamed holder",
+      originalGranteeName: holderName(issuance.stakeholder_id),
       scheduleSource: source,
       terms,
+      awardInstallments:
+        kind === "compensation" &&
+        terms &&
+        (!Array.isArray(issuance.vestings) || issuance.vestings.length === 0)
+          ? awardInstallments(scheduleAt, issuance, index.asOf)
+          : undefined,
       events: events.get(sourceSecurity) ?? [],
       outstanding: outstanding.get(issuance.security_id) ?? [],
       expired: expired.get(issuance.security_id) ?? [],
@@ -118,7 +174,7 @@ function originalGrants(
   }
   return grants.sort(
     (left, right) =>
-      left.holderName.localeCompare(right.holderName) ||
+      left.originalGranteeName.localeCompare(right.originalGranteeName) ||
       left.issuance.stakeholder_id.localeCompare(right.issuance.stakeholder_id),
   );
 }
@@ -128,7 +184,7 @@ function grantId({ award }: Award) {
 }
 
 export type Grant = ReturnType<typeof originalGrants>[number];
-export type GrantAward = Award;
+export type GrantAward = Grant["outstanding"][number];
 export type GrantStock = RestrictedStock;
 
 export async function readGrantReview(companyId: string, asOf: string) {
