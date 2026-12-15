@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T90-grant-valuations |
 | Base | milestone/M2 |
 | Depends on | T15, T17, T62, T79 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned internal valuation checks for both option grant aliases. Preserve unknown classes and check approval and effective dates separately.
 
 - in_progress — PR #164 at e27eefc. Hosted verification running on grant-date, approval and class visibility checks.
+
+- in_review — PR #164 at e27eefc. Hosted run 49458758374 passed. Fresh independent review assigned.
