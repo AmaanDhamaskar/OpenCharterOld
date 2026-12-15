@@ -40,19 +40,17 @@ const objects = grantsFixture.objects.map((payload, position) => ({
   source: "native",
   payload,
 }));
+const instrumentIds = new Set([
+  grant.id,
+  grantsFixture.awardTransfer.id,
+  grantsFixture.stockTransfer.id,
+]);
 const postedEvidence = objects
   .filter(({ object_type }) => object_type.startsWith("TX_"))
   .map(({ id, ocf_id }) => ({
     transaction_id: ocf_id,
     transaction_row_id: id,
-    instrument:
-      [
-        grant.id,
-        grantsFixture.awardTransfer.id,
-        grantsFixture.stockTransfer.id,
-      ].includes(ocf_id)
-        ? instrument
-        : null,
+    instrument: instrumentIds.has(ocf_id) ? instrument : null,
     consent: null,
   }));
 const snapshot = { companyId, revision: "1", objects, postedEvidence };
