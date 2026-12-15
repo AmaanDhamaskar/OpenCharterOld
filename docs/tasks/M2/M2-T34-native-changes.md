@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T34-native-changes |
 | Base | milestone/M2 |
-| Depends on | T33, T121 |
+| Depends on | T33, T121, T129 |
 | Requirements | EQ-2, EQ-4, EQ-5, EQ-6, EQ-7, EQ-8 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T33.
 
 - todo — Use T121 for native lifecycle construction and replay. T34 owns forms, authority, evidence, submission and the browser approval and rejection tests.
+
+- todo — Use T121 for lifecycle events and T129 for fixed conversion continuity. Surface unsupported partial transfers and retain exact T77 evidence and review.
