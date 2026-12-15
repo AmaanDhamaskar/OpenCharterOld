@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T121-lifecycle-builders |
 | Base | milestone/M2 |
 | Depends on | T15, T16, T17, T69, T74, T75, T77, T89, T111 |
@@ -44,3 +44,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 2 verified all three initial fixes. Queued a second fix for hidden competing schedules on accelerated successors and early exercise stock retired within one draft.
 
 - changes_requested — Fix 2 assigned at cc31f8d. Check vesting after proposed actions and stock-producing exercises even when final positions disappear.
+
+- in_review — PR #198 at 5c0e2c5. Hosted run 49513139390 passed. Independent review 3 assigned. Check prior fixes and whether an existing same-day retirement can hide an unsupported backdated vesting action.
