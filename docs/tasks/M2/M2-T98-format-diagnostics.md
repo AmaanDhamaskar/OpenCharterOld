@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T98-format-diagnostics |
 | Base | milestone/M2 |
 | Depends on | T91 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Validate the root formatter configuration as data before using the resolver.
 
 - changes_requested — Fix 1 assigned. Reject external configuration references and plugins before loading them. Add regression coverage without running external code.
+
+- in_review — PR #172 at c187752. Hosted run 49468914063 passed. Round 2 assigned for configuration validation and diagnostic safety.
