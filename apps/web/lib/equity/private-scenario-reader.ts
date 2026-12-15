@@ -11,12 +11,12 @@ import { EquityLedgerReadError, openEquityLedgerSession } from "./ledger-read";
 import {
   readScenarioJson,
   type ScenarioActivity,
+  withScenarioDeadline,
 } from "./private-scenario-transport";
 
 const pageSize = 100;
 const pageBytes = 64 * 1024;
 const envelopeBytes = 64 * 1024;
-const deadlineMs = 10_000;
 
 const uuid = z.guid().refine((value) => value === value.toLowerCase());
 const utcTimestamp = z.iso
@@ -91,45 +91,6 @@ function requireManagement(role: unknown, workspace_scopes: unknown) {
     throw new EquityLedgerReadError("forbidden");
 }
 
-async function withListDeadline<T>(
-  cancellation: AbortSignal | undefined,
-  list: (activity: ScenarioActivity) => Promise<T>,
-) {
-  const deadline = performance.now() + deadlineMs;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), deadlineMs);
-  const signal = cancellation
-    ? AbortSignal.any([cancellation, controller.signal])
-    : controller.signal;
-  const checkActive = () => {
-    if (performance.now() >= deadline) controller.abort();
-    signal.throwIfAborted();
-  };
-  let onAbort: (() => void) | undefined;
-  try {
-    checkActive();
-    const interrupted = new Promise<never>((_, reject) => {
-      onAbort = () => reject(new EquityLedgerReadError("unavailable"));
-      signal.addEventListener("abort", onAbort, { once: true });
-    });
-    const result = await Promise.race([
-      interrupted,
-      list({ signal, checkActive }),
-    ]);
-    checkActive();
-    return result;
-  } catch (error) {
-    if (controller.signal.aborted || performance.now() >= deadline)
-      throw new EquityLedgerReadError("timeout");
-    if (cancellation?.aborted || !(error instanceof EquityLedgerReadError))
-      throw new EquityLedgerReadError("unavailable");
-    throw error;
-  } finally {
-    clearTimeout(timer);
-    if (onAbort) signal.removeEventListener("abort", onAbort);
-  }
-}
-
 async function readManagementGrant(
   connection: Session,
   { companyId, userId }: Scope,
@@ -161,7 +122,7 @@ export async function listPrivateScenarios(
     "invalid_request",
   );
   const selection = { companyId, userId };
-  return withListDeadline(signal, async ({ signal, checkActive }) => {
+  return withScenarioDeadline(signal, async ({ signal, checkActive }) => {
     const session = await openEquityLedgerSession(
       selection,
       signal,
