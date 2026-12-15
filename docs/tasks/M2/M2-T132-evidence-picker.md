@@ -16,7 +16,7 @@ Provide T33 and T34 with one reusable evidence picker and server-side verificati
 
 ## Scope
 
-Only server-side web helpers and route-independent components under apps/web/lib/equity and apps/web/components/equity for evidence selection, related tests and docs/equity-evidence-picker.md. No SQL, worker, shell, route or package changes. Leave browser integration with real submission to T33.
+Only server-side web helpers and route-independent components under apps/web/lib/equity and apps/web/components/equity for evidence selection, related tests and docs/equity-evidence-picker.md. For the mounted keyboard test only, isolated fixture files under packages/ui/e2e may use its existing Vite and Playwright harness. Keep production packages independent of apps/web. No SQL, worker, shell, route or package changes. Leave browser integration with real submission to T33.
 
 Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer) and [product requirements](../../PRODUCT.md). Do not edit applied migrations, unrelated code, reviews or the build ledger.
 
@@ -37,3 +37,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #218 at a2cae94. Hosted run 49539164543 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 requested capped PostgREST paging and browser assertions on the mounted controlled picker. First fix queued while T30, T32, T35 and T39 occupy the four executor slots.
+
+- changes_requested — First fix queued. Allow a mounted picker fixture in the existing loopback UI test harness. No shipped test routes or package dependencies. Verify page boundaries when PostgREST returns fewer rows than requested.
