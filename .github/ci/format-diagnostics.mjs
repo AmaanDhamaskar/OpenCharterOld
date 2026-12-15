@@ -109,7 +109,7 @@ function reportDifference(path, original, formatted) {
 
 async function diagnose() {
   const configEntry = regularFile(configPath);
-  if (!configEntry || ![".editorconfig", ...ignorePaths].every(regularFile)) {
+  if (!configEntry || !ignorePaths.every(regularFile)) {
     throw new Error();
   }
   validateRootConfig(configEntry.size);
@@ -134,7 +134,8 @@ async function diagnose() {
 
       const config = await prettier.resolveConfig(path, {
         config: configPath,
-        editorconfig: true,
+        // EditorConfig discovery can read files outside the diagnostic limits.
+        editorconfig: false,
       });
       if (config?.plugins?.length) continue;
       const formatted = await prettier.format(source, { ...config, filepath: path });

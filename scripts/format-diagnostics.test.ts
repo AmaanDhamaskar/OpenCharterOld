@@ -49,7 +49,6 @@ describe("format diagnostics", () => {
     write(".gitignore", "git-ignored.ts\n");
     write(".prettierignore", "prettier-ignored.ts\n");
     write(".prettierrc.json", '{"printWidth": 45}\n');
-    write(".editorconfig", "root = true\n");
   });
 
   afterEach(() => {
@@ -90,6 +89,29 @@ describe("format diagnostics", () => {
       "override.ts:2 Check indentation, trailing whitespace, or line endings.\n",
     );
   });
+
+  it.each(["symlink", "oversized file"])(
+    "ignores a nested EditorConfig %s and keeps the default indentation",
+    (kind) => {
+      write(".editorconfig", "root = true\n");
+      mkdirSync(join(root, "nested"));
+      const config = "nested/.editorconfig";
+      const settings = "[*.ts]\nindent_style = space\nindent_size = 4\n";
+      if (kind === "symlink") {
+        write("synthetic-editorconfig", settings);
+        symlinkSync("../synthetic-editorconfig", join(root, config));
+      } else {
+        write(config, settings + "# synthetic padding\n".repeat(16 * 1024));
+      }
+      write("nested/default.ts", "function example() {\n  return 1;\n}\n");
+      write("nested/wide.ts", "function example() {\n    return 1;\n}\n");
+      track(config, "nested/default.ts", "nested/wide.ts");
+
+      expect(formatDiagnostics()).toBe(
+        "nested/wide.ts:2 Check indentation, trailing whitespace, or line endings.\n",
+      );
+    },
+  );
 
   it.each([
     ["an external config reference", '"./external-config.json"'],
