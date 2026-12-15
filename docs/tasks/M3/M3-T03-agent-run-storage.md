@@ -1,0 +1,42 @@
+# M3-T03 Protect the company-scoped agent run registry
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T03-agent-run-storage |
+| Base | milestone/M3 |
+| Depends on | none |
+| Requirements | AG-1, AG-3, AG-6, AG-7, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Establish a private, tenant-bound agent_runs registry for interactive sessions and scheduled record-integrity and Compliance runs.
+
+## Scope
+
+One new 20261201003900 migration, its supabase/tests coverage, database test registration if needed and docs/agent-runs.md. Storage and constraints only. No public RPC, polling, messages, billing logic or effects.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Store a server-issued run ID, company, workspace, run kind, actor and exact grant identity and version, creation time, bounded execution state and per-run usage and cost counters in exact units. Constrain values and valid workspace and kind combinations. Bind tenant relationships with database constraints and keep the grant snapshot immutable across revocation. Keep input, output, checkpoint content, secrets and free-form errors out of this table.
+- [ ] Enable RLS, explicitly restrict every operation and grant, and require narrow trusted routines for later access. Exercise every database role and all four operations with actual positive owner setup, denial and cross-company cases. Test invalid bindings, immutability, usage bounds and metadata integrity. Use rollback-only tests and the disposable CI database. Document assumptions, indexes and later transition requirements.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Reserve migration 03900 and keep the registry inaccessible until scoped routines exist.

@@ -297,6 +297,10 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
+| [M3-T01](M3/M3-T01-agent-runtime.md) | Pin LangGraph and the LangChain chat interface | todo | `task/M3-T01-agent-runtime` | 0 | Start the runtime without granting any tools or connecting a live provider. |
+| [M3-T02](M3/M3-T02-agent-grants.md) | Define the first agent tool permissions and run scope | todo | `task/M3-T02-agent-grants` | 0 | Fix the maximum authority of a run independently of model or tool output. |
+| [M3-T03](M3/M3-T03-agent-run-storage.md) | Protect the company-scoped agent run registry | todo | `task/M3-T03-agent-run-storage` | 0 | Reserve migration 03900 and keep the registry inaccessible until scoped routines exist. |
+| [M3-T04](M3/M3-T04-agent-encryption.md) | Bind encrypted agent payloads to an exact run and purpose | todo | `task/M3-T04-agent-encryption` | 0 | Protect stored transcripts and checkpoints without expanding the database trust boundary. |
 
 ## Local verification environment
 
