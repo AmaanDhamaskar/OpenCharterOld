@@ -235,7 +235,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T88](M2/M2-T88-equity-rpc-session.md) | Require strict session claims across authenticated Equity RPCs | done | `task/M2-T88-equity-rpc-session` | 1 | PR #157 squash-merged. All authenticated Equity RPCs and protected holder audits now use T83 strict session checks. |
 | [M2-T89](M2/M2-T89-stock-vesting.md) | Reconcile restricted stock and inherited vesting evidence | todo | `task/M2-T89-stock-vesting` | 0 | Wait for T16, T18, T75. |
 | [M2-T90](M2/M2-T90-grant-valuations.md) | Check option grants against dated class valuations | todo | `task/M2-T90-grant-valuations` | 0 | Wait for T15, T17, T62, T79. |
-| [M2-T91](M2/M2-T91-trace-fixture.md) | Isolate the development trace fixture from concurrent cache changes | todo | `task/M2-T91-trace-fixture` | 0 | PR #162 job 152241694039 failed during fixture setup when cp could no longer stat a transient .vitest-cache entry. Keep the callback privacy assertions intact. |
+| [M2-T91](M2/M2-T91-trace-fixture.md) | Isolate the development trace fixture from concurrent cache changes | in_progress | `task/M2-T91-trace-fixture` | 0 | Executor assigned to isolate the development trace fixture from concurrent Vitest cache updates. Preserve all callback checks. |
 | [M2-T92](M2/M2-T92-worker-write-receipts.md) | Reject rolled-back worker write receipts | todo | `task/M2-T92-worker-write-receipts` | 0 | T78 review identified PostgREST rollback responses. The T68 worker transport also accepts those responses. Correct before activation. |
 
 ## Local verification environment
