@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T130-simulation-results |
 | Base | milestone/M2 |
 | Depends on | T03, T40 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 requires correct post-conversion capitalization labeling and fully diluted change details on both axes.
 
 - changes_requested — Fix 1 assigned at 9ddec2a. Reuse exact engine contributions in both footers without arithmetic in the UI. Check the actual participation copy.
+
+- in_review — PR #214 at 0758aee. Hosted run 49531080634 passed. Independent round 2 assigned for post-conversion capitalization and exact ownership change components.
