@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T31-package-download |
 | Base | milestone/M2 |
 | Depends on | T13, T25, T28, T53, T76, T82, T117 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Coordinate the T13 server export with T40. Use T117 inside T76. Document that the package uses a fixed collection order and preserves ledger order within each collection.
 
 - in_progress — Assigned protected downloads on an independent Equity route. Reserve the T13 CSV server export. T35 owns the shared dashboard link.
+
+- in_review — PR #209 at 7644a67. Hosted run 49520372863 passed. Fresh independent review assigned.
