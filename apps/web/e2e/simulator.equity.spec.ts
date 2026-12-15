@@ -226,9 +226,7 @@ test("keeps the dated ledger immutable and rechecks access", async ({
     name: "Cash allocations by holder",
   });
   await expect(
-    allocations
-      .getByRole("row", { name: /explicit-buyer/ })
-      .getByRole("cell"),
+    allocations.getByRole("row", { name: /explicit-buyer/ }).getByRole("cell"),
   ).toHaveText(["Cash check", "4", "4", "4 USD", "0 USD"]);
   expect(ledger()).toBe(initial);
 
@@ -307,21 +305,19 @@ for (const instrument of ["SAFE", "NOTE"] as const) {
     const timing = page.getByLabel("Pool timing");
     const isSafe = instrument === "SAFE";
     await expect(route).toHaveValue(isSafe ? "safes" : "notes");
-    await page
-      .getByLabel("Round size", { exact: true })
-      .fill(isSafe ? "2000" : "10");
-    await page
-      .getByLabel("Valuation", { exact: true })
-      .fill(isSafe ? "12000" : "60");
+    const cash = isSafe ? "2000" : "10";
+    const valuation = isSafe ? "12000" : "60";
+    await page.getByLabel("Round size", { exact: true }).fill(cash);
+    await page.getByLabel("Valuation", { exact: true }).fill(valuation);
     await page
       .getByLabel("Remainder buyer holder ID (optional)")
       .fill("new-buyer");
     if (!isSafe) {
       await route.selectOption("priced");
       await timing.selectOption("post-money");
+      await page.getByLabel("Fixed pool increase (shares)").fill("10");
       await route.selectOption("notes");
       await expect(timing).toHaveValue("post-money");
-      await page.getByLabel("Fixed pool increase (shares)").fill("10");
       await page.getByLabel("Note conversion date").fill(openingDate);
     }
 
