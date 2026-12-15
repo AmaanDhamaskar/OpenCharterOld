@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T31-package-download |
 | Base | milestone/M2 |
 | Depends on | T13, T25, T28, T53, T76, T82, T117 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Assigned protected downloads on an independent Equity route. Reserve the T13 CSV server export. T35 owns the shared dashboard link.
 
 - in_review — PR #209 at 7644a67. Hosted run 49520372863 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 found a supported class with 400 holdings can exceed the CSV budget by repeating its name.
