@@ -734,6 +734,209 @@ it("converts unused classless disposal capacity by the common split factor", () 
   });
 });
 
+it.each([
+  {
+    destination: ["common", "preferred"],
+    priorSplit: true,
+    commonEligible: true,
+  },
+  {
+    destination: ["preferred", "other"],
+    priorSplit: false,
+    commonEligible: true,
+  },
+  {
+    destination: ["preferred", "other"],
+    priorSplit: true,
+    commonEligible: false,
+  },
+  {
+    destination: ["other"],
+    priorSplit: false,
+    commonEligible: true,
+  },
+])(
+  "checks classless returns to $destination with prior split $priorSplit",
+  ({ destination, priorSplit, commonEligible }) => {
+    const input = [
+      ...base.filter(({ id }) => id !== "plan-a" && id !== "plan-b"),
+      preferred,
+      { ...common, id: "other", name: "Fictional Other" },
+      {
+        id: "plan-a",
+        object_type: "STOCK_PLAN",
+        plan_name: "Fictional Source Plan",
+        initial_shares_reserved: "100",
+        stock_class_ids: ["common", "preferred"],
+        board_approval_date: third,
+      },
+      {
+        id: "plan-b",
+        object_type: "STOCK_PLAN",
+        plan_name: "Fictional Destination Plan",
+        initial_shares_reserved: "200",
+        stock_class_ids: destination,
+        board_approval_date: third,
+      },
+      ...(priorSplit ? [split("prior-common-split", "2", "1")] : []),
+      {
+        ...movement("cancel-candidate", third, "candidate", "10"),
+        object_type: "TX_EQUITY_COMPENSATION_CANCELLATION",
+        reason_text: "Fictional cancellation.",
+      },
+      poolReturn("return-candidate", third, "candidate", "10", "plan-b"),
+    ];
+    const award = {
+      ...option("candidate", "10", third),
+      stock_plan_id: "plan-a",
+    };
+    const denied = {
+      ok: false,
+      code: "unresolved_plan_split",
+      sourceId: "return-candidate",
+    };
+    const credit = {
+      authorized: 200n,
+      charged: 0n,
+      returned: 10n,
+      committed: -10n,
+      available: 210n,
+    };
+
+    const preferredInput = [
+      ...input,
+      { ...award, stock_class_id: "preferred" },
+    ];
+    expect(valueOf(preferredInput, third)[1]).toMatchObject(credit);
+    const commonInput = [...input, { ...award, stock_class_id: "common" }];
+    if (commonEligible) {
+      expect(valueOf(commonInput, third)[1]).toMatchObject(credit);
+      expect(valueOf([...input, award], third)[1]).toMatchObject(credit);
+    } else {
+      expect(run(commonInput, third)).toMatchObject(denied);
+      expect(run([...input, award], third)).toMatchObject(denied);
+    }
+  },
+);
+
+it.each([undefined, "common", "preferred"])(
+  "preserves partial return capacity across plans and splits for class %s",
+  (stockClassId) => {
+    const award = {
+      ...option("partial-credits", "10", third),
+      stock_plan_id: "plan-a",
+      ...(stockClassId === undefined ? {} : { stock_class_id: stockClassId }),
+    };
+    const sharedClasses = ["common", "preferred"];
+    const input = [
+      ...base.filter(({ id }) => id !== "plan-a" && id !== "plan-b"),
+      preferred,
+      ...["plan-a", "plan-b"].map((id) => ({
+        id,
+        object_type: "STOCK_PLAN",
+        plan_name: `Fictional Plan ${id}`,
+        initial_shares_reserved: "200",
+        stock_class_ids: [...sharedClasses],
+        board_approval_date: third,
+      })),
+      split("earlier-common-split", "2", "1"),
+      award,
+      {
+        ...movement("cancel-partial-credits", third, award.security_id, "10"),
+        object_type: "TX_EQUITY_COMPENSATION_CANCELLATION",
+        reason_text: "Fictional cancellation.",
+      },
+      poolReturn("return-first-credit", third, award.security_id, "2"),
+      { ...split("later-common-split", "2", "1"), date: fourth },
+      {
+        ...split("later-preferred-split", "2", "1", "preferred"),
+        date: fourth,
+      },
+    ];
+    const full = poolReturn(
+      "return-unused-credit",
+      fourth,
+      award.security_id,
+      "16",
+      "plan-b",
+    );
+    const [source, destination] = valueOf([...input, full], fourth);
+    expect(source).toMatchObject({
+      authorized: 400n,
+      charged: 20n,
+      returned: 4n,
+    });
+    expect(destination).toMatchObject({
+      authorized: 400n,
+      returned: 16n,
+      available: 416n,
+    });
+    expect(destination.history.at(-1)?.changes.at(-1)).toMatchObject({
+      kind: "return",
+      originalGrant: { id: award.id },
+    });
+
+    const excess = poolReturn(
+      "return-excess-credit",
+      fourth,
+      award.security_id,
+      "17",
+      "plan-b",
+    );
+    expect(run([...input, excess], fourth)).toMatchObject({
+      ok: false,
+      code: "pool_return_exceeds_disposal",
+      sourceId: excess.id,
+    });
+  },
+);
+
+it("bounds classless return comparisons across a replay", () => {
+  const candidateClasses = Array.from({ length: 250 }, (_, index) => ({
+    ...common,
+    id: `candidate-class-${index}`,
+    name: `Fictional Class ${index}`,
+  }));
+  const input = [
+    ...base.filter(({ id }) => id !== "plan-a" && id !== "plan-b"),
+    ...candidateClasses,
+    ...["plan-a", "plan-b"].map((id) => ({
+      id,
+      object_type: "STOCK_PLAN",
+      plan_name: `Fictional Plan ${id}`,
+      initial_shares_reserved: "500",
+      stock_class_ids: candidateClasses.map(({ id }) => id),
+      board_approval_date: first,
+    })),
+    { ...option("many-credits", "401"), stock_plan_id: "plan-a" },
+    {
+      ...movement("cancel-many-credits", first, "many-credits", "401"),
+      object_type: "TX_EQUITY_COMPENSATION_CANCELLATION",
+      reason_text: "Fictional cancellation.",
+    },
+    ...Array.from({ length: 400 }, (_, index) =>
+      poolReturn(
+        `credit-${String(index).padStart(3, "0")}`,
+        second,
+        "many-credits",
+        "1",
+        "plan-b",
+      ),
+    ),
+    poolReturn("return-over-budget", third, "many-credits", "1", "plan-b"),
+  ];
+  expect(valueOf(input, second)[1]).toMatchObject({
+    authorized: 500n,
+    returned: 400n,
+    available: 900n,
+  });
+  expect(run(input, third)).toMatchObject({
+    ok: false,
+    code: "plan_return_work_limit",
+    sourceId: "return-over-budget",
+  });
+});
+
 it("rejects a plan split when its classes do not have a common factor", () => {
   const input = [
     ...multiClass,

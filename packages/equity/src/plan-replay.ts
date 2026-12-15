@@ -87,6 +87,7 @@ const failures = {
   fractional_plan_split:
     "A split produces a fractional plan quantity without a rounding policy.",
   plan_split_work_limit: "Plan split replay exceeds the plan update limit.",
+  plan_return_work_limit: "Plan return replay exceeds the class check limit.",
   numeric_limit: "A plan amount exceeds the exact arithmetic limits.",
 } as const;
 
@@ -103,6 +104,7 @@ class PlanReplayError extends Error {
 
 const ONE = ExactValue.fromInteger(1n);
 const MAX_SPLIT_PLAN_UPDATES = 100_000;
+const MAX_RETURN_CLASS_CHECKS = 100_000;
 
 function exact(record: OcfRecord, calculate: () => ExactValue): ExactValue {
   try {
@@ -193,17 +195,24 @@ function replay(instruments: Instruments) {
   const classUnits = new Map<string, ExactValue>();
   const planUnits = new Map<PlanState, ExactValue | null>();
   let splitUpdates = 0;
+  let returnClassChecks = 0;
 
   function unitsFor(classId: string | undefined) {
     return (classId === undefined ? undefined : classUnits.get(classId)) ?? ONE;
   }
 
-  function commonPlanUnits(plan: PlanState) {
+  function countReturnClassCheck(transaction: OcfTransaction) {
+    if (++returnClassChecks > MAX_RETURN_CLASS_CHECKS)
+      throw new PlanReplayError("plan_return_work_limit", transaction.id);
+  }
+
+  function commonPlanUnits(plan: PlanState, transaction: OcfTransaction) {
     const cached = planUnits.get(plan);
     if (cached !== undefined) return cached;
 
     let units: ExactValue | undefined;
     for (const classId of plan.classIds) {
+      countReturnClassCheck(transaction);
       const candidate = unitsFor(classId);
       if (units !== undefined && units.compare(candidate) !== 0) {
         planUnits.set(plan, null);
@@ -387,6 +396,16 @@ function replay(instruments: Instruments) {
       });
   }
 
+  function canCreditClass(
+    plan: PlanState,
+    classId: string | undefined,
+    transaction: OcfTransaction,
+  ) {
+    if (classId !== undefined && plan.classIds.has(classId)) return true;
+    const destinationUnits = commonPlanUnits(plan, transaction);
+    return destinationUnits?.compare(unitsFor(classId)) === 0;
+  }
+
   function returnToPool(transaction: OcfTransaction) {
     const amount = quantityOf(transaction, "quantity");
     if (amount.denominator !== 1n || amount.numerator <= 0n)
@@ -398,24 +417,20 @@ function replay(instruments: Instruments) {
     const { awardPlanId, stockClassId } = disposal;
     const awardPlan =
       awardPlanId === undefined ? undefined : plans.get(awardPlanId);
-    const units = unitsFor(disposalClass(stockClassId, awardPlan));
-    const matchesPlan =
-      stockClassId === undefined
-        ? awardPlan === plan
-        : plan.classIds.has(stockClassId);
-    if (!matchesPlan) {
-      const sourceUnits =
-        stockClassId === undefined && awardPlan !== undefined
-          ? commonPlanUnits(awardPlan)
-          : units;
-      const destinationUnits = commonPlanUnits(plan);
-      if (
-        sourceUnits === null ||
-        destinationUnits === null ||
-        sourceUnits.compare(destinationUnits) !== 0
-      )
-        throw new PlanReplayError("unresolved_plan_split", transaction.id);
+    if (stockClassId === undefined && awardPlan !== undefined) {
+      for (const candidate of awardPlan.classIds) {
+        countReturnClassCheck(transaction);
+        if (!canCreditClass(plan, candidate, transaction))
+          throw new PlanReplayError("unresolved_plan_split", transaction.id);
+      }
+    } else if (!canCreditClass(plan, stockClassId, transaction)) {
+      throw new PlanReplayError("unresolved_plan_split", transaction.id);
     }
+
+    // After cancellation, split replay enforces the same changes for all
+    // source plan classes. Every eligible candidate has the same remaining
+    // capacity and credits the same recorded amount in the return day's units.
+    const units = unitsFor(disposalClass(stockClassId, awardPlan));
     if (disposal.units.compare(units) !== 0) {
       const ratio = exact(transaction, () => units.divide(disposal.units));
       disposal.remaining = convertShares(
