@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T136-shared-scenario-view |
 | Base | milestone/M2 |
 | Depends on | T40, T43, T118, T130 |
@@ -42,3 +42,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #226 at 1b2f485. Hosted run 49560049174 passed. Round 2 assigned. Verify fresh checks before restoring a shared result, including after revocation, and denial to a separate unrelated same-company reader.
 
 - in_review — APPROVE. Hosted run 49560049174 passed. Round 2 verified 120 closing shares at the approved historical revision, fresh audited reads on Back and denial after revocation or forwarding to an unrelated reader.
+
+- done — PR #226 squash-merged at 1646b7a. Round 2 verified 120 closing shares at the approved historical revision, fresh audited reads on Back and denial after revocation or forwarding to an unrelated reader.
