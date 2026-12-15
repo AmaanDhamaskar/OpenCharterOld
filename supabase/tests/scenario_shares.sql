@@ -130,6 +130,9 @@ begin
     when 'open' then
       result := public.open_shared_scenario((args ->> 'company')::uuid, (args ->> 'grant')::uuid,
         (args ->> 'updated_at')::timestamptz, (args ->> 'request')::uuid);
+    when 'receipt' then
+      result := public.read_scenario_share_receipt((args ->> 'company')::uuid, (args ->> 'grant')::uuid,
+        (args ->> 'updated_at')::timestamptz, (args ->> 'request')::uuid);
     when 'revoke' then
       perform public.revoke_scenario_share((args ->> 'company')::uuid, (args ->> 'grant')::uuid,
         (args ->> 'updated_at')::timestamptz, (args ->> 'request')::uuid);
@@ -154,6 +157,215 @@ $$;
 
 create trigger share_test_skip_audit before insert on public.audit_log
 for each row when (new.resource_type = 'equity_scenario_share') execute function pg_temp.share_skip_audit();
+
+do $$
+declare
+  caller text;
+  patch jsonb;
+  scope jsonb;
+  away_scope jsonb;
+  receipt jsonb;
+  approved_receipt jsonb;
+  expired_receipt jsonb;
+  decision_receipt jsonb;
+  audit_count bigint;
+  current_version timestamptz;
+  expired jsonb := jsonb_build_object('request', pg_temp.share_id('already-expired'));
+  alternate jsonb := jsonb_build_object('request', pg_temp.share_id('same-snapshot-other-request'));
+begin
+  -- Keep the existing T43 tests independent of the receipt fixtures.
+  scope := pg_temp.share_call('request', 'owner');
+  perform pg_temp.share_call('request', 'owner', alternate || '{"recipient_label":"finance"}');
+
+  foreach caller in array array['advisor', 'unscoped', 'guest', 'unconfirmed', 'anonymous-user'] loop
+    perform pg_temp.share_reject('receipt', caller, '{}', '42501', caller || ' cannot read a receipt');
+  end loop;
+  foreach caller in array array['anon', 'service_role'] loop
+    perform pg_temp.share_reject('receipt', 'admin', jsonb_build_object('role', caller),
+      '42501', caller || ' has no receipt execute privilege');
+  end loop;
+  foreach caller in array array['member', 'recipient', 'finance'] loop
+    perform pg_temp.share_reject('receipt', caller, '{}', 'P0002', caller || ' cannot manage this request');
+  end loop;
+  foreach patch in array array['{}'::jsonb, '{"is_anonymous":true}', '{"is_anonymous":"false"}'] loop
+    perform pg_temp.share_reject('receipt', 'admin',
+      jsonb_build_object('claims', jsonb_build_object('sub', pg_temp.share_id('admin')) || patch),
+      '42501', 'receipt requires a strict signed-in session');
+  end loop;
+  perform pg_temp.share_reject('receipt', 'owner',
+    jsonb_build_object('claims', jsonb_build_object('sub', pg_temp.share_id('admin'), 'is_anonymous', false)),
+    '42501', 'receipt grant is bound to the session subject');
+  perform pg_temp.share_reject('receipt', 'away-admin', jsonb_build_object('company', pg_temp.share_id('home')),
+    '42501', 'foreign grant cannot manage the home request');
+  perform pg_temp.share_reject('receipt', 'away-admin', '{}', 'P0002', 'foreign manager cannot resolve the home request');
+  foreach patch in array array['{"request":null}'::jsonb, jsonb_build_object('request', pg_temp.share_id('snapshot'))] loop
+    perform pg_temp.share_reject('receipt', 'owner', patch, 'P0002', 'receipt requires the exact request UUID');
+  end loop;
+
+  receipt := pg_temp.share_call('receipt', 'owner');
+  perform pg_temp.share_assert(receipt = jsonb_build_object(
+    'request', scope, 'approval', null::jsonb, 'revocation', null::jsonb, 'eligible_to_open', false
+  ), 'receipt confirms a request alone and discloses only its exact metadata');
+  audit_count := pg_temp.share_audits();
+  perform pg_temp.share_assert(pg_temp.share_call('receipt', 'admin') = receipt, 'a repeated read is unambiguous');
+  perform pg_temp.share_assert(pg_temp.share_audits() = audit_count + 1, 'each receipt read is audited');
+  perform pg_temp.share_assert(pg_temp.share_call('receipt', 'owner', alternate) #>> '{request,recipient_id}'
+    = pg_temp.share_id('finance')::text, 'another request for the same snapshot resolves independently');
+  perform pg_temp.share_assert(not exists (
+    select 1 from opencharter_private.scenario_share_decisions
+    where company_id = pg_temp.share_id('home')
+  ), 'receipt reads do not decide a request');
+
+  perform set_config('opencharter.share_audit_failure', 'on', true);
+  perform pg_temp.share_reject('receipt', 'owner', '{}', 'P0001', 'receipt requires a successful audit insert');
+  perform set_config('opencharter.share_audit_failure', 'off', true);
+
+  perform pg_temp.share_call('approve', 'admin', jsonb_build_object('review', scope));
+  approved_receipt := pg_temp.share_call('receipt', 'owner');
+  select to_jsonb(d) - array['company_id', 'request_id', 'decision'] into strict decision_receipt
+  from opencharter_private.scenario_share_decisions as d
+  where d.company_id = pg_temp.share_id('home') and d.request_id = pg_temp.share_id('request')
+    and d.decision = 'approve';
+  perform pg_temp.share_assert(approved_receipt = jsonb_build_object(
+    'request', scope, 'approval', decision_receipt, 'revocation', null::jsonb, 'eligible_to_open', true
+  ), 'approval receipt includes the exact recorded admin grant and decision time');
+  perform pg_temp.share_reject('open', 'owner', '{}', 'P0002', 'a receipt does not give its reader recipient rights');
+
+  -- The same subject has different tenant grants. The scenario and request UUIDs overlap.
+  away_scope := pg_temp.share_call('request', 'away-owner', '{"recipient_label":"away-finance"}');
+  perform pg_temp.share_call('revoke', 'away-admin');
+  receipt := pg_temp.share_call('receipt', 'away-owner');
+  select to_jsonb(d) - array['company_id', 'request_id', 'decision'] into strict decision_receipt
+  from opencharter_private.scenario_share_decisions as d
+  where d.company_id = pg_temp.share_id('away') and d.request_id = pg_temp.share_id('request')
+    and d.decision = 'revoke';
+  perform pg_temp.share_assert(receipt = jsonb_build_object(
+    'request', away_scope, 'approval', null::jsonb, 'revocation', decision_receipt, 'eligible_to_open', false
+  ), 'a cancelled pending request reports only the second tenant revocation for the shared UUID');
+  perform pg_temp.share_assert(pg_temp.share_call('receipt', 'admin') = approved_receipt,
+    'second-tenant revocation leaves the overlapping home receipt unchanged');
+
+  -- Create a historical approval without relying on sleeps or on transaction time advancing.
+  insert into opencharter_private.scenario_share_requests
+  select company_id, pg_temp.share_id('already-expired'), scenario_id, owner_id, owner_membership_id,
+    owner_membership_updated_at, engine_version, ledger_revision, recipient_id, recipient_membership_id,
+    recipient_membership_updated_at, now() - interval '1 hour', now() - interval '2 hours'
+  from opencharter_private.scenario_share_requests
+  where company_id = pg_temp.share_id('home') and id = pg_temp.share_id('request');
+  insert into opencharter_private.scenario_share_decisions
+  select company_id, pg_temp.share_id('already-expired'), decision, actor_id, membership_id, membership_updated_at,
+    now() - interval '90 minutes'
+  from opencharter_private.scenario_share_decisions
+  where company_id = pg_temp.share_id('home') and request_id = pg_temp.share_id('request');
+  expired_receipt := pg_temp.share_call('receipt', 'admin', expired);
+  perform pg_temp.share_assert(expired_receipt -> 'eligible_to_open' = 'false'
+    and expired_receipt #> '{approval,actor_id}' = approved_receipt #> '{approval,actor_id}'
+    and expired_receipt #>> '{approval,decided_at}' is not null,
+    'expiry preserves the exact historical approval and ends eligibility');
+
+  foreach caller in array array['owner', 'admin', 'recipient'] loop
+    begin
+      update auth.users set banned_until = now() + interval '1 hour' where id = pg_temp.share_id(caller);
+      if caller <> 'recipient' then
+        perform pg_temp.share_reject('receipt', caller, '{}', '42501', caller || ' must stay verified to read receipts');
+      end if;
+      receipt := pg_temp.share_call('receipt', case when caller = 'admin' then 'owner' else 'admin' end);
+      perform pg_temp.share_assert(receipt = approved_receipt || '{"eligible_to_open":false}',
+        caller || ' must stay verified for recipient eligibility');
+      raise sqlstate 'P0098';
+    exception when sqlstate 'P0098' then null;
+    end;
+    begin
+      update public.memberships set workspace_scopes = workspace_scopes where id = pg_temp.share_id(caller || '-grant')
+      returning updated_at into current_version;
+      if caller <> 'recipient' then
+        perform pg_temp.share_reject('receipt', caller, '{}', '42501', caller || ' must supply the current grant version');
+        receipt := pg_temp.share_call('receipt', caller, jsonb_build_object('updated_at', current_version));
+      else
+        receipt := pg_temp.share_call('receipt', 'admin');
+      end if;
+      perform pg_temp.share_assert(receipt = approved_receipt || '{"eligible_to_open":false}',
+        caller || ' must retain the recorded grant version for recipient eligibility');
+      raise sqlstate 'P0098';
+    exception when sqlstate 'P0098' then null;
+    end;
+  end loop;
+
+  begin
+    delete from public.memberships where id = pg_temp.share_id('owner-grant');
+    insert into public.memberships (id, company_id, user_id, role, workspace_scopes)
+    select pg_temp.share_id('replacement-owner-grant'), company_id, user_id, 'member', array['equity']
+    from scenario_share_grants where label = 'owner' returning updated_at into current_version;
+    perform pg_temp.share_reject('receipt', 'owner', '{}', '42501', 'removed owner grant no longer authenticates');
+    perform pg_temp.share_reject('receipt', 'owner',
+      jsonb_build_object('grant', pg_temp.share_id('replacement-owner-grant'), 'updated_at', current_version),
+      'P0002', 'replacement owner grant cannot manage the old request');
+    raise sqlstate 'P0098';
+  exception when sqlstate 'P0098' then null;
+  end;
+
+  begin
+    perform pg_temp.share_call('revoke', 'admin');
+    receipt := pg_temp.share_call('receipt', 'owner');
+    perform pg_temp.share_assert(receipt -> 'eligible_to_open' = 'false'
+      and receipt -> 'approval' = approved_receipt -> 'approval'
+      and receipt #>> '{revocation,actor_id}' = pg_temp.share_id('admin')::text,
+      'permanent revocation ends eligibility even while every grant is current');
+    raise sqlstate 'P0098';
+  exception when sqlstate 'P0098' then null;
+  end;
+
+  delete from public.memberships where id = pg_temp.share_id('recipient-grant');
+  perform pg_temp.share_assert(pg_temp.share_call('receipt', 'owner') = approved_receipt || '{"eligible_to_open":false}',
+    'recipient removal preserves prior approval for the requester');
+  perform pg_temp.share_call('revoke', 'admin', expired);
+  receipt := pg_temp.share_call('receipt', 'owner', expired);
+  perform pg_temp.share_assert(receipt -> 'eligible_to_open' = 'false'
+    and receipt -> 'approval' = expired_receipt -> 'approval'
+    and receipt #>> '{revocation,actor_id}' = pg_temp.share_id('admin')::text,
+    'management can confirm a revocation after both expiry and removal of the recipient');
+
+  perform pg_temp.share_call('revoke', 'owner');
+  receipt := pg_temp.share_call('receipt', 'admin');
+  select to_jsonb(d) - array['company_id', 'request_id', 'decision'] into strict decision_receipt
+  from opencharter_private.scenario_share_decisions as d
+  where d.company_id = pg_temp.share_id('home') and d.request_id = pg_temp.share_id('request')
+    and d.decision = 'revoke';
+  perform pg_temp.share_assert(receipt = approved_receipt || jsonb_build_object(
+    'revocation', decision_receipt, 'eligible_to_open', false
+  ), 'revocation keeps the exact approval and the separate revoking actor, grant and time');
+  perform pg_temp.share_assert((
+    select count(*) = 6
+      and count(*) filter (where created_by = pg_temp.share_id('owner')) = 3
+      and count(*) filter (where created_by = pg_temp.share_id('admin')) = 3
+    from public.audit_log where company_id = pg_temp.share_id('home') and resource_id = pg_temp.share_id('request')
+      and resource_type = 'equity_scenario_share' and action = 'equity.scenario.share.receipt.read'
+  ), 'every successful receipt emits one audit attributed to the calling manager');
+  perform pg_temp.share_assert(not exists (
+    select 1 from public.audit_log
+    where company_id in (pg_temp.share_id('home'), pg_temp.share_id('away'))
+      and action = 'equity.scenario.share.receipt.read'
+      and (details <> '{}' or resource_type <> 'equity_scenario_share' or created_at is null)
+  ) and (select count(*) = 1 from public.audit_log
+    where company_id = pg_temp.share_id('away') and resource_id = pg_temp.share_id('request')
+      and action = 'equity.scenario.share.receipt.read' and created_by = pg_temp.share_id('owner')
+  ), 'each audit records only the read actor, tenant, request and time');
+  audit_count := pg_temp.share_audits();
+  perform pg_temp.share_assert(pg_temp.share_call('receipt', 'owner') = receipt,
+    'revocation receipt is unchanged on a repeated read');
+  perform pg_temp.share_assert(pg_temp.share_audits() = audit_count + 1, 're-reading a revocation adds one audit');
+  perform pg_temp.share_assert((
+    select count(*) = 5 from opencharter_private.scenario_share_decisions
+    where company_id in (pg_temp.share_id('home'), pg_temp.share_id('away'))
+  ) and not exists (
+    select 1 from public.equity_postings where company_id in (pg_temp.share_id('home'), pg_temp.share_id('away'))
+  ) and not exists (
+    select 1 from public.ocf_objects where company_id in (pg_temp.share_id('home'), pg_temp.share_id('away'))
+  ), 'receipt reads write no decisions or ledger rows');
+  raise sqlstate 'P0098';
+exception when sqlstate 'P0098' then null;
+end;
+$$;
 
 do $$
 declare
