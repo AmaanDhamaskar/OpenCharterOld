@@ -41,3 +41,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 1 assigned at 71d9e3a. Isolate scope denial under rollback, prove the positive control, and keep the existing historical version and replacement tests.
 
 - in_review — PR #228 at c2d9032. Hosted run 49565999595 passed. Round 2 assigned after a separate positive control, real scope withdrawal and matched-version scope denial in a rollback-only fixture.
+
+- in_review — APPROVE. Hosted run 49565999595 passed. Original proposer receipt lookup passed fresh authority and matched-grant scope denial tests. No change to proposals, decisions, postings or ledger.
