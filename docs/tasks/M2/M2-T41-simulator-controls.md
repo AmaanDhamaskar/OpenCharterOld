@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T41-simulator-controls |
 | Base | milestone/M2 |
 | Depends on | T03, T35, T40, T130, T134 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 requested exact decimal principal inputs, preservation of valid pool timing across route changes and a pool target and explicit allocation browser case. First fix queued.
 
 - changes_requested — First fix assigned at 799cc60. Use existing exact Equity decimal formatting, preserve supported pool timing and verify the real pool target and allocation controls.
+
+- in_review — PR #223 at a9317c1. Hosted run 49556717623 passed. Round 2 assigned. Verify both fractional principal inputs, preserved pool timing and independent browser evidence for the target and explicit allocation.
