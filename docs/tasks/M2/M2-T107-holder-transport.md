@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T107-holder-transport |
 | Base | milestone/M2 |
 | Depends on | T26, T38, T81, T88, T96, T99 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — T38 is deliberately internal. Separate private worker routing from the holder UI.
+
+- in_progress — Assigned the private holder projection handler with startup registration. Keep the worker’s document checks separate and coordinate T28 activation.
