@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T97-waterfall-issue-prices |
 | Base | milestone/M2 |
 | Depends on | T07, T11, T50 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — T11 takes decimal issue prices. T07 can produce recurring prices that cannot be represented as finite decimals.
 
 - in_progress — Assigned T07 and T50 price integration with T11. Keep direct inputs decimal and trusted internal ratios exact.
+
+- in_review — PR #171 at e7b90c5. Hosted run 49465866096 passed. Fresh independent review assigned.
