@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { createServer, request as requestHttp } from "node:http";
 import type { Page, Request } from "@playwright/test";
 import { expect, signIn, test, type AuthFixtureUser } from "./auth.fixture";
 import { dashboardFixture } from "./equity-dashboard-fixture";
@@ -266,80 +267,116 @@ historyTest(
   },
 );
 
-async function checkPersistedHoldings(page: Page) {
-  // Admit just this disposable HTML shell to Chromium's back/forward cache.
-  // The real component and every authorized Server Action still run unchanged.
-  const holdingsUrl = (url: URL) => url.pathname === holdings;
-  await page.route(holdingsUrl, async (route) => {
-    if (!route.request().isNavigationRequest()) {
-      await route.continue();
-      return;
-    }
-
-    const response = await route.fetch({
-      headers: { ...route.request().headers(), "accept-encoding": "identity" },
-    });
-    expect(response.headers()["cache-control"]).toContain("no-store");
-    await route.fulfill({
-      response,
-      headers: { ...response.headers(), "cache-control": "private, max-age=0" },
-    });
-  });
-  await page.goto(holdings);
-  await page.unroute(holdingsUrl);
-
-  const positions = page.locator(stock);
-  await expect(
-    positions.getByRole("cell", { name: "60", exact: true }),
-  ).toBeVisible();
-  await page.evaluate((selector) => {
-    window.addEventListener("pageshow", (event) => {
-      if (!event.persisted) return;
-      const html = document.documentElement;
-      html.dataset.holdingsAtRestore = document.querySelector(selector)
-        ? "present"
-        : "absent";
-      new MutationObserver((records) => {
-        if (
-          records.some(({ addedNodes }) =>
-            Array.from(addedNodes).some(
-              (node) =>
-                node instanceof Element &&
-                (node.matches(selector) || node.querySelector(selector)),
-            ),
-          )
-        ) {
-          html.dataset.holdingsReappeared = "true";
-        }
-      }).observe(document.body, { childList: true, subtree: true });
-    });
-  }, stock);
-  await page.goto("/inbox");
-
+async function checkPersistedHoldings(page: Page, upstream: URL) {
+  let holdOpen = false;
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(holdingsUrl, async (route) => {
-    if (isOpen(route.request(), holdings)) await held;
-    await route.continue();
+  // Admit only the disposable HTML shell to Chromium's back/forward cache.
+  // A loopback proxy keeps DevTools request interception off the restored page.
+  const fixture = createServer((incoming, outgoing) => {
+    const path = incoming.url ?? "/";
+    if (path === "/history-away") {
+      outgoing.writeHead(200, { "content-type": "text/html" });
+      outgoing.end("<!doctype html><title>History fixture</title>");
+      return;
+    }
+    const document = path === holdings && incoming.method === "GET";
+    function forward() {
+      const request = requestHttp(
+        {
+          hostname: upstream.hostname,
+          port: upstream.port,
+          path,
+          method: incoming.method,
+          headers: incoming.headers,
+        },
+        (response) => {
+          const headers = { ...response.headers };
+          if (document) headers["cache-control"] = "private, max-age=0";
+          outgoing.writeHead(response.statusCode ?? 502, headers);
+          response.pipe(outgoing);
+        },
+      );
+      request.on("error", () => outgoing.destroy());
+      incoming.pipe(request);
+    }
+    if (holdOpen && path === holdings && incoming.method === "POST") {
+      void held.then(forward);
+    } else {
+      forward();
+    }
+  });
+  await new Promise<void>((resolve, reject) => {
+    fixture.once("error", reject).listen(0, "127.0.0.1", resolve);
   });
   try {
+    const address = fixture.address();
+    if (!address || typeof address === "string") {
+      throw new Error("The holdings fixture needs a loopback port.");
+    }
+    const reasons = new Set<string>();
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send("Page.enable");
+    devtools.on("Page.backForwardCacheNotUsed", (event) => {
+      for (const { reason } of event.notRestoredExplanations) {
+        reasons.add(reason);
+      }
+    });
+
+    await page.goto(`http://127.0.0.1:${address.port}${holdings}`);
+    const positions = page.locator(stock);
+    await expect(
+      positions.getByRole("cell", { name: "60", exact: true }),
+    ).toBeVisible();
+    await page.evaluate((selector) => {
+      window.addEventListener("pageshow", (event) => {
+        if (!event.persisted) return;
+        const html = document.documentElement;
+        html.dataset.holdingsAtRestore = document.querySelector(selector)
+          ? "present"
+          : "absent";
+        new MutationObserver((records) => {
+          if (
+            records.some(({ addedNodes }) =>
+              Array.from(addedNodes).some(
+                (node) =>
+                  node instanceof Element &&
+                  (node.matches(selector) || node.querySelector(selector)),
+              ),
+            )
+          ) {
+            html.dataset.holdingsReappeared = "true";
+          }
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+    }, stock);
+    await page.goto(`http://localhost:${address.port}/history-away`);
+
+    holdOpen = true;
     const read = page.waitForRequest((request) => isOpen(request, holdings));
     await page.goBack();
     await read;
     const html = page.locator("html");
-    await expect(html).toHaveAttribute("data-holdings-at-restore", "absent");
+    await expect(
+      html,
+      `Chromium cache diagnostics: ${[...reasons].join(", ") || "none"}`,
+    ).toHaveAttribute("data-holdings-at-restore", "absent");
     await expect(page.getByText("Opening holdings…")).toBeVisible();
     await expect(positions).toHaveCount(0);
     expect(await html.getAttribute("data-holdings-reappeared")).toBeNull();
+    release();
+    await expect(
+      positions.getByRole("cell", { name: "60", exact: true }),
+    ).toBeVisible();
   } finally {
     release();
+    await new Promise<void>((resolve, reject) => {
+      fixture.close((error) => (error ? reject(error) : resolve()));
+      fixture.closeAllConnections();
+    });
   }
-  await expect(
-    positions.getByRole("cell", { name: "60", exact: true }),
-  ).toBeVisible();
-  await page.unroute(holdingsUrl);
 }
 
 historyTest(
@@ -435,7 +472,7 @@ historyTest(
         storageState: await page.context().storageState(),
       });
       try {
-        await checkPersistedHoldings(harness);
+        await checkPersistedHoldings(harness, new URL(page.url()));
       } finally {
         await harness.close();
       }
