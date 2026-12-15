@@ -1,6 +1,7 @@
 import "server-only";
 
 import { buildCapTable, encodeEquityCsv } from "@opencharter/equity/server";
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { getEquityLedgerSession } from "../auth/session";
 import { type DownloadFormat, downloadFormats } from "./download-contract";
@@ -69,6 +70,41 @@ const csvHeaders = [
   "Outstanding shares",
 ];
 
+const csvLabelLength = 64;
+const csvBatchRows = 64;
+
+function csvLabel(name: string) {
+  if (name.length <= csvLabelLength) return name;
+  const characters = Array.from(name);
+  if (characters.length <= csvLabelLength) return name;
+  return characters.slice(0, csvLabelLength - 1).join("") + "…";
+}
+
+function encodeOutstandingRows(rows: string[][], checkActive: () => void) {
+  const encoded = encodeEquityCsv(csvHeaders, rows);
+  checkActive();
+  if (encoded.ok) return encoded.value;
+  if (encoded.code !== "input_limit")
+    throw new EquityLedgerReadError("unavailable");
+
+  // Two exact OCF IDs can each use 16,384 UTF-16 units. A batch of 64
+  // rows leaves room under T13's text and byte limits for quoted IDs,
+  // bounded labels, exact share counts, and framing.
+  const header = encodeEquityCsv(csvHeaders, []);
+  if (!header.ok) throw new EquityLedgerReadError("unavailable");
+  const parts = [header.value.bytes];
+  for (let start = 0; start < rows.length; start += csvBatchRows) {
+    const batch = encodeEquityCsv(
+      csvHeaders,
+      rows.slice(start, start + csvBatchRows),
+    );
+    checkActive();
+    if (!batch.ok) throw new EquityLedgerReadError("unavailable");
+    parts.push(batch.value.bytes.subarray(header.value.bytes.byteLength));
+  }
+  return { ...header.value, bytes: Buffer.concat(parts) };
+}
+
 function prepareOutstandingCsv(
   { snapshot }: Parameters<Prepare>[0],
   asOf: string,
@@ -85,10 +121,10 @@ function prepareOutstandingCsv(
     throw new EquityLedgerReadError("unavailable");
   const { outstanding, stakeholders, stockClasses } = table.value;
   const names = new Map<string, string>(
-    stakeholders.map(({ id, legalName }) => [id, legalName]),
+    stakeholders.map(({ id, legalName }) => [id, csvLabel(legalName)]),
   );
   const classes = new Map<string, string>(
-    stockClasses.map(({ id, name }) => [id, name]),
+    stockClasses.map(({ id, name }) => [id, csvLabel(name)]),
   );
   const rows = outstanding.byClass.flatMap(({ id, holdings }) => {
     checkActive();
@@ -103,10 +139,7 @@ function prepareOutstandingCsv(
   });
   if (!rows.length) rows.push([revision, asOf, "", "", "", "", ""]);
 
-  const encoded = encodeEquityCsv(csvHeaders, rows);
-  checkActive();
-  if (!encoded.ok) throw new EquityLedgerReadError("unavailable");
-  return encoded.value;
+  return encodeOutstandingRows(rows, checkActive);
 }
 
 export function prepareDownloadResponse(

@@ -49,13 +49,24 @@ const head = {
   ledger_revision: "1",
   position: 1,
 };
-const posted = {
-  ...head,
-  source: "native",
-  object_type: issuer.object_type,
-  ocf_id: issuer.id,
-  payload: issuer,
-};
+function postedObject(
+  payload: { id: string; object_type: string },
+  revision: string,
+  position: number,
+  rowId: number,
+) {
+  return {
+    company_id: grant.company_id,
+    id: id(rowId),
+    ledger_revision: revision,
+    position,
+    source: "native",
+    object_type: payload.object_type,
+    ocf_id: payload.id,
+    payload,
+  };
+}
+const posted = postedObject(issuer, "1", 1, 4);
 const fetchMock = vi.fn<typeof fetch>();
 const verifySession = vi.mocked(getEquityLedgerSession);
 
@@ -79,39 +90,51 @@ function request(
   });
 }
 
-function rows(data: unknown[], total = data.length) {
+function rows(data: unknown[], total = data.length, offset = 0) {
   return Response.json(data, {
     status: data.length < total ? 206 : 200,
     headers: {
-      "Content-Range": total === 0 ? "*/0" : `0-${data.length - 1}/${total}`,
+      "Content-Range":
+        total === 0 ? "*/0" : `${offset}-${offset + data.length - 1}/${total}`,
       "Preference-Applied": "count=exact, timezone=UTC",
     },
   });
 }
 
-function queueAuthority(memberships: unknown[] = [grant]) {
+function queueAuthority(
+  memberships: unknown[] = [grant],
+  currentHead = head,
+  total = 1,
+) {
   fetchMock
-    .mockResolvedValueOnce(rows([head]))
+    .mockResolvedValueOnce(rows([currentHead], total))
     .mockResolvedValueOnce(rows(memberships))
-    .mockResolvedValueOnce(rows([head]))
+    .mockResolvedValueOnce(rows([currentHead], total))
     .mockResolvedValueOnce(rows(memberships));
 }
 
-function queueSnapshot() {
+function queueSnapshot(objects = [posted]) {
+  const { company_id, id, ledger_revision, position } = objects.at(-1)!;
+  const currentHead = { company_id, id, ledger_revision, position };
   fetchMock
     .mockResolvedValueOnce(rows([grant]))
-    .mockResolvedValueOnce(rows([head]))
-    .mockResolvedValueOnce(rows([posted]));
-  queueAuthority();
+    .mockResolvedValueOnce(rows([currentHead], objects.length));
+  for (let offset = 0; offset < objects.length; offset += 250) {
+    fetchMock.mockResolvedValueOnce(
+      rows(objects.slice(offset, offset + 250), objects.length, offset),
+    );
+  }
+  queueAuthority([grant], currentHead, objects.length);
+  return currentHead;
 }
 
-function receipt(format: "ocf" | "csv") {
+function receipt(format: "ocf" | "csv", revision = selection.revision) {
   return Response.json({
     company_id: selection.companyId,
     actor_id: selection.userId,
     membership_id: selection.membershipId,
     membership_updated_at: selection.membershipUpdatedAt,
-    ledger_revision: selection.revision,
+    ledger_revision: revision,
     format,
     audit_id: id(5),
     authorized_at: "2026-01-12T12:34:56.987654+00:00",
@@ -187,6 +210,130 @@ it.each([
   }
   expect(audits()).toBe(1);
   expect(getUser).toHaveBeenCalledTimes(3);
+});
+
+function stockClass(classId: string, name: string) {
+  return {
+    object_type: "STOCK_CLASS",
+    id: classId,
+    name,
+    class_type: "COMMON",
+    default_id_prefix: "C-",
+    board_approval_date: "2020-01-01",
+    initial_shares_authorized: "10000",
+    votes_per_share: "1",
+    seniority: "1",
+  };
+}
+
+function stakeholder(holderId: string, legalName: string) {
+  return {
+    object_type: "STAKEHOLDER",
+    id: holderId,
+    name: { legal_name: legalName },
+    stakeholder_type: "INSTITUTION",
+  };
+}
+
+function stockIssuance(serial: string, classId: string, holderId: string) {
+  return {
+    object_type: "TX_STOCK_ISSUANCE",
+    id: "issuance-" + serial,
+    security_id: "security-" + serial,
+    custom_id: "C-" + serial,
+    date: "2020-01-02",
+    stock_class_id: classId,
+    stakeholder_id: holderId,
+    share_price: { amount: "1.2300", currency: "USD" },
+    quantity: "10.000",
+    stock_legend_ids: [],
+    security_law_exemptions: [],
+  };
+}
+
+async function requestCsv(objects: (typeof posted)[]) {
+  const currentHead = queueSnapshot(objects);
+  const { ledger_revision: revision } = queueSnapshot(objects);
+  fetchMock.mockResolvedValueOnce(receipt("csv", revision));
+  queueAuthority([grant], currentHead, objects.length);
+  const response = await POST(
+    request({
+      "X-Equity-Format": "csv",
+      "X-Equity-Revision": revision,
+      "X-Equity-Selection": downloadSelectionDigest({ ...selection, revision }),
+    }),
+  );
+  expect(response.status).toBe(200);
+  expect(response.headers.get("X-Equity-Revision")).toBe(revision);
+  expect(audits()).toBe(1);
+  return (await response.text()).split("\r\n");
+}
+
+it.each(["stock class", "stakeholder"])(
+  "keeps 400 holdings when a long %s name is repeated",
+  async (repeated) => {
+    const classRepeated = repeated === "stock class";
+    const label = ' ="' + "🐙".repeat(6_000);
+    const displayedLabel = "'" + ' =""' + "🐙".repeat(60) + "…";
+    const payloads: { id: string; object_type: string }[] = [
+      issuer,
+      classRepeated ? stockClass("class", label) : stakeholder("holder", label),
+    ];
+    const holdings = Array.from({ length: 400 }, (_, index) => {
+      const serial = String(index).padStart(3, "0");
+      const classId = classRepeated ? "class" : "class-" + serial;
+      const holderId = classRepeated ? "holder-" + serial : "holder";
+      payloads.push(
+        classRepeated
+          ? stakeholder(holderId, "Fictional Holder")
+          : stockClass(classId, "Fictional Class"),
+        stockIssuance(serial, classId, holderId),
+      );
+      const className = classRepeated ? displayedLabel : "Fictional Class";
+      const holderName = classRepeated ? "Fictional Holder" : displayedLabel;
+      return `"1","2026-01-12","${classId}","${className}","${holderId}","${holderName}","10"`;
+    });
+    const objects = payloads.map((payload, index) =>
+      postedObject(payload, "1", index + 1, index + 100),
+    );
+
+    const [header, ...lines] = await requestCsv(objects);
+    expect(header).toContain('"Stock class ID","Stock class"');
+    expect(lines).toEqual([...holdings, ""]);
+  },
+);
+
+it("keeps exact long IDs with one header across CSV batches", async () => {
+  const classId = "+" + "界".repeat(15_999);
+  const className = "🐙".repeat(64);
+  const holders = Array.from({ length: 180 }, (_, index) =>
+    stakeholder("holder-" + String(index).padStart(3, "0"), "Fictional Holder"),
+  );
+  const objects = [issuer, stockClass(classId, className), ...holders].map(
+    (payload, index) => postedObject(payload, "1", index + 1, index + 100),
+  );
+  for (const [index, holder] of holders.entries()) {
+    const serial = String(index).padStart(3, "0");
+    objects.push(
+      postedObject(
+        stockIssuance(serial, classId, holder.id),
+        index < 90 ? "2" : "3",
+        (index % 90) + 1,
+        index + 500,
+      ),
+    );
+  }
+
+  const [header, ...lines] = await requestCsv(objects);
+  expect(header).toContain('"Stock class ID","Stock class"');
+  expect(lines).toHaveLength(181);
+  for (const [index, holder] of holders.entries()) {
+    expect(
+      lines[index] ===
+        `"3","2026-01-12","'${classId}","${className}","${holder.id}","Fictional Holder","10"`,
+    ).toBe(true);
+  }
+  expect(lines.at(-1)).toBe("");
 });
 
 it.each([

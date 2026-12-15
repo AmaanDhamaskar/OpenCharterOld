@@ -12,10 +12,14 @@ A changed revision or grant requires opening the page again.
 | `equity.csv` | Outstanding shares as of the UTC day of authorization, grouped by stock class and stakeholder. The table includes both IDs and display names, with the ledger revision and date on each row. An empty class has a zero balance and a blank stakeholder. A revision without visible classes yields a date and revision row with empty holding fields. |
 
 Use the OCF package for re-import or to preserve all recorded terms and decimal
-spellings. The CSV uses the exact outstanding-share strings from the
-[cap table engine](cap-table.md#views) and the
-[spreadsheet-safe T13 serializer](ocf-packages.md#csv-export). It contains
-native share units per class. The report excludes fully diluted positions,
+spellings and full names. In the CSV, a display name longer than 64 Unicode
+code points is shortened to its first 63 code points followed by an
+ellipsis. The report keeps each holding, its full stock class and stakeholder
+IDs, and its exact outstanding-share string from the
+[cap table engine](cap-table.md#views). The
+[spreadsheet-safe T13 serializer](ocf-packages.md#csv-export) encodes large
+projections in bounded batches, assembled into one CSV with a single header.
+The report contains native share units per class. The report excludes fully diluted positions,
 other securities, and future-dated changes beyond its cutoff. Spreadsheet
 applications can reinterpret numeric text. An invalid or incomplete read,
 calculation or package yields a fixed error and no attachment.
