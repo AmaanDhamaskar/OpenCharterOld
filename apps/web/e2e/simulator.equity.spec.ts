@@ -66,8 +66,7 @@ test("edits the published SAFE scenario at compact width", async ({
   await page.getByLabel("Round size", { exact: true }).fill("5500000");
   await expect(result).toHaveCount(0);
   await confirm.press("Enter");
-  await expect(closing).toBeVisible();
-  await expect(closing.getByRole("cell", { name: "17946273" })).toHaveCount(0);
+  await expect(closing.getByRole("cell", { name: "18394930" })).toBeVisible();
   await expect(page.getByLabel("Round size", { exact: true })).toHaveValue(
     "5500000",
   );
@@ -192,7 +191,9 @@ test("keeps the dated ledger immutable and rechecks access", async ({
   await page.getByLabel("Valuation", { exact: true }).fill("5");
   await confirm.click();
   const notice = page.getByRole("alert");
-  await expect(notice).toContainText("terms do not reconcile");
+  await expect(
+    notice.filter({ hasText: "The scenario terms do not reconcile." }),
+  ).toBeVisible();
   await expect(result).toHaveCount(0);
   expect(ledger()).toBe(initial);
 
@@ -202,7 +203,11 @@ test("keeps the dated ledger immutable and rechecks access", async ({
     where company_id = '${companyId}' and user_id = '${member.id}';
   `);
   await confirm.click();
-  await expect(notice).toContainText(/access|opening changed/iu);
+  await expect(
+    notice.filter({
+      hasText: /current access does not allow|opening changed/u,
+    }),
+  ).toBeVisible();
   await expect(result).toHaveCount(0);
   expect(ledger()).toBe(initial);
 });

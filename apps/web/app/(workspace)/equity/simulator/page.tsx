@@ -22,7 +22,9 @@ export default async function SimulatorPage({
   searchParams,
 }: PageProps<"/equity/simulator">) {
   const { membership } = await requireWorkspaceMembership();
-  if (!getEquityPermissions(membership).canSimulate) notFound();
+  const { role, workspace_scopes } = membership;
+  const { canSimulate } = getEquityPermissions({ role, workspace_scopes });
+  if (!canSimulate) notFound();
   const user = await getSessionUser();
   if (user?.is_anonymous !== false) notFound();
 

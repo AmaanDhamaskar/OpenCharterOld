@@ -21,6 +21,8 @@ async function EquityNavigation({
   canReview: boolean;
 }) {
   const { membership } = await requireWorkspaceMembership();
+  const { role, workspace_scopes } = membership;
+  const { canSimulate } = getEquityPermissions({ role, workspace_scopes });
   return (
     <nav aria-label="Equity sections" className="flex flex-wrap gap-2">
       <Link href="/equity/timeline" prefetch={false} className="oc-button">
@@ -34,7 +36,7 @@ async function EquityNavigation({
           Review postings
         </Link>
       )}
-      {getEquityPermissions(membership).canSimulate && (
+      {canSimulate && (
         <Link
           href={`/equity/simulator?asOf=${asOf}`}
           prefetch={false}
