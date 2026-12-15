@@ -55,3 +55,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — R3 reviewer interrupted before verdict. A fresh reviewer takes over the vesting calculations at cd5e4dd, including the in-progress independent verification.
 
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — Rewrite the precision criterion for pending events. In cd5e4dd the loop only retries a direct mismatch. At scale one two fired portions round to zero. At scale two they sum to the recorded 0.10 and remove the apparent excess. Keep the PR open for this case.
+
+- changes_requested — Revised precision task assigned at cd5e4dd. Preserve rejection of genuinely unsupported schedules and prior consumption rules.
