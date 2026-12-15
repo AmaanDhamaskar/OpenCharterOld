@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #223 at 799cc60. Hosted run 49550941564 passed. Independent review assigned. Verify both T03 production browser totals before and after the changed round.
 
 - changes_requested — Round 1 requested exact decimal principal inputs, preservation of valid pool timing across route changes and a pool target and explicit allocation browser case. First fix queued.
+
+- changes_requested — First fix assigned at 799cc60. Use existing exact Equity decimal formatting, preserve supported pool timing and verify the real pool target and allocation controls.
