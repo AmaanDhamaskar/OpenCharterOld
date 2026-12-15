@@ -97,7 +97,8 @@ function NoteTerms({ base }: { base: string }) {
       {Number(count) > 0 && (
         <p>
           Enter periods in date order. Use a decimal fraction for each rate
-          (0.06 for 6%). An end date is optional for the final period.
+          (0.06 for 6%). With no end date, a rate continues until the next
+          period starts, if any.
         </p>
       )}
       {Array.from({ length: Number(count) }, (_, index) => {
@@ -120,10 +121,9 @@ function NoteTerms({ base }: { base: string }) {
               required
             />
             <TermInput
-              label="Accrual end date"
+              label="Accrual end date (optional)"
               name={period + "end"}
               type="date"
-              required={index + 1 < Number(count)}
             />
           </fieldset>
         );

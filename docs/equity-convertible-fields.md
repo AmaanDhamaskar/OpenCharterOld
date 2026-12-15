@@ -26,9 +26,9 @@ language and structured rules with every inclusion choice selected.
 For each note right, choose the day count, payout, accrual period and
 compounding. Actual/365 and Actual/360 are supported. Choose zero to twelve
 rate periods explicitly. Enter them in increasing start-date order without
-overlap and give each period before the last an end date. The T111 native
-builder supports these combinations. Other conversion mechanisms and day
-counts, including 30/360, require a different entry path.
+overlap. An open-ended rate continues until the next period starts, if any.
+Other conversion mechanisms and day counts, including 30/360, require a
+different entry path.
 [Native issuance builders](equity-issuance-builders.md)
 
 ## T33 handoff

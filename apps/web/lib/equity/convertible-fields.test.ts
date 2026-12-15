@@ -235,6 +235,27 @@ it("builds a note for the selected class with exact ordered note rates", () => {
   ]);
 });
 
+it("allows a later rate to end an open-ended period", () => {
+  const form = noteForm();
+  form.delete("convertible." + right + "rate.0.end");
+  expect(build(form, "note")).toMatchObject([
+    {
+      conversion_triggers: [
+        {
+          conversion_right: {
+            conversion_mechanism: {
+              interest_rates: [
+                { accrual_start_date: issuedOn },
+                { accrual_start_date: "2025-10-01" },
+              ],
+            },
+          },
+        },
+      ],
+    },
+  ]);
+});
+
 it("accepts an explicit note with no rate periods", () => {
   const form = noteForm();
   for (const key of [...form.keys()]) {
@@ -291,7 +312,7 @@ it.each([
   [right + "compounding", ""],
   [right + "rate.1.end", "2025-02-29"],
   [right + "rate.1.start", "2025-09-30"],
-  [right + "rate.0.end", ""],
+  [right + "rate.0.end", "2025-02-27"],
   [right + "rate.0.rate", "1.0001"],
   [right + "end", "2025-09-30"],
   [right + "timing", "PRE_MONEY"],
