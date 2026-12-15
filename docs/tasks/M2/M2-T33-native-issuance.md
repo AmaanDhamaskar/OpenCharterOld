@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T33-native-issuance |
 | Base | milestone/M2 |
 | Depends on | T32, T24, T111, T113, T132, T138, T140 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 1 requests an explicit separate draft after a lost request, imported plan support, complete stock terms, repeat financing references and reliable evidence loading.
 
 - changes_requested — Fix 1 assigned at 71d9e0c on PR #237. Verify all five cases, including a mounted catalog failure and a request lost before reaching the server. Keep unresolved references available.
+
+- in_review — PR #237 at cb5e8fb. Hosted run 49600566886 passed. Round 2 assigned. Verify retained, scoped references, both forms of stock plan, precise founder and vesting terms, subsequent financing references and the evidence catalog requirement.
