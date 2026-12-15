@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T53-provider-json |
 | Base | milestone/M3 |
 | Depends on | T09, T11 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #256 at c8e4de3. Hosted run 49672554717 passed. Independent review assigned. Round 2 checks exact top-level usage and acceptance of unrelated nested decimal metadata.
 
 - in_review — APPROVE. Hosted run 49672554717 passed. Round 2 approved. Verified lossless usage checks, rejection of duplicate keys and acceptance of unrelated decimal metadata.
+
+- done — PR #256 squash-merged at 2adaf7d. Round 2 approved. Verified lossless usage checks, rejection of duplicate keys and acceptance of unrelated decimal metadata.
