@@ -21,6 +21,8 @@ export function FinancingResults({ result }: { result: SimulationResult }) {
   const { assumptions, financing, pool } = result;
   const { currency, pricingShares, participation } = assumptions;
   const { round, priceDisplay } = financing;
+  const noteConversion =
+    financing.kind === "notes" ? financing.conversion : null;
   const facts = [
     ["Pre-money valuation", `${round.preMoney} ${currency}`],
     ["Shares used to set the price", pricingShares],
@@ -158,13 +160,13 @@ export function FinancingResults({ result }: { result: SimulationResult }) {
           </ResultTable>
         </>
       )}
-      {financing.kind === "notes" && (
+      {noteConversion && (
         <>
           <p>The round quote is independent of note shares.</p>
           <p>
             Note conversion date{" "}
-            <time dateTime={financing.conversion.financing.conversionDate}>
-              {financing.conversion.financing.conversionDate}
+            <time dateTime={noteConversion.financing.conversionDate}>
+              {noteConversion.financing.conversionDate}
             </time>
           </p>
           <ResultTable
@@ -178,7 +180,7 @@ export function FinancingResults({ result }: { result: SimulationResult }) {
               "Conversion residuals",
             ]}
           >
-            {financing.conversion.conversions.map((row) => (
+            {noteConversion.conversions.map((row) => (
               <tr key={row.noteId}>
                 <th scope="row">
                   <bdi>{row.noteId}</bdi>
