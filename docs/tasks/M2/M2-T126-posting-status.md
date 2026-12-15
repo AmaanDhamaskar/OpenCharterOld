@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T126-posting-status |
 | Base | milestone/M2 |
 | Depends on | T23, T56, T67, T78, T88, T115, T116, T122 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned 03700 and the authenticated web status check after T116. Reserve the migration sequence and review transport. No operation may consume an approval.
 
 - in_review — PR #206 at 2131ba0. Hosted run 49513308090 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 requires isolated SQL coverage for a changed membership version with the same administrator role and membership ID. Fix 1 queued.
