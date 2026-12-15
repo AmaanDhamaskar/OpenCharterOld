@@ -37,3 +37,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #232 at 857149a. Hosted run 49571488278 passed. Independent review assigned for exact authorized choices, pinned schema validation and a partial transfer through T121.
 
 - changes_requested — Review 1 requests multipart-safe legend field names and rejection of both cross-slot identifier collisions. Fix queued. T143 tracks the unrelated vault sign-out timeout.
+
+- changes_requested — Fix 1 assigned on PR #232 at 857149a for multipart round trips and cross-slot ID conflicts. Preserve multiline exemption descriptions in the form.
