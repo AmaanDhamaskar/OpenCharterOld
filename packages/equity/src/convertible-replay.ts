@@ -226,10 +226,10 @@ function replayMovement(
       throw new ReplayError("principal_mismatch", transaction.id);
     const stockIssuances = resultIds.map(issue);
     reconcileFixedConversion(transaction, source.issuance, stockIssuances);
-    const stockResults = stockIssuances.map(
-      ({ security_id, id: issuanceId }) =>
-        Object.freeze({ securityId: security_id, issuanceId }),
-    );
+    const stockResults = stockIssuances.map((issuance) => {
+      const { security_id, id: issuanceId } = issuance;
+      return Object.freeze({ securityId: security_id, issuanceId });
+    });
     return Object.freeze({
       kind: "conversion",
       transaction,

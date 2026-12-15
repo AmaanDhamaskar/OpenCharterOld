@@ -620,8 +620,7 @@ describe("fixed convertible stock settlement", () => {
     const movement = replay.movements.find(
       ({ transaction }) => transaction.id === conversion.id,
     );
-    if (movement?.kind !== "conversion")
-      throw new Error("Expected conversion");
+    if (movement?.kind !== "conversion") throw new Error("Expected conversion");
     expectAmount(movement.principal.amount, "12345.6789012345");
     expect(movement.principal.currency).toBe("USD");
     expect(movement.balance).toBeUndefined();
