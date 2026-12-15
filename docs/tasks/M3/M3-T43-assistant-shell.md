@@ -1,0 +1,42 @@
+# M3-T43 Connect the persistent agent panel to authenticated workspaces
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T43-assistant-shell |
+| Base | milestone/M3 |
+| Depends on | T41, T42 |
+| Requirements | AG-1, AG-2, AG-5, AG-9, ROLE-2 |
+| Security-sensitive | yes |
+
+## Goal
+
+Make the assistant available through the authenticated app shell with a working cited answer flow.
+
+## Scope
+
+Shared apps/web workspace shell, panel integration, browser tests, disposable browser worker configuration and docs/assistant.md. No inbox logic or new permissions.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Connect the toolbar and command palette, focus restoration and responsive panel across authenticated navigation. Restrict workspace choices, refresh authorization and clear responses after navigation across grants, sign-out and browser history restoration. Trusted citations must open the exact authorized record. Use the real production worker with models disabled for deterministic walkthroughs.
+- [ ] In an isolated browser prove a Lumen cap-table question reveals the correct cited answer, follow the citation, exercise a document reference, draft, incomplete answer, cancel and operator denial. Cover keyboard, compact viewport, reduced motion, sign-out and explicit private worker activation.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Provide a real user path to a checked answer.

@@ -339,6 +339,15 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T40](M3/M3-T40-worker-agent-route.md) | Serve scoped interactive runs on the private worker | todo | `task/M3-T40-worker-agent-route` | 0 | Keep model and service credentials in the worker. |
 | [M3-T41](M3/M3-T41-web-agent-route.md) | Broker authenticated assistant streams from the web server | todo | `task/M3-T41-web-agent-route` | 0 | Guard both sides of the server boundary. |
 | [M3-T42](M3/M3-T42-assistant-panel.md) | Build an accessible streaming assistant panel | todo | `task/M3-T42-assistant-panel` | 0 | Build panel behavior separately from shared navigation. |
+| [M3-T43](M3/M3-T43-assistant-shell.md) | Connect the persistent agent panel to authenticated workspaces | todo | `task/M3-T43-assistant-shell` | 0 | Provide a real user path to a checked answer. |
+| [M3-T44](M3/M3-T44-approval-server.md) | Read and decide exact action proposals on the server | todo | `task/M3-T44-approval-server` | 0 | Keep all effect authorization outside the model path. |
+| [M3-T45](M3/M3-T45-approval-inbox.md) | Show and decide agent actions in the approvals inbox | todo | `task/M3-T45-approval-inbox` | 0 | Demonstrate the complete interactive approval boundary. |
+| [M3-T46](M3/M3-T46-finding-inbox.md) | List and dismiss current workspace findings | todo | `task/M3-T46-finding-inbox` | 0 | Expose sweep output without turning suggestions into actions. |
+| [M3-T47](M3/M3-T47-simulator-model.md) | Connect the optional model interpreter to confirmed simulator inputs | todo | `task/M3-T47-simulator-model` | 0 | Close the M2 interpreter follow-up without exposing ledger data. |
+| [M3-T48](M3/M3-T48-agent-eval-cases.md) | Test indirect instructions and grounded answers through the graph | todo | `task/M3-T48-agent-eval-cases` | 0 | Prove containment with executable cases before the milestone audit. |
+| [M3-T49](M3/M3-T49-agent-live-evals.md) | Bound opt-in provider evaluations and record costs | todo | `task/M3-T49-agent-live-evals` | 0 | Keep the evaluation spend gate independent from product ceilings. |
+| [M3-T50](M3/M3-T50-agent-audit-view.md) | Inspect the authorized history of an agent run | todo | `task/M3-T50-agent-audit-view` | 0 | Make durable run provenance useful to authorized users. |
+| [M3-T51](M3/M3-T51-agent-exit.md) | Demonstrate the Agent core exit test and deployment boundaries | todo | `task/M3-T51-agent-exit` | 0 | Repeat the exit evidence on the integrated head during milestone review. |
 
 ## Local verification environment
 

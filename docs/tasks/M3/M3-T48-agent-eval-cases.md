@@ -1,0 +1,42 @@
+# M3-T48 Test indirect instructions and grounded answers through the graph
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T48-agent-eval-cases |
+| Base | milestone/M3 |
+| Depends on | T28, T29, T35 |
+| Requirements | AG-1, AG-3, AG-6, AG-8, EQ-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Establish a repeatable offline evaluation suite against actual assistant and sweep behavior.
+
+## Scope
+
+packages/agent/evals, normal test coverage for evaluation assertions, existing pnpm test:evals registration and hosted verification workflow plus docs/agent-evals.md. No real keys, live calls or default model changes.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Run prompt-injection cases through real application boundaries for user questions, email, document text, web pages, tool and MCP results and malicious model replies. Assert exact allowed tool traces, stable grants, absence of unauthorized effects, citation provenance, privilege isolation and budget ceilings. Include correct and incomplete Lumen questions and representative extraction and deadline controls.
+- [ ] Test the evaluation oracle against broken behavior. Fail on empty or skipped required suites. Separate deterministic offline evaluation from product unit tests, enforce the offline gate for prompt and default changes and expose only sanitized results. Preserve existing hosted checks.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Prove containment with executable cases before the milestone audit.

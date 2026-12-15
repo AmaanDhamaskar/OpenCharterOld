@@ -1,0 +1,42 @@
+# M3-T51 Demonstrate the Agent core exit test and deployment boundaries
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T51-agent-exit |
+| Base | milestone/M3 |
+| Depends on | T16, T38, T43, T45, T46, T47, T48, T49, T50 |
+| Requirements | AG-1, AG-2, AG-3, AG-4, AG-5, AG-6, AG-7, AG-8, AG-9, EQ-14, EQ-16 |
+| Security-sensitive | yes |
+
+## Goal
+
+Supply one reproducible verification of the integrated Agent core from a clean checkout.
+
+## Scope
+
+Targeted integrated test fixtures, exit walkthroughs and docs/DEMO.md, docs/ARCHITECTURE.md and a dated agent integration decision. No feature changes, real providers or credentials.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Exercise an approved closure twice via the actual worker and verify one obligation revision, event, audit and receipt. Directly invoke pending, rejected and expired actions and prove no state change. Verify revoked authority and independent company isolation. Ask for the Lumen cap table in the authenticated app and follow a correct citation. Confirm untrusted content cannot trigger effects.
+- [ ] Run offline injection evaluations, isolated database and browser checks, both scheduled and targeted sweeps, dismissal and a draft confirmation. Document setup, expected results, limitations, deploy switches and recovery. Reconcile architecture and design decisions with actual implementation. Flag unresolved drift for separate fixes and leave the independent security audit to the orchestrator.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Repeat the exit evidence on the integrated head during milestone review.

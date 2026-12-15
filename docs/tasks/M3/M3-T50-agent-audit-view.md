@@ -1,0 +1,42 @@
+# M3-T50 Inspect the authorized history of an agent run
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T50-agent-audit-view |
+| Base | milestone/M3 |
+| Depends on | T17, T38, T43, T45 |
+| Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Show the initiating user an authorized run history with exact tool, approval and result provenance.
+
+## Scope
+
+Private worker scoped history read, apps/web server adapter and agent history view, tests and docs/agent-run-history.md. No new blanket administrator access, credential or raw provider log view.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Verify exact original and current grants and underlying source access before every history read. Show ordered inputs, tools, evidence, final output and attributable decisions, withhold inaccessible data and keep credentials, system instructions and private checkpoints out of responses. Audit sensitive reads and render untrusted material inertly.
+- [ ] Test cross-company and user denial, revoked and restored grants, changed evidence, tampered or incomplete history, stale browser navigation, inaccessible run IDs and accurate successful history in a browser.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Make durable run provenance useful to authorized users.

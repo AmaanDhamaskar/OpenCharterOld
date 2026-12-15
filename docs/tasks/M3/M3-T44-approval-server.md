@@ -1,0 +1,42 @@
+# M3-T44 Read and decide exact action proposals on the server
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T44-approval-server |
+| Base | milestone/M3 |
+| Depends on | T14, T15, T39 |
+| Requirements | AG-5, AG-6, AG-9, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Serve a bounded approvals inbox with exact human decision and recovery commands.
+
+## Scope
+
+apps/web/lib/agent/approvals, tests and docs/agent-approval-server.md. No direct execution, worker credential or inbox rendering.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Authorize current admin and tenant before loading or deciding exact pending records. Verify all inputs, effect, initiator, expiry, revision and evidence against the reviewed state. Implement approve, reject and replacement through the guarded database routines with committed receipt checks. Recover lost responses via lookup without deciding a newer proposal.
+- [ ] Test nonadmins, changed grant and company, mismatched evidence, hostile references, stale state, rejection, edit, revoked authority and rollback responses. Distinguish approved, executed, rejected, superseded, expired and unavailable results.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Keep all effect authorization outside the model path.

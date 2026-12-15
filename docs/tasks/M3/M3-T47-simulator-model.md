@@ -1,0 +1,42 @@
+# M3-T47 Connect the optional model interpreter to confirmed simulator inputs
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T47-simulator-model |
+| Base | milestone/M3 |
+| Depends on | T22, T25, T40, T41 |
+| Requirements | EQ-14, EQ-16, AG-2, AG-6, AG-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Offer configured model-backed financing interpretation with the exact M2 confirmation and offline path.
+
+## Scope
+
+Worker financing interpreter, private validated transport and simulator question route integration, tests and docs/simulator-language.md. No arithmetic or changes to posting authority.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Pass only bounded question text through the T22 guarded model with separate instructions and strict M2 schema. Return editable proposals or explicit unsupported status. Reject unknown terms, computed answers, model-supplied identifiers, links, tool calls and requests to bypass confirmation. Preserve the offline fallback and source all explanations from the actual engine.
+- [ ] Exercise disabled and mocked configured flows, budget denial, edited and cancelled terms, malicious question and output, grant revocation and absence of ledger writes. Confirm the exact calculation in a browser after explicit user action.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Close the M2 interpreter follow-up without exposing ledger data.

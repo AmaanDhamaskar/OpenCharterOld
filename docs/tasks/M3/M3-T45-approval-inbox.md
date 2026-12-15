@@ -1,0 +1,42 @@
+# M3-T45 Show and decide agent actions in the approvals inbox
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T45-approval-inbox |
+| Base | milestone/M3 |
+| Depends on | T29, T38, T43, T44 |
+| Requirements | AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Let an administrator inspect, edit, reject and approve one exact proposal and see its subsequent execution status.
+
+## Scope
+
+apps/web workspace inbox approvals view, interactive Compliance evidence selection, navigation and browser tests plus docs/approvals-inbox.md. No permission changes or direct execution.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Show the actor, effect, reviewed inputs and source versions with current scoped links. Use explicit separate accessible controls with server confirmation. Require fresh review after edits. Display pending, expiry and recovery accurately. Never optimistically claim success. Preserve secure history navigation and keyboard focus.
+- [ ] Use the production graph and worker in isolated browser tests. Demonstrate deliberate proposal, reject, edit, separate approval, exactly one completion with receipt and evidence, denial for other roles and failed stale submissions. No real external effects.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Demonstrate the complete interactive approval boundary.

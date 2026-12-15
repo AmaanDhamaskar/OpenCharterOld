@@ -1,0 +1,42 @@
+# M3-T46 List and dismiss current workspace findings
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T46-finding-inbox |
+| Base | milestone/M3 |
+| Depends on | T32, T35, T37, T38, T45 |
+| Requirements | AG-3, AG-4, AG-9, ROLE-4 |
+| Security-sensitive | yes |
+
+## Goal
+
+Surface both scheduled and event-driven findings in authorized inboxes without leaking inaccessible facts.
+
+## Scope
+
+apps/web workspace inbox findings and scoped server helpers, browser and unit tests plus docs/finding-inbox.md. Preserve existing approval navigation. No rule engine changes.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use scoped pagination. Show evidence with authorized links, deadline when known, severity, next step, source and last detection. Dismiss the exact fact version only, refresh on change and handle removed sources or expired access. Keep explanations separate from facts and inert. Ensure keyboard, compact and reduced motion behavior.
+- [ ] Exercise real event and schedule paths, duplicate suppression, dismissal that survives rerun, changed facts, operator and privilege isolation, stale links and direct route denial. Verify a dismissal cannot approve an effect.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Expose sweep output without turning suggestions into actions.
