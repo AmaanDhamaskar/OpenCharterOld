@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T129-fixed-conversion-lineage |
 | Base | milestone/M2 |
 | Depends on | T63, T69, T121 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Orchestrator review of T121 found a possible duplicate entitlement across T63 successor securities. Verify and address this separately from single-trigger settlement.
 
 - in_progress — Assigned T63 and T121 transfer lineage regression and bounded resolution of ambiguous fixed rights. Preserve single-successor full transfers and existing variable conversions.
+
+- in_review — PR #213 at a2499b6. Hosted run 49525873042 passed. Fresh independent review assigned.
