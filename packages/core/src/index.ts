@@ -117,3 +117,19 @@ export type {
   EquityCommandContext,
   EquityResponse,
 } from "./equity-wire.ts";
+
+export {
+  agentAuthoritySchema,
+  agentRunRequestSchema,
+  agentToolCallSchema,
+  agentToolCatalog,
+  deriveAgentRunGrant,
+  parseAgentToolCall,
+} from "./agent-grants.ts";
+export type {
+  AgentAuthority,
+  AgentRunGrant,
+  AgentRunRequest,
+  AgentToolCall,
+  AgentToolName,
+} from "./agent-grants.ts";
