@@ -32,11 +32,9 @@ const choices = z.strictObject({
   consent: reference.nullable(),
 });
 function boundedArray<T extends z.ZodType>(item: T) {
+  const limit = equityWireLimits.proposalObjects;
   return z
-    .custom<unknown[]>(
-      (value) =>
-        Array.isArray(value) && value.length <= equityWireLimits.proposalObjects,
-    )
+    .custom<unknown[]>((value) => Array.isArray(value) && value.length <= limit)
     .pipe(z.array(item).min(1));
 }
 const verifyInput = z.strictObject({

@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import type {
   EquityEvidenceChoice,
   EquityEvidenceChoices,
@@ -39,6 +40,7 @@ function EvidenceField({
   selected: EquityEvidenceChoice | null;
   onSelectionChange: Props["onSelectionChange"];
 }) {
+  const id = React.useId();
   const value = selected ? choiceKey(selected) : "";
   const options =
     selected && !choices.some((choice) => choiceKey(choice) === value)
@@ -46,9 +48,10 @@ function EvidenceField({
       : choices;
 
   return (
-    <label className="grid gap-1">
-      {labels[kind]}
+    <div className="grid gap-1">
+      <label htmlFor={id}>{labels[kind]}</label>
       <select
+        id={id}
         className="min-w-0 rounded border px-2 py-1"
         value={value}
         onChange={(event) => {
@@ -68,7 +71,7 @@ function EvidenceField({
           </option>
         ))}
       </select>
-    </label>
+    </div>
   );
 }
 
