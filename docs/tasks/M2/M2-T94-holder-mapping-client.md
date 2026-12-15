@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T94-holder-mapping-client |
 | Base | milestone/M2 |
 | Depends on | T81, T84, T88 |
@@ -35,3 +35,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Executor assigned T81 caller-scoped reads and explicit admin decisions. Require separate confirmation and a fresh authority check. No ledger or document delivery.
 
 - in_review — PR #167 at 7afbd35. Hosted run 49462968163 passed. Fresh independent review assigned.
+
+- changes_requested — A simultaneous matching revocation can mask rollback of the exact decision. Require the committed T81 audit identity.
