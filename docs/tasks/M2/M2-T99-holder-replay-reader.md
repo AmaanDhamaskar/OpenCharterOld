@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T99-holder-replay-reader |
 | Base | milestone/M2 |
 | Depends on | T66, T81, T83, T88, T96 |
@@ -49,3 +49,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #173 at 8825380. Hosted run 49477734401 passed. Round 3 assigned. Verify runtime detection and continued proxy coverage on CI Node 24.23.0.
 
 - in_review — APPROVE. Hosted run 49477734401 passed. Verified direct connections, caller and service credential separation, complete replay and fresh authorization before delivery. Node 24.23 tested, earlier 24 releases checked by inspection.
+
+- done — PR #173 squash-merged at a549afc. Verified direct connections, caller and service credential separation, complete replay and fresh authorization before delivery. Node 24.23 tested, earlier 24 releases checked by inspection.
