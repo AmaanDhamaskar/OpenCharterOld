@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T103-diluted-positions |
 | Base | milestone/M2 |
 | Depends on | T17, T19, T74, T75, T87 |
@@ -31,3 +31,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Separate the diluted calculation from T20 cap table assembly and the remaining stock views.
+
+- in_progress — Assigned the internal diluted view with no public export changes. Reuse T87 normalization and dated histories.

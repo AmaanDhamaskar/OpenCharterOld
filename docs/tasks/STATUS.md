@@ -247,7 +247,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T100](M2/M2-T100-pool-financing.md) | Reconcile pool targets with actual priced allocations | in_review | `task/M2-T100-pool-financing` | 0 | PR #174 at 40ea44d. Hosted run 49473665140 passed. Fresh independent review assigned. |
 | [M2-T101](M2/M2-T101-note-ownership.md) | Apply confirmed note conversions to scenario ownership | in_progress | `task/M2-T101-note-ownership` | 0 | Assigned note ownership reconciliation on a confirmed independent financing price. Keep the calculator internal. |
 | [M2-T102](M2/M2-T102-private-scenarios.md) | Store immutable private scenarios at an exact ledger revision | in_progress | `task/M2-T102-private-scenarios` | 0 | Sole migration executor assigned private storage and audited reads. T43 owns sharing separately. |
-| [M2-T103](M2/M2-T103-diluted-positions.md) | Reconcile fully diluted positions across stock, rights and reserves | todo | `task/M2-T103-diluted-positions` | 0 | Separate the diluted calculation from T20 cap table assembly and the remaining stock views. |
+| [M2-T103](M2/M2-T103-diluted-positions.md) | Reconcile fully diluted positions across stock, rights and reserves | in_progress | `task/M2-T103-diluted-positions` | 0 | Assigned the internal diluted view with no public export changes. Reuse T87 normalization and dated histories. |
 
 ## Local verification environment
 
