@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T03-agent-run-storage |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #248 at f732977. Independent round 2 reassigned after workspace restart. Verify statement guard coverage without issuing TRUNCATE.
 
 - in_review — APPROVE. Hosted run 49655689587 passed. Round 2 approved. Verified private registry RLS, immutable grant snapshots and the live history trigger with a harmless statement probe.
+
+- done — PR #248 squash-merged at 73e146a. Round 2 approved. Verified private registry RLS, immutable grant snapshots and the live history trigger with a harmless statement probe.
