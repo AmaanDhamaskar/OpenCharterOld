@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T76-export-receipt |
 | Base | milestone/M2 |
 | Depends on | T53, T60, T66, T80 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #161 at c2d7fe1. Fresh reviewer assigned after interruption. Verify export authority and the audit receipt.
 
 - in_review — APPROVE. Hosted run 49368914007 passed. Verified one export audit, exact import context, bounded receipt decoding and post-preparation session, grant and revision checks under normal Data API commit mode.
+
+- done — PR #161 squash-merged at fbe6948. Verified one export audit, exact import context, bounded receipt decoding and post-preparation session, grant and revision checks under normal Data API commit mode.
