@@ -1,18 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  getEquityLedgerSession,
-  getEquityWorkerSession,
-} from "../auth/session";
+import { getEquityLedgerSession } from "../auth/session";
 import { openSharedScenario } from "./shared-scenario-reader";
 
-const { getUser } = vi.hoisted(() => ({ getUser: vi.fn() }));
+const { getUser, verifyWorkspace } = vi.hoisted(() => ({
+  getUser: vi.fn(),
+  verifyWorkspace: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("../auth/config", () => ({
   supabaseConfig: () => ({ url: "https://synthetic.example", key: "fake-key" }),
 }));
 vi.mock("../auth/session", () => ({
   getEquityLedgerSession: vi.fn(),
-  getEquityWorkerSession: vi.fn(),
+  getEquityWorkerSession: verifyWorkspace,
 }));
 vi.mock("../auth/supabase", () => ({
   createSessionClient: async () => ({ auth: { getUser } }),
@@ -119,7 +119,6 @@ const input = {
 };
 const fetchMock = vi.fn<typeof fetch>();
 const verifySession = vi.mocked(getEquityLedgerSession);
-const verifyWorkspace = vi.mocked(getEquityWorkerSession);
 const readWorkspace = vi.fn<() => Response>();
 const readPage = vi.fn<() => Response>();
 const readShare = vi.fn<() => Response | Promise<Response>>();
@@ -134,7 +133,7 @@ beforeEach(() => {
   verifyWorkspace.mockResolvedValue({
     ...session,
     verified: { user: { id: userId, is_anonymous: false } },
-  } as Awaited<ReturnType<typeof getEquityWorkerSession>>);
+  });
   getUser.mockResolvedValue({
     data: { user: { id: userId, is_anonymous: false } },
     error: null,
@@ -295,7 +294,7 @@ describe("openSharedScenario", () => {
         ...session,
         bearer: "Bearer rotated",
         verified: { user: { id: userId, is_anonymous: false } },
-      } as Awaited<ReturnType<typeof getEquityWorkerSession>>);
+      });
       return receipt(scenario);
     });
     await expectDenied("unauthenticated");
