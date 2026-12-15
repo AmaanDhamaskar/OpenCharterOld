@@ -42,6 +42,10 @@ continuity. Replay checks vesting for every resulting stock lot and every stock
 lot with a proposed vesting start or acceleration at that event's effective
 date. A later retirement cannot hide an unresolved allocation or a competing
 schedule on stock that inherits vesting, including stock from an early exercise.
+The builder rejects a proposed vesting start or acceleration on stock or an
+award that an approved event retired on the same date. This applies to every
+source of a consolidation and to exercises or releases that leave no award
+balance. The rule uses the effective date and security ID.
 Convertible replay verifies principal and stock links. A conversion using an
 elective date range must fall between its recorded dates, including both
 endpoints. A conversion using a dated automatic trigger must occur on the

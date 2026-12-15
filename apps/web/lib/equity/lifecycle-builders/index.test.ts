@@ -591,6 +591,124 @@ it("rejects acceleration of inherited vesting even when the successor retires", 
     code: "unsupported_vesting",
     sourceId: accelerate.id,
   });
+
+  const { results, ...transferFields } = wholeLotTransfer;
+  const postedTransfer = {
+    ...transferFields,
+    resulting_security_ids: results.map(({ security_id }) => security_id),
+  };
+  const independent = { ...restricted, ...identity("independent", first) };
+  for (const id of ["a-cancel", "z-cancel"]) {
+    const postedCancel = { ...cancel, id };
+    for (const records of [
+      [postedTransfer, ...results, postedCancel],
+      [postedCancel, ...results, postedTransfer],
+    ]) {
+      const posted = snapshot(restricted, independent, ...records);
+      expect(prepare(posted, [accelerate])).toEqual({
+        ok: false,
+        code: "unsupported_vesting",
+        sourceId: accelerate.id,
+      });
+      const control = accepted(
+        prepare(posted, [
+          { ...accelerate, security_id: independent.security_id },
+        ]),
+      );
+      expect(control.preview.effects.securities).toMatchObject([
+        {
+          id: independent.security_id,
+          after: { vesting: { vestedShares: "4", unvestedShares: "6" } },
+        },
+      ]);
+    }
+  }
+});
+
+it("rejects a same-day vesting start on every source of an approved consolidation", () => {
+  const consolidation = {
+    id: "consolidate",
+    object_type: "TX_STOCK_CONSOLIDATION",
+    date: second,
+    security_ids: ["left", "right"],
+    resulting_security_id: "consolidated",
+  };
+  const inputs = consolidation.security_ids.map((id) => ({
+    ...stock(id, "10"),
+    issuance_type: "RSA",
+    vesting_terms_id: terms.id,
+  }));
+  const ledger = snapshot(
+    terms,
+    ...inputs,
+    consolidation,
+    stock("consolidated", "20", second),
+  );
+  for (const security_id of consolidation.security_ids) {
+    const start = {
+      id: "start-vesting",
+      object_type: "TX_VESTING_START",
+      date: second,
+      security_id,
+      vesting_condition_id: "start",
+    } satisfies Event;
+    expect(prepare(ledger, [start])).toEqual({
+      ok: false,
+      code: "unsupported_vesting",
+      sourceId: start.id,
+    });
+    accepted(prepare(ledger, [{ ...start, date: first }]));
+  }
+});
+
+it("rejects vesting on an award fully cancelled or exercised in the approved ledger that day", () => {
+  const scheduled = {
+    ...option,
+    early_exercisable: true,
+    vestings: [{ date: "2025-02-28", amount: "20" }],
+  };
+  const cancel = {
+    id: "cancel-award",
+    object_type: "TX_EQUITY_COMPENSATION_CANCELLATION",
+    date: second,
+    security_id: scheduled.security_id,
+    quantity: "20",
+    reason_text: "Recorded cancellation of the entire award.",
+  };
+  const exercise = {
+    id: "exercise-award",
+    object_type: "TX_EQUITY_COMPENSATION_EXERCISE",
+    date: second,
+    security_id: scheduled.security_id,
+    quantity: "20",
+    resulting_security_ids: ["exercised"],
+  };
+  const accelerate = {
+    id: "accelerate",
+    object_type: "TX_VESTING_ACCELERATION",
+    date: second,
+    security_id: scheduled.security_id,
+    quantity: "4",
+    reason_text: "Recorded acceleration election.",
+  } satisfies Event;
+
+  for (const ledger of [
+    snapshot(scheduled, cancel),
+    snapshot(scheduled, exercise, stock("exercised", "20", second)),
+  ]) {
+    expect(prepare(ledger, [accelerate])).toEqual({
+      ok: false,
+      code: "unsupported_vesting",
+      sourceId: accelerate.id,
+    });
+  }
+
+  const partial = snapshot(
+    scheduled,
+    { ...exercise, quantity: "3" },
+    stock("exercised", "3", second),
+  );
+  accepted(prepare(partial, [accelerate]));
 });
 
 it("rejects a competing early exercise stock schedule even when the stock retires", () => {

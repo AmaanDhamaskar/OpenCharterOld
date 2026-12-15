@@ -89,6 +89,71 @@ type IndexedLedger = Extract<
   { ok: true }
 >["value"];
 
+function retirementSources({
+  object_type,
+  security_id,
+  security_ids,
+}: IndexedLedger["transactions"][number]): readonly string[] {
+  if (!retirements.has(object_type)) return [];
+  if (typeof security_id === "string") return [security_id];
+  return Array.isArray(security_ids)
+    ? security_ids.filter((id) => typeof id === "string")
+    : [];
+}
+
+function validateApprovedVestingRetirements(
+  prior: readonly Readonly<OcfJsonObject>[],
+  ledger: IndexedLedger,
+  events: readonly LifecycleEvent[],
+  proposedIds: ReadonlySet<string>,
+) {
+  const vestingEvents = events.filter(
+    (event) =>
+      event.object_type === "TX_VESTING_START" ||
+      event.object_type === "TX_VESTING_ACCELERATION",
+  );
+  if (vestingEvents.length === 0) return;
+
+  // A civil date does not establish whether vesting happened before retirement.
+  const dates = new Set(vestingEvents.map(({ date }) => date));
+  const retired = new Set<string>();
+  const settled = new Set<string>();
+  for (const row of ledger.transactions) {
+    if (proposedIds.has(row.id) || !dates.has(row.date)) continue;
+    for (const source of retirementSources(row))
+      retired.add(JSON.stringify([source, row.date]));
+    if (awardRetentions.has(row.object_type))
+      settled.add(JSON.stringify([row.security_id, row.date]));
+  }
+
+  for (const { id, security_id, date } of vestingEvents) {
+    const key = JSON.stringify([security_id, date]);
+    if (retired.has(key))
+      return { ok: false, code: "unsupported_vesting", sourceId: id } as const;
+    if (!settled.has(key)) continue;
+
+    // Exercise and release only retire an award if replay leaves no balance.
+    const checkpoint = buildCapTable(prior, date, "include-available-reserves");
+    if (!checkpoint.ok)
+      return { ok: false, code: "replay_failed", failure: checkpoint } as const;
+    if (!checkpoint.value.vesting.ok)
+      return {
+        ok: false,
+        code: "replay_failed",
+        failure: checkpoint.value.vesting,
+      } as const;
+    if (
+      checkpoint.value.vesting.value.awards.settlements.some(
+        ({ movement }) =>
+          movement.transaction.date === date &&
+          movement.source.issuance.security_id === security_id &&
+          movement.balance === undefined,
+      )
+    )
+      return { ok: false, code: "unsupported_vesting", sourceId: id } as const;
+  }
+}
+
 function hasAmbiguousAwardOrder(
   ledger: IndexedLedger,
   proposedIds: ReadonlySet<string>,
@@ -191,16 +256,8 @@ function validateVestingSources(
   const retired = new Set<string>();
   const starts = new Map<string, string>();
   for (const row of ledger.transactions) {
-    const { id, object_type, security_id, security_ids, vesting_condition_id } =
-      row;
-    if (retirements.has(object_type)) {
-      if (typeof security_id === "string") retired.add(security_id);
-      if (Array.isArray(security_ids)) {
-        for (const source of security_ids) {
-          if (typeof source === "string") retired.add(source);
-        }
-      }
-    }
+    const { id, object_type, security_id, vesting_condition_id } = row;
+    for (const source of retirementSources(row)) retired.add(source);
     if (!vestingActions.has(object_type)) continue;
     if (typeof security_id !== "string") continue;
     if (proposedIds.has(id)) {
@@ -325,11 +382,16 @@ export function prepareNativeLifecycle(
       sourceId: eventId,
     } as const;
 
-  const vestingFailure = validateStockVesting(
-    preview.objects.slice(0, ledger.objects.length),
-    batches,
+  const prior = preview.objects.slice(0, ledger.objects.length);
+  const approvedRetirementFailure = validateApprovedVestingRetirements(
+    prior,
     indexed.value,
+    draft.events,
+    proposedIds,
   );
+  if (approvedRetirementFailure) return approvedRetirementFailure;
+
+  const vestingFailure = validateStockVesting(prior, batches, indexed.value);
   if (vestingFailure) return vestingFailure;
 
   for (const { after } of preview.effects.securities) {
