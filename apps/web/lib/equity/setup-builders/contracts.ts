@@ -15,13 +15,12 @@ const id = z
   .max(128)
   .refine((value) => value.trim() !== "");
 const date = z.string().length(10);
-const decimal = z.string().max(128).regex(/^\+?\d+(?:\.\d{1,10})?$/u);
+const decimalText = z.string().max(128);
+const decimal = decimalText.regex(/^\+?\d+(?:\.\d{1,10})?$/u);
 const positiveDecimal = decimal.refine((value) => /[1-9]/u.test(value));
 const wholeShares = decimal.regex(/^\+?\d+(?:\.0{1,10})?$/u);
-const authorization = z.union([
-  decimal,
-  z.enum(["NOT APPLICABLE", "UNLIMITED"]),
-]);
+const authorizationChoice = z.enum(["NOT APPLICABLE", "UNLIMITED"]);
+const authorization = z.union([decimal, authorizationChoice]);
 const money = z.strictObject({
   amount: decimal,
   currency: z.string().length(3),
@@ -53,9 +52,8 @@ const conversionRight = z.strictObject({
 });
 
 const periodType = z.enum(["DAYS", "MONTHS", "YEARS"]);
-const percentage = decimal.regex(
-  /^\+?0*(?:0(?:\.\d{1,10})?|1(?:\.0{1,10})?)$/u,
-);
+const percentagePattern = /^\+?0*(?:0(?:\.\d{1,10})?|1(?:\.0{1,10})?)$/u;
+const percentage = decimal.regex(percentagePattern);
 const statement = z.strictObject({
   order: z.int().min(1).max(listLimit),
   percentage,
