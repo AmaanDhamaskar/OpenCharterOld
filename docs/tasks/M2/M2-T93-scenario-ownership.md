@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T93-scenario-ownership |
 | Base | milestone/M2 |
 | Depends on | T02, T03, T50 |
@@ -35,3 +35,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Executor assigned deterministic ownership comparison, conservation checks and T50 integration using T03 examples. No public exports or persistence.
 
 - in_progress — PR #166 opened. Formatting checks require changes in the new scenario files.
+
+- in_review — PR #166 at 2615ad2. Hosted run 49460962412 passed. Fresh independent review assigned.
