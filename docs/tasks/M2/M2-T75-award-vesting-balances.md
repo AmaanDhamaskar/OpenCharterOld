@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 2 found fractional template and acceleration scales, transfer after termination expiry, and ancestry cost undercount in two more loops.
 
 - changes_requested — Fix 2 assigned. Reconcile required precision with visible evidence without lookahead or unbounded retries. Respect expiry on transfers and allow cancellation. Include all graph visits and set loops in the work budget.
+
+- changes_requested — Fix 2 reassigned on PR #155 at e3dd32a. Recover fractional precision, movement expiry and aggregate traversal checks from the published review.

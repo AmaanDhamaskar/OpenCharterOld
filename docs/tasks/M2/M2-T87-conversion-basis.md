@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 1 verified all golden totals. Large exact fractions can yield different availability depending on accumulation order. Fix queued for the next executor slot.
 
 - changes_requested — Fix 1 assigned. Use a bounded order-independent exact sum with cancellation, apply component limits to the reduced final value and test permutations of securities and quantities. No shared arithmetic API changes.
+
+- changes_requested — Fix 1 reassigned on PR #159 at b1f0d73. Sum exact entitlements independently of order and bound intermediate work.
