@@ -336,6 +336,47 @@ it("retains a restricted issuance trigger after cancellation and preserves input
   );
 });
 
+it("uses the exercise as the review trigger for stock issued on early exercise", () => {
+  const revision = ledger([
+    ...base,
+    valuation("grant-409a", date),
+    {
+      ...option("early-grant"),
+      early_exercisable: true,
+      expiration_date: null,
+      vestings: [
+        { date, amount: "4" },
+        { date: asOf, amount: "6" },
+      ],
+    },
+    {
+      id: "early-exercise",
+      date: later,
+      object_type: "TX_EQUITY_COMPENSATION_EXERCISE",
+      security_id: "security-early-grant",
+      quantity: "7",
+      resulting_security_ids: ["security-exercise-stock"],
+    },
+    stock("exercise-stock", "7", later),
+  ]);
+  const result = checked(checkLedger(revision, later));
+  expect(result.findings).toMatchObject([
+    {
+      code: "restricted_stock_83b_review",
+      date: later,
+      subjectId: "exercise-stock",
+      sourceIds: ["early-exercise", "early-grant", "exercise-stock"],
+      calculation: {
+        issuedShares: "7",
+        origin: "early_exercise",
+        triggerId: "early-exercise",
+        atTrigger: { kind: "resolved", vestedShares: "4", unvestedShares: "3" },
+      },
+    },
+  ]);
+  expect(result.diagnostics).toEqual([]);
+});
+
 function proposals(
   objects: readonly OcfJsonObject[],
   evidence: readonly OcfJsonObject[],

@@ -113,7 +113,7 @@ function evidenceFindings(
 
 function restrictionFindings(stockVesting: StockVesting) {
   return stockVesting.originals.map(
-    ({ issuance, origin, issuedQuantity, atTrigger }) =>
+    ({ issuance, origin, issuedQuantity, atTrigger, schedule }) =>
       Object.freeze({
         code: "restricted_stock_83b_review",
         severity: "info",
@@ -122,7 +122,8 @@ function restrictionFindings(stockVesting: StockVesting) {
         sourceIds: checkSourceIds(
           issuance.id,
           origin.trigger.id,
-          textField(issuance, "vesting_terms_id"),
+          schedule?.issuanceId,
+          schedule?.termsId ?? textField(issuance, "vesting_terms_id"),
           atTrigger.kind === "unresolved" ? atTrigger.sourceId : undefined,
         ),
         calculation: Object.freeze({
