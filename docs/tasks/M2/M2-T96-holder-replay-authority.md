@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T96-holder-replay-authority |
 | Base | milestone/M2 |
 | Depends on | T23, T24, T81, T88 |
@@ -43,3 +43,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #169 at 5806e1f. Hosted run 49468513184 passed. Round 2 assigned to verify the concurrent posting test.
 
 - in_review — APPROVE. Hosted run 49468513184 passed. Round 2 verified the locked company and holder checks, concurrent posting denial and fresh snapshot confirmation in 02900.
+
+- done — PR #169 squash-merged at 27e86e4. Round 2 verified the locked company and holder checks, concurrent posting denial and fresh snapshot confirmation in 02900.
