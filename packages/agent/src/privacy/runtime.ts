@@ -134,6 +134,7 @@ export function runWithAgentPrivacy<
     throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSAFE_CONTEXT");
   }
 
+  const callArgs: unknown[] = [...args];
   const index = optionsIndex[method];
   const callOptions: RuntimeOptions | string[] | undefined = args[index];
   let options: RuntimeOptions | undefined;
@@ -144,7 +145,7 @@ export function runWithAgentPrivacy<
     if ("callbacks" in callOptions) {
       checkCallbacks(callOptions.callbacks);
     }
-    args[index] = [...callOptions];
+    callArgs[index] = [...callOptions];
   } else if (callOptions !== undefined) {
     // Forward a snapshot without the caller's callback value.
     const { callbacks, ...settings } = callOptions;
@@ -153,11 +154,11 @@ export function runWithAgentPrivacy<
     if (Array.isArray(options.streamMode)) {
       options.streamMode = [...options.streamMode];
     }
-    args[index] = options;
+    callArgs[index] = options;
   }
   if (isGeneration && args.length > 2) {
     checkCallbacks(args[2]);
-    args[2] = undefined;
+    callArgs[2] = undefined;
   }
 
   const inherited: RuntimeOptions | undefined =
@@ -176,8 +177,8 @@ export function runWithAgentPrivacy<
 
   // Keep LangGraph's inert node context and its checkpoint and stream config.
   // At the root, the pinned tracer reads tracingEnabled from this shared store.
-  const operation = () =>
-    Reflect.apply(runtime[method], runtime, args) as ReturnType<Target[Method]>;
+  const operation = (): ReturnType<Target[Method]> =>
+    Reflect.apply(runtime[method], runtime, callArgs);
   return context === undefined
     ? storage.run({ tracingEnabled: false }, operation)
     : operation();
