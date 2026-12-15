@@ -24,3 +24,12 @@ AGPL-3.0-or-later. The existing LangGraph, LangChain Core and Zod dependencies a
 `pnpm test` exercises the installed package through the worker in a separate Node process, checks
 TypeScript resolution and tests source boundaries for the web app and shared packages. The
 worker smoke test runs a local graph without a provider and rejects network use.
+
+The source check reads literal specifiers in imports, re-exports, TypeScript import types and import
+assignments, and direct `import()` and `require()` calls, including `module.require()`. Use package
+names with optional scopes and subpaths, `node:` built-ins, or plain `./` and `../` paths. The guard
+checks declared dependency aliases and normalized relative paths. It rejects package-local
+`#` imports, paths through `node_modules`, absolute paths, filesystem and network URLs, percent
+escapes, and query or fragment suffixes. The check enforces repository conventions for workspace
+application source. Computed specifiers and custom loaders are outside its scope. It cannot
+sandbox executable code.

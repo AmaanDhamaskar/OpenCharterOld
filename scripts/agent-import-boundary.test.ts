@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -76,9 +76,24 @@ function manifestViolations(
   return forbidden.map(() => path + ": private module dependency");
 }
 
+const relativeSpecifier = /^\.{1,2}\/[\w./@()[\]-]+$/;
+const packageSpecifier =
+  /^(?:(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*|node:[\w-]+)(?:\/[\w-][\w.-]*)*$/;
+
+function supportedModuleSpecifier(specifier: string) {
+  return (
+    (relativeSpecifier.test(specifier) || packageSpecifier.test(specifier)) &&
+    !specifier.split("/").some(
+      (part) =>
+        part.toLowerCase() === "node_modules" ||
+        (part !== "." && part !== ".." && part.endsWith(".")),
+    )
+  );
+}
+
 function deniedImport(path: string, specifier: string) {
   const target = specifier.startsWith(".")
-    ? repositoryPath(resolve(root, dirname(path), specifier))
+    ? repositoryPath(resolve(root, dirname(path), specifier)).toLowerCase()
     : specifier;
   if (providerSdk.test(target)) return !within(path, agent + "/src/models");
   if (within(path, agent)) return false;
@@ -128,18 +143,21 @@ function sourceViolations(
   const violations = new Set<string>();
   function visit(node: ts.Node) {
     const specifier = moduleSpecifier(node);
-    if (
-      specifier &&
-      ts.isStringLiteralLike(specifier) &&
-      (deniedImport(path, specifier.text) ||
+    if (specifier && ts.isStringLiteralLike(specifier)) {
+      const { text } = specifier;
+      if (!supportedModuleSpecifier(text)) {
+        violations.add("unsupported module specifier");
+      } else if (
+        deniedImport(path, text) ||
         dependencies.some(
           ({ name, alias }) =>
             alias &&
-            within(specifier.text, name) &&
-            deniedImport(path, alias + specifier.text.slice(name.length)),
-        ))
-    ) {
-      violations.add("private module import");
+            within(text, name) &&
+            deniedImport(path, alias + text.slice(name.length)),
+        )
+      ) {
+        violations.add("private module import");
+      }
     }
     if (
       !within(path, worker) &&
@@ -195,6 +213,73 @@ test.each([
   ],
 ])("rejects private module access from %s (%s)", (path, source) => {
   expect(sourceViolations(path, source)).toEqual(["private module import"]);
+});
+
+test("rejects a provider re-export through a package-local imports map", () => {
+  const specifier = "#provider";
+  const path = agent + "/package.json";
+  const manifest = {
+    dependencies: { openai: "6.0.0" },
+    imports: { [specifier]: "openai" },
+  };
+  const dependencies = declaredDependencies(path, manifest);
+  expect(manifestViolations(path, dependencies)).toEqual([]);
+  const source = `export * from "${specifier}";`;
+  expect(sourceViolations(agent + "/src/run.ts", source, dependencies)).toEqual([
+    "unsupported module specifier",
+  ]);
+});
+
+test("rejects a relative import through the worker's installed agent link", () => {
+  const linkedEntry = "node_modules/@opencharter/agent/src/index.ts";
+  expect(realpathSync(join(root, worker, linkedEntry))).toBe(
+    realpathSync(join(root, agent, "src/index.ts")),
+  );
+  const source = `import "../${linkedEntry}";`;
+  expect(sourceViolations(worker + "/src/run.ts", source)).toEqual([
+    "unsupported module specifier",
+  ]);
+});
+
+const agentEntry = new URL("../packages/agent/src/index.ts", import.meta.url);
+
+test.each([
+  agentEntry.href,
+  fileURLToPath(agentEntry),
+  "C:/repo/packages/agent/src/index.ts",
+  "../../../packages/%61gent/src/index.ts",
+  "../../../packages/agent/src/index.ts?copy",
+  "../../../packages/agent/src/index.ts#copy",
+  "../NODE_MODULES/@opencharter/agent/src/index.ts",
+  "../../../packages/agent./src/index.ts",
+  "@opencharter/core/../agent/src/index.ts",
+])("rejects unsupported module specifier %s", (specifier) => {
+  const source = `import(${JSON.stringify(specifier)});`;
+  expect(sourceViolations(worker + "/src/run.ts", source)).toEqual([
+    "unsupported module specifier",
+  ]);
+});
+
+test.each([
+  "../../../packages/agent/src/index.ts",
+  "../../../packages/core/../agent/src/index.ts",
+  "../../../packages/AGENT/src/index.ts",
+])("rejects a direct relative agent import through %s", (specifier) => {
+  const source = `import "${specifier}";`;
+  expect(sourceViolations(worker + "/src/run.ts", source)).toEqual([
+    "private module import",
+  ]);
+});
+
+test.each([
+  "node:fs/promises",
+  "zod",
+  "@opencharter/equity/server",
+  "./run.ts",
+  "../settings.ts",
+])("accepts a normal module specifier %s", (specifier) => {
+  const source = `import "${specifier}";`;
+  expect(sourceViolations(worker + "/src/run.ts", source)).toEqual([]);
 });
 
 test("accepts worker use of the package and provider imports in the models directory", () => {
