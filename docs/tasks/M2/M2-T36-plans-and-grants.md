@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #222 at 52eee56. Hosted run 49559675547 passed. Round 2 assigned to check dated vesting installments, transfer recipients and restricted-stock original classification.
 
 - changes_requested — Round 2 requires clear schedule semantics after expiry, successor transfer evidence and dated pending settlements for transferees.
+
+- changes_requested — Fix 2 assigned at 52eee56. Cover each dated transition, preserve the original terms and distinguish the current rights and obligations.
