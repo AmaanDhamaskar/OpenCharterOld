@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T143-vault-session-transition |
 | Base | milestone/M2 |
 | Depends on | T39 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #236 at a197c80. Hosted run 49578001754 passed. Independent review assigned for sign-out synchronization and the three role sessions.
 
 - in_review — APPROVE. Hosted run 49578001754 passed. Both real sign-out redirects verified before switching accounts. All three vault role and denial checks passed twice.
+
+- done — PR #236 squash-merged at f246237. Both real sign-out redirects verified before switching accounts. All three vault role and denial checks passed twice.
