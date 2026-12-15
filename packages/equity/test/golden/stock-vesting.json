@@ -1,0 +1,95 @@
+{
+  "derivation": "The ten-share RSA starts unvested. A February 1 acceleration moves 1.25 shares out of the March 1 installment of 3.50, leaving 2.25 on March 1 and 6.50 on May 1. The two-for-one split doubles every balance. The whole transfer carries those adjusted balances to the recipient. The reverse split restores the original units. A cancellation of four does not say which vested and unvested quantities it took. The final repurchase removes the remaining six.",
+  "checkpoints": [
+    {
+      "date": "2024-01-01",
+      "id": "rsa",
+      "quantity": "10",
+      "vested": "0.00",
+      "unvested": "10.00"
+    },
+    {
+      "date": "2024-02-01",
+      "id": "rsa",
+      "quantity": "10",
+      "vested": "1.25",
+      "unvested": "8.75"
+    },
+    {
+      "date": "2024-02-10",
+      "id": "split-certificate",
+      "quantity": "20",
+      "vested": "2.50",
+      "unvested": "17.50"
+    },
+    {
+      "date": "2024-02-11",
+      "id": "transferred",
+      "quantity": "20",
+      "vested": "2.50",
+      "unvested": "17.50"
+    },
+    {
+      "date": "2024-02-12",
+      "id": "transferred",
+      "quantity": "10",
+      "vested": "1.25",
+      "unvested": "8.75"
+    }
+  ],
+  "lumen": {
+    "date": "2025-12-31",
+    "securityId": "lumen-security-restricted-award",
+    "issuanceId": "lumen-tx-issue-restricted-award",
+    "issuedOn": "2024-08-01",
+    "quantity": "25000",
+    "vested": "25000.00",
+    "unvested": "0.00",
+    "stockTotal": "9250000"
+  },
+  "datedAccelerations": {
+    "derivation": "A two-for-one split takes 10 unvested shares to 20. The next day 3 of those 20 vest, which is 1.5 in issuance units. A same-day split follows T16 order, so with another two-for-one split first, accelerations of 2 and 3 post-split shares add 5 to the 6 already vested. A one-for-two reverse split then takes 11 vested shares to 5.5. Accelerating 1 more share after the reverse split leaves 6.5 vested out of 20.",
+    "checkpoints": [
+      {
+        "date": "2024-02-01",
+        "quantity": "20",
+        "vested": "0.00",
+        "unvested": "20.00",
+        "originalVested": "0.00",
+        "originalUnvested": "10.00"
+      },
+      {
+        "date": "2024-02-02",
+        "quantity": "20",
+        "vested": "3.00",
+        "unvested": "17.00",
+        "originalVested": "1.50",
+        "originalUnvested": "8.50"
+      },
+      {
+        "date": "2024-02-03",
+        "quantity": "40",
+        "vested": "11.00",
+        "unvested": "29.00",
+        "originalVested": "2.75",
+        "originalUnvested": "7.25"
+      },
+      {
+        "date": "2024-02-04",
+        "quantity": "20",
+        "vested": "5.50",
+        "unvested": "14.50",
+        "originalVested": "2.75",
+        "originalUnvested": "7.25"
+      },
+      {
+        "date": "2024-02-05",
+        "quantity": "20",
+        "vested": "6.50",
+        "unvested": "13.50",
+        "originalVested": "3.25",
+        "originalUnvested": "6.75"
+      }
+    ]
+  }
+}
