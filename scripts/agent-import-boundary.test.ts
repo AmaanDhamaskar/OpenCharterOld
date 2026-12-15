@@ -167,11 +167,12 @@ test("workspace source and manifests respect the agent import boundary", () => {
         "optionalDependencies",
         "peerDependencies",
       ]) {
-        for (const [name, version] of Object.entries(dependencies[field] ?? {})) {
-          const target = /^npm:(@[^/]+\/[^@]+|[^@]+)@/.exec(version)?.[1] ?? name;
+        const declared = Object.entries(dependencies[field] ?? {});
+        for (const [name, version] of declared) {
+          const alias = /^npm:(@[^/]+\/[^@]+|[^@]+)@/.exec(version)?.[1];
           const path = repositoryPath(manifest);
           if (
-            [name, target].some((specifier) =>
+            [name, alias ?? name].some((specifier) =>
               providerSdk.test(specifier)
                 ? !within(path, agent)
                 : deniedImport(path, specifier),
@@ -190,7 +191,8 @@ test("workspace source and manifests respect the agent import boundary", () => {
       for (const file of files) {
         if (/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) continue;
         const path = repositoryPath(file);
-        for (const reason of sourceViolations(path, readFileSync(file, "utf8"))) {
+        const reasons = sourceViolations(path, readFileSync(file, "utf8"));
+        for (const reason of reasons) {
           violations.push(path + ": " + reason);
         }
       }
