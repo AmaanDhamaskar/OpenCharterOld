@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T109-setup-builders |
 | Base | milestone/M2 |
 | Depends on | T05, T15, T77, T80 |
@@ -42,3 +42,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #185 at 252d193. Hosted run 49501357936 passed. Round 2 assigned for v2 vesting rules, explicit conversion targets and prior adjustments.
 
 - in_review — APPROVE. Hosted run 49501357936 passed. Round 2 verified the exact v2 schedule, duplicate target and same-day adjustment fixes, including 9007199254740993.0000000001 shares. T113 supplies v1 terms.
+
+- done — PR #185 squash-merged at b049b2b. Round 2 verified the exact v2 schedule, duplicate target and same-day adjustment fixes, including 9007199254740993.0000000001 shares. T113 supplies v1 terms.
