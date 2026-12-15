@@ -9,7 +9,10 @@ import {
 import { EquityWorkerError, sendEquityCommand } from "./index";
 import { openEquityReviewAuthority } from "./review-access";
 import { reviewDecisionInput } from "./review-input";
-import { readBoundPendingEquityProposal } from "./review-reads";
+import {
+  readBoundEquityDecision,
+  readBoundPendingEquityProposal,
+} from "./review-reads";
 import { withEquityReviewRequest } from "./review-request";
 import { EquityReviewError, postReviewDecision } from "./review-transport";
 
@@ -105,9 +108,21 @@ export async function recordEquityDecision(
           submitted = attempt;
         },
       });
-      const receipt = parseEquityDecisionReceipt(bytes, attempt);
+      const acknowledgement = parseEquityDecisionReceipt(bytes, attempt);
       request.check();
-      if (!receipt) throw new EquityReviewError("uncertain");
+      if (!acknowledgement) throw new EquityReviewError("uncertain");
+
+      // A scalar write acknowledgement can be returned before a rollback.
+      const confirmation = {
+        ...attempt,
+        decision_id: acknowledgement.decision_id,
+      };
+      submitted = confirmation;
+      const receipt = await readBoundEquityDecision(
+        confirmation,
+        access,
+        request,
+      );
       return {
         status: "verified" as const,
         receipt,
@@ -115,15 +130,14 @@ export async function recordEquityDecision(
       };
     },
   ).catch((error: unknown) => {
+    if (!submitted) throw error;
     if (
-      submitted &&
-      !(
-        error instanceof EquityReviewError &&
-        (error.code === "forbidden" || error.code === "changed")
-      )
+      submitted.decision_id === undefined &&
+      error instanceof EquityReviewError &&
+      (error.code === "forbidden" || error.code === "changed")
     )
-      return { status: "unconfirmed" as const, attempt: submitted };
-    throw error;
+      throw error;
+    return { status: "unconfirmed" as const, attempt: submitted };
   });
   if (recorded.status === "unconfirmed") return recorded;
   const { receipt, batchSha256 } = recorded;

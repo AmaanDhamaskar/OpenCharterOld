@@ -6,6 +6,7 @@ import {
   parsePendingEquityPage,
   parsePendingEquityProposal,
   PROPOSAL_JSON_MAX_BYTES,
+  type EquityDecisionExpectation,
   type EquityReviewIdentity,
   type ProposalReviewSummary,
 } from "@opencharter/equity/server";
@@ -130,6 +131,29 @@ export async function readBoundPendingEquityProposal(
   return proposal;
 }
 
+export async function readBoundEquityDecision(
+  attempt: EquityDecisionExpectation,
+  access: Awaited<ReturnType<typeof openEquityReviewAuthority>>,
+  request: ReviewRequest,
+) {
+  access.requireLiveSession();
+  const body = await readReviewRpc(
+    access,
+    "recovery",
+    {
+      ...rpcScope(attempt),
+      ...targetScope(attempt),
+    },
+    equityReviewMetadataLimits.receiptBytes,
+    request,
+  );
+  const receipt = parseEquityDecisionReceipt(body, attempt);
+  request.check();
+  if (!receipt) throw new EquityReviewError("uncertain");
+  await access.recheck();
+  return receipt;
+}
+
 export function recoverEquityDecision(
   input: unknown,
   cancellation?: AbortSignal,
@@ -141,20 +165,7 @@ export function recoverEquityDecision(
     async (attempt, request) => {
       const access = await openEquityReviewAuthority(attempt, attempt, request);
       try {
-        const body = await readReviewRpc(
-          access,
-          "recovery",
-          {
-            ...rpcScope(attempt),
-            ...targetScope(attempt),
-          },
-          equityReviewMetadataLimits.receiptBytes,
-          request,
-        );
-        const receipt = parseEquityDecisionReceipt(body, attempt);
-        request.check();
-        if (!receipt) throw new EquityReviewError("uncertain");
-        await access.recheck();
+        const receipt = await readBoundEquityDecision(attempt, access, request);
         return { status: "historical" as const, receipt };
       } catch (error) {
         if (

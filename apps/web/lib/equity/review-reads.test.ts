@@ -2,6 +2,7 @@ import { once } from "node:events";
 import {
   createServer,
   type IncomingMessage,
+  type OutgoingHttpHeaders,
   type ServerResponse,
 } from "node:http";
 import * as reviewContracts from "@opencharter/equity/server";
@@ -154,10 +155,17 @@ let origin: string;
 type Handler = (response: ServerResponse) => void;
 let replies: Handler[];
 
-function json(value: unknown, status = 200): Handler {
+function json(
+  value: unknown,
+  status = 200,
+  headers?: OutgoingHttpHeaders,
+): Handler {
   return (response) =>
     response
-      .writeHead(status, { "Content-Type": "application/json; charset=utf-8" })
+      .writeHead(status, {
+        "Content-Type": "application/json; charset=utf-8",
+        ...headers,
+      })
       .end(JSON.stringify(value));
 }
 
@@ -748,6 +756,14 @@ describe("explicit Equity decisions", () => {
   const decisionWrites = () =>
     requests.filter(({ url }) => url === decisionRpc);
   const pending = () => [liveGrant(), json(detail), liveGrant()];
+  const scalar = (value: typeof receipt) =>
+    json(value, 200, {
+      "Content-Range": "0-0/*",
+      "Content-Profile": "public",
+    });
+  function committed(value = receipt) {
+    return [scalar(value), scalar(value), liveGrant()];
+  }
 
   function allowWorkerMembership(row = membership) {
     const query = {
@@ -778,7 +794,7 @@ describe("explicit Equity decisions", () => {
         JSON.stringify({ command: operation, receipt: postingReceipt }),
       ),
     );
-    replies.push(...pending(), json(receipt));
+    replies.push(...pending(), ...committed());
 
     await expect(recordEquityDecision(input)).resolves.toEqual({
       status: "recorded",
@@ -786,11 +802,22 @@ describe("explicit Equity decisions", () => {
       posting: { status: "posted", receipt: postingReceipt },
     });
 
+    const [pendingRead, write, confirmation] = rpcRequests();
     expect(rpcRequests().map(({ url }) => url)).toEqual([
       detailRpc,
       decisionRpc,
+      recoveryRpc,
     ]);
-    const [write] = decisionWrites();
+    expect(pendingRead?.headers.authorization).toBe(bearer);
+    expect(confirmation).toMatchObject({
+      method: "POST",
+      headers: {
+        authorization: bearer,
+        apikey: "synthetic-public-key",
+        "cache-control": "no-store, no-cache",
+      },
+    });
+    expect(JSON.parse(confirmation!.body)).toEqual({ ...rpcScope, ...target });
     expect(write).toMatchObject({
       method: "POST",
       headers: {
@@ -806,7 +833,7 @@ describe("explicit Equity decisions", () => {
       ...target,
       p_decision: "approve",
     });
-    expect(verify).toHaveBeenCalledTimes(3);
+    expect(verify).toHaveBeenCalledTimes(4);
     expect(setHeader).toHaveBeenCalledWith("Authorization", bearer);
     expect(worker).toHaveBeenCalledTimes(1);
     const [[endpoint, authorization, bytes]] = worker.mock.calls;
@@ -817,7 +844,7 @@ describe("explicit Equity decisions", () => {
 
   it("records rejection without a posting request", async () => {
     const rejected = { ...receipt, decision: "reject" };
-    replies.push(...pending(), json(rejected));
+    replies.push(...pending(), ...committed(rejected));
     await expect(
       recordEquityDecision({ ...input, decision: "reject" }),
     ).resolves.toEqual({
@@ -827,6 +854,83 @@ describe("explicit Equity decisions", () => {
     });
     expect(decisionWrites()).toHaveLength(1);
     expect(JSON.parse(decisionWrites()[0]!.body).p_decision).toBe("reject");
+    expect(rpcRequests().map(({ url }) => url)).toEqual([
+      detailRpc,
+      decisionRpc,
+      recoveryRpc,
+    ]);
+    expect(worker).not.toHaveBeenCalled();
+  });
+
+  it.each(["approve", "reject"])(
+    "leaves a rolled-back %s unconfirmed even with a matching acknowledgement",
+    async (decision) => {
+      vi.stubEnv("VAULT_WORKER_ORIGIN", origin);
+      allowWorkerMembership();
+      replies.push(
+        ...pending(),
+        scalar({ ...receipt, decision }),
+        json(postgrestError("P0002"), 500),
+      );
+
+      await expect(
+        recordEquityDecision({ ...input, decision }),
+      ).resolves.toEqual({
+        status: "unconfirmed",
+        attempt: {
+          ...expectedAttempt,
+          decision,
+          decision_id: receipt.decision_id,
+        },
+      });
+      expect(rpcRequests().map(({ url }) => url)).toEqual([
+        detailRpc,
+        decisionRpc,
+        recoveryRpc,
+      ]);
+      expect(worker).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([{ decision_id: id(199) }, { decision: "reject" }])(
+    "leaves a different committed decision unconfirmed %j",
+    async (swap) => {
+      vi.stubEnv("VAULT_WORKER_ORIGIN", origin);
+      allowWorkerMembership();
+      replies.push(
+        ...pending(),
+        scalar(receipt),
+        scalar({ ...receipt, ...swap }),
+      );
+
+      await expect(recordEquityDecision(input)).resolves.toEqual({
+        status: "unconfirmed",
+        attempt: { ...expectedAttempt, decision_id: receipt.decision_id },
+      });
+      expect(rpcRequests().map(({ url }) => url)).toEqual([
+        detailRpc,
+        decisionRpc,
+        recoveryRpc,
+      ]);
+      expect(worker).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves confirmation unconfirmed if the original administrator grant changed", async () => {
+    vi.stubEnv("VAULT_WORKER_ORIGIN", origin);
+    allowWorkerMembership();
+    replies.push(
+      ...pending(),
+      scalar(receipt),
+      scalar(receipt),
+      json([{ ...membership, role: "member" }]),
+    );
+
+    await expect(recordEquityDecision(input)).resolves.toEqual({
+      status: "unconfirmed",
+      attempt: { ...expectedAttempt, decision_id: receipt.decision_id },
+    });
+    expect(decisionWrites()).toHaveLength(1);
     expect(worker).not.toHaveBeenCalled();
   });
 
@@ -955,6 +1059,9 @@ describe("explicit Equity decisions", () => {
     json(postgrestError("SYNTHETIC_PROXY_ERROR"), 403),
     json({ synthetic: "x".repeat(2048) }),
     json({ synthetic: "redirect" }, 307),
+    json(receipt, 206, { "Content-Range": "0-0/*" }),
+    json(receipt, 200, { "Content-Range": "0-0/2" }),
+    json(receipt, 200, { "Content-Range": ["0-0/*", "0-0/*"] }),
     (response: ServerResponse) =>
       response
         .writeHead(200, {
@@ -969,7 +1076,10 @@ describe("explicit Equity decisions", () => {
       await expect(recordEquityDecision(input)).resolves.toMatchObject({
         status: "unconfirmed",
       });
-      expect(decisionWrites()).toHaveLength(1);
+      expect(rpcRequests().map(({ url }) => url)).toEqual([
+        detailRpc,
+        decisionRpc,
+      ]);
       expect(worker).not.toHaveBeenCalled();
     },
   );
@@ -992,22 +1102,50 @@ describe("explicit Equity decisions", () => {
     expect(worker).not.toHaveBeenCalled();
   });
 
-  it("treats a receipt verified after the deadline as unconfirmed", async () => {
+  it("leaves an acknowledged decision unconfirmed when the status read is cancelled", async () => {
+    vi.stubEnv("VAULT_WORKER_ORIGIN", origin);
+    allowWorkerMembership();
+    const cancellation = new AbortController();
+    replies.push(...pending(), scalar(receipt), () => cancellation.abort());
+
+    await expect(
+      recordEquityDecision(input, cancellation.signal),
+    ).resolves.toEqual({
+      status: "unconfirmed",
+      attempt: { ...expectedAttempt, decision_id: receipt.decision_id },
+    });
+    expect(rpcRequests().map(({ url }) => url)).toEqual([
+      detailRpc,
+      decisionRpc,
+      recoveryRpc,
+    ]);
+    expect(worker).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { phase: "acknowledgement", parseCall: 1 },
+    { phase: "commit confirmation", parseCall: 2 },
+  ])("shares the decision deadline through $phase", async ({ parseCall }) => {
+    vi.stubEnv("VAULT_WORKER_ORIGIN", origin);
+    allowWorkerMembership();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let now = 0;
+    let parses = 0;
     vi.spyOn(performance, "now").mockImplementation(() => now);
     const parse = reviewContracts.parseEquityDecisionReceipt;
     vi.spyOn(reviewContracts, "parseEquityDecisionReceipt").mockImplementation(
       (...args) => {
         const verified = parse(...args);
-        now = 10_000;
+        parses += 1;
+        if (parses === parseCall) now = 10_000;
         return verified;
       },
     );
-    replies.push(...pending(), json(receipt));
+    replies.push(...pending(), ...committed());
     await expect(recordEquityDecision(input)).resolves.toMatchObject({
       status: "unconfirmed",
     });
+    expect(parses).toBe(parseCall);
     expect(decisionWrites()).toHaveLength(1);
     expect(worker).not.toHaveBeenCalled();
   });
@@ -1015,7 +1153,7 @@ describe("explicit Equity decisions", () => {
   it("keeps the verified decision when fresh execution authority is denied", async () => {
     vi.stubEnv("VAULT_WORKER_ORIGIN", origin);
     allowWorkerMembership({ ...membership, role: "member" });
-    replies.push(...pending(), json(receipt));
+    replies.push(...pending(), ...committed());
     await expect(recordEquityDecision(input)).resolves.toEqual({
       status: "recorded",
       receipt,
@@ -1036,7 +1174,7 @@ describe("explicit Equity decisions", () => {
         }),
       ),
     );
-    replies.push(...pending(), json(receipt));
+    replies.push(...pending(), ...committed());
     await expect(recordEquityDecision(input)).resolves.toEqual({
       status: "recorded",
       receipt,

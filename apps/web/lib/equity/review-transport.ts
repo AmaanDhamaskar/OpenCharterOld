@@ -121,6 +121,11 @@ async function requestJson(
       "content-length": length,
       "content-encoding": encoding,
     } = response.headers;
+    const ranges = response.headersDistinct["content-range"];
+    // PostgREST reports a single uncounted scalar as the complete 0-0 range.
+    const invalidScalarRange =
+      ranges !== undefined &&
+      (status !== 200 || ranges.length !== 1 || ranges[0] !== "0-0/*");
     if (
       !/^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu.test(
         mime,
@@ -128,7 +133,7 @@ async function requestJson(
       (encoding !== undefined && encoding.toLowerCase() !== "identity") ||
       response.headersDistinct["content-type"]?.length !== 1 ||
       (decision &&
-        (response.headers["content-range"] !== undefined ||
+        (invalidScalarRange ||
           (response.headersDistinct["content-encoding"]?.length ?? 0) > 1)) ||
       (length !== undefined &&
         (!/^[0-9]+$/u.test(length) || Number(length) > responseLimit))
