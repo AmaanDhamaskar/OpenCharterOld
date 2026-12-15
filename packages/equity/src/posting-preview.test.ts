@@ -9,7 +9,6 @@ import {
   type PostingPreviewSnapshot,
 } from "@opencharter/equity/server";
 import { expect, it } from "vitest";
-import terms from "../test/golden/class-history.json";
 import lumenTotals from "../test/golden/lumen-labs-cap-totals.json";
 import type { OcfJsonObject } from "./ocf/json-input.ts";
 
@@ -18,7 +17,24 @@ const uuid = (value: number) =>
 const companyId = uuid(1);
 const dates = { as_of: "2024-03-01", generated_at: "2024-03-01T10:10:11Z" };
 const later = "2024-03-02";
-const [issuer, common] = terms.records;
+const issuer = {
+  object_type: "ISSUER",
+  id: "issuer",
+  legal_name: "Fictional Issuer",
+  formation_date: "2024-02-29",
+  country_of_formation: "US",
+};
+const common = {
+  object_type: "STOCK_CLASS",
+  id: "common",
+  name: "Fictional Common",
+  class_type: "COMMON",
+  default_id_prefix: "C-",
+  initial_shares_authorized: "9007199254740993",
+  board_approval_date: "2024-02-29",
+  votes_per_share: "1",
+  seniority: "1",
+};
 const instrument = { document_id: uuid(20), document_version_id: uuid(21) };
 const consent = { document_id: uuid(22), document_version_id: uuid(23) };
 
@@ -259,7 +275,8 @@ it("fails stale, duplicate, unsupported, unresolved and overspent histories", ()
   expect(
     preview(
       native([
-        ...terms.records.slice(0, 3),
+        issuer,
+        common,
         holder("founder"),
         { ...issue, quantity: 3 },
       ]),
@@ -271,6 +288,69 @@ it("fails stale, duplicate, unsupported, unresolved and overspent histories", ()
       snapshot([issuer, common, holder("founder"), issue, cancellation]),
     ),
   ).toMatchObject({ code: "stock_overspend" });
+});
+
+it("can add the required settlement of a previously open warrant", () => {
+  const price = { currency: "USD", amount: "1.25" };
+  const warrant = {
+    id: "issue-warrant",
+    object_type: "TX_WARRANT_ISSUANCE",
+    security_id: "warrant",
+    stakeholder_id: "founder",
+    custom_id: "warrant",
+    date: dates.as_of,
+    quantity: "5",
+    quantity_source: "INSTRUMENT_FIXED",
+    exercise_price: price,
+    purchase_price: price,
+    security_law_exemptions: [],
+    warrant_expiration_date: later,
+    exercise_triggers: [
+      {
+        type: "AUTOMATIC_ON_DATE",
+        trigger_id: "automatic",
+        trigger_date: later,
+        conversion_right: {
+          type: "WARRANT_CONVERSION_RIGHT",
+          converts_to_stock_class_id: "common",
+          conversion_mechanism: {
+            type: "FIXED_AMOUNT_CONVERSION",
+            converts_to_quantity: "5",
+          },
+        },
+      },
+    ],
+  };
+  const head = snapshot([issuer, common, holder("founder"), warrant]);
+  const exercise = {
+    id: "exercise",
+    object_type: "TX_WARRANT_EXERCISE",
+    security_id: "warrant",
+    date: later,
+    resulting_security_ids: ["settled"],
+    trigger_id: "automatic",
+  };
+  const result = accepted(
+    preview(native([stock("settled", "5", later), exercise], "1"), head),
+  );
+  expect(result.priorAsOf).toBe(dates.as_of);
+  expect(result.checks.asOf).toBe(later);
+  expect(result.effects.securities).toMatchObject([
+    { id: "settled", before: null, after: { kind: "stock", shares: "5" } },
+    {
+      id: "warrant",
+      before: { kind: "warrant", quantity: { kind: "exact", shares: "5" } },
+      after: null,
+    },
+  ]);
+  const resultWithoutSettlement = previewEquityPosting(
+    head,
+    { stage: "prepare", draft: native([holder("later-holder")], "1") },
+    { ...dates, as_of: later },
+  );
+  expect(resultWithoutSettlement).toMatchObject({
+    code: "unresolved_automatic_warrant_settlement",
+  });
 });
 
 it("reports exact authorization and plan exceptions as review findings", () => {

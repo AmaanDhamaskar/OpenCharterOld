@@ -35,6 +35,8 @@ payload objects in storage order. Treat the inputs and returned payload
 references as immutable. Added object IDs follow batch order. Proposed
 transaction IDs follow deterministic replay order. Changes show exact before
 and after values for affected securities, plans and authorization limits.
+The prior revision uses its latest recorded effective or settlement date,
+returned as `priorAsOf`, so later settlements appear in the proposed revision.
 A null side means the position or limit is absent in that revision. The
 result also carries the complete recorded financing view and an ordered
 transaction evidence list with exact document and version pairs.

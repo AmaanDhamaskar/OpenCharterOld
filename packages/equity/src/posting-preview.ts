@@ -45,6 +45,16 @@ const invalidProposal = {
   message: "Equity proposal contents or stage did not match.",
 } as const;
 
+function latestLedgerDate(records: readonly OcfJsonObject[], minimum: string) {
+  let asOf = minimum;
+  for (const record of records) {
+    for (const date of [effectiveDate(record), record.settlement_date]) {
+      if (typeof date === "string" && date > asOf) asOf = date;
+    }
+  }
+  return asOf;
+}
+
 function replayPosting(records: readonly OcfJsonObject[], asOf: string) {
   const stock = replayStock(records, asOf);
   if (!stock.ok) return stock;
@@ -155,21 +165,20 @@ export function previewEquityPosting(
   if (!evidence.ok) return evidence;
 
   // T82 has revalidated all payloads against the pinned OCF schemas.
-  // Extend the replay beyond the export's metadata date to include every record.
-  let asOf =
+  const exportAsOf =
     draft.intent === "import_ocf"
       ? String(draft.importContext!.as_of)
       : exportDates.as_of;
-  for (const record of objects) {
-    for (const date of [effectiveDate(record), record.settlement_date]) {
-      if (typeof date === "string" && date > asOf) asOf = date;
-    }
-  }
+  const asOf = latestLedgerDate(objects, exportAsOf);
   const after = replayPosting(objects, asOf);
   if (!after.ok) return after;
 
+  // The prior revision's baseline precedes later recorded events.
   const priorObjects = objects.slice(0, snapshot.objects.length);
-  const before = priorObjects.length ? replayPosting(priorObjects, asOf) : null;
+  const priorAsOf = priorObjects.length
+    ? latestLedgerDate(priorObjects, "0001-01-01")
+    : null;
+  const before = priorAsOf ? replayPosting(priorObjects, priorAsOf) : null;
   if (before && !before.ok) return before;
 
   const added = objects.slice(snapshot.objects.length);
@@ -183,6 +192,7 @@ export function previewEquityPosting(
       revision,
       expectedRevision: snapshot.revision,
       source: draft.source,
+      priorAsOf,
       readerBytes,
       objects: objects as readonly Readonly<OcfJsonObject>[],
       importContext: draft.importContext as Readonly<OcfJsonObject> | null,
