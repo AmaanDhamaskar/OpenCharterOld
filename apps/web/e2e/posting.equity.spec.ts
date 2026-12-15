@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import {
   equityCommandSchema,
   equitySubmissionSha256,
@@ -13,6 +14,20 @@ import { authBrowserSettings } from "./auth-environment";
 import { expect, test, type AuthFixtureUser } from "./auth.fixture";
 
 const workerDeadline = 28_000;
+const fixtureIssuance = {
+  object_type: "TX_STOCK_ISSUANCE",
+  id: "fictional-issuance",
+  date: "2026-01-02",
+  security_id: "fictional-certificate",
+  custom_id: "C-1",
+  stakeholder_id: "fictional-holder",
+  stock_class_id: "fictional-common",
+  share_price: { amount: "1.2300", currency: "USD" },
+  quantity: "10.000",
+  stock_legend_ids: [],
+  security_law_exemptions: [],
+};
+
 const fixtureObjects = [
   {
     object_type: "ISSUER",
@@ -38,19 +53,7 @@ const fixtureObjects = [
     name: { legal_name: "Fictional Holder" },
     stakeholder_type: "INSTITUTION",
   },
-  {
-    object_type: "TX_STOCK_ISSUANCE",
-    id: "fictional-issuance",
-    date: "2026-01-02",
-    security_id: "fictional-certificate",
-    custom_id: "C-1",
-    stakeholder_id: "fictional-holder",
-    stock_class_id: "fictional-common",
-    share_price: { amount: "1.2300", currency: "USD" },
-    quantity: "10.000",
-    stock_legend_ids: [],
-    security_law_exemptions: [],
-  },
+  fixtureIssuance,
 ];
 
 async function signIn(user?: AuthFixtureUser) {
@@ -139,14 +142,11 @@ function decode(bytes: Uint8Array | undefined): unknown {
 const decisionReceipt = z.object({ decision_id: z.uuid() });
 
 async function importFiles() {
-  const directory = new URL(
-    "../../../packages/equity/test/fixtures/lumen-labs-ocf/",
-    import.meta.url,
-  );
+  const directory = "packages/equity/test/fixtures/lumen-labs-ocf";
   return Promise.all(
     (await readdir(directory)).map(async (name) => ({
       name,
-      bytes_base64url: (await readFile(new URL(name, directory))).toString(
+      bytes_base64url: (await readFile(join(directory, name))).toString(
         "base64url",
       ),
     })),
@@ -405,6 +405,28 @@ for (const intent of ["post_native", "import_ocf"] as const) {
     ).toBe("t");
 
     if (anonymous) {
+      const nextIssuance = {
+        ...fixtureIssuance,
+        id: "fictional-next-issuance",
+        security_id: "fictional-next-certificate",
+        custom_id: "C-2",
+      };
+      const nextBytes = Buffer.from(JSON.stringify([nextIssuance]));
+      const nextProposal = {
+        ...context(member.id, memberGrant),
+        command: "propose_native" as const,
+        intent: "post_native" as const,
+        submission_id: randomUUID(),
+        expected_revision: "1",
+        objects_base64url: nextBytes.toString("base64url"),
+        evidence: [],
+      };
+      const nextDigest = await equitySubmissionSha256(nextProposal);
+      await receipt(
+        { ...nextProposal, submission_sha256: nextDigest },
+        memberSession.bearer,
+      );
+
       const ledgerUrl = `${api}/rest/v1/ocf_objects?select=id&company_id=eq.${companyId}`;
       const authorizedRows = await request(
         ledgerUrl,
