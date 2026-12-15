@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T02-agent-grants |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #249 at 9f0e19d. Independent round 2 reassigned after workspace restart interrupted the verdict.
 
 - in_review — APPROVE. Hosted run 49655486002 passed. Round 2 approved. Model calls are limited to granted reads and drafts. Only trusted paths can accept closure selections and run scheduled detectors.
+
+- done — PR #249 squash-merged at 35ca517. Round 2 approved. Model calls are limited to granted reads and drafts. Only trusted paths can accept closure selections and run scheduled detectors.
