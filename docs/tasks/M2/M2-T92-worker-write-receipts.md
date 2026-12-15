@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T92-worker-write-receipts |
 | Base | milestone/M2 |
 | Depends on | T68, T88 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Executor assigned PostgREST rollback and ambiguous worker write receipt handling. Keep normal scalar responses and read-only receipt recovery working.
 
 - in_progress — PR #165 at 18483dd. Hosted verification running for scalar responses and transaction outcomes.
+
+- in_review — PR #165 at 18483dd. Hosted run 49459803615 passed. Fresh independent review assigned.
