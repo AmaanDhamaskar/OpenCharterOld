@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T75-award-vesting-balances |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -64,3 +64,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 4. Orchestrator decision after reading the full diff — Apply the criterion to the whole dated calculation. In 90ec3ef a coarse template can account for the row as pending yet leave no dated acceleration donors. T18 can establish a valid 0.10 from two 0.05 donors at scale two. Keep the PR open for this correction.
 
 - changes_requested — Revised full-schedule precision task assigned at 90ec3ef. Recheck all scale-sensitive T18 results under the same dated evidence.
+
+- in_review — PR #155 at 076651a. Hosted run 49461413478 passed. Round 5 assigned to a fresh independent reviewer.
