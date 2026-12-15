@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned the two scoped-vault sign-out redirects in the three-account browser test. Retain all privilege and denial assertions.
 
 - in_review — PR #236 at a197c80. Hosted run 49578001754 passed. Independent review assigned for sign-out synchronization and the three role sessions.
+
+- in_review — APPROVE. Hosted run 49578001754 passed. Both real sign-out redirects verified before switching accounts. All three vault role and denial checks passed twice.

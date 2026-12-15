@@ -287,7 +287,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T140](M2/M2-T140-convertible-fields.md) | Enter SAFE and note terms for an issuance draft | changes_requested | `task/M2-T140-convertible-fields` | 2 | Fix 2 assigned on PR #231 at 757c4b0. Normalize multiline transport newlines for the 4,096-unit boundary and verify the full T111 output after multipart. |
 | [M2-T141](M2/M2-T141-successor-fields.md) | Enter successor and balance stock for lifecycle proposals | in_review | `task/M2-T141-successor-fields` | 1 | PR #232 at ade3cf6. Hosted run 49579460154 passed. Round 2 assigned for multipart legend IDs, newline preservation through 4,096 UTF-16 units and four-way identity disambiguation. |
 | [M2-T142](M2/M2-T142-equity-history.md) | Recheck private Equity views on browser history restoration | changes_requested | `task/M2-T142-equity-history` | 1 | Fix 1 assigned on PR #234 at b5bde6e. Keep security and cache directives intact. Cover date and fragment changes and exercise the actual persisted pageshow path. |
-| [M2-T143](M2/M2-T143-vault-session-transition.md) | Verify sign-out before switching vault test accounts | in_review | `task/M2-T143-vault-session-transition` | 0 | PR #236 at a197c80. Hosted run 49578001754 passed. Independent review assigned for sign-out synchronization and the three role sessions. |
+| [M2-T143](M2/M2-T143-vault-session-transition.md) | Verify sign-out before switching vault test accounts | in_review | `task/M2-T143-vault-session-transition` | 1 | APPROVE. Hosted run 49578001754 passed. Both real sign-out redirects verified before switching accounts. All three vault role and denial checks passed twice. |
 
 ## Local verification environment
 
