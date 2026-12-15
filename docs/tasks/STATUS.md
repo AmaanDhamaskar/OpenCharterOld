@@ -266,7 +266,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T119](M2/M2-T119-holder-projection-client.md) | Bind web holder reads to the current self-mapping | in_review | `task/M2-T119-holder-projection-client` | 0 | PR #194 at 9067b6f. Hosted run 49500649707 passed. Fresh independent review assigned. |
 | [M2-T120](M2/M2-T120-scenario-baseline.md) | Derive the simulator opening balances from an approved cap table | in_review | `task/M2-T120-scenario-baseline` | 0 | PR #195 at 4405b4b. Hosted run 49500817578 passed. Fresh independent review assigned. |
 | [M2-T121](M2/M2-T121-lifecycle-builders.md) | Build and replay native security and plan changes | todo | `task/M2-T121-lifecycle-builders` | 0 | Separate the T34 transaction construction and exact replay tests from the accessible forms and browser workflow. |
-| [M2-T122](M2/M2-T122-equity-workspace-grant.md) | Verify the current workspace and exact Equity grant in one query | todo | `task/M2-T122-equity-workspace-grant` | 0 | T110 review 3 confirms that separate reads of the default workspace and current grant cannot establish both in one snapshot. Serialize with T116. |
+| [M2-T122](M2/M2-T122-equity-workspace-grant.md) | Verify the current workspace and exact Equity grant in one query | in_progress | `task/M2-T122-equity-workspace-grant` | 0 | Sole migration executor assigned 03500 to check the default company and exact caller grant in one snapshot. T116 follows this migration. |
 
 ## Local verification environment
 

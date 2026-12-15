@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T122-equity-workspace-grant |
 | Base | milestone/M2 |
 | Depends on | T43, T88, T115 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — T110 review 3 confirms that separate reads of the default workspace and current grant cannot establish both in one snapshot. Serialize with T116.
+
+- in_progress — Sole migration executor assigned 03500 to check the default company and exact caller grant in one snapshot. T116 follows this migration.
