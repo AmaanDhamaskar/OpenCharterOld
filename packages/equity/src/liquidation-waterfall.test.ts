@@ -1,7 +1,14 @@
 import { expect, it } from "vitest";
 import fixtures from "../test/golden/liquidation-waterfall.json";
+import financingFixtures from "../test/golden/waterfall-financing-prices.json";
 import { ExactValue } from "./exact-value.ts";
-import { type WaterfallInput, waterfall } from "./liquidation-waterfall.ts";
+import {
+  type WaterfallInput,
+  waterfall,
+  waterfallWithFinancingPrices,
+} from "./liquidation-waterfall.ts";
+import { priceRound } from "./priced-round.ts";
+import { financeWithSafes } from "./safe-financing.ts";
 
 type StockClass = WaterfallInput["classes"][number];
 type WaterfallResult = ReturnType<typeof waterfall>;
@@ -436,4 +443,364 @@ it("rejects malformed, duplicate, negative and oversized inputs", () => {
   ]) {
     expect(() => waterfall(invalid)).toThrow();
   }
+});
+
+type FinancingScenario = Parameters<typeof waterfallWithFinancingPrices>[0];
+type FinancingClass = FinancingScenario["classes"][number];
+type FinancingPrices = Parameters<typeof waterfallWithFinancingPrices>[1];
+type FinancingCase = (typeof financingFixtures.priced.cases)[number];
+
+function expectedRatio(value: string) {
+  const [numerator, denominator = "1"] = value.split("/");
+  return [BigInt(numerator), BigInt(denominator)];
+}
+
+function verifyFinancingCase(
+  test: FinancingCase,
+  classes: readonly FinancingClass[],
+  prices: FinancingPrices,
+) {
+  for (const row of classes) {
+    Object.freeze(row.preferred?.issuePrice);
+    Object.freeze(row.preferred);
+    Object.freeze(row);
+  }
+  for (const price of prices) Object.freeze(price);
+  const scenario = Object.freeze({
+    classes: Object.freeze(classes),
+    proceeds: Object.freeze(money(test.proceeds)),
+    payoutScale: 2,
+  });
+  const result = waterfallWithFinancingPrices(scenario, Object.freeze(prices));
+  const permuted = waterfallWithFinancingPrices(
+    { ...scenario, classes: [...classes].reverse() },
+    [...prices].reverse(),
+  );
+  expect(projectResult(permuted)).toEqual(projectResult(result));
+  expect(result.allocations.map((row) => row.classId)).toEqual(
+    test.allocations.map((row) => row.classId),
+  );
+  result.allocations.forEach((row, index) => {
+    const expected = test.allocations[index];
+    expect(ratio(row.preferenceClaim)).toEqual(expectedRatio(expected.claim));
+    expect(row.participationCap && ratio(row.participationCap)).toEqual(
+      expected.cap === null ? undefined : expectedRatio(expected.cap),
+    );
+    expect(ratio(row.preferencePaid)).toEqual(
+      expectedRatio(expected.preference),
+    );
+    expect(ratio(row.residualPaid)).toEqual(expectedRatio(expected.residual));
+    expect(row.payoutUnits).toBe(BigInt(expected.units));
+  });
+  expect(result.preferenceTiers.map(projectPreferenceTier)).toEqual(
+    test.tiers.map((tier) => ({
+      classIds: tier.classIds,
+      seniority: expectedRatio(tier.seniority),
+      claim: expectedRatio(tier.claim),
+      paid: expectedRatio(tier.paid),
+      remaining: expectedRatio(tier.remaining),
+    })),
+  );
+  expect(ratio(result.unallocated)).toEqual(expectedRatio(test.unallocated));
+  expect(ratio(result.roundingResidual)).toEqual(
+    expectedRatio(test.roundingResidual),
+  );
+  const exactPaid = result.allocations.reduce(
+    (total, row) => total.add(row.exactPayout),
+    zero,
+  );
+  expect(exactPaid.add(result.unallocated).compare(result.proceeds)).toBe(0);
+  expect(
+    ExactValue.fromRatio(result.payoutUnits, 100n)
+      .add(result.unspentProceeds)
+      .compare(result.proceeds),
+  ).toBe(0);
+
+  const displayedClasses: StockClass[] = classes.map((row) => {
+    if (row.kind === "common") return row;
+    const price = prices.find((entry) => entry.classId === row.classId);
+    const issuePrice = price
+      ? money(price.amount.format(2, "half-even"))
+      : row.preferred.issuePrice;
+    if (!issuePrice) throw new TypeError("Missing fixture issue price");
+    return { ...row, preferred: { ...row.preferred, issuePrice } };
+  });
+  const displayed = waterfall(input(displayedClasses, test.proceeds));
+  expect(displayed.allocations.map((row) => row.payoutUnits)).toEqual(
+    test.displayedUnits.map((units) => BigInt(units)),
+  );
+}
+
+const priced = financingFixtures.priced;
+for (const test of priced.cases) {
+  it(test.name, () => {
+    const round = priceRound({
+      classId: priced.classId,
+      pricingShares: BigInt(priced.pricingShares),
+      baseCash: priced.cash,
+      valuation: { basis: "pre-money", amount: priced.preMoney },
+      checks: [{ holderId: "cash-investor", cash: priced.cash }],
+    });
+    expect(ratio(round.price)).toEqual(expectedRatio(priced.price));
+    expect(round.classDelta.shares).toBe(3n);
+    verifyFinancingCase(
+      test,
+      [
+        common("common", BigInt(test.commonShares)),
+        {
+          classId: round.classDelta.classId,
+          outstandingShares: round.classDelta.shares,
+          kind: "preferred",
+          preferred: {
+            election: "retain",
+            conversionAllowed: false,
+            participation: "participating",
+            commonEquivalentShares: round.classDelta.shares,
+            seniority: "1",
+            preferenceMultiple: "1",
+            participationCapMultiple: "2",
+          },
+        },
+      ],
+      [
+        {
+          classId: round.classDelta.classId,
+          currency: "USD",
+          amount: round.price,
+        },
+      ],
+    );
+  });
+}
+
+const safe = financingFixtures.safe;
+for (const test of safe.cases) {
+  it(test.name, () => {
+    const result = financeWithSafes({
+      existingFullyDilutedShares: safe.existingShares,
+      round: {
+        preMoneyValuation: safe.preMoney,
+        poolIncreaseShares: "0",
+        includeSafeConversions: false,
+      },
+      rounding: "exact",
+      tieBreak: "financing",
+      instruments: [
+        {
+          holderId: "safe-investor",
+          discountClassId: "safe",
+          safe: {
+            id: "instrument",
+            purchaseAmount: safe.purchase,
+            terms: { cap: null, discountRate: safe.discount },
+            mfn: null,
+          },
+        },
+      ],
+      financing: {
+        classId: "round",
+        baseCash: safe.cash,
+        checks: [{ holderId: "cash-investor", cash: safe.cash }],
+      },
+    });
+    expect(ratio(result.financing.price)).toEqual(
+      expectedRatio(safe.roundPrice),
+    );
+    expect(ratio(result.conversions[0].price)).toEqual(
+      expectedRatio(safe.safePrice),
+    );
+    expect(result.classDeltas).toEqual([
+      { classId: "round", shares: 3n },
+      { classId: "safe", shares: 3n },
+    ]);
+    const classes: FinancingClass[] = result.classDeltas.map(
+      ({ classId, shares }) => ({
+        classId,
+        outstandingShares: shares,
+        kind: "preferred",
+        preferred: {
+          election: classId === "safe" && test.convert ? "convert" : "retain",
+          conversionAllowed: true,
+          participation: "none",
+          commonEquivalentShares: shares,
+          seniority: "2",
+          preferenceMultiple: "1",
+        },
+      }),
+    );
+    verifyFinancingCase(
+      test,
+      [
+        ...classes,
+        common("common", BigInt(test.commonShares)),
+        {
+          classId: "junior",
+          kind: "preferred",
+          outstandingShares: 1n,
+          preferred: {
+            election: "retain",
+            conversionAllowed: false,
+            participation: "none",
+            seniority: "1",
+            preferenceMultiple: "1",
+            issuePrice: money("0.25"),
+          },
+        },
+      ],
+      [
+        {
+          classId: result.financing.classDelta.classId,
+          currency: "USD",
+          amount: result.financing.price,
+        },
+        {
+          classId: result.conversions[0].classId,
+          currency: "USD",
+          amount: result.conversions[0].price,
+        },
+      ],
+    );
+  });
+}
+
+const exactPrice = {
+  classId: preferred.classId,
+  currency: "USD",
+  amount: ExactValue.fromRatio(1n, 3n),
+};
+const convertedScenario: FinancingScenario = {
+  ...input([]),
+  classes: [
+    {
+      ...preferred,
+      preferred: {
+        ...preferred.preferred,
+        election: "convert",
+        issuePrice: undefined,
+      },
+    },
+    common("common"),
+  ],
+};
+
+it.each([
+  ["unknown class", { classId: "absent" }, /requires a preferred class/],
+  ["common class", { classId: "common" }, /requires a preferred class/],
+  ["malformed class", { classId: "malformed\n" }, /financing price class/],
+  ["wrong currency", { currency: "CAD" }, /proceeds currency/],
+  ["invalid currency", { currency: "USD\n" }, /proceeds currency/],
+  ["extra field", { price: "0.33" }, /financing price fields/],
+  ["negative price", { amount: ExactValue.fromInteger(-1n) }, /positive/],
+  ["zero price", { amount: zero }, /positive/],
+  [
+    "oversized numerator",
+    { amount: ExactValue.fromInteger(10n ** 256n) },
+    /digit limit/,
+  ],
+  [
+    "oversized denominator",
+    { amount: ExactValue.fromRatio(1n, 10n ** 256n) },
+    /digit limit/,
+  ],
+])("rejects financing price with %s", (_name, patch, error) => {
+  expect(() =>
+    waterfallWithFinancingPrices(convertedScenario, [
+      { ...exactPrice, ...patch },
+    ]),
+  ).toThrow(error);
+});
+
+it("requires a genuine ExactValue on the financing path and a decimal on the direct path", () => {
+  const imitation = Object.create(ExactValue.prototype) as ExactValue;
+  const serialized = {
+    numerator: 1n,
+    denominator: 3n,
+  } as unknown as ExactValue;
+  for (const amount of [imitation, serialized]) {
+    expect(() =>
+      waterfallWithFinancingPrices(convertedScenario, [
+        { ...exactPrice, amount },
+      ]),
+    ).toThrow(/requires an exact financing price/);
+  }
+  const decimalScenario = input([
+    {
+      ...preferred,
+      preferred: {
+        ...preferred.preferred,
+        issuePrice: money(exactPrice.amount as unknown as string),
+      },
+    },
+  ]);
+  expect(() => waterfall(decimalScenario)).toThrow(/bounded decimal string/);
+});
+
+it("rejects missing and conflicting prices even when preferred converts", () => {
+  expect(() => waterfallWithFinancingPrices(convertedScenario, [])).toThrow(
+    /proceeds currency/,
+  );
+  expect(() =>
+    waterfallWithFinancingPrices(
+      input([
+        {
+          ...preferred,
+          preferred: { ...preferred.preferred, election: "convert" },
+        },
+      ]),
+      [exactPrice],
+    ),
+  ).toThrow(/Conflicting waterfall issue prices/);
+  expect(() =>
+    waterfallWithFinancingPrices(convertedScenario, [exactPrice, exactPrice]),
+  ).toThrow(/duplicate waterfall financing price class/);
+});
+
+it("bounds indexed financing price capture and aggregate exact arithmetic", () => {
+  expect(() =>
+    waterfallWithFinancingPrices(
+      convertedScenario,
+      Array.from({ length: 257 }, () => exactPrice),
+    ),
+  ).toThrow(/financing price count/);
+  const prices = [2n ** 600n, 3n ** 400n, 5n ** 280n].map(
+    (denominator, index) => ({
+      ...exactPrice,
+      classId: `exact-${index}`,
+      amount: ExactValue.fromRatio(1n, denominator),
+    }),
+  );
+  const classes: FinancingClass[] = prices.map(({ classId }) => ({
+    ...preferred,
+    classId,
+    outstandingShares: 1n,
+    preferred: {
+      ...preferred.preferred,
+      commonEquivalentShares: 1n,
+      issuePrice: undefined,
+    },
+  }));
+  expect(() =>
+    waterfallWithFinancingPrices({ ...convertedScenario, classes }, prices),
+  ).toThrow(/Exact value component exceeds the digit limit/);
+});
+
+it("reads the captured exact price fields and ignores custom list iteration", () => {
+  let amountReads = 0;
+  const prices = [
+    {
+      ...exactPrice,
+      get amount() {
+        return ++amountReads === 1 ? exactPrice.amount : zero;
+      },
+    },
+  ];
+  Object.defineProperty(prices, Symbol.iterator, {
+    value: function* () {
+      yield { ...exactPrice, currency: "CAD" };
+    },
+  });
+  const result = waterfallWithFinancingPrices(convertedScenario, prices);
+  expect(ratio(result.allocations[1].preferenceClaim)).toEqual([50n, 3n]);
+  expect(result.allocations[1].treatment).toBe("convert");
+  expect(amountReads).toBe(1);
 });

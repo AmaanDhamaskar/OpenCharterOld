@@ -12,8 +12,26 @@ its aggregate `commonEquivalentShares` as a whole-share count. This records its 
 the residual pool. Conversion applies to the whole class and ends its preference and participation
 cap. Compare separate scenarios to evaluate conversion breakpoints, holding the other elections
 fixed if desired. The calculator supports a single issue price per class and a single common residual
-pool. Partial elections, automatic election optimization, holder-level allocation, fractional
-share rights, dividends and other liquidation terms require separate handling by the caller.
+pool. Mixed issue prices within a class are unsupported. Partial elections, automatic election
+optimization, holder-level allocation, fractional share rights, dividends and other liquidation
+terms require separate handling by the caller.
+
+## Issue prices from financing
+
+Use `waterfall` with decimal `preferred.issuePrice` records. Trusted engine callers can use
+`waterfallWithFinancingPrices` and supply a list of `{ classId, currency, amount }` records. Pass
+an `ExactValue` directly from `priceRound().price`, `financeWithSafes().financing.price`, or a SAFE
+conversion's `price`. Match each price to its preferred class using the financing result's
+class ID and supply the currency explicitly. Confirm that all outstanding shares in that class
+use the same issue price. A class with an exact financing price omits its decimal issue price.
+Other preferred classes still supply a decimal price.
+
+The list accepts at most 256 entries and rejects unknown classes, common classes, duplicate
+entries and duplicate price sources. Each price must be a genuine positive `ExactValue` with
+each reduced component below `10^256` and must use the proceeds currency. Validation also
+applies when the class elects conversion. The calculator uses the same exact issue price for the
+preference and the cumulative participation cap. External price inputs remain bounded decimal
+strings. Displayed prices are for presentation.
 
 ## Allocation and trace
 
@@ -49,6 +67,7 @@ Sorting and a single sweep of cap thresholds bound the engine to O(n log n) work
 these fixed limits. Exact calculations use the existing `ExactValue` primitives.
 
 The golden cases document their hand calculations and cover conversion breakpoints, pari passu
-shortfalls, senior tiers, coincident caps, excess proceeds and rounding. The TypeScript module is
-internal to `@opencharter/equity` and performs no I/O or ledger writes. It uses the existing
-AGPL-3.0-or-later package and adds no dependencies or configuration.
+shortfalls, senior tiers, coincident caps, excess proceeds and rounding. Financing-price cases also
+cover recurring cash and SAFE prices that would change the payout units if rounded early. The
+TypeScript module is internal to `@opencharter/equity` and performs no I/O or ledger writes. It uses
+the existing AGPL-3.0-or-later package and adds no dependencies or configuration.
