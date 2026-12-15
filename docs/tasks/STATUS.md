@@ -188,7 +188,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T41](M2/M2-T41-simulator-controls.md) | Build the interactive Equity simulator | todo | `task/M2-T41-simulator-controls` | 0 | Wait for T03, T35, T40. |
 | [M2-T42](M2/M2-T42-scenario-language.md) | Translate financing questions to confirmed simulator inputs | todo | `task/M2-T42-scenario-language` | 0 | Wait for T40, T41. |
 | [M2-T43](M2/M2-T43-scenario-storage.md) | Isolate saved simulations and approved read-only shares | todo | `task/M2-T43-scenario-storage` | 0 | Use T102 private snapshots. Limit T43 to owner requests, recorded admin approval, scoped read-only grants, retrieval, expiry and revocation. Test exact snapshot binding and audit. |
-| [M2-T44](M2/M2-T44-saved-scenarios.md) | Save, duplicate and compare named scenarios | todo | `task/M2-T44-saved-scenarios` | 0 | Use T102 for private snapshots. Validate and recompute through T40 before saving and on reopening with the recorded source revision. |
+| [M2-T44](M2/M2-T44-saved-scenarios.md) | Save, duplicate and compare named scenarios | todo | `task/M2-T44-saved-scenarios` | 0 | Use T104 for audited private reads and the exact immutable ledger prefix. Verify the complete T40 contract and engine version before recomputation or display. |
 | [M2-T45](M2/M2-T45-scenario-sharing.md) | Approve and revoke read-only scenario links | todo | `task/M2-T45-scenario-sharing` | 0 | Wait for T43, T44. |
 | [M2-T46](M2/M2-T46-equity-exit.md) | Prove the M2 OCF and published SAFE exit tests | todo | `task/M2-T46-equity-exit` | 0 | Include exact reordered allocation checks. Compare ExactValue results by ratios or .compare, including nested trace entries. |
 | [M2-T47](M2/M2-T47-proposal-storage.md) | Store immutable validated Equity proposals | done | `task/M2-T47-proposal-storage` | 2 | PR #107 squash-merged. Immutable worker submissions with separate review and batch digests. No approval or ledger mutation. |
@@ -248,6 +248,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T101](M2/M2-T101-note-ownership.md) | Apply confirmed note conversions to scenario ownership | done | `task/M2-T101-note-ownership` | 1 | PR #175 squash-merged at 0dc39eb. Verified 19 and 6 note shares in two scenarios, separate cash issuance, and exact recurring prices through the waterfall. |
 | [M2-T102](M2/M2-T102-private-scenarios.md) | Store immutable private scenarios at an exact ledger revision | in_progress | `task/M2-T102-private-scenarios` | 0 | Sole migration executor assigned private storage and audited reads. T43 owns sharing separately. |
 | [M2-T103](M2/M2-T103-diluted-positions.md) | Reconcile fully diluted positions across stock, rights and reserves | in_progress | `task/M2-T103-diluted-positions` | 0 | Assigned the internal diluted view with no public export changes. Reuse T87 normalization and dated histories. |
+| [M2-T104](M2/M2-T104-private-scenario-reader.md) | Open an audited scenario against its exact ledger prefix | todo | `task/M2-T104-private-scenario-reader` | 0 | T102 stores the exact source revision. Separate authorized historical replay reads from the T44 UI and version-specific simulation checks. |
 
 ## Local verification environment
 
