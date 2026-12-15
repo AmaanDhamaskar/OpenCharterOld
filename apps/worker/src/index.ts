@@ -3,6 +3,7 @@ import { createExtractionRpc } from "./documents/extraction-rpc.ts";
 import { runDocumentExtraction } from "./documents/extraction-worker.ts";
 import { createSupabaseEquityAuthorizer } from "./equity-auth.ts";
 import { createHealthServer } from "./health.ts";
+import { createSupabaseHolderInstruments } from "./holder-replay/instruments.ts";
 import { createSupabaseHolderProjection } from "./holder-replay/projection.ts";
 import { createWorkerVaultOptions } from "./worker-vault.ts";
 
@@ -36,7 +37,10 @@ if (rpc) {
 const server = createHealthServer(
   createWorkerVaultOptions(companyKeys),
   { authorize: createSupabaseEquityAuthorizer(process.env) },
-  { project: createSupabaseHolderProjection(process.env) },
+  {
+    project: createSupabaseHolderProjection(process.env),
+    instruments: createSupabaseHolderInstruments(process.env),
+  },
 );
 const shutdown = new AbortController();
 function stop() {

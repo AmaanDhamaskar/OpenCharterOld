@@ -196,17 +196,23 @@ describe("worker extraction startup", () => {
         isDeepStrictEqual(body, { status: "ok" }),
         "Unexpected health response body.",
       ).toBe(true);
-      const holder = await fetch(new URL("/holder", worker.url), {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer synthetic-test-bearer",
-          "Content-Type": "application/json",
-        },
-        body: "{}",
-      });
-      expect(holder.status).toBe(503);
-      expect(holder.headers.get("Cache-Control")).toBe("no-store");
-      await expect(holder.text()).resolves.toBe("");
+      for (const path of [
+        "/holder",
+        "/holder/instruments",
+        "/holder/instruments/confirm",
+      ]) {
+        const holder = await fetch(new URL(path, worker.url), {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer synthetic-test-bearer",
+            "Content-Type": "application/json",
+          },
+          body: "{}",
+        });
+        expect(holder.status).toBe(503);
+        expect(holder.headers.get("Cache-Control")).toBe("no-store");
+        await expect(holder.text()).resolves.toBe("");
+      }
       await delay(1_100);
       await worker.stop("SIGINT");
       expect(upstream.calls.length).toBe(0);

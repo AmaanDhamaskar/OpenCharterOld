@@ -1,11 +1,11 @@
 import { z } from "zod";
 
 export const pageSize = 250;
-const rowLimit = 5_000;
+export const rowLimit = 5_000;
 const maxOffset = rowLimit - 1;
 export const ledgerByteLimit = 16 * 1024 * 1024;
 
-const id = z.guid().refine((value) => value === value.toLowerCase());
+export const id = z.guid().refine((value) => value === value.toLowerCase());
 const dateTime = z.iso.datetime({ offset: true });
 const timestamp = dateTime.refine((value) => {
   const utcWithSeconds = /T\d\d:\d\d:\d\d(?:\.\d{0,5}[1-9])?\+00:00$/u;
@@ -56,13 +56,15 @@ const payload = z.strictObject({
   position: z.int().positive().max(rowLimit),
   payload: z.unknown(),
 });
-export const replayPage = z.strictObject({
+export const holderBinding = z.strictObject({
   company_id: id,
   recipient_id: id,
   membership_id: id,
   membership_updated_at: timestamp,
   mapping_id: id,
   stakeholder_id: id,
+});
+export const replayPage = holderBinding.extend({
   stakeholder_ocf_id: z.string().min(1),
   ledger_revision: payload.shape.ledger_revision,
   row_count: z.int().positive().max(rowLimit),

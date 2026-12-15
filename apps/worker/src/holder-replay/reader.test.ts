@@ -10,6 +10,7 @@ import http, {
 } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHealthServer } from "../health.ts";
+import { createSupabaseHolderInstruments } from "./instruments.ts";
 import { createSupabaseHolderProjection } from "./projection.ts";
 import { createSupabaseHolderReplayReader } from "./reader.ts";
 
@@ -1222,5 +1223,253 @@ describe("holder-only projection", () => {
       await Promise.all([disconnected, closed]);
       expect(requestPaths()).toEqual([auth, mapping, page, auth, confirm]);
     });
+  });
+});
+
+describe("private holder instrument listener", () => {
+  const listPath = "/holder/instruments";
+  const confirmPath = listPath + "/confirm";
+  const listRpc = "/rest/v1/rpc/list_holder_instruments";
+  const confirmRpc = "/rest/v1/rpc/confirm_holder_instrument";
+  const reference = {
+    issuance_row_id: id(20),
+    security_id: "fictional-instrument-security",
+    document_id: id(21),
+    document_version_id: id(22),
+  };
+  const receipt = {
+    company_id: selection.company_id,
+    recipient_id: selection.actor_id,
+    membership_id: selection.membership_id,
+    membership_updated_at: selection.membership_updated_at,
+    mapping_id: binding.mapping_id,
+    stakeholder_id: binding.stakeholder_id,
+    references: [reference],
+  };
+  const token = bearer({ is_anonymous: false });
+  const headers = {
+    Authorization: "Bearer " + token,
+    "Content-Type": "application/json",
+  };
+  let listener: Server;
+  let listenerOrigin: string;
+
+  beforeEach(async () => {
+    listener = createHealthServer(
+      {},
+      {},
+      {
+        instruments: createSupabaseHolderInstruments({
+          ...config,
+          NEXT_PUBLIC_SUPABASE_URL: origin,
+        }),
+      },
+    );
+    listenerOrigin = await listen(listener);
+  });
+
+  afterEach(async () => close(listener));
+
+  function post(path: string, body: object = selection, signal?: AbortSignal) {
+    return fetch(listenerOrigin + path, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    });
+  }
+
+  async function denied(response: Response, status: number) {
+    expect(response.status).toBe(status);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    await expect(response.text()).resolves.toBe("");
+  }
+
+  function begin() {
+    reply(Response.json(authUser), scalar(binding));
+  }
+
+  it.each([false, true])(
+    "returns only committed references with the exact binding (confirm: %s)",
+    async (confirming) => {
+      const data = confirming
+        ? receipt
+        : {
+            ...receipt,
+            references: [
+              reference,
+              {
+                ...reference,
+                issuance_row_id: id(24),
+                security_id: "second-security-for-the-same-document",
+              },
+            ],
+          };
+      begin();
+      reply(scalar(data), Response.json(authUser), scalar(binding));
+      const response = confirming
+        ? await post(confirmPath, { ...selection, reference })
+        : await post(listPath);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("content-type")).toBe("application/json");
+      await expect(response.json()).resolves.toEqual(data);
+      expect(requestPaths()).toEqual([
+        auth,
+        mapping,
+        confirming ? confirmRpc : listRpc,
+        auth,
+        mapping,
+      ]);
+      for (const index of [0, 1, 3, 4]) {
+        expect(
+          requests[index].headers.authorization === headers.Authorization &&
+            requests[index].headers.apikey === publicKey,
+          "Auth and self-mapping must use the original bearer and public key.",
+        ).toBe(true);
+      }
+      expect(
+        requests[2].headers.authorization === "Bearer " + service &&
+          requests[2].headers.apikey === service,
+        "Only the instrument RPC receives the service credential.",
+      ).toBe(true);
+      expect(requests[2].headers.prefer).toBe("tx=commit");
+      expect(requestBody(2)).toEqual({
+        p_company_id: selection.company_id,
+        p_recipient_id: selection.actor_id,
+        p_membership_id: selection.membership_id,
+        p_membership_updated_at: selection.membership_updated_at,
+        p_mapping_id: binding.mapping_id,
+        p_stakeholder_id: binding.stakeholder_id,
+        p_verified_claims: { sub: selection.actor_id, is_anonymous: false },
+        ...(confirming
+          ? {
+              p_issuance_row_id: reference.issuance_row_id,
+              p_security_id: reference.security_id,
+              p_document_id: reference.document_id,
+              p_document_version_id: reference.document_version_id,
+            }
+          : {}),
+      });
+    },
+  );
+
+  it("returns an empty list when the holder lacks independent vault scope", async () => {
+    const empty = { ...receipt, references: [] };
+    begin();
+    reply(scalar(empty), Response.json(authUser), scalar(binding));
+    const response = await post(listPath);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(empty);
+
+    begin();
+    reply(Response.json({ code: "P0002" }, { status: 404 }));
+    await denied(await post(confirmPath, { ...selection, reference }), 503);
+  });
+
+  it.each([
+    null,
+    { ...binding, mapping_id: id(30) },
+    { ...binding, stakeholder_id: id(31) },
+    { ...binding, recipient_membership_id: id(32) },
+    {
+      ...binding,
+      recipient_membership_updated_at: "2026-12-01T12:30:00.123457+00:00",
+    },
+  ])("withholds committed references after an authority change", async (next) => {
+    begin();
+    reply(scalar(receipt), Response.json(authUser), scalar(next));
+    await denied(await post(listPath), 403);
+    expect(requestPaths()).toEqual([auth, mapping, listRpc, auth, mapping]);
+  });
+
+  it("stops before the service RPC when the exact grant cannot be proved", async () => {
+    reply(
+      Response.json(authUser),
+      scalar({ ...binding, recipient_membership_id: id(16) }),
+    );
+    await denied(await post(listPath), 403);
+    expect(requestPaths()).toEqual([auth, mapping]);
+  });
+
+  it("rejects foreign or ambiguous receipts and uncommitted audits", async () => {
+    const rejected = [
+      scalar({ ...receipt, company_id: id(16) }),
+      scalar({ ...receipt, mapping_id: id(16) }),
+      scalar({ ...receipt, membership_updated_at: undefined }),
+      scalar({ ...receipt, membership_updated_at: "2026-12-01T12:30:00Z" }),
+      scalar({ ...receipt, references: [reference, reference] }),
+      scalar({ ...receipt, references: Array(5001).fill(reference) }),
+      scalar({ ...receipt, ledger: [holder] }),
+      scalar(receipt, { "Preference-Applied": "tx=commit, tx=rollback" }),
+      Response.json({ code: "P0001" }, { status: 500 }),
+    ];
+    for (const result of rejected) {
+      begin();
+      reply(result);
+      await denied(await post(listPath), 503);
+    }
+    expect(requestPaths()).toEqual(
+      rejected.flatMap(() => [auth, mapping, listRpc]),
+    );
+  });
+
+  it.each([
+    [],
+    [{ ...reference, issuance_row_id: id(16) }],
+    [{ ...reference, security_id: "foreign-security" }],
+    [{ ...reference, document_id: id(16) }],
+    [{ ...reference, document_version_id: id(16) }],
+    [{ ...reference, document_version_id: undefined }],
+    [reference, { ...reference, issuance_row_id: id(16) }],
+  ].map((references) => ({ references })))(
+    "withholds any confirmation without one exact tuple",
+    async ({ references }) => {
+      begin();
+      reply(scalar({ ...receipt, references }));
+      await denied(await post(confirmPath, { ...selection, reference }), 503);
+      expect(requestPaths()).toEqual([auth, mapping, confirmRpc]);
+    },
+  );
+
+  it("rejects caller-selected authority and bounded input failures", async () => {
+    await denied(
+      await post(listPath, { ...selection, mapping_id: id(16) }),
+      400,
+    );
+    await denied(
+      await post(confirmPath, {
+        ...selection,
+        stakeholder_id: id(16),
+        reference,
+      }),
+      400,
+    );
+    await denied(await post(confirmPath, selection), 400);
+    await denied(
+      await post(listPath, { ...selection, extra: "x".repeat(1024) }),
+      413,
+    );
+    await denied(await post(listPath + "?holder=other"), 400);
+    await denied(await fetch(listenerOrigin + confirmPath), 405);
+    expect(requests).toHaveLength(0);
+  });
+
+  it("cancels an in-flight audited confirmation on disconnect", async () => {
+    begin();
+    const pending = new Promise<{ closed: Promise<unknown> }>((resolve) => {
+      replies.push((outgoing) => {
+        resolve({ closed: once(outgoing, "close") });
+        return null;
+      });
+    });
+    const controller = new AbortController();
+    const disconnected = expect(
+      post(confirmPath, { ...selection, reference }, controller.signal),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    const { closed } = await pending;
+    controller.abort();
+    await Promise.all([disconnected, closed]);
+    expect(requestPaths()).toEqual([auth, mapping, confirmRpc]);
   });
 });
