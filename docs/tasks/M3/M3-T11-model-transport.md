@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T11-model-transport |
 | Base | milestone/M3 |
 | Depends on | T06 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Assigned configured HTTPS model transport. Pin DNS and TLS destinations and test deadlines and denial with mocked connections only.
 
 - in_progress — Scope clarification for Node 24. Add allowImportingTsExtensions in packages/agent/tsconfig.json so local production imports can include the required .ts suffix. Exercise native Node loading.
+
+- in_review — PR #255 at d4e59b5. Hosted run 49665490182 passed. Independent review assigned. Check configured destinations, TLS binding, cancellation, redacted failures and bounded replies. T53 covers exact JSON usage values.
