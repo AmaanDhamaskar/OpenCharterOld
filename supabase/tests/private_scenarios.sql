@@ -357,5 +357,124 @@ begin
 end;
 $$;
 
+-- Check each policy explicitly. A missing deny policy would also default to denial.
+select pg_temp.scenario_assert(
+  (select count(*) = 4 from pg_catalog.pg_policy where polrelid = 'public.scenarios'::regclass),
+  'scenarios has exactly four RLS policies'
+);
+
+select pg_temp.scenario_assert(exists (
+  select 1
+  from pg_catalog.pg_policy as policy
+  where policy.polrelid = 'public.scenarios'::regclass
+    and policy.polname::text = expected.name
+    and policy.polcmd::text = expected.command
+    and policy.polroles = array[0::oid] -- PUBLIC
+    and policy.polpermissive
+    and pg_get_expr(policy.polqual, policy.polrelid) is not distinct from expected.using_expr
+    and pg_get_expr(policy.polwithcheck, policy.polrelid) is not distinct from expected.check_expr
+), expected.name || ' denies its operation for PUBLIC')
+from (values
+  ('scenarios_read', 'r', 'false', null),
+  ('scenarios_create', 'a', null, 'false'),
+  ('scenarios_change', 'w', 'false', 'false'),
+  ('scenarios_remove', 'd', 'false', null)
+) as expected(name, command, using_expr, check_expr);
+
+-- The statement trigger blocks writes before any row reaches the executor.
+-- Confirm its unconditional BEFORE UPDATE/DELETE/TRUNCATE binding without issuing TRUNCATE.
+select pg_temp.scenario_assert(exists (
+  select 1
+  from pg_catalog.pg_trigger as guard
+  where guard.tgrelid = 'public.scenarios'::regclass
+    and guard.tgname = 'scenarios_append_only'
+    and guard.tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure
+    and guard.tgenabled in ('O', 'A')
+    and guard.tgtype = (2 | 8 | 16 | 32) -- BEFORE STATEMENT, DELETE, UPDATE, TRUNCATE
+    and guard.tgqual is null
+    and guard.tgattr = ''::int2vector
+    and not guard.tgisinternal
+), 'scenarios has an enabled unconditional append-only statement trigger');
+
+do $
+declare
+  fixture public.scenarios;
+  new_submission uuid := pg_temp.scenario_id('rls-insert');
+  db_role text;
+  security_active boolean;
+  privileges_available boolean;
+  visible_rows bigint;
+  insert_denied boolean;
+  update_plan jsonb;
+  delete_plan jsonb;
+begin
+  select * into strict fixture
+  from public.scenarios
+  where company_id = pg_temp.scenario_id('home')
+    and owner_membership_id = pg_temp.scenario_id('admin-grant')
+    and submission_id = pg_temp.scenario_id('submission');
+
+  perform pg_temp.scenario_assert(exists (
+    select 1 from pg_catalog.pg_class
+    where oid = 'public.scenarios'::regclass and relowner = current_user::regrole
+  ) and not row_security_active('public.scenarios'::regclass), 'append-only cases run as table owner outside RLS');
+
+  perform pg_temp.scenario_denied(format(
+    'update public.scenarios set name = %L where company_id = %L and id = %L',
+    'Fictional Rename', fixture.company_id, fixture.id
+  ), '55000', 'table owner cannot update a stored scenario');
+  perform pg_temp.scenario_denied(format(
+    'delete from public.scenarios where company_id = %L and id = %L', fixture.company_id, fixture.id
+  ), '55000', 'table owner cannot delete a stored scenario');
+
+  grant select, insert, update, delete on public.scenarios to anon, authenticated;
+  -- The source trigger runs before the INSERT policy and can plan this lookup.
+  grant select (company_id, ledger_revision) on public.equity_postings to anon, authenticated;
+  foreach db_role in array array['anon', 'authenticated'] loop
+    perform set_config('request.jwt.claims', case when db_role = 'authenticated' then
+      jsonb_build_object('sub', fixture.owner_id, 'is_anonymous', false)::text
+      else '{}' end, true);
+    execute format('set local role %I', db_role);
+
+    security_active := current_user = db_role and row_security_active('public.scenarios'::regclass);
+    select bool_and(has_table_privilege('public.scenarios', privilege)) into privileges_available
+    from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as privileges(privilege);
+
+    select count(*) into visible_rows from public.scenarios
+    where company_id = fixture.company_id and id = fixture.id;
+
+    insert_denied := false;
+    begin
+      insert into public.scenarios (
+        company_id, owner_id, owner_membership_id, owner_membership_updated_at, submission_id,
+        name, ledger_revision, envelope
+      ) values (
+        fixture.company_id, fixture.owner_id, fixture.owner_membership_id, fixture.owner_membership_updated_at,
+        new_submission, fixture.name, fixture.ledger_revision, fixture.envelope
+      );
+    exception when insufficient_privilege then
+      insert_denied := sqlerrm = 'new row violates row-level security policy for table "scenarios"';
+    end;
+
+    -- Plan each write without executing the append-only trigger or requiring SELECT for a row filter.
+    execute 'explain (format json) update public.scenarios set name = ''Fictional Rename''' into update_plan;
+    execute 'explain (format json) delete from public.scenarios' into delete_plan;
+    reset role;
+
+    perform pg_temp.scenario_assert(security_active and privileges_available, db_role || ' uses RLS with table grants');
+    perform pg_temp.scenario_assert(visible_rows = 0, db_role || ' cannot select the stored scenario');
+    perform pg_temp.scenario_assert(insert_denied, db_role || ' cannot insert under RLS');
+    perform pg_temp.scenario_assert(update_plan #>> '{0,Plan,Plans,0,One-Time Filter}' = 'false',
+      db_role || ' UPDATE plan denies all rows under RLS');
+    perform pg_temp.scenario_assert(delete_plan #>> '{0,Plan,Plans,0,One-Time Filter}' = 'false',
+      db_role || ' DELETE plan denies all rows under RLS');
+  end loop;
+  -- Restore the exact grants and role settings by rolling back this block.
+  raise sqlstate 'P0098';
+exception when sqlstate 'P0098' then
+  null;
+end;
+$;
+
 set constraints public.equity_postings_complete immediate;
 set constraints public.equity_postings_complete deferred;
