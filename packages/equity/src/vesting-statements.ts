@@ -257,6 +257,58 @@ function validateContingentSchedules(schedules: readonly Schedule[]) {
   reject(failure);
 }
 
+function* readStatements(terms: JsonFields) {
+  const records = recordList(terms, "statements");
+  if (records.length > maxTranches) reject("calculation_limit");
+  const ordered = records
+    .slice()
+    .sort((left, right) => Number(left.order) - Number(right.order));
+
+  let cumulative = zero;
+  let remainingWork = maxTranches;
+  for (const [index, statement] of ordered.entries()) {
+    const statementOrder = index + 1;
+    if (statement.order !== statementOrder) reject("invalid_order");
+    const fraction = readPercentage(textField(statement, "percentage")!);
+    const next = cumulative.add(fraction);
+    if (next.compare(one) > 0) reject("invalid_total_percentage");
+
+    const fields = recordField(statement, "schedule");
+    const schedule = fields && readSchedule(fields, fraction);
+    remainingWork -= schedule
+      ? schedule.occurrences + Number(!!schedule.cliff)
+      : 1;
+    if (remainingWork < 0) reject("calculation_limit");
+
+    const eventCondition = recordField(statement, "event_condition");
+    const eventId = eventCondition && textField(eventCondition, "event_id")!;
+    yield { statementOrder, cumulative, fraction, eventId, schedule };
+    cumulative = next;
+  }
+  if (cumulative.compare(one) !== 0) reject("invalid_total_percentage");
+}
+
+/** Check an OCF schema-validated v2 template before any grant uses it. */
+export function validateVestingStatementTemplate(
+  terms: JsonFields,
+): { ok: true } | Failure {
+  try {
+    if (terms.object_type !== "VESTING_TERMS" || !terms.statements)
+      reject("unsupported_terms");
+    const schedules: Schedule[] = [];
+    for (const { schedule } of readStatements(terms)) {
+      if (schedule) schedules.push(schedule);
+    }
+    // No grant date exists yet. Require a feasible commencement for the chain.
+    if (schedules.length > 0) validateContingentSchedules(schedules);
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof VestingStatementError)
+      return { ok: false, code: error.code, message: error.message };
+    throw error;
+  }
+}
+
 function expandSchedule(
   schedule: Schedule,
   fraction: ExactValue,
@@ -359,51 +411,32 @@ function resolve(
   let anchor = parseVestingStatementDay(start);
   const commencementDay = vestingStatementDayOfMonth(anchor);
   const events = eventsFor(snapshot, securityId);
-  const records = recordList(terms, "statements");
-  if (records.length > maxTranches) reject("calculation_limit");
-  const ordered = records
-    .slice()
-    .sort((left, right) => Number(left.order) - Number(right.order));
-
   const tranches: VestingStatementTranche[] = [];
   const unresolved: UnresolvedVestingStatement[] = [];
   const pendingDateBounds: PendingVestingDateBound[] = [];
   const pendingSchedules: Schedule[] = [];
-  let cumulative = zero;
   let allocated = 0n;
-  let remainingWork = maxTranches;
 
   function allocate(through: ExactValue): ExactValue {
-    const next = grantQuantity
-      .multiply(cumulative.add(through))
-      .round(shareScale, "floor");
+    const next = grantQuantity.multiply(through).round(shareScale, "floor");
     const quantity = ExactValue.fromRatio(next - allocated, quantumDenominator);
     allocated = next;
     return quantity;
   }
 
-  for (const [index, statement] of ordered.entries()) {
-    const statementOrder = index + 1;
-    if (statement.order !== statementOrder) reject("invalid_order");
-    const fraction = readPercentage(textField(statement, "percentage")!);
-    const next = cumulative.add(fraction);
-    if (next.compare(one) > 0) reject("invalid_total_percentage");
-
-    const eventCondition = recordField(statement, "event_condition");
-    const eventId = eventCondition && textField(eventCondition, "event_id")!;
+  for (const {
+    statementOrder,
+    cumulative,
+    fraction,
+    eventId,
+    schedule,
+  } of readStatements(terms)) {
     const event = eventId === undefined ? undefined : events.get(eventId);
     const source = {
       statementOrder,
       ...(eventId === undefined ? {} : { eventId }),
       ...(event ? { eventTransactionId: event.id } : {}),
     };
-    const fields = recordField(statement, "schedule");
-    const schedule = fields && readSchedule(fields, fraction);
-    remainingWork -= schedule
-      ? schedule.occurrences + Number(!!schedule.cliff)
-      : 1;
-    if (remainingWork < 0) reject("calculation_limit");
-
     let points;
     if (schedule) {
       if (commencementDate === undefined) {
@@ -433,7 +466,7 @@ function resolve(
       event?.date ?? (eventId === undefined ? undefined : issuance.date);
     let pendingQuantity = zero;
     for (const point of points ?? [{ date: undefined, through: fraction }]) {
-      const quantity = allocate(point.through);
+      const quantity = allocate(cumulative.add(point.through));
       if (quantity.compare(zero) <= 0) continue;
       const date =
         gateDate && (!point.date || gateDate > point.date)
@@ -454,9 +487,7 @@ function resolve(
     }
     if (reason)
       unresolved.push({ ...source, reason, quantity: pendingQuantity });
-    cumulative = next;
   }
-  if (cumulative.compare(one) !== 0) reject("invalid_total_percentage");
   if (pendingSchedules.length > 0)
     validateContingentSchedules(pendingSchedules);
 

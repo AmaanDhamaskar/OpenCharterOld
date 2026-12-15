@@ -3,6 +3,10 @@ import chaining from "../test/golden/vesting-statement-chaining.json" with { typ
 import golden from "../test/golden/vesting-statements.json" with { type: "json" };
 import { ExactValue } from "./exact-value.ts";
 import { buildOcfIndex } from "./ocf/reference-index.ts";
+import {
+  validateOcfObject,
+  validateVestingStatementTemplate,
+} from "./validation.ts";
 import { resolveVestingStatements } from "./vesting-statements.ts";
 import type { VestingStatementResolution } from "./vesting-statements.ts";
 
@@ -112,6 +116,53 @@ function assertConserved(result: VestingStatementResolution) {
   }
   expect(total.compare(result.grantQuantity)).toBe(0);
 }
+
+describe("validateVestingStatementTemplate", () => {
+  function validateTemplate(statements: unknown[]) {
+    const terms = validateOcfObject(template(statements));
+    if (!terms.ok) throw new Error(`Invalid synthetic fixture: ${terms.code}`);
+    return validateVestingStatementTemplate(terms.value);
+  }
+
+  it("accepts ten exact allocations of one tenth", () => {
+    const statements = Array.from({ length: 10 }, (_, index) => ({
+      ...milestone,
+      order: index + 1,
+      percentage: "0.1",
+    })).reverse();
+    expect(validateTemplate(statements)).toEqual({ ok: true });
+  });
+
+  it.each([
+    {
+      code: "invalid_total_percentage",
+      statement: { ...milestone, percentage: "0.75" },
+    },
+    {
+      code: "unsupported_schedule",
+      statement: {
+        ...scheduled,
+        schedule: {
+          ...monthly,
+          period_type: "DAYS",
+          vesting_day_of_month: "LAST_DAY_OF_MONTH",
+        },
+      },
+    },
+    {
+      code: "invalid_cliff",
+      statement: {
+        ...scheduled,
+        schedule: {
+          ...monthly,
+          cliff: { length: 4, period_type: "MONTHS", percentage: "0.5" },
+        },
+      },
+    },
+  ])("rejects $code before commencement", ({ code, statement }) => {
+    expect(validateTemplate([statement])).toMatchObject({ ok: false, code });
+  });
+});
 
 describe("resolveVestingStatements", () => {
   const goldenRecords = [
