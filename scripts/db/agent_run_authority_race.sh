@@ -6,16 +6,16 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 fail() { echo "$*" >&2; exit 1; }
 [[ $# -eq 0 ]] || fail 'Usage: bash scripts/db/agent_run_authority_race.sh'
 
-migration=supabase/migrations/20261201004000_agent_run_authority.sql
-[[ -f "$migration" ]] || fail 'The agent run authority migration is missing.'
+migration=supabase/migrations/20261201004100_agent_history.sql
+[[ -f "$migration" ]] || fail 'The agent history migration is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail 'The pinned local Supabase Postgres image is required.'
 
 work=$(mktemp -d)
 container=''
-revoker_pid=''
-creator_pid=''
+writer_pid=''
+contender_pid=''
 cleanup() {
   local status=$?
   exec 3>&-
@@ -23,8 +23,8 @@ cleanup() {
     echo 'Could not remove the disposable agent run test container.' >&2
     status=1
   fi
-  if [[ -n "$revoker_pid" ]]; then wait "$revoker_pid" || true; fi
-  if [[ -n "$creator_pid" ]]; then wait "$creator_pid" || true; fi
+  if [[ -n "$writer_pid" ]]; then wait "$writer_pid" || true; fi
+  if [[ -n "$contender_pid" ]]; then wait "$contender_pid" || true; fi
   rm -r -- "$work"
   exit "$status"
 }
@@ -80,7 +80,8 @@ SQL
   cat <<'SQL'
 insert into auth.users (id, email_confirmed_at)
 select md5(who)::uuid, now() from unnest(array['admin', 'member']) as users(who);
-insert into auth.sessions (id, user_id) values (md5('member-session')::uuid, md5('member')::uuid);
+insert into auth.sessions (id, user_id)
+select md5(who || '-session')::uuid, md5(who)::uuid from unnest(array['admin', 'member']) as users(who);
 insert into public.companies (id, name) values (md5('tenant')::uuid, 'Fictional Run Company');
 insert into public.memberships (id, company_id, user_id, role, workspace_scopes, updated_at)
 values
@@ -98,20 +99,41 @@ create_run="public.create_agent_run(md5('tenant')::uuid, md5('member')::uuid,
 sql creator -c "begin; $member_claims set local role authenticated; select run_id from $create_run; rollback;" >/dev/null 2>&1 ||
   fail 'The exact synthetic grant could not create a run in the rollback check.'
 
-mkfifo "$work/revoker.in"
-sql revoker < "$work/revoker.in" > "$work/revoker.out" 2>/dev/null &
-revoker_pid=$!
-exec 3> "$work/revoker.in"
+start_writer() {
+  local writer=$1 setup=$2 message=$3 attempt
+  mkfifo "$work/$writer.in"
+  sql "$writer" < "$work/$writer.in" > "$work/$writer.out" 2>/dev/null &
+  writer_pid=$!
+  exec 3> "$work/$writer.in"
+  printf '%s\n' 'begin;' "$setup" '\echo ready' >&3
+  for attempt in {1..100}; do
+    if grep -Fxq ready "$work/$writer.out"; then return; fi
+    kill -0 "$writer_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  fail "$message"
+}
+
+wait_for_blocker() {
+  local contender=$1 writer=$2 message=$3 attempt
+  for attempt in {1..100}; do
+    if [[ $(sql observer -v "contender=$contender" -v "writer=$writer" 3>&- 2>/dev/null <<'SQL'
+select exists (
+  select 1 from pg_stat_activity as contender, pg_stat_activity as writer
+  where contender.application_name = :'contender' and writer.application_name = :'writer'
+    and writer.pid = any (pg_blocking_pids(contender.pid))
+);
+SQL
+    ) == t ]]; then return; fi
+    kill -0 "$contender_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  fail "$message"
+}
+
 # Pause after the revoker's first lock, before it can reach the membership.
-printf '%s\n' 'begin;' \
-  "select id from public.companies where id = md5('tenant')::uuid for update;" '\echo ready' >&3
-ready=false
-for attempt in {1..100}; do
-  if grep -Fxq ready "$work/revoker.out"; then ready=true; break; fi
-  kill -0 "$revoker_pid" 2>/dev/null || break
-  sleep 0.05
-done
-[[ "$ready" == true ]] || fail 'The revoker did not acquire the company lock.'
+start_writer revoker "select id from public.companies where id = md5('tenant')::uuid for update;" \
+  'The revoker did not acquire the company lock.'
 
 sql creator 3>&- >/dev/null 2>&1 <<SQL &
 begin;
@@ -127,22 +149,9 @@ end;
 \$\$;
 commit;
 SQL
-creator_pid=$!
+contender_pid=$!
 
-blocked=false
-for attempt in {1..100}; do
-  if [[ $(sql observer 3>&- 2>/dev/null <<'SQL'
-select exists (
-  select 1 from pg_stat_activity as creator, pg_stat_activity as revoker
-  where creator.application_name = 'creator' and revoker.application_name = 'revoker'
-    and revoker.pid = any (pg_blocking_pids(creator.pid))
-);
-SQL
-  ) == t ]]; then blocked=true; break; fi
-  kill -0 "$creator_pid" 2>/dev/null || break
-  sleep 0.05
-done
-[[ "$blocked" == true ]] || fail 'Run creation did not wait behind the revoker.'
+wait_for_blocker creator revoker 'Run creation did not wait behind the revoker.'
 
 cat >&3 <<'SQL'
 select set_config('request.jwt.claims',
@@ -153,10 +162,10 @@ commit;
 \q
 SQL
 exec 3>&-
-wait "$revoker_pid" || fail 'The approved revocation failed while the run was waiting.'
-revoker_pid=''
-wait "$creator_pid" || fail 'The waiting run did not receive the expected authority denial.'
-creator_pid=''
+wait "$writer_pid" || fail 'The approved revocation failed while the run was waiting.'
+writer_pid=''
+wait "$contender_pid" || fail 'The waiting run did not receive the expected authority denial.'
+contender_pid=''
 
 sql observer >/dev/null 2>&1 <<'SQL' || fail 'The revocation race left unexpected database state.'
 do $$
@@ -175,3 +184,57 @@ end;
 $$;
 SQL
 echo 'Run creation waited for the approved revocation and rejected the stale grant.'
+
+admin_grant="md5('tenant')::uuid, md5('admin')::uuid, md5('admin-grant')::uuid, '2026-01-01T00:00:00Z',
+  'compliance', 'compliance_obligations'"
+admin_claims="jsonb_build_object('sub', md5('admin')::uuid, 'role', 'authenticated',
+  'is_anonymous', false, 'session_id', md5('admin-session')::uuid)"
+history_run=$(sql setup 2>/dev/null <<SQL
+begin;
+select set_config('request.jwt.claims', ($admin_claims)::text, true) as claims \gset
+set local role authenticated;
+select run_id from public.create_agent_run($admin_grant, md5('history-request')::uuid);
+commit;
+SQL
+) || fail 'Could not create the synthetic history run.'
+[[ "$history_run" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
+  fail 'The history run did not return a single run UUID.'
+
+append_event="set local role service_role;
+select * from public.append_agent_run_event($admin_grant, '$history_run', $admin_claims,
+  1, md5('history-payload')::uuid, 'checkpoint',
+  '{\"formatVersion\":1,\"nonce\":\"AAAAAAAAAAAAAAAA\",\"ciphertext\":\"\",\"tag\":\"AAAAAAAAAAAAAAAAAAAAAA\"}');"
+
+# Keep the first receipt uncommitted until the observer sees the exact retry waiting.
+start_writer appender "$append_event" 'The first history append did not reach its pause before commit.'
+sql retry 3>&- > "$work/retry.out" 2>/dev/null <<SQL &
+begin;
+$append_event
+commit;
+SQL
+contender_pid=$!
+wait_for_blocker retry appender 'The exact history retry did not wait behind the original append.'
+
+printf '%s\n' 'commit;' '\q' >&3
+exec 3>&-
+wait "$writer_pid" || fail 'The original history append could not commit.'
+writer_pid=''
+wait "$contender_pid" || fail 'The waiting history retry did not return the original receipt.'
+contender_pid=''
+
+mapfile -t appender_output < "$work/appender.out"
+mapfile -t retry_output < "$work/retry.out"
+[[ ${#appender_output[@]} == 2 && ${#retry_output[@]} == 1 &&
+  -n "${appender_output[0]}" && "${appender_output[0]}" == "${retry_output[0]}" ]] ||
+  fail 'The history append and retry did not return identical single receipts.'
+
+stored_receipt=$(sql observer -v "run_id=$history_run" 2>/dev/null <<'SQL'
+select e.company_id, e.run_id, e.sequence, e.payload_id, e.purpose, r.actor_id, e.created_at
+from opencharter_private.agent_run_events as e
+join opencharter_private.agent_runs as r on r.company_id = e.company_id and r.id = e.run_id
+where e.company_id = md5('tenant')::uuid and e.run_id = :'run_id'::uuid;
+SQL
+) || fail 'Could not verify the stored history event.'
+[[ "$stored_receipt" == "${appender_output[0]}" ]] ||
+  fail 'The history run did not retain exactly one event matching the original receipt.'
+echo 'The overlapping history append returned the original receipt and retained one event.'
