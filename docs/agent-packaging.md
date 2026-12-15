@@ -13,9 +13,9 @@ imports belong inside `packages/agent/src/models`. Keep provider and service cre
 worker and out of browser-visible environment variables.
 
 Importing the package only loads graph primitives. Worker startup and model configuration are
-unchanged, and an unconfigured deployment or one with a zero model budget can load the package
-without a model key. The package import reads no model settings and starts no graph, provider client,
-tracing session or background job.
+unchanged. An unconfigured deployment or one with `LLM_ENABLED=0` or a zero model budget can
+load the package without a model key. The package import reads no model settings and starts no
+graph, provider client, tracing session or background job.
 
 The packaging change adds workspace links only. The linked OpenCharter packages are
 AGPL-3.0-or-later. The existing LangGraph, LangChain Core and Zod dependencies are MIT.

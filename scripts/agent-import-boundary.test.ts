@@ -32,13 +32,48 @@ type PackageManifest = Partial<
   Record<(typeof dependencyFields)[number], Record<string, string>>
 >;
 
-function declaredDependencies(manifest: PackageManifest) {
+function resolveDependencyAlias(path: string, version: string) {
+  const localTarget =
+    /^(?:file|link):(.+)$/.exec(version)?.[1] ??
+    /^(?:workspace:)?(\.\.?\/.+)$/.exec(version)?.[1];
+  if (localTarget) {
+    const target = repositoryPath(resolve(root, dirname(path), localTarget));
+    return target === agent ? "@opencharter/agent" : target;
+  }
+  return (
+    /^npm:((?:@[^/@]+\/)?[^/@]+)(?:@.*)?$/.exec(version)?.[1] ??
+    /^workspace:((?:@[^/@]+\/)?[^/@]+)@.+$/.exec(version)?.[1]
+  );
+}
+
+function declaredDependencies(path: string, manifest: PackageManifest) {
   return dependencyFields.flatMap((field) =>
     Object.entries(manifest[field] ?? {}).map(([name, version]) => ({
       name,
-      alias: /^npm:((?:@[^/@]+\/)?[^/@]+)(?:@.*)?$/.exec(version)?.[1],
+      alias: resolveDependencyAlias(path, version),
     })),
   );
+}
+
+function readDependencies(path: string) {
+  return declaredDependencies(
+    path,
+    JSON.parse(readFileSync(join(root, path), "utf8")) as PackageManifest,
+  );
+}
+
+function manifestViolations(
+  path: string,
+  dependencies: ReturnType<typeof declaredDependencies>,
+) {
+  const forbidden = dependencies.filter(({ name, alias = name }) =>
+    [name, alias].some((specifier) =>
+      providerSdk.test(specifier)
+        ? !within(path, agent)
+        : deniedImport(path, specifier),
+    ),
+  );
+  return forbidden.map(() => path + ": private module dependency");
 }
 
 function deniedImport(path: string, specifier: string) {
@@ -85,8 +120,10 @@ function moduleSpecifier(node: ts.Node): ts.Node | undefined {
 function sourceViolations(
   path: string,
   source: string,
-  dependencies: ReturnType<typeof declaredDependencies> = [],
+  packageDependencies: ReturnType<typeof declaredDependencies> = [],
+  rootDependencies: ReturnType<typeof declaredDependencies> = [],
 ) {
+  const dependencies = [...packageDependencies, ...rootDependencies];
   const ast = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   const violations = new Set<string>();
   function visit(node: ts.Node) {
@@ -198,7 +235,7 @@ test.each([
     source: 'export * from "@fixture/model-client/resources/chat";',
   },
 ])("restricts aliased provider access ($source)", ({ manifest, source }) => {
-  const dependencies = declaredDependencies(manifest);
+  const dependencies = declaredDependencies(agent + "/package.json", manifest);
   const violations = sourceViolations(
     agent + "/src/run.ts",
     source,
@@ -210,8 +247,69 @@ test.each([
   ).toEqual([]);
 });
 
+test("rejects a provider alias declared at the workspace root", () => {
+  const manifest = "package.json";
+  const dependencies = declaredDependencies(manifest, {
+    devDependencies: { "model-client": "npm:openai@^6.0.0" },
+  });
+  expect(manifestViolations(manifest, dependencies)).toEqual([
+    "package.json: private module dependency",
+  ]);
+  const source = 'export * from "model-client/resources/chat";';
+  for (const path of [worker + "/src/run.ts", "packages/core/src/client.ts"]) {
+    expect(sourceViolations(path, source, [], dependencies)).toEqual([
+      "private module import",
+    ]);
+  }
+});
+
+test.each([
+  ["apps/web", "workspace:@opencharter/agent@*"],
+  ["packages/core", "workspace:../agent"],
+  ["apps/web", "workspace:../../packages/core/../agent"],
+  ["apps/web", "file:../../packages/agent"],
+  ["packages/core", "link:../agent/"],
+  ["packages/core", "../agent"],
+])("rejects a private workspace alias from %s (%s)", (directory, version) => {
+  const manifest = directory + "/package.json";
+  const dependencies = declaredDependencies(manifest, {
+    dependencies: { "@fixture/runtime": version },
+  });
+  expect(manifestViolations(manifest, dependencies)).toEqual([
+    manifest + ": private module dependency",
+  ]);
+  const path = directory + "/src/runtime.ts";
+  const sources = [
+    'import "@fixture/runtime";',
+    'export * from "@fixture/runtime/src";',
+  ];
+  for (const source of sources) {
+    expect(sourceViolations(path, source, dependencies)).toEqual([
+      "private module import",
+    ]);
+  }
+});
+
+test("accepts workspace aliases to permitted package exports", () => {
+  const manifest = worker + "/package.json";
+  const dependencies = declaredDependencies(manifest, {
+    dependencies: {
+      runtime: "workspace:../../packages/agent",
+      contracts: "workspace:@opencharter/core@*",
+    },
+  });
+  expect(manifestViolations(manifest, dependencies)).toEqual([]);
+  const path = worker + "/src/run.ts";
+  const imports = 'import "runtime"; import "contracts";';
+  expect(sourceViolations(path, imports, dependencies)).toEqual([]);
+  const privateImport = 'import "runtime/src";';
+  expect(sourceViolations(path, privateImport, dependencies)).toEqual([
+    "private module import",
+  ]);
+});
+
 test("accepts imports whose names share a prefix with a provider alias", () => {
-  const dependencies = declaredDependencies({
+  const dependencies = declaredDependencies(agent + "/package.json", {
     dependencies: {
       "model-client": "npm:openai",
       "@fixture/model-client": "npm:@anthropic-ai/sdk",
@@ -258,7 +356,8 @@ test("the signing package can load the worker's encryption key", () => {
 });
 
 test("workspace source and manifests respect the agent import boundary", () => {
-  const violations: string[] = [];
+  const rootDependencies = readDependencies("package.json");
+  const violations = manifestViolations("package.json", rootDependencies);
   for (const parent of ["apps", "packages"]) {
     const entries = readdirSync(join(root, parent), { withFileTypes: true });
     for (const entry of entries) {
@@ -268,21 +367,9 @@ test("workspace source and manifests respect the agent import boundary", () => {
       const manifest = join(directory, "package.json");
       if (!ts.sys.fileExists(manifest)) continue;
 
-      const dependencies = declaredDependencies(
-        JSON.parse(readFileSync(manifest, "utf8")) as PackageManifest,
-      );
       const manifestPath = repositoryPath(manifest);
-      for (const { name, alias } of dependencies) {
-        if (
-          [name, alias ?? name].some((specifier) =>
-            providerSdk.test(specifier)
-              ? !within(manifestPath, agent)
-              : deniedImport(manifestPath, specifier),
-          )
-        ) {
-          violations.push(manifestPath + ": private module dependency");
-        }
-      }
+      const dependencies = readDependencies(manifestPath);
+      violations.push(...manifestViolations(manifestPath, dependencies));
 
       const files = ts.sys.readDirectory(
         directory,
@@ -296,6 +383,7 @@ test("workspace source and manifests respect the agent import boundary", () => {
           path,
           readFileSync(file, "utf8"),
           dependencies,
+          rootDependencies,
         );
         for (const reason of reasons) {
           violations.push(path + ": " + reason);

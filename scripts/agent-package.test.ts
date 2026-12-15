@@ -10,7 +10,8 @@ const agentEntry = join(root, "packages/agent/src/index.ts");
 
 test.each([
   { name: "unconfigured", env: {} },
-  { name: "disabled", env: { LLM_MONTHLY_BUDGET_USD: "0" } },
+  { name: "disabled", env: { LLM_ENABLED: "0" } },
+  { name: "zero-budget", env: { LLM_MONTHLY_BUDGET_USD: "0" } },
 ])("the $name worker can load and run a local graph", ({ env }) => {
   const result = spawnSync(
     process.execPath,
