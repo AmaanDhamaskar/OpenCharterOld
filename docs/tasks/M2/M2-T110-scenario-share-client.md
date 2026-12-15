@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T110-scenario-share-client |
 | Base | milestone/M2 |
 | Depends on | T04, T43, T80, T88, T104, T106 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 requires a final workspace and bearer check after the grant read and broader recovery tests.
 
 - changes_requested — Fix 1 assigned. Detect session changes during the last grant read and verify recovery for both request and revocation without a retry.
+
+- in_review — PR #191 at 0293a33. Hosted run 49496471821 passed. Round 2 assigned to confirm the final session check and read-only recovery of each action.
