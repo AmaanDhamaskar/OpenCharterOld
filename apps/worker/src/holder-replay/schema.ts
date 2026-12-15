@@ -7,11 +7,13 @@ export const ledgerByteLimit = 16 * 1024 * 1024;
 const id = z.guid().refine((value) => value === value.toLowerCase());
 const timestampFormat =
   /^(?!0000-)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{0,5}[1-9])?\+00:00$/u;
-const timestamp = z.iso.datetime({ offset: true }).regex(timestampFormat);
-const revision = z
-  .string()
-  .regex(/^(0|[1-9]\d{0,18})(?![\s\S])/u)
-  .refine((value) => value.length < 19 || value <= "9223372036854775807");
+const dateTime = z.iso.datetime({ offset: true });
+const timestamp = dateTime.regex(timestampFormat);
+const decimal = z.string().regex(/^(0|[1-9]\d{0,18})(?![\s\S])/u);
+const maxRevision = "9223372036854775807";
+const revision = decimal.refine(
+  (value) => value.length < 19 || value <= maxRevision,
+);
 
 export const holderSelection = z.strictObject({
   company_id: id,
@@ -40,10 +42,11 @@ const adminMapping = z.strictObject({
   mapping: assignment.nullable(),
   revision,
 });
-const adminLookup = adminMapping.refine(
-  ({ mapping, revision }) => mapping === null || revision !== "0",
-);
-export const mappingResponse = z.union([adminLookup, assignment.nullable()]);
+const adminLookup = adminMapping.refine(({ mapping, revision }) => {
+  return mapping === null || revision !== "0";
+});
+const holderLookup = assignment.nullable();
+export const mappingResponse = z.union([adminLookup, holderLookup]);
 
 const payload = z.strictObject({
   ledger_revision: revision.refine((value) => value !== "0"),
