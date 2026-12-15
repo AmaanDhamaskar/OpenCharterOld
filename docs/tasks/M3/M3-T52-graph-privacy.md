@@ -28,6 +28,8 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] Ensure the upstream runtimes consume only callback-free verified configuration. Avoid retaining mutable ambient tracing and diagnostic settings, including accessor-backed values across nested dispatch. Reject unsupported contexts or run with an isolated safe context. Document which trusted construction and explicit configuration the worker must use.
+- [ ] Demonstrate fake chat and real compiled graph behavior under an inherited callback accessor that changes on a second read. Include async and nested callers. Preserve the existing positional, explicit options, environment, network and native Node coverage.
 - [ ] Inspect the pinned upstream implementations. Provide a reusable guard that fails closed before any graph or model operation could enable LangSmith or other automatic remote tracing. Account for inherited callbacks and ambient tracing context as well as explicit environment flags. Never mutate global configuration or rely on caller-provided environment values to certify the real process. Distinguish unsafe configuration using fixed diagnostics only.
 - [ ] Exercise a real compiled LangGraph and fake chat under disabled and adversarial ambient settings. Verify that no implicit network, sensitive console output or tracing callback occurs. Mock network sinks before testing. Include late changes and concurrent runs. Document mandatory integration points, runtime assumptions, provider I/O separation and remaining limitations.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
@@ -60,3 +62,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #252 at b922c57. Hosted run 49669382237 passed. Independent review assigned. Round 3 covers chat and graph option checks, callback removal and source links.
 
 - changes_requested — Round 3 on PR #252. LangChain and LangGraph can reread changing inherited callbacks after validation.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I confirmed nested calls reuse the ambient context after inspection. Require isolation through dispatch and asynchronous execution. Reassign on PR #252 at b922c57 for fresh review.
