@@ -93,7 +93,7 @@ function stockVesting(instruments: Instruments, awards: AwardVestingBalances) {
   function fail(id: string): never {
     throw new StockScheduleLimit(id);
   }
-  const earlyBySecurity = new Map(
+  const earlyBySecurity = new Map<string, EarlyExercise>(
     awards.stockRestrictions.map((restriction) => [
       restriction.issuance.security_id,
       restriction,
