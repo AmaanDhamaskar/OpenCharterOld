@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import type { IncomingMessage } from "node:http";
 import type { RequestOptions } from "node:https";
 import { PassThrough, Readable } from "node:stream";
-import type { PeerCertificate } from "node:tls";
+import type { DetailedPeerCertificate } from "node:tls";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readModelSettings } from "../settings/index.ts";
 import { isPublicAddress, providerDestination } from "./destination.ts";
@@ -183,12 +183,12 @@ describe("model transport", () => {
     expect(
       options.checkServerIdentity?.(fixtureIpv4, {
         subjectaltname: "DNS:models.example.invalid",
-      } as PeerCertificate),
+      } as DetailedPeerCertificate),
     ).toBeUndefined();
     expect(
       options.checkServerIdentity?.(fixtureIpv4, {
         subjectaltname: "IP Address:" + fixtureIpv4,
-      } as PeerCertificate),
+      } as DetailedPeerCertificate),
     ).toMatchObject({ code: "ERR_TLS_CERT_ALTNAME_INVALID" });
 
     expect(await requestModelJson(config, "default", "{}")).toEqual({
