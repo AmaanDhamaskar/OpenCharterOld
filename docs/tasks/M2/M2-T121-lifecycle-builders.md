@@ -49,3 +49,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #198 at 5c0e2c5. Hosted run 49513139390 passed. Independent review 3 assigned. Check prior fixes and whether an existing same-day retirement can hide an unsupported backdated vesting action.
 
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — The checkpoint includes every approved event at the cutoff, so a retired lot can disappear before its vesting result is checked. Reject ambiguous proposals when an approved retirement consumes that lot on the same date. Preserve valid earlier dates and independent lots.
+
+- changes_requested — Revised task assigned on 5c0e2c5. Reject ambiguous same-day retirements already in the approved snapshot.
