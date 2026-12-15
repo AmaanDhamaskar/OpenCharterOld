@@ -1,0 +1,55 @@
+# Equity posting preview
+
+Use `previewEquityPosting(snapshot, input, exportDates)` from
+`@opencharter/equity/server`. Supply the same authorized, complete
+[T73 ledger snapshot and evidence](equity-reading.md#include-authorized-posted-evidence)
+for all calculations. The snapshot includes each ordered row's source and
+original OCF payload.
+
+- During preparation, T27 passes `{ stage: "prepare", draft }`. Supply
+  `companyId`, `expectedRevision`, `intent`, `source`, `objects`, `evidence`
+  and `importContext` from the verified command and exact selected contents.
+  For a native posting, supply `native` and a null import context. For an import
+  at revision `"0"`, supply `external` and the context from `decodeOcfPackage`.
+- For pending review, T29 passes `{ stage: "review", proposal }` with the
+  result of `parsePendingEquityProposal` bound to the selected summary and
+  independent verified grant.
+- At execution, T27 passes `{ stage: "execute", proposal }` with the result of
+  `parseApprovedEquityProposal` bound to the live verified admin grant,
+  exact approval and expected digests. The preview rechecks both digests and
+  the approval's proposal target. The worker still rechecks authority and
+  commits through the [atomic posting operation](equity-posting.md).
+
+Use explicit `as_of` and `generated_at` for export capacity. For a native
+append after an import, use whole-second UTC `generated_at`. An initial
+import uses its original manifest dates and comments. The analysis date
+is the latest of the export civil date and the recorded effective and
+settlement dates. This checks all supplied history, including transactions
+dated after the export's civil date. The original manifest metadata remains
+as supplied. The cumulative check reserves space for retained comments after
+a native append to an import. [Capacity rules](equity-capacity.md)
+
+A successful preview returns the expected and proposed revisions, the proposal
+source and import context, the cumulative reader byte count, and the original
+payload objects in storage order. Treat the inputs and returned payload
+references as immutable. Added object IDs follow batch order. Proposed
+transaction IDs follow deterministic replay order. Changes show exact before
+and after values for affected securities, plans and authorization limits.
+A null side means the position or limit is absent in that revision. The
+result also carries the complete recorded financing view and an ordered
+transaction evidence list with exact document and version pairs.
+
+A failure returns a fixed code and message and may include a source OCF ID.
+Schema, reference, capacity, replay and evidence identity failures prevent
+a preview. The completed revision must produce a revalidated OCF export.
+Transaction reconciliation covers posted and proposed rows. Show the
+[T21 findings](ledger-checks.md), including active and historical exceptions,
+alongside the effects. Missing instruments, corporate consents and pending
+posting decisions each have distinct findings. Preparation has no request ID
+to attach to a finding. A successful result carries no approval authority.
+
+The existing Node.js 24 runtime and Ajv 8.20.0 and Zod 4.6.7 (MIT) are used
+by the shared validation paths. The pinned OCF v1.2.1 schemas retain their
+[original licence and provenance](decisions/0016-ocf-validation.md).
+Application code remains AGPL-3.0-or-later. The server export adds no
+configuration or dependencies.

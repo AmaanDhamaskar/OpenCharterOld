@@ -1,0 +1,457 @@
+import { readdirSync, readFileSync } from "node:fs";
+import {
+  computeProposalIdentity,
+  decodeOcfPackage,
+  parseApprovedEquityProposal,
+  parsePendingEquityProposal,
+  previewEquityPosting,
+  type PostingPreviewDraft,
+  type PostingPreviewSnapshot,
+} from "@opencharter/equity/server";
+import { expect, it } from "vitest";
+import terms from "../test/golden/class-history.json";
+import lumenTotals from "../test/golden/lumen-labs-cap-totals.json";
+import type { OcfJsonObject } from "./ocf/json-input.ts";
+
+const uuid = (value: number) =>
+  "00000000-0000-4000-8000-" + value.toString(16).padStart(12, "0");
+const companyId = uuid(1);
+const dates = { as_of: "2024-03-01", generated_at: "2024-03-01T10:10:11Z" };
+const later = "2024-03-02";
+const [issuer, common] = terms.records;
+const instrument = { document_id: uuid(20), document_version_id: uuid(21) };
+const consent = { document_id: uuid(22), document_version_id: uuid(23) };
+
+function holder(id: string) {
+  return {
+    id,
+    object_type: "STAKEHOLDER",
+    name: { legal_name: "Fictional holder" },
+    stakeholder_type: "INSTITUTION",
+  };
+}
+
+function stock(id: string, quantity: string, date = dates.as_of) {
+  return {
+    id: `issue-${id}`,
+    object_type: "TX_STOCK_ISSUANCE",
+    security_id: id,
+    custom_id: id,
+    date,
+    stakeholder_id: "founder",
+    stock_class_id: "common",
+    quantity,
+    share_price: { amount: "1.00", currency: "USD" },
+    security_law_exemptions: [],
+    stock_legend_ids: [],
+  };
+}
+
+function snapshot(
+  records: readonly OcfJsonObject[] = [],
+  source: "native" | "external" = "native",
+): PostingPreviewSnapshot {
+  const objects = records.map((payload, index) => ({
+    company_id: companyId,
+    id: uuid(index + 100),
+    ledger_revision: "1",
+    position: index + 1,
+    source,
+    ocf_id: String(payload.id),
+    object_type: String(payload.object_type),
+    payload: payload as OcfJsonObject & { id: string; object_type: string },
+  }));
+  return {
+    companyId,
+    revision: records.length ? "1" : "0",
+    objects,
+    postedEvidence: objects.flatMap((row) =>
+      /^(?:TX_|CE_)/u.test(row.object_type)
+        ? [
+            {
+              transaction_id: row.ocf_id,
+              transaction_row_id: row.id,
+              instrument,
+              consent: null,
+            },
+          ]
+        : [],
+    ),
+  };
+}
+
+function native(
+  objects: readonly OcfJsonObject[],
+  expectedRevision = "0",
+): PostingPreviewDraft {
+  return {
+    companyId,
+    expectedRevision,
+    intent: "post_native",
+    source: "native",
+    objects,
+    evidence: [],
+    importContext: null,
+  };
+}
+
+function preview(draft: PostingPreviewDraft, head = snapshot()) {
+  return previewEquityPosting(head, { stage: "prepare", draft }, dates);
+}
+
+function accepted<T>(
+  result: { ok: true; value: T } | { ok: false; code: string },
+) {
+  if (!result.ok) throw new Error(result.code);
+  return result.value;
+}
+
+it("validates an original import and a later native append with the same engine", () => {
+  const directory = new URL("../test/fixtures/lumen-labs-ocf/", import.meta.url);
+  const opened = accepted(
+    decodeOcfPackage(
+      readdirSync(directory).map((name) => ({
+        name,
+        bytes: readFileSync(new URL(name, directory)),
+      })),
+    ),
+  );
+  const original = accepted(
+    preview({
+      ...native(opened.objects),
+      intent: "import_ocf",
+      source: "external",
+      importContext: opened.importContext,
+    }),
+  );
+  expect(original.importContext).toBe(opened.importContext);
+  expect(original.objects).toEqual(opened.objects);
+  expect(original.objects[0]).toBe(opened.objects[0]);
+  expect(original.effects.plans).toMatchObject([
+    { after: { availableShares: lumenTotals.plan.available } },
+  ]);
+  expect(original.financings.financings.length).toBeGreaterThan(0);
+
+  const appended = accepted(
+    preview(native([holder("new-holder")], "1"), snapshot(opened.objects, "external")),
+  );
+  expect(appended.revision).toBe("2");
+  expect(appended.objects[0]).toBe(opened.objects[0]);
+  expect(appended.addedObjectIds).toEqual(["new-holder"]);
+});
+
+it("retains input order and reports the exact effect on old and new positions", () => {
+  const prior = Object.freeze(stock("source", "9007199254740993"));
+  const head = snapshot([issuer, common, holder("founder"), prior]);
+  const recipient = Object.freeze({
+    ...stock("recipient", "9007199254740993.00", later),
+    stakeholder_id: "recipient-holder",
+  });
+  const transfer = Object.freeze({
+    id: "transfer",
+    object_type: "TX_STOCK_TRANSFER",
+    date: later,
+    security_id: "source",
+    quantity: "9007199254740993",
+    resulting_security_ids: ["recipient"],
+  });
+  const records = Object.freeze([recipient, transfer, holder("recipient-holder")]);
+  const result = accepted(preview(native(records, "1"), head));
+  const reordered = accepted(preview(native([...records].reverse(), "1"), head));
+  expect(result.objects.at(-3)).toBe(recipient);
+  expect(result.objects[3]).toBe(prior);
+  expect(result.addedObjectIds).toEqual([
+    "issue-recipient",
+    "transfer",
+    "recipient-holder",
+  ]);
+  expect(result.transactionIds).toEqual(["transfer", "issue-recipient"]);
+  expect(reordered.transactionIds).toEqual(result.transactionIds);
+  expect(reordered.effects).toEqual(result.effects);
+  expect(result.effects.securities).toMatchObject([
+    {
+      id: "recipient",
+      before: null,
+      after: { issuanceId: "issue-recipient", shares: "9007199254740993" },
+    },
+    {
+      id: "source",
+      before: { issuanceId: "issue-source", shares: "9007199254740993" },
+      after: null,
+    },
+  ]);
+  expect(result.checks.asOf).toBe(later);
+  expect(result.checks.findings).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        code: "corporate_consent_missing",
+        subjectId: "issue-source",
+        calculation: { status: "posted", transactionRowId: uuid(103) },
+      }),
+      expect.objectContaining({
+        code: "instrument_evidence_missing",
+        subjectId: "issue-recipient",
+      }),
+      expect.objectContaining({
+        code: "posting_approval_missing",
+        subjectId: "issue-recipient",
+        calculation: { status: "proposed", transactionRowId: null },
+      }),
+    ]),
+  );
+  expect(Object.isFrozen(transfer.resulting_security_ids)).toBe(false);
+  expect(transfer.resulting_security_ids).toEqual(["recipient"]);
+  expect(head.objects).toHaveLength(4);
+});
+
+it("fails stale, duplicate, unsupported, unresolved and overspent histories", () => {
+  const issue = stock("source", "5");
+  const head = snapshot([issuer, common, holder("founder"), issue]);
+  expect(preview(native([holder("founder")], "1"), head)).toMatchObject({
+    ok: false,
+  });
+  expect(preview(native([holder("another")]), head)).toMatchObject({
+    code: "snapshot_mismatch",
+  });
+  expect(preview(native([stock("source", "1")]))).toMatchObject({
+    code: "issuer_count",
+  });
+  const retraction = {
+    object_type: "TX_STOCK_RETRACTION",
+    id: "retract",
+    date: later,
+    security_id: "source",
+    reason_text: "Fictional retraction",
+  };
+  expect(preview(native([retraction], "1"), head)).toMatchObject({
+    code: "unsupported_transaction",
+  });
+  expect(
+    preview(native([{ ...stock("new", "1"), stakeholder_id: "absent" }], "1"), head),
+  ).toMatchObject({ code: "missing_reference" });
+  const cancellation = {
+    id: "cancel",
+    object_type: "TX_STOCK_CANCELLATION",
+    date: later,
+    security_id: "source",
+    quantity: "6",
+    reason_text: "Fictional cancellation",
+  };
+  expect(preview(native([cancellation], "1"), head)).toMatchObject({
+    code: "stock_overspend",
+    sourceId: "cancel",
+  });
+  expect(
+    preview(
+      native(
+        [
+          ...terms.records.slice(0, 3),
+          holder("founder"),
+          { ...issue, quantity: 3 },
+        ],
+      ),
+    ),
+  ).toMatchObject({ code: "invalid_export" });
+  expect(
+    preview(
+      native([holder("new")], "1"),
+      snapshot([issuer, common, holder("founder"), issue, cancellation]),
+    ),
+  ).toMatchObject({ code: "stock_overspend" });
+});
+
+it("reports exact authorization and plan exceptions as review findings", () => {
+  const plan = {
+    id: "plan",
+    object_type: "STOCK_PLAN",
+    plan_name: "Fictional plan",
+    stock_class_ids: ["common"],
+    initial_shares_reserved: "5",
+  };
+  const head = snapshot([
+    { ...issuer, initial_shares_authorized: "9" },
+    { ...common, initial_shares_authorized: "10" },
+    holder("founder"),
+    plan,
+    { ...stock("prior", "5"), stock_plan_id: "plan" },
+  ]);
+  const result = accepted(
+    preview(
+      native([{ ...stock("additional", "6", later), stock_plan_id: "plan" }], "1"),
+      head,
+    ),
+  );
+  expect(result.effects.plans).toMatchObject([
+    {
+      id: "plan",
+      before: { availableShares: "0", committedShares: "5" },
+      after: { availableShares: "-6", committedShares: "11" },
+    },
+  ]);
+  expect(result.checks.findings).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        code: "authorized_share_limit_exceeded",
+        subjectId: "common",
+        calculation: expect.objectContaining({ excessShares: "1" }),
+      }),
+      expect.objectContaining({
+        code: "authorized_share_limit_exceeded",
+        subjectId: "issuer",
+        calculation: expect.objectContaining({ excessShares: "2" }),
+      }),
+      expect.objectContaining({
+        code: "plan_pool_overdrawn",
+        subjectId: "plan",
+        calculation: expect.objectContaining({ overdrawnShares: "6" }),
+      }),
+    ]),
+  );
+});
+
+it("rejects a substituted stored row or cross-document version in a draft", () => {
+  const head = snapshot([issuer, common, holder("founder"), stock("old", "5")]);
+  const draft = {
+    ...native([stock("new", "5")], "1"),
+    evidence: [
+      { ...instrument, transaction_id: "issue-new", kind: "instrument" },
+    ] as const,
+  };
+  expect(preview(draft, head).ok).toBe(true);
+  expect(
+    preview(draft, {
+      ...head,
+      postedEvidence: [
+        { ...head.postedEvidence[0], transaction_row_id: uuid(999) },
+      ],
+    }),
+  ).toMatchObject({ code: "snapshot_mismatch" });
+  expect(
+    preview(
+      { ...draft, evidence: [{ ...draft.evidence[0], document_id: uuid(29) }] },
+      head,
+    ),
+  ).toMatchObject({ code: "invalid_proposal" });
+  expect(
+    preview(
+      { ...draft, evidence: [{ ...draft.evidence[0], transaction_id: "issue-old" }] },
+      head,
+    ),
+  ).toMatchObject({ code: "invalid_proposal" });
+});
+
+it("uses verified review and execution payloads and rejects digest substitutions", () => {
+  const head = snapshot([issuer, common, holder("founder")]);
+  const objects = [stock("new", "5")];
+  const evidence = [{ ...consent, transaction_id: "issue-new", kind: "consent" }] as const;
+  const timestamp = "2024-03-01T10:10:11+00:00";
+  const identity = {
+    company_id: companyId,
+    actor_id: uuid(2),
+    membership_id: uuid(3),
+    membership_updated_at: timestamp,
+    expected_revision: "1",
+  };
+  const identityInput = {
+    companyId,
+    requestId: uuid(4),
+    submissionId: uuid(5),
+    actorId: uuid(6),
+    membershipId: uuid(7),
+    membershipUpdatedAt: timestamp,
+    proposedAt: timestamp,
+    intent: "post_native",
+    expectedRevision: head.revision,
+    objects,
+    evidence,
+    importContext: null,
+  } as const;
+  const digest = accepted(computeProposalIdentity(identityInput));
+  const target = {
+    company_id: companyId,
+    expected_revision: "1",
+    intent: identityInput.intent,
+    request_id: identityInput.requestId,
+    review_sha256: digest.reviewSha256,
+  };
+  const summary = {
+    ...target,
+    source: "native",
+    submission_id: identityInput.submissionId,
+    proposed_by: identityInput.actorId,
+    proposer_membership_id: identityInput.membershipId,
+    proposer_membership_updated_at: timestamp,
+    proposed_at: timestamp,
+    batch_size: objects.length,
+    batch_sha256: digest.batchSha256,
+  } as const;
+  const contents = {
+    ...summary,
+    objects,
+    evidence,
+    evidence_count: evidence.length,
+    import_context: null,
+  };
+  const decision = { ...identity, ...target, decision_id: uuid(8) };
+  const approval = { ...decision, decision: "approve", decided_at: timestamp };
+  const pending = parsePendingEquityProposal(
+    Buffer.from(JSON.stringify({ ...identity, ...contents })),
+    { identity, summary },
+  )!;
+  const approved = parseApprovedEquityProposal(
+    Buffer.from(JSON.stringify({ ...contents, approval })),
+    { ...decision, batch_sha256: digest.batchSha256 },
+  )!;
+  const review = accepted(
+    previewEquityPosting(head, { stage: "review", proposal: pending }, dates),
+  );
+  const execute = accepted(
+    previewEquityPosting(head, { stage: "execute", proposal: approved }, dates),
+  );
+  expect(review.effects).toEqual(execute.effects);
+  expect(review.evidence).toEqual(execute.evidence);
+  expect(review.checks.findings).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        code: "posting_approval_missing",
+        sourceIds: [target.request_id, "issue-new"],
+      }),
+    ]),
+  );
+  expect(execute.checks.findings.map(({ code }) => code)).toContain(
+    "instrument_evidence_missing",
+  );
+  expect(execute.checks.findings.map(({ code }) => code)).not.toContain(
+    "posting_approval_missing",
+  );
+  expect(
+    previewEquityPosting(
+      head,
+      {
+        stage: "execute",
+        proposal: {
+          ...approved,
+          evidence: [{ ...evidence[0], document_version_id: uuid(99) }],
+        },
+      },
+      dates,
+    ),
+  ).toMatchObject({ code: "identity_mismatch" });
+});
+
+it("checks cumulative export counts and reader byte limits before review", () => {
+  const holders = Array.from({ length: 4096 }, (_, i) => holder(`holder-${i}`));
+  const head = snapshot([issuer, ...holders.slice(0, 4094)]);
+  expect(preview(native([holders[4094]], "1"), head).ok).toBe(true);
+  expect(preview(native(holders.slice(4094), "1"), head)).toMatchObject({
+    code: "export_limit",
+  });
+
+  const heavy = Array.from({ length: 3 }, (_, i) => ({
+    ...holder(`heavy-${i}`),
+    comments: Array<string>(60).fill("\u0001".repeat(16384)),
+  }));
+  expect(
+    preview(native([heavy[2]], "1"), snapshot([issuer, ...heavy.slice(0, 2)])),
+  ).toMatchObject({ code: "reader_limit" });
+});

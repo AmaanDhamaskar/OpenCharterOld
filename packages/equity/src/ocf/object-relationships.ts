@@ -30,7 +30,7 @@ function distinct(ids: readonly string[]): readonly string[] {
   return ids;
 }
 
-export function effectiveDate(record: OcfRecord): string | undefined {
+export function effectiveDate(record: JsonFields): string | undefined {
   switch (record.object_type) {
     case "ISSUER":
       return textField(record, "formation_date");
