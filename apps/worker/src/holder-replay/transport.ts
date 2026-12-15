@@ -53,7 +53,7 @@ export function jwtPayload(token: string) {
   }
 }
 
-function isServiceCredential(token: string) {
+export function isServiceCredential(token: string) {
   const jwt = jwtPayload(token);
   if (!jwt || Buffer.from(jwt.signature, "base64url").byteLength !== 32)
     return false;

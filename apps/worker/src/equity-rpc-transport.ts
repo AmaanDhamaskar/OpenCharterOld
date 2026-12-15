@@ -103,38 +103,37 @@ async function readBytes(
   return bytes.subarray(0, size);
 }
 
-export async function sendEquityRpc(
-  origin: URL,
+async function sendOnce(
+  endpoint: URL,
   credential: string,
-  operation: EquityRpcOperation,
-  body: string,
+  key: string,
+  body: string | undefined,
   signal: AbortSignal,
 ) {
-  const [procedure, requestLimit, responseLimit] = operations[operation];
-  const length = Buffer.byteLength(body);
-  if (length > requestLimit) throw new Error();
   signal.throwIfAborted();
-  const endpoint = new URL(`/rest/v1/rpc/${procedure}`, origin);
   const request = endpoint.protocol === "https:" ? requestHttps : requestHttp;
-  // A dedicated connection sends one POST without redirect or retry handling.
+  // A dedicated connection sends one request without redirects or retries.
   const outgoing = request(endpoint, {
-    method: "POST",
+    method: body === undefined ? "GET" : "POST",
     agent: false,
     rejectUnauthorized: true,
     signal,
     headers: {
       Authorization: `Bearer ${credential}`,
-      apikey: credential,
-      "Content-Type": "application/json",
-      "Content-Length": length,
+      apikey: key,
+      ...(body === undefined
+        ? {}
+        : {
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(body),
+          }),
       Accept: "application/json",
       "Accept-Encoding": "identity",
       "Cache-Control": "no-store",
     },
   });
-  let response: IncomingMessage | undefined;
   try {
-    response = await new Promise<IncomingMessage>((resolve, reject) => {
+    return await new Promise<IncomingMessage>((resolve, reject) => {
       outgoing.once("response", resolve);
       outgoing.once("error", reject);
       outgoing.once("upgrade", (_response, socket) => {
@@ -143,6 +142,29 @@ export async function sendEquityRpc(
       });
       outgoing.end(body);
     });
+  } catch (error) {
+    outgoing.destroy();
+    throw error;
+  }
+}
+
+export async function sendEquityRpc(
+  origin: URL,
+  credential: string,
+  operation: EquityRpcOperation,
+  body: string,
+  signal: AbortSignal,
+) {
+  const [procedure, requestLimit, responseLimit] = operations[operation];
+  if (Buffer.byteLength(body) > requestLimit) throw new Error();
+  const response = await sendOnce(
+    new URL(`/rest/v1/rpc/${procedure}`, origin),
+    credential,
+    credential,
+    body,
+    signal,
+  );
+  try {
     const status = response.statusCode ?? 0;
     if (![200, 400, 403, 409, 413, 500].includes(status)) throw new Error();
     const writes =
@@ -157,7 +179,59 @@ export async function sendEquityRpc(
     );
     return { status, bytes };
   } finally {
-    response?.destroy();
-    if (!outgoing.writableFinished) outgoing.destroy();
+    response.destroy();
+  }
+}
+
+const scenarioOperations = {
+  user: ["/auth/v1/user", 0, 64 * 1024],
+  grant: ["/rest/v1/rpc/read_equity_workspace_grant", 1024, 4096],
+  save: ["/rest/v1/rpc/save_private_scenario", 64 * 1024 + 2048, 128],
+  open: ["/rest/v1/rpc/open_private_scenario", 1024, 64 * 1024 + 1024],
+} as const;
+
+function normalScenarioResponse(response: IncomingMessage) {
+  const header = (name: string) => response.headersDistinct[name]?.join(",");
+  const range = header("content-range");
+  const applied = header("preference-applied");
+  return (
+    (range === undefined || range === "0-0/*") &&
+    (applied === undefined || applied.trim() === "tx=commit") &&
+    header("trailer") === undefined &&
+    !(header("content-length") && header("transfer-encoding"))
+  );
+}
+
+export async function sendScenarioSupabase(
+  origin: URL,
+  token: string,
+  key: string,
+  operation: keyof typeof scenarioOperations,
+  body: string | undefined,
+  signal: AbortSignal,
+) {
+  const [path, requestLimit, responseLimit] = scenarioOperations[operation];
+  if ((body === undefined) !== (operation === "user")) throw new Error();
+  if (body !== undefined && Buffer.byteLength(body) > requestLimit)
+    throw new Error();
+  const endpoint = new URL(path, origin);
+  const response = await sendOnce(endpoint, token, key, body, signal);
+  try {
+    const status = response.statusCode ?? 0;
+    const authority = operation === "user" || operation === "grant";
+    if (authority && [400, 401, 403].includes(status))
+      return { status, bytes: null };
+    if (
+      status !== 200 &&
+      (operation !== "save" || ![400, 403, 404, 409, 500].includes(status))
+    )
+      throw new Error();
+    if (!normalScenarioResponse(response)) throw new Error();
+    const limit = status === 200 ? responseLimit : 4096;
+    const bytes = await readBytes(response, limit, signal);
+    if (response.rawTrailers.length > 0) throw new Error();
+    return { status, bytes };
+  } finally {
+    response.destroy();
   }
 }
