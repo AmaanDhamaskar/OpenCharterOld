@@ -248,7 +248,11 @@ historyTest(
     });
     for (const target of [first, second]) {
       const id = await target.getAttribute("id");
-      await page.locator(`a[href="#${id}"]`).first().press("Enter");
+      await page
+        .locator(`a[href="#${id}"]`)
+        .first()
+        .evaluate((link: HTMLElement) => link.focus({ preventScroll: true }));
+      await page.keyboard.press("Enter");
       await expect(target).toBeFocused();
     }
 
@@ -261,6 +265,82 @@ historyTest(
     expect(opens).toBe(0);
   },
 );
+
+async function checkPersistedHoldings(page: Page) {
+  // Admit just this disposable HTML shell to Chromium's back/forward cache.
+  // The real component and every authorized Server Action still run unchanged.
+  const holdingsUrl = (url: URL) => url.pathname === holdings;
+  await page.route(holdingsUrl, async (route) => {
+    if (!route.request().isNavigationRequest()) {
+      await route.continue();
+      return;
+    }
+
+    const response = await route.fetch({
+      headers: { ...route.request().headers(), "accept-encoding": "identity" },
+    });
+    expect(response.headers()["cache-control"]).toContain("no-store");
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "cache-control": "private, max-age=0" },
+    });
+  });
+  await page.goto(holdings);
+  await page.unroute(holdingsUrl);
+
+  const positions = page.locator(stock);
+  await expect(
+    positions.getByRole("cell", { name: "60", exact: true }),
+  ).toBeVisible();
+  await page.evaluate((selector) => {
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted) return;
+      const html = document.documentElement;
+      html.dataset.holdingsAtRestore = document.querySelector(selector)
+        ? "present"
+        : "absent";
+      new MutationObserver((records) => {
+        if (
+          records.some(({ addedNodes }) =>
+            Array.from(addedNodes).some(
+              (node) =>
+                node instanceof Element &&
+                (node.matches(selector) || node.querySelector(selector)),
+            ),
+          )
+        ) {
+          html.dataset.holdingsReappeared = "true";
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+  }, stock);
+  await page.goto("/inbox");
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(holdingsUrl, async (route) => {
+    if (isOpen(route.request(), holdings)) await held;
+    await route.continue();
+  });
+  try {
+    const read = page.waitForRequest((request) => isOpen(request, holdings));
+    await page.goBack();
+    await read;
+    const html = page.locator("html");
+    await expect(html).toHaveAttribute("data-holdings-at-restore", "absent");
+    await expect(page.getByText("Opening holdings…")).toBeVisible();
+    await expect(positions).toHaveCount(0);
+    expect(await html.getAttribute("data-holdings-reappeared")).toBeNull();
+  } finally {
+    release();
+    await page.unroute(holdingsUrl);
+  }
+  await expect(
+    positions.getByRole("cell", { name: "60", exact: true }),
+  ).toBeVisible();
+}
 
 historyTest(
   "My holdings rechecks the current account and mapping on document Back and Forward",
@@ -315,7 +395,12 @@ historyTest(
 
       await page.context().clearCookies();
       await signIn(page, first);
-      await page.goto(holdings);
+      const firstRead = page.waitForResponse((response) =>
+        isOpen(response.request(), holdings),
+      );
+      const firstDocument = await page.goto(holdings);
+      expect(firstDocument?.headers()["cache-control"]).toContain("no-store");
+      expect((await firstRead).headers()["cache-control"]).toContain("no-store");
       const positions = page.locator(stock);
       await expect(
         positions.getByRole("cell", { name: "60", exact: true }),
@@ -327,49 +412,32 @@ historyTest(
             document.querySelector(selector) ? "present" : "absent",
           );
         });
-        window.addEventListener("pageshow", (event) => {
-          if (event.persisted) {
-            sessionStorage.setItem(
-              "holdings-on-restore",
-              document.querySelector(selector) ? "present" : "absent",
-            );
-          }
-        });
       }, stock);
       await page.goto("/inbox");
       expect(
         await page.evaluate(() => sessionStorage.getItem("holdings-on-hide")),
       ).toBe("absent");
 
-      let release = () => {};
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      const holdingsUrl = (url: URL) => url.pathname === holdings;
-      await page.route(holdingsUrl, async (route) => {
-        if (isOpen(route.request(), holdings)) await held;
-        await route.continue();
-      });
-      try {
-        const backRead = page.waitForRequest((request) =>
-          isOpen(request, holdings),
-        );
-        await page.goBack();
-        await backRead;
-        await expect(page.getByText("Opening holdings…")).toBeVisible();
-        await expect(positions).toHaveCount(0);
-        expect(
-          await page.evaluate(() =>
-            sessionStorage.getItem("holdings-on-restore"),
-          ),
-        ).toBe("absent");
-      } finally {
-        release();
-        await page.unroute(holdingsUrl);
-      }
+      const backRead = page.waitForRequest((request) =>
+        isOpen(request, holdings),
+      );
+      const backDocument = await page.goBack();
+      await backRead;
+      expect(backDocument?.headers()["cache-control"]).toContain("no-store");
       await expect(
         positions.getByRole("cell", { name: "60", exact: true }),
       ).toBeVisible();
+
+      const harness = await browser.newPage({
+        baseURL,
+        storageState: await page.context().storageState(),
+      });
+      try {
+        await checkPersistedHoldings(harness);
+      } finally {
+        await harness.close();
+      }
+
       await page.goBack();
       await expect(page).toHaveURL(/\/inbox$/u);
 

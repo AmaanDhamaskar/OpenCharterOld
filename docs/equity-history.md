@@ -33,6 +33,13 @@ The disposable Supabase browser suite runs
 It exercises Next.js Back and Forward on Equity, including a held read and
 revoked scope, dated and undated entries, and keyboard evidence links. It
 exercises document Back and Forward for holdings with continued access,
-a different account and a revoked holder mapping. The browser test requires a
-persisted `pageshow` with holdings absent throughout a delayed authorized read.
+a different account and a revoked holder mapping. The production holdings
+document and its open response both specify `Cache-Control: no-store`. Chromium
+evicts a `no-store` document that fetches a `no-store` response. The test checks
+both headers and sees a fresh document on Back. A second browser context
+changes the initial HTML response's cache header for the disposable fixture
+and runs the same component and authorized action. It requires a real
+persisted `pageshow` and checks that holdings stay absent throughout a delayed
+open. [Chromium's no-store behavior](https://developer.chrome.com/docs/web-platform/bfcache-ccns).
+
 A unit test reopens the same Equity shell across a UTC date rollover.
