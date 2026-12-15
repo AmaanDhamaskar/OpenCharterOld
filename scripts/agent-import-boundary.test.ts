@@ -22,6 +22,25 @@ function repositoryPath(path: string) {
   return relative(root, path).split(sep).join("/");
 }
 
+const dependencyFields = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+] as const;
+type PackageManifest = Partial<
+  Record<(typeof dependencyFields)[number], Record<string, string>>
+>;
+
+function declaredDependencies(manifest: PackageManifest) {
+  return dependencyFields.flatMap((field) =>
+    Object.entries(manifest[field] ?? {}).map(([name, version]) => ({
+      name,
+      alias: /^npm:((?:@[^/@]+\/)?[^/@]+)(?:@.*)?$/.exec(version)?.[1],
+    })),
+  );
+}
+
 function deniedImport(path: string, specifier: string) {
   const target = specifier.startsWith(".")
     ? repositoryPath(resolve(root, dirname(path), specifier))
@@ -63,7 +82,11 @@ function moduleSpecifier(node: ts.Node): ts.Node | undefined {
   }
 }
 
-function sourceViolations(path: string, source: string) {
+function sourceViolations(
+  path: string,
+  source: string,
+  dependencies: ReturnType<typeof declaredDependencies> = [],
+) {
   const ast = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   const violations = new Set<string>();
   function visit(node: ts.Node) {
@@ -71,7 +94,13 @@ function sourceViolations(path: string, source: string) {
     if (
       specifier &&
       ts.isStringLiteralLike(specifier) &&
-      deniedImport(path, specifier.text)
+      (deniedImport(path, specifier.text) ||
+        dependencies.some(
+          ({ name, alias }) =>
+            alias &&
+            within(specifier.text, name) &&
+            deniedImport(path, alias + specifier.text.slice(name.length)),
+        ))
     ) {
       violations.add("private module import");
     }
@@ -144,6 +173,57 @@ test("accepts worker use of the package and provider imports in the models direc
 });
 
 test.each([
+  {
+    manifest: { dependencies: { "model-client": "npm:openai@^6.0.0" } },
+    source: 'import "model-client";',
+  },
+  {
+    manifest: {
+      devDependencies: {
+        "@fixture/model-client": "npm:@anthropic-ai/sdk@latest",
+      },
+    },
+    source: 'export { Anthropic } from "@fixture/model-client";',
+  },
+  {
+    manifest: {
+      optionalDependencies: { "model-client": "npm:@anthropic-ai/sdk" },
+    },
+    source: 'import("model-client/resources/messages");',
+  },
+  {
+    manifest: {
+      peerDependencies: { "@fixture/model-client": "npm:openai" },
+    },
+    source: 'export * from "@fixture/model-client/resources/chat";',
+  },
+])("restricts aliased provider access ($source)", ({ manifest, source }) => {
+  const dependencies = declaredDependencies(manifest);
+  expect(
+    sourceViolations(agent + "/src/run.ts", source, dependencies),
+  ).toEqual(["private module import"]);
+  expect(
+    sourceViolations(agent + "/src/models/client.ts", source, dependencies),
+  ).toEqual([]);
+});
+
+test("accepts imports whose names share a prefix with a provider alias", () => {
+  const dependencies = declaredDependencies({
+    dependencies: {
+      "model-client": "npm:openai",
+      "@fixture/model-client": "npm:@anthropic-ai/sdk",
+    },
+  });
+  expect(
+    sourceViolations(
+      agent + "/src/run.ts",
+      'import "model-client-utils"; import "@fixture/model-client-utils";',
+      dependencies,
+    ),
+  ).toEqual([]);
+});
+
+test.each([
   "SUPABASE_SERVICE_ROLE_KEY",
   "NEXT_PUBLIC_OPENAI_API_KEY",
   "LLM_API_KEY",
@@ -185,29 +265,19 @@ test("workspace source and manifests respect the agent import boundary", () => {
       const manifest = join(directory, "package.json");
       if (!ts.sys.fileExists(manifest)) continue;
 
-      const dependencies = JSON.parse(readFileSync(manifest, "utf8")) as Record<
-        string,
-        Record<string, string> | undefined
-      >;
-      for (const field of [
-        "dependencies",
-        "devDependencies",
-        "optionalDependencies",
-        "peerDependencies",
-      ]) {
-        const declared = Object.entries(dependencies[field] ?? {});
-        for (const [name, version] of declared) {
-          const alias = /^npm:(@[^/]+\/[^@]+|[^@]+)@/.exec(version)?.[1];
-          const path = repositoryPath(manifest);
-          if (
-            [name, alias ?? name].some((specifier) =>
-              providerSdk.test(specifier)
-                ? !within(path, agent)
-                : deniedImport(path, specifier),
-            )
-          ) {
-            violations.push(path + ": private module dependency");
-          }
+      const dependencies = declaredDependencies(
+        JSON.parse(readFileSync(manifest, "utf8")) as PackageManifest,
+      );
+      const manifestPath = repositoryPath(manifest);
+      for (const { name, alias } of dependencies) {
+        if (
+          [name, alias ?? name].some((specifier) =>
+            providerSdk.test(specifier)
+              ? !within(manifestPath, agent)
+              : deniedImport(manifestPath, specifier),
+          )
+        ) {
+          violations.push(manifestPath + ": private module dependency");
         }
       }
 
@@ -219,7 +289,11 @@ test("workspace source and manifests respect the agent import boundary", () => {
       for (const file of files) {
         if (/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) continue;
         const path = repositoryPath(file);
-        const reasons = sourceViolations(path, readFileSync(file, "utf8"));
+        const reasons = sourceViolations(
+          path,
+          readFileSync(file, "utf8"),
+          dependencies,
+        );
         for (const reason of reasons) {
           violations.push(path + ": " + reason);
         }
