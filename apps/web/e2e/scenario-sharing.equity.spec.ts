@@ -257,6 +257,54 @@ test("separate sessions request, approve, open and revoke an exact snapshot", as
     await recipientPage.goto(copied);
     await expect(recipientPage.getByText(unavailable)).toBeVisible();
 
+    // Seed expired receipts directly to keep the browser test deterministic.
+    const expiredPending = randomUUID();
+    const expiredApproved = randomUUID();
+    query(`
+      insert into opencharter_private.scenario_share_requests (
+        company_id, id, scenario_id, owner_id, owner_membership_id,
+        owner_membership_updated_at, engine_version, ledger_revision,
+        recipient_id, recipient_membership_id, recipient_membership_updated_at,
+        created_at, expires_at
+      )
+      select s.company_id, fixture.id, s.id, s.owner_id, s.owner_membership_id,
+        s.owner_membership_updated_at, s.envelope ->> 'engine_version', s.ledger_revision,
+        m.user_id, m.id, m.updated_at, s.created_at, statement_timestamp()
+      from public.scenarios s
+      join public.memberships m on m.company_id = s.company_id
+      cross join (values ('${expiredPending}'::uuid), ('${expiredApproved}'::uuid)) as fixture(id)
+      where s.company_id = '${companyId}' and s.id = '${snapshot}'
+        and m.user_id = '${recipient.id}';
+
+      insert into opencharter_private.scenario_share_decisions (
+        company_id, request_id, decision, actor_id, membership_id,
+        membership_updated_at, decided_at
+      )
+      select r.company_id, r.id, 'approve', m.user_id, m.id, m.updated_at, r.created_at
+      from opencharter_private.scenario_share_requests r
+      join public.memberships m on m.company_id = r.company_id
+      where r.company_id = '${companyId}' and r.id = '${expiredApproved}'
+        and m.user_id = '${approver.id}';
+    `);
+
+    for (const expired of [expiredPending, expiredApproved]) {
+      await findShare(adminPage, expired);
+      const receipt = adminPage.getByRole("region", { name: "Share receipt" });
+      const status = receipt.getByText("Expired.", { exact: true });
+      await expect(status).toBeVisible();
+      await expect(
+        receipt.getByRole("button", { name: "Review approval" }),
+      ).toHaveCount(0);
+      await expect(
+        receipt.getByRole("button", { name: "Copy approved link" }),
+      ).toHaveCount(0);
+    }
+
+    await recipientPage.goto(
+      `/equity/shared?companyId=${companyId}&requestId=${expiredApproved}`,
+    );
+    await expect(recipientPage.getByText(unavailable)).toBeVisible();
+
     // Change a live grant after the admin sees the second exact confirmation.
     await prepareRequest(sameTitle, reference);
     await confirm(ownerPage, "Confirm share request");

@@ -83,16 +83,19 @@ function ShareScope({
 function ReceiptStatus({
   actor,
   receipt,
+  expired,
 }: {
   actor: ShareActor;
   receipt: ShareReceipt;
+  expired: boolean;
 }) {
   const { request, revocation, approval, eligible_to_open } = receipt;
+  const canCopy = !expired && eligible_to_open;
   const status = revocation
     ? "Revoked permanently."
-    : shareHasExpired(request.expires_at)
+    : expired
       ? "Expired."
-      : eligible_to_open
+      : canCopy
         ? "Approved and eligible to open."
         : approval
           ? "Approval was recorded. Access is currently unavailable."
@@ -103,7 +106,12 @@ function ReceiptStatus({
     if (!(await allowsScenarioSharing())) return null;
     try {
       const current = await readScenarioShare({ actor, requestId: request.id });
-      if (!current.eligible_to_open) return null;
+      if (
+        !current.eligible_to_open ||
+        shareHasExpired(current.request.expires_at)
+      ) {
+        return null;
+      }
       const query = new URLSearchParams({
         companyId: current.request.company_id,
         requestId: current.request.id,
@@ -117,7 +125,7 @@ function ReceiptStatus({
   return (
     <>
       <p role="status">{status}</p>
-      {eligible_to_open && <CopyScenarioLink getLink={getLink} />}
+      {canCopy && <CopyScenarioLink getLink={getLink} />}
     </>
   );
 }
@@ -129,16 +137,17 @@ function VerifiedShareReceipt({
   actor: ShareActor;
   receipt: ShareReceipt;
 }) {
+  const expired = shareHasExpired(receipt.request.expires_at);
   return (
     <div className="grid min-w-0 gap-2">
       <label className="grid gap-1">
         Verified request ID
         <input className="oc-input" readOnly value={receipt.request.id} />
       </label>
-      {!receipt.approval && !receipt.revocation && (
+      {!expired && !receipt.approval && !receipt.revocation && (
         <p>Give this request ID to a company administrator to review.</p>
       )}
-      <ReceiptStatus actor={actor} receipt={receipt} />
+      <ReceiptStatus actor={actor} receipt={receipt} expired={expired} />
     </div>
   );
 }
@@ -334,8 +343,9 @@ export function ManageScenarioShares({
     try {
       const receipt = await readScenarioShare({ actor, requestId });
       const { request, approval, revocation } = receipt;
+      const expired = shareHasExpired(request.expires_at);
       const reviewApproval =
-        canApprove && !approval && !revocation
+        canApprove && !expired && !approval && !revocation
           ? reviewShareApproval(actor, request.id)
           : undefined;
       return {
@@ -344,7 +354,11 @@ export function ManageScenarioShares({
             <ShareReceiptControls
               status={
                 <>
-                  <ReceiptStatus actor={actor} receipt={receipt} />
+                  <ReceiptStatus
+                    actor={actor}
+                    receipt={receipt}
+                    expired={expired}
+                  />
                   <ShareScope scope={request} />
                 </>
               }

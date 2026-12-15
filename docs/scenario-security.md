@@ -49,8 +49,10 @@ go through its own recorded approval boundary.
    administrator delivers it privately outside OpenCharter. The recipient opens it while
    signed in to the company with the approved grant.
 
-The same management page shows pending, expired, revoked and approved states. An authorized
-owner or administrator confirms revocation against the exact request. If a mutation response
+The same management page shows pending, expired, revoked and approved states. An expired request
+hides approval review and link copying. The copy action checks expiry again after reading and
+reauthorizing the current receipt. An authorized owner or administrator confirms revocation
+against the exact request. If a mutation response
 is lost or its committed result cannot be verified, **Check receipt** recovers the original
 attempt by its request ID, exact scope and actor grant. Recovery reads the receipt without
 submitting another mutation. A receipt reports recorded history and current eligibility.
