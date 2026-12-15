@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T98-format-diagnostics |
 | Base | milestone/M2 |
 | Depends on | T91 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned safe line diagnostics after lint failure only. Keep existing checks and original nonzero exit.
 
 - in_review — PR #172 at f25337d. Hosted run 49466761681 passed. Fresh independent review assigned.
+
+- changes_requested — Validate the root formatter configuration as data before using the resolver.
