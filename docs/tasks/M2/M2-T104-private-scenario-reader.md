@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T104-private-scenario-reader |
 | Base | milestone/M2 |
 | Depends on | T04, T66, T80, T88, T102 |
@@ -43,3 +43,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #180 at a8a05e0. Hosted run 49485001227 passed. Round 2 assigned to verify list session changes, historical prefixes and audit checks.
 
 - in_review — APPROVE. Hosted run 49485001227 passed. Round 2 verified exact historical prefixes, audited list and reopen, and metadata denial after a changed session or workspace.
+
+- done — PR #180 squash-merged at e24f442. Round 2 verified exact historical prefixes, audited list and reopen, and metadata denial after a changed session or workspace.
