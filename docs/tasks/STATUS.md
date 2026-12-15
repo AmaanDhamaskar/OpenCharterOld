@@ -348,7 +348,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T49](M3/M3-T49-agent-live-evals.md) | Bound opt-in provider evaluations and record costs | todo | `task/M3-T49-agent-live-evals` | 0 | Keep the evaluation spend gate independent from product ceilings. |
 | [M3-T50](M3/M3-T50-agent-audit-view.md) | Inspect the authorized history of an agent run | todo | `task/M3-T50-agent-audit-view` | 0 | Make durable run provenance useful to authorized users. |
 | [M3-T51](M3/M3-T51-agent-exit.md) | Demonstrate the Agent core exit test and deployment boundaries | todo | `task/M3-T51-agent-exit` | 0 | Repeat the exit evidence on the integrated head during milestone review. |
-| [M3-T52](M3/M3-T52-graph-privacy.md) | Prevent implicit tracing in the agent runtime | in_review | `task/M3-T52-graph-privacy` | 1 | PR #252 at 746f3e6. Hosted run 49665334974 passed. Independent review assigned. Round 2 covers direct method dispatch, positional callbacks and native async context behavior. |
+| [M3-T52](M3/M3-T52-graph-privacy.md) | Prevent implicit tracing in the agent runtime | changes_requested | `task/M3-T52-graph-privacy` | 2 | Round 2 on PR #252. Array options on invoke could bypass callback denial for chat and graphs. |
 | [M3-T53](M3/M3-T53-provider-json.md) | Preserve exact provider usage values before validation | in_progress | `task/M3-T53-provider-json` | 0 | Implement lossless usage decoding in the guarded transport and test ambiguous reports against exact settlement bounds. |
 
 ## Local verification environment

@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T52-graph-privacy |
 | Base | milestone/M3 |
 | Depends on | T01 |
@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 4e42b7d. Bind the guard to supported operations and actual arguments. Add positional callback denials and native async context tests.
 
 - in_review — PR #252 at 746f3e6. Hosted run 49665334974 passed. Independent review assigned. Round 2 covers direct method dispatch, positional callbacks and native async context behavior.
+
+- changes_requested — Round 2 on PR #252. Array options on invoke could bypass callback denial for chat and graphs.
