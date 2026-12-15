@@ -16,21 +16,26 @@ export function ScenarioForm({
   revision,
   choices,
   preset,
+  duplicateTerms,
 }: {
   simulateAction: SimulationAction;
   openingDate: string | null;
   revision: string;
   choices: OpeningChoices | null;
   preset: SimulationInputs | null;
+  duplicateTerms?: Pick<SimulationInputs, "currency" | "financing" | "exit">;
 }) {
   const [pending, startTransition] = useTransition();
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const duplicate = duplicateTerms !== undefined;
+  const terms = duplicateTerms ?? preset;
   const instruments = choices?.instruments ?? [];
   const first = instruments[0];
   const kind =
-    preset?.financing.kind ??
+    terms?.financing.kind ??
     (first?.instrumentType === "SAFE" ? "safes" : first ? "notes" : "priced");
-  const currency = preset?.currency ?? first?.principal.currency ?? "USD";
+  const currency = terms?.currency ?? first?.principal.currency ?? "USD";
+  const exit = terms?.exit;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,43 +63,63 @@ export function ScenarioForm({
       >
         <fieldset disabled={pending} className="grid min-w-0 gap-4">
           <legend className="px-1 font-semibold">
-            {preset
-              ? "Fictional Series A SAFE example"
-              : "Hypothetical scenario"}
+            {duplicate
+              ? "Edit a private duplicate"
+              : preset
+                ? "Fictional Series A SAFE example"
+                : "Hypothetical scenario"}
           </legend>
           <p className="text-text-secondary">
             Confirm the opening and terms to calculate a temporary scenario. The
             approved ledger stays read-only.
           </p>
-          <OpeningFields
-            choices={choices}
-            baseline={preset?.baseline}
-            openingDate={openingDate}
-            revision={revision}
-          />
+          {duplicate ? (
+            <p className="text-text-secondary">
+              Opening fixed to the saved copy at ledger revision{" "}
+              <bdi>{revision}</bdi>.
+            </p>
+          ) : (
+            <OpeningFields
+              choices={choices}
+              baseline={preset?.baseline}
+              openingDate={openingDate}
+              revision={revision}
+            />
+          )}
           <FinancingFields
-            financing={preset?.financing}
+            financing={terms?.financing}
             initialCurrency={currency}
             instruments={instruments}
             initialKind={kind}
             onEdit={() => setOutcome(null)}
+            compact={duplicate}
           />
-          <details className="grid min-w-0 gap-2">
+          <details
+            open={exit ? true : undefined}
+            className="grid min-w-0 gap-2"
+          >
             <summary className="cursor-pointer font-semibold">
               Optional exit terms
             </summary>
-            <Field name="proceeds" label="Exit proceeds" inputMode="decimal" />
+            <Field
+              name="proceeds"
+              label="Exit proceeds"
+              inputMode="decimal"
+              defaultValue={exit?.proceeds.amount}
+            />
             <Field
               name="payoutScale"
               label="Payout decimal places"
               inputMode="numeric"
-              defaultValue="2"
+              defaultValue={String(exit?.payoutScale ?? 2)}
             />
             <StructuredField
               name="exitClasses"
+              compact={duplicate}
               label="Exit class elections (JSON)"
               value={
-                preset
+                exit?.classes ??
+                (preset && !duplicate
                   ? [
                       { classId: "common", kind: "common" },
                       ...[
@@ -113,7 +138,7 @@ export function ScenarioForm({
                         },
                       })),
                     ]
-                  : []
+                  : [])
               }
               description="Enter every class with outstanding stock at close. Leave proceeds empty to run the financing alone."
             />

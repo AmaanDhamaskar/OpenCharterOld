@@ -366,3 +366,406 @@ for (const instrument of ["SAFE", "NOTE"] as const) {
     ).toBeVisible();
   });
 }
+
+test("saves, reopens, edits and compares private copies", async ({
+  page,
+  browser,
+  authEnvironment,
+  createCompany,
+  createUser,
+}) => {
+  test.setTimeout(120_000);
+  const companyId = await createCompany("Fictional Private Library");
+  const member = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["equity"],
+  });
+  const colleague = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["equity"],
+  });
+  const admin = await createUser({
+    companyId,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  const simulator = "/equity/simulator";
+  const library = simulator + "/saved";
+  const readCopies = () =>
+    authEnvironment.query(`
+      select name || ':' || md5(to_jsonb(s)::text)
+      from public.scenarios s where company_id = '${companyId}' order by name;
+    `);
+  const readLedger = () =>
+    authEnvironment.query(`
+      select concat(
+        (select md5(jsonb_agg(to_jsonb(o) order by o.id)::text)
+          from public.ocf_objects o where company_id = '${companyId}'),
+        (select md5(jsonb_agg(to_jsonb(p) order by p.ledger_revision)::text)
+          from public.equity_postings p where company_id = '${companyId}')
+      );
+    `);
+  const initialLedger = readLedger();
+
+  async function save(name: string, duplicate = false) {
+    await page.getByLabel("Scenario name").fill(name);
+    await page
+      .getByRole("button", {
+        name: duplicate ? "Review private duplicate" : "Review private save",
+      })
+      .press("Enter");
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+    const confirmation = page.getByRole("button", {
+      name: duplicate ? "Confirm private duplicate" : "Confirm private save",
+    });
+    const before = readCopies();
+    await confirmation.press("Enter");
+    expect(readCopies()).toBe(before);
+    await page
+      .getByRole("checkbox", { name: /Create this private copy/ })
+      .check();
+    await confirmation.press("Enter");
+    await page
+      .getByRole("link", { name: "Open saved scenario" })
+      .press("Enter");
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+  }
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signIn(page, member);
+  await page.goto(simulator + "?source=fictional");
+  await page
+    .getByRole("link", { name: "Private scenario library" })
+    .press("Enter");
+  await expect(
+    page.getByText("You have no saved private scenarios."),
+  ).toBeVisible();
+  await page.goto(simulator + "?source=fictional");
+  const simulate = page.getByRole("button", {
+    name: "Confirm inputs and simulate",
+  });
+  await simulate.press("Enter");
+  await page.getByLabel("Scenario name").fill(" Leading space");
+  await page
+    .getByRole("button", { name: "Review private save" })
+    .press("Enter");
+  await expect(page.getByText(/Enter a scenario name/)).toBeVisible();
+  expect(readCopies()).toBe("");
+  await save("Private original");
+  const originalUrl = page.url();
+  const originalReceipt = readCopies();
+  await expect(
+    page.getByText("17946273", { exact: true }).first(),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Edit a duplicate" }).press("Enter");
+  const round = page.getByLabel("Round size", { exact: true });
+  await expect(round).toHaveValue("5000000");
+  await round.fill("invalid");
+  await simulate.press("Enter");
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: /Enter complete scenario inputs/ }),
+  ).toBeVisible();
+  expect(readCopies()).toBe(originalReceipt);
+
+  await round.fill("5500000");
+  await page
+    .getByLabel("Remainder buyer holder ID (optional)")
+    .fill("alternate-buyer");
+  await simulate.press("Enter");
+  await save("Private alternative", true);
+  expect(readCopies().split("\n")).toContain(originalReceipt);
+  expect(readLedger()).toBe(initialLedger);
+  const confirmedCopies = readCopies();
+
+  await page
+    .getByRole("link", { name: "View all private scenarios" })
+    .press("Enter");
+  await page
+    .getByRole("link", { name: "Compare starting with Private original" })
+    .press("Enter");
+  await page
+    .getByRole("link", { name: "Compare with Private alternative" })
+    .press("Enter");
+  const differences = page.getByRole("table", {
+    name: "Closing differences by holder",
+  });
+  const added = differences.getByRole("row", { name: /alternate-buyer/ });
+  const removed = differences.getByRole("row", { name: /other-new/ });
+  await expect(added).toContainText("Added");
+  await expect(removed).toContainText("Removed");
+  await expect(removed).toContainText("Absent");
+  const founders = differences.getByRole("row", { name: "founders" });
+  await expect(founders.getByRole("cell").last()).toContainText(
+    "Exact -41500772500000/33012043559589 pp",
+  );
+  const tableScroll = page.getByRole("region", {
+    name: "Closing differences by holder",
+  });
+  await tableScroll.focus();
+  await expect(tableScroll).toBeFocused();
+  await tableScroll.press("ArrowRight");
+  await expect
+    .poll(() => tableScroll.evaluate((node) => node.scrollLeft))
+    .toBeGreaterThan(0);
+  const first = page.getByRole("article", { name: "First scenario" });
+  const second = page.getByRole("article", { name: "Second scenario" });
+  await expect(
+    first.getByText("17946273", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    second.getByText("18394930", { exact: true }).first(),
+  ).toBeVisible();
+
+  const other = await browser.newPage({ baseURL: page.url() });
+  await signIn(other, colleague);
+  await other.goto(library);
+  await expect(
+    other.getByText("You have no saved private scenarios."),
+  ).toBeVisible();
+  await other.goto(originalUrl);
+  await expect(
+    other.getByText(/requested private scenarios are unavailable/),
+  ).toBeVisible();
+  await other.goto(page.url());
+  await expect(
+    other.getByText(/requested private scenarios are unavailable/),
+  ).toBeVisible();
+  await expect(
+    other.getByRole("table", { name: "Closing differences by holder" }),
+  ).toHaveCount(0);
+  await other.close();
+
+  await page.setViewportSize({ width: 1280, height: 740 });
+  const openAudits = () =>
+    Number(
+      authEnvironment.query(`
+        select count(*) from public.audit_log
+        where company_id = '${companyId}' and created_by = '${member.id}'
+          and action = 'equity.scenario.opened';
+      `),
+    );
+  const privateResults = '[aria-label="Hypothetical simulation results"]';
+  const unavailable = /requested private scenarios are unavailable/u;
+  const originalHeading = page.getByRole("heading", {
+    name: "Private original",
+    exact: true,
+  });
+  const inbox = page
+    .getByRole("navigation", { name: "Workspace navigation" })
+    .getByRole("link", { name: "Inbox", exact: true });
+
+  const documentPage = await browser.newPage({
+    baseURL: page.url(),
+    storageState: await page.context().storageState(),
+  });
+  try {
+    await documentPage.goto(originalUrl);
+    await expect(documentPage.locator(privateResults)).toBeVisible();
+    await documentPage.evaluate((selector) => {
+      window.addEventListener("pagehide", () => {
+        sessionStorage.setItem(
+          "private-scenario-on-hide",
+          document.querySelector(selector) ? "present" : "absent",
+        );
+      });
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted && document.querySelector(selector)) {
+          sessionStorage.setItem("private-scenario-on-restore", "present");
+        }
+      });
+    }, privateResults);
+    await documentPage.goto("/inbox");
+    expect(
+      await documentPage.evaluate(() =>
+        sessionStorage.getItem("private-scenario-on-hide"),
+      ),
+    ).toBe("absent");
+
+    await page.goto(originalUrl);
+    await expect(originalHeading).toBeVisible();
+    await page.evaluate(() => {
+      document.documentElement.dataset.scenarioHistory = "same-document";
+    });
+    const beforeBack = openAudits();
+    await inbox.click();
+    await expect(page).toHaveURL(/\/inbox$/u);
+    await page.goBack();
+    await expect(originalHeading).toBeVisible();
+    expect(openAudits()).toBe(beforeBack + 1);
+
+    await page.getByLabel("Scenario name").fill("Denied after confirmation");
+    await page
+      .getByRole("button", { name: "Review private duplicate" })
+      .press("Enter");
+    await page
+      .getByRole("checkbox", { name: /Create this private copy/ })
+      .check();
+    authEnvironment.query(`
+      update public.memberships set workspace_scopes = '{record}'
+      where company_id = '${companyId}' and user_id = '${member.id}';
+    `);
+    await page
+      .getByRole("button", { name: "Confirm private duplicate" })
+      .press("Enter");
+    await expect(
+      page.getByText("Your current access does not allow this save."),
+    ).toBeVisible();
+    expect(readCopies()).toBe(confirmedCopies);
+    expect(readLedger()).toBe(initialLedger);
+    const afterDenial = openAudits();
+    await inbox.click();
+    await expect(page).toHaveURL(/\/inbox$/u);
+    await expect(page.locator(privateResults)).toBeHidden();
+    await page.evaluate((selector) => {
+      new MutationObserver(() => {
+        if (document.querySelector(selector)?.getClientRects().length) {
+          document.documentElement.dataset.scenarioRestoredResult = "present";
+        }
+      }).observe(document.body, {
+        attributes: true,
+        childList: true,
+        subtree: true,
+      });
+    }, privateResults);
+    await page.goBack();
+    await expect(page).toHaveURL(originalUrl);
+    await expect(
+      page.getByRole("alert").filter({ hasText: unavailable }),
+    ).toBeVisible();
+    await expect(originalHeading).toHaveCount(0);
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-scenario-history",
+      "same-document",
+    );
+    expect(
+      await page.locator("html").getAttribute("data-scenario-restored-result"),
+    ).toBeNull();
+
+    await documentPage.goBack();
+    await expect(documentPage).toHaveURL(originalUrl);
+    await expect(
+      documentPage.getByRole("alert").filter({ hasText: unavailable }),
+    ).toBeVisible();
+    await expect(documentPage.locator(privateResults)).toHaveCount(0);
+    expect(
+      await documentPage.evaluate(() =>
+        sessionStorage.getItem("private-scenario-on-restore"),
+      ),
+    ).toBeNull();
+    expect(openAudits()).toBe(afterDenial);
+  } finally {
+    await documentPage.close();
+  }
+
+  authEnvironment.query(`
+    update public.memberships set workspace_scopes = '{equity}'
+    where company_id = '${companyId}' and user_id = '${member.id}';
+  `);
+  postOpening(authEnvironment, companyId, admin.id, dashboardFixture.objects);
+  const laterLedger = readLedger();
+  expect(laterLedger).not.toBe(initialLedger);
+  await page.goto(originalUrl);
+  await expect(page.getByText(/The saved opening is historical/)).toBeVisible();
+  await expect(
+    page.getByText("17946273", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Edit a duplicate" }),
+  ).toHaveCount(0);
+  expect(readCopies()).toBe(confirmedCopies);
+  expect(readLedger()).toBe(laterLedger);
+});
+
+test("edits a large private duplicate under the simulation form limit", async ({
+  page,
+  createCompany,
+  createUser,
+}) => {
+  test.setTimeout(120_000);
+  const companyId = await createCompany("Fictional Large Scenario");
+  const member = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["equity"],
+  });
+  await signIn(page, member);
+  await page.goto("/equity/simulator?source=fictional");
+  await page.getByLabel("Financing route").selectOption("notes");
+  await page.getByLabel("Note conversion date").fill("2026-01-01");
+  await page.getByLabel("Fixed pool increase (shares)").fill("0");
+
+  const capitalizationDates = Array.from(
+    { length: 14 },
+    (_, index) => `2025-01-${String(index + 1).padStart(2, "0")}`,
+  );
+  const notes = Array.from({ length: 64 }, (_, index) => ({
+    noteId: `fictional-note-${index}`.padEnd(128, "n"),
+    holderId: "fictional-note-holder".padEnd(128, "h"),
+    classId: "fictional-note-class".padEnd(128, "c"),
+    terms: {
+      principal: { currency: "USD", amount: "100" },
+      annualRate: "0",
+      accrualStart: "2024-12-31",
+      dayCount: { convention: "ACTUAL_365" },
+      accrual: { method: "COMPOUNDING", capitalizationDates },
+      interestTreatment: "convert",
+      cap: null,
+      discountRate: null,
+      priceChoice: "round",
+      shareRounding: "floor",
+    },
+  }));
+  const compactNotes = JSON.stringify(notes);
+  expect(Buffer.byteLength(compactNotes)).toBeLessThan(65_536);
+  expect(Buffer.byteLength(JSON.stringify(notes, null, 2))).toBeGreaterThan(
+    65_536,
+  );
+  const terms = page.getByLabel(/^Note conversion terms/u);
+  const simulate = page.getByRole("button", {
+    name: "Confirm inputs and simulate",
+  });
+  await terms.fill(compactNotes);
+  await simulate.click();
+
+  async function save(name: string, duplicate: boolean) {
+    await page.getByLabel("Scenario name").fill(name);
+    const operation = duplicate ? "duplicate" : "save";
+    await page
+      .getByRole("button", { name: `Review private ${operation}` })
+      .click();
+    await page
+      .getByRole("checkbox", { name: /Create this private copy/ })
+      .check();
+    await page
+      .getByRole("button", { name: `Confirm private ${operation}` })
+      .click();
+    await page.getByRole("link", { name: "Open saved scenario" }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+  }
+
+  await save("Large private original", false);
+  const originalUrl = page.url();
+  await page.getByRole("link", { name: "Edit a duplicate" }).click();
+  const defaults = await terms.inputValue();
+  expect(JSON.parse(defaults)).toEqual(notes);
+  expect(defaults).not.toContain("\n");
+  const cash = page.getByLabel("Round size", { exact: true });
+  await expect(cash).toHaveValue("5000000");
+  await cash.fill("5500000");
+  await simulate.click();
+  await save("Large private duplicate", true);
+  await page.getByRole("link", { name: "Edit a duplicate" }).click();
+  await expect(cash).toHaveValue("5500000");
+  await page.goto(originalUrl);
+  await page.getByRole("link", { name: "Edit a duplicate" }).click();
+  await expect(cash).toHaveValue("5000000");
+});

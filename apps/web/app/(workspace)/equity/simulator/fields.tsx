@@ -17,11 +17,13 @@ export function StructuredField({
   name,
   value,
   description,
+  compact = false,
 }: {
   label: string;
   name: string;
   value: unknown;
   description: string;
+  compact?: boolean;
 }) {
   return (
     <label className="grid min-w-0 gap-1">
@@ -32,7 +34,7 @@ export function StructuredField({
         spellCheck={false}
         maxLength={65536}
         rows={8}
-        defaultValue={JSON.stringify(value, null, 2)}
+        defaultValue={JSON.stringify(value, null, compact ? 0 : 2)}
         className="oc-input w-full min-w-0 font-mono"
       />
     </label>
