@@ -199,9 +199,12 @@ test.each([
   },
 ])("restricts aliased provider access ($source)", ({ manifest, source }) => {
   const dependencies = declaredDependencies(manifest);
-  expect(
-    sourceViolations(agent + "/src/run.ts", source, dependencies),
-  ).toEqual(["private module import"]);
+  const violations = sourceViolations(
+    agent + "/src/run.ts",
+    source,
+    dependencies,
+  );
+  expect(violations).toEqual(["private module import"]);
   expect(
     sourceViolations(agent + "/src/models/client.ts", source, dependencies),
   ).toEqual([]);
