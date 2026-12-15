@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T69-posting-preview |
 | Base | milestone/M2 |
 | Depends on | T13, T21, T24, T60, T82, T95 |
@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #186 at 11d6758. Hosted run 49497303917 passed. Round 3 assigned for exact effects on diluted positions and their security IDs.
 
 - in_review — APPROVE. Hosted run 49497303917 passed. Round 3 verified a shared comparison cutoff, open warrant settlement and exact class conversion effects on stock, RSUs, warrants and reserves. Both prior findings resolved.
+
+- done — PR #186 squash-merged at cd5a90d. Round 3 verified a shared comparison cutoff, open warrant settlement and exact class conversion effects on stock, RSUs, warrants and reserves. Both prior findings resolved.
