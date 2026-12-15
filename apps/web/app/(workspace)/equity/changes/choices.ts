@@ -67,9 +67,10 @@ export function changeChoices({ objects }: Snapshot): ChangeChoices {
   const choices: ChangeChoices = { sources: [], stock };
   const holders = new Map<string, string>();
   const terms = new Map<string, unknown>();
-  for (const { ocf_id: id, payload } of objects) {
+  for (const { ocf_id: id, payload: record } of objects) {
+    const payload: Readonly<Record<string, unknown>> = record;
     const choice = { id, label: text(payload.name) };
-    switch (payload.object_type) {
+    switch (record.object_type) {
       case "STAKEHOLDER": {
         const name = payload.name as { legal_name: string };
         holders.set(id, name.legal_name);
@@ -93,10 +94,12 @@ export function changeChoices({ objects }: Snapshot): ChangeChoices {
         break;
     }
   }
-  for (const { ocf_id: objectId, payload } of objects) {
-    if (!Object.hasOwn(operations, payload.object_type)) continue;
-    const available = { ...operations[payload.object_type] };
-    const plan = payload.object_type === "STOCK_PLAN";
+  for (const { ocf_id: objectId, payload: record } of objects) {
+    const payload: Readonly<Record<string, unknown>> = record;
+    const objectType = record.object_type;
+    if (!Object.hasOwn(operations, objectType)) continue;
+    const available = { ...operations[objectType] };
+    const plan = objectType === "STOCK_PLAN";
     const id = plan ? objectId : text(payload.security_id);
     if (!id) continue;
     const conditions = references(
@@ -105,16 +108,16 @@ export function changeChoices({ objects }: Snapshot): ChangeChoices {
       "description",
     );
     const triggers = references(
-      payload.object_type === "TX_WARRANT_ISSUANCE"
+      objectType === "TX_WARRANT_ISSUANCE"
         ? payload.exercise_triggers
         : payload.conversion_triggers,
       "trigger_id",
       "nickname",
     );
     if (!conditions.length) delete available.start;
-    if (payload.object_type === "TX_WARRANT_ISSUANCE" && !triggers.length)
+    if (objectType === "TX_WARRANT_ISSUANCE" && !triggers.length)
       delete available.exercise;
-    if (payload.object_type === "TX_CONVERTIBLE_ISSUANCE" && !triggers.length)
+    if (objectType === "TX_CONVERTIBLE_ISSUANCE" && !triggers.length)
       delete available.conversion;
     const date = text(payload.date);
     const label = plan
