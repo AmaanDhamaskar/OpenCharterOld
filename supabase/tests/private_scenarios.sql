@@ -1,5 +1,8 @@
 -- The database runner wraps all fixtures and test-only triggers in a rollback.
 select set_config('opencharter.scenario_test', gen_random_uuid()::text, true);
+-- The test runner shares a transaction with suites that set legacy Auth GUCs.
+select set_config('request.jwt.claim.sub', '', true);
+select set_config('request.jwt.claim', '', true);
 
 create function pg_temp.scenario_id(p_label text)
 returns uuid language sql stable as $$
