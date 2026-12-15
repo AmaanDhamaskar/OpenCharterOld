@@ -158,7 +158,9 @@ test("reviews dated grants with a keyboard and current evidence", async ({
     .getByText("Vesting terms and events", { exact: true })
     .press("Enter");
   await expect(
-    fixedOption.getByText(grantsFixture.fixedDate, { exact: true }).locator(".."),
+    fixedOption
+      .getByText(grantsFixture.fixedDate, { exact: true })
+      .locator(".."),
   ).toHaveText(`${grantsFixture.fixedDate} · 3`);
 
   await date.fill(grantsFixture.transferDate);

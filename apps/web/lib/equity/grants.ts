@@ -52,7 +52,9 @@ function awardInstallments(
       ({ date, quantity: { numerator, denominator } }) => ({
         date,
         quantity:
-          denominator === 1n ? String(numerator) : `${numerator}/${denominator}`,
+          denominator === 1n
+            ? String(numerator)
+            : `${numerator}/${denominator}`,
       }),
     );
   } catch (error) {

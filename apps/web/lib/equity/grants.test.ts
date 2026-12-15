@@ -116,8 +116,14 @@ it.each([
 );
 
 it("uses the fixed schedule and positions through the selected date", async () => {
-  const { fixedGrant, fixedDate, transferDate, awardSuccessor, holderA, holderB } =
-    grantsFixture;
+  const {
+    fixedGrant,
+    fixedDate,
+    transferDate,
+    awardSuccessor,
+    holderA,
+    holderB,
+  } = grantsFixture;
   const expectedDates = [
     ["2025-06-14", fixedGrant, holderA, "0"],
     [transferDate, awardSuccessor, holderB, "0"],
@@ -129,7 +135,9 @@ it("uses the fixed schedule and positions through the selected date", async () =
     expect(data).toMatchObject({ status: "ready", vestingAvailable: true });
     if (data.status !== "ready") continue;
     const grants = data.byPlan.get(plan.id);
-    const option = grants?.find(({ issuance }) => issuance.id === fixedGrant.id);
+    const option = grants?.find(
+      ({ issuance }) => issuance.id === fixedGrant.id,
+    );
     expect(option).toMatchObject({
       originalGranteeName: holderA.name.legal_name,
       awardInstallments: [
