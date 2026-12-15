@@ -276,7 +276,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T129](M2/M2-T129-fixed-conversion-lineage.md) | Prevent duplicated fixed shares after a convertible transfer | done | `task/M2-T129-fixed-conversion-lineage` | 1 | PR #213 squash-merged at cf3a9ba. Verified no conflicting paths. Ambiguous fixed settlement fails across split successors. Full single-recipient settlement and variable terms still work. |
 | [M2-T130](M2/M2-T130-simulation-results.md) | Render simulated ownership, conversion and exit results | done | `task/M2-T130-simulation-results` | 2 | PR #214 squash-merged at 806d5d8. Round 2 independently confirmed 11,764,705 fully diluted shares after SAFE conversion and 7,946,273 and 8,086,273 increases for two Series A inputs. |
 | [M2-T131](M2/M2-T131-holder-access-admin.md) | Review and decide holder access as an administrator | in_review | `task/M2-T131-holder-access-admin` | 1 | PR #215 at 466e395. Hosted run 49535593398 passed. Independent round 2 assigned for capped recipient lookup and Zod confirmation checks. |
-| [M2-T132](M2/M2-T132-evidence-picker.md) | Select exact instrument and consent versions for native proposals | todo | `task/M2-T132-evidence-picker` | 0 | Split repeated evidence selection and authorization out of T33 and T34 so it can be reviewed separately. |
+| [M2-T132](M2/M2-T132-evidence-picker.md) | Select exact instrument and consent versions for native proposals | in_progress | `task/M2-T132-evidence-picker` | 0 | Assigned bounded evidence selection and exact version checks for T33 and T34. No route, shell, SQL or worker changes. |
 
 ## Local verification environment
 
