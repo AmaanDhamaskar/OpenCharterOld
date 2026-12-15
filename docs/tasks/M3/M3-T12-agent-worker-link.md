@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T12-agent-worker-link |
 | Base | milestone/M3 |
 | Depends on | T01, T04 |
@@ -76,3 +76,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #251 at bc02054. Hosted run 49673854202 passed. Independent review assigned. Round 5 checks literal bracket imports, symlink resolution and the package integration.
 
 - in_review — APPROVE. Hosted run 49673854202 passed. Round 5 approved. Verified Node-only workspace links, offline startup and static import checks covering dependency aliases, literal calls and symlink resolution.
+
+- done — PR #251 squash-merged at d048bcd. Round 5 approved. Verified Node-only workspace links, offline startup and static import checks covering dependency aliases, literal calls and symlink resolution.
