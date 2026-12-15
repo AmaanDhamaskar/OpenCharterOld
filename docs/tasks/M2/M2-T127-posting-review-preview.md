@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T127-posting-review-preview |
 | Base | milestone/M2 |
 | Depends on | T60, T67, T69, T73, T78, T80, T115, T122 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Separate authoritative server reads and effect validation from T29 interface, confirmation and browser tests.
 
 - in_progress — Assigned exact server-only pending proposal and T69 verified effects. T126 owns the review transport. Keep T127 independent.
+
+- in_review — PR #207 at bed726a. Hosted run 49514476418 passed. Fresh independent review assigned.
