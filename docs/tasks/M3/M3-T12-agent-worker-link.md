@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T12-agent-worker-link |
 | Base | milestone/M3 |
 | Depends on | T01, T04 |
@@ -66,3 +66,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 3 on PR #251. Package-local import maps and direct paths through the installed agent link can bypass the static import checks.
 
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I verified both gaps in the diff. Retain the working installation and require a bounded set of import forms that the source check understands. Reassign on PR #251 at 2bba056 and require fresh approval.
+
+- in_review — PR #251 at 83a0ceb. Hosted run 49669998247 passed. Independent review assigned. Round 4 covers the rewritten static import criteria and prior findings.
