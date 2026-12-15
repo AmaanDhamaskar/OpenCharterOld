@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T20-anthropic-adapter |
 | Base | milestone/M3 |
-| Depends on | T01, T05, T11 |
+| Depends on | T01, T05, T11, T53 |
 | Requirements | AG-1, AG-7, INT-7 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Isolate provider-specific protocol validation.
+
+- todo — Also depends on M3-T53. T09 needs exact usage evidence. Default JSON number conversion can discard a fractional part before schema validation.
