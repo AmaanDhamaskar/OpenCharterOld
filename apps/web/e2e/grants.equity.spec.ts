@@ -90,7 +90,7 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   ).toBeVisible();
   const option = main
     .getByRole("listitem")
-    .filter({ has: main.getByText(grant.security_id, { exact: true }) })
+    .filter({ has: page.getByText(grant.security_id, { exact: true }) })
     .first();
   await expect(option.getByText("Vested to date")).toBeVisible();
   await expect(option.getByText("40", { exact: true }).last()).toBeVisible();
