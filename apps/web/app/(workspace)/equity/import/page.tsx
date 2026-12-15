@@ -4,7 +4,11 @@ import { readImportSelection } from "../../../../lib/equity/import-selection";
 import { EquityLedgerReadError } from "../../../../lib/equity/ledger-read";
 import { ImportForm } from "./import-form";
 
-async function importPage() {
+type ImportPageState =
+  | { message: string }
+  | { digest: string; canReview: boolean };
+
+async function importPage(): Promise<ImportPageState> {
   try {
     const initial = await readImportSelection(AbortSignal.timeout(10_000));
     if (initial.selection.revision !== "0")
@@ -18,23 +22,27 @@ async function importPage() {
 }
 
 export default async function EquityImportPage() {
-  const { message, digest, canReview } = await importPage();
+  const initial = await importPage();
   return (
     <>
       <PageHeader
         title="Import an OCF file set"
         action={
-          digest ? (
+          "digest" in initial ? (
             <Link href="/equity" prefetch={false} className="oc-button">
               Back to Equity
             </Link>
           ) : undefined
         }
       />
-      {digest ? (
-        <ImportForm key={digest} digest={digest} canReview={canReview} />
+      {"digest" in initial ? (
+        <ImportForm
+          key={initial.digest}
+          digest={initial.digest}
+          canReview={initial.canReview}
+        />
       ) : (
-        <EmptyState title="Import unavailable" description={message} />
+        <EmptyState title="Import unavailable" description={initial.message} />
       )}
     </>
   );
