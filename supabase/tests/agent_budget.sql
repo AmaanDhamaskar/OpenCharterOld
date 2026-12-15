@@ -88,6 +88,7 @@ declare
   operation text;
   operations text[];
   affected bigint;
+  prior_claims text := current_setting('request.jwt.claims', true);
 begin
   for client in select * from (values
     ('admin', 'record', 'authenticated'), ('member', 'equity', 'authenticated'),
@@ -160,10 +161,11 @@ begin
       end;
     end loop;
   end loop;
+  perform set_config('request.jwt.claims', coalesce(prior_claims, ''), true);
 end;
-$$;
+$;
 
-do $$
+do $
 declare
   first_run opencharter_private.agent_runs := pg_temp.agent_budget_fixture('admin', 'record');
   other_run opencharter_private.agent_runs := pg_temp.agent_budget_fixture('member', 'equity', first_run.company_id);
@@ -182,6 +184,7 @@ declare
   replay record;
   start_month date;
   prior_month date;
+  prior_timezone text := current_setting('TimeZone');
 begin
   perform set_config('TimeZone', 'Pacific/Kiritimati', true);
   set local role service_role;
@@ -350,5 +353,6 @@ begin
   perform pg_temp.agent_budget_denied(pg_temp.agent_budget_settle(other_binding, other_call, 'uncertain'),
     '42501', 'terminal run cannot settle');
   reset role;
+  perform set_config('TimeZone', prior_timezone, true);
 end;
-$$;
+$;

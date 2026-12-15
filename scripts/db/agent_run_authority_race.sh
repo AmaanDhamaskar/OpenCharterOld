@@ -251,9 +251,9 @@ SQL
   fail 'The competing budget run did not return a distinct UUID.'
 
 reserving_call="public.reserve_agent_model_call($admin_grant, '$history_run', $admin_claims,
-  md5('budget-winner')::uuid, 4, 4, 60, 10, 10, 100, 100)"
+  md5('budget-winner')::uuid, 4, 4, 100, 10, 10, 100, 100)"
 competing_call="public.reserve_agent_model_call($admin_grant, '$budget_run', $admin_claims,
-  md5('budget-contender')::uuid, 4, 4, 60, 10, 10, 100, 100)"
+  md5('budget-contender')::uuid, 4, 4, 100, 10, 10, 100, 100)"
 
 # Each run fits on its own. Hold the first receipt until a second run reaches the lock.
 start_writer reserver "set local role service_role; select created from $reserving_call;" \
@@ -287,11 +287,11 @@ select (select count(*) from opencharter_private.agent_model_calls
   where company_id = md5('tenant')::uuid) = 1
   and exists (select 1 from opencharter_private.agent_model_calls
     where company_id = md5('tenant')::uuid and run_id = :'first_run'::uuid
-      and call_id = md5('budget-winner')::uuid and state = 'reserved' and reserved_cost_usd_micros = 60)
+      and call_id = md5('budget-winner')::uuid and state = 'reserved' and reserved_cost_usd_micros = 100)
   and exists (select 1 from opencharter_private.agent_model_months
-    where company_id = md5('tenant')::uuid and accounted_usd_micros = 60)
+    where company_id = md5('tenant')::uuid and accounted_usd_micros = 100)
   and exists (select 1 from opencharter_private.agent_runs
-    where company_id = md5('tenant')::uuid and id = :'first_run'::uuid and reserved_cost_usd_micros = 60)
+    where company_id = md5('tenant')::uuid and id = :'first_run'::uuid and reserved_cost_usd_micros = 100)
   and exists (select 1 from opencharter_private.agent_runs
     where company_id = md5('tenant')::uuid and id = :'second_run'::uuid and reserved_cost_usd_micros = 0);
 SQL

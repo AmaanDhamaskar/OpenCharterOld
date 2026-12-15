@@ -248,7 +248,7 @@ begin
 
   if p_call_id is null or p_outcome is null or p_outcome not in ('reported', 'uncertain', 'invalid')
     or num_nonnulls(p_reported_input_tokens, p_reported_output_tokens, p_reported_cost_usd_micros) <>
-      case when p_outcome = 'reported' then 3 else 0 end
+      (case when p_outcome = 'reported' then 3 else 0 end)
     or p_reported_input_tokens < 0 or p_reported_output_tokens < 0 or p_reported_cost_usd_micros < 0 then
     raise exception 'Invalid agent model settlement' using errcode = '22023';
   end if;
