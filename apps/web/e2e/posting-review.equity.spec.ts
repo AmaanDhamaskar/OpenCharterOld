@@ -204,6 +204,26 @@ async function decide(page: Page, choice: "approve" | "reject") {
   await page.keyboard.press("Enter");
 }
 
+test("the review denial omits Equity navigation for a member without Equity scope", async ({
+  page,
+  createCompany,
+  createUser,
+}) => {
+  const companyId = await createCompany("Fictional Posting Review Company");
+  const member = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["record"],
+  });
+
+  await signIn(page, member);
+  await page.goto(reviewPath);
+  await expect(page.getByText("Administrator access required")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Back to Equity", exact: true }),
+  ).toHaveCount(0);
+});
+
 test("a scoped member can propose and an admin can review and approve the exact posting by keyboard", async ({
   page,
   company,
@@ -218,6 +238,11 @@ test("a scoped member can propose and an admin can review and approve the exact 
     page.getByRole("button", { name: "Confirm decision" }),
   ).toHaveCount(0);
   expect(company.untouched()).toBe(true);
+
+  await page.getByRole("link", { name: "Back to Equity", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Equity", exact: true }),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL("**/sign-in");

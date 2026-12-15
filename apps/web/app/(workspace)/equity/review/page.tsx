@@ -3,11 +3,12 @@ import { Button, EmptyState, PageHeader } from "@opencharter/ui";
 import Link from "next/link";
 import { getSessionUser } from "../../../../lib/auth/session";
 import { requireWorkspaceMembership } from "../../../../lib/workspace/membership";
+import { getWorkspace } from "../../../../lib/workspace/routes";
 import { readInitialQueue } from "./review-actions";
 import { ReviewQueue } from "./review-queue";
 
 export default async function EquityReviewPage() {
-  const { membership } = await requireWorkspaceMembership();
+  const { membership, view } = await requireWorkspaceMembership();
   const user = await getSessionUser();
   const canReview =
     user?.is_anonymous === false &&
@@ -24,9 +25,11 @@ export default async function EquityReviewPage() {
       <PageHeader
         title="Equity posting review"
         action={
-          <Link href="/equity" prefetch={false} className="oc-button">
-            Back to Equity
-          </Link>
+          getWorkspace(view, "equity") ? (
+            <Link href="/equity" prefetch={false} className="oc-button">
+              Back to Equity
+            </Link>
+          ) : undefined
         }
       />
       {canReview ? (
