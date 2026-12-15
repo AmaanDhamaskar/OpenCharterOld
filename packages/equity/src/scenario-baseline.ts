@@ -17,7 +17,7 @@ export type ScenarioPoolChoice = {
 
 const messages = {
   invalid_pool_choice: "Choose one explicit scenario pool destination.",
-  id_collision: "A scenario identifier overlaps an approved OCF identifier.",
+  id_collision: "A scenario identifier would collide with another identifier.",
   issuer_unavailable: "The issuer is unavailable at the scenario cutoff.",
   ambiguous_pool: "The scenario requires one unambiguous available pool.",
   unsupported_pool_class: "The pool requires a supported class at the cutoff.",
@@ -191,7 +191,7 @@ function verifiedOpening(
     return deny("invalid_opening");
   }
 
-  const selectedGrants = new Set(
+  const selectedGrants = new Set<string>(
     vesting.value.awards.outstanding
       .filter(({ award }) => selected && award.stockPlanId === selected.id)
       .map(({ award }) => award.issuance.id),
