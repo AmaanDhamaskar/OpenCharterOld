@@ -4,9 +4,8 @@ import { readImportSelection } from "../../../../lib/equity/import-selection";
 import { EquityLedgerReadError } from "../../../../lib/equity/ledger-read";
 import { ImportForm } from "./import-form";
 
-type ImportPageState =
-  | { message: string }
-  | { digest: string; canReview: boolean };
+type Ready = { digest: string; canReview: boolean };
+type ImportPageState = { message: string } | Ready;
 
 async function importPage(): Promise<ImportPageState> {
   try {
