@@ -42,3 +42,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #231 at 757c4b0. Hosted run 49575526025 passed. Fresh review round 2 assigned to verify multiline controls and T111 output for both instruments.
 
 - changes_requested — Review 2 requests matching the 4,096-character textarea limit after multipart newline expansion. Fix queued first for T33.
+
+- changes_requested — Fix 2 assigned on PR #231 at 757c4b0. Normalize multiline transport newlines for the 4,096-unit boundary and verify the full T111 output after multipart.
