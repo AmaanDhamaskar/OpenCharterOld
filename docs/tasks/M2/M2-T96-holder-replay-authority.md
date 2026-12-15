@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T96-holder-replay-authority |
 | Base | milestone/M2 |
 | Depends on | T23, T24, T81, T88 |
@@ -33,3 +33,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Split the SQL boundary from T38 so replay can stay in packages/equity and raw inputs stay inside the worker.
 
 - in_progress — Assigned the service-only SQL read boundary. No holder-facing ledger grant or document access.
+
+- in_review — PR #169 at 88c8e5c. Hosted run 49466528091 passed. Fresh independent review assigned.
