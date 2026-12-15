@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T121-lifecycle-builders |
 | Base | milestone/M2 |
 | Depends on | T15, T16, T17, T69, T74, T75, T77, T89, T111 |
@@ -51,3 +51,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — The checkpoint includes every approved event at the cutoff, so a retired lot can disappear before its vesting result is checked. Reject ambiguous proposals when an approved retirement consumes that lot on the same date. Preserve valid earlier dates and independent lots.
 
 - changes_requested — Revised task assigned on 5c0e2c5. Reject ambiguous same-day retirements already in the approved snapshot.
+
+- in_review — PR #198 at 2bb0af1. Hosted run 49516871925 passed. Independent review 4 assigned. Check approved same-day retirements and all earlier fixes.
