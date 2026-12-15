@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T36-plans-and-grants |
 | Base | milestone/M2 |
 | Depends on | T18, T19, T21, T35 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix assigned at 206bf21. Show absolute vesting dates and distinguish original grantees, successor positions and replacement certificates using the existing replay.
 
 - in_review — PR #222 at 52eee56. Hosted run 49559675547 passed. Round 2 assigned to check dated vesting installments, transfer recipients and restricted-stock original classification.
+
+- changes_requested — Round 2 requires clear schedule semantics after expiry, successor transfer evidence and dated pending settlements for transferees.
