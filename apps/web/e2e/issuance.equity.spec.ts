@@ -10,6 +10,7 @@ import { dashboardFixture } from "./equity-dashboard-fixture";
 
 const issuancePath = "/equity/issuance";
 const title = "Fictional agreement";
+const issuanceOrigin = "http://127.0.0.1:3400";
 
 const test = base.extend<{
   issuanceCompany: {
@@ -171,9 +172,7 @@ test("reviews and posts exact evidence by keyboard", async ({
   await instrument.selectOption(first + "/" + older);
   await evidenceConsent.selectOption(second + "/" + consent);
   await expect(instrument).not.toHaveValue(first + "/" + newer);
-  await page
-    .getByRole("checkbox", { name: /Record this instrument/u })
-    .check();
+  await page.getByRole("checkbox", { name: /Record this instrument/u }).check();
   await page.getByLabel("Financing name").fill("Fictional completed financing");
   await page.getByLabel("Financing date").fill("2020-03-01");
   await page.getByLabel("Additional posted instruments").selectOption({
@@ -198,22 +197,19 @@ test("reviews and posts exact evidence by keyboard", async ({
   const request = await requestId(page, "Proposal submitted");
   await page.goto("/equity/review");
   await expect(page.getByText("Administrator access required")).toBeVisible();
-  expect(authEnvironment.query(`
+  const postingCount = authEnvironment.query(`
     select count(*) from public.equity_postings where company_id = '${companyId}';
-  `)).toBe("1");
+  `);
+  expect(postingCount).toBe("1");
 
-  const reviewer = await browser.newPage({
-    baseURL: new URL(page.url()).origin,
-  });
+  const reviewer = await browser.newPage({ baseURL: issuanceOrigin });
   await signIn(reviewer, admin);
   await openReview(reviewer, request);
   const exactEvidence = reviewer.getByRole("region", {
     name: "Transaction evidence",
   });
   await expect(exactEvidence.getByText(older, { exact: true })).toBeVisible();
-  await expect(
-    exactEvidence.getByText(consent, { exact: true }),
-  ).toBeVisible();
+  await expect(exactEvidence.getByText(consent, { exact: true })).toBeVisible();
   await expect(exactEvidence.getByText(newer, { exact: true })).toHaveCount(0);
   await reviewer
     .getByRole("radio", { name: "Approve and post ledger revision 2." })
@@ -226,11 +222,12 @@ test("reviews and posts exact evidence by keyboard", async ({
       exact: true,
     }),
   ).toBeVisible({ timeout: 40_000 });
-  expect(authEnvironment.query(`
+  const matches = authEnvironment.query(`
     select count(*) from public.ocf_objects
     where company_id = '${companyId}' and ledger_revision = 2
       and payload -> 'share_price' ->> 'amount' = '1.2300000000';
-  `)).toBe("1");
+  `);
+  expect(matches).toBe("1");
 });
 
 test("recovers a SAFE after navigation and records rejection", async ({
@@ -242,6 +239,46 @@ test("recovers a SAFE after navigation and records rejection", async ({
   const { companyId, member, admin } = issuanceCompany;
   await signIn(page, member);
   await page.goto(issuancePath);
+  await page.getByLabel("Proposal type").selectOption("note");
+  await page.getByLabel("Stakeholder").selectOption({
+    label: 'Fictional investor · "fictional-dashboard-holder-b"',
+  });
+  await page.getByLabel("Issuance date").fill("2020-02-29");
+  await page.getByLabel("Instrument reference").fill("Fictional note");
+  await page.getByLabel("Principal amount").fill("200.0000000");
+  await page.getByLabel("Currency (three uppercase letters)").fill("USD");
+  await page.getByLabel("Seniority (1 is highest)").fill("1");
+  await page.getByLabel("Conversion trigger").selectOption("AUTOMATIC_ON_DATE");
+  await page.getByLabel("Trigger date").fill("2021-02-28");
+  await page.getByLabel("Conversion target").selectOption("future");
+  await page.getByLabel("Day count convention").selectOption("ACTUAL_365");
+  await page.getByLabel("Interest payout").selectOption("DEFERRED");
+  await page.getByLabel("Interest accrual period").selectOption("DAILY");
+  await page.getByLabel("Interest compounding").selectOption("SIMPLE");
+  await page.getByLabel("Number of interest rate periods").selectOption("1");
+  await page.getByLabel("Interest rate (decimal fraction)").fill("0.0612500");
+  await page.getByLabel("Accrual start date").fill("2020-02-29");
+  await preview(page);
+  const note: unknown = JSON.parse(await page.locator("pre").innerText());
+  expect(note).toMatchObject([
+    {
+      convertible_type: "NOTE",
+      investment_amount: { amount: "200.0000000", currency: "USD" },
+      conversion_triggers: [
+        {
+          trigger_date: "2021-02-28",
+          conversion_right: {
+            conversion_mechanism: {
+              interest_rates: [
+                { rate: "0.0612500", accrual_start_date: "2020-02-29" },
+              ],
+            },
+          },
+        },
+      ],
+    },
+  ]);
+  await page.getByRole("button", { name: "Edit proposal" }).press("Enter");
   await page.getByLabel("Proposal type").selectOption("safe");
   await page.getByLabel("Stakeholder").selectOption({
     label: 'Fictional investor · "fictional-dashboard-holder-a"',
@@ -292,9 +329,7 @@ test("recovers a SAFE after navigation and records rejection", async ({
     .press("Enter");
   const request = await requestId(page, "awaiting an administrator decision");
 
-  const reviewer = await browser.newPage({
-    baseURL: new URL(page.url()).origin,
-  });
+  const reviewer = await browser.newPage({ baseURL: issuanceOrigin });
   await signIn(reviewer, admin);
   await openReview(reviewer, request);
   await reviewer
@@ -306,10 +341,11 @@ test("recovers a SAFE after navigation and records rejection", async ({
   await expect(
     reviewer.getByText("Rejection recorded.", { exact: true }),
   ).toBeVisible({ timeout: 25_000 });
-  expect(authEnvironment.query(`
+  const decision = authEnvironment.query(`
     select count(*) = 2 and count(*) filter (where decision = 'reject') = 1
     from public.equity_decisions where company_id = '${companyId}';
-  `)).toBe("t");
+  `);
+  expect(decision).toBe("t");
 });
 
 test("denies out-of-scope proposers and unavailable evidence versions", async ({
@@ -331,9 +367,7 @@ test("denies out-of-scope proposers and unavailable evidence versions", async ({
     page.getByRole("button", { name: "Preview proposal" }),
   ).toHaveCount(0);
 
-  const proposer = await browser.newPage({
-    baseURL: new URL(page.url()).origin,
-  });
+  const proposer = await browser.newPage({ baseURL: issuanceOrigin });
   await signIn(proposer, member);
   await proposer.goto(issuancePath);
   await commonFields(proposer);

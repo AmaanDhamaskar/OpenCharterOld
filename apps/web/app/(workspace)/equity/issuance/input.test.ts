@@ -131,3 +131,83 @@ it("rejects duplicate fields even when the first choice is authorized", () => {
   form.append("holder", "3");
   expect(() => readIssuanceInput("common", form, choices, ids)).toThrow();
 });
+
+it("keeps option templates and restricted stock conditions distinct", () => {
+  const vestingChoices = {
+    ...choices,
+    conditions: [
+      { id: "conditions-v1", value: "31", label: "Fictional vesting" },
+    ],
+    templates: [{ id: "template-v2", value: "32", label: "Fictional vesting" }],
+  };
+  const restricted = stockForm();
+  restricted.set("conditions", "31");
+  expect(
+    readIssuanceInput("rsa", restricted, vestingChoices, ids).issuance,
+  ).toMatchObject({ kind: "rsa", vesting_terms_id: "conditions-v1" });
+  restricted.set("conditions", "32");
+  expect(() =>
+    readIssuanceInput("rsa", restricted, vestingChoices, ids),
+  ).toThrow();
+
+  const option = stockForm();
+  option.delete("shareAmount");
+  option.delete("shareCurrency");
+  option.set("grantType", "NSO");
+  option.set("earlyExercise", "no");
+  option.set("exerciseAmount", "0.1234567890");
+  option.set("exerciseCurrency", "USD");
+  option.set("vesting", "v2");
+  option.set("template", "32");
+  option.set("vestingStart", issuedOn);
+  option.set("INVOLUNTARY_DEATHPeriod", "12");
+  option.set("INVOLUNTARY_DEATHUnit", "MONTHS");
+  expect(
+    readIssuanceInput("option", option, vestingChoices, ids).issuance,
+  ).toMatchObject({
+    kind: "option",
+    vesting_template_id: "template-v2",
+    vesting_start_date: issuedOn,
+    termination_exercise_windows: [
+      { reason: "INVOLUNTARY_DEATH", period: 12, period_type: "MONTHS" },
+    ],
+  });
+  option.set("template", "31");
+  expect(() =>
+    readIssuanceInput("option", option, vestingChoices, ids),
+  ).toThrow();
+});
+
+it("binds preferred stock and warrants to the chosen class", () => {
+  const form = stockForm();
+  form.set("stockClass", "2");
+  expect(
+    readIssuanceInput("preferred", form, choices, ids).issuance,
+  ).toMatchObject({
+    kind: "preferred",
+    stock_class_id: preferred.id,
+  });
+
+  form.delete("shareAmount");
+  form.delete("shareCurrency");
+  form.set("purchaseAmount", "0.1234567890");
+  form.set("purchaseCurrency", "USD");
+  form.set("exerciseAmount", "0.2345678901");
+  form.set("exerciseCurrency", "USD");
+  form.set("warrantTrigger", "ELECTIVE_IN_RANGE");
+  form.set("exerciseStart", "2020-03-01");
+  form.set("exerciseEnd", "2021-02-28");
+  expect(
+    readIssuanceInput("warrant", form, choices, ids).issuance,
+  ).toMatchObject({
+    kind: "warrant",
+    stock_class_id: preferred.id,
+    purchase_price: { amount: "0.1234567890", currency: "USD" },
+    exercise_price: { amount: "0.2345678901", currency: "USD" },
+    exercise_trigger: {
+      type: "ELECTIVE_IN_RANGE",
+      start_date: "2020-03-01",
+      end_date: "2021-02-28",
+    },
+  });
+});
