@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #172 at f25337d. Hosted run 49466761681 passed. Fresh independent review assigned.
 
 - changes_requested — Validate the root formatter configuration as data before using the resolver.
+
+- changes_requested — Fix 1 assigned. Reject external configuration references and plugins before loading them. Add regression coverage without running external code.
