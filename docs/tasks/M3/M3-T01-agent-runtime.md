@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T01-agent-runtime |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Start the runtime without granting any tools or connecting a live provider.
 
 - in_progress — Assigned offline runtime and frozen dependency verification. Keep PR diagnostics read-only and remove any temporary workflow before review.
+
+- in_review — PR #246 at bcb5218. Hosted run 49650402614 passed. Independent review assigned. Verify offline execution, frozen graph, licences and tracing defaults.
