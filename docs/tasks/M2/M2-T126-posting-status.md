@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T126-posting-status |
 | Base | milestone/M2 |
 | Depends on | T23, T56, T67, T78, T88, T115, T116, T122 |
@@ -42,3 +42,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #206 at 3526320. Hosted run 49516234517 passed. Independent review 2 assigned. Verify old and changed versions of the same administrator grant against a historical posting.
 
 - in_review — APPROVE. Hosted run 49516234517 passed. Round 2 verified 03700 read-only posting status. Old and changed versions of the same administrator grant cannot recover the original receipt. Unconsumed approvals remain untouched.
+
+- done — PR #206 squash-merged at 3d929b7. Round 2 verified 03700 read-only posting status. Old and changed versions of the same administrator grant cannot recover the original receipt. Unconsumed approvals remain untouched.
