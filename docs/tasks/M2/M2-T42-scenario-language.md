@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #224 at f2cd296. Hosted run 49555240948 passed. Independent review assigned for edit and confirmation boundaries, rejection of unsupported instructions and denial after grant changes.
 
 - changes_requested — Round 1 requested explicit minimum pool semantics. Reject exact targets and reductions and test an existing reserve above the minimum.
+
+- changes_requested — First fix assigned at f2cd296. Keep the question, editable confirmation, adapter contract and engine semantics aligned. Verify zero additions when the minimum is already met.
