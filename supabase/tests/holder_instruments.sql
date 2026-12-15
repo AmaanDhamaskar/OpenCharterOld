@@ -236,14 +236,21 @@ declare
   person text;
   mutation jsonb;
   statement text := 'select pg_temp.instrument_call(%L, %L, %L)';
+  direct_list text := 'select public.list_holder_instruments(%L, %L, %L, %L, %L, %L, %L)';
+  direct_confirm text := 'select public.confirm_holder_instrument(%L, %L, %L, %L, %L, %L, %L, %L, %L, %L, %L)';
 begin
   foreach person in array array['admin', 'member', 'counsel', 'finance', 'advisor', 'no-scope'] loop
     binding := pg_temp.instrument_binding(person);
     claims := jsonb_build_object('sub', binding ->> 'recipient_id', 'is_anonymous', false);
     perform set_config('request.jwt.claims', claims::text, true);
     set local role authenticated;
-    perform pg_temp.instrument_deny(format(statement, binding, claims, null), '42501');
-    perform pg_temp.instrument_deny(format(statement, binding, claims, '{}'), '42501');
+    perform pg_temp.instrument_deny(format(direct_list, binding ->> 'company_id', binding ->> 'recipient_id',
+      binding ->> 'membership_id', binding ->> 'membership_updated_at', binding ->> 'mapping_id',
+      binding ->> 'stakeholder_id', claims), '42501');
+    perform pg_temp.instrument_deny(format(direct_confirm, binding ->> 'company_id', binding ->> 'recipient_id',
+      binding ->> 'membership_id', binding ->> 'membership_updated_at', binding ->> 'mapping_id',
+      binding ->> 'stakeholder_id', claims, pg_temp.instrument_id(person || '-issue'), person || '-security',
+      pg_temp.instrument_id(person || '-doc'), pg_temp.instrument_id(person || '-v1')), '42501');
     reset role;
 
     set local role service_role;

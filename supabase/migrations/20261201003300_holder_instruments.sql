@@ -16,6 +16,12 @@ declare
   refs jsonb;
   audit_time timestamptz;
 begin
+  -- The definer resolves scoped records as their owner. Require the database
+  -- role chosen by PostgREST, independently of the original caller's claims.
+  if coalesce(nullif(current_setting('role', true), 'none'), session_user::text) is distinct from 'service_role' then
+    raise exception 'Holder instrument worker required' using errcode = '42501';
+  end if;
+
   if p_confirm and (p_issuance_row_id is null or p_security_id is null or p_security_id = ''
     or octet_length(p_security_id) > 65536 or p_document_id is null or p_document_version_id is null) then
     raise exception 'Invalid holder instrument selection' using errcode = '22023';
