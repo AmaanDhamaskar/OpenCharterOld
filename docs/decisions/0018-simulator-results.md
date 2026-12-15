@@ -39,13 +39,13 @@ next run is pending. Revisit when a future design intentionally updates a still-
 within the same authorization context. Any digit motion must preserve exact values, keyboard
 access and reduced-motion behavior.
 
-The compact browser case checks absence before confirmation and after an edit, exact figures
-after both runs, keyboard scrolling and zero result animations with reduced motion. Existing
-browser cases cover private replay and comparison, read-only shares and revocation, and explicit
-confirmation of edited language inputs. The unit tests render production-engine output and
-assert exact figures for the published example and changed inputs.
-[Interactive browser check](../../apps/web/e2e/simulator.equity.spec.ts#L45-L123) ·
-[Private scenario browser check](../../apps/web/e2e/simulator.equity.spec.ts#L370) ·
+The browser case “edits the published SAFE scenario at compact width” checks absence before
+confirmation and after an edit, exact figures after both runs, keyboard scrolling and zero result
+animations with reduced motion. The case “saves, reopens, edits and compares private copies”
+covers private replay and comparison. Other browser cases cover read-only shares and revocation
+and explicit confirmation of edited language inputs. The unit tests render production-engine
+output and assert exact figures for the published example and changed inputs.
+[Simulator and private scenario browser checks](../../apps/web/e2e/simulator.equity.spec.ts) ·
 [Share browser check](../../apps/web/e2e/scenario-sharing.equity.spec.ts#L246-L275) ·
 [Language browser check](../../apps/web/e2e/simulator-question.equity.spec.ts#L7) ·
 [Result unit checks](../../apps/web/components/equity/simulation-results/simulation-results.test.tsx#L140)
