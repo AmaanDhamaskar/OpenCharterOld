@@ -182,7 +182,13 @@ function prepare(
   events: Event[],
   overrides: Partial<NativeLifecycleDraft> = {},
 ) {
-  const draft = { companyId, revision: "1", events, evidence: [], ...overrides };
+  const draft = {
+    companyId,
+    revision: "1",
+    events,
+    evidence: [],
+    ...overrides,
+  };
   return prepareNativeLifecycle(ledger, dates, encode(draft));
 }
 
@@ -284,7 +290,7 @@ it("replays an option exercise through the surviving award and stock issuance", 
   expect(result.preview.effects.plans).toEqual([]);
 });
 
-it("replays a partial cancellation and the corresponding plan commitment", () => {
+it("replays a partial cancellation without an implicit return to the pool", () => {
   const event = {
     id: "cancel",
     object_type: "TX_EQUITY_COMPENSATION_CANCELLATION",
@@ -303,13 +309,7 @@ it("replays a partial cancellation and the corresponding plan commitment", () =>
     { id: "option", before: { shares: "20" }, after: null },
     { id: "option-balance", before: null, after: { shares: "15" } },
   ]);
-  expect(result.preview.effects.plans).toMatchObject([
-    {
-      id: "plan",
-      before: { committedShares: "20" },
-      after: { committedShares: "15" },
-    },
-  ]);
+  expect(result.preview.effects.plans).toEqual([]);
 });
 
 it("replays a stock repurchase with its exact per-share price and remaining certificate", () => {

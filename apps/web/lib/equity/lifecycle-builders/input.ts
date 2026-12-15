@@ -153,7 +153,10 @@ const event = z.discriminatedUnion("object_type", [
     ...transaction,
     object_type: z.literal("TX_STOCK_PLAN_POOL_ADJUSTMENT"),
     stock_plan_id: id,
-    shares_reserved: z.string().max(128).regex(/^\+?[0-9]+(?:\.0{1,10})?$/u),
+    shares_reserved: z
+      .string()
+      .max(128)
+      .regex(/^\+?[0-9]+(?:\.0{1,10})?$/u),
     board_approval_date: date.optional(),
     stockholder_approval_date: date.optional(),
   }),
