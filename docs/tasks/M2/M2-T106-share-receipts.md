@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T106-share-receipts |
 | Base | milestone/M2 |
 | Depends on | T04, T43, T88, T102 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — T43 returns a UUID on approval and no body on revocation. A separate read allows T45 to verify the exact committed decision without resubmitting.
+
+- in_progress — Sole migration executor assigned audited share decision recovery without access to scenario contents.
