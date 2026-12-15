@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T15, T17, T62, T79.
 
 - in_progress — Executor assigned internal valuation checks for both option grant aliases. Preserve unknown classes and check approval and effective dates separately.
+
+- in_progress — PR #164 at e27eefc. Hosted verification running on grant-date, approval and class visibility checks.
