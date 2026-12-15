@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T30-package-import |
 | Base | milestone/M2 |
 | Depends on | T12, T28, T29, T77 |
@@ -54,3 +54,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #216 at bfb05da. Hosted run 49545778012 passed. Round 3 assigned for compact filename acceptance and exact request receipt recovery after rejection.
 
 - in_review — APPROVE. Hosted run 49545778012 passed. Round 3 verified compact names and exact bytes, missing-reference rejection, active cancellation and recovery of the same request ID after administrator rejection. Submission IDs are visible to the authorized queue.
+
+- done — PR #216 squash-merged at fd68687. Round 3 verified compact names and exact bytes, missing-reference rejection, active cancellation and recovery of the same request ID after administrator rejection. Submission IDs are visible to the authorized queue.
