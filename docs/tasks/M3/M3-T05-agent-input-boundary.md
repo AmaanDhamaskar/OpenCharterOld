@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T05-agent-input-boundary |
 | Base | milestone/M3 |
 | Depends on | T02, T12 |
@@ -45,3 +45,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — The runtime uses workspace imports. Wait for the core link in T12. Limit model intents to reads and drafts. A closure proposal requires deliberate user selection in T29.
 
 - in_progress — Build the internal untrusted input and structured intent boundary using the approved core grant catalogue. No public export changes.
+
+- in_review — PR #259 at 9517101. Hosted run 49677959181 passed. Independent review assigned. Review immutable grants, untrusted input isolation, output validation and evidence handles.
