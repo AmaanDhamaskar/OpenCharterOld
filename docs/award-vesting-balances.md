@@ -17,8 +17,11 @@ exercise can make unvested shares exercisable before termination. For schedules 
 fractional vesting, the whole shares available for exercise or release are rounded down.
 At each cutoff, replay starts with the smallest scale that represents explicit vesting rows
 and visible acceleration quantities. Whole-share rounding is the default for integral evidence.
-If template rounding produces a materialization mismatch, replay tries finer scales through
-T18's ten-place limit. Legacy condition schedules retain their stated OCF allocation policy.
+Replay uses the first scale that reconciles the template. A materialization mismatch or
+apparently ambiguous pending rows can result from rounding, so replay tries finer scales
+through T18's ten-place limit. Every attempt uses the same dated evidence without inferring
+event dates. If the limit is reached without a match, replay returns the final T18 error.
+Legacy condition schedules retain their stated OCF allocation policy.
 
 Each exercise or release consumes rights on its transaction date. Use the [T18 schedule](equity-vesting.md)
 from the original grant with the starts, events and accelerations visible through that date.
@@ -99,10 +102,10 @@ for cutoffs with the same evidence and termination state. It uses cumulative amo
 binary searches to check movement dates without traversing each schedule again. The per-run
 guard charges up to 150,000 estimated expansion slots for explicit rows, installments,
 dependencies and evidence. It also limits weighted schedule work to 12,000,000 units.
-Each precision attempt uses both budgets. The work charge includes upper bounds for legacy
-ancestry searches, descendant merges, related-condition scans, date propagation, and same-day
-dependency and sibling ordering. It also covers contingent calendar checks and potential
-historical resolutions inside T18. An exhausted bound returns `calculation_limit` with no
+Every precision attempt uses both budgets, including attempts that return an error. The work
+charge includes upper bounds for legacy ancestry searches, descendant merges, related-condition
+scans, date propagation, and same-day dependency and sibling ordering. It also covers
+contingent calendar checks and potential historical resolutions inside T18. An exhausted bound returns `calculation_limit` with no
 partial result.
 
 This is an internal pure calculation. There are no new configuration keys, public exports

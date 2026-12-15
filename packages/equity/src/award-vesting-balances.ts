@@ -369,11 +369,12 @@ function makeSchedules(
       );
       if (result.ok) break;
       if (
-        result.code !== "materialization_mismatch" ||
-        shareScale === MAX_SHARE_SCALE
+        shareScale === MAX_SHARE_SCALE ||
+        (result.code !== "materialization_mismatch" &&
+          result.code !== "unsupported_pending_materialization")
       )
         throw new ReconciliationError(result);
-      // Template rounding can require finer precision than the row amounts.
+      // Finer precision can make dated tranches cover apparently pending rows.
       shareScale++;
     }
     let total = zero;

@@ -344,6 +344,73 @@ describe("award vesting balances", () => {
     expect(position.exercisableQuantity).toBe(1n);
   });
 
+  it("uses finer precision when rounding makes fired portions appear pending", () => {
+    const eventIds = ["fired", "pending-first", "fired", "pending-second"];
+    const terms = {
+      ...template,
+      statements: ["0.05", "0.05", "0.05", "0.85"].map((percentage, index) => ({
+        order: index + 1,
+        percentage,
+        event_condition: { event_id: eventIds[index] },
+      })),
+    };
+    const dated = {
+      ...option,
+      quantity: "1",
+      vestings: [{ date: cliff, amount: "0.1" }],
+    };
+    const firing = {
+      object_type: "TX_VESTING_EVENT",
+      id: "milestone-fired",
+      date: cliff,
+      security_id: option.security_id,
+      event_id: "fired",
+    };
+    // At scale 1, both fired portions round to zero and the row appears
+    // attributable to two pending milestones. At scale 2, both portions vest.
+    const [position] = accepted(
+      balances([...base, terms, dated, firing], cliff),
+    ).outstanding;
+    expectQuantity(position.vestedQuantity, "0.1");
+    expectQuantity(position.unvestedQuantity, "0.9");
+    expect(position.exercisableQuantity).toBe(0n);
+  });
+
+  it("rejects ambiguity at every scale without using later milestone evidence", () => {
+    const terms = {
+      ...template,
+      statements: ["0.4", "0.6"].map((percentage, index) => ({
+        order: index + 1,
+        percentage,
+        event_condition: { event_id: `gate-${index}` },
+      })),
+    };
+    const dated = {
+      ...option,
+      early_exercisable: true,
+      quantity: "1",
+      vestings: [{ date: cliff, amount: "0.4" }],
+    };
+    const firing = {
+      object_type: "TX_VESTING_EVENT",
+      id: "later-milestone",
+      date: cliff,
+      security_id: option.security_id,
+      event_id: "gate-0",
+    };
+    const records = [...base, terms, dated, firing];
+    // Both pending amounts are positive and exact at every representable
+    // scale. The later firing can reconcile the row only on its own date.
+    const movements = exercise("before-firing", "2024-03-30", "1");
+    expect(balances([...records, ...movements], cliff)).toMatchObject({
+      ok: false,
+      code: "unsupported_pending_materialization",
+      sourceId: dated.id,
+    });
+    const [position] = accepted(balances(records, cliff)).outstanding;
+    expectQuantity(position.vestedQuantity, "0.4");
+  });
+
   it("keeps whole-share template rounding for integral materializations with trailing zeros", () => {
     const dated = {
       ...option,
@@ -932,6 +999,57 @@ describe("award vesting balances", () => {
     expect(balances([...base, template, ...grants], start)).toMatchObject({
       ok: false,
       code: "calculation_limit",
+    });
+  });
+
+  it("charges every pending template attempt through scale ten", () => {
+    const eventIds = ["fired", "pending-first", "fired", "pending-second"];
+    const percentages = [
+      "0.0000000001",
+      "0.0999999999",
+      "0.0999999999",
+      "0.8000000001",
+    ];
+    const terms = {
+      ...template,
+      statements: percentages.map((percentage, index) => ({
+        order: index + 1,
+        percentage,
+        event_condition: { event_id: eventIds[index] },
+        ...(index === 3
+          ? { schedule: { occurrences: 1, period: 1, period_type: "MONTHS" } }
+          : {}),
+      })),
+    };
+    const grants = Array.from({ length: 2 }, (_, index) => ({
+      ...option,
+      id: `grant-${index}`,
+      security_id: `option-${index}`,
+      custom_id: `option-${index}`,
+      vesting_start_date: "9999-12-31",
+      quantity: "1",
+      vestings: [{ date: cliff, amount: "0.1" }],
+    }));
+    const events = grants.map(({ security_id }, index) => ({
+      object_type: "TX_VESTING_EVENT",
+      id: `firing-${index}`,
+      date: cliff,
+      security_id,
+      event_id: "fired",
+    }));
+    // The firing allocates 0.1 minus one quantum at scales 1 through 9.
+    // At scale 10 it matches the row. Each attempt on a contingent template
+    // costs more than one million work units, so two grants exceed the budget.
+    const [position] = accepted(
+      balances([...base, terms, grants[0], events[0]], cliff),
+    ).outstanding;
+    expectQuantity(position.vestedQuantity, "0.1");
+    expect(
+      balances([...base, terms, ...grants, ...events], cliff),
+    ).toMatchObject({
+      ok: false,
+      code: "calculation_limit",
+      sourceId: grants[1].id,
     });
   });
 
