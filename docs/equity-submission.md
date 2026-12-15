@@ -51,8 +51,8 @@ An admin records a separate decision before an approved posting can proceed.
 
 Retain the original submission UUID, selection, source bytes, exact ordered filenames and
 ordered links together in the authorized server workflow before dispatch. After uncertainty,
-check the authorized review record for that submission UUID in the original company. If an
-explicit repeat is warranted, call the adapter with the retained input. Reusing those exact
+check the historical receipt for that submission UUID in the original company. If an
+explicit repeat is warranted, call the submission adapter with the retained input. Reusing those exact
 inputs gives the same T56 command and digest. The worker returns the original receipt only
 under its current grant, expected revision and exact proposal rules. The adapter sends at
 most one POST per call. Treat an edit or a confirmation against a new selection as a new
@@ -62,3 +62,47 @@ This server API adds no configuration or dependencies. It uses the existing priv
 origin, Node.js 24, Zod 4.6.7 (MIT), `server-only` 0.0.1 (MIT), and the pinned OCF v1.2.1
 schemas under their existing Schema and Documentation License. The application code is
 AGPL-3.0-or-later. [Worker connection configuration](equity-client.md)
+
+## Recover a historical submission
+
+Migration `20261201003800` adds `read_equity_proposal_status`.
+The server-only helper `recoverEquityProposal(input, signal?)` in
+`apps/web/lib/equity/proposal-recovery.ts` looks up one saved lowercase
+`submission_id`. Supply `company_id`, `actor_id`, `membership_id` and
+`membership_updated_at` from the trusted, authenticated Equity workspace.
+Use the exact UTC grant version, including any fractional seconds. If the
+original `intent`, `request_id` or `expected_revision` is already known, pass
+it to verify it against the receipt. Revisions are canonical decimal strings.
+
+The RPC checks the current active, non-anonymous original proposer and exact
+original grant version with proposal rights. The helper verifies the current
+workspace and uses the original bearer for both the lookup and the final
+workspace-grant check. A confirmed receipt includes the company, submission,
+intent, request, original expected revision and factual state.
+
+| State | Recorded facts |
+| --- | --- |
+| `recorded` | The proposal is recorded, has no decision and its expected revision matches the ledger head. |
+| `stale` | The proposal is recorded without a decision and its expected revision differs from the ledger head. |
+| `rejected` | An administrator recorded a rejection. |
+| `approved` | An administrator recorded an approval and there is no committed posting for that request. |
+| `posted` | The exact approved request was committed to the ledger. |
+
+For T32 and subsequent native forms, keep the submission UUID under the
+original company and actor before dispatch. After navigation or reload,
+confirm that the reference belongs to the authenticated workspace and actor,
+then call the helper from the authorized server handler with the current
+grant and saved UUID. The current grant must still match the immutable
+proposal's grant. A confirmed receipt reconciles the original submission
+even after a decision or another posting. Display its factual state and
+request ID. A recorded or approved receipt gives no authority to decide or
+post, and a stale proposal is not actionable.
+
+Missing, mismatched or unavailable results return `{ status: "unconfirmed" }`.
+Keep the original reference and show the outcome as unconfirmed. This lookup
+performs no retry or write and reveals no source, evidence or decision actor.
+It uses a ten-second deadline and accepts an abort signal. Apply the migration
+through the existing Supabase migration workflow. The helper uses the existing
+Supabase URL and public key with the authenticated bearer, Node.js 24, Zod
+4.6.7 (MIT) and `server-only` 0.0.1 (MIT). It adds no configuration or
+dependencies. Application code is AGPL-3.0-or-later.

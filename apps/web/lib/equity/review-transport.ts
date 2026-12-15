@@ -39,6 +39,7 @@ const rpcProcedures = {
   detail: "/rest/v1/rpc/read_pending_equity_proposal",
   recovery: "/rest/v1/rpc/read_equity_decision_status",
   posting: "/rest/v1/rpc/read_equity_posting_status",
+  proposalStatus: "/rest/v1/rpc/read_equity_proposal_status",
   workspaceGrant: "/rest/v1/rpc/read_equity_workspace_grant",
 } as const;
 const errorBytes = 2 * 1024;
@@ -228,7 +229,10 @@ export function readReviewRpc(
   return requestJson(connection, rpcProcedures[operation], request, limit, {
     body: JSON.stringify(parameters),
     pending: operation === "page" || operation === "detail",
-    strictScalar: operation === "posting" || operation === "workspaceGrant",
+    strictScalar:
+      operation === "posting" ||
+      operation === "proposalStatus" ||
+      operation === "workspaceGrant",
   });
 }
 
