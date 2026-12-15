@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T140-convertible-fields |
 | Base | milestone/M2 |
 | Depends on | T111 |
@@ -48,3 +48,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #231 at 4d920d7. Hosted run 49580834839 passed. Round 3 assigned after aligning the 4,096-unit clause boundary with multipart and T111 validation. T33 covers the live browser submission.
 
 - in_review — APPROVE. Hosted run 49580834839 passed. Verified 4,096-unit SAFE and note clauses through multipart and T111 to OCF, preserving line breaks and exact class selection.
+
+- done — PR #231 squash-merged at 2b00562. Verified 4,096-unit SAFE and note clauses through multipart and T111 to OCF, preserving line breaks and exact class selection.
