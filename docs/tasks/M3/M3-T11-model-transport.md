@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T11-model-transport |
 | Base | milestone/M3 |
 | Depends on | T06 |
@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #255 at d4e59b5. Hosted run 49665490182 passed. Independent review assigned. Check configured destinations, TLS binding, cancellation, redacted failures and bounded replies. T53 covers exact JSON usage values.
 
 - in_review — APPROVE. Hosted run 49665490182 passed. Round 1 approved. Verified configured HTTPS origins, DNS checks, TLS identity, size limits and cancellation. T53 follows with exact usage decoding.
+
+- done — PR #255 squash-merged at 2abbcb1. Round 1 approved. Verified configured HTTPS origins, DNS checks, TLS identity, size limits and cancellation. T53 follows with exact usage decoding.
