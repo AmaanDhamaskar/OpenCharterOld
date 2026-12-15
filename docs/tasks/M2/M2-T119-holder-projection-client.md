@@ -1,0 +1,32 @@
+# M2-T119 Bind web holder reads to the current self-mapping
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T119-holder-projection-client |
+| Base | milestone/M2 |
+| Depends on | T38, T57, T94, T107 |
+| Requirements | EQ-7, EQ-10, ROLE-3, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give T39 a server-only client for the private T107 holder position response without requiring broad Equity scope.
+
+## Scope
+
+New apps/web/lib/equity holder projection client, existing web worker transport reuse if required, tests and docs/holder-projection-client.md. No changes to worker, SQL, document authorization, UI, posting, arithmetic or public packages.
+
+Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer) and [product requirements](../../PRODUCT.md). Do not edit applied migrations, unrelated code, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the verified signed-in workspace identity, exact grant and current T94 self-mapping. Preserve the original bearer and T57 transport protections. Accept only the bounded T107 response for this stakeholder and exact cutoff with the documented position shapes, using exact strings. Reject extra fields and inconsistent bindings. Recheck authority, session and self-mapping after the worker read. Never require or fetch the broader ledger, and never treat a projection as document authority.
+- [ ] Exercise holder-only and admin self-reads, absent, swapped or revoked mapping or grant, wrong stakeholder, foreign session, malformed, excessive or incomplete responses, redirects, cancellation, safe failures and transport protections. Demonstrate that no caller-selected stakeholder or private credentials reach the browser. Document T39 usage and independent document checks.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. No live model calls, real data or credential output.
+- [ ] Document changed behavior, configuration and dependencies including licensing.
+
+## Log
+
+- todo — Separate the T107 web client and validation from T39 mapping controls, document delivery and holder pages.
