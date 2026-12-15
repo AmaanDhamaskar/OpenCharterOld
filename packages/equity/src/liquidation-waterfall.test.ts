@@ -683,9 +683,14 @@ const convertedScenario: FinancingScenario = {
   ],
 };
 
+it.each(["absent", "common"])("rejects a price for %s", (classId) => {
+  const scenario = input([preferred, common("common")]);
+  expect(() =>
+    waterfallWithFinancingPrices(scenario, [{ ...exactPrice, classId }]),
+  ).toThrow(/requires a preferred class/);
+});
+
 it.each([
-  ["unknown class", { classId: "absent" }, /requires a preferred class/],
-  ["common class", { classId: "common" }, /requires a preferred class/],
   ["malformed class", { classId: "malformed\n" }, /financing price class/],
   ["wrong currency", { currency: "CAD" }, /proceeds currency/],
   ["invalid currency", { currency: "USD\n" }, /proceeds currency/],
