@@ -339,10 +339,10 @@ test("isolates holdings and audits authorized documents", async ({
           throw new Error("Could not forward the fictional document request.");
         });
         try {
+          const cacheControl = response.headers()["cache-control"];
           delivery = {
             status: response.status(),
-            uncached:
-              response.headers()["cache-control"]?.includes("no-store") ?? false,
+            uncached: cacheControl?.includes("no-store") ?? false,
             exact: (await response.body()).equals(
               pdf(["Fictional holder instrument version 1"]),
             ),
