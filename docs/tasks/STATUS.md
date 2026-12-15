@@ -184,7 +184,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T37](M2/M2-T37-grant-packets.md) | Prepare grant packets and an approval-bound signature handoff | todo | `task/M2-T37-grant-packets` | 0 | Wait for T36, T24. |
 | [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | todo | `task/M2-T38-holder-access` | 0 | Use T99 for private bounded replay. Output only the exact authorized holder’s balances and vesting using T20. No unrelated labels, links, source IDs or quantities. |
 | [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Use T94 for lookup and explicit admin mapping decisions. Show exact verified identities and the effect before confirmation. T38 rechecks access independently. |
-| [M2-T40](M2/M2-T40-simulation-engine.md) | Compose deterministic dilution and exit scenarios | todo | `task/M2-T40-simulation-engine` | 0 | Use T97 for exact preferred issue prices from the simulated financing. Derive eligible outstanding shares independently from diluted balances. Do not pay the available pool or silently round issue prices. |
+| [M2-T40](M2/M2-T40-simulation-engine.md) | Compose deterministic dilution and exit scenarios | todo | `task/M2-T40-simulation-engine` | 0 | Use T100 for priced pool scenarios, including the difference between rounded allocations and assumed aggregate issuance. Keep the fixed SAFE route through T50. |
 | [M2-T41](M2/M2-T41-simulator-controls.md) | Build the interactive Equity simulator | todo | `task/M2-T41-simulator-controls` | 0 | Wait for T03, T35, T40. |
 | [M2-T42](M2/M2-T42-scenario-language.md) | Translate financing questions to confirmed simulator inputs | todo | `task/M2-T42-scenario-language` | 0 | Wait for T40, T41. |
 | [M2-T43](M2/M2-T43-scenario-storage.md) | Isolate saved simulations and approved read-only shares | todo | `task/M2-T43-scenario-storage` | 0 | Wait for T04, T40, T24. |
@@ -244,6 +244,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T97](M2/M2-T97-waterfall-issue-prices.md) | Preserve exact financing prices in liquidation preferences | done | `task/M2-T97-waterfall-issue-prices` | 1 | PR #171 squash-merged at e925bd2. Included exact round and SAFE issue prices. Four new cases and all fifteen T11 cases passed. |
 | [M2-T98](M2/M2-T98-format-diagnostics.md) | Locate formatting failures without logging source text | done | `task/M2-T98-format-diagnostics` | 3 | PR #172 squash-merged at c42a3a4. Round 3 verified the diagnostic limits. The merged workflow preserves T96 holder races and read-only permissions. |
 | [M2-T99](M2/M2-T99-holder-replay-reader.md) | Read a bound holder snapshot inside the worker | in_progress | `task/M2-T99-holder-replay-reader` | 0 | Assigned T96 bounded worker reads and final authorization. Preserve the exact actor, holder mapping, grant and ledger head. |
+| [M2-T100](M2/M2-T100-pool-financing.md) | Reconcile pool targets with actual priced allocations | todo | `task/M2-T100-pool-financing` | 0 | T10 assumes an aggregate purchaser. T07 allocates buyers separately. Check the resulting dilution against actual placement. |
 
 ## Local verification environment
 
