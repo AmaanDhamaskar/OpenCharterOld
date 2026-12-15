@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T96-holder-replay-authority |
 | Base | milestone/M2 |
 | Depends on | T23, T24, T81, T88 |
@@ -35,3 +35,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned the service-only SQL read boundary. No holder-facing ledger grant or document access.
 
 - in_review — PR #169 at 88c8e5c. Hosted run 49466528091 passed. Fresh independent review assigned.
+
+- changes_requested — Add an isolated concurrent ledger posting race covering the final authorization under the company lock.
