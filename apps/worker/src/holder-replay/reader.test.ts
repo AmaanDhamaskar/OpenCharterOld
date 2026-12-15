@@ -1086,6 +1086,7 @@ describe("holder-only projection", () => {
       const extra = Array.from({ length: 70 }, (_, index) => ({
         object_type: "TX_STOCK_ISSUANCE",
         id: "synthetic-transport-issuance-" + index,
+        custom_id: "synthetic-transport-certificate-" + index,
         security_id:
           "synthetic-transport-security-" + index + "x".repeat(16_000),
         stakeholder_id: founder,

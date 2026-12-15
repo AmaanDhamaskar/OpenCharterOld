@@ -53,14 +53,14 @@ uncompressed UTF-8 bytes. The top-level fields and position shapes are:
 | `warrants` | Array of `securityId`, `stockClassId`, and `shares` |
 | `convertibles` | Array of `securityId` and `principal` with `amount` and `currency` |
 
-All quantities are exact strings. An unavailable award class or expiry and
-an unavailable warrant class or quantity are JSON null. Stock vesting is
-null for an untracked lot, an object with `kind: "unresolved"`, or an object
-with `kind: "resolved"`, `vestedQuantity` and `unvestedQuantity`.
-Award kinds come from the T38 option and RSU replay. Dates are civil date
-strings. Apply context-appropriate encoding to OCF IDs. Complete position
-arrays may be empty. Company totals, other holders, raw ledger data and
-document references stay outside the response.
+All quantities are exact strings. Unavailable class IDs on awards, pending
+deliveries and warrants, award expiry dates and warrant quantities are JSON
+null. Stock vesting is null for an untracked lot, an object with
+`kind: "unresolved"`, or an object with `kind: "resolved"`, `vestedQuantity` and
+`unvestedQuantity`. Award kind is `"option"` or `"rsu"`. Dates use
+`YYYY-MM-DD`. Apply context-appropriate encoding to OCF IDs. Position arrays
+may be empty. Company totals, other holders, raw ledger data and document
+references stay outside the response.
 
 Responses are uncached. Failures have empty bodies and the connection closes.
 Discard partial or interrupted responses. The worker sends these fixed route
@@ -78,11 +78,11 @@ statuses:
 
 ## Deployment
 
-Use the existing private worker origin for T39, with literal IPv4 loopback HTTP
-locally or the authenticated private TLS proxy described for the Equity
-transport. Forward the original bearer and disable proxy caching, redirects,
-retries, compression, and logging or capture of headers or bodies. The worker
-adds no route logging or credentials. It uses the existing
+Use the existing server-only `VAULT_WORKER_ORIGIN` for T39. Use literal IPv4
+loopback HTTP locally or the authenticated private TLS proxy described for the
+Equity transport. Forward the original bearer and disable proxy caching,
+redirects, retries, compression, and logging or capture of headers or bodies.
+The worker adds no route logging or credentials. It uses the existing
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and
 `SUPABASE_SERVICE_ROLE_KEY` for T99. Missing or invalid settings disable
 holder reads. Apply the T99 database prerequisites before use.
@@ -95,10 +95,12 @@ Production posting registration remains with T28.
 
 ## Document authority
 
-T39 obtains authorized exact vault instrument versions through T108. For each
-reference and again at download, check the same company, live caller, grant and
-holder binding along with the independent authorization for that exact vault
-version. Use the existing audited vault download and verify current binding at
-delivery. Prior projections and holder OCF IDs confer no document rights.
-[T108 task](tasks/M2/M2-T108-holder-instruments.md)
+T39 uses the T114 private worker contract for the service-only T108 checks on
+exact vault instrument versions. Verify the same company, live caller, grant
+and holder binding with independent authorization for that exact version before
+showing a reference. Recheck the selection and authority around the existing M1
+audited vault download and before delivery. Prior projections and holder OCF
+IDs confer no document rights.
+[T108 checks](tasks/M2/M2-T108-holder-instruments.md)
+[T114 transport](tasks/M2/M2-T114-holder-document-transport.md)
 [Vault download](vault-download.md)
