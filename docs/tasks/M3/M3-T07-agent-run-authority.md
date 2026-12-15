@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T07-agent-run-authority |
 | Base | milestone/M3 |
 | Depends on | T02, T03 |
@@ -43,3 +43,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Follow registry storage with authenticated run ownership.
 
 - todo — Persist the exact T02 task with the run. Never let an interactive read run become a proposal run on resume. Enforce workspace, kind and task compatibility under the current grant. Test task substitution and reuse after revocation.
+
+- in_progress — Assigned migration 04000 exclusively. Bind each run to its exact task, workspace and live nonanonymous user grant and test denial and recovery.
