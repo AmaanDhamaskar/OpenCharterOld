@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   startTransition,
   useActionState,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -16,12 +17,7 @@ import type {
   EquityEvidenceChoices,
   EquityEvidenceReference,
 } from "../../../../lib/equity/evidence-picker-contract";
-import {
-  IssuanceConfirmation,
-  IssuanceRecovery,
-  storedSubmission,
-  subscribeToStorage,
-} from "./confirmation";
+import { IssuanceConfirmation, IssuanceRecovery } from "./confirmation";
 import {
   issuanceLabels,
   type EvidencePage,
@@ -31,6 +27,13 @@ import {
   type RecoveryAction,
 } from "./contract";
 import { FinancingFields, IssuanceFields } from "./fields";
+import {
+  parseRecovery,
+  storedRecovery,
+  subscribeToStorage,
+  writeRecovery,
+  type RecoveryReferences,
+} from "./recovery-storage";
 
 type PreviewAction = (
   kind: IssuanceKind,
@@ -44,55 +47,79 @@ function reference(choice: EquityEvidenceReference | null) {
   return { documentId, versionId, page };
 }
 
-function EvidenceFields({
-  evidenceAction,
-}: {
-  evidenceAction: EvidenceAction;
-}) {
-  const [selected, setSelected] = useState<EquityEvidenceChoices>({
-    instrument: null,
-    consent: null,
-  });
-  const [page, setPage] = useState(0);
+function useEvidenceCatalog(
+  enabled: boolean,
+  evidenceAction: EvidenceAction,
+) {
+  const [request, setRequest] = useState({ page: 0 });
   const [result, setResult] = useState<{
-    page: number;
+    request: typeof request;
     catalog: EvidencePage | null;
   }>();
 
   useEffect(() => {
+    if (!enabled) return;
     let current = true;
     async function loadPage() {
-      const catalog = await evidenceAction(page).catch(() => null);
-      if (current) setResult({ page, catalog });
+      const catalog = await evidenceAction(request.page).catch(() => null);
+      if (current) setResult({ request, catalog });
     }
     void loadPage();
     return () => {
       current = false;
     };
-  }, [page, evidenceAction]);
+  }, [enabled, evidenceAction, request]);
 
-  const catalog = result?.page === page ? result.catalog : null;
+  return {
+    page: request.page,
+    catalog: result?.request === request ? result.catalog : undefined,
+    requestPage: (page: number) => setRequest({ page }),
+  };
+}
+
+function EvidenceFields({
+  page,
+  catalog,
+  requestPage,
+}: ReturnType<typeof useEvidenceCatalog>) {
+  const [selected, setSelected] = useState<EquityEvidenceChoices>({
+    instrument: null,
+    consent: null,
+  });
+  const loading = catalog === undefined;
   return (
     <>
-      <EquityEvidencePicker
-        page={page}
-        choices={catalog?.items ?? []}
-        selected={selected}
-        nextPage={catalog?.nextPage ?? null}
-        loading={result?.page !== page}
-        onPageChange={setPage}
-        onSelectionChange={(kind, choice) =>
-          setSelected((prior) => ({ ...prior, [kind]: choice }))
-        }
-      />
-      {result?.page === page && !catalog && (
-        <p role="alert">
-          Evidence choices are unavailable. Reload to try again.
-        </p>
+      <fieldset disabled={!catalog} className="min-w-0">
+        <EquityEvidencePicker
+          page={page}
+          choices={catalog?.items ?? []}
+          selected={selected}
+          nextPage={catalog?.nextPage ?? null}
+          loading={loading}
+          onPageChange={requestPage}
+          onSelectionChange={(kind, choice) =>
+            setSelected((prior) => ({ ...prior, [kind]: choice }))
+          }
+        />
+      </fieldset>
+      {loading && <p role="status">Loading evidence choices…</p>}
+      {catalog === null && (
+        <div className="grid gap-2">
+          <p role="alert">Evidence choices are unavailable.</p>
+          <Button
+            type="button"
+            variant="quiet"
+            className="w-fit"
+            onClick={() => requestPage(page)}
+          >
+            Retry loading evidence
+          </Button>
+        </div>
       )}
       <input
         type="hidden"
         name="evidence"
+        disabled={!catalog}
         value={JSON.stringify({
           instrument: reference(selected.instrument),
           consent: reference(selected.consent),
@@ -102,23 +129,28 @@ function EvidenceFields({
   );
 }
 
+type RecoveryCallbacks = {
+  onSave: (submissionId: string) => boolean;
+  onClear: (submissionId: string) => boolean;
+  startSeparateDraft: (submissionId: string) => boolean;
+};
+
 function Editor({
   kind,
   choices,
   previewAction,
   evidenceAction,
-  storageKey,
-  onSubmission,
   children,
+  ...recovery
 }: {
   kind: IssuanceKind;
   choices: IssuanceChoices;
   previewAction: PreviewAction;
   evidenceAction: EvidenceAction;
-  storageKey: string;
-  onSubmission: (submission: string) => void;
   children: ReactNode;
-}) {
+} & RecoveryCallbacks) {
+  const evidence = useEvidenceCatalog(kind !== "financing", evidenceAction);
+  const canPreview = kind === "financing" || !!evidence.catalog;
   const [showPreview, setShowPreview] = useState(false);
   const issue = useRef<HTMLParagraphElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -150,6 +182,7 @@ function Editor({
         aria-label={issuanceLabels[kind]}
         onSubmit={(event) => {
           event.preventDefault();
+          if (!canPreview || pending) return;
           const data = new FormData(event.currentTarget);
           startTransition(() => prepare(data));
         }}
@@ -159,7 +192,7 @@ function Editor({
           {kind !== "financing" && (
             <>
               <IssuanceFields kind={kind} choices={choices} />
-              <EvidenceFields evidenceAction={evidenceAction} />
+              <EvidenceFields {...evidence} />
             </>
           )}
           <FinancingFields kind={kind} choices={choices} />
@@ -167,6 +200,7 @@ function Editor({
             ref={editButton}
             type="submit"
             variant="primary"
+            disabled={!canPreview}
             className="w-fit"
           >
             Preview proposal
@@ -183,89 +217,162 @@ function Editor({
         <IssuanceConfirmation
           preview={preview}
           edit={() => setShowPreview(false)}
-          storageKey={storageKey}
-          onSubmission={onSubmission}
+          {...recovery}
         />
       )}
     </>
   );
 }
 
-export function IssuanceForm({
-  recoveryScope,
-  kinds,
-  choices,
-  previewAction,
-  evidenceAction,
-  recoveryAction,
-}: {
+type IssuanceFormProps = {
   recoveryScope: string;
   kinds: readonly IssuanceKind[];
   choices: IssuanceChoices;
   previewAction: PreviewAction;
   evidenceAction: EvidenceAction;
   recoveryAction: RecoveryAction;
-}) {
-  const [kind, setKind] = useState(kinds[0]);
-  const [activeSubmission, setActiveSubmission] = useState<string>();
+};
+
+export function IssuanceForm({ recoveryScope, ...props }: IssuanceFormProps) {
   const storageKey = `opencharter.equity.issuance:${recoveryScope}`;
   const saved = useSyncExternalStore(
     subscribeToStorage,
-    () => storedSubmission(storageKey),
+    () => storedRecovery(storageKey),
     () => undefined,
   );
   if (saved === undefined) return null;
-  if (saved && saved !== activeSubmission) {
-    return (
-      <IssuanceRecovery
-        key={saved}
-        storageKey={storageKey}
-        submissionId={saved}
-        recoveryAction={recoveryAction}
-      />
+  return (
+    <IssuanceEditor
+      {...props}
+      storageKey={storageKey}
+      initialRecovery={parseRecovery(saved)}
+    />
+  );
+}
+
+function IssuanceEditor({
+  initialRecovery,
+  storageKey,
+  kinds,
+  choices,
+  previewAction,
+  evidenceAction,
+  recoveryAction,
+}: Omit<IssuanceFormProps, "recoveryScope"> & {
+  initialRecovery: RecoveryReferences;
+  storageKey: string;
+}) {
+  const [recovery, setRecovery] = useState(initialRecovery);
+  const [editing, setEditing] = useState(!initialRecovery.active);
+  const [kind, setKind] = useState(kinds[0]);
+  const [draft, setDraft] = useState(0);
+
+  const updateRecovery = useCallback(
+    (update: (current: RecoveryReferences) => RecoveryReferences | null) => {
+      try {
+        const next = update(parseRecovery(sessionStorage.getItem(storageKey)));
+        if (!next) return false;
+        writeRecovery(storageKey, next);
+        setRecovery(next);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [storageKey],
+  );
+
+  function onSave(submissionId: string) {
+    return updateRecovery((current) =>
+      current.active && current.active !== submissionId
+        ? null
+        : { ...current, active: submissionId },
     );
   }
-  if (!kind)
-    return (
-      <p>
-        Add an issuer and a stakeholder in{" "}
-        <Link href="/equity/setup" prefetch={false} className="underline">
-          Equity setup
-        </Link>{" "}
-        to propose an issuance.
-      </p>
-    );
+
+  const onClear = useCallback(
+    (submissionId: string) =>
+      updateRecovery(({ active, previous }) => ({
+        active: active === submissionId ? null : active,
+        previous: previous.filter((id) => id !== submissionId),
+      })),
+    [updateRecovery],
+  );
+
+  function startSeparateDraft(submissionId: string) {
+    if (
+      !updateRecovery(({ active, previous }) =>
+        active === submissionId
+          ? { active: null, previous: [...previous, submissionId] }
+          : null,
+      )
+    )
+      return false;
+    setKind(kinds[0]);
+    setDraft((prior) => prior + 1);
+    setEditing(true);
+    return true;
+  }
 
   return (
     <div className="grid min-w-0 max-w-2xl gap-5">
-      <Editor
-        key={kind}
-        kind={kind}
-        choices={choices}
-        previewAction={previewAction}
-        evidenceAction={evidenceAction}
-        storageKey={storageKey}
-        onSubmission={setActiveSubmission}
-      >
-        <label className="grid gap-1">
-          Proposal type
-          <select
-            className="oc-field w-full min-w-0"
-            value={kind}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              const selected = kinds.find((choice) => choice === value);
-              if (selected) setKind(selected);
-            }}
-          >
-            {kinds.map((choice) => (
-              <option key={choice} value={choice}>
-                {issuanceLabels[choice]}
-              </option>
-            ))}
-          </select>
-        </label>
-      </Editor>
+      {!editing && recovery.active && (
+        <IssuanceRecovery
+          key={recovery.active}
+          submissionId={recovery.active}
+          recoveryAction={recoveryAction}
+          onClear={onClear}
+          startSeparateDraft={startSeparateDraft}
+        />
+      )}
+      {editing && kind && (
+        <Editor
+          key={`${draft}:${kind}`}
+          kind={kind}
+          choices={choices}
+          previewAction={previewAction}
+          evidenceAction={evidenceAction}
+          onSave={onSave}
+          onClear={onClear}
+          startSeparateDraft={startSeparateDraft}
+        >
+          <label className="grid gap-1">
+            Proposal type
+            <select
+              className="oc-field w-full min-w-0"
+              value={kind}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                const selected = kinds.find((choice) => choice === value);
+                if (selected) setKind(selected);
+              }}
+            >
+              {kinds.map((choice) => (
+                <option key={choice} value={choice}>
+                  {issuanceLabels[choice]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </Editor>
+      )}
+      {editing && !kind && (
+        <p>
+          Add an issuer and a stakeholder in{" "}
+          <Link href="/equity/setup" prefetch={false} className="underline">
+            Equity setup
+          </Link>{" "}
+          to propose an issuance.
+        </p>
+      )}
+      {recovery.previous.map((id) => (
+        <IssuanceRecovery
+          key={id}
+          submissionId={id}
+          recoveryAction={recoveryAction}
+          onClear={onClear}
+        />
+      ))}
     </div>
   );
 }

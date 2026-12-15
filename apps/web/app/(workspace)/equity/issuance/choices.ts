@@ -16,14 +16,6 @@ export function issuanceChoices(snapshot: Snapshot): IssuanceChoices {
     legends: [],
     priorIssuances: [],
   };
-  const financed = new Set<unknown>();
-  for (const { payload } of snapshot.objects) {
-    if (
-      payload.object_type === "FINANCING" &&
-      Array.isArray(payload.issuance_ids)
-    )
-      for (const id of payload.issuance_ids) financed.add(id);
-  }
   const holderNames = new Map<string, string>();
   for (const { id: value, ocf_id: id, payload } of snapshot.objects) {
     if (payload.object_type !== "STAKEHOLDER") continue;
@@ -44,14 +36,20 @@ export function issuanceChoices(snapshot: Snapshot): IssuanceChoices {
           classType: String(payload.class_type),
         });
         break;
-      case "STOCK_PLAN":
-        if (Array.isArray(payload.stock_class_ids))
+      case "STOCK_PLAN": {
+        const classIds = Array.isArray(payload.stock_class_ids)
+          ? payload.stock_class_ids
+          : typeof payload.stock_class_id === "string"
+            ? [payload.stock_class_id]
+            : [];
+        if (classIds.length)
           choices.plans.push({
             ...choice,
             label: label(payload.plan_name, id),
-            classIds: payload.stock_class_ids,
+            classIds,
           });
         break;
+      }
       case "VESTING_TERMS":
         if (Array.isArray(payload.vesting_conditions))
           choices.conditions.push(choice);
@@ -63,7 +61,7 @@ export function issuanceChoices(snapshot: Snapshot): IssuanceChoices {
       case "TX_STOCK_ISSUANCE":
       case "TX_WARRANT_ISSUANCE":
       case "TX_CONVERTIBLE_ISSUANCE":
-        if (financed.has(id) || payload.issuance_type === "RSA") break;
+        if (payload.issuance_type === "RSA") break;
         choices.priorIssuances.push({
           ...choice,
           label: label(

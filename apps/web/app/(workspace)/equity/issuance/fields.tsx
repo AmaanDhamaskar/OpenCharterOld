@@ -55,23 +55,31 @@ function options(values: Record<string, string>) {
   return Object.entries(values).map(([value, label]) => ({ value, label }));
 }
 
-function MoneyFields({ name, label }: { name: string; label: string }) {
+function MoneyFields({
+  name,
+  label,
+  required = true,
+}: {
+  name: string;
+  label: string;
+  required?: boolean;
+}) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Field
-        label={label}
+        label={required ? label : label + " (optional)"}
         name={name + "Amount"}
         inputMode="decimal"
         maxLength={128}
         pattern={moneyPattern}
-        required
+        required={required}
       />
       <Field
-        label={label + " currency"}
+        label={label + " currency" + (required ? "" : " (optional)")}
         name={name + "Currency"}
         maxLength={3}
         pattern="[A-Z]{3}"
-        required
+        required={required}
       />
     </div>
   );
@@ -214,12 +222,23 @@ function StockFields({
   return (
     <>
       <MoneyFields label="Share price" name="share" />
-      {kind === "rsa" && (
+      <MoneyFields label="Cost basis" name="costBasis" required={false} />
+      {kind !== "rsa" && (
+        <label className="flex gap-2">
+          <input type="checkbox" name="foundersStock" value="yes" />
+          Founder stock
+        </label>
+      )}
+      {(kind === "rsa" || choices.conditions.length > 0) && (
         <ChoiceField
-          label="Restricted stock vesting conditions (OCF v1)"
+          label={
+            kind === "rsa"
+              ? "Restricted stock vesting conditions (OCF v1)"
+              : "Stock vesting conditions (OCF v1, optional)"
+          }
           name="conditions"
           choices={choices.conditions}
-          required
+          required={kind === "rsa"}
         />
       )}
       {choices.legends.length > 0 && (

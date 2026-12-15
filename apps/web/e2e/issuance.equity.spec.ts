@@ -44,9 +44,7 @@ const test = base.extend<{
     const older = randomUUID();
     const newer = randomUUID();
     const consent = randomUUID();
-    const objects = dashboardFixture.objects.filter(
-      (object) => object.object_type !== "FINANCING",
-    );
+    const objects = dashboardFixture.objects;
     authEnvironment.query(`
       insert into public.company_keys (company_id, wrapped_key) values (
         '${companyId}', jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1,
@@ -132,7 +130,9 @@ async function commonFields(page: Page) {
 }
 
 async function preview(page: Page) {
-  await page.getByRole("button", { name: "Preview proposal" }).press("Enter");
+  const button = page.getByRole("button", { name: "Preview proposal" });
+  await expect(button).toBeEnabled({ timeout: 25_000 });
+  await button.press("Enter");
   await expect(
     page.getByRole("heading", { name: "Confirm issuance proposal" }),
   ).toBeFocused({ timeout: 25_000 });
@@ -169,6 +169,11 @@ test("reviews and posts exact evidence by keyboard", async ({
   await signIn(page, member);
   await page.goto(issuancePath);
   await commonFields(page);
+  await page
+    .getByLabel("Cost basis (optional)", { exact: true })
+    .fill("0.0100000000");
+  await page.getByLabel("Cost basis currency (optional)").fill("USD");
+  await page.getByRole("checkbox", { name: "Founder stock" }).check();
 
   const instrument = page.getByLabel("Instrument", { exact: true });
   const evidenceConsent = page.getByLabel("Corporate consent", {
@@ -192,6 +197,8 @@ test("reviews and posts exact evidence by keyboard", async ({
     {
       stakeholder_id: dashboardFixture.holderB.id,
       share_price: { amount: "1.2300000000", currency: "USD" },
+      cost_basis: { amount: "0.0100000000", currency: "USD" },
+      issuance_type: "FOUNDERS_STOCK",
     },
     {
       object_type: "FINANCING",
@@ -334,6 +341,10 @@ test("recovers a SAFE after navigation and records rejection", async ({
   await expect.poll(() => acknowledgements, { timeout: 45_000 }).toBe(2);
   await expect(retry).toBeEnabled();
   await page.unroute("**/equity/issuance");
+  await page
+    .getByRole("button", { name: "Start a separate draft" })
+    .press("Enter");
+  await expect(page.getByLabel("Instrument reference")).toHaveValue("");
   await page.goto("/equity");
   await page.goto(issuancePath);
   await page
@@ -390,6 +401,7 @@ test("denies out-of-scope proposers and unavailable evidence versions", async ({
   await proposer.goto(issuancePath);
   await commonFields(proposer);
   const action = proposer.getByRole("button", { name: "Preview proposal" });
+  await expect(action).toBeEnabled({ timeout: 25_000 });
   await action.evaluate((button, documentId) => {
     const form = button.closest("form");
     const value = form?.querySelector<HTMLInputElement>(
@@ -421,4 +433,107 @@ test("denies out-of-scope proposers and unavailable evidence versions", async ({
     }),
   ).toBeVisible({ timeout: 25_000 });
   await proposer.context().close();
+});
+
+test("keeps a request lost before dispatch available after a separate submission", async ({
+  page,
+  issuanceCompany,
+  authEnvironment,
+}) => {
+  const { member, companyId } = issuanceCompany;
+  await signIn(page, member);
+  await page.goto(issuancePath);
+  await commonFields(page);
+  await preview(page);
+  let aborted = 0;
+  await page.route("**/equity/issuance", async (route) => {
+    if (route.request().method() === "POST") {
+      aborted += 1;
+      await route.abort();
+    } else {
+      await route.continue();
+    }
+  });
+  await page.getByRole("button", { name: "Submit for review" }).press("Enter");
+  const uncertainty = page.getByText(/Submission unconfirmed\. Submission/u);
+  await expect(uncertainty).toBeVisible({ timeout: 25_000 });
+  const submission = (await uncertainty.innerText()).match(
+    /Submission ([a-f0-9-]+)\./u,
+  )?.[1];
+  if (!submission) throw new Error("The original reference is missing.");
+  expect(aborted).toBe(1);
+  await page.unroute("**/equity/issuance");
+  await page.reload();
+
+  const recovery = page.getByRole("region", {
+    name: "Recover issuance submission",
+  });
+  await expect(recovery.getByText(submission, { exact: false })).toBeVisible();
+  await recovery
+    .getByRole("button", { name: "Check submission status" })
+    .press("Enter");
+  await expect(recovery.getByRole("alert")).toContainText("still unconfirmed");
+  await recovery
+    .getByRole("button", { name: "Start a separate draft" })
+    .press("Enter");
+  await expect(page.getByLabel("Instrument reference")).toHaveValue("");
+  await expect(recovery.getByText(submission, { exact: false })).toBeVisible();
+  await commonFields(page);
+  await page.getByLabel("Instrument reference").fill("Fictional separate draft");
+  await preview(page);
+  await page.getByRole("button", { name: "Submit for review" }).press("Enter");
+  await requestId(page, "Proposal submitted");
+
+  await page.reload();
+  await expect(recovery.getByText(submission, { exact: false })).toBeVisible();
+  await recovery
+    .getByRole("button", { name: "Check submission status" })
+    .press("Enter");
+  await expect(recovery.getByRole("alert")).toContainText("still unconfirmed");
+  const proposals = authEnvironment.query(`
+    select count(*) = 2 and count(*) filter (where submission_id = '${submission}') = 0
+    from public.equity_proposals where company_id = '${companyId}';
+  `);
+  expect(proposals).toBe("t");
+});
+
+test("blocks preview while the evidence catalog is pending or unavailable", async ({
+  page,
+  issuanceCompany,
+}) => {
+  await signIn(page, issuanceCompany.member);
+  let failCatalog: () => void = () => {};
+  const heldCatalog = new Promise<void>((resolve) => {
+    failCatalog = resolve;
+  });
+  await page.route("**/equity/issuance", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    await heldCatalog;
+    await route.abort();
+  });
+  await page.goto(issuancePath);
+  await commonFields(page);
+
+  const button = page.getByRole("button", { name: "Preview proposal" });
+  await expect(page.getByText("Loading evidence choices…")).toBeVisible();
+  await expect(button).toBeDisabled();
+  failCatalog();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Evidence choices are unavailable.",
+  );
+  await expect(button).toBeDisabled();
+  await expect(
+    page.getByRole("heading", { name: "Confirm issuance proposal" }),
+  ).toHaveCount(0);
+
+  await page.unroute("**/equity/issuance");
+  await page.getByRole("button", { name: "Retry loading evidence" }).click();
+  await preview(page);
+  await expect(page.getByText("Missing instrument evidence")).toBeVisible();
+  await expect(
+    page.getByText("Missing corporate consent evidence"),
+  ).toBeVisible();
 });

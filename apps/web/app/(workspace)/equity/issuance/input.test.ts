@@ -2,6 +2,7 @@ import { validateOcfObject } from "@opencharter/equity/validation";
 import { expect, it, vi } from "vitest";
 import { buildNativeIssuanceBytes } from "../../../../lib/equity/issuance-builders";
 import { dashboardFixture } from "../../../../e2e/equity-dashboard-fixture";
+import { issuanceChoices } from "./choices";
 import type { IssuanceChoices, IssuanceKind } from "./contract";
 import { readIssuanceInput } from "./input";
 
@@ -65,20 +66,22 @@ const records: Ledger["objects"][number]["payload"][] = [
   },
 ];
 
-const ledger: Ledger = {
-  companyId,
-  revision: "1",
-  objects: records.map((payload, index) => ({
-    id: String(index),
-    company_id: companyId,
-    ledger_revision: "1",
-    position: index,
-    ocf_id: payload.id,
-    object_type: payload.object_type,
-    source: "native",
-    payload,
-  })),
-};
+function makeLedger(payloads = records): Ledger {
+  return {
+    companyId,
+    revision: "1",
+    objects: payloads.map((payload, index) => ({
+      id: String(index),
+      company_id: companyId,
+      ledger_revision: "1",
+      position: index,
+      ocf_id: payload.id,
+      object_type: payload.object_type,
+      source: "native",
+      payload,
+    })),
+  };
+}
 const choices: IssuanceChoices = {
   holders: [
     { id: holderA.id, value: "3", label: "Fictional holder" },
@@ -120,8 +123,13 @@ function stockForm() {
   return form;
 }
 
-function buildFromForm(kind: IssuanceKind, form: FormData) {
-  const { issuance, financing } = readIssuanceInput(kind, form, choices, ids);
+function buildFromForm(
+  kind: IssuanceKind,
+  form: FormData,
+  ledger = makeLedger(),
+  available = choices,
+) {
+  const { issuance, financing } = readIssuanceInput(kind, form, available, ids);
   const source = buildNativeIssuanceBytes(
     ledger,
     "2020-03-01",
@@ -177,6 +185,10 @@ it.each([
   ["stockClass", "2"],
   ["date", "2023-02-29"],
   ["shareAmount", "1e-10"],
+  ["costBasisAmount", "0.0100000000"],
+  ["costBasisCurrency", "USD"],
+  ["foundersStock", "RSA"],
+  ["conditions", "32"],
   ["recordFinancing", "unsafe"],
   ["exemptionCount", "33"],
   ["exemption.0.description", "Unselected exemption"],
@@ -227,6 +239,87 @@ it("keeps option templates and restricted stock conditions distinct", () => {
   ]);
   option.set("template", "31");
   expect(() => readIssuanceInput("option", option, choices, ids)).toThrow();
+});
+
+it.each([
+  ["common", "1"],
+  ["preferred", "2"],
+] as const)("preserves optional recorded terms on %s stock", (kind, row) => {
+  const form = stockForm();
+  form.set("stockClass", row);
+  form.set("quantity", "20");
+  form.set("costBasisAmount", "0.0000000100");
+  form.set("costBasisCurrency", "USD");
+  form.set("foundersStock", "yes");
+  form.set("conditions", "31");
+
+  expect(buildFromForm(kind, form)).toMatchObject([
+    {
+      object_type: "TX_STOCK_ISSUANCE",
+      cost_basis: { amount: "0.0000000100", currency: "USD" },
+      issuance_type: "FOUNDERS_STOCK",
+      vesting_terms_id: "conditions-v1",
+    },
+  ]);
+});
+
+it.each([
+  { stock_class_id: common.id },
+  { stock_class_ids: [common.id] },
+])("keeps the posted stock plan link with %j", (classes) => {
+  const plan = {
+    object_type: "STOCK_PLAN",
+    id: "fictional-imported-plan",
+    plan_name: "Fictional option plan",
+    initial_shares_reserved: "1000",
+    board_approval_date: "2020-01-01",
+    ...classes,
+  };
+  expect(validateOcfObject(plan).ok).toBe(true);
+  const ledger = makeLedger([...records, plan]);
+  const available = issuanceChoices(ledger);
+  const [planChoice] = available.plans;
+  if (!planChoice) throw new Error("The posted plan is missing.");
+  expect(planChoice.classIds).toEqual([common.id]);
+
+  const form = stockForm();
+  form.delete("shareAmount");
+  form.delete("shareCurrency");
+  form.set("quantity", "20");
+  form.set("grantType", "NSO");
+  form.set("earlyExercise", "no");
+  form.set("exerciseAmount", "0.1234567890");
+  form.set("exerciseCurrency", "USD");
+  form.set("plan", planChoice.value);
+
+  expect(buildFromForm("option", form, ledger, available)).toMatchObject([
+    {
+      object_type: "TX_EQUITY_COMPENSATION_ISSUANCE",
+      stock_plan_id: plan.id,
+    },
+  ]);
+});
+
+it("links the same posted stock issuance to a subsequent financing", () => {
+  const { issuanceA, issuanceB, financing } = dashboardFixture;
+  const ledger = makeLedger([...records, issuanceA, issuanceB, financing]);
+  const available = issuanceChoices(ledger);
+  const choice = available.priorIssuances.find(({ id }) => id === issuanceA.id);
+  if (!choice) throw new Error("The posted issuance is missing.");
+  const form = new FormData();
+  form.set("financingName", "Fictional subsequent financing");
+  form.set("financingDate", "2020-03-01");
+  form.set("priorIssuance", choice.value);
+
+  expect(buildFromForm("financing", form, ledger, available)).toEqual([
+    {
+      id: ids.financing,
+      date: "2020-03-01",
+      name: "Fictional subsequent financing",
+      object_type: "FINANCING",
+      issuance_ids: [issuanceA.id],
+    },
+  ]);
 });
 
 it("binds preferred stock and warrants to the chosen class", () => {

@@ -1,8 +1,7 @@
 "use client";
 
 import { Button } from "@opencharter/ui";
-import { useActionState, useEffect, useRef, useState } from "react";
-import { z } from "zod";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import type {
   IssuancePreview,
   RecoveryAction,
@@ -10,32 +9,6 @@ import type {
 } from "./contract";
 
 type Confirmable = Extract<IssuancePreview, { confirmAction: unknown }>;
-
-const recoveryId = z.uuid();
-
-export function storedSubmission(key: string) {
-  try {
-    const saved = recoveryId.safeParse(sessionStorage.getItem(key));
-    return saved.success ? saved.data : null;
-  } catch {
-    return null;
-  }
-}
-
-export function subscribeToStorage(notify: () => void) {
-  window.addEventListener("storage", notify);
-  return () => window.removeEventListener("storage", notify);
-}
-
-function clearRecovery(key: string, submissionId: string) {
-  try {
-    if (sessionStorage.getItem(key) !== submissionId) return false;
-    sessionStorage.removeItem(key);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 type RecoveryResult = Awaited<ReturnType<RecoveryAction>>;
 type ReceiptState = Extract<
@@ -52,15 +25,18 @@ const receiptMessages: Record<ReceiptState, string> = {
 };
 
 export function IssuanceRecovery({
-  storageKey,
   submissionId,
   recoveryAction,
+  onClear,
+  startSeparateDraft,
 }: {
-  storageKey: string;
   submissionId: string;
   recoveryAction: RecoveryAction;
+  onClear: (submissionId: string) => boolean;
+  startSeparateDraft?: (submissionId: string) => boolean;
 }) {
-  const [clearFailed, setClearFailed] = useState(false);
+  const headingId = useId();
+  const [storageError, setStorageError] = useState<string>();
 
   async function checkSubmission(): Promise<RecoveryResult> {
     try {
@@ -77,8 +53,8 @@ export function IssuanceRecovery({
   const receipt = result?.status === "confirmed" ? result.receipt : null;
 
   return (
-    <section aria-labelledby="issuance-recovery" className="grid gap-3">
-      <h2 id="issuance-recovery" className="text-lg font-semibold">
+    <section aria-labelledby={headingId} className="grid gap-3">
+      <h2 id={headingId} className="text-lg font-semibold">
         Recover issuance submission
       </h2>
       <p className="wrap-anywhere">{`Submission ${submissionId}.`}</p>
@@ -93,18 +69,15 @@ export function IssuanceRecovery({
             variant="quiet"
             className="w-fit"
             onClick={() => {
-              if (clearRecovery(storageKey, submissionId))
-                window.location.reload();
-              else setClearFailed(true);
+              if (onClear(submissionId)) {
+                if (startSeparateDraft) window.location.reload();
+              } else {
+                setStorageError("The browser could not clear the reference.");
+              }
             }}
           >
-            Continue to issuance
+            {startSeparateDraft ? "Continue to issuance" : "Dismiss reference"}
           </Button>
-          {clearFailed && (
-            <p role="alert">
-              The browser could not clear the recovery reference.
-            </p>
-          )}
         </>
       ) : (
         <>
@@ -117,11 +90,25 @@ export function IssuanceRecovery({
           {!pending && result?.status === "unconfirmed" && (
             <p role="alert">
               The submission is still unconfirmed. The reference is saved in
-              this tab. Check again to continue.
+              this tab.
             </p>
+          )}
+          {startSeparateDraft && (
+            <Button
+              variant="quiet"
+              className="w-fit"
+              disabled={pending}
+              onClick={() => {
+                if (!startSeparateDraft(submissionId))
+                  setStorageError("The browser could not save the reference.");
+              }}
+            >
+              Start a separate draft
+            </Button>
           )}
         </>
       )}
+      {storageError && <p role="alert">{storageError}</p>}
     </section>
   );
 }
@@ -129,14 +116,17 @@ export function IssuanceRecovery({
 export function IssuanceConfirmation({
   preview,
   edit,
-  storageKey,
-  onSubmission,
+  onSave,
+  onClear,
+  startSeparateDraft,
 }: {
   preview: Confirmable;
   edit: () => void;
-  storageKey: string;
-  onSubmission: (submissionId: string) => void;
+  onSave: (submissionId: string) => boolean;
+  onClear: (submissionId: string) => boolean;
+  startSeparateDraft: (submissionId: string) => boolean;
 }) {
+  const [storageError, setStorageError] = useState(false);
   async function confirm(
     current: SubmissionOutcome | null,
     data: FormData,
@@ -147,17 +137,7 @@ export function IssuanceConfirmation({
     )
       return current;
 
-    try {
-      const saved = storedSubmission(storageKey);
-      if (saved && saved !== preview.submissionId) {
-        return {
-          status: "error",
-          message: "Reload issuance to recover the existing submission.",
-        };
-      }
-      sessionStorage.setItem(storageKey, preview.submissionId);
-      onSubmission(preview.submissionId);
-    } catch {
+    if (!onSave(preview.submissionId)) {
       if (current) return { ...current, retryFailed: true };
       return {
         status: "error",
@@ -179,9 +159,9 @@ export function IssuanceConfirmation({
   useEffect(() => {
     // Keep recovery if navigation discarded the confirmation before it rendered.
     if (outcome && outcome.status !== "uncertain") {
-      clearRecovery(storageKey, preview.submissionId);
+      onClear(preview.submissionId);
     }
-  }, [outcome, preview.submissionId, storageKey]);
+  }, [onClear, outcome, preview.submissionId]);
 
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -250,12 +230,24 @@ export function IssuanceConfirmation({
         <div role="alert" className="grid gap-2 wrap-anywhere">
           <p>{`Submission unconfirmed. Submission ${outcome.submissionId}.`}</p>
           <p>
-            Retry this submission or check its status when you return to
-            issuance.
+            You can retry this submission or start a separate draft and keep
+            the reference for a status check.
           </p>
           {outcome.retryFailed && (
             <p>The retry could not confirm the original submission.</p>
           )}
+          <Button
+            variant="quiet"
+            className="w-fit"
+            disabled={pending}
+            onClick={() => {
+              if (!startSeparateDraft(preview.submissionId))
+                setStorageError(true);
+            }}
+          >
+            Start a separate draft
+          </Button>
+          {storageError && <p>The browser could not save the reference.</p>}
         </div>
       )}
       {outcome?.status === "error" && <p role="alert">{outcome.message}</p>}

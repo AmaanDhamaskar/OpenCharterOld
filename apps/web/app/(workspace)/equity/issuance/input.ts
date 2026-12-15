@@ -97,11 +97,17 @@ function formFields(form: FormData, kind: IssuanceKind) {
 
 type Fields = ReturnType<typeof formFields>;
 
-function exactMoney(fields: Fields, name: string) {
-  const parsed = money.safeParse({
-    amount: fields.take(name + "Amount"),
-    currency: fields.take(name + "Currency"),
-  });
+function readMoney(
+  fields: Fields,
+  name: string,
+  optional: true,
+): z.infer<typeof money> | undefined;
+function readMoney(fields: Fields, name: string): z.infer<typeof money>;
+function readMoney(fields: Fields, name: string, optional = false) {
+  const amount = fields.take(name + "Amount");
+  const currency = fields.take(name + "Currency");
+  if (optional && amount === undefined && currency === undefined) return;
+  const parsed = money.safeParse({ amount, currency });
   if (!parsed.success)
     throw new IssuanceInputError("Enter an exact amount and currency.");
   return parsed.data;
@@ -199,8 +205,8 @@ function issuanceInput(
     return {
       ...shares,
       kind,
-      purchase_price: exactMoney(fields, "purchase"),
-      exercise_price: exactMoney(fields, "exercise"),
+      purchase_price: readMoney(fields, "purchase"),
+      exercise_price: readMoney(fields, "exercise"),
       warrant_expiration_date: fields.take("expiration"),
       exercise_trigger:
         trigger === "ELECTIVE_IN_RANGE"
@@ -233,7 +239,7 @@ function issuanceInput(
       kind,
       stock_plan_id,
       option_grant_type: grant.data,
-      exercise_price: exactMoney(fields, "exercise"),
+      exercise_price: readMoney(fields, "exercise"),
       early_exercisable: early === "yes",
       expiration_date: expiration === undefined ? null : civilDate(expiration),
       termination_exercise_windows: exerciseWindows(fields),
@@ -250,21 +256,29 @@ function issuanceInput(
     };
   }
 
+  const vesting_terms_id = fields.choice("conditions", choices.conditions);
   const stock = {
     ...shares,
     stock_plan_id,
-    share_price: exactMoney(fields, "share"),
+    share_price: readMoney(fields, "share"),
+    cost_basis: readMoney(fields, "costBasis", true),
     stock_legend_ids: fields.many("legend", choices.legends),
   };
   if (kind === "rsa")
     return {
       ...stock,
       kind,
-      vesting_terms_id:
-        fields.choice("conditions", choices.conditions) ?? invalid(),
+      vesting_terms_id: vesting_terms_id ?? invalid(),
     };
 
-  return { ...stock, kind };
+  const foundersStock = fields.take("foundersStock");
+  if (foundersStock !== undefined && foundersStock !== "yes") invalid();
+  return {
+    ...stock,
+    kind,
+    vesting_terms_id,
+    issuance_type: foundersStock === "yes" ? "FOUNDERS_STOCK" : undefined,
+  };
 }
 
 export function readIssuanceInput(

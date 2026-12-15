@@ -106,6 +106,14 @@ export function prepareIssuance(selection: Selection) {
         ),
       );
 
+      if (
+        input.evidence &&
+        !input.evidence.instrument &&
+        !input.evidence.consent &&
+        !(await evidenceAction(0))
+      )
+        return { message: "Evidence choices are unavailable. Try again." };
+
       const evidence = input.evidence
         ? await verifyEquityEvidenceChoices(
             { selection, choices: [input.evidence] },
