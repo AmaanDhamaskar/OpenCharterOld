@@ -22,10 +22,12 @@ civil date.
 
 Each issuance needs an object `id`, a distinct `security_id`, a
 `stakeholder_id`, a `custom_id`, an issuance `date` and a
-`security_law_exemptions` array. This native path accepts the empty array under
-the pinned schema's exemption grammar. Select OCF IDs from the verified
-ledger. Certificate text in `custom_id` has no reference authority. An issuer
-must already exist. T15 checks identities, dates and relationships across the
+`security_law_exemptions` array with up to 32 entries. Each entry requires
+exactly two nonblank text fields, `description` and `jurisdiction`. Use `[]`
+when there are no exemptions to record. The builder preserves the text and
+entry order, including for v2 options. Select OCF IDs from the verified ledger.
+Certificate text in `custom_id` has no reference authority. An issuer must
+already exist. T15 checks identities, dates and relationships across the
 retained ledger and the proposed objects.
 
 | Issuance kind | Contract terms |
@@ -36,6 +38,12 @@ retained ledger and the proposed objects.
 | `warrant` | Supply fixed whole shares, the existing target class, purchase and exercise prices, and one elective trigger at will or within an explicit date range. Supply expiration when the contract specifies it. |
 | `safe` | Supply investment amount, seniority and explicit conversion rights. A capped SAFE requires its pre-money or post-money choice. Record the MFN choice and any applicable discount, exit multiple and capitalization terms. |
 | `note` | Supply principal, seniority and explicit conversion rights. Record the interest periods and rates, payout, accrual convention and compounding. The supported day counts are Actual/365 and Actual/360. |
+
+Option termination windows use whole periods from zero through 36,600 days,
+1,200 months, or 100 years, with at most one window per termination reason.
+The full window must fit through `9999-12-31` from the expiration date or, for
+an option without expiration, from the issuance date. Replay checks the actual
+termination date when termination evidence is recorded.
 
 T109 produces v2 vesting templates for options. A stock or RSA
 `vesting_terms_id` points to retained v1 condition terms. T15 verifies that each

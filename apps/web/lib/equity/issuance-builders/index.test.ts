@@ -16,6 +16,10 @@ const issuedOn = "2024-02-29";
 const closedOn = "2024-03-01";
 const price = { amount: "0.1250000000", currency: "USD" };
 const cap = { amount: "8000000.0000", currency: "USD" };
+const exemptions = [
+  { description: " Fictional exemption A ", jurisdiction: "US" },
+  { description: "Fictional exemption B", jurisdiction: "Fictional region" },
+];
 const plan = {
   object_type: "STOCK_PLAN",
   id: "option-plan",
@@ -106,7 +110,7 @@ function identity(family: string, stakeholder_id = "holder-a") {
     custom_id: "certificate-" + family,
     date: issuedOn,
     stakeholder_id,
-    security_law_exemptions: [] as [],
+    security_law_exemptions: exemptions,
   };
 }
 
@@ -249,10 +253,9 @@ function expectRejected(
   input: unknown,
   code: EquityIssuanceError["code"],
   ledger = makeLedger(),
+  asOf = closedOn,
 ) {
-  expect(() =>
-    buildNativeIssuanceBytes(ledger, closedOn, encode(input)),
-  ).toThrow(
+  expect(() => buildNativeIssuanceBytes(ledger, asOf, encode(input))).toThrow(
     expect.objectContaining({
       name: "EquityIssuanceError",
       code,
@@ -276,6 +279,9 @@ it("emits validating native source for all families and replays financing eviden
   expect(input).toEqual(original);
   expect(ledger).toEqual(before);
   const proposed = objects(first);
+  expect(
+    proposed.slice(0, -1).map((record) => record.security_law_exemptions),
+  ).toEqual(Array.from({ length: 7 }, () => exemptions));
   expect(proposed).toMatchObject([
     {
       id: common.id,
@@ -432,6 +438,7 @@ it("uses v2 option templates and rejects references to the wrong vesting version
       vesting_start_date: issuedOn,
     },
   ]);
+  expect(proposed[0]?.security_law_exemptions).toEqual(exemptions);
   expect(proposed[0]).not.toHaveProperty("vesting_terms_id");
   expect(
     checked(
@@ -461,8 +468,13 @@ it("uses v2 option templates and rejects references to the wrong vesting version
 
 it("links a completed financing to a retained authorized issuance", () => {
   const [retained] = objects(
-    buildNativeIssuanceBytes(makeLedger(), closedOn, encode(draft([common]))),
+    buildNativeIssuanceBytes(
+      makeLedger(),
+      closedOn,
+      encode(draft([{ ...common, security_law_exemptions: [] }])),
+    ),
   );
+  expect(retained?.security_law_exemptions).toEqual([]);
   const input = draft([], [{ ...financing, issuance_ids: [common.id] }]);
   const result = objects(
     buildNativeIssuanceBytes(
@@ -581,6 +593,91 @@ it.each([
   ["oversized batch", draft(Array.from({ length: 129 }, () => common))],
 ])("rejects malformed or unsupported input for %s", (_label, input) => {
   expectRejected(input, "invalid_input");
+});
+
+it.each([
+  ["missing jurisdiction", [{ description: "Fictional exemption" }]],
+  ["blank description", [{ description: " ", jurisdiction: "US" }]],
+  ["extra field", [{ ...exemptions[0], extra: true }]],
+  [
+    "overlong jurisdiction",
+    [{ description: "Fictional exemption", jurisdiction: "a".repeat(4097) }],
+  ],
+  ["overlong array", Array.from({ length: 33 }, () => exemptions[0])],
+])("rejects invalid exemptions with %s", (_label, security_law_exemptions) => {
+  expectRejected(
+    draft([{ ...common, security_law_exemptions }]),
+    "invalid_input",
+  );
+});
+
+it.each([
+  ["DAYS", 36_600],
+  ["MONTHS", 1200],
+  ["YEARS", 100],
+] as const)("bounds option exercise windows in %s", (period_type, limit) => {
+  const window = { reason: "INVOLUNTARY_DEATH", period_type };
+  const grant = {
+    ...option,
+    termination_exercise_windows: [{ ...window, period: limit }],
+  };
+  const [issued] = objects(
+    buildNativeIssuanceBytes(makeLedger(), closedOn, encode(draft([grant]))),
+  );
+  expect(issued?.termination_exercise_windows).toEqual(
+    grant.termination_exercise_windows,
+  );
+  expectRejected(
+    draft([
+      {
+        ...grant,
+        termination_exercise_windows: [{ ...window, period: limit + 1 }],
+      },
+    ]),
+    "invalid_input",
+  );
+});
+
+it.each([
+  ["DAYS", "9999-12-30"],
+  ["MONTHS", "9999-11-30"],
+  ["YEARS", "9998-12-31"],
+] as const)(
+  "rejects an option window in %s that would end after 9999",
+  (period_type, expiration_date) => {
+    const grant = {
+      ...option,
+      expiration_date,
+      termination_exercise_windows: [
+        { reason: "INVOLUNTARY_DEATH", period: 1, period_type },
+      ],
+    };
+    expect(
+      objects(
+        buildNativeIssuanceBytes(
+          makeLedger(),
+          closedOn,
+          encode(draft([grant])),
+        ),
+      ),
+    ).toHaveLength(1);
+    expectRejected(
+      draft([{ ...grant, expiration_date: "9999-12-31" }]),
+      "invalid_input",
+    );
+  },
+);
+
+it("checks the issuance date for an option with no expiration", () => {
+  const grant = {
+    ...option,
+    date: "9999-12-31",
+    expiration_date: null,
+    termination_exercise_windows: [
+      { reason: "INVOLUNTARY_DEATH", period: 1, period_type: "DAYS" },
+    ],
+  };
+  expectRejected(draft([grant]), "invalid_input", makeLedger(), grant.date);
 });
 
 it("rejects unhealthy source bytes without disclosing draft content", () => {

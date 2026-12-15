@@ -27,7 +27,9 @@ const issuance = {
   board_approval_date: date.optional(),
   stockholder_approval_date: date.optional(),
   consideration_text: text.optional(),
-  security_law_exemptions: z.tuple([]),
+  security_law_exemptions: z
+    .array(z.strictObject({ description: text, jurisdiction: text }))
+    .max(32),
 };
 const stock = {
   ...issuance,
@@ -39,6 +41,14 @@ const stock = {
   stock_legend_ids: ids,
   vesting_terms_id: id.optional(),
 };
+const maximumTerminationPeriods = {
+  DAYS: 36_600,
+  MONTHS: 1_200,
+  YEARS: 100,
+} as const;
+const lastExerciseDay = Date.parse("9999-12-31");
+const millisecondsPerDay = 86_400_000;
+
 const terminationWindows = z
   .array(
     z.strictObject({
@@ -51,7 +61,7 @@ const terminationWindows = z
         "INVOLUNTARY_DISABILITY",
         "INVOLUNTARY_WITH_CAUSE",
       ]),
-      period: z.int().min(0).max(36_600),
+      period: z.int().min(0),
       period_type: z.enum(["DAYS", "MONTHS", "YEARS"]),
     }),
   )
@@ -76,21 +86,38 @@ const issuanceInput = z.discriminatedUnion("kind", [
     kind: z.literal("rsa"),
     vesting_terms_id: id,
   }),
-  z.strictObject({
-    ...issuance,
-    kind: z.literal("option"),
-    stock_class_id: id,
-    stock_plan_id: id.optional(),
-    option_grant_type: z.enum(["ISO", "NSO", "INTL"]),
-    quantity,
-    exercise_price: money,
-    early_exercisable: z.boolean(),
-    expiration_date: date.nullable(),
-    termination_exercise_windows: terminationWindows,
-    vesting_terms_id: id.optional(),
-    vesting_template_id: id.optional(),
-    vesting_start_date: date.optional(),
-  }),
+  z
+    .strictObject({
+      ...issuance,
+      kind: z.literal("option"),
+      stock_class_id: id,
+      stock_plan_id: id.optional(),
+      option_grant_type: z.enum(["ISO", "NSO", "INTL"]),
+      quantity,
+      exercise_price: money,
+      early_exercisable: z.boolean(),
+      expiration_date: date.nullable(),
+      termination_exercise_windows: terminationWindows,
+      vesting_terms_id: id.optional(),
+      vesting_template_id: id.optional(),
+      vesting_start_date: date.optional(),
+    })
+    .refine(({ date, expiration_date, termination_exercise_windows }) => {
+      // Replay evaluates the full window before applying expiration. With no
+      // expiration, issuance is the earliest possible termination date.
+      const anchor = expiration_date ?? date;
+      const yearsLeft = 9999 - Number(anchor.slice(0, 4));
+      const remaining = {
+        DAYS: (lastExerciseDay - Date.parse(anchor)) / millisecondsPerDay,
+        MONTHS: yearsLeft * 12 + (12 - Number(anchor.slice(5, 7))),
+        YEARS: yearsLeft,
+      };
+      return termination_exercise_windows.every(
+        ({ period, period_type }) =>
+          period <= maximumTerminationPeriods[period_type] &&
+          period <= remaining[period_type],
+      );
+    }),
   z.strictObject({
     ...issuance,
     kind: z.literal("warrant"),
