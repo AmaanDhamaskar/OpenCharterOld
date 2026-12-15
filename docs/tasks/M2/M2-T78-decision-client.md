@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T78-decision-client |
 | Base | milestone/M2 |
 | Depends on | T22, T57, T60, T67 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #160 at 8b1e203. Fresh independent review assigned.
 
 - in_review — PR #160 at 8b1e203. Fresh reviewer assigned after interruption. Verify PostgREST scalar responses and decision recovery.
+
+- changes_requested — R1 requires real PostgREST scalar response support and independent confirmation that the decision committed. Fix queued.
