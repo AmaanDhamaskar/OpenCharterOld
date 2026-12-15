@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T99-holder-replay-reader |
 | Base | milestone/M2 |
 | Depends on | T66, T81, T83, T88, T96 |
@@ -39,3 +39,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 found proxy-sensitive service requests. Keep both privileged calls on a direct connection and test the process proxy configuration.
 
 - changes_requested — Fix 1 assigned at 9e86ad9. Reuse direct worker transport safeguards for T96 and exercise the effective route with synthetic data.
+
+- in_review — PR #173 at a3f1d49. Hosted run 49475577353 passed. Round 2 assigned to verify direct Supabase calls for Auth, mapping, replay and confirmation with process proxying enabled.
