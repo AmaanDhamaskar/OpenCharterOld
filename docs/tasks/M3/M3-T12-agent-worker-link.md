@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T12-agent-worker-link |
 | Base | milestone/M3 |
 | Depends on | T01, T04 |
@@ -60,3 +60,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 2 assigned at 4bf7cd9. Cover root and workspace aliases alongside local npm aliases. Also exercise the explicit LLM_ENABLED=0 switch.
 
 - in_review — PR #251 at 2bba056. Hosted run 49665682969 passed. Independent review assigned. Round 3 checks package boundary rules, alias resolution and offline loading with the explicit disable switch.
+
+- changes_requested — Round 3 on PR #251. Package-local import maps and direct paths through the installed agent link can bypass the static import checks.
