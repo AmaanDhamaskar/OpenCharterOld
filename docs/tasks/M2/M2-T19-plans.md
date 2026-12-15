@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T19-plans |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -24,6 +24,7 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 - [ ] Reconcile plan amendments, issued awards, exercises, cancellations and explicit pool returns against T17. Define exactly when reservations change. Preserve grant identity and vesting links. Expose overdraws with the first offending date and references. Do not obscure negative balances.
 - [ ] Golden checks must cover amended reserves, partial returns, simultaneous operations, plans with similar names, future cutoffs and no double counting of exercise or cancellation.
+- [ ] Compare a classless return with each possible known source under identical terms. If every candidate is eligible and establishes the same exact credit, accept it even when older split histories differ. Otherwise report uncertainty. Preserve partial credits and bound comparisons. Test matching, overlapping and incompatible destination classes and compare with separately named sources.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
@@ -50,3 +51,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 reassigned on PR #154 at e6a0649 after the workspace interruption. Cover post-split plan approval and full and excess classless returns.
 
 - in_review — PR #154 at 5adb8ba. Hosted run 49456785293 passed. Third independent review assigned for return units across split dates, original classes and multi-class plans.
+
+- changes_requested — Review 3. Orchestrator decision after reading the full diff — Rewrite return eligibility around the result for each possible source class. The common historical factor check in 5adb8ba rejects a valid 10-share credit to a second plan accepting both classes after one split. Keep the PR open until the invariant holds.
