@@ -267,14 +267,18 @@ historyTest(
   },
 );
 
-async function checkPersistedHoldings(page: Page, upstream: URL) {
+async function checkPersistedHoldings(
+  page: Page,
+  upstream: URL,
+  allowFixtureCaching: boolean,
+) {
   let holdOpen = false;
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  // Admit only the disposable HTML shell to Chromium's back/forward cache.
   // A loopback proxy keeps DevTools request interception off the restored page.
+  // When needed, admit only the disposable shell to the back/forward cache.
   const fixture = createServer((incoming, outgoing) => {
     const path = incoming.url ?? "/";
     if (path === "/history-away") {
@@ -282,7 +286,8 @@ async function checkPersistedHoldings(page: Page, upstream: URL) {
       outgoing.end("<!doctype html><title>History fixture</title>");
       return;
     }
-    const document = path === holdings && incoming.method === "GET";
+    const relaxCache =
+      allowFixtureCaching && path === holdings && incoming.method === "GET";
     function forward() {
       const request = requestHttp(
         {
@@ -294,7 +299,7 @@ async function checkPersistedHoldings(page: Page, upstream: URL) {
         },
         (response) => {
           const headers = { ...response.headers };
-          if (document) headers["cache-control"] = "private, max-age=0";
+          if (relaxCache) headers["cache-control"] = "private, max-age=0";
           outgoing.writeHead(response.statusCode ?? 502, headers);
           response.pipe(outgoing);
         },
@@ -451,6 +456,12 @@ historyTest(
             document.querySelector(selector) ? "present" : "absent",
           );
         });
+        window.addEventListener("pageshow", (event) => {
+          if (event.persisted) {
+            document.documentElement.dataset.holdingsAtRestore =
+              document.querySelector(selector) ? "present" : "absent";
+          }
+        });
       }, stock);
       await page.goto("/inbox");
       expect(
@@ -462,17 +473,31 @@ historyTest(
       );
       const backDocument = await page.goBack();
       await backRead;
-      expect(backDocument?.headers()["cache-control"]).toContain("no-store");
       await expect(
         positions.getByRole("cell", { name: "60", exact: true }),
       ).toBeVisible();
+      const atRestore = await page
+        .locator("html")
+        .getAttribute("data-holdings-at-restore");
+      if (atRestore === null) {
+        expect(backDocument?.headers()["cache-control"]).toContain("no-store");
+      } else {
+        expect(atRestore).toBe("absent");
+      }
 
+      if (baseURL !== "http://127.0.0.1:3400") {
+        throw new Error("The holdings fixture requires the local auth runner.");
+      }
       const harness = await browser.newPage({
         baseURL,
         storageState: await page.context().storageState(),
       });
       try {
-        await checkPersistedHoldings(harness, new URL(page.url()));
+        await checkPersistedHoldings(
+          harness,
+          new URL(baseURL),
+          atRestore === null,
+        );
       } finally {
         await harness.close();
       }
