@@ -46,7 +46,11 @@ const postedEvidence = objects
     transaction_id: ocf_id,
     transaction_row_id: id,
     instrument:
-      ocf_id === grant.id || ocf_id === grantsFixture.awardTransfer.id
+      [
+        grant.id,
+        grantsFixture.awardTransfer.id,
+        grantsFixture.stockTransfer.id,
+      ].includes(ocf_id)
         ? instrument
         : null,
     consent: null,
@@ -169,6 +173,130 @@ it("uses the fixed schedule and positions through the selected date", async () =
       grants?.some(({ issuance }) => issuance.id === awardSuccessor.id),
     ).toBe(false);
   }
+});
+
+it("keeps a contingent v2 schedule pending", async () => {
+  const { contingentGrant } = grantsFixture;
+  const data = await readGrantReview(companyId, "2025-06-14");
+  expect(data).toMatchObject({ status: "ready", vestingAvailable: true });
+  if (data.status !== "ready") return;
+
+  const grant = data.byPlan
+    .get(plan.id)
+    ?.find(({ issuance }) => issuance.id === contingentGrant.id);
+  expect(grant).toMatchObject({
+    commencementPending: true,
+    awardInstallments: [],
+    outstanding: [{ vestedQuantity: "0", unvestedQuantity: "8" }],
+  });
+});
+
+it("shows the current stock holder and transfer evidence at the cutoff", async () => {
+  const { holderA, holderB, stockSuccessor, stockTransfer } = grantsFixture;
+  for (const [date, issuance, holder] of [
+    ["2025-06-14", stock, holderA],
+    [stockTransfer.date, stockSuccessor, holderB],
+  ] as const) {
+    const data = await readGrantReview(companyId, date);
+    expect(data).toMatchObject({ status: "ready", vestingAvailable: true });
+    if (data.status !== "ready") continue;
+
+    expect(
+      data.byPlan.get(plan.id)?.filter(({ kind }) => kind === "stock"),
+    ).toMatchObject([{ issuance: stock }]);
+    expect(data.currentStock).toMatchObject([
+      {
+        position: {
+          issuance,
+          quantity: "5",
+          securityId: issuance.security_id,
+          stakeholderId: holder.id,
+        },
+        holderName: holder.name.legal_name,
+        originAllocation: {
+          kind: "resolved",
+          originSecurityIds: [stock.security_id],
+          includesUntrackedStock: false,
+        },
+        vesting: {
+          kind: "resolved",
+          vestedQuantity: "2",
+          unvestedQuantity: "3",
+        },
+      },
+    ]);
+    const transferred = date === stockTransfer.date;
+    expect(data.currentStock[0]?.sources.map(({ id }) => id)).toEqual(
+      transferred ? [issuance.id, stockTransfer.id] : [stock.id],
+    );
+    expect(data.evidence.get(stockTransfer.id)?.instrument).toEqual(
+      transferred ? instrument : undefined,
+    );
+  }
+});
+
+it("preserves mixed and uncertain stock origins independently of vesting", async () => {
+  const {
+    combined,
+    consolidation,
+    partialTransfer,
+    stockBalance,
+    stockRecipient,
+  } = grantsFixture;
+  const mixed = await readGrantReview(companyId, consolidation.date);
+  const uncertain = await readGrantReview(companyId, partialTransfer.date);
+  const vested = await readGrantReview(companyId, "2025-08-01");
+  expect(mixed.status).toBe("ready");
+  expect(uncertain.status).toBe("ready");
+  expect(vested.status).toBe("ready");
+  if (
+    mixed.status !== "ready" ||
+    uncertain.status !== "ready" ||
+    vested.status !== "ready"
+  )
+    return;
+
+  expect(mixed.currentStock).toMatchObject([
+    {
+      position: { securityId: combined.security_id, quantity: "8" },
+      originAllocation: {
+        kind: "resolved",
+        originSecurityIds: [stock.security_id],
+        includesUntrackedStock: true,
+      },
+      vesting: { kind: "resolved", vestedQuantity: "5", unvestedQuantity: "3" },
+    },
+  ]);
+  const originAllocation = {
+    kind: "unresolved",
+    possibleSecurityIds: [stock.security_id],
+    mayIncludeUntrackedStock: true,
+    unresolvedMovementIds: [partialTransfer.id],
+  };
+  const expectedPositions = [stockBalance, stockRecipient].map((issuance) => ({
+    position: { securityId: issuance.security_id, quantity: issuance.quantity },
+    originAllocation,
+  }));
+  expect(uncertain.currentStock).toMatchObject(
+    expectedPositions.map((entry) => ({
+      ...entry,
+      vesting: {
+        kind: "unresolved",
+        reason: "unallocated_movement",
+        sourceId: partialTransfer.id,
+      },
+    })),
+  );
+  expect(vested.currentStock).toMatchObject(
+    expectedPositions.map((entry) => ({
+      ...entry,
+      vesting: {
+        kind: "resolved",
+        vestedQuantity: entry.position.quantity,
+        unvestedQuantity: "0",
+      },
+    })),
+  );
 });
 
 it("preserves the fixed schedule and caps the award balance at expiry", async () => {

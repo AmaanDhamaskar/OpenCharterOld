@@ -30,7 +30,12 @@ test("reviews dated grants with a keyboard and current evidence", async ({
     fixedGrant,
     awardSuccessor,
     awardTransfer,
+    stock,
     stockSuccessor,
+    stockTransfer,
+    stockRecipient,
+    partialTransfer,
+    contingentGrant,
     rsu,
     rsuRelease,
   } = grantsFixture;
@@ -43,6 +48,12 @@ test("reviews dated grants with a keyboard and current evidence", async ({
     },
     {
       transaction_id: awardTransfer.id,
+      document_id: document,
+      document_version_id: version,
+      kind: "instrument",
+    },
+    {
+      transaction_id: stockTransfer.id,
       document_id: document,
       document_version_id: version,
       kind: "instrument",
@@ -160,6 +171,39 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await expect(page.getByRole("heading", { name: "Version 1" })).toBeVisible();
 
   await page.goto("/equity/grants?asOf=2025-06-14");
+  const contingent = main
+    .getByRole("listitem")
+    .filter({ has: page.getByText(contingentGrant.security_id, { exact: true }) })
+    .first();
+  await contingent
+    .getByText("Vesting terms and events", { exact: true })
+    .press("Enter");
+  await expect(
+    contingent.getByText("Vesting commencement date pending."),
+  ).toBeVisible();
+  await expect(
+    contingent.getByText("9999-12-31", { exact: true }),
+  ).toHaveCount(0);
+  const contingentUnvested = contingent
+    .getByText("Unvested shares")
+    .locator("..");
+  await expect(contingentUnvested).toContainText("8");
+
+  const currentStock = main.getByRole("region", {
+    name: "Current restricted stock positions",
+  });
+  const originalStock = currentStock.getByRole("heading", {
+    name: new RegExp(stock.security_id),
+  });
+  await expect(originalStock).toBeVisible();
+  await expect(currentStock.getByText(/^Position holder/u)).toContainText(
+    "Fictional investor",
+  );
+  const stockSource = currentStock.getByRole("link", {
+    name: "Open instrument version",
+  });
+  await expect(stockSource).toHaveCount(0);
+
   const fixedOption = main
     .getByRole("listitem")
     .filter({ has: page.getByText(fixedGrant.security_id, { exact: true }) })
@@ -196,11 +240,51 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await expect(main.getByText("Restricted stock", { exact: true })).toHaveCount(
     1,
   );
+  await expect(originalStock).toHaveCount(0);
   await expect(
-    main.getByText(stockSuccessor.security_id, { exact: true }),
-  ).toHaveCount(0);
+    currentStock.getByText(stockSuccessor.security_id, { exact: true }),
+  ).toBeVisible();
+  await expect(currentStock.getByText(/^Position holder/u)).toContainText(
+    "Fictional grant recipient",
+  );
+  await expect(
+    currentStock.getByText("Outstanding shares").locator(".."),
+  ).toContainText("5");
+  await expect(
+    currentStock.getByText("Vested to date").locator(".."),
+  ).toContainText("2");
+  await expect(
+    currentStock.getByText("Unvested shares").locator(".."),
+  ).toContainText("3");
+  await expect(currentStock.getByText(/^Original grant/u)).toContainText(
+    stock.security_id,
+  );
+  await expect(
+    currentStock.getByText(stockTransfer.id, { exact: true }),
+  ).toBeVisible();
+  await expect(stockSource).toHaveAttribute("href", sourcePath);
+
+  await page.goto(`/equity/grants?asOf=${partialTransfer.date}`);
+  const mixedPosition = currentStock
+    .getByRole("heading", { name: new RegExp(stockRecipient.security_id) })
+    .locator("..");
+  const unresolvedOrigin = mixedPosition.getByText(
+    "Origin allocation unresolved.",
+  );
+  await expect(unresolvedOrigin).toBeVisible();
+  await expect(
+    mixedPosition.getByText(/^Possible original grant/u),
+  ).toContainText(stock.security_id);
+  await expect(
+    mixedPosition.getByText("May include stock without tracked grant origin."),
+  ).toBeVisible();
+  await expect(mixedPosition.getByText(/^Vesting unresolved/u)).toBeVisible();
 
   await page.goto("/equity/grants?asOf=2025-08-01");
+  await expect(unresolvedOrigin).toBeVisible();
+  await expect(
+    mixedPosition.getByText("Vested to date").locator(".."),
+  ).toContainText("2");
   await expect(fixedOption.getByText("Expired award balance")).toBeVisible();
   await expect(
     fixedOption.getByText("Vested to date").locator(".."),

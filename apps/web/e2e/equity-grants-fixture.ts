@@ -104,7 +104,10 @@ const stock = {
   issuance_type: "RSA",
   stock_plan_id: plan.id,
   quantity: "5",
-  vestings: [{ date: "2025-06-01", amount: "5" }],
+  vestings: [
+    { date: "2025-06-01", amount: "2" },
+    { date: "2025-08-01", amount: "3" },
+  ],
 };
 const adjustment = {
   id: "fictional-grants-adjustment",
@@ -205,6 +208,77 @@ const rsu = {
   security_law_exemptions: [],
   termination_exercise_windows: [],
 };
+const contingentTerms = {
+  id: "fictional-grants-contingent-terms",
+  object_type: "VESTING_TERMS",
+  statements: [
+    {
+      order: 1,
+      percentage: "1",
+      schedule: { occurrences: 2, period: 1, period_type: "MONTHS" },
+    },
+  ],
+};
+const contingentGrant = {
+  ...rsu,
+  id: "fictional-grants-contingent",
+  date: "2025-06-10",
+  security_id: "fictional-grants-contingent-security",
+  custom_id: "R-003",
+  quantity: "8",
+  vesting_template_id: contingentTerms.id,
+  vesting_start_date: "9999-12-31",
+};
+const ordinary = {
+  ...issuanceA,
+  id: "fictional-grants-ordinary",
+  date: "2025-06-16",
+  security_id: "fictional-grants-ordinary-security",
+  stakeholder_id: holderB.id,
+  custom_id: "C-5",
+  quantity: "3",
+};
+const combined = {
+  ...ordinary,
+  id: "fictional-grants-combined",
+  date: "2025-06-17",
+  security_id: "fictional-grants-combined-security",
+  custom_id: "C-6",
+  quantity: "8",
+};
+const consolidation = {
+  id: "fictional-grants-consolidation",
+  object_type: "TX_STOCK_CONSOLIDATION",
+  date: combined.date,
+  security_ids: [stockSuccessor.security_id, ordinary.security_id],
+  resulting_security_id: combined.security_id,
+};
+const stockRecipient = {
+  ...combined,
+  id: "fictional-grants-stock-recipient",
+  date: "2025-06-18",
+  security_id: "fictional-grants-stock-recipient-security",
+  stakeholder_id: holderA.id,
+  custom_id: "C-7",
+  quantity: "2",
+};
+const stockBalance = {
+  ...combined,
+  id: "fictional-grants-retained",
+  date: stockRecipient.date,
+  security_id: "fictional-grants-retained-security",
+  custom_id: "C-8",
+  quantity: "6",
+};
+const partialTransfer = {
+  id: "fictional-grants-partial-stock-transfer",
+  object_type: "TX_STOCK_TRANSFER",
+  date: stockRecipient.date,
+  security_id: combined.security_id,
+  quantity: stockRecipient.quantity,
+  resulting_security_ids: [stockRecipient.security_id],
+  balance_security_id: stockBalance.security_id,
+};
 const rsuSuccessor = {
   ...rsu,
   id: "fictional-grants-rsu-successor",
@@ -263,6 +337,14 @@ export const grantsFixture = {
     awardSuccessor,
     stockTransfer,
     stockSuccessor,
+    contingentTerms,
+    contingentGrant,
+    ordinary,
+    consolidation,
+    combined,
+    partialTransfer,
+    stockBalance,
+    stockRecipient,
     rsu,
     rsuTransfer,
     rsuSuccessor,
@@ -278,6 +360,13 @@ export const grantsFixture = {
   awardSuccessor,
   awardTransfer,
   stockSuccessor,
+  stockTransfer,
+  contingentGrant,
+  consolidation,
+  combined,
+  partialTransfer,
+  stockBalance,
+  stockRecipient,
   rsu,
   rsuSuccessor,
   rsuRelease,

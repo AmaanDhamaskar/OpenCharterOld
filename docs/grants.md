@@ -18,15 +18,24 @@ evidence. Pending stock settlements identify the recipient at release and
 the recorded settlement date.
 
 The vesting disclosure shows recorded installments, cliff terms and dated
-events, including acceleration. For awards with terms and no recorded
+events, including acceleration. A contingent OCF v2 commencement appears as
+pending. For awards with terms and no recorded
 installments, it shows the engine’s schedule for the original award based on
 vesting evidence through the selected date or expiry, whichever comes first.
 Installments beyond expiry are marked in the schedule. Expired balances
 reflect vesting through expiry. Dated remaining-rights balances include
-adjustments and consumption. The stock vesting schedule and balances
-describe the original lot before subsequent stock movements. See
-[award vesting balances](award-vesting-balances.md) and
-[stock restriction evidence](stock-vesting.md).
+adjustments and consumption. Each original restricted-stock grant has one card
+with its historical vesting terms and balances before stock movements. See
+[award vesting balances](award-vesting-balances.md).
+
+Current restricted stock positions show each outstanding security once at the
+selected date, with its holder, exact share balance and original grant IDs.
+Position evidence includes its issuance, the movement that created it, any
+recorded split in the current balance, and sources of unresolved allocations
+or vesting. A position can contain shares from several grants or from stock
+with no tracked grant origin. When the allocation is unresolved, the page
+identifies possible sources. Vesting amounts appear when the replay resolves
+them independently. See [stock restriction evidence](stock-vesting.md).
 
 A valuation or possible restricted-stock follow-up comes from the dated
 [ledger checks](ledger-checks.md) and names a reviewer. Open instrument or

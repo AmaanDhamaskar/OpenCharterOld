@@ -26,6 +26,7 @@ type Snapshot = Extract<
 type Vesting = Extract<CapTable["vesting"], { ok: true }>["value"];
 type Award = Vesting["awards"]["outstanding"][number];
 type RestrictedStock = Vesting["originals"][number];
+type StockPosition = Vesting["current"][number];
 type Finding = Extract<
   ReturnType<typeof checkLedger>,
   { ok: true }
@@ -76,6 +77,7 @@ function originalGrants(
   index: Snapshot,
   table: CapTable,
   findings: readonly Finding[],
+  holderName: (id: string) => string,
 ) {
   const vesting = table.vesting.ok ? table.vesting.value : undefined;
   const restricted = new Map(
@@ -107,10 +109,6 @@ function originalGrants(
     ),
     ({ subjectId }) => subjectId,
   );
-  const holders = new Map<string, string>(
-    table.stakeholders.map(({ id, legalName }) => [id, legalName]),
-  );
-  const holderName = (id: string) => holders.get(id) ?? "Unnamed holder";
   const withSource = (position: Award) => ({
     ...position,
     holderName: holderName(position.award.issuance.stakeholder_id),
@@ -181,6 +179,9 @@ function originalGrants(
       originalGranteeName: holderName(issuance.stakeholder_id),
       scheduleSource: source,
       terms,
+      commencementPending:
+        typeof source.vesting_template_id === "string" &&
+        source.vesting_start_date === "9999-12-31",
       awardInstallments:
         kind === "compensation" &&
         terms &&
@@ -201,6 +202,32 @@ function originalGrants(
   );
 }
 
+function stockPosition(
+  entry: StockPosition,
+  index: Snapshot,
+  holderName: (id: string) => string,
+) {
+  const { position, originAllocation, vesting } = entry;
+  const sourceIds = new Set<string>([position.issuance.id]);
+  if (position.parent) sourceIds.add(position.parent.id);
+  if (position.split) sourceIds.add(position.split.id);
+  if (originAllocation.kind === "unresolved") {
+    for (const id of originAllocation.unresolvedMovementIds) sourceIds.add(id);
+  }
+  if (vesting.kind === "unresolved") sourceIds.add(vesting.sourceId);
+
+  return {
+    ...entry,
+    holderName: holderName(position.stakeholderId),
+    sources: [...sourceIds].flatMap((id) => {
+      const source = index.objectById(id);
+      return source && typeof source.date === "string"
+        ? [{ id, date: source.date, type: source.object_type }]
+        : [];
+    }),
+  };
+}
+
 function grantId({ award }: Award) {
   return award.originalIssuance.security_id;
 }
@@ -208,6 +235,7 @@ function grantId({ award }: Award) {
 export type Grant = ReturnType<typeof originalGrants>[number];
 export type GrantAward = Grant["outstanding"][number];
 export type GrantStock = RestrictedStock;
+export type CurrentGrantStock = ReturnType<typeof stockPosition>;
 
 export async function readGrantReview(companyId: string, asOf: string) {
   try {
@@ -242,11 +270,16 @@ export async function readGrantReview(companyId: string, asOf: string) {
           : [],
       ),
     );
-    const { plans, vesting } = table.value;
+    const { plans, vesting, stakeholders } = table.value;
+    const holders = new Map<string, string>(
+      stakeholders.map(({ id, legalName }) => [id, legalName]),
+    );
+    const holderName = (id: string) => holders.get(id) ?? "Unnamed holder";
     const grants = originalGrants(
       index.value,
       table.value,
       checks.value.findings,
+      holderName,
     );
     const byPlan = byKey(grants, ({ planId }) => planId);
     const planIds = new Set<string>(
@@ -257,6 +290,11 @@ export async function readGrantReview(companyId: string, asOf: string) {
       revision,
       plans,
       vestingAvailable: vesting.ok,
+      currentStock: vesting.ok
+        ? vesting.value.current.map((entry) =>
+            stockPosition(entry, index.value, holderName),
+          )
+        : [],
       byPlan,
       otherGrants: grants.filter(
         ({ planId }) => planId === null || !planIds.has(planId),

@@ -7,6 +7,7 @@ import { requireWorkspaceMembership } from "../../../../lib/workspace/membership
 import { getWorkspace } from "../../../../lib/workspace/routes";
 import { GrantList } from "./grant";
 import { PlanBalance } from "./plan";
+import { CurrentStockPositions } from "./stock";
 
 export default async function EquityGrantsPage({
   searchParams,
@@ -103,6 +104,13 @@ export default async function EquityGrantsPage({
                     vestingAvailable={data.vestingAvailable}
                   />
                 </section>
+              )}
+              {data.vestingAvailable && (
+                <CurrentStockPositions
+                  asOf={asOf}
+                  positions={data.currentStock}
+                  evidence={data.evidence}
+                />
               )}
             </section>
           )}

@@ -90,10 +90,14 @@ function Schedule({
         Vesting terms and events
       </summary>
       <div className="mt-2 grid gap-2">
-        {typeof start === "string" && (
-          <p>
-            Vesting commencement <time dateTime={start}>{start}</time>
-          </p>
+        {grant.commencementPending ? (
+          <p>Vesting commencement date pending.</p>
+        ) : (
+          typeof start === "string" && (
+            <p>
+              Vesting commencement <time dateTime={start}>{start}</time>
+            </p>
+          )
         )}
         {descriptions.length > 0 && (
           <ul>
