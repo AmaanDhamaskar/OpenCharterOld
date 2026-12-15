@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T27-posting-service |
 | Base | milestone/M2 |
 | Depends on | T12, T15, T21, T24, T26, T25, T60, T66, T68, T69, T73 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Compose T26 operations using shared snapshots, verified storage calls and the same deterministic preview as the reviewer. Recheck inputs at execution.
 
 - todo — Read existing transaction evidence via T73 alongside T66 before validating a proposal or its execution.
+
+- in_progress — Assigned worker command handlers and complete T69 verification. Keep startup disabled until T28. Use T73 for posted evidence and validate the same proposal at execution.
