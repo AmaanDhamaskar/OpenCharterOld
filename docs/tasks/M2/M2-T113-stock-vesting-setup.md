@@ -42,3 +42,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #200 at f351146. Hosted run 49509630215 passed. Independent review 2 assigned for dependency graph validation and schedule limits.
 
 - changes_requested — Round 2 confirmed both prior fixes. Queued the contradictory fixed-date prerequisites regression for fix 2.
+
+- changes_requested — Fix 2 assigned on f351146. Reject contradictory fixed-date dependencies before proposal and verify both directions and indirect dependencies.
