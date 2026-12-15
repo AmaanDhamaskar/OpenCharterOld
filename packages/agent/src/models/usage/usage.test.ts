@@ -90,11 +90,10 @@ describe("reserveModelUsage", () => {
       route: large.routes.default,
       bounds: bounds(999_999_999, 1),
     };
-    expect(
-      requireReservation(
-        reserveModelUsage(large, "default", bound, remaining),
-      ).maximum.costUsdMicros,
-    ).toBe(999_999_998_001);
+    const reservation = requireReservation(
+      reserveModelUsage(large, "default", bound, remaining),
+    );
+    expect(reservation.maximum.costUsdMicros).toBe(999_999_998_001);
     const aboveLimit = modelSettings({
       LLM_MAX_INPUT_TOKENS: "1000000000",
       LLM_RUN_BUDGET_USD: "1000000",
@@ -113,23 +112,20 @@ describe("reserveModelUsage", () => {
 
   it("enforces independent route rates and bounds", () => {
     const override = { ...evidence, route: settings.routes.reasoning };
-    expect(
-      requireReservation(
-        reserveModelUsage(settings, "reasoning", override, available),
-      ).maximum.costUsdMicros,
-    ).toBe(560);
+    const reservation = requireReservation(
+      reserveModelUsage(settings, "reasoning", override, available),
+    );
+    expect(reservation.maximum.costUsdMicros).toBe(560);
     expect(requireReservation().maximum.costUsdMicros).toBe(351);
-    expect(
-      settleModelUsage(
-        requireReservation(
-          reserveModelUsage(settings, "reasoning", override, available),
-        ),
-        { kind: "complete", usage },
-      ).charge.costUsdMicros,
-    ).toBe(416);
-    expect(
-      reserveModelUsage(settings, "reasoning", evidence, available),
-    ).toEqual({ kind: "denied", reason: "unbounded-call" });
+    const settled = settleModelUsage(reservation, { kind: "complete", usage });
+    expect(settled.charge.costUsdMicros).toBe(416);
+    const mismatch = reserveModelUsage(
+      settings,
+      "reasoning",
+      evidence,
+      available,
+    );
+    expect(mismatch).toEqual({ kind: "denied", reason: "unbounded-call" });
   });
 
   it("refuses disabled settings", () => {

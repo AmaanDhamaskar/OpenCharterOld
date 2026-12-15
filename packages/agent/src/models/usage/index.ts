@@ -61,8 +61,7 @@ type ReservationResult =
 
 type UncertainReason = "timeout" | "ambiguous" | "missing-usage";
 type AttemptOutcome =
-  | { kind: "complete"; usage: unknown }
-  | { kind: UncertainReason };
+  { kind: "complete"; usage: unknown } | { kind: UncertainReason };
 type Settlement =
   | { kind: "settled"; charge: Charge }
   | { kind: "retained"; charge: Charge; reason: UncertainReason }
