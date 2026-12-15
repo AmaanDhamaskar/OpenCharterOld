@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #210 at 3954ba0. Hosted run 49525605245 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 found a broken back link for a user without the Equity workspace.
+
+- changes_requested — Fix 1 assigned on 3954ba0. Align denial navigation with the active workspace view and cover a user with no Equity scope.
