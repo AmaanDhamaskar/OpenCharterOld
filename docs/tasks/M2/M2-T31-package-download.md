@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T31-package-download |
 | Base | milestone/M2 |
 | Depends on | T13, T25, T28, T53, T76, T82, T117 |
@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned on 7644a67. Keep every holding and stable identifiers, bound the display labels and preserve T13 safety. Test both repeated class and holder names. No package changes.
 
 - in_review — PR #209 at d0bfc6a. Hosted run 49524145685 passed. Fresh round 2 review assigned for bounded labels and T13 batches with exact IDs.
+
+- changes_requested — Round 2 verified the size fix but found spreadsheet escaping can conflate two distinct IDs.
