@@ -104,6 +104,7 @@ export function ReviewDetails({
   requestId: string;
 }) {
   const { evidence, effects, financings, checks } = display;
+  const isNative = display.intent === "post_native";
 
   return (
     <article
@@ -118,8 +119,7 @@ export function ReviewDetails({
         <FieldValue
           value={{
             requestId,
-            operation:
-              display.intent === "post_native" ? "Native posting" : "OCF import",
+            operation: isNative ? "Native posting" : "OCF import",
             source: display.source,
             proposerId: display.proposedBy,
             proposedAt: display.proposedAt,
@@ -232,7 +232,9 @@ export function ReviewDetails({
             ))}
           </ul>
         ) : (
-          <p className="text-text-secondary">No transaction evidence applies.</p>
+          <p className="text-text-secondary">
+            No transaction evidence applies.
+          </p>
         )}
       </section>
 
