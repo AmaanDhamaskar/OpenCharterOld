@@ -33,9 +33,10 @@ ledger access and cannot execute a posting.
 
 The smoke test checks that the private Equity listener responds with HTTP 401 for a POST without a
 bearer, rejects a malformed command when configured, and keeps both production processes healthy.
-The default worker runs without a vault master key, document sandbox checks, an Office installation
-or extraction polling. Use the existing [vault browser options](vault-browser-testing.md) when a
-test needs these features. Those modes still include the Equity specs and add their own vault
+The launcher provides the worker a disposable vault master key for the
+[holder download fixture](holder-access.md#my-holdings). The default run skips document sandbox
+checks, Office setup and extraction polling. Use the existing
+[vault browser options](vault-browser-testing.md) when a test needs those features. Those modes still include the Equity specs and add their own vault
 specs. The launcher disables Playwright traces, screenshots, videos and browser downloads, discards
 application output, checks the existing callback and gateway log safeguards and cleans up the
 processes and disposable Supabase resources on cancellation or completion.

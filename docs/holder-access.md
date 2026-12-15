@@ -51,3 +51,50 @@ package export, configuration setting or dependency was added. The worker
 uses Node.js 24, Zod 4.6.7 (MIT) and in-repository equity code
 (AGPL-3.0-or-later). The [OCF validator](decisions/0016-ocf-validation.md) keeps
 its existing Ajv 8.20.0 and pinned OCF v1.2.1 schema licence.
+
+## My holdings
+
+Open `/holdings` while signed in to the current company. The page shows the
+verified holder's own outstanding positions and vesting as of the current UTC
+date. Share and vesting amounts retain their exact strings. A position can
+exist without an independently accessible instrument.
+
+An administrator opens [Holder access](holder-access-admin.md) at
+`/equity/holder-access`, finds the recipient by verified email or membership
+ID, selects the posted stakeholder and reviews the exact identities and effect.
+The administrator checks the approval box and selects **Assign holder access**.
+To remove the assignment, look up the same recipient, review the revocation,
+check the approval box and select **Revoke holder access**. These decisions
+are audited. The holder path works without company-wide Equity access.
+A document still requires current, independent vault access to that exact
+version.
+
+The page uses the [holder positions](holder-projection-client.md) and
+[instrument](holder-instrument-client.md) clients. Document forms submit only
+an opaque random choice to same-origin `POST /api/holder/instrument`. The exact
+selection and references stay in the web server process. The server retains
+up to eight discoveries and replaces the previous discovery for the same
+verified bearer and exact grant. Each entry expires after at most five minutes,
+or sooner when the bearer expires or the entry is evicted. Reload My holdings
+after expiry, revocation, session renewal or service restart. Multi-process
+deployments should route both requests to the same web process. A request
+routed elsewhere fails closed and the holder can reload. The download uses
+an uncached attachment with a fixed filename and the original bytes.
+
+Follow the [projection deployment](holder-transport.md#deployment),
+[instrument transport](holder-instrument-transport.md#limits-and-deployment)
+and [vault download](vault-download.md) prerequisites. The web app uses its
+existing `APP_URL`, runtime Supabase public configuration and private
+`VAULT_WORKER_ORIGIN`. The worker keeps the service credential and vault
+master key. Apply the T99 prerequisites and T108 migration and use audited
+PostgREST RPCs in commit mode.
+
+Run `pnpm test:e2e:auth holder-view.equity.spec.ts` with the
+[disposable browser suite](equity-browser.md). The launcher encrypts two
+synthetic originals with a disposable worker key so CI can exercise the actual
+download without document conversion. The browser suite verifies independent
+holders, no-scope positions, foreign and guest denials, serialized output,
+the posted document version, the durable vault audit, and stale and revoked
+choices. No package dependencies were added. This route uses the existing
+Node.js 24, Next.js 16.4.6 (MIT), React 19.3.1 (MIT), Zod 4.6.7 (MIT),
+`server-only` 0.0.1 (MIT) and Playwright 1.65.1 (Apache-2.0).

@@ -16,6 +16,12 @@ const environmentSchema = z
     production: z.literal(true),
     workerPort: z.literal(3401),
     withVault: z.boolean(),
+    holderFixture: z.strictObject({
+      companyId: z.uuidv4(),
+      documentId: z.uuidv4(),
+      versionId: z.uuidv4(),
+      laterVersionId: z.uuidv4(),
+    }),
     extractionCompanyId: z.uuidv4().optional(),
   })
   .refine(
@@ -44,6 +50,7 @@ export function authBrowserSettings() {
     production,
     workerPort,
     withVault,
+    holderFixture,
     extractionCompanyId,
   } = settings.data;
   return {
