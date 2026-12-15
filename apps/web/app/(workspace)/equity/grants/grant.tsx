@@ -74,7 +74,8 @@ function Schedule({
   grant: Grant;
   evidence: GrantEvidence;
 }) {
-  const { scheduleSource, terms, events, stock, awardInstallments } = grant;
+  const { scheduleSource, terms, events, stock, awardInstallments, expiresOn } =
+    grant;
   const materialized = rows(scheduleSource.vestings);
   const installments =
     awardInstallments ??
@@ -120,6 +121,9 @@ function Schedule({
                   <time dateTime={String(date)}>{String(date)}</time>
                   {" · "}
                   <bdi className="tabular-nums">{String(amount)}</bdi>
+                  {expiresOn && String(date) > expiresOn && (
+                    <span> · After award expiry</span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -132,7 +136,7 @@ function Schedule({
           <div>
             <h5 className="font-semibold">
               {awardInstallments
-                ? "Calculated award vesting installments"
+                ? "Original award vesting schedule"
                 : "Calculated stock vesting installments"}
             </h5>
             <ul>
@@ -141,6 +145,9 @@ function Schedule({
                   <time dateTime={date}>{date}</time>
                   {" · "}
                   <bdi className="tabular-nums">{quantity}</bdi>
+                  {expiresOn && date > expiresOn && (
+                    <span> · After award expiry</span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -173,12 +180,20 @@ function Schedule({
 function AwardBalance({
   position,
   expired,
+  evidence,
 }: {
   position: GrantAward;
   expired: boolean;
+  evidence: GrantEvidence;
 }) {
-  const { award, holderName, vestedQuantity, unvestedQuantity, expiresOn } =
-    position;
+  const {
+    award,
+    holderName,
+    vestedQuantity,
+    unvestedQuantity,
+    expiresOn,
+    parent,
+  } = position;
   return (
     <li className="grid gap-1">
       <p>
@@ -199,8 +214,20 @@ function AwardBalance({
       </p>
       {expiresOn && (
         <p>
-          Expires <time dateTime={expiresOn}>{expiresOn}</time>
+          {expired ? "Expired" : "Expires"}{" "}
+          <time dateTime={expiresOn}>{expiresOn}</time>
         </p>
+      )}
+      {parent && (
+        <div>
+          <p>
+            {parent.object_type.endsWith("_TRANSFER")
+              ? "Transfer on"
+              : "Cancellation on"}{" "}
+            <time dateTime={parent.date}>{parent.date}</time>
+          </p>
+          <Sources id={parent.id} evidence={evidence} />
+        </div>
       )}
       <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <Shares label="Remaining shares" value={award.quantity} />
@@ -297,6 +324,7 @@ export function GrantList({
                     key={position.award.issuance.id}
                     position={position}
                     expired={false}
+                    evidence={evidence}
                   />
                 ))}
                 {grant.expired.map((position) => (
@@ -304,6 +332,7 @@ export function GrantList({
                     key={position.award.issuance.id}
                     position={position}
                     expired
+                    evidence={evidence}
                   />
                 ))}
                 {!hasPosition && (
@@ -311,15 +340,30 @@ export function GrantList({
                 )}
               </ul>
             )}
-            {grant.pending.map(({ movement }) => (
-              <div key={movement.transaction.id}>
-                <p>
-                  Pending stock settlement · <bdi>{movement.quantity}</bdi>{" "}
-                  shares
-                </p>
-                <Sources id={movement.transaction.id} evidence={evidence} />
-              </div>
-            ))}
+            {grant.pending.map(
+              ({
+                transactionId,
+                holderId,
+                holderName,
+                quantity,
+                settlesOn,
+              }) => (
+                <div key={transactionId}>
+                  <p>
+                    Pending stock settlement · <bdi>{quantity}</bdi> shares
+                  </p>
+                  <p>
+                    Settlement holder{" · "}
+                    <Identity label={{ name: holderName, id: holderId }} />
+                  </p>
+                  <p>
+                    Settlement date{" "}
+                    <time dateTime={settlesOn}>{settlesOn}</time>
+                  </p>
+                  <Sources id={transactionId} evidence={evidence} />
+                </div>
+              ),
+            )}
             {grant.followUps.map(({ code, nextStep, sourceIds }) => (
               <div key={code} className="grid gap-1">
                 <p className="font-semibold">

@@ -12,14 +12,19 @@ of each closing date. See [dated equity plans](equity-plans.md).
 
 Each plan lists grants by original grantee. Each award position names its
 holder as of the selected date and shows the remaining vested and unvested
-rights and the quantities currently exercisable or releasable. Expired
-balances and pending settlements have separate labels. The vesting disclosure
-shows recorded installments, cliff terms and dated events, including
-acceleration. For awards with terms and no recorded installments, it shows
-the engine’s dated schedule, including fixed-date installments. Dated
-remaining-rights balances include adjustments and consumption. The stock
-vesting schedule and balances describe the original lot before subsequent
-stock movements. See
+rights and the quantities currently exercisable or releasable. A successor
+position links to the dated transfer or cancellation and its available
+evidence. Pending stock settlements identify the recipient at release and
+the recorded settlement date.
+
+The vesting disclosure shows recorded installments, cliff terms and dated
+events, including acceleration. For awards with terms and no recorded
+installments, it shows the engine’s schedule for the original award based on
+vesting evidence through the selected date or expiry, whichever comes first.
+Installments beyond expiry are marked in the schedule. Expired balances
+reflect vesting through expiry. Dated remaining-rights balances include
+adjustments and consumption. The stock vesting schedule and balances
+describe the original lot before subsequent stock movements. See
 [award vesting balances](award-vesting-balances.md) and
 [stock restriction evidence](stock-vesting.md).
 

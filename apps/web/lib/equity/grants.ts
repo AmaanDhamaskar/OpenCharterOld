@@ -46,9 +46,11 @@ function awardInstallments(
   scheduleAt: Schedules,
   issuance: Award["award"]["issuance"],
   asOf: string,
+  expiresOn: string | undefined,
 ) {
+  const cutoff = expiresOn && expiresOn < asOf ? expiresOn : asOf;
   try {
-    return scheduleAt(issuance, asOf).schedule.tranches.map(
+    return scheduleAt(issuance, cutoff).schedule.tranches.map(
       ({ date, quantity: { numerator, denominator } }) => ({
         date,
         quantity:
@@ -78,12 +80,6 @@ function originalGrants(
   const vesting = table.vesting.ok ? table.vesting.value : undefined;
   const restricted = new Map(
     vesting?.originals.map((lot) => [lot.issuance.security_id, lot]),
-  );
-  const pending = byKey(
-    vesting?.awards.settlements.filter(
-      ({ movement }) => movement.settlement.kind === "pending",
-    ) ?? [],
-    ({ movement }) => movement.source.originalIssuance.security_id,
   );
   const events = byKey(
     index.transactions.filter(({ object_type }) =>
@@ -115,15 +111,34 @@ function originalGrants(
     table.stakeholders.map(({ id, legalName }) => [id, legalName]),
   );
   const holderName = (id: string) => holders.get(id) ?? "Unnamed holder";
-  const withHolder = (position: Award) => ({
+  const withSource = (position: Award) => ({
     ...position,
     holderName: holderName(position.award.issuance.stakeholder_id),
+    parent: index.resultParentBySecurityId(position.award.issuance.security_id),
   });
   const outstanding = byKey(
-    vesting?.awards.outstanding.map(withHolder) ?? [],
+    vesting?.awards.outstanding.map(withSource) ?? [],
     grantId,
   );
-  const expired = byKey(vesting?.awards.expired.map(withHolder) ?? [], grantId);
+  const expired = byKey(vesting?.awards.expired.map(withSource) ?? [], grantId);
+  const pending = byKey(
+    vesting?.awards.settlements.flatMap(({ movement }) => {
+      const { settlement, source, transaction, quantity } = movement;
+      if (settlement.kind !== "pending") return [];
+      const holderId = source.issuance.stakeholder_id;
+      return [
+        {
+          grantId: source.originalIssuance.security_id,
+          transactionId: transaction.id,
+          holderId,
+          holderName: holderName(holderId),
+          quantity,
+          settlesOn: settlement.date,
+        },
+      ];
+    }) ?? [],
+    (settlement) => settlement.grantId,
+  );
   const grants = [];
 
   for (const transaction of index.transactions) {
@@ -152,8 +167,13 @@ function originalGrants(
       typeof termsId === "string" ? index.objectById(termsId) : undefined;
     const sourceSecurity =
       typeof source.security_id === "string" ? source.security_id : id;
+    const expiresOn =
+      kind === "compensation" && typeof issuance.expiration_date === "string"
+        ? issuance.expiration_date
+        : undefined;
     grants.push({
       issuance,
+      expiresOn,
       kind,
       stock,
       planId:
@@ -165,7 +185,7 @@ function originalGrants(
         kind === "compensation" &&
         terms &&
         (!Array.isArray(issuance.vestings) || issuance.vestings.length === 0)
-          ? awardInstallments(scheduleAt, issuance, index.asOf)
+          ? awardInstallments(scheduleAt, issuance, index.asOf, expiresOn)
           : undefined,
       events: events.get(sourceSecurity) ?? [],
       outstanding: outstanding.get(issuance.security_id) ?? [],

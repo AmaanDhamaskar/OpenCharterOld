@@ -45,7 +45,10 @@ const postedEvidence = objects
   .map(({ id, ocf_id }) => ({
     transaction_id: ocf_id,
     transaction_row_id: id,
-    instrument: ocf_id === grant.id ? instrument : null,
+    instrument:
+      ocf_id === grant.id || ocf_id === grantsFixture.awardTransfer.id
+        ? instrument
+        : null,
     consent: null,
   }));
 const snapshot = { companyId, revision: "1", objects, postedEvidence };
@@ -121,16 +124,17 @@ it("uses the fixed schedule and positions through the selected date", async () =
     fixedDate,
     transferDate,
     awardSuccessor,
+    awardTransfer,
     holderA,
     holderB,
   } = grantsFixture;
   const expectedDates = [
-    ["2025-06-14", fixedGrant, holderA, "0"],
-    [transferDate, awardSuccessor, holderB, "0"],
-    [fixedDate, awardSuccessor, holderB, "3"],
+    ["2025-06-14", fixedGrant, holderA, "0", undefined],
+    [transferDate, awardSuccessor, holderB, "0", awardTransfer],
+    [fixedDate, awardSuccessor, holderB, "3", awardTransfer],
   ] as const;
 
-  for (const [date, issuance, holder, vestedQuantity] of expectedDates) {
+  for (const [date, issuance, holder, vested, parent] of expectedDates) {
     const data = await readGrantReview(companyId, date);
     expect(data).toMatchObject({ status: "ready", vestingAvailable: true });
     if (data.status !== "ready") continue;
@@ -148,16 +152,89 @@ it("uses the fixed schedule and positions through the selected date", async () =
         {
           award: { issuance },
           holderName: holder.name.legal_name,
-          vestedQuantity,
+          vestedQuantity: vested,
         },
       ],
     });
+    expect(option?.outstanding[0]?.parent).toEqual(parent);
+    if (parent) {
+      expect(data.evidence.get(parent.id)).toMatchObject({ instrument });
+    } else {
+      expect(data.evidence.has(awardTransfer.id)).toBe(false);
+    }
     expect(grants?.filter(({ kind }) => kind === "stock")).toMatchObject([
       { issuance: stock },
     ]);
     expect(
       grants?.some(({ issuance }) => issuance.id === awardSuccessor.id),
     ).toBe(false);
+  }
+});
+
+it("preserves the fixed schedule and caps the award balance at expiry", async () => {
+  const { fixedGrant, fixedDate } = grantsFixture;
+  const onExpiry = await readGrantReview(companyId, fixedGrant.expiration_date);
+  const afterExpiry = await readGrantReview(companyId, "2025-08-01");
+  expect(onExpiry).toMatchObject({ status: "ready", vestingAvailable: true });
+  expect(afterExpiry).toMatchObject({
+    status: "ready",
+    vestingAvailable: true,
+  });
+  if (onExpiry.status !== "ready" || afterExpiry.status !== "ready") return;
+
+  const active = onExpiry.byPlan
+    .get(plan.id)
+    ?.find(({ issuance }) => issuance.id === fixedGrant.id);
+  expect(active).toMatchObject({
+    expired: [],
+    outstanding: [{ vestedQuantity: "3", exercisableQuantity: "3" }],
+  });
+
+  const expired = afterExpiry.byPlan
+    .get(plan.id)
+    ?.find(({ issuance }) => issuance.id === fixedGrant.id);
+  expect(expired).toMatchObject({
+    expiresOn: fixedGrant.expiration_date,
+    outstanding: [],
+    expired: [
+      {
+        vestedQuantity: "3",
+        unvestedQuantity: "9",
+        exercisableQuantity: "0",
+      },
+    ],
+    awardInstallments: [
+      { date: fixedDate, quantity: "3" },
+      { date: "2025-08-01", quantity: "9" },
+    ],
+  });
+});
+
+it("attributes a delayed settlement to the transferee from release until settlement", async () => {
+  const { rsu, rsuSuccessor, rsuRelease, holderB } = grantsFixture;
+  for (const [date, outstanding, pending] of [
+    [rsuSuccessor.date, 1, 0],
+    [rsuRelease.date, 0, 1],
+    ["2025-07-05", 0, 1],
+    [rsuRelease.settlement_date, 0, 0],
+  ] as const) {
+    const data = await readGrantReview(companyId, date);
+    expect(data).toMatchObject({ status: "ready", vestingAvailable: true });
+    if (data.status !== "ready") continue;
+    const grant = data.byPlan
+      .get(plan.id)
+      ?.find(({ issuance }) => issuance.id === rsu.id);
+    expect(grant?.outstanding).toHaveLength(outstanding);
+    expect(grant?.pending).toHaveLength(pending);
+    if (pending) {
+      expect(grant?.pending[0]).toMatchObject({
+        holderId: holderB.id,
+        holderName: holderB.name.legal_name,
+        quantity: rsu.quantity,
+        settlesOn: rsuRelease.settlement_date,
+        transactionId: rsuRelease.id,
+      });
+    }
   }
 });
 

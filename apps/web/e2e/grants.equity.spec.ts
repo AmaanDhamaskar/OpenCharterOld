@@ -24,11 +24,25 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   const version = randomUUID();
   const latest = randomUUID();
   const title = "Fictional option instrument";
-  const { objects, grant, fixedGrant, awardSuccessor, stockSuccessor } =
-    grantsFixture;
+  const {
+    objects,
+    grant,
+    fixedGrant,
+    awardSuccessor,
+    awardTransfer,
+    stockSuccessor,
+    rsu,
+    rsuRelease,
+  } = grantsFixture;
   const evidence = [
     {
       transaction_id: grant.id,
+      document_id: document,
+      document_version_id: version,
+      kind: "instrument",
+    },
+    {
+      transaction_id: awardTransfer.id,
       document_id: document,
       document_version_id: version,
       kind: "instrument",
@@ -155,6 +169,10 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   );
   const positionHolder = fixedOption.getByText(/^Position holder/u);
   await expect(positionHolder).toContainText("Fictional investor");
+  const transferSource = fixedOption.getByRole("link", {
+    name: "Open instrument version",
+  });
+  await expect(transferSource).toHaveCount(0);
   await fixedOption
     .getByText("Vesting terms and events", { exact: true })
     .press("Enter");
@@ -173,12 +191,44 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await expect(
     fixedOption.getByText(awardSuccessor.security_id, { exact: true }),
   ).toBeVisible();
+  await expect(fixedOption.getByText(awardTransfer.id)).toBeVisible();
+  await expect(transferSource).toHaveAttribute("href", sourcePath);
   await expect(main.getByText("Restricted stock", { exact: true })).toHaveCount(
     1,
   );
   await expect(
     main.getByText(stockSuccessor.security_id, { exact: true }),
   ).toHaveCount(0);
+
+  await page.goto("/equity/grants?asOf=2025-08-01");
+  await expect(fixedOption.getByText("Expired award balance")).toBeVisible();
+  await expect(
+    fixedOption.getByText("Vested to date").locator(".."),
+  ).toContainText("3");
+  await fixedOption
+    .getByText("Vesting terms and events", { exact: true })
+    .press("Enter");
+  await expect(
+    fixedOption.getByText("2025-08-01", { exact: true }).locator(".."),
+  ).toHaveText("2025-08-01 · 9 · After award expiry");
+
+  await page.goto(`/equity/grants?asOf=${rsuRelease.date}`);
+  const rsuCard = main
+    .getByRole("listitem")
+    .filter({ has: page.getByText(rsu.security_id, { exact: true }) })
+    .first();
+  const pending = rsuCard.getByText("Pending stock settlement");
+  await expect(pending).toContainText("4");
+  await expect(rsuCard.getByText(/^Settlement holder/u)).toContainText(
+    "Fictional grant recipient",
+  );
+  await expect(rsuCard.getByText(/^Settlement date/u)).toHaveText(
+    `Settlement date ${rsuRelease.settlement_date}`,
+  );
+  await expect(rsuCard.getByText(rsuRelease.id)).toBeVisible();
+  await expect(rsuCard.getByText(/^Position holder/u)).toHaveCount(0);
+  await page.goto(`/equity/grants?asOf=${rsuRelease.settlement_date}`);
+  await expect(pending).toHaveCount(0);
 
   authEnvironment.query(`
     update public.memberships set workspace_scopes = '{record}'

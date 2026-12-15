@@ -151,6 +151,7 @@ const fixedGrant = {
   date: "2025-06-02",
   custom_id: "O-003",
   quantity: "12",
+  expiration_date: "2025-07-15",
   vesting_terms_id: fixedTerms.id,
 };
 const awardSuccessor = {
@@ -189,6 +190,57 @@ const stockTransfer = {
   resulting_security_ids: [stockSuccessor.security_id],
 };
 
+const rsu = {
+  id: "fictional-grants-rsu",
+  object_type: "TX_EQUITY_COMPENSATION_ISSUANCE",
+  date: "2025-07-02",
+  security_id: "fictional-grants-rsu-security",
+  stakeholder_id: holderA.id,
+  stock_plan_id: plan.id,
+  stock_class_id: common.id,
+  custom_id: "R-001",
+  compensation_type: "RSU",
+  quantity: "4",
+  expiration_date: null,
+  security_law_exemptions: [],
+  termination_exercise_windows: [],
+};
+const rsuSuccessor = {
+  ...rsu,
+  id: "fictional-grants-rsu-successor",
+  date: "2025-07-03",
+  security_id: "fictional-grants-rsu-successor-security",
+  stakeholder_id: holderB.id,
+  custom_id: "R-002",
+};
+const rsuTransfer = {
+  id: "fictional-grants-rsu-transfer",
+  object_type: "TX_EQUITY_COMPENSATION_TRANSFER",
+  date: rsuSuccessor.date,
+  security_id: rsu.security_id,
+  quantity: rsu.quantity,
+  resulting_security_ids: [rsuSuccessor.security_id],
+};
+const settlement = {
+  ...issuanceA,
+  id: "fictional-grants-rsu-settlement",
+  date: "2025-07-06",
+  security_id: "fictional-grants-rsu-settlement-security",
+  stakeholder_id: holderB.id,
+  custom_id: "C-4",
+  quantity: rsu.quantity,
+};
+const rsuRelease = {
+  id: "fictional-grants-rsu-release",
+  object_type: "TX_EQUITY_COMPENSATION_RELEASE",
+  date: "2025-07-04",
+  security_id: rsuSuccessor.security_id,
+  quantity: rsu.quantity,
+  settlement_date: settlement.date,
+  release_price: issuanceA.share_price,
+  resulting_security_ids: [settlement.security_id],
+};
+
 export const grantsFixture = {
   objects: [
     issuer,
@@ -211,6 +263,11 @@ export const grantsFixture = {
     awardSuccessor,
     stockTransfer,
     stockSuccessor,
+    rsu,
+    rsuTransfer,
+    rsuSuccessor,
+    rsuRelease,
+    settlement,
   ],
   plan,
   holderA,
@@ -219,7 +276,11 @@ export const grantsFixture = {
   transferDate,
   fixedGrant,
   awardSuccessor,
+  awardTransfer,
   stockSuccessor,
+  rsu,
+  rsuSuccessor,
+  rsuRelease,
   grant,
   stock,
   adjustment,
