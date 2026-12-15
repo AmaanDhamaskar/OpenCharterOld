@@ -249,7 +249,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T102](M2/M2-T102-private-scenarios.md) | Store immutable private scenarios at an exact ledger revision | in_review | `task/M2-T102-private-scenarios` | 0 | PR #176 at 85d55fa. Hosted run 49476423310 passed. Fresh independent review assigned. |
 | [M2-T103](M2/M2-T103-diluted-positions.md) | Reconcile fully diluted positions across stock, rights and reserves | changes_requested | `task/M2-T103-diluted-positions` | 1 | Fix 1 assigned to cover representable percentages with oversized intermediate ratios. Keep the final numeric bounds. |
 | [M2-T104](M2/M2-T104-private-scenario-reader.md) | Open an audited scenario against its exact ledger prefix | todo | `task/M2-T104-private-scenario-reader` | 0 | T102 stores the exact source revision. Separate authorized historical replay reads from the T44 UI and version-specific simulation checks. |
-| [M2-T105](M2/M2-T105-safe-ownership.md) | Reconcile SAFE conversion, pool and cash ownership stages | in_progress | `task/M2-T105-safe-ownership` | 0 | Assigned the internal SAFE stage composition. Keep T03 expectations unchanged and public API work with T40. |
+| [M2-T105](M2/M2-T105-safe-ownership.md) | Reconcile SAFE conversion, pool and cash ownership stages | in_review | `task/M2-T105-safe-ownership` | 0 | PR #178 at 5af65f1. Hosted run 49477477054 passed. Fresh independent review assigned. |
 
 ## Local verification environment
 
