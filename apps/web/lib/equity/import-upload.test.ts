@@ -75,10 +75,17 @@ it("rejects a misplaced manifest and malformed package bytes", async () => {
   const manifest = Buffer.from(
     files[0].bytes.toString().replace('"1.2.1"', '"1.2.0"'),
   );
-  const outdated = [{ ...files[0], bytes: manifest }, ...files.slice(1)];
-  await expect(parse(frame(outdated))).rejects.toMatchObject({
-    code: "invalid_package",
-  });
+  const duplicate = Buffer.from(
+    files[0].bytes
+      .toString()
+      .replace('"lumen-issuer"', '"lumen-holder-founder-a"'),
+  );
+  for (const bytes of [manifest, duplicate]) {
+    const input = [{ ...files[0], bytes }, ...files.slice(1)];
+    await expect(parse(frame(input))).rejects.toMatchObject({
+      code: "invalid_package",
+    });
+  }
 });
 
 it("cancels a stalled upload", async () => {

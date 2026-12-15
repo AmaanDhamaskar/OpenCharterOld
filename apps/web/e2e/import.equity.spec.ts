@@ -146,4 +146,18 @@ test("a read-only finance user cannot submit an OCF import", async ({
     page.getByText("Your current access does not allow Equity imports."),
   ).toBeVisible();
   await expect(page.getByLabel("Manifest JSON file")).toHaveCount(0);
+  const response = await page.evaluate(async () => {
+    return (
+      await fetch("/api/equity/import", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "X-Equity-Selection": "0".repeat(64),
+          "X-Equity-Submission": crypto.randomUUID(),
+        },
+        body: "[]\n",
+      })
+    ).status;
+  });
+  expect(response).toBe(403);
 });
