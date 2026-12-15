@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T141-successor-fields |
 | Base | milestone/M2 |
 | Depends on | T121, T129 |
@@ -31,3 +31,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — T121 expects complete OCF issuances for successor and balance stock. Split the controls from the T34 transaction and review flow.
+
+- in_progress — Assigned separate stock result and balance controls with strict parsing and T121 integration tests.

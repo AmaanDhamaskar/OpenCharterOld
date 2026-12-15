@@ -285,7 +285,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T138](M2/M2-T138-proposal-recovery.md) | Recover a proposer’s historical submission by ID | in_review | `task/M2-T138-proposal-recovery` | 1 | PR #228 at c2d9032. Hosted run 49565999595 passed. Round 2 assigned after a separate positive control, real scope withdrawal and matched-version scope denial in a rollback-only fixture. |
 | [M2-T139](M2/M2-T139-approval-focus.md) | Verify keyboard focus before navigating the approval dialog | done | `task/M2-T139-approval-focus` | 1 | PR #230 squash-merged at cf1e5f2. Both runs passed all 32 UI checks. Verified Cancel receives focus before Tab moves to approval on reopening. Deliberate approval and pending server checks remain in place. |
 | [M2-T140](M2/M2-T140-convertible-fields.md) | Enter SAFE and note terms for an issuance draft | in_progress | `task/M2-T140-convertible-fields` | 0 | Assigned SAFE and note form controls with T111 builder coverage. T33 will mount the components and verify the real authenticated browser flow. |
-| [M2-T141](M2/M2-T141-successor-fields.md) | Enter successor and balance stock for lifecycle proposals | todo | `task/M2-T141-successor-fields` | 0 | T121 expects complete OCF issuances for successor and balance stock. Split the controls from the T34 transaction and review flow. |
+| [M2-T141](M2/M2-T141-successor-fields.md) | Enter successor and balance stock for lifecycle proposals | in_progress | `task/M2-T141-successor-fields` | 0 | Assigned separate stock result and balance controls with strict parsing and T121 integration tests. |
 
 ## Local verification environment
 
