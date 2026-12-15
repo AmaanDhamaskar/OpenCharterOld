@@ -508,6 +508,14 @@ race 'instrument confirmation waits for a grant edit' \
 race 'instrument confirmation denies a committed mapping revocation' "$revoke_instrument_mapping;" \
   "select holder_race.expect_denial(\$q\$$confirm_instrument\$q\$, '42501', 'Holder replay authority unavailable');"
 
+instrument_replacement=$(sql setup -c "select holder_race.instrument_decision('assign', 2)" 2>/dev/null)
+[[ "$instrument_replacement" =~ ^[[:xdigit:]-]{36}$ && "$instrument_replacement" != "$instrument_mapping" ]] ||
+  fail 'Could not replace the synthetic instrument holder assignment.'
+sql contender >/dev/null 2>&1 <<SQL || fail 'Holder instrument confirmation did not require the replacement assignment.'
+select holder_race.expect_denial(\$q\$$confirm_instrument\$q\$, '42501', 'Holder replay authority unavailable');
+select holder_race.instrument('$instrument_replacement', true);
+SQL
+
 if ! sql contender -v "list_instruments=$list_instruments" >/dev/null 2>&1 <<'SQL'
 begin isolation level repeatable read;
 select holder_race.expect_denial(:'list_instruments', '25000', 'Holder replay requires read committed isolation');
@@ -515,7 +523,7 @@ rollback;
 do $$
 begin
   if (select count(*) from public.audit_log where company_id = md5('share-home')::uuid
-    and action = 'equity.holder_instrument.confirmed') <> 2
+    and action = 'equity.holder_instrument.confirmed') <> 3
     or exists (select 1 from public.audit_log where company_id = md5('share-home')::uuid
       and action = 'equity.holder_instrument.listed') then
     raise exception 'Unexpected instrument race audit results';

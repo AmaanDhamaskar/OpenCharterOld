@@ -79,6 +79,8 @@ from (values
 ) as fixture(label, ver)
 join public.documents as d on d.id = pg_temp.instrument_id(label || '-doc');
 
+set constraints public.equity_postings_complete deferred;
+
 -- Seed an approved, complete posting with synthetic associations. Several
 -- deliberately malformed or ambiguous associations exercise fail-closed reads.
 do $$

@@ -62,7 +62,7 @@ begin
       where o.company_id = p_company_id and o.object_type in (
         'TX_STOCK_ISSUANCE', 'TX_CONVERTIBLE_ISSUANCE', 'TX_PLAN_SECURITY_ISSUANCE',
         'TX_EQUITY_COMPENSATION_ISSUANCE', 'TX_WARRANT_ISSUANCE'
-      ) and jsonb_typeof(o.payload -> 'security_id') = 'string' and o.payload ->> 'security_id' <> ''
+      ) and jsonb_typeof(o.payload -> 'security_id') = 'string' and octet_length(o.payload ->> 'security_id') between 1 and 65536
     ), links as materialized (
       -- Use the T24 journal association from the exact approved posting.
       select j.id as posting_id, e.transaction_id, e.kind, e.document_id, e.document_version_id,
