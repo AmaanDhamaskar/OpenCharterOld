@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Accept complete PostgREST scalars. Confirm the exact committed decision ID and original choice by a separate bounded read before reporting success or dispatching. Recovery alone cannot trigger execution.
 
 - in_review — PR #160 at 3d8e2bf. Hosted run 49458021149 passed. R2 assigned after Supabase startup retry passed. Verify decision readback and no posting from an uncertain or historical receipt.
+
+- in_review — APPROVE. Hosted run 49458021149 passed. PostgREST scalar and durable decision checks passed in attempt 4 after Supabase startup failures. Only a verified committed approval permits handoff.
