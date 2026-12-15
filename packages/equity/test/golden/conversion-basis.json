@@ -1,0 +1,67 @@
+{
+  "derivation": "The common position starts at 9,007,199,254,740,993 shares. Two one-share preferred positions at 3/2 each add 3 exact common equivalents, although FLOOR on each position gives 1 whole share each. On March 1, z-ratio replaces a-ratio in T15 order. It gives 1.25/2.50 = 1/2, so the same preferred positions add 1 exact common equivalent, although NORMAL rounds each 1/2 up to 1. On March 2, the common balance doubles and each preferred balance is multiplied by 6 then halved. The ratio remains 1/2, so the two positions add another 3 common equivalents to 18,014,398,509,481,986 native common shares.",
+  "positions": [
+    { "id": "native", "stockClassId": "common", "shares": "9007199254740993" },
+    { "id": "preferred-a", "stockClassId": "preferred", "shares": "1" },
+    { "id": "preferred-b", "stockClassId": "preferred", "shares": "1" }
+  ],
+  "adjustments": [
+    { "id": "z-ratio", "numerator": "1.25", "denominator": "2.50" },
+    { "id": "a-ratio", "numerator": "5", "denominator": "2" }
+  ],
+  "splits": [
+    {
+      "id": "z-preferred-split",
+      "stockClassId": "preferred",
+      "numerator": "1",
+      "denominator": "2"
+    },
+    {
+      "id": "split-common",
+      "stockClassId": "common",
+      "numerator": "2",
+      "denominator": "1"
+    },
+    {
+      "id": "a-preferred-split",
+      "stockClassId": "preferred",
+      "numerator": "6",
+      "denominator": "1"
+    }
+  ],
+  "expected": [
+    {
+      "asOf": "2024-02-29",
+      "nativeShares": "9007199254740993",
+      "preferredSharesPerPosition": "1",
+      "preferredEquivalentPerPosition": "3/2",
+      "preferredRoundedPerPosition": "1",
+      "ratioSourceId": "preferred",
+      "ratioEffectiveDate": null,
+      "rounding": "floor",
+      "total": "9007199254740996/1"
+    },
+    {
+      "asOf": "2024-03-01",
+      "nativeShares": "9007199254740993",
+      "preferredSharesPerPosition": "1",
+      "preferredEquivalentPerPosition": "1/2",
+      "preferredRoundedPerPosition": "1",
+      "ratioSourceId": "z-ratio",
+      "ratioEffectiveDate": "2024-03-01",
+      "rounding": "half-away-from-zero",
+      "total": "9007199254740994/1"
+    },
+    {
+      "asOf": "2024-03-02",
+      "nativeShares": "18014398509481986",
+      "preferredSharesPerPosition": "3",
+      "preferredEquivalentPerPosition": "3/2",
+      "preferredRoundedPerPosition": "2",
+      "ratioSourceId": "z-ratio",
+      "ratioEffectiveDate": "2024-03-01",
+      "rounding": "half-away-from-zero",
+      "total": "18014398509481989/1"
+    }
+  ]
+}
