@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #244 at c188a9b. Hosted run 49630631126 passed. Independent review assigned to check the documented motion decision, result lifetime and links against the integrated simulator and exit tests.
 
 - in_review — PR #244 at c188a9b. The review rerun passed but no verdict survived the workspace restart. A fresh reviewer is repeating the independent check before merge.
+
+- in_review — APPROVE. Hosted run 49630631126 passed. Round 1 approved. Decision 0018 clarifies motionless first paint for each newly confirmed simulator result and authorized replay.
