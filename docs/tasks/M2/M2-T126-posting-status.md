@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #206 at 2131ba0. Hosted run 49513308090 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 requires isolated SQL coverage for a changed membership version with the same administrator role and membership ID. Fix 1 queued.
+
+- changes_requested — Fix 1 assigned at 2131ba0. Test old and new versions of an unchanged administrator membership UUID with rollback-only fixtures.
