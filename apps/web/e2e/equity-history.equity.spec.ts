@@ -11,7 +11,7 @@ const stock = 'table[aria-label="Stock"]';
 
 test.use({
   launchOptions: {
-    args: ["--enable-back-forward-cache"],
+    args: ["--enable-bfcache"],
     ignoreDefaultArgs: ["--disable-back-forward-cache"],
   },
 });
