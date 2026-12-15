@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T102-private-scenarios |
 | Base | milestone/M2 |
 | Depends on | T04, T23, T24, T58, T88 |
@@ -35,3 +35,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Sole migration executor assigned private storage and audited reads. T43 owns sharing separately.
 
 - in_review — PR #176 at 85d55fa. Hosted run 49476423310 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 needs independent RLS and append-only test coverage. Table privilege denials alone mask missing controls.
