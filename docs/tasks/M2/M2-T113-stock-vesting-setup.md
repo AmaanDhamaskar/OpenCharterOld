@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T113-stock-vesting-setup |
 | Base | milestone/M2 |
 | Depends on | T15, T18, T64, T69, T89, T109, T111 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 requires grant-independent vesting graph checks and aggregate installment and monthly duration boundary tests.
 
 - changes_requested — Fix 1 assigned on 9a24203. Reject unsupported start anchors and ambiguous remainders. Keep arithmetic in packages/equity.
+
+- in_review — PR #200 at f351146. Hosted run 49509630215 passed. Independent review 2 assigned for dependency graph validation and schedule limits.
