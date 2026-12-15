@@ -14,6 +14,8 @@ export const issuanceLabels = {
 
 export type IssuanceKind = keyof typeof issuanceLabels;
 
+export const maxExemptions = 32;
+
 export const terminationReasons = {
   VOLUNTARY_OTHER: "Other voluntary termination",
   VOLUNTARY_GOOD_CAUSE: "Voluntary termination for good cause",

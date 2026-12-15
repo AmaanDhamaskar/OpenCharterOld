@@ -4,6 +4,7 @@ import { useState, type ComponentProps } from "react";
 import { ConvertibleFields } from "../../../../components/equity/convertible-fields";
 import {
   availableClasses,
+  maxExemptions,
   terminationReasons,
   type Choice,
   type IssuanceChoices,
@@ -231,6 +232,53 @@ function StockFields({
   );
 }
 
+function ExemptionFields() {
+  const [count, setCount] = useState(0);
+  return (
+    <details>
+      <summary>Securities law exemptions (optional)</summary>
+      <div className="mt-3 grid gap-3">
+        <label className="grid gap-1">
+          Number of exemptions
+          <select
+            name="exemptionCount"
+            className={fieldClass}
+            value={count}
+            onChange={(event) => setCount(Number(event.currentTarget.value))}
+          >
+            <option value="0">None recorded</option>
+            {Array.from({ length: maxExemptions }, (_, index) => (
+              <option key={index} value={index + 1}>
+                {index + 1}
+              </option>
+            ))}
+          </select>
+        </label>
+        {Array.from({ length: count }, (_, index) => (
+          <fieldset key={index} className="grid gap-3">
+            <legend>Exemption {index + 1}</legend>
+            <Field
+              label="Jurisdiction"
+              name={`exemption.${index}.jurisdiction`}
+              maxLength={4096}
+              required
+            />
+            <label className="grid gap-1">
+              Recorded exemption
+              <textarea
+                className={fieldClass}
+                name={`exemption.${index}.description`}
+                maxLength={4096}
+                required
+              />
+            </label>
+          </fieldset>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 export function IssuanceFields({
   kind,
   choices,
@@ -295,6 +343,7 @@ export function IssuanceFields({
           )}
         </>
       )}
+      <ExemptionFields />
       <details>
         <summary>Consideration and approval dates (optional)</summary>
         <div className="mt-3 grid gap-3">

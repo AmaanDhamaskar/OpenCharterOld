@@ -228,6 +228,7 @@ test("reviews and posts exact evidence by keyboard", async ({
       and payload -> 'share_price' ->> 'amount' = '1.2300000000';
   `);
   expect(matches).toBe("1");
+  await reviewer.context().close();
 });
 
 test("recovers a SAFE after navigation and records rejection", async ({
@@ -346,6 +347,7 @@ test("recovers a SAFE after navigation and records rejection", async ({
     from public.equity_decisions where company_id = '${companyId}';
   `);
   expect(decision).toBe("t");
+  await reviewer.context().close();
 });
 
 test("denies out-of-scope proposers and unavailable evidence versions", async ({
@@ -392,4 +394,5 @@ test("denies out-of-scope proposers and unavailable evidence versions", async ({
   await expect(
     proposer.getByRole("button", { name: "Submit for review" }),
   ).toHaveCount(0);
+  await proposer.context().close();
 });

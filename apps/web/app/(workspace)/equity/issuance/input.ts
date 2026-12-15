@@ -7,6 +7,7 @@ import type { NativeIssuanceDraft } from "../../../../lib/equity/issuance-builde
 import { date, money } from "../../../../lib/equity/issuance-builders/terms";
 import {
   availableClasses,
+  maxExemptions,
   terminationReasons,
   type Choice,
   type IssuanceChoices,
@@ -110,6 +111,21 @@ function clause(fields: Fields, name: string) {
   return fields.take(name)?.replace(/\r\n/gu, "\n");
 }
 
+function readExemptions(fields: Fields) {
+  const raw = fields.take("exemptionCount") ?? "0";
+  if (!/^(0|[1-9][0-9]?)$/u.test(raw)) invalid();
+  const count = Number(raw);
+  if (count > maxExemptions) invalid();
+  return Array.from({ length: count }, (_, index) => {
+    const description = clause(fields, `exemption.${index}.description`);
+    if (description === undefined) invalid();
+    return {
+      jurisdiction: fields.required(`exemption.${index}.jurisdiction`),
+      description,
+    };
+  });
+}
+
 function exerciseWindows(fields: Fields) {
   return Object.keys(terminationReasons).flatMap((reason) => {
     const period = fields.take(reason + "Period");
@@ -154,7 +170,7 @@ function issuanceInput(
     board_approval_date: fields.take("boardApproval"),
     stockholder_approval_date: fields.take("stockholderApproval"),
     consideration_text: clause(fields, "consideration"),
-    security_law_exemptions: [],
+    security_law_exemptions: readExemptions(fields),
   };
   if (kind === "safe" || kind === "note")
     return {

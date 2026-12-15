@@ -10,7 +10,8 @@ conditions or a v2 template. A v2 option template requires a vesting start date.
 
 Enter shares and prices as exact decimal text. Select SAFE and note terms
 from the signed instrument, including conversion conditions and any applicable
-note interest terms. The instrument reference identifies the instrument in
+note interest terms. Enter each recorded securities law exemption with its
+jurisdiction and exact description when applicable. The instrument reference identifies the instrument in
 company records. The application assigns the transaction and security IDs.
 
 Choose the instrument and the corporate consent independently from eligible

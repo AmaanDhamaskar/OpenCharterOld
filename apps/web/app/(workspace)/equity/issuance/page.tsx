@@ -15,7 +15,10 @@ export default async function EquityIssuancePage() {
   const user = await getSessionUser();
   const canPropose =
     user?.is_anonymous === false &&
-    getEquityPermissions(membership).canProposeLedgerChange;
+    getEquityPermissions({
+      role: membership.role,
+      workspace_scopes: membership.workspace_scopes,
+    }).canProposeLedgerChange;
   const ledger = canPropose
     ? await readBoundEquityLedger({
         mode: "initial",

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { classIdentity } from "../../../../components/equity/convertible-fields/contract";
 import type { readBoundEquityLedger } from "../../../../lib/equity/ledger-read";
 import type { IssuanceChoices, IssuanceKind } from "./contract";
 
@@ -82,8 +83,8 @@ export function issuanceChoices(snapshot: Snapshot): IssuanceChoices {
 
 function label(value: unknown, id: string) {
   return typeof value === "string" && value
-    ? value + " · " + JSON.stringify(id)
-    : JSON.stringify(id);
+    ? value + " · " + classIdentity(id)
+    : classIdentity(id);
 }
 
 export function availableKinds(choices: IssuanceChoices): IssuanceKind[] {
