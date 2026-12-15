@@ -211,7 +211,10 @@ function lot(
     stock_class_id: stockChoiceKey("common"),
   };
   return Object.fromEntries(
-    Object.entries(fields).map(([key, value]) => [stockField(slot, key), value]),
+    Object.entries(fields).map(([key, value]) => [
+      stockField(slot, key),
+      value,
+    ]),
   );
 }
 

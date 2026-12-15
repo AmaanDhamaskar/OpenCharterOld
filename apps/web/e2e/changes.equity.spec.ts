@@ -271,9 +271,10 @@ test("posts exact stock results and rejects a separate change", async ({
   await reviewer
     .getByRole("button", { name: "Confirm decision" })
     .press("Enter");
-  await expect(
-    reviewer.getByText("Posting confirmed. Ledger revision 2.", { exact: true }),
-  ).toBeVisible({ timeout: 40_000 });
+  const posted = reviewer.getByText("Posting confirmed. Ledger revision 2.", {
+    exact: true,
+  });
+  await expect(posted).toBeVisible({ timeout: 40_000 });
   expect(counts()).toBe("2");
 
   await stale
@@ -298,9 +299,8 @@ test("posts exact stock results and rejects a separate change", async ({
   await reviewer
     .getByRole("button", { name: "Confirm decision" })
     .press("Enter");
-  await expect(
-    reviewer.getByText("Rejection recorded.", { exact: true }),
-  ).toBeVisible({ timeout: 25_000 });
+  const rejected = reviewer.getByText("Rejection recorded.", { exact: true });
+  await expect(rejected).toBeVisible({ timeout: 25_000 });
   expect(counts()).toBe("2");
   await reviewer.context().close();
 });
@@ -342,7 +342,8 @@ test("retries evidence reads and denies a withdrawn grant", async ({
     { timeout: 25_000 },
   );
   await page.reload();
-  await expect(page.getByText("Equity proposal access required")).toBeVisible();
+  const denied = page.getByText("Equity proposal access required");
+  await expect(denied).toBeVisible();
 });
 
 test("keeps an unconfirmed reference after a separate draft", async ({
@@ -370,7 +371,8 @@ test("keeps an unconfirmed reference after a separate draft", async ({
   await recovery
     .getByRole("button", { name: "Check submission status" })
     .press("Enter");
-  await expect(recovery.getByRole("alert")).toContainText("still unconfirmed");
+  const recoveryMessage = recovery.getByRole("alert");
+  await expect(recoveryMessage).toContainText("still unconfirmed");
   await recovery
     .getByRole("button", { name: "Start a separate draft" })
     .press("Enter");
