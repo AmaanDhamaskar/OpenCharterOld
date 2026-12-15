@@ -58,9 +58,10 @@ test("edits the published SAFE scenario at compact width", async ({
   await expect
     .poll(() => scrollArea.evaluate((node) => node.scrollLeft))
     .toBeGreaterThan(0);
-  expect(
-    await result.evaluate((node) => node.getAnimations({ subtree: true }).length),
-  ).toBe(0);
+  const animations = await result.evaluate(
+    (node) => node.getAnimations({ subtree: true }).length,
+  );
+  expect(animations).toBe(0);
 
   await page.getByLabel("Round size", { exact: true }).fill("5500000");
   await expect(result).toHaveCount(0);
@@ -149,17 +150,15 @@ test("keeps the dated ledger immutable and rechecks access", async ({
     `);
   const initial = ledger();
 
-  const readOnly = await browser.newPage();
-  await signIn(readOnly, finance);
-  await readOnly.goto("/equity");
-  await expect(readOnly.getByRole("link", { name: "Open simulator" })).toHaveCount(
-    0,
-  );
-  await readOnly.goto("/equity/simulator");
-  await expect(
-    readOnly.getByRole("heading", { name: "Page unavailable" }),
-  ).toBeVisible();
-  await readOnly.close();
+  const viewer = await browser.newPage();
+  await signIn(viewer, finance);
+  await viewer.goto("/equity");
+  const simulatorLink = viewer.getByRole("link", { name: "Open simulator" });
+  await expect(simulatorLink).toHaveCount(0);
+  await viewer.goto("/equity/simulator");
+  const denied = viewer.getByRole("heading", { name: "Page unavailable" });
+  await expect(denied).toBeVisible();
+  await viewer.close();
 
   await signIn(page, member);
   await page.goto("/equity?asOf=2020-01-02");
@@ -167,9 +166,8 @@ test("keeps the dated ledger immutable and rechecks access", async ({
   await expect(page).toHaveURL(/\/equity\/simulator\?asOf=2020-01-02$/);
   await page.getByLabel("Round size", { exact: true }).fill("10");
   await page.getByLabel("Valuation", { exact: true }).fill("60");
-  await page
-    .getByLabel("Remainder buyer holder ID (optional)")
-    .fill("new-buyer");
+  const remainder = page.getByLabel("Remainder buyer holder ID (optional)");
+  await remainder.fill("new-buyer");
   const confirm = page.getByRole("button", {
     name: "Confirm inputs and simulate",
   });
@@ -193,7 +191,8 @@ test("keeps the dated ledger immutable and rechecks access", async ({
   await page.getByLabel("Valuation basis").selectOption("post-money");
   await page.getByLabel("Valuation", { exact: true }).fill("5");
   await confirm.click();
-  await expect(page.getByRole("alert")).toContainText("terms do not reconcile");
+  const notice = page.getByRole("alert");
+  await expect(notice).toContainText("terms do not reconcile");
   await expect(result).toHaveCount(0);
   expect(ledger()).toBe(initial);
 
@@ -203,9 +202,7 @@ test("keeps the dated ledger immutable and rechecks access", async ({
     where company_id = '${companyId}' and user_id = '${member.id}';
   `);
   await confirm.click();
-  await expect(page.getByRole("alert")).toContainText(
-    /access|opening changed/i,
-  );
+  await expect(notice).toContainText(/access|opening changed/iu);
   await expect(result).toHaveCount(0);
   expect(ledger()).toBe(initial);
 });

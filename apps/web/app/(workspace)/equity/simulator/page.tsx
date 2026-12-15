@@ -12,7 +12,10 @@ import { confirmSimulation } from "./server";
 
 const openingQuery = z.object({
   source: z.literal("fictional").optional(),
-  asOf: z.iso.date().refine((date) => !date.startsWith("0000-")).optional(),
+  asOf: z.iso
+    .date()
+    .refine((date) => !date.startsWith("0000-"))
+    .optional(),
 });
 
 export default async function SimulatorPage({

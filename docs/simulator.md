@@ -35,5 +35,5 @@ result tables with a keyboard. The simulator is read-only and performs no
 save, share or posting operation.
 
 The route adds no public API, configuration or dependencies. It uses the
-workspace's existing Next.js, React and Zod dependencies. Application code
+workspace's existing Next.js 16.4.6, React 19.3.1 and Zod 4.6.7 dependencies. Application code
 remains AGPL-3.0-or-later.
