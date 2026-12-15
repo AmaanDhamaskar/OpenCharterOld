@@ -318,9 +318,8 @@ for (const intent of ["post_native", "import_ocf"] as const) {
       anonKey,
     );
     expect(decision.status, "explicit admin approval").toBe(200);
-    const parsedDecision = decisionReceipt.safeParse(
-      decode(decision.bytes),
-    );
+    const decisionBody = decode(decision.bytes);
+    const parsedDecision = decisionReceipt.safeParse(decisionBody);
     if (!parsedDecision.success)
       throw new Error("The disposable decision receipt is invalid.");
     const { decision_id } = parsedDecision.data;

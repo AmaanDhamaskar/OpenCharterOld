@@ -603,7 +603,8 @@ it.each([
   { SUPABASE_SERVICE_ROLE_KEY: "malformed" },
   { NEXT_PUBLIC_SUPABASE_ANON_KEY: undefined },
 ])("keeps posting handlers disabled with %j", async (overrides) => {
-  route = createEquityRoute(createWorkerEquityOptions({ ...env, ...overrides }));
+  const options = createWorkerEquityOptions({ ...env, ...overrides });
+  route = createEquityRoute(options);
   const reply = await send(await native());
   expect(reply.status).toBe(503);
   expect(await reply.text()).toBe("");
