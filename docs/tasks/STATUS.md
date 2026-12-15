@@ -28,9 +28,9 @@ M2 arithmetic belongs only in packages/equity. Validate each stored OCF payload 
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M2 Equity (reviewed) |
+| Current milestone | M2 Equity (merged) |
 | Milestone branch | `milestone/M2` |
-| Last milestone review | [M2](../reviews/M2.md) · Exit test passed · [CI](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/49645636448) · [PR #245](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/245) open |
+| Last milestone review | [M2](../reviews/M2.md) · Exit test passed · [CI](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/49645636448) · [PR #245](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/245) merged at [1b2707b](https://github.com/AmaanDhamaskar/OpenCharterOld/commit/1b2707b9612b9f440d92bcd4fc45ee23fb20da12) |
 
 ## Tasks
 
@@ -141,7 +141,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M1-T74](M1/M1-T74-history-presentation.md) | Describe historical states and event changes for the timeline | done | `task/M1-T74-history-presentation` | 2 | PR #92 squash-merged. Round 2 approved. Typed snapshots and change details preserve exact references for T22. |
 | [M1-T75](M1/M1-T75-task-layout.md) | Check milestone folders and task links in CI | done | `task/M1-T75-task-layout` | 6 | PR #93 squash-merged. The existing unit suite now enforces milestone folders, matching metadata and one ledger link per task. Keep STATUS.md and TEMPLATE.md at the shared root. |
 
-### M2 Equity
+### M2 Equity (merged)
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
