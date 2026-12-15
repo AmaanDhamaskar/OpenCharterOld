@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T129-fixed-conversion-lineage |
 | Base | milestone/M2 |
 | Depends on | T63, T69, T121 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #213 at a2499b6. Hosted run 49525873042 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49525873042 passed. Verified no conflicting paths. Ambiguous fixed settlement fails across split successors. Full single-recipient settlement and variable terms still work.
+
+- done — PR #213 squash-merged at cf3a9ba. Verified no conflicting paths. Ambiguous fixed settlement fails across split successors. Full single-recipient settlement and variable terms still work.
