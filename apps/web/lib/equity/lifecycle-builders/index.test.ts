@@ -409,25 +409,26 @@ it("checks inclusive elective convertible trigger boundaries and the selected au
   const start = "2024-02-27";
   const end = "2024-02-28";
   const conversionRight = note.conversion_triggers[0]!.conversion_right;
+  const triggers: OcfJsonObject[] = [
+    ...note.conversion_triggers,
+    {
+      trigger_id: "window",
+      type: "ELECTIVE_IN_RANGE",
+      start_date: start,
+      end_date: end,
+      conversion_right: conversionRight,
+    },
+    {
+      trigger_id: "automatic",
+      type: "AUTOMATIC_ON_DATE",
+      trigger_date: end,
+      conversion_right: conversionRight,
+    },
+  ];
   const rangedNote = {
     ...note,
     date: "2024-02-26",
-    conversion_triggers: [
-      ...note.conversion_triggers,
-      {
-        trigger_id: "window",
-        type: "ELECTIVE_IN_RANGE",
-        start_date: start,
-        end_date: end,
-        conversion_right: conversionRight,
-      },
-      {
-        trigger_id: "automatic",
-        type: "AUTOMATIC_ON_DATE",
-        trigger_date: end,
-        conversion_right: conversionRight,
-      },
-    ],
+    conversion_triggers: triggers,
   };
   const ledger = snapshot(rangedNote);
   const conversion = (date: string, trigger_id: string): Event => ({
