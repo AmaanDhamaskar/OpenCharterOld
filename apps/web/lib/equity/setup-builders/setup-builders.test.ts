@@ -515,10 +515,7 @@ describe("buildEquitySetupProposal", () => {
       ],
     ],
     ["unsupported contact copy", [issuer, { ...stakeholder, tax_ids: [] }]],
-    [
-      "mixed terms versions",
-      [issuer, { ...terms, vesting_conditions: [] }],
-    ],
+    ["mixed terms versions", [issuer, { ...terms, vesting_conditions: [] }]],
     ["unknown tag", [issuer, { id: "fictional", object_type: "UNSUPPORTED" }]],
     ["oversized array", Array.from({ length: 65 }, () => issuer)],
     ["oversized text", [{ ...issuer, legal_name: "x".repeat(513) }]],
