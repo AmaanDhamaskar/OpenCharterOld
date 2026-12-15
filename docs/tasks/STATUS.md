@@ -350,6 +350,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T51](M3/M3-T51-agent-exit.md) | Demonstrate the Agent core exit test and deployment boundaries | todo | `task/M3-T51-agent-exit` | 0 | Repeat the exit evidence on the integrated head during milestone review. |
 | [M3-T52](M3/M3-T52-graph-privacy.md) | Prevent implicit tracing in the agent runtime | changes_requested | `task/M3-T52-graph-privacy` | 2 | Fix 2 assigned at 746f3e6. Constrain arrays by operation, deny callback-bearing options before execution and test both paths. Correct the two pinned source links. |
 | [M3-T53](M3/M3-T53-provider-json.md) | Preserve exact provider usage values before validation | in_progress | `task/M3-T53-provider-json` | 0 | Implement lossless usage decoding in the guarded transport and test ambiguous reports against exact settlement bounds. |
+| [M3-T54](M3/M3-T54-route-bounds.md) | Bind verified billing ceilings to each configured model route | todo | `task/M3-T54-route-bounds` | 0 | T06 configures run limits. T09 requires independent worst-case billing evidence for a single provider attempt. |
 
 ## Local verification environment
 

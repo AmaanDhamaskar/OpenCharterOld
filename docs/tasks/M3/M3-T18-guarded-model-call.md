@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T18-guarded-model-call |
 | Base | milestone/M3 |
-| Depends on | T10, T12 |
+| Depends on | T10, T12, T54 |
 | Requirements | AG-7, AG-9 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Make billing enforcement independent of the graph and provider.
+
+- todo — Also depends on M3-T54. T06 configures run limits. T09 requires independent worst-case billing evidence for a single provider attempt.
