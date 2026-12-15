@@ -124,7 +124,7 @@ $$;
 
 
 create function holder_race.replay(p_mapping uuid, p_confirm boolean)
-returns void language plpgsql as $
+returns void language plpgsql as $$
 begin
   set local role service_role;
   if p_confirm then
@@ -143,7 +143,7 @@ begin
   end if;
   reset role;
 end;
-$;
+$$;
 
 create function holder_race.expect_denial(p_query text, p_state text, p_message text)
 returns void language plpgsql as $$
