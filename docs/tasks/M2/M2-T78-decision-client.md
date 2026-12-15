@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — T78 may reuse the internal review request deadline, transport and pending details by extracting shared helpers within web lib/equity. Preserve T67 public behavior, exact bearer binding, response limits and read-only paths. No T76 or T77 edits.
 
 - in_review — PR #160 at 8b1e203. Fresh independent review assigned.
+
+- in_review — PR #160 at 8b1e203. Fresh reviewer assigned after interruption. Verify PostgREST scalar responses and decision recovery.

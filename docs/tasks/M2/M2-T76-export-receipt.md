@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned exact T53 receipt validation using T80 and T84 and bounded server-side reads. Recheck the original session, grant and revision before release. T31 handles delivery.
 
 - in_review — PR #161 at c2d7fe1. Fresh independent review assigned.
+
+- in_review — PR #161 at c2d7fe1. Fresh reviewer assigned after interruption. Verify export authority and the audit receipt.

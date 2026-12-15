@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Permit small internal T80 and T57 extensions in web lib/equity to bind the same session at dispatch. Do not pass bearer material to caller-provided callbacks, return credentials or change other callers.
 
 - in_review — PR #162 at 0c191c7. Hosted run 49370363800 passed. Awaiting independent review.
+
+- in_review — PR #162 at 0c191c7. Fresh reviewer assigned for the exact submission and session binding.
