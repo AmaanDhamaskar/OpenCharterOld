@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T06-model-settings |
 | Base | milestone/M3 |
 | Depends on | T01 |
@@ -51,3 +51,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #250 at b3f4d68. Round 1 reassigned after workspace restart.
 
 - in_review — APPROVE. Hosted run 49655508167 passed. Round 1 approved. Validated complete per-task settings, disabled defaults, private credentials and exact cost limits.
+
+- done — PR #250 squash-merged at 0e1ffcc. Round 1 approved. Validated complete per-task settings, disabled defaults, private credentials and exact cost limits.
