@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T37-grant-packets |
 | Base | milestone/M2 |
 | Depends on | T36, T24 |
@@ -51,3 +51,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — I verified that the packet checks direct stock eligibility but discards the original lot’s schedule. Extend the task to display that schedule so a reviewer can check dates and quantities before confirming.
 
 - changes_requested — Revised task assigned at cbc031e on PR #233. Reuse the direct-stock schedule from T36 and verify the rendered restricted-stock packet.
+
+- in_review — PR #233 at 8957254. Hosted run 49590929438 passed. Round 4 assigned. Verify that the original stock lot’s schedule is rendered and bound to the reviewed draft, including one share on July 1 and three on August 1.
