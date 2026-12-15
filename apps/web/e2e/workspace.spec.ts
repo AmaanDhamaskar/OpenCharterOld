@@ -85,7 +85,10 @@ for (const role of Object.keys(roleCoverage) as MembershipRole[]) {
     const navigation = page.getByRole("navigation", {
       name: "Workspace navigation",
     });
-    await expect(navigation.getByRole("link")).toHaveCount(allowed.length);
+    await expect(navigation.getByRole("link")).toHaveCount(allowed.length + 1);
+    await expect(
+      navigation.getByRole("link", { name: "My holdings" }),
+    ).toHaveAttribute("href", "/holdings");
 
     for (const path of allPaths) {
       const label = protectedPages[path];
@@ -362,6 +365,7 @@ test("mobile drawer exposes scoped navigation without horizontal overflow", asyn
   await expect(navigation.getByRole("link")).toHaveText([
     "Inbox",
     "Fundraising",
+    "My holdings",
   ]);
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();

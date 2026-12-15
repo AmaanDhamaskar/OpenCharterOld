@@ -2,7 +2,6 @@ import "server-only";
 
 import { getEquityPermissions } from "@opencharter/core";
 import { Button, PageHeader } from "@opencharter/ui";
-import Link from "next/link";
 import { CapTableViews } from "../../../components/equity/cap-table";
 import { PrivateEquityView } from "../../../components/equity/private-equity-view";
 import {
@@ -15,47 +14,9 @@ import {
   readEquityDashboard,
 } from "../../../lib/equity/dashboard";
 import { allowsPrivateViewOpen } from "../../../lib/equity/private-view-request";
-import { vaultPath } from "../../../lib/vault/paths";
 import { LedgerChecks, TransactionEvidence } from "./dashboard-evidence";
 import { CompletedFinancings } from "./dashboard-financings";
-
-function EquityNavigation({
-  asOf,
-  canReview,
-  canSimulate,
-}: {
-  asOf: string;
-  canReview: boolean;
-  canSimulate: boolean;
-}) {
-  return (
-    <nav aria-label="Equity sections" className="flex flex-wrap gap-2">
-      <Link href="/equity/timeline" prefetch={false} className="oc-button">
-        Open timeline
-      </Link>
-      <Link href={vaultPath("equity")} prefetch={false} className="oc-button">
-        Open vault
-      </Link>
-      {canReview && (
-        <Link href="/equity/review" prefetch={false} className="oc-button">
-          Review postings
-        </Link>
-      )}
-      {canSimulate && (
-        <Link
-          href={`/equity/simulator?asOf=${asOf}`}
-          prefetch={false}
-          className="oc-button"
-        >
-          Open simulator
-        </Link>
-      )}
-      <Link href="/equity/download" prefetch={false} className="oc-button">
-        Equity downloads
-      </Link>
-    </nav>
-  );
-}
+import { EquityNavigation } from "./dashboard-navigation";
 
 async function loadDashboardAccess(companyId: string) {
   if (!(await allowsPrivateViewOpen())) return null;
@@ -65,13 +26,8 @@ async function loadDashboardAccess(companyId: string) {
   const membership = await getSessionMembership(companyId);
   if (!membership) return null;
   const { role, workspace_scopes } = membership;
-  const { canReadLedger, canSimulate } = getEquityPermissions({
-    role,
-    workspace_scopes,
-  });
-  if (!canReadLedger) return null;
-
-  return { canSimulate };
+  const permissions = getEquityPermissions({ role, workspace_scopes });
+  return permissions.canReadLedger ? permissions : null;
 }
 
 export function EquityDashboard({ companyId }: { companyId: string }) {
@@ -93,11 +49,10 @@ export function EquityDashboard({ companyId }: { companyId: string }) {
 
     return (
       <>
-        {data && data.status !== "unavailable" && (
+        {data?.status !== "unavailable" && (
           <EquityNavigation
-            asOf={asOf}
-            canReview={data.canReview}
-            canSimulate={access.canSimulate}
+            asOf={invalid ? undefined : asOf}
+            permissions={data?.permissions ?? access}
           />
         )}
         <form
