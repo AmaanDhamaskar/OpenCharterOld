@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T142-equity-history |
 | Base | milestone/M2 |
 | Depends on | T35, T39, T136 |
@@ -40,3 +40,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 1 assigned on PR #234 at b5bde6e. Keep security and cache directives intact. Cover date and fragment changes and exercise the actual persisted pageshow path.
 
 - in_review — PR #234 at 09d99a0. Hosted run 49593246252 passed. Round 2 assigned after Chromium verified an actual persisted restore during a delayed authorized read. Check history queries, fragments, UTC rollover and current session access.
+
+- changes_requested — Review 2 found an authorization gap on history jumps between identical URLs and a missing fragment target after a delayed read.
