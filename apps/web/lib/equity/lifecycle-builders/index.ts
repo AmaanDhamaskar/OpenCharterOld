@@ -110,6 +110,25 @@ function validateVestingSources(
   }
 }
 
+function conflictingPlanAdjustment(
+  objects: readonly Readonly<OcfJsonObject>[],
+  proposedIds: ReadonlySet<string>,
+) {
+  const adjustments = new Map<string, string>();
+  for (const { id, object_type, stock_plan_id, date } of objects) {
+    if (
+      object_type !== "TX_STOCK_PLAN_POOL_ADJUSTMENT" ||
+      typeof id !== "string"
+    )
+      continue;
+    const key = JSON.stringify([stock_plan_id, date]);
+    const prior = adjustments.get(key);
+    if (prior && proposedIds.has(id)) return id;
+    if (prior && proposedIds.has(prior)) return prior;
+    adjustments.set(key, id);
+  }
+}
+
 /** Build and replay a T77 native source from an authorized, evidence-complete T73 snapshot. */
 export function prepareNativeLifecycle(
   ledger: PostingPreviewSnapshot,
@@ -157,6 +176,14 @@ export function prepareNativeLifecycle(
   const preview = replay.value;
   const eventIds = draft.events.map(({ id }) => id);
   const proposedIds = new Set(eventIds);
+  const planConflict = conflictingPlanAdjustment(preview.objects, proposedIds);
+  if (planConflict)
+    return {
+      ok: false,
+      code: "duplicate_plan_adjustment",
+      sourceId: planConflict,
+    } as const;
+
   const ordered = preview.transactionIds.filter((id) => proposedIds.has(id));
   if (eventIds.some((id, index) => id !== ordered[index]))
     return { ok: false, code: "event_order" } as const;

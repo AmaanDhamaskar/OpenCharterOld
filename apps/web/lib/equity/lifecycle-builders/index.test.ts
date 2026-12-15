@@ -262,10 +262,10 @@ it("builds an exact stock transfer and balance with separate evidence findings",
     "posting_approval_missing",
   ]);
   expect(codes("issue-recipient")).toEqual([
-      "corporate_consent_missing",
-      "instrument_evidence_missing",
-      "posting_approval_missing",
-    ]);
+    "corporate_consent_missing",
+    "instrument_evidence_missing",
+    "posting_approval_missing",
+  ]);
 });
 
 it("replays an option exercise through the surviving award and stock issuance", () => {
@@ -428,6 +428,21 @@ it("shows plan authorization and the exact available reserve after replay", () =
       },
     },
   ]);
+});
+
+it("rejects a second plan adjustment for the same plan and date", () => {
+  const replacement = {
+    ...adjust,
+    id: "replace-plan",
+    shares_reserved: "130",
+  };
+  const expected = {
+    ok: false,
+    code: "duplicate_plan_adjustment",
+    sourceId: replacement.id,
+  };
+  expect(prepare(snapshot(adjust), [replacement])).toEqual(expected);
+  expect(prepare(snapshot(), [adjust, replacement])).toEqual(expected);
 });
 
 it("rejects overspending, mismatched successors, missing balances and invalid dates", () => {

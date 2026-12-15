@@ -39,7 +39,8 @@ continuity. Convertible replay verifies principal and stock links. The closing
 documents supply the issued stock terms and quantities. A plan pool adjustment
 records a new authorized reserve. The preview provides the resulting commitment
 and available reserve. Ledger check findings surface authorization exceptions,
-pool overdraws and missing evidence for review.
+pool overdraws and missing evidence for review. A plan may have one pool adjustment
+per effective date across the approved ledger and proposal.
 
 ## Evidence, confirmation and handoff
 
@@ -55,7 +56,8 @@ to the exact vault versions before recording a proposal.
 Show the selected company and revision, each proposed OCF object and ordered
 transaction, the exact before and after positions, and ledger check findings.
 A failed preparation returns a fixed outcome for invalid input, a changed
-selection, replay failure, inconsistent event order or unsupported vesting.
+selection, replay failure, conflicting plan adjustment, inconsistent event order
+or unsupported vesting.
 Treat the returned preview as read-only. After the user confirms the displayed
 proposal, T34 calls `submitEquityProposal` with `kind: "native"`, the retained
 selection, a submission UUID, and the returned `bytes` and `evidence`. Keep those
