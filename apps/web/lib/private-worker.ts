@@ -16,6 +16,7 @@ export function privateWorkerEndpoint(
   path:
     | "/vault"
     | "/equity"
+    | "/equity/scenarios/save"
     | "/holder"
     | "/holder/instruments"
     | "/holder/instruments/confirm",

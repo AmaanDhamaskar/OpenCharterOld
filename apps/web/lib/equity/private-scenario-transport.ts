@@ -45,10 +45,11 @@ function unavailable() {
 export async function withScenarioDeadline<T>(
   cancellation: AbortSignal | undefined,
   operation: (activity: ScenarioActivity) => Promise<T>,
+  limitMs = deadlineMs,
 ) {
-  const deadline = performance.now() + deadlineMs;
+  const deadline = performance.now() + limitMs;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), deadlineMs);
+  const timer = setTimeout(() => controller.abort(), limitMs);
   const signal = cancellation
     ? AbortSignal.any([cancellation, controller.signal])
     : controller.signal;

@@ -6,16 +6,23 @@ import {
   type HolderRouteOptions,
 } from "./holder.ts";
 import { privateRequestDeadlineMs } from "./private-http.ts";
+import {
+  createScenarioSaveRoute,
+  scenarioSavePath,
+  type ScenarioSaveRouteOptions,
+} from "./scenario-save-route.ts";
 import { createVaultRoute, type VaultRouteOptions } from "./vault.ts";
 
 export function createHealthServer(
   options: VaultRouteOptions = {},
   equityOptions: EquityRouteOptions = {},
   holderOptions: HolderRouteOptions = {},
+  scenarioOptions: ScenarioSaveRouteOptions = {},
 ) {
   const vault = createVaultRoute(options);
   const equity = createEquityRoute(equityOptions);
   const holder = createHolderRoute(holderOptions);
+  const scenarioSave = createScenarioSaveRoute(scenarioOptions);
   const serve: RequestListener = (request, response) => {
     const path = request.url?.split("?", 1)[0];
 
@@ -25,6 +32,10 @@ export function createHealthServer(
     }
     if (path === "/equity") {
       void equity(request, response);
+      return;
+    }
+    if (path === scenarioSavePath) {
+      void scenarioSave(request, response);
       return;
     }
     if (path === "/vault") {
@@ -57,13 +68,19 @@ export function createHealthServer(
   server.timeout = 30_000;
   server.on("checkContinue", (request, response) => {
     const path = request.url?.split("?", 1)[0];
-    if (path !== "/vault" && path !== "/equity" && !isHolderPath(path))
+    if (
+      path !== "/vault" &&
+      path !== "/equity" &&
+      path !== scenarioSavePath &&
+      !isHolderPath(path)
+    )
       response.writeContinue();
     serve(request, response);
   });
   server.on("checkExpectation", (request, response) => {
     const path = request.url?.split("?", 1)[0];
-    if (path === "/equity" || isHolderPath(path)) serve(request, response);
+    if (path === "/equity" || path === scenarioSavePath || isHolderPath(path))
+      serve(request, response);
     else response.writeHead(417).end();
   });
   return server;

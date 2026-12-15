@@ -48,6 +48,25 @@ describe("worker health server", () => {
     expect(response.headers.get("Allow")).toBe("GET, HEAD");
   });
 
+  it("keeps private scenario saves disabled without a handler", async () => {
+    const endpoint = new URL("/equity/scenarios/save", url);
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer fictional-session",
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    await expect(response.text()).resolves.toBe("");
+
+    const wrongMethod = await fetch(endpoint);
+    expect(wrongMethod.status).toBe(405);
+    expect(wrongMethod.headers.get("Allow")).toBe("POST");
+  });
+
   it("returns 404 for other routes", async () => {
     const response = await fetch(new URL("/missing", url));
 

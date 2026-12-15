@@ -147,6 +147,22 @@ export function postEquityWorker(
   );
 }
 
+export function postScenarioSaveWorker(
+  endpoint: URL,
+  bearer: string,
+  body: Uint8Array,
+  signal: AbortSignal,
+) {
+  return postWorker(
+    "/equity/scenarios/save",
+    256,
+    endpoint,
+    bearer,
+    body,
+    signal,
+  );
+}
+
 export function postHolderWorker(
   endpoint: URL,
   bearer: string,
