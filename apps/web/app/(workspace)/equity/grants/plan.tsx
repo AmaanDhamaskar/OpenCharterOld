@@ -1,10 +1,7 @@
 import "server-only";
 
 import { Identity } from "../../../../components/equity/cap-table/table";
-import type {
-  GrantEvidence,
-  GrantReview,
-} from "../../../../lib/equity/grants";
+import type { GrantEvidence, GrantReview } from "../../../../lib/equity/grants";
 import { Shares, Sources } from "./sources";
 
 type Plan = Extract<GrantReview["plans"], { ok: true }>["value"][number];

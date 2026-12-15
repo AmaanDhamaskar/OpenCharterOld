@@ -59,6 +59,13 @@ const grant = {
   termination_exercise_windows: [],
   vesting_terms_id: terms.id,
 };
+const start = {
+  id: "fictional-grants-vesting-start",
+  object_type: "TX_VESTING_START",
+  date: grant.date,
+  security_id: grant.security_id,
+  vesting_condition_id: "fictional-grants-start",
+};
 const cancelled = {
   ...grant,
   id: "fictional-grants-cancelled",
@@ -73,7 +80,7 @@ const cancellation = {
   date: "2024-10-01",
   security_id: cancelled.security_id,
   quantity: "10",
-  reason_text: "Fictional vested award cancellation",
+  reason_text: "Fictional award cancellation",
 };
 const returned = {
   id: "fictional-grants-return",
@@ -119,6 +126,7 @@ export const grantsFixture = {
     plan,
     terms,
     grant,
+    start,
     cancelled,
     cancellation,
     returned,

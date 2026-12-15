@@ -84,8 +84,8 @@ it.each([
     expect(option?.outstanding).toMatchObject([
       { vestedQuantity: vested, unvestedQuantity: unvested },
     ]);
-    expect(option?.events.map(({ id }) => id)).toEqual(
-      adjusted ? [acceleration.id] : [],
+    expect(option?.events.some(({ id }) => id === acceleration.id)).toBe(
+      adjusted,
     );
     expect(option?.followUps.map(({ code }) => code)).toContain(
       "grant_409a_review",

@@ -49,7 +49,7 @@ test("reviews dated grants with a keyboard and current evidence", async ({
     );
     insert into public.documents (id, company_id, title, folder, workspace_scope, privileged, created_by)
     values ('${document}', '${companyId}', '${title}', 'formation', 'equity', false, '${admin.id}'),
-      ('${deniedDocument}', '${companyId}', 'Fictional privileged acceleration', 'formation', 'equity', true, '${admin.id}');
+      ('${deniedDocument}', '${companyId}', 'Fictional acceleration evidence', 'formation', 'equity', false, '${admin.id}');
     insert into public.document_versions (
       id, company_id, document_id, version_number, media_type, size_bytes,
       content_sha256, encrypted_payload, created_by
@@ -89,7 +89,9 @@ test("reviews dated grants with a keyboard and current evidence", async ({
       );
       reset role;
     end;
-    $$;
+    $;
+    update public.documents set privileged = true
+    where company_id = '${companyId}' and id = '${deniedDocument}';
   `);
 
   await page.setViewportSize({ width: 360, height: 740 });
@@ -116,9 +118,9 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await date.fill("2024-12-01");
   await apply.press("Enter");
   await expect(page).toHaveURL(/\/equity\/grants\?asOf=2024-12-01$/);
-  await expect(
-    main.getByText("Available balance").locator(".."),
-  ).toContainText("55");
+  await expect(main.getByText("Available balance").locator("..")).toContainText(
+    "55",
+  );
   const history = main.getByText("Pool history", { exact: true });
   await history.press("Enter");
   await expect(
@@ -137,6 +139,9 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await expect(option.getByText("30", { exact: true })).toBeVisible();
   await expect(option.getByText("Grant valuation needs review")).toBeVisible();
   await expect(main.getByText("Restricted stock follow-up")).toBeVisible();
+  await expect(
+    option.getByText("No accessible instrument version").first(),
+  ).toBeVisible();
   await expect(main.locator(`a[href*="${deniedVersion}"]`)).toHaveCount(0);
 
   const sourcePath = `/equity/vault/${document}/versions/${version}`;

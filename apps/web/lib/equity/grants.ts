@@ -14,7 +14,10 @@ import {
   readBoundEquityLedgerWithEvidence,
 } from "./ledger-read";
 
-type Snapshot = Extract<ReturnType<typeof buildOcfIndex>, { ok: true }>["value"];
+type Snapshot = Extract<
+  ReturnType<typeof buildOcfIndex>,
+  { ok: true }
+>["value"];
 type Vesting = Extract<CapTable["vesting"], { ok: true }>["value"];
 type Award = Vesting["awards"]["outstanding"][number];
 type RestrictedStock = Vesting["originals"][number];

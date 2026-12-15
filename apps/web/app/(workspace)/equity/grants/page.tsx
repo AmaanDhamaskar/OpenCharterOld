@@ -72,7 +72,9 @@ export default async function EquityGrantsPage({
                 </p>
               )}
               {data.plans.ok ? (
-                data.plans.value.length === 0 && <p>No plans through this date.</p>
+                data.plans.value.length === 0 && (
+                  <p>No plans through this date.</p>
+                )
               ) : (
                 <p role="status">
                   Pool balances are unavailable for this revision and date.

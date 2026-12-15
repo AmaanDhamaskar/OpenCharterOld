@@ -119,7 +119,8 @@ function Schedule({
         {events.map((event) => (
           <div key={event.id}>
             <p>
-              {eventNames[event.object_type as keyof typeof eventNames]}{" · "}
+              {eventNames[event.object_type as keyof typeof eventNames]}
+              {" · "}
               <time dateTime={event.date}>{event.date}</time>
               {typeof event.quantity === "string" && (
                 <>
