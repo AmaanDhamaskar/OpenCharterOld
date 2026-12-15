@@ -9,6 +9,7 @@ export const prefix = "convertible.";
 export const classPrefix = "class:";
 export const maxRights = 8;
 export const maxPeriods = 12;
+export const maxClauseLength = 4096;
 
 // Printable ASCII keeps the same identity in option text and form values.
 export function classIdentity(id: string) {

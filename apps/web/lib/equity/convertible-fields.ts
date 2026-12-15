@@ -5,6 +5,7 @@ import {
   capitalizationRules,
   classIdentity,
   classPrefix,
+  maxClauseLength,
   maxPeriods,
   maxRights,
   prefix,
@@ -43,6 +44,9 @@ function invalid(): never {
   throw new ConvertibleFieldsError("invalid_input");
 }
 
+const multilineClause =
+  /^right\.[0-9]+\.(?:condition|description|capitalization)$/u;
+
 function readFields(form: FormData) {
   const fields = new Map<string, string>();
   let entries = 0;
@@ -53,7 +57,7 @@ function readFields(form: FormData) {
     if (
       name.length > 128 ||
       typeof value !== "string" ||
-      value.length > 4096 ||
+      value.length > 2 * maxClauseLength ||
       fields.size >= 600
     ) {
       invalid();
@@ -61,7 +65,12 @@ function readFields(form: FormData) {
     size += name.length + Buffer.byteLength(value, "utf8");
     const key = name.slice(prefix.length);
     if (size > 256 * 1024 || fields.has(key)) invalid();
-    fields.set(key, value);
+    // Charge submitted bytes before restoring textarea line breaks.
+    const fieldValue = multilineClause.test(key)
+      ? value.replace(/\r\n/gu, "\n")
+      : value;
+    if (fieldValue.length > maxClauseLength) invalid();
+    fields.set(key, fieldValue);
   }
   return fields;
 }

@@ -5,6 +5,7 @@ import {
   capitalizationRules,
   classIdentity,
   classPrefix,
+  maxClauseLength,
   maxPeriods,
   maxRights,
   prefix,
@@ -145,7 +146,7 @@ function AdditionalTerms({ base }: { base: string }) {
         <TermTextarea
           label="Trigger description (optional)"
           name={base + "description"}
-          maxLength={4096}
+          maxLength={maxClauseLength}
         />
         <p>Enter both parts of the exit multiple when it applies.</p>
         <TermInput
@@ -165,7 +166,7 @@ function AdditionalTerms({ base }: { base: string }) {
         <TermTextarea
           label="Capitalization definition (optional)"
           name={base + "capitalization"}
-          maxLength={4096}
+          maxLength={maxClauseLength}
         />
         <fieldset className={sectionClass}>
           <legend>Capitalization rules (optional)</legend>
@@ -241,7 +242,7 @@ function ConversionRight({
         <TermTextarea
           label="Trigger condition"
           name={base + "condition"}
-          maxLength={4096}
+          maxLength={maxClauseLength}
           required
         />
       )}

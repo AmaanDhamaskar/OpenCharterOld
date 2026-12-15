@@ -236,36 +236,64 @@ it("builds a note for the selected class with exact ordered note rates", () => {
 });
 
 it.each([
-  ["safe", "AUTOMATIC_ON_CONDITION", "\n"],
-  ["note", "ELECTIVE_ON_CONDITION", "\r\n"],
-] as const)("keeps %s clauses multiline in OCF", (kind, type, newline) => {
-  const form = kind === "safe" ? safeForm() : noteForm();
-  form.delete("convertible." + right + "start");
-  form.delete("convertible." + right + "end");
+  ["safe", "AUTOMATIC_ON_CONDITION"],
+  ["note", "ELECTIVE_ON_CONDITION"],
+] as const)(
+  "builds %s clauses at the textarea limit after multipart submission",
+  async (kind, type) => {
+    const form = kind === "safe" ? safeForm() : noteForm();
+    form.delete("convertible." + right + "start");
+    form.delete("convertible." + right + "end");
 
-  const condition = `On financing${newline}  With new investors.`;
-  const description = ` First clause.${newline}${newline}Second clause. `;
-  const capitalization = ` Include shares.${newline}  Include reserves. `;
-  set(form, right + "trigger", type);
-  set(form, right + "condition", condition);
-  set(form, right + "description", description);
-  set(form, right + "capitalization", capitalization);
+    const condition = "On financing\n  With new investors.".padEnd(4096, "a");
+    const description = "📝" + "\n".repeat(4094);
+    const capitalization =
+      " Include shares.\n\n  Include reserves. ".padEnd(4096, " ");
+    const nickname = "Fictional\r\ntrigger";
+    set(form, right + "trigger", type);
+    set(form, right + "nickname", nickname);
+    set(form, right + "condition", condition);
+    set(form, right + "description", description);
+    set(form, right + "capitalization", capitalization);
 
-  expect(build(form, kind)).toMatchObject([
-    {
-      conversion_triggers: [
-        {
-          type,
-          trigger_condition: condition,
-          trigger_description: description,
-          conversion_right: {
-            conversion_mechanism: { capitalization_definition: capitalization },
+    const request = new Request("https://example.invalid/issuance", {
+      method: "POST",
+      body: form,
+    });
+    expect(request.headers.get("content-type")).toMatch(
+      /^multipart\/form-data; boundary=/u,
+    );
+    const submitted = await request.formData();
+    for (const [name, clause] of Object.entries({
+      condition,
+      description,
+      capitalization,
+    })) {
+      expect(clause).toHaveLength(4096);
+      expect(submitted.get("convertible." + right + name)).toBe(
+        clause.replace(/\n/gu, "\r\n"),
+      );
+    }
+
+    expect(build(submitted, kind)).toMatchObject([
+      {
+        conversion_triggers: [
+          {
+            type,
+            nickname,
+            trigger_condition: condition,
+            trigger_description: description,
+            conversion_right: {
+              conversion_mechanism: {
+                capitalization_definition: capitalization,
+              },
+            },
           },
-        },
-      ],
-    },
-  ]);
-});
+        ],
+      },
+    ]);
+  },
+);
 
 it("allows a later rate to end an open-ended period", () => {
   const form = noteForm();
@@ -320,6 +348,9 @@ it.each([
   [right + "discount", "1"],
   [right + "condition", " "],
   [right + "condition", "a".repeat(4097)],
+  [right + "description", "a".repeat(4096) + "\r\n"],
+  [right + "capitalization", "a" + "\r\n".repeat(4096)],
+  [right + "nickname", "a".repeat(4095) + "\r\n"],
   [right + "trigger", "UNSPECIFIED"],
   [right + "exitDenominator", ""],
   [right + "include_new_money", "yes"],

@@ -21,7 +21,9 @@ Enter one to eight ordered rights. Each right needs a trigger and either a
 current stock class or future-round stock. The supported triggers are automatic
 on a date or condition and elective at will, in a date range or on a condition.
 Trigger conditions, trigger descriptions and capitalization definitions use
-multiline fields. Submitted line breaks carry through to the OCF issuance.
+multiline fields. The parser restores multipart CRLF line breaks to the
+textarea's LF line breaks before applying the 4,096 UTF-16-unit limit.
+The OCF issuance preserves those line breaks and surrounding whitespace.
 Optional terms also include an exit multiple with both parts and structured
 capitalization rules with every inclusion choice selected.
 
@@ -63,8 +65,9 @@ control characters are visible as escapes, so class identities stay distinct
 in option text and through form submission. The parser consumes each
 prefixed entry once and rejects duplicate, unknown, inactive and file entries.
 Other T33 fields can share the same form. Parsing is bounded by 2,048 total
-entries, 600 convertible entries, 4,096 characters per convertible value and
-256 KiB of convertible key and value bytes.
+entries, 600 convertible entries and 256 KiB of submitted convertible key
+and value bytes. Convertible values have a 4,096 UTF-16-unit limit. The three
+multiline fields may occupy up to 8,192 units before CRLF normalization.
 
 Surface the fixed `ConvertibleFieldsError` messages for `invalid_input` and
 `invalid_selection`. Reload the authorized selection on a stale class error.
