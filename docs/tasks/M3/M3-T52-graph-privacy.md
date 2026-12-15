@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T52-graph-privacy |
 | Base | milestone/M3 |
 | Depends on | T01 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Reassigned after workspace restart. No commits on the task branch beyond dispatch at 9d44085.
 
 - in_review — PR #252 at 4e42b7d. Hosted run 49661131189 passed. Independent review assigned. Verify tracing control, callbacks, async contexts and the native Node 24 smoke test.
+
+- changes_requested — Round 1 on PR #252. The guard checks call options but a separate positional callback could still receive prompts.
