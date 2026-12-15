@@ -60,3 +60,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Revised task assigned at 1a08750. Apply the schedule-specific T18 precision policy and verify the three-for-one split cases.
 
 - in_review — PR #170 at 85da9c0. Hosted run 49475815997 passed. Round 5 assigned. Verify the exact FRACTIONAL case, coexistence with materialized rows, and prior evidence and split cases.
+
+- in_review — APPROVE. Hosted run 49475815997 passed. Round 5 verified 1 vested and 29 unvested after the three-for-one split, legacy rounding, historical and uncertain origins and Lumen’s 25,000 vested RSA shares.
