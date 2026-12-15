@@ -172,7 +172,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T25](M2/M2-T25-ledger-read.md) | Read complete scoped OCF revisions with current authority | done | `task/M2-T25-ledger-read` | 4 | PR #111 squash-merged. Round 4 verified complete RLS-scoped reads around the final bearer verification instant. |
 | [M2-T26](M2/M2-T26-equity-transport.md) | Add authenticated private Equity request transport | done | `task/M2-T26-equity-transport` | 1 | PR #126 squash-merged. Receiver verified with all operations disabled pending T58 and T28. |
 | [M2-T27](M2/M2-T27-posting-service.md) | Validate proposed batches and apply only approved revisions | todo | `task/M2-T27-posting-service` | 0 | Read existing transaction evidence via T73 alongside T66 before validating a proposal or its execution. |
-| [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Require T88 strict RPC session checks before activation. Verify rejection of anonymous sessions at every boundary. |
+| [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Require T92 before activation. Verify real proposal and approved posting persistence on a separate request and document the supported commit-mode configuration. |
 | [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Use the verified T80 grant and revision for T67 and the T73 review snapshot. |
 | [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Use T77 for authenticated proposal submission. The browser must preserve exact package bytes. |
 | [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Honor T82 export bounds. Use whole-second UTC generated_at for native additions after an import to keep retained metadata within its verified limit. |
@@ -236,6 +236,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T89](M2/M2-T89-stock-vesting.md) | Reconcile restricted stock and inherited vesting evidence | todo | `task/M2-T89-stock-vesting` | 0 | Wait for T16, T18, T75. |
 | [M2-T90](M2/M2-T90-grant-valuations.md) | Check option grants against dated class valuations | todo | `task/M2-T90-grant-valuations` | 0 | Wait for T15, T17, T62, T79. |
 | [M2-T91](M2/M2-T91-trace-fixture.md) | Isolate the development trace fixture from concurrent cache changes | todo | `task/M2-T91-trace-fixture` | 0 | PR #162 job 152241694039 failed during fixture setup when cp could no longer stat a transient .vitest-cache entry. Keep the callback privacy assertions intact. |
+| [M2-T92](M2/M2-T92-worker-write-receipts.md) | Reject rolled-back worker write receipts | todo | `task/M2-T92-worker-write-receipts` | 0 | T78 review identified PostgREST rollback responses. The T68 worker transport also accepts those responses. Correct before activation. |
 
 ## Local verification environment
 
