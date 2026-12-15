@@ -635,6 +635,186 @@ test("setup recovers a lost acknowledgement after posting", async ({
   ).toBe("1");
 });
 
+function expectSetupWrites(
+  query: (sql: string) => string,
+  companyId: string,
+  proposals: number,
+) {
+  const counts = query(`
+    select json_build_array(
+      (select count(*) from public.equity_proposals where company_id = '${companyId}'),
+      (select count(*) from public.equity_decisions where company_id = '${companyId}'),
+      (select count(*) from public.equity_postings where company_id = '${companyId}')
+    );
+  `);
+  expect(JSON.parse(counts)).toEqual([proposals, 0, 0]);
+}
+
+test("setup keeps a lost request through a separate proposal", async ({
+  page,
+  createCompany,
+  createUser,
+  authEnvironment,
+}) => {
+  test.setTimeout(120_000);
+  const companyId = await createCompany("Fictional Lost Setup Company");
+  const member = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["equity"],
+  });
+  const { query } = authEnvironment;
+  await signIn(page, member);
+  await page.goto(setupPath);
+  await fillIssuer(page, "Fictional Undelivered Issuer");
+  await preview(page);
+
+  let undelivered = 0;
+  await page.route("**/equity/setup", async (route) => {
+    if (route.request().method() === "POST") {
+      undelivered += 1;
+      await route.abort();
+    } else {
+      await route.continue();
+    }
+  });
+  await page.getByRole("button", { name: "Submit for review" }).press("Enter");
+  const original = await unconfirmedSubmission(page);
+  await page.unroute("**/equity/setup");
+  expect(undelivered).toBe(1);
+  expectSetupWrites(query, companyId, 0);
+
+  const recovery = page.getByRole("region", {
+    name: "Recover setup submission",
+  });
+  const check = recovery.getByRole("button", {
+    name: "Check submission status",
+  });
+  await page
+    .getByRole("button", { name: "Start a blank proposal" })
+    .press("Enter");
+  const legalName = page.getByLabel("Issuer legal name");
+  await expect(legalName).toBeFocused();
+  await expect(legalName).toHaveValue("");
+  await expect(page.getByLabel("Formation date", { exact: true })).toHaveValue(
+    "",
+  );
+  await expect(
+    page.getByRole("button", { name: "Retry same submission" }),
+  ).toHaveCount(0);
+  await expect(recovery.getByText(`Submission ${original}.`)).toBeVisible();
+  await fillIssuer(page, "Fictional Independent Issuer");
+  await check.press("Enter");
+  await expect(recovery.getByRole("alert")).toContainText(
+    "The submission is still unconfirmed.",
+  );
+  await expect(legalName).toHaveValue("Fictional Independent Issuer");
+  expectSetupWrites(query, companyId, 0);
+
+  await preview(page);
+  await expect(page.locator("pre")).toContainText(
+    "Fictional Independent Issuer",
+  );
+  const request = await submit(page);
+  const replacement = query(`
+    select submission_id from public.equity_proposals
+    where company_id = '${companyId}' and id = '${request}';
+  `);
+  expect(replacement).toMatch(/^[a-f0-9-]{36}$/u);
+  expect(replacement).not.toBe(original);
+  await page.reload();
+  await expect(recovery.getByText(`Submission ${original}.`)).toBeVisible();
+  await expect(page.getByText(`Submission ${replacement}.`)).toHaveCount(0);
+  await check.press("Enter");
+  await expect(recovery.getByRole("alert")).toContainText(
+    "The submission is still unconfirmed.",
+  );
+  expectSetupWrites(query, companyId, 1);
+});
+
+test("setup keeps separate references when the original grant changes", async ({
+  page,
+  createCompany,
+  createUser,
+  authEnvironment,
+}) => {
+  test.setTimeout(150_000);
+  const companyId = await createCompany("Fictional Changed Grant Company");
+  const member = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["equity"],
+  });
+  const { query } = authEnvironment;
+  await signIn(page, member);
+  await page.goto(setupPath);
+  await fillIssuer(page, "Fictional Original Grant Issuer");
+  await preview(page);
+  const firstAttempt = await interceptFirstAcknowledgement(page);
+  await page.getByRole("button", { name: "Submit for review" }).press("Enter");
+  const first = await unconfirmedSubmission(page);
+  expect(firstAttempt.submissions).toBe(1);
+  expect(firstAttempt.recorded).toBe(true);
+  await page.unroute("**/equity/setup");
+
+  const recovery = page.getByRole("region", {
+    name: "Recover setup submission",
+  });
+  const original = recovery.filter({ hasText: `Submission ${first}.` });
+  const checkOriginal = original.getByRole("button", {
+    name: "Check submission status",
+  });
+  await page.reload();
+  await checkOriginal.press("Enter");
+  await expect(original.getByRole("status")).toContainText(
+    "The proposal is recorded and awaiting an administrator decision.",
+  );
+  query(`
+    update public.memberships set workspace_scopes = '{record,equity}'
+    where company_id = '${companyId}' and user_id = '${member.id}';
+  `);
+  await page.reload();
+  await checkOriginal.press("Enter");
+  await expect(original.getByRole("alert")).toContainText(
+    "The submission is still unconfirmed.",
+  );
+  await expect(original.getByText(/Request /u)).toHaveCount(0);
+  expectSetupWrites(query, companyId, 1);
+
+  const blank = page.getByRole("button", { name: "Start a blank proposal" });
+  await blank.press("Enter");
+  await expect(page.getByLabel("Issuer legal name")).toHaveValue("");
+  await fillIssuer(page, "Fictional Current Grant Issuer");
+  await preview(page);
+  const secondAttempt = await interceptFirstAcknowledgement(page);
+  await page.getByRole("button", { name: "Submit for review" }).press("Enter");
+  const second = await unconfirmedSubmission(page);
+  expect(second).not.toBe(first);
+  expect(secondAttempt.recorded).toBe(true);
+  expect(secondAttempt.submissions).toBe(1);
+  expect(secondAttempt.references).toEqual([
+    { key: firstAttempt.references[0]?.key, id: `${first}\n${second}` },
+  ]);
+  await page.unroute("**/equity/setup");
+  await page.reload();
+  const current = recovery.filter({ hasText: `Submission ${second}.` });
+  await expect(original).toBeVisible();
+  await current
+    .getByRole("button", { name: "Check submission status" })
+    .press("Enter");
+  await expect(current.getByRole("status")).toContainText(
+    "The proposal is recorded and awaiting an administrator decision.",
+  );
+  await blank.press("Enter");
+  const legalName = page.getByLabel("Issuer legal name");
+  await legalName.fill("Fictional Unsubmitted Draft");
+  await current.getByRole("button", { name: "Clear reference" }).press("Enter");
+  await expect(current).toHaveCount(0);
+  await expect(original).toBeVisible();
+  await expect(legalName).toHaveValue("Fictional Unsubmitted Draft");
+  expectSetupWrites(query, companyId, 2);
+});
+
 test("setup enforces current proposal and directory access", async ({
   page,
   createCompany,
