@@ -1,11 +1,9 @@
 import { buildCapTable, type CapTable } from "@opencharter/equity/server";
-import { z } from "zod";
 import {
   createSupabaseHolderReplayReader,
   HolderReplayError,
 } from "./reader.ts";
-
-const civilDate = z.iso.date().refine((date) => !date.startsWith("0000-"));
+import { holderAsOf } from "./schema.ts";
 
 function projectHolder(table: CapTable, stakeholderOcfId: string) {
   const { vesting, warrants } = table;
@@ -106,7 +104,7 @@ export function createSupabaseHolderProjection(env: NodeJS.ProcessEnv) {
     asOf: unknown,
     cancellation?: AbortSignal,
   ) {
-    const date = civilDate.safeParse(asOf);
+    const date = holderAsOf.safeParse(asOf);
     if (!date.success) throw new HolderReplayError("invalid_request");
 
     return read(
