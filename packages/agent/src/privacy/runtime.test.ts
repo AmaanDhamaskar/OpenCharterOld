@@ -95,13 +95,18 @@ describe("private agent runtime", () => {
         await import("@langchain/core/singletons");
       const { FakeChatModel } = await import("@langchain/core/utils/testing");
       const storage = AsyncLocalStorageProviderSingleton.getInstance();
+      const caller = { tracingEnabled: false };
       const model = new FakeChatModel({});
       const generate = model._generate.bind(model);
       model._generate = async (...args) => {
         const active = storage.getStore();
         await Promise.resolve();
-        if (active?.tracingEnabled !== false || storage.getStore() !== active) {
-          throw new Error("Disabled tracing context was lost");
+        if (
+          active?.tracingEnabled !== false ||
+          active === caller ||
+          storage.getStore() !== active
+        ) {
+          throw new Error("Isolated tracing context was lost");
         }
         return generate(...args);
       };
@@ -114,11 +119,10 @@ describe("private agent runtime", () => {
         throw new Error("Root call leaked its context");
       }
 
-      const caller = { tracingEnabled: false };
       await storage.run(caller, async () => {
         await runWithAgentPrivacy(model, "invoke", "ready");
         if (storage.getStore() !== caller) {
-          throw new Error("Nested call did not preserve the caller context");
+          throw new Error("Nested call did not restore the caller context");
         }
       });
       if (storage.getStore() !== undefined) {
@@ -348,6 +352,89 @@ describe("private agent runtime", () => {
       expect(storage.getStore()).toBe(context);
     });
   });
+
+  it.each([
+    ["graph", "async caller"],
+    ["chat", "async caller"],
+    ["graph", "graph node"],
+    ["chat", "graph node"],
+  ] as const)(
+    "isolates %s dispatch from changing inherited settings in a %s",
+    async (target, caller) => {
+      const model = new FakeChatModel({});
+      const graph = buildGraph(model);
+      const readCallbacks = vi.fn(() => callbacks).mockReturnValueOnce([]);
+      const readTracingEnabled = vi.fn(() => true).mockReturnValueOnce(false);
+      const readVerbose = vi.fn(() => true).mockReturnValueOnce(false);
+      const readDebug = vi.fn(() => true).mockReturnValueOnce(false);
+      const readStreamMode = vi
+        .fn<() => "values" | "messages">(() => "messages")
+        .mockReturnValueOnce("values");
+      const readConfigurable = vi.fn(() => ({ thread_id: "ambient-thread" }));
+      const context = {
+        get tracingEnabled() {
+          return readTracingEnabled();
+        },
+        extra: {
+          [Symbol.for("lc:child_config")]: {
+            get callbacks() {
+              return readCallbacks();
+            },
+            get verbose() {
+              return readVerbose();
+            },
+            get debug() {
+              return readDebug();
+            },
+            get streamMode() {
+              return readStreamMode();
+            },
+            get configurable() {
+              return readConfigurable();
+            },
+          },
+        },
+      };
+
+      const invokeFromCaller = async () => {
+        const callerContext = storage.getStore();
+        await storage.run(context, async () => {
+          await Promise.resolve();
+          if (target === "graph") {
+            await expect(invokeGraph(graph)).resolves.toMatchObject({
+              answer: prompt,
+            });
+          } else {
+            await expect(invokeChat(model)).resolves.toMatchObject({
+              content: prompt,
+            });
+          }
+          expect(storage.getStore()).toBe(context);
+        });
+        expect(storage.getStore()).toBe(callerContext);
+      };
+
+      if (caller === "graph node") {
+        const outerGraph = buildGraph(model, invokeFromCaller);
+        await expect(invokeGraph(outerGraph)).resolves.toMatchObject({
+          answer: prompt,
+        });
+      } else {
+        await invokeFromCaller();
+      }
+
+      for (const read of [
+        readCallbacks,
+        readTracingEnabled,
+        readVerbose,
+        readDebug,
+        readStreamMode,
+      ]) {
+        expect(read).toHaveBeenCalledTimes(1);
+      }
+      expect(readConfigurable).not.toHaveBeenCalled();
+    },
+  );
 
   it("denies ambient configure hooks even with tracing disabled", async () => {
     const model = new FakeChatModel({});

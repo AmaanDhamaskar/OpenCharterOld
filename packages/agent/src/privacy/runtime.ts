@@ -175,11 +175,11 @@ export function runWithAgentPrivacy<
     }
   }
 
-  // Keep LangGraph's inert node context and its checkpoint and stream config.
-  // At the root, the pinned tracer reads tracingEnabled from this shared store.
-  const operation = (): ReturnType<Target[Method]> =>
-    Reflect.apply(runtime[method], runtime, callArgs);
-  return context === undefined
-    ? storage.run({ tracingEnabled: false }, operation)
-    : operation();
+  // Both runtimes resolve ambient settings again during dispatch. Give each
+  // operation its own disabled store, including calls from inside graph nodes.
+  return storage.run(
+    Object.freeze({ tracingEnabled: false }),
+    (): ReturnType<Target[Method]> =>
+      Reflect.apply(runtime[method], runtime, callArgs),
+  );
 }
