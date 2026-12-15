@@ -91,7 +91,9 @@ export function buildCapTable(
       : [],
   );
 
-  const plans = replayPlans(instruments);
+  const plans: ReturnType<typeof replayPlans> = snapshot.issuer
+    ? replayPlans(instruments)
+    : { ok: true, value: [] };
   const warrants = replayWarrants(stock, asOf);
   const vesting = reconcileStockVesting(instruments);
   const financings = describeCompletedFinancings(snapshot);

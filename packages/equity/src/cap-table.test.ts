@@ -440,11 +440,20 @@ it("handles a valid empty ledger and denies invalid inputs", () => {
     byHolder: [],
     byClass: [],
   });
-  expect(accepted(base, "2024-02-28")).toMatchObject({
+  const undatedPlan = {
+    id: "undated",
+    object_type: "STOCK_PLAN",
+    plan_name: "Fictional undated plan",
+    initial_shares_reserved: "12",
+    stock_class_ids: ["common"],
+  };
+  expect(accepted([...base, undatedPlan], "2024-02-28")).toMatchObject({
     stockClasses: [],
     stakeholders: [],
     issuerAuthorization: null,
     outstanding: { totalShares: "0" },
+    plans: { ok: true, value: [] },
+    fullyDiluted: { total: { kind: "complete", equivalent: "0" } },
   });
   expect(buildCapTable([], first, policy)).toMatchObject({
     ok: false,
