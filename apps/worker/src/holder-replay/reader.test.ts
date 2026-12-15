@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import http, {
   createServer,
   get,
@@ -6,6 +7,7 @@ import http, {
   type Server,
 } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createSupabaseHolderProjection } from "./projection.ts";
 import { createSupabaseHolderReplayReader } from "./reader.ts";
 
 const id = (value: number) =>
@@ -543,5 +545,340 @@ describe("holder replay delivery", () => {
     const reader = createSupabaseHolderReplayReader({ ...config, ...change });
     expect(reader).toBeNull();
     expect(requests).toHaveLength(0);
+  });
+});
+
+describe("holder-only projection", () => {
+  const fixtureDirectory = new URL(
+    "../../../../packages/equity/test/fixtures/lumen-labs-ocf/",
+    import.meta.url,
+  );
+  function fixtureFile<T>(name: string): T {
+    return JSON.parse(
+      readFileSync(new URL(name + ".json", fixtureDirectory), "utf8"),
+    ) as T;
+  }
+  const records = [
+    fixtureFile<{ issuer: unknown }>("manifest").issuer,
+    ...[
+      "financings",
+      "stakeholders",
+      "stock-classes",
+      "stock-legend-templates",
+      "stock-plans",
+      "transactions",
+      "valuations",
+      "vesting-terms",
+    ].flatMap((name) => fixtureFile<{ items: unknown[] }>(name).items),
+  ];
+
+  const asOf = "2025-12-31";
+  const founder = "lumen-holder-founder-b";
+
+  function projectionPage(
+    stakeholderOcfId = founder,
+    payloads: readonly unknown[] = records,
+  ) {
+    return scalar({
+      ...singlePage,
+      stakeholder_ocf_id: stakeholderOcfId,
+      row_count: payloads.length,
+      objects: payloads.map((payload, index) => ({
+        ledger_revision: "1",
+        position: index + 1,
+        payload,
+      })),
+    });
+  }
+
+  function project(input: unknown = selection, date: unknown = asOf) {
+    const read = createSupabaseHolderProjection({
+      ...config,
+      NEXT_PUBLIC_SUPABASE_URL: origin,
+    });
+    if (!read) throw new Error("Invalid fixture configuration");
+    return read(input, bearer(), date);
+  }
+
+  it.each(["admin", "member", "counsel", "finance", "advisor"])(
+    "returns only the exact holder's positions for a verified %s",
+    async (role) => {
+      // T81 wraps the binding only for admins. Other roles get the same
+      // self-binding envelope, including a member without Equity scope.
+      const lookup =
+        role === "admin" ? { mapping: binding, revision: "3" } : binding;
+      reply(
+        Response.json(authUser),
+        scalar(lookup),
+        projectionPage(),
+        Response.json(authUser),
+        scalar(true),
+      );
+      await expect(project()).resolves.toEqual({
+        asOf,
+        stakeholderOcfId: founder,
+        stock: [
+          ["founder-b", "3675000"],
+          ["founder-b-transfer", "200000"],
+          ["from-option", "25000"],
+          ["restricted-award", "25000"],
+        ].map(([id, shares]) => ({
+          securityId: "lumen-security-" + id,
+          stockClassId: "lumen-common",
+          shares,
+          vesting:
+            id === "restricted-award"
+              ? {
+                  kind: "resolved",
+                  vestedQuantity: "25000",
+                  unvestedQuantity: "0",
+                }
+              : null,
+        })),
+        awards: [
+          {
+            securityId: "lumen-security-active-option",
+            stockClassId: "lumen-common",
+            kind: "option",
+            shares: "300000",
+            vestedQuantity: "50000",
+            unvestedQuantity: "250000",
+            stoppedQuantity: "0",
+            exercisableQuantity: "50000",
+            releasableQuantity: "0",
+            expiresOn: "2035-06-01",
+          },
+        ],
+        pendingDeliveries: [],
+        warrants: [],
+        convertibles: [],
+      });
+      expect(requestPaths()).toEqual([auth, mapping, page, auth, confirm]);
+    },
+  );
+
+  it("returns the second holder's warrant before exercise", async () => {
+    reply(
+      Response.json(authUser),
+      scalar(binding),
+      projectionPage("lumen-holder-founder-a"),
+      Response.json(authUser),
+      scalar(true),
+    );
+    await expect(project(selection, "2025-06-11")).resolves.toEqual({
+      asOf: "2025-06-11",
+      stakeholderOcfId: "lumen-holder-founder-a",
+      stock: [
+        {
+          securityId: "lumen-security-founder-a-balance",
+          stockClassId: "lumen-common",
+          shares: "5300000",
+          vesting: null,
+        },
+      ],
+      awards: [],
+      pendingDeliveries: [],
+      warrants: [
+        {
+          securityId: "lumen-security-warrant",
+          stockClassId: "lumen-common",
+          shares: "25000",
+        },
+      ],
+      convertibles: [],
+    });
+  });
+
+  it("returns only the holder's own convertible principal", async () => {
+    reply(
+      Response.json(authUser),
+      scalar(binding),
+      projectionPage("lumen-holder-safe-a"),
+      Response.json(authUser),
+      scalar(true),
+    );
+    await expect(project()).resolves.toEqual({
+      asOf,
+      stakeholderOcfId: "lumen-holder-safe-a",
+      stock: [],
+      awards: [],
+      pendingDeliveries: [],
+      warrants: [],
+      convertibles: [
+        {
+          securityId: "lumen-security-safe-a",
+          principal: { amount: "200000", currency: "USD" },
+        },
+      ],
+    });
+  });
+
+  it("returns a pending delivery without its source IDs", async () => {
+    const recordsWithRelease = [
+      ...records,
+      {
+        object_type: "TX_EQUITY_COMPENSATION_ISSUANCE",
+        id: "synthetic-rsu-issuance",
+        security_id: "synthetic-rsu",
+        custom_id: "synthetic-rsu",
+        stakeholder_id: founder,
+        date: "2026-01-02",
+        stock_plan_id: "lumen-plan",
+        compensation_type: "RSU",
+        early_exercisable: false,
+        expiration_date: null,
+        security_law_exemptions: [],
+        termination_exercise_windows: [],
+        quantity: "5",
+        vestings: [{ date: "2026-01-02", amount: "5" }],
+      },
+      {
+        object_type: "TX_EQUITY_COMPENSATION_RELEASE",
+        id: "synthetic-rsu-release",
+        date: "2026-01-03",
+        security_id: "synthetic-rsu",
+        quantity: "5",
+        release_price: { amount: "1", currency: "USD" },
+        settlement_date: "2026-01-04",
+        resulting_security_ids: ["synthetic-future-stock"],
+      },
+      {
+        object_type: "TX_STOCK_ISSUANCE",
+        id: "synthetic-future-issuance",
+        security_id: "synthetic-future-stock",
+        custom_id: "synthetic-stock",
+        stakeholder_id: founder,
+        stock_class_id: "lumen-common",
+        date: "2026-01-04",
+        quantity: "5",
+        share_price: { amount: "1", currency: "USD" },
+        security_law_exemptions: [],
+        stock_legend_ids: [],
+      },
+    ];
+    reply(
+      Response.json(authUser),
+      scalar(binding),
+      projectionPage(founder, recordsWithRelease),
+      Response.json(authUser),
+      scalar(true),
+    );
+    const result = await project(selection, "2026-01-03");
+    expect(result.pendingDeliveries).toEqual([
+      {
+        securityId: "synthetic-rsu",
+        stockClassId: "lumen-common",
+        shares: "5",
+        settlesOn: "2026-01-04",
+      },
+    ]);
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain("synthetic-future-stock");
+    expect(serialized).not.toContain("synthetic-rsu-release");
+  });
+
+  it.each([
+    { stakeholder_ocf_id: "lumen-holder-founder-a" },
+    { stakeholder_id: id(16) },
+    { recipient_id: id(16) },
+    { mapping_id: id(16) },
+  ])("rejects caller-selected holder and mapping IDs", async (extra) => {
+    await expect(project({ ...selection, ...extra })).rejects.toMatchObject({
+      code: "invalid_request",
+    });
+    expect(requests).toHaveLength(0);
+  });
+
+  it.each(["2025-02-29", "2025-12-31T00:00:00Z", { id: founder }])(
+    "rejects an invalid cutoff before a replay read",
+    async (date) => {
+      await expect(project(selection, date)).rejects.toMatchObject({
+        code: "invalid_request",
+      });
+      expect(requests).toHaveLength(0);
+    },
+  );
+
+  it("rejects an actor ID that differs from the bearer", async () => {
+    await expect(
+      project({ ...selection, actor_id: id(16) }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    expect(requests).toHaveLength(0);
+  });
+
+  it("rejects a foreign company and an unverified binding", async () => {
+    reply(
+      Response.json(authUser),
+      scalar({ ...binding, company_id: id(16) }),
+      Response.json(authUser),
+      scalar({ ...binding, recipient_verified: false }),
+    );
+    await expect(project()).rejects.toMatchObject({ code: "forbidden" });
+    await expect(project()).rejects.toMatchObject({ code: "forbidden" });
+    expect(requestPaths()).toEqual([auth, mapping, auth, mapping]);
+  });
+
+  it("rejects an unverified Auth user and a guest", async () => {
+    reply(Response.json({ ...authUser, email_confirmed_at: null }));
+    await expect(project()).rejects.toMatchObject({ code: "unauthenticated" });
+    const read = createSupabaseHolderProjection({
+      ...config,
+      NEXT_PUBLIC_SUPABASE_URL: origin,
+    });
+    if (!read) throw new Error("Invalid fixture configuration");
+    await expect(
+      read(selection, bearer({ role: "anon" }), asOf),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(requestPaths()).toEqual([auth]);
+  });
+
+  it("withholds data after revocation or reassignment", async () => {
+    for (const authorityChange of ["revoked", "reassigned"]) {
+      reply(
+        Response.json(authUser),
+        scalar(binding),
+        projectionPage(),
+        Response.json(authUser),
+        Response.json(
+          { code: "42501", message: authorityChange },
+          { status: 403 },
+        ),
+      );
+      await expect(project()).rejects.toMatchObject({
+        code: "forbidden",
+        message: "Holder replay access was denied.",
+      });
+    }
+    expect(requestPaths()).toEqual([
+      auth,
+      mapping,
+      page,
+      auth,
+      confirm,
+      auth,
+      mapping,
+      page,
+      auth,
+      confirm,
+    ]);
+    for (const index of [4, 9]) {
+      expect(requestBody(index)).toMatchObject({
+        p_mapping_id: binding.mapping_id,
+        p_stakeholder_id: binding.stakeholder_id,
+      });
+    }
+  });
+
+  it("withholds results when the authorized ledger is invalid", async () => {
+    reply(
+      Response.json(authUser),
+      scalar(binding),
+      projectionPage(holder.id, [holder]),
+    );
+    await expect(project()).rejects.toMatchObject({
+      code: "unavailable",
+      message: "Holder replay is unavailable.",
+    });
+    expect(requestPaths()).toEqual([auth, mapping, page]);
   });
 });
