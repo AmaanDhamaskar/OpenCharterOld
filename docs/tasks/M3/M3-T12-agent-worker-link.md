@@ -28,6 +28,8 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] Apply the boundary to literal module references in the scanned application sources. Explicitly deny unsupported package-local # imports and paths through node_modules or resolve them to enforce the same rules. Reject alternate filesystem paths that bypass package exports. Cover a mapped provider re-export and a worker import through its actual installed agent link. Preserve valid normal package imports.
+- [ ] Document the supported import forms and limits of the static check. It guards the repository conventions. It cannot sandbox arbitrary executable code. Preserve all prior regressions and keep the change confined to the guard, tests and documentation.
 - [ ] Wire workspace links for worker to agent and any missing links needed for core grants and equity server reads. Preserve the frozen lockfile and Node 24 resolution. Make the server-only boundary testable from source and package exports. Keep provider dependencies isolated under packages/agent/src/models and the web client free of the agent runtime and server credentials.
 - [ ] Exercise the installed package through the worker with offline Node and type checks. Test disallowed client and provider imports including alternative entry points and re-exports. Keep imports side-effect free with unconfigured and disabled deployments.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
@@ -62,3 +64,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #251 at 2bba056. Hosted run 49665682969 passed. Independent review assigned. Round 3 checks package boundary rules, alias resolution and offline loading with the explicit disable switch.
 
 - changes_requested — Round 3 on PR #251. Package-local import maps and direct paths through the installed agent link can bypass the static import checks.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I verified both gaps in the diff. Retain the working installation and require a bounded set of import forms that the source check understands. Reassign on PR #251 at 2bba056 and require fresh approval.
