@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T38-holder-access |
 | Base | milestone/M2 |
 | Depends on | T23, T24, T20, T81, T88, T96, T99 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T96 for SQL and final binding checks. T38 now owns only the restricted worker-side projection with T20 and its tests. Do not create another migration. Keep raw replay inputs and other holders private.
 
 - todo — Use T99 for private bounded replay. Output only the exact authorized holder’s balances and vesting using T20. No unrelated labels, links, source IDs or quantities.
+
+- in_progress — Assigned the internal holder-only projection over T99 and T20. Keep broad replay and original source material private. No public exports or transport changes.
