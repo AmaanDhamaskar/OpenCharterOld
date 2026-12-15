@@ -60,3 +60,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #154 at 63dbf3d. Hosted run 49459059802 passed. Fourth independent review assigned under the revised class eligibility criterion.
 
 - changes_requested — Review 4. Orchestrator decision after reading the full diff — Clarify the revised eligibility criterion before integration. In 63dbf3d the list comes from all plan classes. I checked T15 and T17. An explicitly named class must already be effective at grant, even if the plan refers to future classes. Keep this same condition for classless awards.
+
+- changes_requested — Revised date criterion assigned at 63dbf3d. Use the original grant date for possible source classes. Preserve signed pool balances and the work guard.

@@ -33,3 +33,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Separate ownership reconciliation from T40 instrument composition and T44 storage.
 
 - in_progress — Executor assigned deterministic ownership comparison, conservation checks and T50 integration using T03 examples. No public exports or persistence.
+
+- in_progress — PR #166 opened. Formatting checks require changes in the new scenario files.
