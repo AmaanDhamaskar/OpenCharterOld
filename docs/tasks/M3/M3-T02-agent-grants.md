@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T02-agent-grants |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Fix the maximum authority of a run independently of model or tool output.
 
 - in_progress — Assigned run grant matrix and scoped tool catalogue. Check every role against current application access.
+
+- in_review — PR #249 at 24a673b. Hosted run 49651145311 passed. Independent review assigned. Review the effective scopes of each role, immutable grant bindings and proposal-only authority.
