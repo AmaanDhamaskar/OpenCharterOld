@@ -95,10 +95,8 @@ export async function answerLedger(
 
   try {
     signal?.throwIfAborted();
-    const { selection: bound, snapshot, complete, asOf: cutoff } = await read(
-      scope,
-      signal,
-    );
+    const verified = await read(scope, signal);
+    const { selection: bound, snapshot, complete, asOf: cutoff } = verified;
     signal?.throwIfAborted();
     if (
       bound.companyId !== companyId ||
