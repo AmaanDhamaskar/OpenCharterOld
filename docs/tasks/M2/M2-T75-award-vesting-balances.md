@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T75-award-vesting-balances |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -57,3 +57,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — Rewrite the precision criterion for pending events. In cd5e4dd the loop only retries a direct mismatch. At scale one two fired portions round to zero. At scale two they sum to the recorded 0.10 and remove the apparent excess. Keep the PR open for this case.
 
 - changes_requested — Revised precision task assigned at cd5e4dd. Preserve rejection of genuinely unsupported schedules and prior consumption rules.
+
+- in_review — PR #155 at 90ec3ef. Hosted run 49459163529 passed. Fourth independent review assigned for the pending vesting evidence and bounded retries.
