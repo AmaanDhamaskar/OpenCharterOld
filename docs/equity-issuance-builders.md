@@ -37,6 +37,10 @@ retained ledger and the proposed objects.
 | `safe` | Supply investment amount, seniority and explicit conversion rights. A capped SAFE requires its pre-money or post-money choice. Record the MFN choice and any applicable discount, exit multiple and capitalization terms. |
 | `note` | Supply principal, seniority and explicit conversion rights. Record the interest periods and rates, payout, accrual convention and compounding. The supported day counts are Actual/365 and Actual/360. |
 
+T109 produces v2 vesting templates for options. A stock or RSA
+`vesting_terms_id` points to retained v1 condition terms. T15 verifies that each
+vesting reference matches the version expected by its OCF field.
+
 Convertible rights identify an existing class effective at issuance or an
 explicit future-round target. The supported triggers are automatic on a date
 or condition, and elective at will, within a date range or on a condition.

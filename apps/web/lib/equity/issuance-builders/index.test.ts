@@ -403,6 +403,62 @@ it("emits validating native source for all families and replays financing eviden
   expect(checked(prior.financings).financings).toEqual([]);
 });
 
+it("uses v2 option templates and rejects references to the wrong vesting version", () => {
+  const template: Payload = {
+    id: "current-template",
+    object_type: "VESTING_TERMS",
+    statements: [
+      {
+        order: 1,
+        percentage: "1",
+        schedule: { occurrences: 1, period: 1, period_type: "DAYS" },
+      },
+    ],
+  };
+  const ledger = makeLedger([...records, template]);
+  const { vesting_terms_id, ...grant } = option;
+  const withTemplate = {
+    ...grant,
+    vesting_template_id: template.id,
+    vesting_start_date: issuedOn,
+  };
+  const proposed = objects(
+    buildNativeIssuanceBytes(ledger, closedOn, encode(draft([withTemplate]))),
+  );
+  expect(proposed).toMatchObject([
+    {
+      object_type: "TX_EQUITY_COMPENSATION_ISSUANCE",
+      vesting_template_id: template.id,
+      vesting_start_date: issuedOn,
+    },
+  ]);
+  expect(proposed[0]).not.toHaveProperty("vesting_terms_id");
+  expect(
+    checked(
+      buildCapTable(
+        [...records, template, ...proposed],
+        closedOn,
+        "include-available-reserves",
+      ),
+    ).vesting.ok,
+  ).toBe(true);
+  expectRejected(
+    draft([{ ...withTemplate, vesting_template_id: vesting_terms_id }]),
+    "invalid_references",
+    ledger,
+  );
+  expectRejected(
+    draft([{ ...option, vesting_terms_id: template.id }]),
+    "invalid_references",
+    ledger,
+  );
+  expectRejected(
+    draft([{ ...rsa, vesting_terms_id: template.id }]),
+    "invalid_references",
+    ledger,
+  );
+});
+
 it("links a completed financing to a retained authorized issuance", () => {
   const [retained] = objects(
     buildNativeIssuanceBytes(makeLedger(), closedOn, encode(draft([common]))),
