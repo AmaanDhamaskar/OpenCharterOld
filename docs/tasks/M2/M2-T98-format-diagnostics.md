@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T98-format-diagnostics |
 | Base | milestone/M2 |
 | Depends on | T91 |
@@ -48,3 +48,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #172 at 7c6f0b6. Hosted run 49470836177 passed. Round 3 assigned for disabled EditorConfig discovery.
 
 - in_review — APPROVE. Hosted run 49470836177 passed. Round 3 verified the diagnostic limits. The merged workflow preserves T96 holder races and read-only permissions.
+
+- done — PR #172 squash-merged at c42a3a4. Round 3 verified the diagnostic limits. The merged workflow preserves T96 holder races and read-only permissions.
