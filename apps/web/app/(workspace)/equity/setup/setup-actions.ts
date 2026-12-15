@@ -11,6 +11,7 @@ import {
   EquityLedgerReadError,
   readBoundEquityLedger,
 } from "../../../../lib/equity/ledger-read";
+import { recoverEquityProposal } from "../../../../lib/equity/proposal-recovery";
 import {
   EquityProposalSubmissionError,
   submitEquityProposal,
@@ -39,6 +40,10 @@ export type SetupOutcome =
   | { status: "proposed"; requestId: string }
   | { status: "uncertain"; submissionId: string; retryFailed?: boolean }
   | { status: "error"; message: string };
+
+export type SetupRecoveryAction = (
+  submissionId: string,
+) => ReturnType<typeof recoverEquityProposal>;
 
 export type DirectoryPage =
   | { message: string }
@@ -294,5 +299,18 @@ export function prepareSetup(
     }
   }
 
-  return { previewAction, directoryAction };
+  async function recoveryAction(submissionId: string) {
+    "use server";
+
+    return recoverEquityProposal({
+      company_id: selection.companyId,
+      actor_id: selection.userId,
+      membership_id: selection.membershipId,
+      membership_updated_at: selection.membershipUpdatedAt,
+      submission_id: submissionId,
+      intent: "post_native",
+    });
+  }
+
+  return { previewAction, directoryAction, recoveryAction };
 }

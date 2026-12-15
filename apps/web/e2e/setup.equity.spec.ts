@@ -44,13 +44,9 @@ async function submittedRequest(page: Page) {
   return request;
 }
 
-async function interceptFirstAcknowledgement(
-  page: Page,
-  replyAfterNavigation = false,
-) {
+async function interceptFirstAcknowledgement(page: Page) {
   const attempt = {
     recorded: false,
-    replied: false,
     submissions: 0,
     references: [] as { key: string; id: string | null }[],
   };
@@ -74,18 +70,12 @@ async function interceptFirstAcknowledgement(
       const response = await route.fetch({ timeout: 45_000 });
       try {
         attempt.recorded = response.ok();
-        if (replyAfterNavigation) {
-          await page.waitForURL("**/equity");
-          await route.fulfill({ response });
-        } else {
-          await route.abort();
-        }
-        attempt.replied = true;
+        await route.abort();
       } finally {
         await response.dispose();
       }
     } catch (error) {
-      if (!attempt.replied) await route.abort();
+      await route.abort();
       throw error;
     }
   });
@@ -460,13 +450,13 @@ test("setup retries a lost acknowledgement", async ({
   expect(new URL(page.url()).search).toBe("");
 });
 
-test("setup recovers the original request after navigation and reload", async ({
+test("setup recovers a lost acknowledgement after posting", async ({
   page,
   createCompany,
   createUser,
   authEnvironment,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(150_000);
   const companyId = await createCompany("Fictional Setup Recovery Company");
   const member = await createUser({
     companyId,
@@ -483,44 +473,16 @@ test("setup recovers the original request after navigation and reload", async ({
   await fillIssuer(page, "Fictional Recovery Issuer");
   await preview(page);
 
-  const attempt = await interceptFirstAcknowledgement(page, true);
+  const attempt = await interceptFirstAcknowledgement(page);
   await page.getByRole("button", { name: "Submit for review" }).press("Enter");
-  await expect.poll(() => attempt.recorded, { timeout: 45_000 }).toBe(true);
-  await expect(
-    page.getByRole("status").filter({ hasText: "Submitting the proposal" }),
-  ).toBeVisible();
-  const submissionId = attempt.references[0]?.id;
-  expect(submissionId).toMatch(/^[a-f0-9-]{36}$/u);
+  const submissionId = await unconfirmedSubmission(page);
+  expect(attempt.recorded).toBe(true);
   expect(attempt.references).toEqual([
     {
       key: expect.stringMatching(/^opencharter\.equity\.setup:[a-f0-9]{64}$/u),
       id: submissionId,
     },
   ]);
-
-  // A browser navigation can leave while the server action is pending.
-  await page.goto("/equity");
-  await expect.poll(() => attempt.replied).toBe(true);
-  await page.goto(setupPath);
-  const recovered = page.getByRole("region", {
-    name: "Setup submission unconfirmed",
-  });
-  await expect(
-    recovered.getByText(`Submission ${submissionId}.`, { exact: true }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "Back to Equity" }).click();
-  await page.waitForURL("**/equity");
-  await page.goto(setupPath);
-  await page.reload();
-  await expect(
-    recovered.getByText(`Submission ${submissionId}.`, { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Preview proposal" }),
-  ).toHaveCount(0);
-  expect(attempt.submissions).toBe(1);
-  expect(new URL(page.url()).search).toBe("");
-
   const { query } = authEnvironment;
   const requestId = query(`
     select id from public.equity_proposals
@@ -528,35 +490,78 @@ test("setup recovers the original request after navigation and reload", async ({
   `);
   expect(requestId).toMatch(/^[a-f0-9-]{36}$/u);
 
+  await page.getByRole("link", { name: "Back to Equity" }).click();
+  await page.waitForURL("**/equity");
+  expect(attempt.submissions).toBe(1);
+  await page.unroute("**/equity/setup");
+
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL("**/sign-in");
   await signIn(page, admin);
   await page.goto(setupPath);
+  const recovered = page.getByRole("region", {
+    name: "Recover setup submission",
+  });
   await expect(page.getByLabel("Issuer legal name")).toBeVisible();
   await expect(recovered).toHaveCount(0);
-  await page.getByRole("link", { name: "Review posting requests" }).click();
-  const request = page.getByRole("listitem").filter({
-    hasText: `Submission ${submissionId}`,
-  });
+  await approve(page, requestId, 1);
+  await page.reload();
   await expect(
-    request.getByRole("button", {
-      name: `Review request ${requestId}`,
-      exact: true,
-    }),
+    page.getByText("No pending posting requests at this revision."),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL("**/sign-in");
   await signIn(page, member);
   await page.goto(setupPath);
-  await recovered
-    .getByRole("button", { name: "Clear reference after administrator check" })
-    .click();
-  await expect(page.getByLabel("Issuer legal name")).toBeVisible();
+  const reference = recovered.getByText(`Submission ${submissionId}.`, {
+    exact: true,
+  });
+  const previewButton = page.getByRole("button", { name: "Preview proposal" });
+  const check = recovered.getByRole("button", {
+    name: "Check submission status",
+  });
+  const proceed = recovered.getByRole("button", { name: "Continue to setup" });
+  await expect(reference).toBeVisible();
+  await expect(previewButton).toHaveCount(0);
+
+  await page.route("**/equity/setup", async (route) => {
+    if (route.request().method() === "POST") await route.abort();
+    else await route.continue();
+  });
+  await check.press("Enter");
+  await expect(recovered.getByRole("alert")).toContainText(
+    "The submission is still unconfirmed.",
+  );
+  await expect(recovered.getByText(`Request ${requestId}.`)).toHaveCount(0);
+  await expect(proceed).toHaveCount(0);
+  await expect(previewButton).toHaveCount(0);
+  await page.unroute("**/equity/setup");
+
+  await page.reload();
+  await expect(reference).toBeVisible();
+  await check.press("Enter");
+  const receipt = recovered.getByRole("status");
+  await expect(receipt).toContainText("The proposal was approved and posted.");
+  await expect(receipt).toContainText(`Request ${requestId}.`);
+  await expect(receipt).toContainText("Prior ledger revision 0.");
+  await expect(page.getByText("Fictional Recovery Issuer")).toHaveCount(0);
+  await expect(previewButton).toHaveCount(0);
+  await expect(proceed).toBeVisible();
+
+  await proceed.press("Enter");
+  await expect(page.getByLabel("Record type")).toBeVisible();
   await expect(recovered).toHaveCount(0);
+  const url = new URL(page.url());
+  expect(url.pathname + url.search).toBe(setupPath);
   expect(
     query(`
       select count(*) from public.equity_proposals where company_id = '${companyId}';
+    `),
+  ).toBe("1");
+  expect(
+    query(`
+      select count(*) from public.equity_postings where company_id = '${companyId}';
     `),
   ).toBe("1");
 });

@@ -15,6 +15,7 @@ import type {
   DirectoryAction,
   SetupOutcome,
   SetupPreview,
+  SetupRecoveryAction,
 } from "./setup-actions";
 import { SetupFields, SetupIssueContext } from "./setup-fields";
 import type { SetupKind } from "./setup-input";
@@ -52,45 +53,98 @@ function subscribeToStorage(notify: () => void) {
 
 function clearRecovery(key: string, submissionId: string) {
   try {
-    if (sessionStorage.getItem(key) === submissionId) {
-      sessionStorage.removeItem(key);
-    }
+    if (sessionStorage.getItem(key) !== submissionId) return false;
+    sessionStorage.removeItem(key);
     return true;
   } catch {
     return false;
   }
 }
 
+type RecoveryResult = Awaited<ReturnType<SetupRecoveryAction>>;
+type ReceiptState = Extract<
+  RecoveryResult,
+  { status: "confirmed" }
+>["receipt"]["state"];
+
+const receiptMessages: Record<ReceiptState, string> = {
+  recorded: "The proposal is recorded and awaiting an administrator decision.",
+  stale: "The ledger advanced before a decision was recorded.",
+  rejected: "An administrator rejected the proposal.",
+  approved: "An administrator approved the proposal. Posting is unconfirmed.",
+  posted: "The proposal was approved and posted.",
+};
+
 function SetupRecovery({
   storageKey,
   submissionId,
+  recoveryAction,
 }: {
   storageKey: string;
   submissionId: string;
+  recoveryAction: SetupRecoveryAction;
 }) {
   const [clearFailed, setClearFailed] = useState(false);
+
+  async function checkSubmission(): Promise<RecoveryResult> {
+    try {
+      return await recoveryAction(submissionId);
+    } catch {
+      return { status: "unconfirmed" };
+    }
+  }
+
+  const [result, check, pending] = useActionState<RecoveryResult | null>(
+    checkSubmission,
+    null,
+  );
+  const receipt = result?.status === "confirmed" ? result.receipt : null;
+
   return (
     <section aria-labelledby="setup-recovery" className="grid gap-3">
       <h2 id="setup-recovery" className="text-lg font-semibold">
-        Setup submission unconfirmed
+        Recover setup submission
       </h2>
       <p className="wrap-anywhere">{`Submission ${submissionId}.`}</p>
-      <p>
-        Ask an administrator to match this submission ID to the original request
-        in the posting review queue before starting a new proposal.
-      </p>
-      <Button
-        variant="quiet"
-        className="w-fit"
-        onClick={() => {
-          if (clearRecovery(storageKey, submissionId)) window.location.reload();
-          else setClearFailed(true);
-        }}
-      >
-        Clear reference after administrator check
-      </Button>
-      {clearFailed && (
-        <p role="alert">The browser could not clear the recovery reference.</p>
+      {receipt ? (
+        <>
+          <div role="status" className="wrap-anywhere">
+            <p>{receiptMessages[receipt.state]}</p>
+            <p>{`Request ${receipt.request_id}.`}</p>
+            <p>{`Prior ledger revision ${receipt.expected_revision}.`}</p>
+          </div>
+          <Button
+            variant="quiet"
+            className="w-fit"
+            onClick={() => {
+              if (clearRecovery(storageKey, submissionId))
+                window.location.reload();
+              else setClearFailed(true);
+            }}
+          >
+            Continue to setup
+          </Button>
+          {clearFailed && (
+            <p role="alert">
+              The browser could not clear the recovery reference.
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <form action={check}>
+            <Button type="submit" variant="primary" disabled={pending}>
+              Check submission status
+            </Button>
+          </form>
+          {pending && <p role="status">Checking the submission…</p>}
+          {!pending && result?.status === "unconfirmed" && (
+            <p role="alert">
+              The submission is still unconfirmed. The reference is saved in
+              this tab. Check again to continue.
+            </p>
+          )}
+        </>
       )}
     </section>
   );
@@ -209,8 +263,8 @@ function Confirmation({
         <div role="alert" className="grid gap-2 wrap-anywhere">
           <p>{`Submission unconfirmed. Submission ${outcome.submissionId}.`}</p>
           <p>
-            Retry the same submission from this preview. You can also find the
-            submission ID here after returning to setup in this tab.
+            Retry the same submission from this preview. You can also check
+            its status after returning to setup in this tab.
           </p>
           {outcome.retryFailed && (
             <p>The retry could not confirm the original submission.</p>
@@ -333,6 +387,7 @@ export function SetupForm({
   canUseDirectory,
   previewAction,
   directoryAction,
+  recoveryAction,
 }: {
   recoveryScope: string;
   kinds: readonly SetupKind[];
@@ -340,6 +395,7 @@ export function SetupForm({
   canUseDirectory: boolean;
   previewAction: PreviewAction;
   directoryAction: DirectoryAction;
+  recoveryAction: SetupRecoveryAction;
 }) {
   const [kind, setKind] = useState<SetupKind>(kinds[0] ?? "issuer");
   const [activeSubmission, setActiveSubmission] = useState<string>();
@@ -351,7 +407,14 @@ export function SetupForm({
   );
   if (saved === undefined) return null;
   if (saved && saved !== activeSubmission) {
-    return <SetupRecovery storageKey={storageKey} submissionId={saved} />;
+    return (
+      <SetupRecovery
+        key={saved}
+        storageKey={storageKey}
+        submissionId={saved}
+        recoveryAction={recoveryAction}
+      />
+    );
   }
 
   return (

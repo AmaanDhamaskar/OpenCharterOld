@@ -52,11 +52,18 @@ resend the exact preview with the original submission ID.
 Before sending the proposal, setup saves the submission ID in this tab for
 the signed-in user and company. Returning to setup in the same tab after
 navigation or reload shows that ID in place of a new form. The browser
-stores only the submission ID under a scoped key. Ask an administrator to
-match the ID to the original request in the posting review queue, then use
-**Clear reference after administrator check** to continue. For a draft that
-has not been sent, reload and prepare a fresh preview if the ledger, access
-or selected profile changed.
+stores only the submission ID under a scoped key. Choose **Check submission
+status** to look up the original request with your current Equity access and
+the grant used to submit it. A verified receipt shows the request ID, prior
+revision and recorded state, even after an administrator decides the request
+or another posting advances the ledger. Choose **Continue to setup** to clear
+the reference after seeing the receipt.
+
+If the status is unconfirmed, the reference stays in this tab and setup keeps
+the new proposal form closed. You can check again. The status check only
+reads the [historical proposal receipt](equity-submission.md#recover-a-historical-submission).
+For a draft that has not been sent, reload and prepare a fresh preview if the
+ledger, access or selected profile changed.
 
 Setup reuses the [native builders](equity-setup-builders.md), [proposal
 submission](equity-submission.md) and [administrator review](equity-posting-review.md).
