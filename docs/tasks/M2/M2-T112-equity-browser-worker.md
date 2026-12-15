@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned default production browser coverage for the real Equity listener. Preserve vault opt-in, key isolation and all existing verification checks.
 
 - in_review — PR #189 at f7093e8. Hosted run 49492591333 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49492591333 passed. Round 1 confirmed the live worker rejected unauthenticated and malformed requests and both health checks passed. 35 authenticated browser tests passed. Default tests require Linux Docker 28 or later. Optional vault binaries were outside this run.
