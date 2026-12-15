@@ -6,14 +6,16 @@ journal is the application audit trail. `runWithAgentPrivacy` in
 
 ## Integration
 
-- Call the boundary immediately before each operation on the concrete compiled graph or chat
-  model. Pass that instance, the exact call options and a function that starts the operation.
-  Check before fresh invocations, checkpoint or state operations, resumes, retries and every
-  nested model or graph call. Keep stream creation and consumption within the guarded function.
-- Build graphs, models and options in trusted worker code. Use plain options and no callbacks
-  on applications' graph nodes, bound runnables or model adapters. Use typed graph updates or
-  custom events for progress. LangGraph message and tool stream modes add internal handlers
-  that can reach a nested call. Review those modes before supporting them at this boundary.
+- Call `runWithAgentPrivacy(instance, method, ...args)` with the concrete compiled state graph
+  or chat model. Use it for every supported entry, including fresh invocations, resumes,
+  retries, nested calls and checkpoint operations. The boundary supports `invoke` on both
+  targets, `generate` and `generatePrompt` on chat models, and `getState` and `updateState`
+  on compiled state graphs. It checks callbacks in the supplied options and in the separate
+  positional chat generation argument before starting the operation.
+- Build graphs, models and plain options in trusted worker code. Keep callbacks out of graph
+  nodes and provider adapters. Use typed graph updates or custom events for progress. The
+  boundary denies graph message and tool stream modes because LangGraph adds callbacks for
+  them. Lazy streaming and state history need guarded creation and consumption before use.
 - Use separate provider and checkpoint transports through their existing authorization and
   configuration. The guard covers implicit tracing. Provider requests still need the model
   spend and authorization checks, and checkpoint operations still need tenant scope and
@@ -34,8 +36,9 @@ the existing inert context so it can still use the graph's state and stream conf
 
 ## Runtime limits
 
-Use the Node LangGraph entry point in the private worker. Keep environment and instance
-configuration stable during a run. Each operation entry rechecks the current settings,
+The boundary loads the Node LangGraph entry point to initialize the shared async-local
+storage in the private worker. Keep environment and instance configuration stable during
+a run. Each operation entry rechecks the current settings,
 including when a run resumes. The disabled async context also suppresses the pinned Core
 tracer during asynchronous work. Global settings such as `LANGCHAIN_VERBOSE` can be read
 later inside upstream code independently of that context. The guard assumes trusted
@@ -47,7 +50,8 @@ It provides no general network or logging sandbox.
 
 - LangChain Core 1.5.5 (MIT) combines call and instance callbacks with the ambient runnable
   config, resolves tracing from the shared context and environment, and can add console and
-  configure-hook callbacks. [Callback manager][callbacks] and [flag resolution][flags].
+  configure-hook callbacks. Its generation methods also accept positional callbacks.
+  [Callback manager][callbacks], [flag resolution][flags] and [chat methods][chat].
 - LangGraph 1.8.1 (MIT) initializes Node async-local storage and configures the real compiled
   graph through Core's callback manager. [Node entry point][node] and [Pregel runtime][pregel].
 - LangSmith 0.14.6 (MIT) is already transitive. Its shared context and client can choose
@@ -59,6 +63,7 @@ console sinks and check that callbacks remain idle under hostile configuration.
 
 [callbacks]: https://github.com/langchain-ai/langchainjs/blob/%40langchain/core%401.5.5/libs/langchain-core/src/callbacks/manager.ts
 [flags]: https://github.com/langchain-ai/langchainjs/blob/%40langchain/core%401.5.5/libs/langchain-core/src/utils/callbacks.ts
+[chat]: https://github.com/langchain-ai/langchainjs/blob/%40langchain/core%401.5.5/libs/langchain-core/src/language_models/chat_models.ts
 [node]: https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/index.ts
 [pregel]: https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/pregel/index.ts
 [context]: https://github.com/langchain-ai/langsmith-sdk/blob/v0.14.6/js/src/singletons/traceable.ts

@@ -1,14 +1,16 @@
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { CallbackManager } from "@langchain/core/callbacks/manager";
 import {
   registerConfigureHook,
   setContextVariable,
 } from "@langchain/core/context";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
+import { StringPromptValue } from "@langchain/core/prompt_values";
 import type { RunnableConfig } from "@langchain/core/runnables";
 import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
 import { FakeChatModel } from "@langchain/core/utils/testing";
-import { END, START, StateGraph } from "@langchain/langgraph";
+import { END, MemorySaver, START, StateGraph } from "@langchain/langgraph";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { runWithAgentPrivacy } from "./runtime";
@@ -17,12 +19,14 @@ const prompt = "Fictional private prompt";
 const state = z.object({ prompt: z.string(), answer: z.string().optional() });
 
 async function invokeChat(model: BaseChatModel, options?: RunnableConfig) {
-  return runWithAgentPrivacy(model, options, () =>
-    model.invoke(prompt, options),
-  );
+  return runWithAgentPrivacy(model, "invoke", prompt, options);
 }
 
-function buildGraph(model: BaseChatModel, beforeChat?: () => Promise<void>) {
+function buildGraph(
+  model: BaseChatModel,
+  beforeChat?: () => Promise<void>,
+  checkpointer?: MemorySaver,
+) {
   return new StateGraph(state)
     .addNode("chat", async () => {
       await beforeChat?.();
@@ -31,16 +35,14 @@ function buildGraph(model: BaseChatModel, beforeChat?: () => Promise<void>) {
     })
     .addEdge(START, "chat")
     .addEdge("chat", END)
-    .compile();
+    .compile({ checkpointer });
 }
 
 async function invokeGraph(
   graph: ReturnType<typeof buildGraph>,
   options?: RunnableConfig,
 ) {
-  return runWithAgentPrivacy(graph, options, () =>
-    graph.invoke({ prompt }, options),
-  );
+  return runWithAgentPrivacy(graph, "invoke", { prompt }, options);
 }
 
 describe("private agent runtime", () => {
@@ -80,22 +82,53 @@ describe("private agent runtime", () => {
     }
   });
 
-  it("loads under Node's native TypeScript execution", () => {
+  it("retains and restores the shared context under native Node execution", () => {
     const moduleUrl = new URL("./runtime.ts", import.meta.url).href;
+    const cwd = fileURLToPath(new URL("../../", import.meta.url));
     const script = `
       globalThis.fetch = () => {
         process.exitCode = 1;
         throw new Error("Unexpected network request");
       };
       const { runWithAgentPrivacy } = await import(process.argv[1]);
-      if (runWithAgentPrivacy({}, undefined, () => "ready") !== "ready") {
-        process.exitCode = 1;
+      const { AsyncLocalStorageProviderSingleton } =
+        await import("@langchain/core/singletons");
+      const { FakeChatModel } = await import("@langchain/core/utils/testing");
+      const storage = AsyncLocalStorageProviderSingleton.getInstance();
+      const model = new FakeChatModel({});
+      const generate = model._generate.bind(model);
+      model._generate = async (...args) => {
+        const active = storage.getStore();
+        await Promise.resolve();
+        if (active?.tracingEnabled !== false || storage.getStore() !== active) {
+          throw new Error("Disabled tracing context was lost");
+        }
+        return generate(...args);
+      };
+
+      const pending = runWithAgentPrivacy(model, "invoke", "ready");
+      if (storage.getStore() !== undefined || (await pending).content !== "ready") {
+        throw new Error("Root call did not restore the outer scope");
+      }
+      if (storage.getStore() !== undefined) {
+        throw new Error("Root call leaked its context");
+      }
+
+      const caller = { tracingEnabled: false };
+      await storage.run(caller, async () => {
+        await runWithAgentPrivacy(model, "invoke", "ready");
+        if (storage.getStore() !== caller) {
+          throw new Error("Nested call did not preserve the caller context");
+        }
+      });
+      if (storage.getStore() !== undefined) {
+        throw new Error("Nested call leaked its context");
       }
     `;
     const child = spawnSync(
       process.execPath,
       ["--input-type=module", "--eval", script, moduleUrl],
-      { env: {}, stdio: "ignore", timeout: 4_000 },
+      { cwd, env: {}, stdio: "ignore", timeout: 4_000 },
     );
     expect(child.status).toBe(0);
   });
@@ -173,6 +206,91 @@ describe("private agent runtime", () => {
     ).rejects.toMatchObject(diagnostic);
   });
 
+  it("denies positional chat callbacks before either generation method starts", () => {
+    const model = new FakeChatModel({});
+    const generate = vi.spyOn(model, "generate");
+    const generatePrompt = vi.spyOn(model, "generatePrompt");
+    const promptValues = [new StringPromptValue(prompt)];
+    const diagnostic = "AGENT_RUNTIME_UNSAFE_CALLBACKS";
+
+    expect(() =>
+      runWithAgentPrivacy(model, "generate", [[prompt]], undefined, callbacks),
+    ).toThrow(diagnostic);
+    expect(() =>
+      runWithAgentPrivacy(
+        model,
+        "generatePrompt",
+        promptValues,
+        ["fixture stop"],
+        CallbackManager.fromHandlers(callbacks[0]),
+      ),
+    ).toThrow(diagnostic);
+    expect(generate).not.toHaveBeenCalled();
+    expect(generatePrompt).not.toHaveBeenCalled();
+  });
+
+  it("runs guarded chat generation with safe options and callbacks", async () => {
+    const model = new FakeChatModel({});
+    await expect(
+      runWithAgentPrivacy(model, "generate", [[prompt]], {}, []),
+    ).resolves.toMatchObject({ generations: [[{ text: prompt }]] });
+    await expect(
+      runWithAgentPrivacy(
+        model,
+        "generatePrompt",
+        [new StringPromptValue(prompt)],
+        ["fixture stop"],
+        new CallbackManager(),
+      ),
+    ).resolves.toMatchObject({ generations: [[{ text: "fixture stop" }]] });
+  });
+
+  it("checks state operation options before using the checkpointer", async () => {
+    const model = new FakeChatModel({});
+    const graph = buildGraph(model, undefined, new MemorySaver());
+    const config = { configurable: { thread_id: "fictional-thread" } };
+    const getState = vi.spyOn(graph, "getState");
+    const updateState = vi.spyOn(graph, "updateState");
+    const unsafe = { ...config, callbacks };
+    const diagnostic = "AGENT_RUNTIME_UNSAFE_CALLBACKS";
+
+    expect(() => runWithAgentPrivacy(graph, "getState", unsafe)).toThrow(
+      diagnostic,
+    );
+    expect(() =>
+      runWithAgentPrivacy(graph, "updateState", unsafe, { prompt }),
+    ).toThrow(diagnostic);
+    expect(getState).not.toHaveBeenCalled();
+    expect(updateState).not.toHaveBeenCalled();
+
+    await invokeGraph(graph, config);
+    await runWithAgentPrivacy(graph, "updateState", config, {
+      answer: "Fictional update",
+    });
+    const snapshot = await runWithAgentPrivacy(graph, "getState", config);
+    expect(snapshot.values).toEqual({ prompt, answer: "Fictional update" });
+  });
+
+  it("denies callback-backed graph stream modes before invocation", () => {
+    const graph = buildGraph(new FakeChatModel({}));
+    const invoke = vi.spyOn(graph, "invoke");
+    const options = { streamMode: "messages" } as const;
+    expect(() =>
+      runWithAgentPrivacy(graph, "invoke", { prompt }, options),
+    ).toThrow("AGENT_RUNTIME_UNSAFE_CALLBACKS");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("denies a runnable binding in place of a concrete model", () => {
+    const model = new FakeChatModel({});
+    const bound = model.withConfig({ callbacks });
+    const invoke = vi.spyOn(bound, "invoke");
+    expect(() => runWithAgentPrivacy(bound, "invoke", prompt)).toThrow(
+      "AGENT_RUNTIME_UNSUPPORTED_OPERATION",
+    );
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it("denies inherited callbacks in a disabled context", async () => {
     const model = new FakeChatModel({});
     const graph = buildGraph(model);
@@ -211,7 +329,7 @@ describe("private agent runtime", () => {
     await expect(invokeChat(model)).rejects.toMatchObject(diagnostic);
     const options = { debug: true };
     expect(() =>
-      runWithAgentPrivacy(graph, options, () => graph.invoke({ prompt })),
+      runWithAgentPrivacy(graph, "invoke", { prompt }, options),
     ).toThrow("AGENT_RUNTIME_UNSAFE_DIAGNOSTICS");
   });
 
