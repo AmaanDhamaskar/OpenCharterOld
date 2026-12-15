@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T89-stock-vesting |
 | Base | milestone/M2 |
 | Depends on | T16, T18, T75 |
@@ -24,6 +24,7 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 - [ ] Report restricted stock issuances, including direct RSA vesting and T75 early exercise. Connect each current lot to original evidence. Preserve source, date and vested and unvested quantities with exact split adjustments where supported. Distinguish original amounts from current balances after movements. Keep ambiguous allocations explicitly unresolved, never infer release. Retain historical triggers after disposition for T21. Bound aggregate schedule and lineage work and preserve exact quantities.
 - [ ] Verify Lumen RSA, fractional and dated vesting with acceleration, early exercise, full and partial dispositions, successor chains, split and transfer, uncertain allocations and work limits. Check every current quantity against stock replay. Document how T20 consumes results and T21 identifies potential 83(b) reviews.
+- [ ] Handle split adjustments against each applicable T18 precision policy. Cover terms-only cumulative rounding (10 shares, two-for-one, then 3 accelerated), fractional terms and explicit rows. Preserve original evidence, T16 quantities and valid legacy rounding. Resolve exact supported amounts and identify unsupported precision explicitly with the movement ID. Do not turn unrelated invalid or excessive transactions into successful calculations.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
@@ -46,3 +47,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 assigned for dated acceleration units. Cover pre-split, same-day and subsequent changes, reverse splits and exact or explicitly unsupported normalization.
 
 - in_review — PR #170 at 43c1efb. Hosted run 49470946970 passed. Round 3 assigned to verify dated split and acceleration amounts.
+
+- changes_requested — Review 3. Orchestrator decision after reading the full diff — Revise the legacy schedule boundary. A whole-share T18 schedule can reject the fractional equivalent of a valid later acceleration, which currently removes the whole position from review.
