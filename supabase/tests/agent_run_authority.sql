@@ -229,7 +229,7 @@ begin
     reset role;
   end loop;
   perform pg_temp.agent_authority_assert(not has_function_privilege('authenticated',
-    'opencharter_private.require_interactive_agent_grant(uuid,uuid,uuid,timestamptz,text,text)', 'execute'),
+    'opencharter_private.require_interactive_agent_grant(uuid,uuid,uuid,timestamptz,text,text,boolean)', 'execute'),
     'authority helper has no direct execute grant');
 
   select * into strict other_grant from public.memberships where id = pg_temp.agent_authority_id('away-admin');

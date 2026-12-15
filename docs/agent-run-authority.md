@@ -30,8 +30,9 @@ session owned by the actor. Sign-out, session expiry, account deletion, a ban in
 accounts block access. The request ID and run UUID are identifiers. Every request needs the user's
 current authority. [Supabase sessions](https://supabase.com/docs/guides/auth/sessions)
 
-The private grant check locks the exact membership, Auth account and session in that order. It uses
-read committed isolation and confirms authority on the locked rows. A unique request key
+Run creation takes a key-share lock on the company first, following the lock order used by access
+changes. The private grant check then locks the exact membership, Auth account and session in that
+order. It uses read committed isolation and confirms authority on the locked rows. A unique request key
 serializes concurrent creation. The create RPC rechecks time-sensitive Auth conditions after any
 wait on that key. Locks last through the transaction. A grant edit advances the membership version.
 Restoring its former role or scope or inviting the actor back leaves existing runs bound to the
@@ -46,3 +47,8 @@ apply. [Registry storage](agent-runs.md)
 The database runner automatically includes the rollback suite. There are no deployment settings
 or new dependencies. The migration code uses the repository's AGPL-3.0-or-later licence.
 [Database suite](../supabase/tests/agent_run_authority.sql)
+
+The verify workflow also runs a two-session regression in a disposable Postgres container. It waits
+until run creation blocks behind the company lock, then commits an approved revocation and verifies
+that the stale grant creates no run. Run it with `bash scripts/db/agent_run_authority_race.sh` when
+the workflow's pinned Supabase Postgres image is available locally.

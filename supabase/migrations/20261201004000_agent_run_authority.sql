@@ -40,7 +40,7 @@ $$;
 -- Compare the expected grant under a share lock, including after waiting for any edit.
 create function opencharter_private.require_interactive_agent_grant(
   p_company_id uuid, p_actor_id uuid, p_membership_id uuid, p_membership_updated_at timestamptz,
-  p_workspace_scope text, p_task text
+  p_workspace_scope text, p_task text, p_lock_company boolean default false
 )
 returns uuid
 language plpgsql
@@ -71,6 +71,22 @@ begin
   session_id := (claims ->> 'session_id')::uuid;
   if actor is distinct from p_actor_id then
     raise exception 'Agent run authority unavailable' using errcode = '42501';
+  end if;
+
+  if p_lock_company then
+    -- Grant mutations lock the company before membership. Take the same path
+    -- before the insert would acquire this key-share lock through its foreign key.
+    -- Require the actor's exact grant before waiting on the tenant's row.
+    perform 1 from public.companies as c
+    where c.id = p_company_id and exists (
+      select 1 from public.memberships as m
+      where m.company_id = c.id and m.user_id = actor
+        and m.id = p_membership_id and m.updated_at = p_membership_updated_at
+    )
+    for key share of c;
+    if not found then
+      raise exception 'Agent run authority unavailable' using errcode = '42501';
+    end if;
   end if;
 
   -- Match the core interactive catalogue and the database's role ceilings.
@@ -129,7 +145,8 @@ declare
   actor uuid;
 begin
   actor := opencharter_private.require_interactive_agent_grant(
-    p_company_id, p_actor_id, p_membership_id, p_membership_updated_at, p_workspace_scope, p_task
+    p_company_id, p_actor_id, p_membership_id, p_membership_updated_at, p_workspace_scope, p_task,
+    p_lock_company => true
   );
   if p_request_id is null then
     raise exception 'Agent run requires a request ID' using errcode = '22023';
@@ -193,7 +210,7 @@ end;
 $$;
 
 revoke all on function
-  opencharter_private.require_interactive_agent_grant(uuid, uuid, uuid, timestamptz, text, text),
+  opencharter_private.require_interactive_agent_grant(uuid, uuid, uuid, timestamptz, text, text, boolean),
   public.create_agent_run(uuid, uuid, uuid, timestamptz, text, text, uuid),
   public.read_agent_run(uuid, uuid, uuid, timestamptz, text, text, uuid)
 from public, anon, authenticated, service_role;
