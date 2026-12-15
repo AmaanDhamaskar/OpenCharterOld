@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T40-simulation-engine |
 | Base | milestone/M2 |
-| Depends on | T07, T08, T09, T10, T11, T20, T49, T50, T93, T97, T100, T101 |
+| Depends on | T07, T08, T09, T10, T11, T20, T49, T50, T93, T97, T100, T101, T105 |
 | Requirements | EQ-12, EQ-13, EQ-16, EQ-17 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T100 for priced pool scenarios, including the difference between rounded allocations and assumed aggregate issuance. Keep the fixed SAFE route through T50.
 
 - todo — Use T101 for notes when the confirmed quote is independent of note issuance. Expose assumptions, supported combinations and exact residuals.
+
+- todo — Use T105 for the SAFE ownership route with T50 and T93. Preserve all intermediate results and trace evidence in the end-to-end golden examples.
