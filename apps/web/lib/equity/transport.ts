@@ -1,11 +1,15 @@
 import "server-only";
 
 import { equityWireLimits } from "@opencharter/core";
+import { PROPOSAL_JSON_MAX_BYTES } from "@opencharter/equity/server";
 import { validateHeaderValue } from "node:http";
 import { connect as connectTcp, isIP } from "node:net";
 import { Duplex } from "node:stream";
 import { connect as connectTls } from "node:tls";
-import { PrivateWorkerResponseError } from "../private-worker";
+import {
+  privateWorkerEndpoint,
+  PrivateWorkerResponseError,
+} from "../private-worker";
 
 const HEADER_LIMIT = 16 * 1024;
 const holderResponseBytes = 1024 * 1024;
@@ -159,8 +163,34 @@ export function postHolderWorker(
   );
 }
 
+const instrumentPaths = {
+  list: "/holder/instruments",
+  confirm: "/holder/instruments/confirm",
+} as const;
+
+export const holderInstrumentConfirmationBytes = 394_240;
+
+export function postHolderInstrumentWorker(
+  operation: keyof typeof instrumentPaths,
+  bearer: string,
+  body: Uint8Array,
+  signal: AbortSignal,
+) {
+  const path = instrumentPaths[operation];
+  return postWorker(
+    path,
+    operation === "list"
+      ? PROPOSAL_JSON_MAX_BYTES
+      : holderInstrumentConfirmationBytes,
+    privateWorkerEndpoint(path),
+    bearer,
+    body,
+    signal,
+  );
+}
+
 function postWorker(
-  path: "/equity" | "/holder",
+  path: Parameters<typeof privateWorkerEndpoint>[0],
   bodyLimit: number,
   endpoint: URL,
   bearer: string,

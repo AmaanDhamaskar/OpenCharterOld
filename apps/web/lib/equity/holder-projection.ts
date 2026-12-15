@@ -2,11 +2,13 @@ import "server-only";
 
 import { decodeProposalJsonBytes } from "@opencharter/equity/server";
 import { z } from "zod";
-import { supabaseConfig } from "../auth/config";
-import { getEquityWorkerSession } from "../auth/session";
 import { privateWorkerEndpoint } from "../private-worker";
-import { adminSnapshot, mapping } from "./holder-mapping-input";
-import { HolderMappingError, postHolderRpc } from "./holder-mapping-transport";
+import {
+  readHolderBinding,
+  requireOriginalHolderSession,
+  verifyHolderSession,
+} from "./holder-authority";
+import { HolderMappingError } from "./holder-mapping-transport";
 import {
   holderProjectionInput,
   holderProjectionResponse,
@@ -14,7 +16,6 @@ import {
 import { postHolderWorker } from "./transport";
 
 const deadlineMs = 30_000;
-const selfSnapshot = z.union([adminSnapshot, mapping.nullable()]);
 const messages = {
   invalid_request: "The holder positions request is invalid.",
   unauthenticated: "Sign in to access holder positions.",
@@ -32,79 +33,6 @@ export class HolderProjectionError extends Error {
 }
 
 type Selection = z.infer<typeof holderProjectionInput>;
-type Activity = { signal: AbortSignal; check: () => void };
-
-async function verifySelection(
-  selection: Selection,
-  { signal, check }: Activity,
-) {
-  const config = supabaseConfig();
-  if (!config) throw new HolderProjectionError("unavailable");
-
-  const session = await getEquityWorkerSession(signal, check);
-  check();
-  if (session.status !== "authorized")
-    throw new HolderProjectionError(session.status);
-  if (
-    session.verified.user.is_anonymous !== false ||
-    session.expiry <= Date.now()
-  ) {
-    throw new HolderProjectionError("unauthenticated");
-  }
-  if (
-    session.companyId !== selection.company_id ||
-    session.verified.user.id !== selection.actor_id
-  ) {
-    throw new HolderProjectionError("forbidden");
-  }
-
-  return { ...config, bearer: session.bearer, expiry: session.expiry };
-}
-
-type Connection = Awaited<ReturnType<typeof verifySelection>>;
-
-async function readSelf(
-  selection: Selection,
-  connection: Connection,
-  { signal, check }: Activity,
-) {
-  const checkSession = () => {
-    check();
-    if (connection.expiry <= Date.now())
-      throw new HolderProjectionError("unauthenticated");
-  };
-
-  // T81 proves the current exact grant for this verified caller on every lookup.
-  const payload = await postHolderRpc(
-    connection,
-    "read",
-    {
-      p_company_id: selection.company_id,
-      p_actor_id: selection.actor_id,
-      p_actor_membership_id: selection.membership_id,
-      p_actor_membership_updated_at: selection.membership_updated_at,
-      p_recipient_id: selection.actor_id,
-    },
-    signal,
-    checkSession,
-  );
-  const parsed = selfSnapshot.safeParse(payload);
-  if (!parsed.success) throw new HolderProjectionError("unavailable");
-
-  const { data } = parsed;
-  const binding = data && "mapping" in data ? data.mapping : data;
-  if (
-    !binding?.recipient_verified ||
-    binding.company_id !== selection.company_id ||
-    binding.recipient_id !== selection.actor_id ||
-    binding.recipient_membership_id !== selection.membership_id ||
-    binding.recipient_membership_updated_at !== selection.membership_updated_at
-  ) {
-    throw new HolderProjectionError("forbidden");
-  }
-  checkSession();
-  return binding;
-}
 
 /** Read positions for the selected workspace's current signed-in holder. */
 export async function readHolderProjection(
@@ -126,8 +54,8 @@ export async function readHolderProjection(
 
   async function read(selection: Selection) {
     const endpoint = privateWorkerEndpoint("/holder");
-    const original = await verifySelection(selection, activity);
-    const before = await readSelf(selection, original, activity);
+    const original = await verifyHolderSession(selection, activity);
+    const before = await readHolderBinding(selection, original, activity);
     const body = Buffer.from(JSON.stringify(selection));
     check();
     const bytes = await postHolderWorker(
@@ -151,16 +79,9 @@ export async function readHolderProjection(
       throw new HolderProjectionError("unavailable");
     }
 
-    const current = await verifySelection(selection, activity);
-    if (
-      current.bearer !== original.bearer ||
-      current.expiry !== original.expiry ||
-      current.key !== original.key ||
-      current.url !== original.url
-    ) {
-      throw new HolderProjectionError("unauthenticated");
-    }
-    const after = await readSelf(selection, current, activity);
+    const current = await verifyHolderSession(selection, activity);
+    requireOriginalHolderSession(original, current);
+    const after = await readHolderBinding(selection, current, activity);
     if (
       mappingId !== after.mapping_id ||
       stakeholderId !== after.stakeholder_id

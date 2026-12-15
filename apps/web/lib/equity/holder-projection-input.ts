@@ -1,9 +1,9 @@
 import "server-only";
 
 import { z } from "zod";
-import { reviewSelection, reviewTimestamp } from "./review-input";
+import { holderSelectionInput } from "./holder-authority";
 
-const uuid = reviewSelection.shape.company_id.length(36);
+const uuid = holderSelectionInput.shape.company_id;
 const date = z.iso.date().refine((value) => !value.startsWith("0000-"));
 const ocfId = z.string().min(1);
 
@@ -22,11 +22,7 @@ const position = {
   shares: whole,
 };
 
-export const holderProjectionInput = z.strictObject({
-  company_id: uuid,
-  actor_id: uuid,
-  membership_id: uuid,
-  membership_updated_at: reviewTimestamp,
+export const holderProjectionInput = holderSelectionInput.extend({
   as_of: date,
 });
 
