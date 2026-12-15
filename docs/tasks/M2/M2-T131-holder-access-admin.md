@@ -40,3 +40,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 1 assigned at 9a80e7d. Require a confirmed end of the membership list, validate all confirmation values and test capped results and denials.
 
 - in_review — PR #215 at 466e395. Hosted run 49535593398 passed. Independent round 2 assigned for capped recipient lookup and Zod confirmation checks.
+
+- in_review — APPROVE. Hosted run 49535593398 passed. Round 2 verified paginated email lookup, explicit approval, grant versions, revocation and independent denial of wider ledger and document access.
