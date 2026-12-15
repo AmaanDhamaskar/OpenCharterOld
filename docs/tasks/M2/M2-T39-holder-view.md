@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T39-holder-view |
 | Base | milestone/M2 |
-| Depends on | T38, T36, T81, T94, T107, T108, T114, T115, T119 |
+| Depends on | T38, T36, T81, T94, T107, T108, T114, T115, T119, T123 |
 | Requirements | EQ-7, EQ-10, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use the T115 active holder checks in addition to T107 and T114.
 
 - todo — Use T119 for holder-only positions. Keep T114 document checks independent of the projection.
+
+- todo — Use T123 for server-only instrument choices and delivery. Check T114 deployment prerequisites and cover the actual authorized and denied paths in the browser.

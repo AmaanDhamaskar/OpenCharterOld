@@ -183,7 +183,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T36](M2/M2-T36-plans-and-grants.md) | Present vesting, equity pools and grant review | todo | `task/M2-T36-plans-and-grants` | 0 | Wait for T18, T19, T21, T35. |
 | [M2-T37](M2/M2-T37-grant-packets.md) | Prepare grant packets and an approval-bound signature handoff | todo | `task/M2-T37-grant-packets` | 0 | Wait for T36, T24. |
 | [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | done | `task/M2-T38-holder-access` | 2 | PR #182 squash-merged at b6fd1c6. Round 2 confirmed both isolation fixes. Founder B has 3,925,000 shares and 50,000 vested and 250,000 unvested options. T108 handles document authorization separately. |
-| [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Use T119 for holder-only positions. Keep T114 document checks independent of the projection. |
+| [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Use T123 for server-only instrument choices and delivery. Check T114 deployment prerequisites and cover the actual authorized and denied paths in the browser. |
 | [M2-T40](M2/M2-T40-simulation-engine.md) | Compose deterministic dilution and exit scenarios | in_progress | `task/M2-T40-simulation-engine` | 0 | Exclusive equity API assignment. Compose verified T120 openings and explicit example openings with the confirmed financing calculators. Use strict JSON contracts for T41 and T44. Preserve exact values and reject unsupported combinations. |
 | [M2-T41](M2/M2-T41-simulator-controls.md) | Build the interactive Equity simulator | todo | `task/M2-T41-simulator-controls` | 0 | Wait for T03, T35, T40. |
 | [M2-T42](M2/M2-T42-scenario-language.md) | Translate financing questions to confirmed simulator inputs | todo | `task/M2-T42-scenario-language` | 0 | Wait for T40, T41. |
@@ -267,6 +267,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T120](M2/M2-T120-scenario-baseline.md) | Derive the simulator opening balances from an approved cap table | done | `task/M2-T120-scenario-baseline` | 1 | PR #195 squash-merged at 83e9192. Mergeability rechecked with no file overlap. Lumen reconciles 10,000,000 diluted shares on both axes, with USD 200,000 and USD 800,000 SAFEs separate. |
 | [M2-T121](M2/M2-T121-lifecycle-builders.md) | Build and replay native security and plan changes | changes_requested | `task/M2-T121-lifecycle-builders` | 1 | Assigned all three replay fixes and counterexample tests on b1e154b. |
 | [M2-T122](M2/M2-T122-equity-workspace-grant.md) | Verify the current workspace and exact Equity grant in one query | done | `task/M2-T122-equity-workspace-grant` | 1 | PR #197 squash-merged at 1024dc6. The current default company and exact caller grant share one database snapshot. Verified all five roles, lower and higher company membership, active accounts and microsecond versions. |
+| [M2-T123](M2/M2-T123-holder-instrument-client.md) | Verify holder instruments around audited vault delivery | todo | `task/M2-T123-holder-instrument-client` | 0 | Separate the T114 server delivery checks from T39 holder and mapping pages. |
 
 ## Local verification environment
 
