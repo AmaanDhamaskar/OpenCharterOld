@@ -1,16 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import classHistory from "../../../../packages/equity/test/golden/class-history.json";
+import seriesA from "../../../../packages/equity/test/golden/safe-published-series-a.json";
 import { getEquityLedgerSession } from "../auth/session";
 import {
   listPrivateScenarios,
   openPrivateScenario,
+  replayPrivateScenarios,
 } from "./private-scenario-reader";
+import { createSeriesAPreset } from "./simulator-preset";
 
-const { getUser } = vi.hoisted(() => ({ getUser: vi.fn() }));
+const { getUser, verifyWorkspace } = vi.hoisted(() => ({
+  getUser: vi.fn(),
+  verifyWorkspace: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("../auth/config", () => ({
   supabaseConfig: () => ({ url: "https://synthetic.example", key: "fake-key" }),
 }));
-vi.mock("../auth/session", () => ({ getEquityLedgerSession: vi.fn() }));
+vi.mock("../auth/session", () => ({
+  getEquityLedgerSession: vi.fn(),
+  getEquityWorkerSession: verifyWorkspace,
+}));
 vi.mock("../auth/supabase", () => ({
   createSessionClient: async () => ({ auth: { getUser } }),
 }));
@@ -54,7 +64,11 @@ const scenario = {
   },
 };
 
-function object(revision: number, position: number) {
+function object(
+  revision: number,
+  position: number,
+  payload?: { id: string; object_type: string },
+) {
   const ocfId = "fictional-" + revision + "-" + position;
   return {
     company_id: companyId,
@@ -62,9 +76,9 @@ function object(revision: number, position: number) {
     ledger_revision: String(revision),
     position,
     source: "native",
-    object_type: "STOCK_ISSUANCE",
-    ocf_id: ocfId,
-    payload: {
+    object_type: payload?.object_type ?? "STOCK_ISSUANCE",
+    ocf_id: payload?.id ?? ocfId,
+    payload: payload ?? {
       id: ocfId,
       object_type: "STOCK_ISSUANCE",
       quantity: 9007199254740991,
@@ -111,6 +125,7 @@ const fetchMock = vi.fn<typeof fetch>();
 let ledger: ReturnType<typeof object>[];
 let membership: typeof grant;
 let fetchPage: () => Response;
+const readWorkspaceGrant = vi.fn<() => Response>();
 let rpc: (path: string, init?: RequestInit) => Response | Promise<Response>;
 
 function rpcCalls() {
@@ -126,6 +141,11 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   session.expiry = Date.now() + 60_000;
   verify.mockResolvedValue(session);
+  verifyWorkspace.mockResolvedValue({
+    ...session,
+    verified: { user: { id: userId, is_anonymous: false } },
+  });
+  readWorkspaceGrant.mockImplementation(() => receipt(membership));
   getUser.mockResolvedValue({
     data: { user: { id: userId, is_anonymous: false } },
     error: null,
@@ -145,6 +165,15 @@ beforeEach(() => {
     });
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
       expect(init?.method).toBe("POST");
+      if (url.pathname === "/rest/v1/rpc/read_equity_workspace_grant") {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          p_company_id: companyId,
+          p_actor_id: userId,
+          p_membership_id: grant.id,
+          p_membership_updated_at: grant.updated_at,
+        });
+        return readWorkspaceGrant();
+      }
       return rpc(url.pathname, init);
     }
 
@@ -439,5 +468,395 @@ describe.each([
     await expect(run(input, cancellation.signal)).rejects.toMatchObject({
       code: "unavailable",
     });
+  });
+});
+
+describe("replayPrivateScenarios", () => {
+  const copyId = id(5);
+  const replay = { ...selection, scenarioIds: [scenarioId, copyId] };
+  const preset = createSeriesAPreset();
+  const original = { ...metadata, envelope: preset };
+  const edited = structuredClone({
+    ...original,
+    id: copyId,
+    ledger_revision: "2",
+  });
+  edited.envelope.inputs.financing.round.baseCash = "6000000";
+  edited.envelope.inputs.financing.round.classId = "edited-round";
+  edited.envelope.inputs.financing.round.checks[0].holderId = "edited-lead";
+
+  function audited(
+    read: (id: string) => Response | Promise<Response> = (id) =>
+      receipt(id === copyId ? edited : original),
+  ) {
+    const requested: string[] = [];
+    rpc = (path, init) => {
+      expect(path).toBe("/rest/v1/rpc/open_private_scenario");
+      const body = JSON.parse(String(init?.body));
+      expect(body).toEqual({
+        p_company_id: companyId,
+        p_membership_id: grant.id,
+        p_membership_updated_at: grant.updated_at,
+        p_scenario_id: expect.any(String),
+      });
+      requested.push(body.p_scenario_id);
+      return read(body.p_scenario_id);
+    };
+    return requested;
+  }
+
+  it("replays T03 under one grant and keeps the edited copy in requested order", async () => {
+    const requested = audited();
+    const beforeLedger = structuredClone(ledger);
+    const beforeOriginal = structuredClone(original);
+    const { scenarios, comparison } = await replayPrivateScenarios({
+      ...replay,
+      scenarioIds: [copyId, scenarioId],
+    });
+    expect(requested).toEqual([copyId, scenarioId]);
+    expect(readWorkspaceGrant).toHaveBeenCalledTimes(3);
+    expect(scenarios.map(({ metadata }) => metadata)).toEqual([
+      { ...metadata, id: copyId, ledger_revision: "2" },
+      metadata,
+    ]);
+    expect(scenarios.map(({ result }) => result.financing.round.price)).toEqual(
+      ["3000000/2691941", seriesA.expected.financing.roundPriceUsd],
+    );
+    // Same conversion and pool, with 6M at the T03 cash price instead of 5M.
+    expect(comparison).toMatchObject({
+      before: { fullyDilutedShares: "18843587" },
+      after: { fullyDilutedShares: "17946273" },
+      holders: expect.arrayContaining([
+        {
+          id: "founders",
+          before: expect.objectContaining({ shares: "9250000" }),
+          after: expect.objectContaining({ shares: "9250000" }),
+          shareChange: "0",
+          percentagePointChange: "830015450000000/338172156601251",
+          display: expect.any(Object),
+        },
+        expect.objectContaining({
+          id: "edited-lead",
+          before: expect.objectContaining({ present: true, shares: "3589254" }),
+          after: expect.objectContaining({ present: false }),
+          shareChange: "-3589254",
+        }),
+      ]),
+      classes: expect.arrayContaining([
+        expect.objectContaining({
+          id: "round-preferred",
+          before: expect.objectContaining({ present: false }),
+          after: expect.objectContaining({
+            present: true,
+            shares: seriesA.expected.financing.wholeNewShares,
+          }),
+          shareChange: "4486568",
+        }),
+      ]),
+    });
+    expect(comparison?.holders.map(({ id }) => id)).toEqual(
+      comparison?.holders.map(({ id }) => id).sort(),
+    );
+    expect(
+      fetchMock.mock.calls.filter(([url]) =>
+        new URL(String(url)).searchParams.has("offset"),
+      ),
+    ).toHaveLength(1);
+    expect(ledger).toEqual(beforeLedger);
+    expect(original).toEqual(beforeOriginal);
+  });
+
+  function ledgerCopy(id: string, revision: string) {
+    return {
+      ...metadata,
+      id,
+      ledger_revision: revision,
+      envelope: {
+        ...preset,
+        inputs: {
+          currency: "USD",
+          baseline: {
+            kind: "ledger",
+            revision,
+            asOf: "2024-03-01",
+            pool: {
+              kind: "existing-class",
+              holderId: "pool",
+              classId: "common",
+            },
+          },
+          financing: {
+            kind: "priced",
+            pool: { kind: "fixed", timing: "pre-money", increaseShares: "0" },
+            round: {
+              valuation: { basis: "pre-money", amount: "1000" },
+              baseCash: "500",
+              checks: [{ holderId: "buyer", cash: "500" }],
+              classId: "round",
+            },
+          },
+        },
+      },
+    };
+  }
+
+  it("runs each ledger scenario against its own immutable posting prefix", async () => {
+    function issuance(holderId: string) {
+      return {
+        id: "issue-" + holderId,
+        object_type: "TX_STOCK_ISSUANCE",
+        security_id: "security-" + holderId,
+        custom_id: holderId,
+        stakeholder_id: holderId,
+        stock_class_id: "common",
+        date: "2024-03-01",
+        quantity: "100",
+        share_price: { amount: "1", currency: "USD" },
+        security_law_exemptions: [],
+        stock_legend_ids: [],
+      };
+    }
+    const [issuer, common] = classHistory.records;
+    ledger = [object(1, 1, issuer), object(1, 2, common)];
+    for (const [index, id] of ["first", "later", "latest"].entries()) {
+      const holder = {
+        id,
+        object_type: "STAKEHOLDER",
+        stakeholder_type: "INSTITUTION",
+        name: { legal_name: "Fictional holder" },
+      };
+      ledger.push(
+        object(index + 1, index === 0 ? 3 : 1, holder),
+        object(index + 1, index === 0 ? 4 : 2, issuance(id)),
+      );
+    }
+    const before = structuredClone(ledger);
+    audited((id) => receipt(ledgerCopy(id, id === copyId ? "2" : "1")));
+    const { scenarios, comparison } = await replayPrivateScenarios(replay);
+    expect(scenarios.map(({ result }) => result.financing.round.price)).toEqual(
+      ["10", "5"],
+    );
+    expect(comparison).toMatchObject({
+      before: { fullyDilutedShares: "150" },
+      after: { fullyDilutedShares: "300" },
+      holders: expect.arrayContaining([
+        expect.objectContaining({
+          id: "later",
+          before: expect.objectContaining({ present: false }),
+          after: expect.objectContaining({ present: true, shares: "100" }),
+          shareChange: "100",
+          percentagePointChange: "100/3",
+        }),
+      ]),
+    });
+    expect(comparison?.holders.map(({ id }) => id)).not.toContain("latest");
+    expect(ledger).toEqual(before);
+  });
+
+  it("replays one exact scenario with no comparison", async () => {
+    const requested = audited();
+    await expect(
+      replayPrivateScenarios({ ...replay, scenarioIds: [scenarioId] }),
+    ).resolves.toMatchObject({
+      scenarios: [{ metadata, envelope: preset }],
+      comparison: null,
+    });
+    expect(requested).toEqual([scenarioId]);
+  });
+
+  it.each([
+    { scenarioIds: [] },
+    { scenarioIds: [scenarioId, scenarioId] },
+    { scenarioIds: [scenarioId, copyId, id(6)] },
+    { scenarioIds: ["bad"] },
+  ])(
+    "rejects an invalid selection %# before Auth and I/O",
+    async ({ scenarioIds }) => {
+      await expect(
+        replayPrivateScenarios({ ...replay, scenarioIds }),
+      ).rejects.toMatchObject({ code: "invalid_request" });
+      expect(verify).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [
+      "wrong engine",
+      { ...edited, envelope: { ...preset, engine_version: "old.v1" } },
+      "unavailable",
+    ],
+    [
+      "incomplete terms",
+      { ...edited, envelope: { ...preset, inputs: {} } },
+      "unavailable",
+    ],
+    [
+      "unreconcilable terms",
+      {
+        ...edited,
+        envelope: {
+          ...preset,
+          inputs: {
+            ...preset.inputs,
+            financing: {
+              ...preset.inputs.financing,
+              round: {
+                ...preset.inputs.financing.round,
+                valuation: { basis: "pre-money", amount: "0" },
+              },
+            },
+          },
+        },
+      },
+      "unavailable",
+    ],
+    ["substituted ID", original, "unavailable"],
+    ["future revision", { ...edited, ledger_revision: "4" }, "changed"],
+    [
+      "revision mismatch",
+      { ...ledgerCopy(copyId, "1"), ledger_revision: "2" },
+      "changed",
+    ],
+  ])(
+    "withholds the first result for a %s on the second",
+    async (_label, copy, code) => {
+      const requested = audited((id) =>
+        receipt(id === copyId ? copy : original),
+      );
+      await expect(replayPrivateScenarios(replay)).rejects.toMatchObject({
+        code,
+      });
+      expect(requested).toEqual([scenarioId, copyId]);
+    },
+  );
+
+  it("denies ownership comparison on incompatible pool identities", async () => {
+    const incompatible = structuredClone(edited);
+    const { baseline } = incompatible.envelope.inputs;
+    if (baseline.kind !== "hypothetical") throw new Error("Expected a preset");
+    baseline.availablePool.holderId = "another-pool";
+    audited((id) => receipt(id === copyId ? incompatible : original));
+    await expect(replayPrivateScenarios(replay)).rejects.toMatchObject({
+      code: "invalid_request",
+    });
+  });
+
+  it("rejects another company and user before reading a copy", async () => {
+    const requested = audited();
+    await expect(
+      replayPrivateScenarios({ ...replay, companyId: id(99) }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(
+      replayPrivateScenarios({ ...replay, userId: id(99) }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    expect(requested).toEqual([]);
+  });
+
+  it.each([
+    ["other owner's copy", new Response(null, { status: 404 }), "unavailable"],
+    ["failed audit", new Response(null, { status: 500 }), "unavailable"],
+    [
+      "rollback",
+      receipt(edited, { "Preference-Applied": "tx=rollback" }),
+      "unavailable",
+    ],
+  ])(
+    "withholds both results after a second receipt with %s",
+    async (_label, denied, code) => {
+      const requested = audited((id) =>
+        id === copyId ? denied : receipt(original),
+      );
+      await expect(replayPrivateScenarios(replay)).rejects.toMatchObject({
+        code,
+      });
+      expect(requested).toEqual([scenarioId, copyId]);
+    },
+  );
+
+  it("does not dispatch the second read after a microsecond grant change", async () => {
+    const requested = audited(() => {
+      membership = { ...grant, updated_at: "2026-12-01T12:00:00.123457+00:00" };
+      return receipt(original);
+    });
+    await expect(replayPrivateScenarios(replay)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    expect(requested).toEqual([scenarioId]);
+  });
+
+  it("binds the second read to the original bearer", async () => {
+    const requested = audited(() => {
+      verifyWorkspace.mockResolvedValue({
+        ...session,
+        bearer: "Bearer fake-rotated",
+        verified: { user: { id: userId, is_anonymous: false } },
+      });
+      return receipt(original);
+    });
+    await expect(replayPrivateScenarios(replay)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    expect(requested).toEqual([scenarioId]);
+  });
+
+  it("checks the live default workspace after T80 verifies the bearer", async () => {
+    const requested = audited();
+    getUser.mockImplementation(async () => {
+      if (requested.length === 2) {
+        // A lower company becomes the default while the old grant remains live.
+        readWorkspaceGrant.mockReturnValue(new Response(null, { status: 403 }));
+      }
+      return {
+        data: { user: { id: userId, is_anonymous: false } },
+        error: null,
+      };
+    });
+    await expect(replayPrivateScenarios(replay)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    expect(requested).toEqual([scenarioId, copyId]);
+  });
+
+  it("denies a bearer revoked before disclosure", async () => {
+    audited((id) => {
+      if (id === copyId) {
+        getUser.mockResolvedValue({
+          data: { user: null },
+          error: new Error("synthetic"),
+        });
+      }
+      return receipt(id === copyId ? edited : original);
+    });
+    await expect(replayPrivateScenarios(replay)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+  });
+
+  it("cancels the pair while the second audit is pending", async () => {
+    const cancellation = new AbortController();
+    const requested = audited((id) => {
+      if (id !== copyId) return receipt(original);
+      cancellation.abort();
+      return new Promise(() => {});
+    });
+    await expect(
+      replayPrivateScenarios(replay, cancellation.signal),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    expect(requested).toEqual([scenarioId, copyId]);
+  });
+
+  it("applies one deadline to the entire pair", async () => {
+    vi.useFakeTimers();
+    const requested = audited(async (id) => {
+      await new Promise((resolve) => setTimeout(resolve, 6_000));
+      return receipt(id === copyId ? edited : original);
+    });
+    const rejected = expect(
+      replayPrivateScenarios(replay),
+    ).rejects.toMatchObject({ code: "timeout" });
+    await vi.advanceTimersByTimeAsync(10_001);
+    await rejected;
+    expect(requested).toEqual([scenarioId, copyId]);
   });
 });

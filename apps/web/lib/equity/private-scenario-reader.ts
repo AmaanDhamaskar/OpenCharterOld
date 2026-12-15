@@ -6,8 +6,17 @@ import {
   workspaceScopesSchema,
 } from "@opencharter/core";
 import { readBoundEquityLedgerSnapshot } from "@opencharter/core/server/equity-ledger";
+import {
+  compareSimulatedOwnership,
+  parseSimulationEnvelope,
+  simulateScenario,
+} from "@opencharter/equity/server";
 import { z } from "zod";
-import { EquityLedgerReadError, openEquityLedgerSession } from "./ledger-read";
+import {
+  EquityLedgerReadError,
+  openEquityLedgerSession,
+  type readBoundEquityLedger,
+} from "./ledger-read";
 import {
   readScenarioJson,
   type ScenarioActivity,
@@ -18,6 +27,7 @@ import {
   scenarioMetadata,
   selectScenarioLedgerPrefix,
 } from "./scenario-replay";
+import { readScenarioWorkspaceGrant } from "./scenario-workspace-grant";
 
 const pageSize = 100;
 const pageBytes = 64 * 1024;
@@ -30,6 +40,12 @@ const utcTimestamp = z.iso
 const scope = z.strictObject({ companyId: uuid, userId: uuid });
 const listInput = scope.extend({ afterId: uuid.optional() });
 const openInput = scope.extend({ scenarioId: uuid });
+const replayInput = scope.extend({
+  scenarioIds: z.union([
+    z.tuple([uuid]),
+    z.tuple([uuid, uuid]).refine(([left, right]) => left !== right),
+  ]),
+});
 const grantRows = z
   .array(
     z.strictObject({
@@ -46,6 +62,11 @@ const page = z.array(scenarioMetadata).max(pageSize);
 
 type Scope = z.infer<typeof scope>;
 type Session = Awaited<ReturnType<typeof openEquityLedgerSession>>;
+type BoundRead = Awaited<ReturnType<typeof readBoundEquityLedger>>;
+type Selection = BoundRead["selection"];
+type ReadActivity = ScenarioActivity & {
+  recheckAuthority: () => Promise<void>;
+};
 
 function parse<S extends z.ZodType>(
   schema: S,
@@ -163,6 +184,54 @@ export async function listPrivateScenarios(
   });
 }
 
+function withPrivateScenarioSnapshot<T>(
+  { companyId, userId }: Scope,
+  use: (
+    session: Session,
+    read: BoundRead,
+    activity: ReadActivity,
+  ) => Promise<T>,
+  signal?: AbortSignal,
+) {
+  let session: Session;
+  return readBoundEquityLedgerSnapshot(
+    { mode: "initial", companyId, userId },
+    async (...args) => {
+      session = await openEquityLedgerSession(...args);
+      return session;
+    },
+    (read, activity) => {
+      requireManagement(read.selection.role, read.selection.workspaceScopes);
+      return use(session, read, activity);
+    },
+    signal,
+  );
+}
+
+async function readPrivateScenarioReceipt(
+  session: Session,
+  selection: Selection,
+  scenarioId: string,
+  activity: ScenarioActivity,
+) {
+  const scenario = await readScenarioOpenReceipt(
+    session,
+    {
+      kind: "open_private_scenario",
+      body: JSON.stringify({
+        p_company_id: selection.companyId,
+        p_membership_id: selection.membershipId,
+        p_membership_updated_at: selection.membershipUpdatedAt,
+        p_scenario_id: scenarioId,
+      }),
+    },
+    activity,
+  );
+  if (scenario.id !== scenarioId)
+    throw new EquityLedgerReadError("unavailable");
+  return scenario;
+}
+
 /** Open one audited scenario and release only its immutable ledger prefix. */
 export async function openPrivateScenario(
   input: unknown,
@@ -173,37 +242,114 @@ export async function openPrivateScenario(
     input,
     "invalid_request",
   );
-  let session: Session;
-  return readBoundEquityLedgerSnapshot(
-    { mode: "initial", companyId, userId },
-    async (...args) => {
-      session = await openEquityLedgerSession(...args);
-      return session;
-    },
-    async ({ snapshot, selection }, activity) => {
-      requireManagement(selection.role, selection.workspaceScopes);
-      const scenario = await readScenarioOpenReceipt(
+  return withPrivateScenarioSnapshot(
+    { companyId, userId },
+    async (session, { snapshot, selection }, activity) => {
+      const scenario = await readPrivateScenarioReceipt(
         session,
-        {
-          kind: "open_private_scenario",
-          body: JSON.stringify({
-            p_company_id: selection.companyId,
-            p_membership_id: selection.membershipId,
-            p_membership_updated_at: selection.membershipUpdatedAt,
-            p_scenario_id: scenarioId,
-          }),
-        },
+        selection,
+        scenarioId,
         activity,
       );
-      if (scenario.id !== scenarioId)
-        throw new EquityLedgerReadError("unavailable");
-
       const ledger = selectScenarioLedgerPrefix(
         snapshot,
         scenario.ledger_revision,
       );
       await activity.recheckAuthority();
       return { scenario, ledger };
+    },
+    signal,
+  );
+}
+
+async function replayPrivateScenario(
+  session: Session,
+  { snapshot, selection }: BoundRead,
+  scenarioId: string,
+  activity: ScenarioActivity,
+) {
+  const { envelope, ...metadata } = await readPrivateScenarioReceipt(
+    session,
+    selection,
+    scenarioId,
+    activity,
+  );
+  const checked = parseSimulationEnvelope(envelope);
+  if (!checked.ok) throw new EquityLedgerReadError("unavailable");
+
+  const { revision, objects } = selectScenarioLedgerPrefix(
+    snapshot,
+    metadata.ledger_revision,
+  );
+  const { baseline } = checked.value.inputs;
+  if (baseline.kind === "ledger" && baseline.revision !== revision)
+    throw new EquityLedgerReadError("changed");
+
+  activity.checkActive();
+  const result = simulateScenario(
+    checked.value,
+    baseline.kind === "ledger"
+      ? { revision, records: objects.map(({ payload }) => payload) }
+      : undefined,
+  );
+  activity.checkActive();
+  if (!result.ok) throw new EquityLedgerReadError("unavailable");
+  return { metadata, envelope: checked.value, result: result.value };
+}
+
+/** Recompute one or two exact copies under a single verified private grant. */
+export async function replayPrivateScenarios(
+  input: unknown,
+  signal?: AbortSignal,
+) {
+  const { companyId, userId, scenarioIds } = parse(
+    replayInput,
+    input,
+    "invalid_request",
+  );
+  return withPrivateScenarioSnapshot(
+    { companyId, userId },
+    async (session, read, activity) => {
+      const { selection } = read;
+
+      async function recheckWorkspaceGrant() {
+        const grant = await readScenarioWorkspaceGrant(
+          session,
+          selection,
+          activity,
+        );
+        if (
+          grant.role !== selection.role ||
+          grant.workspace_scopes.join() !== selection.workspaceScopes.join()
+        ) {
+          throw new EquityLedgerReadError("changed");
+        }
+        activity.checkActive();
+      }
+
+      const scenarios = [];
+      for (const scenarioId of scenarioIds) {
+        await recheckWorkspaceGrant();
+        scenarios.push(
+          await replayPrivateScenario(session, read, scenarioId, activity),
+        );
+      }
+
+      let comparison = null;
+      if (scenarios.length === 2) {
+        try {
+          comparison = compareSimulatedOwnership(
+            scenarios[0].result,
+            scenarios[1].result,
+          );
+        } catch (error) {
+          if (!(error instanceof RangeError)) throw error;
+          throw new EquityLedgerReadError("invalid_request");
+        }
+      }
+      await activity.recheckAuthority();
+      await recheckWorkspaceGrant();
+      return { scenarios, comparison };
     },
     signal,
   );
