@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T02-agent-grants |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #249. Model-facing parsing includes closure proposals and scheduled detectors. Require a deliberate human selection and deterministic worker-only detection.
 
 - changes_requested — Fix 1 assigned at 24a673b. Separate model-callable reads and drafts from trusted proposal and schedule permissions. Test denials even on eligible runs.
+
+- in_review — PR #249 at 9f0e19d. Hosted run 49655486002 passed. Independent review assigned. Round 2 covers the revised model parser and trusted proposal and detection paths.
