@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T132-evidence-picker |
 | Base | milestone/M2 |
 | Depends on | T24, T77, T80 |
@@ -41,3 +41,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — First fix queued. Allow a mounted picker fixture in the existing loopback UI test harness. No shipped test routes or package dependencies. Verify page boundaries when PostgREST returns fewer rows than requested.
 
 - changes_requested — First fix assigned at a2cae94 on PR #218. Cover capped pages and controlled interaction with the existing Vite and Playwright harness.
+
+- in_review — PR #218 at 69970ed. Hosted run 49543789000 passed. Round 2 assigned for capped windows and mounted keyboard tests in the Vite harness.
