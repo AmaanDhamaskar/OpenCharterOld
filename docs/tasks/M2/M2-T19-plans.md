@@ -64,3 +64,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Revised date criterion assigned at 63dbf3d. Use the original grant date for possible source classes. Preserve signed pool balances and the work guard.
 
 - in_review — PR #154 at b49f1a2. Hosted run 49461219755 passed. Round 5 assigned to a fresh independent reviewer.
+
+- in_review — APPROVE. Hosted run 49461219755 passed. Round 5 verified grant-date eligibility, partial returns and 450,000 available Lumen shares.
