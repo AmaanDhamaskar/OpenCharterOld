@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T108-holder-instruments |
 | Base | milestone/M2 |
 | Depends on | T24, T81, T88, T96, T106 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Sole migration executor assigned exact holder instrument references after T106. Preserve independent vault authorization and the audited download path.
 
 - in_review — PR #188 at e76650b. Hosted run 49492667270 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 blocked on banned and soft-deleted audit readers and a concurrent posting that makes an instrument ambiguous.
