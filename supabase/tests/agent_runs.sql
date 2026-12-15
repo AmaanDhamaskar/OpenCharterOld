@@ -253,8 +253,9 @@ begin
 
         execute format('set local role %I', client.db_role);
         if current_user <> client.db_role then raise exception 'Agent run test role did not change'; end if;
-        if test_rls and not row_security_active('opencharter_private.agent_runs'::regclass) then
-          raise exception 'Agent run test role is outside RLS';
+        if test_rls then
+          perform pg_temp.agent_run_assert(row_security_active('opencharter_private.agent_runs'::regclass),
+            'test role uses RLS after the temporary grants');
         end if;
 
         foreach operation in array statements loop
