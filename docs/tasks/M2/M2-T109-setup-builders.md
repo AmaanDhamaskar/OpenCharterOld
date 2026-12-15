@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T109-setup-builders |
 | Base | milestone/M2 |
 | Depends on | T05, T15, T77, T80 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned T32 setup construction and strict schema tests. Use only existing APIs. Keep staging and authority in the caller.
 
 - in_review — PR #185 at 2f6dce1. Hosted run 49489369619 passed. Fresh independent review assigned after the same head passed a rerun of the vault browser check.
+
+- changes_requested — Round 1 requires exact v2 schedule validation, one ratio per explicit target and checks against prior same-day adjustments. Queue behind T69 for the equity API.
