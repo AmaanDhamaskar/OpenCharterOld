@@ -465,9 +465,9 @@ test("keeps a request lost before dispatch available after a separate submission
   await page.unroute("**/equity/issuance");
   await page.reload();
 
-  const recovery = page.getByRole("region", {
-    name: "Recover issuance submission",
-  });
+  const recovery = page
+    .getByRole("region", { name: "Recover issuance submission" })
+    .filter({ hasText: submission });
   await expect(recovery.getByText(submission, { exact: false })).toBeVisible();
   await recovery
     .getByRole("button", { name: "Check submission status" })
@@ -523,9 +523,11 @@ test("blocks preview while the evidence catalog is pending or unavailable", asyn
   await expect(page.getByText("Loading evidence choices…")).toBeVisible();
   await expect(button).toBeDisabled();
   failCatalog();
-  await expect(page.getByRole("alert")).toHaveText(
-    "Evidence choices are unavailable.",
-  );
+  await expect(
+    page.getByRole("alert").filter({
+      hasText: "Evidence choices are unavailable.",
+    }),
+  ).toBeVisible();
   await expect(button).toBeDisabled();
   await expect(
     page.getByRole("heading", { name: "Confirm issuance proposal" }),
