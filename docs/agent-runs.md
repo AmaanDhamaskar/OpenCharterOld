@@ -37,11 +37,13 @@ identity fields. A run row is retained as history.
 
 The table denies all four operations through row-level security and has no direct grants for
 `anon`, `authenticated`, `service_role` or `PUBLIC`. The service role bypasses row-level security,
-so keeping its table privileges revoked is essential. There are no exposed routines for this table.
+so keeping its table privileges revoked is essential. Migration 04000 exposes authenticated
+creation and lookup for exact interactive tasks through the run authority RPCs.
+[Interactive run authority](agent-run-authority.md)
 
-Future trusted routines must scope every operation by company and run ID, verify live account and
-grant authority, and apply the fixed tool catalogue for the workspace and run kind. Creation should
-use the database defaults for the run ID, creation time, state and counters. State transitions
+Trusted routines must scope every operation by company and run ID, verify live account and grant
+authority, and apply the fixed tool catalogue for the workspace, kind and task. Creation uses the
+database defaults for the run ID, creation time, state and counters. State transitions
 should atomically check the expected state and serialize updates on the run. Retry handling must
 prevent usage deltas from being counted twice. Worker inputs must validate integer units before
 SQL casts. Effectful actions still require a recorded human decision and fresh authority checks.
