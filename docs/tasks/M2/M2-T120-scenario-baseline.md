@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T120-scenario-baseline |
 | Base | milestone/M2 |
 | Depends on | T14, T20, T93, T100 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — T40 combines several independent calculators. Isolate reconciliation of the approved OCF baseline from hypothetical financing and input validation.
 
 - in_progress — Assigned the internal T20 to T93 baseline and Lumen reconciliation. Keep all package exports unchanged.
+
+- in_review — PR #195 at 4405b4b. Hosted run 49500817578 passed. Fresh independent review assigned.
