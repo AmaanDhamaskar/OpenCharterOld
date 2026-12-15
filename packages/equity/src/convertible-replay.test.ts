@@ -778,7 +778,7 @@ describe("fixed convertible transfer lineage", () => {
       };
       const diagnostic = {
         ok: false,
-        code: "ambiguous_fixed_lineage",
+        code: "ambiguous_conversion",
         message:
           "A fixed convertible amount cannot be allocated after a split transfer.",
       };
@@ -871,7 +871,7 @@ describe("fixed convertible transfer lineage", () => {
     );
     expect(replayConvertibles(checked)).toMatchObject({
       ok: false,
-      code: "ambiguous_fixed_lineage",
+      code: "ambiguous_conversion",
       sourceId: conversion.id,
     });
   });

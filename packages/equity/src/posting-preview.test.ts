@@ -805,6 +805,7 @@ it("refuses a fixed conversion after a posted split transfer", () => {
     id: "conversion",
     date: "2024-03-03",
     security_id: balance.security_id,
+    reason_text: "Recorded fictional conversion.",
     trigger_id: "fixed",
     resulting_security_ids: ["conversion-stock"],
   };
@@ -822,7 +823,9 @@ it("refuses a fixed conversion after a posted split transfer", () => {
 
   expect(preview(native([conversion, stockResult], "1"), head)).toMatchObject({
     ok: false,
-    code: "ambiguous_fixed_lineage",
+    code: "ambiguous_conversion",
+    message:
+      "A fixed convertible amount cannot be allocated after a split transfer.",
     sourceId: conversion.id,
   });
 });

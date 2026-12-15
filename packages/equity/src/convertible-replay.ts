@@ -63,8 +63,6 @@ const messages = {
   terms_mismatch: "A convertible successor changes recorded terms.",
   ambiguous_conversion:
     "A quantity alone cannot determine converted principal.",
-  ambiguous_fixed_lineage:
-    "A fixed convertible amount cannot be allocated after a split transfer.",
   invalid_conversion_quantity:
     "A recorded convertible conversion quantity must be positive.",
 } as const;
@@ -165,7 +163,11 @@ function reconcileFixedConversion(
   if (mechanism.type !== "FIXED_AMOUNT_CONVERSION") return;
 
   if (hasSplitLineage)
-    throw new ReplayError("ambiguous_fixed_lineage", transaction.id);
+    throw new ReplayError(
+      "ambiguous_conversion",
+      transaction.id,
+      "A fixed convertible amount cannot be allocated after a split transfer.",
+    );
   if (textField(transaction, "balance_security_id") !== undefined)
     throw new ReplayError(
       "ambiguous_conversion",
