@@ -76,12 +76,23 @@ const readRpc = "/rest/v1/rpc/read_holder_mapping";
 const decisionRpc = "/rest/v1/rpc/record_holder_mapping_decision";
 
 function queue(...payloads: unknown[]) {
-  for (const payload of payloads)
+  for (const payload of payloads) {
     fetchRpc.mockResolvedValueOnce(Response.json(payload));
+  }
 }
 
 function requestPaths() {
   return fetchRpc.mock.calls.map(([url]) => new URL(String(url)).pathname);
+}
+
+function requestBody(index: number): unknown {
+  return JSON.parse(String(fetchRpc.mock.calls[index]?.[1]?.body));
+}
+
+function rawJson(body: string, length?: string) {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (length !== undefined) headers.set("Content-Length", length);
+  return new Response(body, { headers });
 }
 
 beforeEach(() => {
@@ -110,15 +121,13 @@ describe("holder mapping lookups", () => {
       kind: "holder",
       mapping: null,
     });
-    expect(fetchRpc.mock.calls[0]?.[1]?.body).toBe(
-      JSON.stringify({
-        p_company_id: selection.company_id,
-        p_actor_id: selection.actor_id,
-        p_actor_membership_id: selection.actor_membership_id,
-        p_actor_membership_updated_at: selection.actor_membership_updated_at,
-        p_recipient_id: selection.actor_id,
-      }),
-    );
+    expect(requestBody(0)).toEqual({
+      p_company_id: selection.company_id,
+      p_actor_id: selection.actor_id,
+      p_actor_membership_id: selection.actor_membership_id,
+      p_actor_membership_updated_at: selection.actor_membership_updated_at,
+      p_recipient_id: selection.actor_id,
+    });
   });
 
   it("reads admin snapshots for self and recipients", async () => {
@@ -146,12 +155,14 @@ describe("holder mapping lookups", () => {
   });
 
   it("denies foreign, anonymous and expired sessions", async () => {
-    await expect(
-      readHolderMapping({ ...selection, company_id: uuid(12) }),
-    ).rejects.toMatchObject({ code: "forbidden" });
-    await expect(
-      readHolderMapping({ ...selection, actor_id: uuid(12) }),
-    ).rejects.toMatchObject({ code: "forbidden" });
+    const foreignCompany = { ...selection, company_id: uuid(12) };
+    const foreignActor = { ...selection, actor_id: uuid(12) };
+    await expect(readHolderMapping(foreignCompany)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await expect(readHolderMapping(foreignActor)).rejects.toMatchObject({
+      code: "forbidden",
+    });
     authorized.mockResolvedValueOnce({ status: "unauthenticated" });
     await expect(readHolderMapping(selection)).rejects.toMatchObject({
       code: "unauthenticated",
@@ -220,9 +231,10 @@ describe("holder mapping lookups", () => {
 
   it("requires the admin envelope for another recipient", async () => {
     queue(binding);
-    await expect(
-      readHolderMapping({ ...selection, recipient_id: binding.recipient_id }),
-    ).rejects.toMatchObject({ code: "unavailable" });
+    const other = { ...selection, recipient_id: binding.recipient_id };
+    await expect(readHolderMapping(other)).rejects.toMatchObject({
+      code: "unavailable",
+    });
   });
 });
 
@@ -246,26 +258,22 @@ describe("holder mapping decisions", () => {
         headers: { Authorization: session.bearer },
       });
     }
-    expect(fetchRpc.mock.calls[1]?.[1]?.body).toBe(
-      JSON.stringify({
-        p_company_id: selection.company_id,
-        p_actor_id: selection.actor_id,
-        p_actor_membership_id: selection.actor_membership_id,
-        p_actor_membership_updated_at: selection.actor_membership_updated_at,
-        p_recipient_id: binding.recipient_id,
-        p_recipient_membership_id: binding.recipient_membership_id,
-        p_recipient_membership_updated_at:
-          binding.recipient_membership_updated_at,
-        p_stakeholder_id: binding.stakeholder_id,
-        p_expected_revision: revision,
-        p_action: "assign",
-        p_mapping_id: null,
-        p_approved: true,
-      }),
-    );
-    expect(fetchRpc.mock.calls[0]?.[1]?.body).toBe(
-      fetchRpc.mock.calls[2]?.[1]?.body,
-    );
+    const timestamp = binding.recipient_membership_updated_at;
+    expect(requestBody(1)).toEqual({
+      p_company_id: selection.company_id,
+      p_actor_id: selection.actor_id,
+      p_actor_membership_id: selection.actor_membership_id,
+      p_actor_membership_updated_at: selection.actor_membership_updated_at,
+      p_recipient_id: binding.recipient_id,
+      p_recipient_membership_id: binding.recipient_membership_id,
+      p_recipient_membership_updated_at: timestamp,
+      p_stakeholder_id: binding.stakeholder_id,
+      p_expected_revision: revision,
+      p_action: "assign",
+      p_mapping_id: null,
+      p_approved: true,
+    });
+    expect(requestBody(0)).toEqual(requestBody(2));
   });
 
   it("revokes an unverified recipient's reservation", async () => {
@@ -276,9 +284,8 @@ describe("holder mapping decisions", () => {
     );
     await expect(decideHolderMapping(revoke)).resolves.toEqual(revoked);
     expect(requestPaths()).toEqual([readRpc, decisionRpc, readRpc]);
-    const sent = JSON.parse(String(fetchRpc.mock.calls[1]?.[1]?.body));
     const timestamp = binding.recipient_membership_updated_at;
-    expect(sent).toMatchObject({
+    expect(requestBody(1)).toMatchObject({
       p_action: "revoke",
       p_mapping_id: binding.mapping_id,
       p_recipient_membership_id: binding.recipient_membership_id,
@@ -295,22 +302,24 @@ describe("holder mapping decisions", () => {
     { mapping_id: binding.mapping_id },
     { recipient_membership_updated_at: "2026-12-01T08:31:00.0000010+00:00" },
   ])("requires explicit confirmation of valid exact inputs", async (patch) => {
-    await expect(
-      decideHolderMapping({ ...assign, ...patch }),
-    ).rejects.toMatchObject({ code: "invalid_request" });
+    const invalid = { ...assign, ...patch };
+    await expect(decideHolderMapping(invalid)).rejects.toMatchObject({
+      code: "invalid_request",
+    });
     expect(fetchRpc).not.toHaveBeenCalled();
   });
 
   it("requires an admin result for self assignment", async () => {
     queue(self);
-    await expect(
-      decideHolderMapping({
-        ...assign,
-        recipient_id: selection.actor_id,
-        recipient_membership_id: selection.actor_membership_id,
-        recipient_membership_updated_at: selection.actor_membership_updated_at,
-      }),
-    ).rejects.toMatchObject({ code: "forbidden" });
+    const assignSelf = {
+      ...assign,
+      recipient_id: selection.actor_id,
+      recipient_membership_id: selection.actor_membership_id,
+      recipient_membership_updated_at: selection.actor_membership_updated_at,
+    };
+    await expect(decideHolderMapping(assignSelf)).rejects.toMatchObject({
+      code: "forbidden",
+    });
     expect(requestPaths()).toEqual([readRpc]);
   });
 
@@ -391,26 +400,14 @@ describe("holder mapping decisions", () => {
 
 describe("holder mapping transport bounds", () => {
   it.each([
-    () => Response.redirect("https://other.example"),
-    () => new Response(null, { status: 204 }),
-    () =>
-      new Response("null", {
-        headers: { "Content-Type": "application/json", "Content-Length": "5" },
-      }),
-    () =>
-      new Response("null", {
-        headers: {
-          "Content-Type": "application/json",
-          "Content-Length": "4097",
-        },
-      }),
-    () => Response.json("x".repeat(4097)),
-    () =>
-      new Response('{"revision":"1","mapping":null,"mapping":null}', {
-        headers: { "Content-Type": "application/json" },
-      }),
-  ])("rejects malformed JSON and invalid framing", async (make) => {
-    fetchRpc.mockResolvedValueOnce(make());
+    Response.redirect("https://other.example"),
+    new Response(null, { status: 204 }),
+    rawJson("null", "5"),
+    rawJson("null", "4097"),
+    Response.json("x".repeat(4097)),
+    rawJson('{"revision":"1","mapping":null,"mapping":null}'),
+  ])("rejects malformed JSON and invalid framing", async (reply) => {
+    fetchRpc.mockResolvedValueOnce(reply);
     await expect(readHolderMapping(selection)).rejects.toMatchObject({
       code: "unavailable",
     });
@@ -429,11 +426,9 @@ describe("holder mapping transport bounds", () => {
 
     const pending = new AbortController();
     const cancel = vi.fn();
-    fetchRpc.mockResolvedValueOnce(
-      new Response(new ReadableStream({ cancel }), {
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+    const stream = new ReadableStream({ cancel });
+    const headers = { "Content-Type": "application/json" };
+    fetchRpc.mockResolvedValueOnce(new Response(stream, { headers }));
     const result = readHolderMapping(selection, pending.signal);
     await vi.waitFor(() => expect(fetchRpc).toHaveBeenCalledTimes(1));
     pending.abort();
