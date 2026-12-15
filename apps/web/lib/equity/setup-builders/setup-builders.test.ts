@@ -244,6 +244,20 @@ function reject(
 }
 
 describe("buildEquitySetupProposal", () => {
+  it("preserves imported class references beyond the native ID length", () => {
+    const importedId = ` \tCafé e\u0301 🐦 ${"x".repeat(140)}\n`;
+    const ledger = ledgerAt("1", [issuer, { ...common, id: importedId }]);
+    ledger.snapshot.objects[1]!.source = "external";
+    const records = [
+      { ...plan, stock_class_ids: [importedId] },
+      { ...valuation, stock_class_id: importedId },
+      { ...classAdjustment, stock_class_id: importedId },
+    ];
+    expect(decode(buildEquitySetupProposal(ledger, records).bytes)).toEqual(
+      records,
+    );
+  });
+
   it("builds exact UTF-8 bytes from an empty ledger through setup", () => {
     const first = buildEquitySetupProposal(empty, [issuer]);
     expect(first.kind).toBe("native");

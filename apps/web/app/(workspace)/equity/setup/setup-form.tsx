@@ -14,7 +14,7 @@ import type {
   SetupOutcome,
   SetupPreview,
 } from "./setup-actions";
-import { SetupFields } from "./setup-fields";
+import { SetupFields, SetupIssueContext } from "./setup-fields";
 import type { SetupKind } from "./setup-input";
 
 const labels: Record<SetupKind, string> = {
@@ -39,10 +39,20 @@ function Confirmation({
   preview: Confirmable;
   edit: () => void;
 }) {
-  async function confirm(current: SetupOutcome | null): Promise<SetupOutcome> {
-    if (current) return current;
+  async function confirm(
+    current: SetupOutcome | null,
+    data: FormData,
+  ): Promise<SetupOutcome> {
+    if (
+      current &&
+      (current.status !== "uncertain" || data.get("attempt") !== "retry")
+    )
+      return current;
     try {
-      return await preview.confirmAction();
+      const result = await preview.confirmAction();
+      if (current?.status === "uncertain" && result.status === "error")
+        return { ...current, retryMessage: result.message };
+      return result;
     } catch {
       return { status: "uncertain", submissionId: preview.submissionId };
     }
@@ -53,6 +63,18 @@ function Confirmation({
   useEffect(() => {
     heading.current?.focus();
   }, []);
+
+  // The pending submission and its exact preview live in the open page.
+  const keepPreview = pending || outcome?.status === "uncertain";
+  useEffect(() => {
+    if (!keepPreview) return;
+    function warnBeforeLeaving(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [keepPreview]);
 
   return (
     <section aria-labelledby="setup-preview" className="grid min-w-0 gap-4">
@@ -77,14 +99,22 @@ function Confirmation({
           {JSON.stringify(JSON.parse(preview.source), null, 2)}
         </pre>
       </details>
-      {!outcome && (
+      {(!outcome || outcome.status === "uncertain") && (
         <form action={submit} className="flex flex-wrap gap-2">
-          <Button type="submit" variant="primary" disabled={pending}>
-            Submit for review
+          <Button
+            type="submit"
+            name="attempt"
+            value={outcome ? "retry" : "initial"}
+            variant="primary"
+            disabled={pending}
+          >
+            {outcome ? "Retry same submission" : "Submit for review"}
           </Button>
-          <Button variant="quiet" disabled={pending} onClick={edit}>
-            Edit record
-          </Button>
+          {!outcome && (
+            <Button variant="quiet" disabled={pending} onClick={edit}>
+              Edit record
+            </Button>
+          )}
         </form>
       )}
       {pending && <p role="status">Submitting the proposal…</p>}
@@ -94,12 +124,17 @@ function Confirmation({
         </p>
       )}
       {outcome?.status === "uncertain" && (
-        <p role="alert" className="wrap-anywhere">
-          {`Submission unconfirmed. Ask an administrator to check the review queue before proposing again. Submission ${outcome.submissionId}.`}
-        </p>
+        <div role="alert" className="grid gap-2 wrap-anywhere">
+          <p>{`Submission unconfirmed. Submission ${outcome.submissionId}.`}</p>
+          <p>
+            Keep this page open to retry the same submission. If the result
+            remains unconfirmed, ask an administrator to check the review queue.
+          </p>
+          {outcome.retryMessage && <p>{outcome.retryMessage}</p>}
+        </div>
       )}
       {outcome?.status === "error" && <p role="alert">{outcome.message}</p>}
-      {outcome && (
+      {outcome && outcome.status !== "uncertain" && (
         <form action="/equity/setup">
           <Button type="submit" variant="quiet">
             Reload setup
@@ -143,15 +178,22 @@ function Editor({
   }
 
   const [preview, prepare, pending] = useActionState(preparePreview, null);
+  const form = useRef<HTMLFormElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
+  const issue = preview && "message" in preview ? preview : null;
 
   useEffect(() => {
-    if (preview && !showPreview) editButton.current?.focus();
+    if (!preview || showPreview) return;
+    const invalid = form.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]',
+    );
+    (invalid ?? editButton.current)?.focus();
   }, [preview, showPreview]);
 
   return (
     <>
       <form
+        ref={form}
         action={prepare}
         hidden={showPreview}
         aria-label={labels[kind]}
@@ -164,12 +206,14 @@ function Editor({
       >
         <fieldset disabled={pending} className="grid min-w-0 gap-4">
           {children}
-          <SetupFields
-            kind={kind}
-            classes={classes}
-            canUseDirectory={canUseDirectory}
-            directoryAction={directoryAction}
-          />
+          <SetupIssueContext.Provider value={issue}>
+            <SetupFields
+              kind={kind}
+              classes={classes}
+              canUseDirectory={canUseDirectory}
+              directoryAction={directoryAction}
+            />
+          </SetupIssueContext.Provider>
           <Button
             ref={editButton}
             type="submit"
@@ -180,9 +224,7 @@ function Editor({
           </Button>
         </fieldset>
         {pending && <p role="status">Validating the record…</p>}
-        {preview && "message" in preview && (
-          <p role="alert">{preview.message}</p>
-        )}
+        {issue && !issue.field && <p role="alert">{issue.message}</p>}
       </form>
       {showPreview && preview && "confirmAction" in preview && (
         <Confirmation preview={preview} edit={() => setShowPreview(false)} />

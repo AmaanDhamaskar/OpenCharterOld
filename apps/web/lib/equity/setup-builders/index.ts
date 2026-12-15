@@ -121,6 +121,7 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
   const securities = new Set<string>();
   const adjustments = new Set<string>();
   let issuerCount = 0;
+  let issuerDate: string | undefined;
   for (const row of snapshot.objects) {
     if (
       row.company_id !== selection.companyId ||
@@ -133,7 +134,11 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
     objects.set(row.ocf_id, row.payload);
     const key = adjustmentKey(row.payload);
     if (key !== undefined) adjustments.add(key);
-    if (row.object_type === "ISSUER") issuerCount++;
+    if (row.object_type === "ISSUER") {
+      issuerCount++;
+      if (typeof row.payload.formation_date === "string")
+        issuerDate = row.payload.formation_date;
+    }
     if (
       issuanceTypes.has(row.object_type) &&
       typeof row.payload.security_id === "string"
@@ -149,7 +154,10 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
       throw new EquitySetupError("identifier_conflict");
     }
     objects.set(record.id, record);
-    if (record.object_type === "ISSUER") issuerCount++;
+    if (record.object_type === "ISSUER") {
+      issuerCount++;
+      issuerDate = record.formation_date;
+    }
   }
   if (issuerCount !== 1) {
     throw new EquitySetupError("issuer_conflict");
@@ -218,6 +226,8 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
         requireTarget(record.issuer_id, "ISSUER", record.date);
         break;
       case "TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT":
+        if (issuerDate && record.date < issuerDate)
+          throw new EquitySetupError("invalid_date_order");
         requireTarget(record.stock_class_id, "STOCK_CLASS", record.date);
         break;
       case "TX_STOCK_PLAN_POOL_ADJUSTMENT":

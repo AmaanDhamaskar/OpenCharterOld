@@ -71,9 +71,14 @@ function SetupEditor({
   };
   const canReview = getEquityPermissions(assignment).canApproveLedgerChange;
   const view = roleViewSchema.parse(assignment);
-  const classes = snapshot.objects.flatMap(({ ocf_id, payload }) =>
+  const classes = snapshot.objects.flatMap(({ id, ocf_id, payload }) =>
     payload.object_type === "STOCK_CLASS" && typeof payload.name === "string"
-      ? [{ value: ocf_id, label: payload.name }]
+      ? [
+          {
+            value: id,
+            label: `${payload.name} (${encodeURIComponent(ocf_id)})`,
+          },
+        ]
       : [],
   );
   const empty = selection.revision === "0";

@@ -12,6 +12,16 @@ async function fillIssuer(page: Page, name: string) {
   await page.getByLabel("Initial authorized shares").fill("9007199254741999");
 }
 
+async function fillClass(page: Page, prefix: string, amount: string) {
+  await page.getByLabel("Record type").selectOption("class");
+  await page.getByLabel("Class name").fill("Fictional Common");
+  await page.getByLabel("Class type").selectOption("COMMON");
+  await page.getByLabel("Security ID prefix").fill(prefix);
+  await page.getByLabel("Initial authorized shares").fill(amount);
+  await page.getByLabel("Votes per share").fill("1");
+  await page.getByLabel("Seniority").fill("1");
+}
+
 async function preview(page: Page) {
   await page.getByRole("button", { name: "Preview proposal" }).press("Enter");
   const heading = page.getByRole("heading", { name: "Confirm setup proposal" });
@@ -20,6 +30,10 @@ async function preview(page: Page) {
 
 async function submit(page: Page) {
   await page.getByRole("button", { name: "Submit for review" }).press("Enter");
+  return submittedRequest(page);
+}
+
+async function submittedRequest(page: Page) {
   const status = page.getByRole("status").filter({
     hasText: "Proposal submitted for administrator review.",
   });
@@ -99,6 +113,8 @@ test("a member proposes an issuer and dependent records", async ({
   const browser = page.context().browser();
   if (!browser) throw new Error("The test browser is unavailable.");
   const adminContext = await browser.newContext({ baseURL: url.origin });
+  let firstClass: string;
+  let secondClass: string;
   try {
     const adminPage = await adminContext.newPage();
     await signIn(adminPage, admin);
@@ -112,20 +128,26 @@ test("a member proposes an issuer and dependent records", async ({
     await stale.close();
 
     await page.reload();
-    await page.getByLabel("Record type").selectOption("class");
-    await page.getByLabel("Class name").fill("Fictional Common");
-    await page.getByLabel("Class type").selectOption("COMMON");
-    await page.getByLabel("Security ID prefix").fill("C-");
-    await page
-      .getByLabel("Initial authorized shares")
-      .fill("9007199254740993.000");
-    await page.getByLabel("Votes per share").fill("1");
-    await page.getByLabel("Seniority").fill("1");
+    await fillClass(page, "C-1-", "9007199254740993.000");
     await page.getByLabel("Board approval date").fill("2026-01-01");
     await preview(page);
     await expect(page.getByText(/9007199254740993\.000/u)).toBeVisible();
     const stockClass = await submit(page);
     await approve(adminPage, stockClass, 2);
+    firstClass = query(`
+      select objects -> 0 ->> 'id' from public.equity_proposals
+      where company_id = '${companyId}' and id = '${stockClass}';
+    `);
+
+    await page.reload();
+    await fillClass(page, "C-2-", "1000");
+    await preview(page);
+    const duplicateName = await submit(page);
+    await approve(adminPage, duplicateName, 3);
+    secondClass = query(`
+      select objects -> 0 ->> 'id' from public.equity_proposals
+      where company_id = '${companyId}' and id = '${duplicateName}';
+    `);
   } finally {
     await adminContext.close();
   }
@@ -134,20 +156,62 @@ test("a member proposes an issuer and dependent records", async ({
   await page.getByLabel("Record type").selectOption("plan");
   await page.getByLabel("Plan name").fill("Fictional Employee Plan");
   await page.getByLabel("Initial share reserve").fill("100.000");
-  await page.getByLabel("Fictional Common").check();
+  await expect(
+    page.getByLabel(`Fictional Common (${secondClass})`),
+  ).toBeVisible();
+  await page.getByLabel(`Fictional Common (${firstClass})`).check();
   await page.getByLabel("Board approval date").fill("2026-01-01");
   await preview(page);
-  await submit(page);
+  const exactSource = page.locator("pre");
+  const planSource = JSON.parse(await exactSource.innerText());
+  expect(planSource[0].stock_class_ids).toEqual([firstClass]);
+  const plan = await submit(page);
+  expect(
+    query(`
+      select objects -> 0 -> 'stock_class_ids' ->> 0 from public.equity_proposals
+      where company_id = '${companyId}' and id = '${plan}';
+    `),
+  ).toBe(firstClass);
 
   await page.reload();
   await page.getByLabel("Record type").selectOption("valuation");
   const stock = page.getByLabel("Posted stock class");
-  await stock.selectOption({ label: "Fictional Common" });
+  await stock.selectOption({ label: `Fictional Common (${secondClass})` });
   await page.getByLabel("Valuation effective date").fill("2026-01-02");
   await page.getByLabel("Price per share").fill("0.1234567890");
   await page.getByLabel("Currency code").fill("USD");
   await preview(page);
-  await submit(page);
+  const valuationSource = JSON.parse(await exactSource.innerText());
+  expect(valuationSource[0].stock_class_id).toBe(secondClass);
+  const valuation = await submit(page);
+  expect(
+    query(`
+      select objects -> 0 ->> 'stock_class_id' from public.equity_proposals
+      where company_id = '${companyId}' and id = '${valuation}';
+    `),
+  ).toBe(secondClass);
+
+  await page.reload();
+  await page.getByLabel("Record type").selectOption("class-authorization");
+  await stock.selectOption({ label: `Fictional Common (${secondClass})` });
+  const authorizationDate = page.getByLabel("Authorization effective date");
+  await authorizationDate.fill("2025-12-31");
+  await page.getByLabel("Replacement authorized shares").fill("1001");
+  await page.getByRole("button", { name: "Preview proposal" }).press("Enter");
+  await expect(authorizationDate).toHaveAccessibleDescription(
+    /after issuer formation/u,
+  );
+  await authorizationDate.fill("2026-01-03");
+  await preview(page);
+  const adjustmentSource = JSON.parse(await exactSource.innerText());
+  expect(adjustmentSource[0].stock_class_id).toBe(secondClass);
+  const adjustment = await submit(page);
+  expect(
+    query(`
+      select objects -> 0 ->> 'stock_class_id' from public.equity_proposals
+      where company_id = '${companyId}' and id = '${adjustment}';
+    `),
+  ).toBe(secondClass);
 
   await page.reload();
   await page.getByLabel("Record type").selectOption("stock-vesting");
@@ -158,15 +222,21 @@ test("a member proposes an issuer and dependent records", async ({
   await page.getByLabel("Number of installments").fill("4");
   await page.getByLabel("Time between installments").fill("1");
   await page.getByLabel("Installment time unit").selectOption("DAYS");
-  await page.getByLabel("Cliff installment number").fill("5");
+  const cliff = page.getByLabel("Cliff installment number");
+  await cliff.fill("5");
   await page.getByRole("button", { name: "Preview proposal" }).press("Enter");
   const vesting = page.getByRole("form", {
     name: "Restricted stock vesting terms (OCF v1)",
   });
-  await expect(vesting.getByRole("alert")).toContainText("Equity setup");
+  const cliffError =
+    "The cliff installment cannot exceed the number of installments.";
+  await expect(vesting.getByRole("alert")).toHaveText(cliffError);
+  await expect(cliff).toHaveAccessibleDescription(cliffError);
+  await expect(cliff).toHaveAttribute("aria-invalid", "true");
+  await expect(cliff).toBeFocused();
   await expect(allocation).toHaveValue("CUMULATIVE_ROUND_DOWN");
   await expect(page.getByLabel("Installment time unit")).toHaveValue("DAYS");
-  await page.getByLabel("Cliff installment number").fill("2");
+  await cliff.fill("2");
   await preview(page);
   await expect(page.getByText(/vesting_conditions/u)).toBeVisible();
   await submit(page);
@@ -187,14 +257,14 @@ test("a member proposes an issuer and dependent records", async ({
     query(`
       select count(*) from public.ocf_objects where company_id = '${companyId}';
     `),
-    "only the issuer and class have posted",
-  ).toBe("2");
+    "only the issuer and two classes have posted",
+  ).toBe("3");
   expect(
     query(`
       select count(*) from public.equity_proposals where company_id = '${companyId}';
     `),
     "each submitted review has one request",
-  ).toBe("6");
+  ).toBe("8");
 });
 
 test("directory selections are scoped and versioned", async ({
@@ -266,6 +336,200 @@ test("directory selections are scoped and versioned", async ({
     `),
   ).toBe("2");
   expect(new URL(page.url()).search).toBe("");
+});
+
+test("setup retries a lost acknowledgement", async ({
+  page,
+  createCompany,
+  createUser,
+  authEnvironment,
+}) => {
+  test.setTimeout(100_000);
+  const companyId = await createCompany("Fictional Setup Retry Company");
+  const admin = await createUser({
+    companyId,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  await signIn(page, admin);
+  await page.goto(setupPath);
+  await fillIssuer(page, "Fictional Retry Issuer");
+  await preview(page);
+  const exactSource = page.locator("pre");
+  const originalSource = await exactSource.innerText();
+
+  let acknowledgementLost = false;
+  let submissions = 0;
+  await page.route(
+    "**/equity/setup",
+    async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+
+      submissions++;
+      if (submissions !== 1) {
+        await route.continue();
+        return;
+      }
+
+      try {
+        const response = await route.fetch({ timeout: 45_000 });
+        acknowledgementLost = response.ok();
+        await response.dispose();
+      } finally {
+        await route.abort();
+      }
+    },
+  );
+  await page.getByRole("button", { name: "Submit for review" }).press("Enter");
+  const notice = page.getByRole("alert").filter({
+    hasText: "Submission unconfirmed.",
+  });
+  await expect(notice).toBeVisible({ timeout: 50_000 });
+  expect(acknowledgementLost).toBe(true);
+  expect(submissions).toBe(1);
+  await expect(
+    page.getByText(/Proposal submitted for administrator review/u),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Reload setup" }),
+  ).toHaveCount(0);
+  await expect(exactSource).toHaveText(originalSource);
+
+  const submissionId = (await notice.innerText()).match(
+    /Submission ([a-f0-9-]+)\./u,
+  )?.[1];
+  if (!submissionId)
+    throw new Error("The unconfirmed proposal has no submission ID.");
+  const { query } = authEnvironment;
+  const originalRequest = query(`
+    select id from public.equity_proposals
+    where company_id = '${companyId}' and submission_id = '${submissionId}';
+  `);
+  expect(originalRequest).toMatch(/^[a-f0-9-]{36}$/u);
+  await page
+    .getByRole("button", { name: "Retry same submission" })
+    .press("Enter");
+  expect(await submittedRequest(page)).toBe(originalRequest);
+  expect(submissions).toBe(2);
+  expect(
+    query(`
+      select count(*) from public.equity_proposals where company_id = '${companyId}';
+    `),
+  ).toBe("1");
+  expect(new URL(page.url()).search).toBe("");
+});
+
+test("setup enforces current proposal and directory access", async ({
+  page,
+  createCompany,
+  createUser,
+  authEnvironment,
+}) => {
+  test.setTimeout(120_000);
+  const companyId = await createCompany("Fictional Setup Authority Company");
+  const admin = await createUser({
+    companyId,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  const proposer = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["record", "equity"],
+  });
+  const equityOnly = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["equity"],
+  });
+  const { query } = authEnvironment;
+  const profileId = query(`
+    begin;
+    set local request.jwt.claim.sub = '${admin.id}';
+    insert into public.people (company_id, name, created_by, created_at, updated_at)
+    values ('${companyId}', 'Fictional Authority Profile', '${admin.id}', now(), now())
+    returning id;
+    commit;
+  `);
+  const updatedAt = query(`
+    select to_json(updated_at) #>> '{}' from public.people
+    where company_id = '${companyId}' and id = '${profileId}';
+  `);
+
+  await signIn(page, admin);
+  await page.goto(setupPath);
+  await fillIssuer(page, "Fictional Authority Issuer");
+  await preview(page);
+  await approve(page, await submit(page), 1);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL("**/sign-in");
+  await signIn(page, proposer);
+  await page.goto(setupPath);
+  await page.getByLabel("Name source").selectOption("person");
+  await page.getByRole("button", { name: "Load directory profiles" }).click();
+  await page
+    .getByLabel("Directory profile")
+    .selectOption({ label: "Fictional Authority Profile" });
+  await preview(page);
+  query(`
+    update public.memberships set workspace_scopes = '{record}'
+    where company_id = '${companyId}' and user_id = '${proposer.id}';
+  `);
+  await page.getByRole("button", { name: "Submit for review" }).press("Enter");
+  await expect(page.getByRole("alert")).toContainText(
+    "The ledger or your Equity access changed",
+  );
+  expect(
+    query(`
+      select count(*) from public.equity_proposals where company_id = '${companyId}';
+    `),
+  ).toBe("1");
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL("**/sign-in");
+  await signIn(page, equityOnly);
+  await page.goto(setupPath);
+  const nameSource = page.getByLabel("Name source");
+  await expect(
+    nameSource.getByRole("option", { name: /directory/u }),
+  ).toHaveCount(0);
+  await nameSource.selectOption("manual");
+  await page.getByLabel("Stakeholder type").selectOption("INDIVIDUAL");
+  await page.getByLabel("Legal name").fill("Fictional Manual Profile");
+  const form = page.getByRole("form", { name: "Stakeholder" });
+  await form.evaluate(
+    (element, profile) => {
+      element.addEventListener(
+        "formdata",
+        (event) => {
+          if (!(event instanceof FormDataEvent)) return;
+          event.formData.delete("name");
+          event.formData.delete("holderKind");
+          event.formData.set("source", "person");
+          event.formData.set("profileId", profile.id);
+          event.formData.set("profileVersion", profile.updatedAt);
+        },
+        { once: true },
+      );
+    },
+    { id: profileId, updatedAt },
+  );
+  await page.getByRole("button", { name: "Preview proposal" }).press("Enter");
+  await expect(nameSource).toHaveAccessibleDescription(
+    "Record access is required to use a directory profile.",
+  );
+  await expect(
+    page.getByRole("button", { name: "Submit for review" }),
+  ).toHaveCount(0);
+  expect(
+    query(`
+      select count(*) from public.equity_proposals where company_id = '${companyId}';
+    `),
+  ).toBe("1");
 });
 
 test("read-only and unscoped users cannot open setup forms", async ({

@@ -27,6 +27,7 @@ import {
 import { getWorkspace } from "../../../../lib/workspace/routes";
 import {
   readSetupInput,
+  SetupInputError,
   type ProfileLookup,
   type SetupKind,
 } from "./setup-input";
@@ -36,7 +37,7 @@ type Selection = Ledger["selection"];
 
 export type SetupOutcome =
   | { status: "proposed"; requestId: string }
-  | { status: "uncertain"; submissionId: string }
+  | { status: "uncertain"; submissionId: string; retryMessage?: string }
   | { status: "error"; message: string };
 
 export type DirectoryPage =
@@ -51,8 +52,10 @@ export type DirectoryAction = (
   after?: string,
 ) => Promise<DirectoryPage>;
 
+export type SetupIssue = { message: string; field?: string };
+
 export type SetupPreview =
-  | { message: string }
+  | SetupIssue
   | {
       source: string;
       revision: string;
@@ -72,17 +75,22 @@ const changed =
 const unavailable = "Equity setup is unavailable. Reload setup and try again.";
 const profileChanged =
   "The profile changed or is unavailable. Check its current name in the company directory.";
+const recordAccess = "Record access is required to use a directory profile.";
 
 function permissions({ role, workspaceScopes }: Selection) {
   return getEquityPermissions({ role, workspace_scopes: workspaceScopes });
 }
 
-async function readProfile(selection: Selection, lookup: ProfileLookup) {
+function hasRecordAccess({ role, workspaceScopes }: Selection) {
   const view = roleViewSchema.parse({
-    role: selection.role,
-    workspace_scopes: selection.workspaceScopes,
+    role,
+    workspace_scopes: workspaceScopes,
   });
-  if (!getWorkspace(view, "record")) return null;
+  return Boolean(getWorkspace(view, "record"));
+}
+
+async function readProfile(selection: Selection, lookup: ProfileLookup) {
+  if (!hasRecordAccess(selection)) return null;
 
   const signal = AbortSignal.timeout(10_000);
   const session = await getEquityWorkerSession(signal, () =>
@@ -133,6 +141,12 @@ export function prepareSetup(
   const issuerId = snapshot.objects.find(
     (row) => row.object_type === "ISSUER",
   )?.ocf_id;
+  // Form values use stable row UUIDs. References use the exact posted OCF IDs.
+  const postedClasses = new Map(
+    snapshot.objects
+      .filter((row) => row.object_type === "STOCK_CLASS")
+      .map(({ id, ocf_id }) => [id, ocf_id] as const),
+  );
 
   async function directoryAction(
     kind: DirectoryKind,
@@ -149,6 +163,8 @@ export function prepareSetup(
       });
       if (!permissions(ledger.selection).canProposeLedgerChange)
         return { message: changed };
+
+      if (!hasRecordAccess(ledger.selection)) return { message: recordAccess };
 
       const result = await readDirectory(input.data);
       if (result.status !== "ready" || result.companyId !== selection.companyId)
@@ -178,8 +194,13 @@ export function prepareSetup(
 
     let input: ReturnType<typeof readSetupInput>;
     try {
-      input = readSetupInput(kind, form, issuerId);
-    } catch {
+      input = readSetupInput(kind, form, issuerId, postedClasses);
+    } catch (error) {
+      if (error instanceof SetupInputError)
+        return {
+          field: error.field === "profileVersion" ? "profileId" : error.field,
+          message: error.message,
+        };
       return { message: "Check the required fields and supported terms." };
     }
 
@@ -191,10 +212,13 @@ export function prepareSetup(
       if (!permissions(ledger.selection).canProposeLedgerChange)
         return { message: changed };
       const { record, profile } = input;
+      if (profile && !hasRecordAccess(ledger.selection))
+        return { field: "source", message: recordAccess };
       const directory = profile
         ? await readProfile(ledger.selection, profile)
         : null;
-      if (profile && !directory) return { message: profileChanged };
+      if (profile && !directory)
+        return { field: "profileId", message: profileChanged };
       if (record.object_type === "STAKEHOLDER" && directory)
         record.name.legal_name = directory.name;
       const source = buildEquitySetupProposal(ledger, [record]);
@@ -240,6 +264,32 @@ export function prepareSetup(
         confirmAction,
       };
     } catch (error) {
+      if (
+        error instanceof EquitySetupError &&
+        error.code === "invalid_date_order"
+      )
+        return {
+          field: "date",
+          message:
+            "Use a date on or after issuer formation and any recorded class board approval.",
+        };
+      if (
+        error instanceof EquitySetupError &&
+        error.code === "conflicting_input"
+      ) {
+        if (kind === "stock-vesting")
+          return {
+            field: "period",
+            message:
+              "Shorten the installment interval or reduce the number of installments.",
+          };
+        if (kind === "option-vesting")
+          return {
+            field: form.has("cliffLength") ? "cliffLength" : "period",
+            message:
+              "Shorten the schedule or adjust the cliff to leave time for any remaining installments.",
+          };
+      }
       return { message: failure(error) };
     }
   }

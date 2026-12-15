@@ -13,19 +13,25 @@ function fields(entries: Record<string, string>) {
 describe("Equity setup form input", () => {
   it("preserves exact decimal strings for a class authorization", () => {
     const form = fields({
-      stockClass: "fictional-class",
+      stockClass: "class-selection",
       date: "2026-01-02",
       authorized: "+9007199254740993.0000000001",
       boardDate: "",
       stockholderDate: "",
     });
-    expect(readSetupInput("class-authorization", form).record).toMatchObject({
+    const importedId = ` Fictional café ${"x".repeat(140)}\t`;
+    const classes = new Map([["class-selection", importedId]]);
+    expect(
+      readSetupInput("class-authorization", form, undefined, classes).record,
+    ).toMatchObject({
       object_type: "TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT",
-      stock_class_id: "fictional-class",
+      stock_class_id: importedId,
       new_shares_authorized: "+9007199254740993.0000000001",
     });
     form.append("stockClass", "second-class");
-    expect(() => readSetupInput("class-authorization", form)).toThrow();
+    expect(() =>
+      readSetupInput("class-authorization", form, undefined, classes),
+    ).toThrow();
   });
 
   it("requires a separate verified selection for a directory profile", () => {
@@ -96,7 +102,18 @@ describe("Equity setup form input", () => {
       occurrences: "4",
       unit: "YEARS",
     });
-    expect(() => readSetupInput("stock-vesting", stock)).toThrow();
+    expect(() => readSetupInput("stock-vesting", stock)).toThrow(
+      expect.objectContaining({ field: "unit" }),
+    );
+    stock.set("unit", "DAYS");
+    stock.set("cliffInstallment", "5");
+    expect(() => readSetupInput("stock-vesting", stock)).toThrow(
+      expect.objectContaining({
+        field: "cliffInstallment",
+        message:
+          "The cliff installment cannot exceed the number of installments.",
+      }),
+    );
 
     const options = fields({
       name: "Fictional option template",

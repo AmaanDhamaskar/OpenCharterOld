@@ -1,15 +1,38 @@
 "use client";
 
 import { Button, Input } from "@opencharter/ui";
-import { useState, useTransition } from "react";
+import { createContext, useContext, useState, useTransition } from "react";
 import type { DirectoryKind } from "../../../../lib/record/directory";
-import type { DirectoryAction, DirectoryPage } from "./setup-actions";
+import type {
+  DirectoryAction,
+  DirectoryPage,
+  SetupIssue,
+} from "./setup-actions";
 import type { SetupKind } from "./setup-input";
 
 type Choice = { value: string; label: string };
 const days = { value: "DAYS", label: "Days" };
 const months = { value: "MONTHS", label: "Months" };
 const years = { value: "YEARS", label: "Years" };
+
+export const SetupIssueContext = createContext<SetupIssue | null>(null);
+
+function useFieldIssue(name: string) {
+  const issue = useContext(SetupIssueContext);
+  const message = issue?.field === name ? issue.message : undefined;
+  const id = `setup-error-${name}`;
+  return {
+    props: {
+      "aria-invalid": message ? true : undefined,
+      "aria-describedby": message ? id : undefined,
+    },
+    notice: message && (
+      <p id={id} role="alert">
+        {message}
+      </p>
+    ),
+  };
+}
 
 function Field({
   name,
@@ -25,20 +48,25 @@ function Field({
   decimal?: boolean;
 }) {
   const [value, setValue] = useState("");
+  const issue = useFieldIssue(name);
   return (
-    <label className="grid gap-1">
-      {label}
-      <Input
-        name={name}
-        type={type}
-        inputMode={decimal ? "decimal" : undefined}
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        required={!optional}
-        maxLength={512}
-        autoComplete="off"
-      />
-    </label>
+    <div className="grid gap-1">
+      <label className="grid gap-1">
+        {label}
+        <Input
+          name={name}
+          type={type}
+          inputMode={decimal ? "decimal" : undefined}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          required={!optional}
+          maxLength={512}
+          autoComplete="off"
+          {...issue.props}
+        />
+      </label>
+      {issue.notice}
+    </div>
   );
 }
 
@@ -56,27 +84,32 @@ function SelectField({
   onChange?: (value: string) => void;
 }) {
   const [value, setValue] = useState("");
+  const issue = useFieldIssue(name);
   return (
-    <label className="grid gap-1">
-      {label}
-      <select
-        name={name}
-        className="oc-field"
-        required={!optional}
-        value={value}
-        onChange={(event) => {
-          setValue(event.target.value);
-          onChange?.(event.target.value);
-        }}
-      >
-        <option value="">{optional ? "None" : "Choose an option"}</option>
-        {options.map(({ value, label }) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="grid gap-1">
+      <label className="grid gap-1">
+        {label}
+        <select
+          name={name}
+          className="oc-field"
+          required={!optional}
+          value={value}
+          onChange={(event) => {
+            setValue(event.target.value);
+            onChange?.(event.target.value);
+          }}
+          {...issue.props}
+        >
+          <option value="">{optional ? "None" : "Choose an option"}</option>
+          {options.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {issue.notice}
+    </div>
   );
 }
 
@@ -112,6 +145,7 @@ function DirectoryPicker({
   const [pending, start] = useTransition();
   const rows = page && "rows" in page ? page.rows : [];
   const choice = rows.find((row) => row.id === value);
+  const issue = useFieldIssue("profileId");
 
   function browse(cursor?: string) {
     start(async () => {
@@ -139,6 +173,7 @@ function DirectoryPicker({
           value={value}
           onChange={(event) => setValue(event.target.value)}
           required
+          {...issue.props}
         >
           <option value="">Choose a profile</option>
           {rows.map((row) => (
@@ -148,6 +183,7 @@ function DirectoryPicker({
           ))}
         </select>
       </label>
+      {issue.notice}
       {choice && (
         <input type="hidden" name="profileVersion" value={choice.updatedAt} />
       )}
@@ -396,6 +432,7 @@ export function SetupFields({
   canUseDirectory: boolean;
   directoryAction: DirectoryAction;
 }) {
+  const classIssue = useFieldIssue("classes");
   switch (kind) {
     case "issuer":
       return (
@@ -435,11 +472,12 @@ export function SetupFields({
         <>
           <Field name="name" label="Plan name" />
           <Field name="reserved" label="Initial share reserve" decimal />
-          <fieldset className="grid gap-1">
+          <fieldset className="grid gap-1" {...classIssue.props} tabIndex={-1}>
             <legend>Eligible posted stock classes</legend>
             {classes.map((option) => (
               <ClassCheckbox key={option.value} option={option} />
             ))}
+            {classIssue.notice}
           </fieldset>
           <ApprovalFields />
         </>
