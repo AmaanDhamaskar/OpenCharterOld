@@ -309,6 +309,16 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T10](M3/M3-T10-agent-budget.md) | Reserve and reconcile model costs atomically | todo | `task/M3-T10-agent-budget` | 0 | Make metering durable across workers, failures and replays. |
 | [M3-T11](M3/M3-T11-model-transport.md) | Limit provider requests to configured HTTPS destinations | todo | `task/M3-T11-model-transport` | 0 | Keep model transport independent of provider dialects. |
 | [M3-T12](M3/M3-T12-agent-worker-link.md) | Link the agent package into the private worker | todo | `task/M3-T12-agent-worker-link` | 0 | Wire the workspace before runtime integration. |
+| [M3-T13](M3/M3-T13-agent-actions.md) | Protect immutable obligation closure proposals | todo | `task/M3-T13-agent-actions` | 0 | Use an existing reversible test fixture for a real approval-gated effect. |
+| [M3-T14](M3/M3-T14-action-decisions.md) | Record exact human approval, rejection and edits | todo | `task/M3-T14-action-decisions` | 0 | Keep decisions separate from proposals and execution. |
+| [M3-T15](M3/M3-T15-execute-closure.md) | Execute an approved obligation closure exactly once | todo | `task/M3-T15-execute-closure` | 0 | Provide a database-enforced exit test target independent of UI or model behavior. |
+| [M3-T16](M3/M3-T16-action-races.md) | Prove the action boundary under competing transactions | todo | `task/M3-T16-action-races` | 0 | Validate exactly-once behavior beyond single-transaction tests. |
+| [M3-T17](M3/M3-T17-run-journal.md) | Write and verify encrypted agent events in the worker | todo | `task/M3-T17-run-journal` | 0 | Establish a trusted persistence adapter before graph checkpointing. |
+| [M3-T18](M3/M3-T18-guarded-model-call.md) | Enforce budget reservations at the worker model boundary | todo | `task/M3-T18-guarded-model-call` | 0 | Make billing enforcement independent of the graph and provider. |
+| [M3-T19](M3/M3-T19-openai-adapter.md) | Implement OpenAI and compatible chat over guarded transport | todo | `task/M3-T19-openai-adapter` | 0 | Keep the provider dialect separate from permission and spend enforcement. |
+| [M3-T20](M3/M3-T20-anthropic-adapter.md) | Implement Anthropic chat over guarded transport | todo | `task/M3-T20-anthropic-adapter` | 0 | Isolate provider-specific protocol validation. |
+| [M3-T21](M3/M3-T21-google-adapter.md) | Implement Google chat over guarded transport | todo | `task/M3-T21-google-adapter` | 0 | Cover Google without sharing credentials across providers. |
+| [M3-T22](M3/M3-T22-model-registry.md) | Resolve the configured chat model behind one guarded interface | todo | `task/M3-T22-model-registry` | 0 | Unify providers only after the billing guard and dialects are verified. |
 
 ## Local verification environment
 

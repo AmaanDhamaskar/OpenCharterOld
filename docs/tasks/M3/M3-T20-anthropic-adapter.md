@@ -1,0 +1,42 @@
+# M3-T20 Implement Anthropic chat over guarded transport
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T20-anthropic-adapter |
+| Base | milestone/M3 |
+| Depends on | T01, T05, T11 |
+| Requirements | AG-1, AG-7, INT-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Connect the configured Anthropic Messages endpoint through the same bounded model contract.
+
+## Scope
+
+Internal packages/agent/src/models/anthropic modules, mocked tests and docs/agent-anthropic.md. No public API, manifest or live calls.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Verify current official API and chat interface. Preserve the trusted system channel and labelled data, validate a single structured answer and provider usage including cached tokens. Cap generation and reject unexpected tools, incomplete stops and unknown content. Enforce exact provider origin, credentials, no external tracing or retries and cancellation.
+- [ ] Test mocked request shape, invalid configuration, output injection, version and usage errors, malformed content, timeouts and sanitization. Document the supported Anthropic settings.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Isolate provider-specific protocol validation.

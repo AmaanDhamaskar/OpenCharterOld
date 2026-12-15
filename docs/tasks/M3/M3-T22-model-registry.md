@@ -1,0 +1,42 @@
+# M3-T22 Resolve the configured chat model behind one guarded interface
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T22-model-registry |
+| Base | milestone/M3 |
+| Depends on | T18, T19, T20, T21 |
+| Requirements | AG-1, AG-7, AG-9, INT-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Make getModel(task) resolve per-task models for the private worker while ensuring each invocation uses the budget guard.
+
+## Scope
+
+packages/agent/src/models registry, package exports, apps/worker/src/agent/models, tests and docs/agent-models.md. No web imports, prompts or actual network tests.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use one server-only LangChain interface for all configured providers. Apply the T18 guard to every model attempt. Bind trusted run, task, settings, exact response schema and authorization, deny unbounded alternate invoke or batch paths and disable tracing or callbacks that can leak messages. No implicit provider choice or hard-coded model names.
+- [ ] Test routing and partial configuration, extraction, drafting, reasoning and default overrides, strict Zod output, limits, cancellation, disabled deployment and private key isolation. Verify the worker can compile and exercise each adapter with a mock transport.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Unify providers only after the billing guard and dialects are verified.

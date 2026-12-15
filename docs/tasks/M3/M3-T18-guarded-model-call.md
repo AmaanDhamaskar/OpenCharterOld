@@ -1,0 +1,42 @@
+# M3-T18 Enforce budget reservations at the worker model boundary
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T18-guarded-model-call |
+| Base | milestone/M3 |
+| Depends on | T10, T12 |
+| Requirements | AG-7, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Permit exactly one bounded provider attempt after an authorized durable reservation.
+
+## Scope
+
+apps/worker/src/agent/budget, narrowly scoped package exports for existing usage helpers, tests and docs/agent-metering.md. Use a mock provider callback only.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Load trusted per-task settings, derive worst-case cost, reserve through the scoped database API and verify a committed matching receipt before I/O. On retries never send again for an existing or uncertain reservation. Bind settlement to verified usage. Handle partial responses, missing metrics, overages, disconnects and deadline failures conservatively and prevent further calls when exhausted.
+- [ ] Test concurrent callers, insufficient ceiling, terminal and revoked runs, forged receipts, provider exceptions and lost settlement responses. Enforce cancellation and hard timeouts. No prompt data, customer identifiers or secrets in untrusted diagnostics.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Make billing enforcement independent of the graph and provider.

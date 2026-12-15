@@ -1,0 +1,42 @@
+# M3-T21 Implement Google chat over guarded transport
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T21-google-adapter |
+| Base | milestone/M3 |
+| Depends on | T01, T05, T11 |
+| Requirements | AG-1, AG-7, INT-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Connect configured Google generative chat through the same bounded model contract.
+
+## Scope
+
+Internal packages/agent/src/models/google modules, mocked tests and docs/agent-google.md. No public API, manifest or live calls.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Check current official API and LangChain chat conventions. Preserve trusted instructions, labelled untrusted parts and bounded structured answers. Use the appropriate credential header and no key-bearing URL. Validate model path segments, completion, safety state, thoughts and usage. Reject unrequested tools, blocked outputs, ambiguous candidates or missing billing data. No implicit network calls or retries.
+- [ ] Mock successful and hostile responses and verify request shape, origin binding, redaction, cancellation and provider model overrides. Document supported Google settings.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Cover Google without sharing credentials across providers.

@@ -1,0 +1,42 @@
+# M3-T17 Write and verify encrypted agent events in the worker
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T17-run-journal |
+| Base | milestone/M3 |
+| Depends on | T08, T12 |
+| Requirements | AG-1, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Connect the trusted worker to the private run log for authenticated append, retrieval and immutable receipt checks.
+
+## Scope
+
+apps/worker/src/agent/journal, tests and docs/agent-journal.md. Reuse the private worker transport, company key and T04 helpers. No approval logic, public endpoints or graph implementation.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Strictly validate all bindings for run inputs, outputs, tool calls, results and snapshots. Encrypt before persistence and derive identity and purpose from trusted context before opening. Reject malformed responses, stale grants, wrong companies, omissions, replayed sequences and rollback-only receipts. Bound reads, time and aborts. Keep secrets and private content out of errors.
+- [ ] Prove durable retries after ambiguous responses, authentication failure, wrong key, swapped ciphertext and revoked access. Document safe crash recovery and how callers supply verified configuration.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Establish a trusted persistence adapter before graph checkpointing.
