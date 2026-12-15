@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T30-package-import |
 | Base | milestone/M2 |
 | Depends on | T12, T28, T29, T77 |
@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix assigned on PR #216 at 114dafb. Verify history before dispatch and support exact retry and administrator reconciliation without duplicating proposals.
 
 - in_review — PR #216 at 5cfc5e8. Hosted run 49542115791 passed. Independent round 2 review assigned for pre-dispatch validation and exact submission recovery in the same tab.
+
+- changes_requested — Round 2 verified original retry fixes. Second fix queued for compact extensionless export names and status-neutral receipt confirmation after rejection.
