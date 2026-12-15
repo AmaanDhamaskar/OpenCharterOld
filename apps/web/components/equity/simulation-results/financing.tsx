@@ -160,12 +160,12 @@ export function FinancingResults({ result }: { result: SimulationResult }) {
       )}
       {financing.kind === "notes" && (
         <>
+          <p>The round quote is independent of note shares.</p>
           <p>
-            Notes convert on{" "}
+            Note conversion date{" "}
             <time dateTime={financing.conversion.financing.conversionDate}>
               {financing.conversion.financing.conversionDate}
             </time>
-            {" "}using a round quote independent of note shares.
           </p>
           <ResultTable
             caption="Note conversions"
@@ -209,7 +209,7 @@ export function FinancingResults({ result }: { result: SimulationResult }) {
                   </small>
                 </td>
                 <td>
-                  <bdi>{row.shareResidual.amount} shares</bdi>
+                  <bdi>{`${row.shareResidual.amount} shares`}</bdi>
                   <small className={styles.secondary}>
                     Conversion balance residual{" "}
                     <bdi>{`${row.moneyResidual.amount} ${currency}`}</bdi>
