@@ -241,7 +241,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T94](M2/M2-T94-holder-mapping-client.md) | Verify holder assignments and revocations on the web server | in_review | `task/M2-T94-holder-mapping-client` | 0 | PR #167 at 7afbd35. Hosted run 49462968163 passed. Fresh independent review assigned. |
 | [M2-T95](M2/M2-T95-transaction-evidence.md) | Reconcile posted and proposed transaction evidence | in_review | `task/M2-T95-transaction-evidence` | 0 | PR #168 at 60188cb. Hosted run 49463470258 passed. Fresh independent review assigned. |
 | [M2-T96](M2/M2-T96-holder-replay-authority.md) | Authorize private worker replay for one verified holder | in_progress | `task/M2-T96-holder-replay-authority` | 0 | Assigned the service-only SQL read boundary. No holder-facing ledger grant or document access. |
-| [M2-T97](M2/M2-T97-waterfall-issue-prices.md) | Preserve exact financing prices in liquidation preferences | todo | `task/M2-T97-waterfall-issue-prices` | 0 | T11 takes decimal issue prices. T07 can produce recurring prices that cannot be represented as finite decimals. |
+| [M2-T97](M2/M2-T97-waterfall-issue-prices.md) | Preserve exact financing prices in liquidation preferences | in_progress | `task/M2-T97-waterfall-issue-prices` | 0 | Assigned T07 and T50 price integration with T11. Keep direct inputs decimal and trusted internal ratios exact. |
 
 ## Local verification environment
 
