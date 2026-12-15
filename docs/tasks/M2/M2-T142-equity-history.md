@@ -42,3 +42,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #234 at 09d99a0. Hosted run 49593246252 passed. Round 2 assigned after Chromium verified an actual persisted restore during a delayed authorized read. Check history queries, fragments, UTC rollover and current session access.
 
 - changes_requested — Review 2 found an authorization gap on history jumps between identical URLs and a missing fragment target after a delayed read.
+
+- changes_requested — Fix 2 assigned on PR #234 at 09d99a0. Verify separate visits with identical URLs after scope loss. Restore keyboard focus and scroll to evidence only after the new authorized result renders.
