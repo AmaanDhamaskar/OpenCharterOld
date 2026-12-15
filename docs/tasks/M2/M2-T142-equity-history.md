@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T142-equity-history |
 | Base | milestone/M2 |
 | Depends on | T35, T39, T136 |
@@ -48,3 +48,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #234 at df641ce. Hosted run 49602376085 passed. Round 3 assigned. Check authorization on repeated URLs, late responses and restored evidence focus. Six history tests passed after reruns for a browser navigation context and the T145 startup issue.
 
 - in_review — APPROVE. Hosted run 49602376085 passed. Round 3 approved. Dashboard and holdings now require fresh authorization on history restoration. Verified repeat URLs, late results, account changes, revoked grants, focus and a persisted restore.
+
+- done — PR #234 squash-merged at 66a60c3. Round 3 approved. Dashboard and holdings now require fresh authorization on history restoration. Verified repeat URLs, late results, account changes, revoked grants, focus and a persisted restore.
