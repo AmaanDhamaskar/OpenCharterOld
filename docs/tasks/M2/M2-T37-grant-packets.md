@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T37-grant-packets |
 | Base | milestone/M2 |
 | Depends on | T36, T24 |
@@ -55,3 +55,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #233 at 8957254. Hosted run 49590929438 passed. Round 4 assigned. Verify that the original stock lot’s schedule is rendered and bound to the reviewed draft, including one share on July 1 and three on August 1.
 
 - in_review — APPROVE. Hosted run 49590929438 passed. Round 4 approved. Verified the four-share original lot and the 12-option expiry case in the draft. The administrator reviews exact source and recipient bindings. M4 owns recorded signature approval and dispatch.
+
+- done — PR #233 squash-merged at f916ff4. Round 4 approved. Verified the four-share original lot and the 12-option expiry case in the draft. The administrator reviews exact source and recipient bindings. M4 owns recorded signature approval and dispatch.
