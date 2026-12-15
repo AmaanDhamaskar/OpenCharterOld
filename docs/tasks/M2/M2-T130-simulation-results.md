@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #214 at 9ddec2a. Hosted run 49528037725 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 requires correct post-conversion capitalization labeling and fully diluted change details on both axes.
+
+- changes_requested — Fix 1 assigned at 9ddec2a. Reuse exact engine contributions in both footers without arithmetic in the UI. Check the actual participation copy.
