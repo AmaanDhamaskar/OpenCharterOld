@@ -4,6 +4,7 @@ import {
   equitySubmissionSha256,
   matchesEquityResponse,
   parseEquityResponse,
+  type EquityCommand,
 } from "@opencharter/core";
 import { createClient } from "@supabase/supabase-js";
 import { authBrowserSettings, localAuthEnvironment } from "./auth-environment";
@@ -58,12 +59,17 @@ const fixtureObjects = [
 ];
 
 type Query = ReturnType<typeof localAuthEnvironment>["query"];
+type ProposalFixture = {
+  objects: readonly object[];
+  evidence: Extract<EquityCommand, { command: "propose_native" }>["evidence"];
+};
 
 async function propose(
   query: Query,
   companyId: string,
   member: AuthFixtureUser,
   grant: string,
+  fixture: ProposalFixture = { objects: fixtureObjects, evidence: [] },
 ) {
   try {
     const { api, anonKey, worker } = authBrowserSettings();
@@ -88,8 +94,8 @@ async function propose(
       `),
       expected_revision: "0",
       submission_id: randomUUID(),
-      evidence: [],
-      objects_base64url: Buffer.from(JSON.stringify(fixtureObjects)).toString(
+      evidence: fixture.evidence,
+      objects_base64url: Buffer.from(JSON.stringify(fixture.objects)).toString(
         "base64url",
       ),
     };
@@ -131,7 +137,7 @@ const test = base.extend<{
     admin: AuthFixtureUser;
     adminGrant: string;
     member: AuthFixtureUser;
-    propose: () => Promise<string>;
+    propose: (fixture?: ProposalFixture) => Promise<string>;
     untouched: () => boolean;
   };
 }>({
@@ -157,7 +163,7 @@ const test = base.extend<{
       admin,
       adminGrant,
       member,
-      propose: () => propose(query, id, member, memberGrant),
+      propose: (fixture) => propose(query, id, member, memberGrant, fixture),
       untouched: () =>
         query(`
         select not exists (select 1 from public.equity_decisions where company_id = '${id}')
@@ -301,6 +307,136 @@ test("a scoped member can propose and an admin can review and approve the exact 
     `),
     "the durable posting matches the displayed exact issuance",
   ).toBe("t");
+});
+
+test("an administrator can distinguish transactions that differ only in whitespace and review their evidence", async ({
+  page,
+  company,
+  authEnvironment,
+}) => {
+  const documentId = randomUUID();
+  const earlier = randomUUID();
+  const later = randomUUID();
+  authEnvironment.query(`
+    insert into public.company_keys (company_id, wrapped_key) values (
+      '${company.id}', jsonb_build_object('formatVersion', 1, 'masterKeyVersion', 1,
+        'nonce', repeat('A', 16), 'ciphertext', repeat('A', 43), 'tag', repeat('A', 22))
+    );
+    insert into public.documents (id, company_id, title, folder, workspace_scope, privileged, created_by)
+    values ('${documentId}', '${company.id}', 'Fictional evidence', 'formation', 'equity', false, '${company.admin.id}');
+    insert into public.document_versions (
+      id, company_id, document_id, version_number, media_type, size_bytes,
+      content_sha256, encrypted_payload, created_by
+    )
+    select id, '${company.id}', '${documentId}', version_number, 'application/pdf', 0, repeat('0', 64),
+      jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16), 'ciphertext', '', 'tag', repeat('A', 22)),
+      '${company.admin.id}'
+    from (values ('${earlier}'::uuid, 1), ('${later}'::uuid, 2)) as fixture(id, version_number);
+  `);
+
+  const first = {
+    ...fixtureIssuance,
+    id: "fictional issuance",
+    security_id: "fictional certificate",
+    quantity: "2",
+  };
+  const second = {
+    ...first,
+    id: "fictional  issuance",
+    security_id: "fictional\ncertificate",
+    date: "2026-01-03",
+    custom_id: "C-2",
+    quantity: "3",
+  };
+  const versions = [
+    { transaction: first, instrument: earlier, consent: later },
+    { transaction: second, instrument: later, consent: earlier },
+  ];
+  const request = await company.propose({
+    objects: [...fixtureObjects.slice(0, -1), first, second],
+    evidence: versions.flatMap(({ transaction, instrument, consent }) =>
+      (["instrument", "consent"] as const).map((kind) => ({
+        kind,
+        transaction_id: transaction.id,
+        document_id: documentId,
+        document_version_id: kind === "instrument" ? instrument : consent,
+      })),
+    ),
+  });
+
+  await signIn(page, company.admin);
+  const review = await openRequest(page, request);
+  const proposed = review.getByRole("region", { name: "Proposed OCF objects" });
+  const identifiers = [
+    "fictional\\u0020issuance",
+    "fictional\\u0020\\u0020issuance",
+  ];
+  await expect(
+    proposed.getByRole("list").first().getByRole("listitem"),
+  ).toHaveText(identifiers);
+  const evidence = review.getByRole("region", { name: "Transaction evidence" });
+  const consequences = review.getByRole("region", {
+    name: "Ledger consequences",
+  });
+  const checks = review.getByRole("region", {
+    name: "Ledger checks and exceptions",
+  });
+
+  for (const [index, links] of versions.entries()) {
+    const { transaction, instrument, consent } = links;
+    const identifier = identifiers[index]!;
+    const summary = proposed.getByText(`TX_STOCK_ISSUANCE ${identifier}`, {
+      exact: true,
+    });
+    await summary.focus();
+    await expect(summary).toBeFocused();
+    await page.keyboard.press("Enter");
+    const exactObject = summary.locator("..").locator("pre");
+    await expect(exactObject).toBeVisible();
+    expect(JSON.parse((await exactObject.textContent()) ?? "")).toEqual(
+      transaction,
+    );
+
+    const row = evidence.getByRole("listitem").filter({
+      has: page.getByText(identifier, { exact: true }),
+    });
+    await expect(row).toHaveCount(1);
+    const instrumentEntry = row.locator("dl > div").filter({
+      hasText: "Instrument",
+    });
+    const consentEntry = row.locator("dl > div").filter({
+      hasText: "Corporate consent",
+    });
+    await expect(
+      instrumentEntry.getByText(instrument, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      consentEntry.getByText(consent, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      consequences.getByText(identifier, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      checks.getByText(identifier, { exact: true }).first(),
+    ).toBeVisible();
+  }
+
+  await expect(
+    consequences
+      .getByText("fictional\\u0020certificate", { exact: true })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    consequences
+      .getByText("fictional\\u000acertificate", { exact: true })
+      .first(),
+  ).toBeVisible();
+
+  expect(company.untouched()).toBe(true);
+  await decide(page, "reject");
+  await expect(
+    page.getByText("Rejection recorded.", { exact: true }),
+  ).toBeVisible({ timeout: 25_000 });
 });
 
 test("rejection closes the request without posting it", async ({

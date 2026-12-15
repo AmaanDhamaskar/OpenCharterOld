@@ -1,11 +1,20 @@
 import "server-only";
 
 import type { readPostingReviewPreview } from "../../../../lib/equity/posting-review-preview";
+import { visibleIdentifier } from "../../../../lib/equity/visible-identifier";
 
 type Preview = Awaited<ReturnType<typeof readPostingReviewPreview>>["display"];
 type Change = { id: string; before: unknown; after: unknown };
 
-function FieldValue({ value }: { value: unknown }) {
+function Identifier({ value }: { value: string }) {
+  return (
+    <bdi className="font-mono" dir="ltr">
+      {visibleIdentifier(value)}
+    </bdi>
+  );
+}
+
+function FieldValue({ value, field }: { value: unknown; field?: string }) {
   if (value == null) return "None";
   if (Array.isArray(value)) {
     if (!value.length) return "None";
@@ -13,12 +22,16 @@ function FieldValue({ value }: { value: unknown }) {
       <ul className="grid list-disc gap-1 pl-5">
         {value.map((item, index) => (
           <li key={index}>
-            <FieldValue value={item} />
+            <FieldValue value={item} field={field} />
           </li>
         ))}
       </ul>
     );
   }
+  // Preview findings and positions carry references in scalar ID fields and
+  // arrays such as sourceIds. Keep explanatory text and quantities readable.
+  if (typeof value === "string" && /(?:^id|Id|_id)s?$/.test(field ?? ""))
+    return <Identifier value={value} />;
   if (typeof value !== "object")
     return <span className="tabular-nums">{String(value)}</span>;
 
@@ -34,7 +47,7 @@ function FieldValue({ value }: { value: unknown }) {
                 .toLowerCase()}
             </dt>
             <dd>
-              <FieldValue value={field} />
+              <FieldValue value={field} field={key} />
             </dd>
           </div>
         ),
@@ -54,7 +67,9 @@ function Changes({ title, rows }: { title: string; rows: readonly Change[] }) {
               key={id}
               className="grid gap-2 border-b border-outline-subtle pb-3"
             >
-              <p className="font-mono">{id}</p>
+              <p>
+                <Identifier value={id} />
+              </p>
               <dl className="grid gap-3 md:grid-cols-2">
                 <div className="grid content-start gap-1">
                   <dt className="font-semibold">Before</dt>
@@ -89,9 +104,9 @@ function EvidenceVersion({
   if (!link) return absent;
   return (
     <>
-      Document <span className="font-mono">{link.document_id}</span>
+      Document <Identifier value={link.document_id} />
       <br />
-      Version <span className="font-mono">{link.document_version_id}</span>
+      Version <Identifier value={link.document_version_id} />
     </>
   );
 }
@@ -136,18 +151,18 @@ export function ReviewDetails({
           Proposed OCF objects
         </h3>
         <p>Affected transaction IDs</p>
-        <div className="font-mono">
-          <FieldValue value={display.transactionIds} />
-        </div>
+        <FieldValue value={display.transactionIds} field="transactionIds" />
+        <p className="text-text-secondary">
+          Identifiers use escapes for spaces, backslashes and characters outside
+          printable ASCII.
+        </p>
         <ul className="grid gap-2">
-          {display.objects.map((object, index) => (
-            <li key={display.addedObjectIds[index]}>
+          {display.objects.map((object) => (
+            <li key={String(object.id)}>
               <details>
                 <summary className="w-fit cursor-pointer px-1 py-1 focus-visible:outline-2 focus-visible:outline-accent">
                   {String(object.object_type)}{" "}
-                  <span className="font-mono">
-                    {display.addedObjectIds[index]}
-                  </span>
+                  <Identifier value={String(object.id)} />
                 </summary>
                 <pre className="whitespace-pre-wrap font-mono">
                   {JSON.stringify(object, null, 2)}
@@ -205,7 +220,7 @@ export function ReviewDetails({
                 className="grid gap-1 border-b border-outline-subtle pb-2"
               >
                 <p>
-                  <span className="font-mono">{row.transaction_id}</span> ·{" "}
+                  <Identifier value={row.transaction_id} /> ·{" "}
                   {row.transaction_row_id ? "Posted" : "Proposed"}
                 </p>
                 <dl className="grid gap-1 md:grid-cols-2">
