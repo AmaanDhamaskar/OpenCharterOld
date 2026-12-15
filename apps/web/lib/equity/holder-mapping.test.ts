@@ -89,6 +89,10 @@ function requestBody(index: number): unknown {
   return JSON.parse(String(fetchRpc.mock.calls[index]?.[1]?.body));
 }
 
+async function expectCode(operation: Promise<unknown>, code: string) {
+  await expect(operation).rejects.toMatchObject({ code });
+}
+
 function rawJson(body: string, length?: string) {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (length !== undefined) headers.set("Content-Length", length);
@@ -157,16 +161,10 @@ describe("holder mapping lookups", () => {
   it("denies foreign, anonymous and expired sessions", async () => {
     const foreignCompany = { ...selection, company_id: uuid(12) };
     const foreignActor = { ...selection, actor_id: uuid(12) };
-    await expect(readHolderMapping(foreignCompany)).rejects.toMatchObject({
-      code: "forbidden",
-    });
-    await expect(readHolderMapping(foreignActor)).rejects.toMatchObject({
-      code: "forbidden",
-    });
+    await expectCode(readHolderMapping(foreignCompany), "forbidden");
+    await expectCode(readHolderMapping(foreignActor), "forbidden");
     authorized.mockResolvedValueOnce({ status: "unauthenticated" });
-    await expect(readHolderMapping(selection)).rejects.toMatchObject({
-      code: "unauthenticated",
-    });
+    await expectCode(readHolderMapping(selection), "unauthenticated");
     authorized.mockResolvedValueOnce({
       ...session,
       verified: {
@@ -174,24 +172,20 @@ describe("holder mapping lookups", () => {
         user: { ...session.verified.user, is_anonymous: true },
       },
     });
-    await expect(readHolderMapping(selection)).rejects.toMatchObject({
-      code: "unauthenticated",
-    });
+    await expectCode(readHolderMapping(selection), "unauthenticated");
     authorized.mockResolvedValueOnce({ ...session, expiry: Date.now() });
-    await expect(readHolderMapping(selection)).rejects.toMatchObject({
-      code: "unauthenticated",
-    });
+    await expectCode(readHolderMapping(selection), "unauthenticated");
     expect(fetchRpc).not.toHaveBeenCalled();
   });
 
   it("denies a session rotated while a lookup was in flight", async () => {
     queue(self);
-    authorized
-      .mockResolvedValueOnce(session)
-      .mockResolvedValueOnce({ ...session, bearer: "Bearer rotated-caller" });
-    await expect(readHolderMapping(selection)).rejects.toMatchObject({
-      code: "unauthenticated",
+    authorized.mockResolvedValueOnce(session);
+    authorized.mockResolvedValueOnce({
+      ...session,
+      bearer: "Bearer rotated-caller",
     });
+    await expectCode(readHolderMapping(selection), "unauthenticated");
   });
 
   it("redacts other-recipient and stale-grant denials", async () => {
@@ -224,17 +218,13 @@ describe("holder mapping lookups", () => {
     [[self]],
   ])("rejects malformed or mismatched records", async (payload) => {
     queue(payload);
-    await expect(readHolderMapping(selection)).rejects.toMatchObject({
-      code: "unavailable",
-    });
+    await expectCode(readHolderMapping(selection), "unavailable");
   });
 
   it("requires the admin envelope for another recipient", async () => {
     queue(binding);
     const other = { ...selection, recipient_id: binding.recipient_id };
-    await expect(readHolderMapping(other)).rejects.toMatchObject({
-      code: "unavailable",
-    });
+    await expectCode(readHolderMapping(other), "unavailable");
   });
 });
 
@@ -301,11 +291,9 @@ describe("holder mapping decisions", () => {
     { expected_revision: 0 },
     { mapping_id: binding.mapping_id },
     { recipient_membership_updated_at: "2026-12-01T08:31:00.0000010+00:00" },
-  ])("requires explicit confirmation of valid exact inputs", async (patch) => {
+  ])("requires valid explicit confirmation", async (patch) => {
     const invalid = { ...assign, ...patch };
-    await expect(decideHolderMapping(invalid)).rejects.toMatchObject({
-      code: "invalid_request",
-    });
+    await expectCode(decideHolderMapping(invalid), "invalid_request");
     expect(fetchRpc).not.toHaveBeenCalled();
   });
 
@@ -317,9 +305,7 @@ describe("holder mapping decisions", () => {
       recipient_membership_id: selection.actor_membership_id,
       recipient_membership_updated_at: selection.actor_membership_updated_at,
     };
-    await expect(decideHolderMapping(assignSelf)).rejects.toMatchObject({
-      code: "forbidden",
-    });
+    await expectCode(decideHolderMapping(assignSelf), "forbidden");
     expect(requestPaths()).toEqual([readRpc]);
   });
 
@@ -331,9 +317,7 @@ describe("holder mapping decisions", () => {
     { mapping: null, revision },
   ])("stops before posting when state changes", async (before) => {
     queue(before);
-    await expect(decideHolderMapping(revoke)).rejects.toMatchObject({
-      code: "changed",
-    });
+    await expectCode(decideHolderMapping(revoke), "changed");
     expect(requestPaths()).toEqual([readRpc]);
   });
 
@@ -344,11 +328,9 @@ describe("holder mapping decisions", () => {
     { revision },
     { action: "revoke" },
     { decided_at: "2026-13-01T00:00:00+00:00" },
-  ])("returns uncertain for invalid or mismatched receipts", async (patch) => {
+  ])("rejects invalid receipts", async (patch) => {
     queue({ mapping: null, revision }, { ...receipt, ...patch });
-    await expect(decideHolderMapping(assign)).rejects.toMatchObject({
-      code: "uncertain",
-    });
+    await expectCode(decideHolderMapping(assign), "uncertain");
     expect(requestPaths()).toEqual([readRpc, decisionRpc]);
   });
 
@@ -359,9 +341,7 @@ describe("holder mapping decisions", () => {
         headers: { "Preference-Applied": "handling=strict, tx=rollback" },
       }),
     );
-    await expect(decideHolderMapping(assign)).rejects.toMatchObject({
-      code: "uncertain",
-    });
+    await expectCode(decideHolderMapping(assign), "uncertain");
     expect(requestPaths()).toEqual([readRpc, decisionRpc]);
   });
 
@@ -378,22 +358,17 @@ describe("holder mapping decisions", () => {
       revision: nextRevision,
     },
     { mapping: { ...binding, mapping_id: uuid(12) }, revision: nextRevision },
-  ])("returns uncertain on an inconclusive separate read", async (after) => {
+  ])("requires a matching confirmation read", async (after) => {
     queue({ mapping: null, revision }, receipt, after);
-    await expect(decideHolderMapping(assign)).rejects.toMatchObject({
-      code: "uncertain",
-    });
+    await expectCode(decideHolderMapping(assign), "uncertain");
     expect(requestPaths()).toEqual([readRpc, decisionRpc, readRpc]);
   });
 
   it("returns uncertain if the session changes after the write", async () => {
     queue({ mapping: null, revision }, receipt);
-    authorized
-      .mockResolvedValueOnce(session)
-      .mockResolvedValueOnce({ status: "unauthenticated" });
-    await expect(decideHolderMapping(assign)).rejects.toMatchObject({
-      code: "uncertain",
-    });
+    authorized.mockResolvedValueOnce(session);
+    authorized.mockResolvedValueOnce({ status: "unauthenticated" });
+    await expectCode(decideHolderMapping(assign), "uncertain");
     expect(requestPaths()).toEqual([readRpc, decisionRpc]);
   });
 });
@@ -408,9 +383,7 @@ describe("holder mapping transport bounds", () => {
     rawJson('{"revision":"1","mapping":null,"mapping":null}'),
   ])("rejects malformed JSON and invalid framing", async (reply) => {
     fetchRpc.mockResolvedValueOnce(reply);
-    await expect(readHolderMapping(selection)).rejects.toMatchObject({
-      code: "unavailable",
-    });
+    await expectCode(readHolderMapping(selection), "unavailable");
     expect(requestPaths()).toEqual([readRpc]);
   });
 
@@ -440,9 +413,7 @@ describe("holder mapping transport bounds", () => {
     vi.useFakeTimers();
     queue({ mapping: null, revision });
     fetchRpc.mockImplementationOnce(() => new Promise(() => {}));
-    const outcome = expect(decideHolderMapping(assign)).rejects.toMatchObject({
-      code: "uncertain",
-    });
+    const outcome = expectCode(decideHolderMapping(assign), "uncertain");
     await vi.advanceTimersByTimeAsync(10_001);
     await outcome;
     expect(requestPaths()).toEqual([readRpc, decisionRpc]);
