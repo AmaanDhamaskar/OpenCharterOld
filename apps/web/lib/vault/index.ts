@@ -29,6 +29,8 @@ type VaultRequestControls = {
   expectedUserId: string;
 };
 
+type VaultDownloadControls = VaultRequestControls & { expectedBearer: string };
+
 const errorMessages = {
   unavailable: "The vault is unavailable.",
   invalid_request: "The vault request is invalid.",
@@ -69,7 +71,7 @@ async function callVault(
   payload: unknown,
   payloadSchema: z.ZodObject,
   kind: PrivateWorkerResponseKind,
-  controls?: VaultRequestControls,
+  controls?: VaultRequestControls & { expectedBearer?: string },
 ): Promise<Uint8Array<ArrayBuffer>> {
   const controller = new AbortController();
   const signal = controls
@@ -92,6 +94,13 @@ async function callVault(
         session.userId !== controls.expectedUserId)
     ) {
       throw new VaultError("forbidden");
+    }
+
+    if (
+      controls?.expectedBearer !== undefined &&
+      session.bearer !== controls.expectedBearer
+    ) {
+      throw new VaultError("unauthenticated");
     }
 
     let body: string;
@@ -194,11 +203,16 @@ export async function vaultJson<Shape extends z.ZodRawShape>(
   }
 }
 
-export function vaultDownload(payload: unknown, payloadSchema: z.ZodObject) {
+export function vaultDownload(
+  payload: unknown,
+  payloadSchema: z.ZodObject,
+  controls?: VaultDownloadControls,
+) {
   return callVault(
     "download",
     payload,
     payloadSchema,
     "application/octet-stream",
+    controls,
   );
 }

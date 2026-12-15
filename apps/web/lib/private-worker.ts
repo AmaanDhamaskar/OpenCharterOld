@@ -13,7 +13,12 @@ export class PrivateWorkerResponseError extends Error {
 }
 
 export function privateWorkerEndpoint(
-  path: "/vault" | "/equity" | "/holder",
+  path:
+    | "/vault"
+    | "/equity"
+    | "/holder"
+    | "/holder/instruments"
+    | "/holder/instruments/confirm",
 ): URL {
   const origin = process.env.VAULT_WORKER_ORIGIN;
   // Constrain the raw input before URL normalizes credentials, paths or IP aliases.
