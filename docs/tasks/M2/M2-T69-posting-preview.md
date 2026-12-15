@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T69-posting-preview |
 | Base | milestone/M2 |
 | Depends on | T13, T21, T24, T60, T82, T95 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T82 for cumulative ledger and validated export capacity. Require full T15 and engine replay and transaction evidence checks for both preview and execution.
 
 - todo — Use T95 to combine existing and pending evidence, then T21 for findings. Validate the whole revision through T82 and replay.
+
+- in_progress — Assigned the equity server preview API. Cover preparation before a proposal has a request ID, pending review and approved execution. T40 waits for this export.
