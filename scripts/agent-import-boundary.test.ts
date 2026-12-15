@@ -11,7 +11,7 @@ const providerSdk =
   /^(?:openai|ai|@anthropic-ai\/[^/]+|@google\/(?:genai|generative-ai)|@google-cloud\/(?:aiplatform|vertexai)|@langchain\/(?:openai|anthropic|google[^/]*|community)|@ai-sdk\/[^/]+)(?:\/|$)/;
 const modelRuntime = /^@langchain\/(?:core|langgraph(?:-[^/]+)?)(?:\/|$)/;
 const workerCredential =
-  /^(?:NEXT_PUBLIC_)?(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|GOOGLE_API_KEY|GEMINI_API_KEY|LLM_API_KEY|APP_ENCRYPTION_KEY|SUPABASE_SERVICE_ROLE_KEY)$/;
+  /^(?:NEXT_PUBLIC_)?(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|GOOGLE_API_KEY|GEMINI_API_KEY|LLM_API_KEY(?:_(?:EXTRACTION|DRAFTING|REASONING))?|APP_ENCRYPTION_KEY|SUPABASE_SERVICE_ROLE_KEY)$/;
 
 function within(path: string, directory: string) {
   return path === directory || path.startsWith(directory + "/");
@@ -137,13 +137,26 @@ test("accepts worker use of the package and provider imports in the models direc
   ).toEqual([]);
 });
 
-test("rejects worker credential references in web and shared source", () => {
-  expect(
-    sourceViolations(
-      "apps/web/app/panel.tsx",
-      '"use client"; process.env["NEXT_PUBLIC_OPENAI_API_KEY"]; process.env.SUPABASE_SERVICE_ROLE_KEY;',
-    ),
-  ).toEqual(["worker credential reference"]);
+test.each([
+  "SUPABASE_SERVICE_ROLE_KEY",
+  "NEXT_PUBLIC_OPENAI_API_KEY",
+  "LLM_API_KEY",
+  "NEXT_PUBLIC_LLM_API_KEY",
+  "LLM_API_KEY_EXTRACTION",
+  "NEXT_PUBLIC_LLM_API_KEY_EXTRACTION",
+  "LLM_API_KEY_DRAFTING",
+  "NEXT_PUBLIC_LLM_API_KEY_DRAFTING",
+  "LLM_API_KEY_REASONING",
+  "NEXT_PUBLIC_LLM_API_KEY_REASONING",
+])("rejects %s in web and shared source", (name) => {
+  const source = `process.env.${name}; process.env["${name}"];`;
+  expect(sourceViolations("apps/web/app/panel.tsx", source)).toEqual([
+    "worker credential reference",
+  ]);
+  expect(sourceViolations("packages/ui/src/index.ts", source)).toEqual([
+    "worker credential reference",
+  ]);
+  expect(sourceViolations(worker + "/src/run.ts", source)).toEqual([]);
 });
 
 test("workspace source and manifests respect the agent import boundary", () => {
