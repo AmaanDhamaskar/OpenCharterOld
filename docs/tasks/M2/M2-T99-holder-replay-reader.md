@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T99-holder-replay-reader |
 | Base | milestone/M2 |
 | Depends on | T66, T81, T83, T88, T96 |
@@ -41,3 +41,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 1 assigned at 9e86ad9. Reuse direct worker transport safeguards for T96 and exercise the effective route with synthetic data.
 
 - in_review — PR #173 at a3f1d49. Hosted run 49475577353 passed. Round 2 assigned to verify direct Supabase calls for Auth, mapping, replay and confirmation with process proxying enabled.
+
+- changes_requested — Round 2 verified proxy isolation. The proxy test imports an API added in Node 24.14 and must still allow the suite to load on earlier supported releases.
