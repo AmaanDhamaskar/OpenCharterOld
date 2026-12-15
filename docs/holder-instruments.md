@@ -36,8 +36,10 @@ full microsecond grant timestamp. The database checks the live confirmed, non-an
 the exact grant and one current mapping. At READ COMMITTED it locks the company first, then the
 grant and Auth user, then relevant document rows in document UUID order. It checks the binding
 again after acquiring the company, membership and Auth locks, and checks current catalog
-eligibility under the document lock. Reference reads use the existing 5,000-row ledger bound and
-limit the reference JSON array to 16 MiB.
+eligibility under the document lock. Confirmation waits for a concurrent posting that holds the
+company lock. If the posting cites the same instrument version as consent, confirmation returns
+`P0002` without recording a success audit. Reference reads use the existing 5,000-row ledger
+bound and limit the reference JSON array to 16 MiB.
 
 Validate the complete response, including every binding field and the exact selected tuple. Use
 confirmation before the existing M1 audited vault retrieval. Check the original bearer and
@@ -48,8 +50,9 @@ audit have succeeded. Authority can change after the final database transaction 
 
 Each successful RPC records an audit event with the tenant and recipient as actor. Discovery
 records an opaque reference and empty details. Confirmation records the document ID and
-exact version ID. Verified tenant admins can read the audit entries under the existing audit
-policy. An audit failure prevents a successful result. Denials carry SQLSTATE `42501` for
+exact version ID. Reading these entries requires a current tenant admin grant, a non-anonymous
+session and a confirmed, non-anonymous Auth user with no active ban or soft deletion. An audit
+failure prevents a successful result. Denials carry SQLSTATE `42501` for
 missing authority, `P0002` for an unavailable reference, `22023` for an invalid selection,
 `25000` for unsupported isolation and `54000` for a limit. Return a fixed caller-facing
 failure and keep the binding, audit internals, service credential and bearer out of logs.

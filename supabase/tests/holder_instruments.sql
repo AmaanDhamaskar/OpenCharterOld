@@ -396,6 +396,26 @@ begin
   perform pg_temp.instrument_require(not exists (select 1 from public.audit_log where company_id = home
     and resource_type = 'holder_instrument'), 'anonymous sessions cannot see holder audits');
   reset role;
+
+  -- Keep the verified JWT claims and tenant admin grant in place while Auth status changes.
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.instrument_id('admin'), 'is_anonymous', false)::text, true);
+  update auth.users set banned_until = 'infinity' where id = pg_temp.instrument_id('admin');
+  set local role authenticated;
+  perform pg_temp.instrument_require(not exists (select 1 from public.audit_log where company_id = home
+    and resource_type = 'holder_instrument'), 'banned admins cannot see holder instrument audits');
+  reset role;
+
+  update auth.users set banned_until = '-infinity' where id = pg_temp.instrument_id('admin');
+  set local role authenticated;
+  perform pg_temp.instrument_require((select count(*) from public.audit_log where company_id = home
+    and resource_type = 'holder_instrument') = 10, 'verified admins can read holder instrument audits after a ban expires');
+  reset role;
+
+  update auth.users set deleted_at = clock_timestamp() where id = pg_temp.instrument_id('admin');
+  set local role authenticated;
+  perform pg_temp.instrument_require(not exists (select 1 from public.audit_log where company_id = home
+    and resource_type = 'holder_instrument'), 'soft-deleted admins cannot see holder instrument audits');
+  reset role;
 end;
 $$;
 

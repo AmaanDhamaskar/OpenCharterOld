@@ -189,8 +189,25 @@ grant execute on function
   public.confirm_holder_instrument(uuid, uuid, uuid, timestamptz, uuid, uuid, jsonb, uuid, text, uuid, uuid)
 to service_role;
 
--- Apply the existing holder-audit Auth predicate in addition to admin RLS.
+-- Require current Auth status in addition to the existing tenant admin policy.
+create function opencharter_private.holder_instrument_audit_actor_verified()
+returns boolean
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from auth.users as u where u.id = opencharter_private.equity_review_actor()
+      and u.email_confirmed_at is not null and not u.is_anonymous
+      and u.deleted_at is null and (u.banned_until is null or u.banned_until <= clock_timestamp())
+  );
+$$;
+
+revoke all on function opencharter_private.holder_instrument_audit_actor_verified() from public, anon, authenticated, service_role;
+grant execute on function opencharter_private.holder_instrument_audit_actor_verified() to authenticated;
+
 create policy holder_instrument_audit_verified on public.audit_log as restrictive
   for select to authenticated using (
-    resource_type <> 'holder_instrument' or (select opencharter_private.holder_audit_actor_verified())
+    resource_type <> 'holder_instrument' or (select opencharter_private.holder_instrument_audit_actor_verified())
   );

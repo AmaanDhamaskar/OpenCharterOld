@@ -485,6 +485,39 @@ begin
   end if;
 end;
 $$;
+
+create function holder_race.post_instrument_consent()
+returns void language plpgsql as $$
+declare
+  tenant uuid := md5('share-home')::uuid;
+  actor uuid := md5('share-admin')::uuid;
+  grant_id uuid := md5('share-admin-grant')::uuid;
+  grant_version timestamptz := '2026-02-03T04:05:06.123456Z';
+  objects jsonb := '[
+    {"id":"race-later-issuance","object_type":"TX_STOCK_ISSUANCE","stakeholder_id":"race-holder","security_id":"race-later-security"}
+  ]';
+  links jsonb := jsonb_build_array(jsonb_build_object('transaction_id', 'race-later-issuance', 'kind', 'consent',
+    'document_id', md5('race-instrument')::uuid, 'document_version_id', md5('race-instrument-version')::uuid));
+  proposal jsonb;
+  approval jsonb;
+begin
+  set local role service_role;
+  proposal := public.record_equity_proposal(tenant, actor, grant_id, grant_version,
+    md5('race-consent-submission')::uuid, 'post_native', 1, objects, links);
+  reset role;
+
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', actor, 'is_anonymous', false)::text, true);
+  set local role authenticated;
+  approval := public.record_equity_decision(tenant, (proposal ->> 'request_id')::uuid,
+    proposal ->> 'review_sha256', 'approve', grant_id, grant_version);
+  reset role;
+
+  set local role service_role;
+  perform public.commit_equity_posting(tenant, actor, grant_id, grant_version, (proposal ->> 'request_id')::uuid,
+    (approval ->> 'decision_id')::uuid, 1, 'post_native', proposal ->> 'review_sha256', proposal ->> 'batch_sha256', objects);
+  reset role;
+end;
+$$;
 SQL
 
 instrument_mapping=$(sql setup -c "select holder_race.instrument_decision('assign', 0)" 2>/dev/null)
@@ -516,6 +549,11 @@ select holder_race.expect_denial(\$q\$$confirm_instrument\$q\$, '42501', 'Holder
 select holder_race.instrument('$instrument_replacement', true);
 SQL
 
+confirm_replacement="select holder_race.instrument('$instrument_replacement', true)"
+race 'instrument confirmation rejects a committed consent citation of the same version' \
+  'select holder_race.post_instrument_consent();' \
+  "select holder_race.expect_denial(\$q\$$confirm_replacement\$q\$, 'P0002', 'Holder instrument unavailable');"
+
 if ! sql contender -v "list_instruments=$list_instruments" >/dev/null 2>&1 <<'SQL'
 begin isolation level repeatable read;
 select holder_race.expect_denial(:'list_instruments', '25000', 'Holder replay requires read committed isolation');
@@ -524,6 +562,8 @@ do $$
 begin
   if (select count(*) from public.audit_log where company_id = md5('share-home')::uuid
     and action = 'equity.holder_instrument.confirmed') <> 3
+    or not exists (select 1 from public.equity_postings where company_id = md5('share-home')::uuid
+      and ledger_revision = 2)
     or exists (select 1 from public.audit_log where company_id = md5('share-home')::uuid
       and action = 'equity.holder_instrument.listed') then
     raise exception 'Unexpected instrument race audit results';
@@ -534,4 +574,4 @@ SQL
 then
   fail 'Unexpected instrument race isolation or audits.'
 fi
-echo 'Holder instrument races passed for Auth verification, catalog edits, grants and mapping revocation.'
+echo 'Holder instrument races passed for Auth verification, catalog edits, grants, mapping revocation and posting ambiguity.'
