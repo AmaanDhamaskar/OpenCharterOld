@@ -107,7 +107,10 @@ function accepted<T>(
 }
 
 it("validates an original import and a later native append with the same engine", () => {
-  const directory = new URL("../test/fixtures/lumen-labs-ocf/", import.meta.url);
+  const directory = new URL(
+    "../test/fixtures/lumen-labs-ocf/",
+    import.meta.url,
+  );
   const opened = accepted(
     decodeOcfPackage(
       readdirSync(directory).map((name) => ({
@@ -133,7 +136,10 @@ it("validates an original import and a later native append with the same engine"
   expect(original.financings.financings.length).toBeGreaterThan(0);
 
   const appended = accepted(
-    preview(native([holder("new-holder")], "1"), snapshot(opened.objects, "external")),
+    preview(
+      native([holder("new-holder")], "1"),
+      snapshot(opened.objects, "external"),
+    ),
   );
   expect(appended.revision).toBe("2");
   expect(appended.objects[0]).toBe(opened.objects[0]);
@@ -155,9 +161,15 @@ it("retains input order and reports the exact effect on old and new positions", 
     quantity: "9007199254740993",
     resulting_security_ids: ["recipient"],
   });
-  const records = Object.freeze([recipient, transfer, holder("recipient-holder")]);
+  const records = Object.freeze([
+    recipient,
+    transfer,
+    holder("recipient-holder"),
+  ]);
   const result = accepted(preview(native(records, "1"), head));
-  const reordered = accepted(preview(native([...records].reverse(), "1"), head));
+  const reordered = accepted(
+    preview(native([...records].reverse(), "1"), head),
+  );
   expect(result.objects.at(-3)).toBe(recipient);
   expect(result.objects[3]).toBe(prior);
   expect(result.addedObjectIds).toEqual([
@@ -227,7 +239,10 @@ it("fails stale, duplicate, unsupported, unresolved and overspent histories", ()
     code: "unsupported_transaction",
   });
   expect(
-    preview(native([{ ...stock("new", "1"), stakeholder_id: "absent" }], "1"), head),
+    preview(
+      native([{ ...stock("new", "1"), stakeholder_id: "absent" }], "1"),
+      head,
+    ),
   ).toMatchObject({ code: "missing_reference" });
   const cancellation = {
     id: "cancel",
@@ -243,13 +258,11 @@ it("fails stale, duplicate, unsupported, unresolved and overspent histories", ()
   });
   expect(
     preview(
-      native(
-        [
-          ...terms.records.slice(0, 3),
-          holder("founder"),
-          { ...issue, quantity: 3 },
-        ],
-      ),
+      native([
+        ...terms.records.slice(0, 3),
+        holder("founder"),
+        { ...issue, quantity: 3 },
+      ]),
     ),
   ).toMatchObject({ code: "invalid_export" });
   expect(
@@ -277,7 +290,10 @@ it("reports exact authorization and plan exceptions as review findings", () => {
   ]);
   const result = accepted(
     preview(
-      native([{ ...stock("additional", "6", later), stock_plan_id: "plan" }], "1"),
+      native(
+        [{ ...stock("additional", "6", later), stock_plan_id: "plan" }],
+        "1",
+      ),
       head,
     ),
   );
@@ -334,7 +350,10 @@ it("rejects a substituted stored row or cross-document version in a draft", () =
   ).toMatchObject({ code: "invalid_proposal" });
   expect(
     preview(
-      { ...draft, evidence: [{ ...draft.evidence[0], transaction_id: "issue-old" }] },
+      {
+        ...draft,
+        evidence: [{ ...draft.evidence[0], transaction_id: "issue-old" }],
+      },
       head,
     ),
   ).toMatchObject({ code: "invalid_proposal" });
@@ -343,7 +362,9 @@ it("rejects a substituted stored row or cross-document version in a draft", () =
 it("uses verified review and execution payloads and rejects digest substitutions", () => {
   const head = snapshot([issuer, common, holder("founder")]);
   const objects = [stock("new", "5")];
-  const evidence = [{ ...consent, transaction_id: "issue-new", kind: "consent" }] as const;
+  const evidence = [
+    { ...consent, transaction_id: "issue-new", kind: "consent" },
+  ] as const;
   const timestamp = "2024-03-01T10:10:11+00:00";
   const identity = {
     company_id: companyId,

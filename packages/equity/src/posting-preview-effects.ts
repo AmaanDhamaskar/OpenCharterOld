@@ -14,10 +14,13 @@ function identity(issuance: OcfIssuance) {
 
 function positions({ instruments, vesting, warrants }: PostingReplay) {
   const stockVesting = new Map(
-    vesting.current.map(({ position, vesting }) => [position.securityId, vesting]),
+    vesting.current.map(({ position, vesting }) => [
+      position.securityId,
+      vesting,
+    ]),
   );
-  return [
-    ...instruments.stock.positions.map(({ issuance, stockClassId, quantity }) => {
+  const stock = instruments.stock.positions.map(
+    ({ issuance, stockClassId, quantity }) => {
       const restriction = stockVesting.get(issuance.security_id);
       return {
         ...identity(issuance),
@@ -33,39 +36,48 @@ function positions({ instruments, vesting, warrants }: PostingReplay) {
               } as const)
             : restriction && Object.freeze({ ...restriction }),
       } as const;
+    },
+  );
+  return [
+    ...stock,
+    ...(["outstanding", "expired"] as const).flatMap((status) =>
+      vesting.awards[status].map((position) => {
+        return {
+          ...identity(position.award.issuance),
+          kind: position.award.kind,
+          stockClassId: position.award.stockClassId,
+          stockPlanId: position.award.stockPlanId,
+          shares: String(position.award.quantity),
+          vestedShares: exactShareText(position.vestedQuantity),
+          unvestedShares: exactShareText(position.unvestedQuantity),
+          exercisableShares: String(position.exercisableQuantity),
+          releasableShares: String(position.releasableQuantity),
+          status,
+        } as const;
+      }),
+    ),
+    ...instruments.convertibles.outstanding.map(({ issuance, principal }) => {
+      return {
+        ...identity(issuance),
+        kind: "convertible",
+        principal: exactShareText(principal.amount),
+        currency: principal.currency,
+      } as const;
     }),
     ...(["outstanding", "expired"] as const).flatMap((status) =>
-      vesting.awards[status].map((position) => ({
-        ...identity(position.award.issuance),
-        kind: position.award.kind,
-        stockClassId: position.award.stockClassId,
-        stockPlanId: position.award.stockPlanId,
-        shares: String(position.award.quantity),
-        vestedShares: exactShareText(position.vestedQuantity),
-        unvestedShares: exactShareText(position.unvestedQuantity),
-        exercisableShares: String(position.exercisableQuantity),
-        releasableShares: String(position.releasableQuantity),
-        status,
-      } as const)),
-    ),
-    ...instruments.convertibles.outstanding.map(({ issuance, principal }) => ({
-      ...identity(issuance),
-      kind: "convertible",
-      principal: exactShareText(principal.amount),
-      currency: principal.currency,
-    } as const)),
-    ...(["outstanding", "expired"] as const).flatMap((status) =>
-      warrants[status].map(({ issuance, quantity, targetStockClassId }) => ({
-        ...identity(issuance),
-        kind: "warrant",
-        stockClassId: targetStockClassId,
-        quantity: Object.freeze(
-          quantity.kind === "exact"
-            ? { kind: "exact" as const, shares: String(quantity.shares) }
-            : { ...quantity },
-        ),
-        status,
-      } as const)),
+      warrants[status].map(({ issuance, quantity, targetStockClassId }) => {
+        return {
+          ...identity(issuance),
+          kind: "warrant",
+          stockClassId: targetStockClassId,
+          quantity: Object.freeze(
+            quantity.kind === "exact"
+              ? { kind: "exact" as const, shares: String(quantity.shares) }
+              : { ...quantity },
+          ),
+          status,
+        } as const;
+      }),
     ),
   ];
 }
@@ -93,7 +105,8 @@ function authorization(id: string, term: NonNullable<Terms>) {
   };
 }
 
-function authorizations({ instruments: { stock: { history } } }: PostingReplay) {
+function authorizations(replay: PostingReplay) {
+  const { history } = replay.instruments.stock;
   const issuer = history.issuerAt();
   const classes = history.snapshot.records.flatMap(({ id, object_type }) => {
     if (object_type !== "STOCK_CLASS") return [];
