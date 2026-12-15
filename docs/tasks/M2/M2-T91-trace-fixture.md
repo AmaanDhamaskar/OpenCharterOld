@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T91-trace-fixture |
 | Base | milestone/M2 |
 | Depends on | none |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #163 at 4ab2d02. Hosted run 49457453868 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49457453868 passed. The fixture excludes the live cache while preserving dependency links, missing-input failures and both callback privacy tests.
+
+- done — PR #163 squash-merged at fb4e0e4. The fixture excludes the live cache while preserving dependency links, missing-input failures and both callback privacy tests.
