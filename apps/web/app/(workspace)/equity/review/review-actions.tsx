@@ -27,53 +27,15 @@ function reviewFailure(error: unknown) {
     : "Equity review is unavailable.";
 }
 
-async function readPreview(input: Confirmation): Promise<ReviewSelection> {
-  const { confirmation, display } = await readPostingReviewPreview(input);
-  const { identity, summary } = confirmation;
-
-  async function decideAction(value: unknown): Promise<DecisionNotice> {
-    "use server";
-    const parsed = reviewDecisionInput.shape.decision.safeParse(value);
-    if (!parsed.success) return { message: "Choose approval or rejection." };
-
-    const decision = parsed.data;
-    try {
-      const result = await recordEquityDecision({
-        identity,
-        summary,
-        decision,
-      });
-      if (result.status === "unconfirmed") {
-        return { message: "Decision unconfirmed.", recovery: decision };
-      }
-      switch (result.posting.status) {
-        case "not_requested":
-          return { message: "Rejection recorded." };
-        case "posted":
-          return {
-            message: "Posting confirmed.",
-            revision: result.posting.receipt.ledger_revision,
-          };
-        case "not_dispatched":
-          return {
-            message: "Approval recorded. The posting did not proceed.",
-            recovery: decision,
-          };
-        case "unconfirmed":
-          return {
-            message: "Approval recorded. Posting unconfirmed.",
-            recovery: decision,
-          };
-      }
-    } catch (error) {
-      return { message: reviewFailure(error) };
-    }
-  }
-
+function prepareRecovery(
+  { identity, summary }: Confirmation,
+  known?: { choice: "approve" | "reject"; id: string },
+) {
   async function recoverAction(value: unknown): Promise<DecisionNotice> {
     "use server";
     const parsed = reviewDecisionInput.shape.decision.safeParse(value);
-    if (!parsed.success) return { message: "Decision unconfirmed." };
+    if (!parsed.success || (known && known.choice !== parsed.data))
+      return { message: "Decision unconfirmed." };
 
     const decision = parsed.data;
     const attempt = {
@@ -82,6 +44,7 @@ async function readPreview(input: Confirmation): Promise<ReviewSelection> {
       intent: summary.intent,
       request_id: summary.request_id,
       review_sha256: summary.review_sha256,
+      decision_id: known?.id,
     };
     const committed = await recoverEquityDecision(attempt).catch(() => null);
     if (!committed) {
@@ -109,6 +72,75 @@ async function readPreview(input: Confirmation): Promise<ReviewSelection> {
       recovery: decision,
     };
   }
+  return recoverAction;
+}
+
+function uncertainNotice(
+  confirmation: Confirmation,
+  message: string,
+  choice: "approve" | "reject",
+  id?: string,
+): DecisionNotice {
+  return {
+    message,
+    recovery: choice,
+    recoverAction: id
+      ? prepareRecovery(confirmation, { choice, id })
+      : undefined,
+  };
+}
+
+async function readPreview(input: Confirmation): Promise<ReviewSelection> {
+  const { confirmation, display } = await readPostingReviewPreview(input);
+  const { identity, summary } = confirmation;
+
+  async function decideAction(value: unknown): Promise<DecisionNotice> {
+    "use server";
+    const parsed = reviewDecisionInput.shape.decision.safeParse(value);
+    if (!parsed.success) return { message: "Choose approval or rejection." };
+
+    const decision = parsed.data;
+    try {
+      const result = await recordEquityDecision({
+        identity,
+        summary,
+        decision,
+      });
+      if (result.status === "unconfirmed") {
+        return uncertainNotice(
+          confirmation,
+          "Decision unconfirmed.",
+          decision,
+          result.attempt.decision_id,
+        );
+      }
+      switch (result.posting.status) {
+        case "not_requested":
+          return { message: "Rejection recorded." };
+        case "posted":
+          return {
+            message: "Posting confirmed.",
+            revision: result.posting.receipt.ledger_revision,
+          };
+        case "not_dispatched":
+          return uncertainNotice(
+            confirmation,
+            "Approval recorded. The posting did not proceed.",
+            decision,
+            result.receipt.decision_id,
+          );
+        case "unconfirmed":
+          return uncertainNotice(
+            confirmation,
+            "Approval recorded. Posting unconfirmed.",
+            decision,
+            result.receipt.decision_id,
+          );
+      }
+    } catch (error) {
+      return { message: reviewFailure(error) };
+    }
+  }
 
   return {
     view: (
@@ -118,7 +150,7 @@ async function readPreview(input: Confirmation): Promise<ReviewSelection> {
           key={summary.request_id}
           revision={display.revision}
           decideAction={decideAction}
-          recoverAction={recoverAction}
+          recoverAction={prepareRecovery(confirmation)}
         />
       </>
     ),

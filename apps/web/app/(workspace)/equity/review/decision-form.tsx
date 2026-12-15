@@ -8,6 +8,7 @@ export type DecisionNotice = {
   message: string;
   revision?: string;
   recovery?: Decision;
+  recoverAction?: Decide;
 };
 
 type Decide = (choice: Decision) => Promise<DecisionNotice>;
@@ -126,7 +127,7 @@ export function DecisionForm({
         <Recovery
           choice={notice.recovery}
           message={notice.message}
-          recoverAction={recoverAction}
+          recoverAction={notice.recoverAction ?? recoverAction}
         />
       ) : (
         <p role="status">
