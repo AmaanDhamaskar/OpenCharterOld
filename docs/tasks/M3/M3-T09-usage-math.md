@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T09-usage-math |
 | Base | milestone/M3 |
 | Depends on | T06 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #254 at cc3c7c6. Hosted run 49662775479 passed. Independent review assigned. Verify exact spend bounds, incomplete metrics and multi-turn enforcement.
 
 - in_review — APPROVE. Hosted run 49662775479 passed. Round 1 approved. Exact cost bounds, retained uncertain charges and overrun denials confirmed. T53 owns lossless provider decoding.
+
+- done — PR #254 squash-merged at e372128. Round 1 approved. Exact cost bounds, retained uncertain charges and overrun denials confirmed. T53 owns lossless provider decoding.
