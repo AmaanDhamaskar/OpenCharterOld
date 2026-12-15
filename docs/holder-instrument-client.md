@@ -28,8 +28,9 @@ with T114. The M1 vault client checks that its own live session uses the same
 original bearer, company and actor before requesting the exact document
 version. The vault independently authorizes the read and records its audit.
 The adapter holds the original bytes in memory, repeats the live checks and
-confirms the same tuple again before returning the bytes. Authority is current
-at the final confirmation transaction. Send the returned bytes from T39 with
+confirms the same tuple again. It checks the original bearer and current
+workspace again after that confirmation before returning the bytes. Instrument
+authority is current at the final confirmation transaction. Send the bytes with
 `Cache-Control: no-store` and encode any download filename for its context.
 [M1 audited vault download](vault-download.md)
 

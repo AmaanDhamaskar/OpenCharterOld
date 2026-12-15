@@ -434,6 +434,36 @@ describe("holder instrument discovery and delivery", () => {
     expect(requests.map(({ path }) => path)).toEqual([listPath]);
   });
 
+  it.each([
+    ["workspace", { companyId: uuid(10) }, "forbidden"],
+    ["session", { bearer: "Bearer synthetic-replacement" }, "unauthenticated"],
+  ] as const)(
+    "withholds bytes if the %s changes during confirmation",
+    async (_case, replacement, code) => {
+      const found = await discover();
+      replies.push(receipt(first), vaultBytes, (response) => {
+        sessions.mockResolvedValueOnce({ ...session, ...replacement });
+        receipt(first)(response);
+      });
+      await expectFailure(found.download(selection, found.choices[0]), code);
+      expect(requests.map(({ path }) => path)).toEqual([
+        listPath,
+        confirmPath,
+        "/vault",
+        confirmPath,
+      ]);
+    },
+  );
+
+  it("withholds choices after an in-flight workspace change", async () => {
+    replies.push((response) => {
+      sessions.mockResolvedValueOnce({ ...session, companyId: uuid(10) });
+      receipt(first)(response);
+    });
+    await expectFailure(listHolderInstrumentChoices(selection), "forbidden");
+    expect(requests.map(({ path }) => path)).toEqual([listPath]);
+  });
+
   it("withholds bytes after in-flight mapping revocation", async () => {
     const found = await discover();
     replies.push(receipt(first), (response) => {

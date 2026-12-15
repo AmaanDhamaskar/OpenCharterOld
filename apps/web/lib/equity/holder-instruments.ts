@@ -275,6 +275,9 @@ export function listHolderInstrumentChoices(
           if (!bytes.byteLength) throw new HolderInstrumentError("unavailable");
           await recheckBinding(selection, original, binding, activity);
           await readReceipt(selection, original, binding, activity, reference);
+          const live = await verifyHolderSession(selection, activity);
+          requireOriginalHolderSession(original, live);
+          requireActiveSession(original, activity);
           return bytes;
         } catch (error) {
           bytes.fill(0);
