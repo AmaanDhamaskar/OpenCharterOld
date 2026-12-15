@@ -13,11 +13,12 @@ Holder document downloads still require a separate, authorized and audited POST.
 An outgoing document clears its private content on `pagehide`. A document
 restored from the browser's back/forward cache opens the view again on
 `pageshow`. Next.js can retain route trees for same-document Back and Forward.
-The view clears prior content on departure and waits for Next.js to commit the
-destination pathname and query before reopening. Fragment history within the
-active view keeps the evidence anchors mounted for browser scroll and focus
-handling. The view discards late responses after a newer open or departure.
-History traversal only opens the private view for reading.
+The view clears prior content on history traversal and waits for the committed
+pathname and query before reopening. This also covers jumps between separate
+visits with the same URL. Once the authorized dashboard renders, it returns
+focus and scroll to the transaction evidence fragment when the target exists.
+The view discards late responses after a newer open or departure. History
+traversal only opens the private view for reading.
 
 Restoration requires JavaScript and a successful request. While a read is
 pending or denied, the page displays a status. A signed-out holder can follow
@@ -30,11 +31,14 @@ dependencies, both MIT licensed.
 
 The disposable Supabase browser suite runs
 `apps/web/e2e/equity-history.equity.spec.ts` through `pnpm test:e2e:auth`.
-It exercises Next.js Back and Forward on Equity, including a held read and
-revoked scope, dated and undated entries, and keyboard evidence links. It
-exercises document Back and Forward for holdings with continued access,
-a different account and a revoked holder mapping. The production holdings
-document and its open response both specify `Cache-Control: no-store`. Chromium
+It exercises Next.js Back and Forward on Equity, including a delayed return
+to a transaction evidence fragment, keyboard focus and scroll on fragment
+traversal, and dated and undated entries. It jumps between separate visits
+to the same Equity URL after scope revocation and checks that a late
+authorized response stays hidden. It exercises document Back and Forward for
+holdings with continued access, a different account and a revoked holder
+mapping. The production holdings document and its open response both specify
+`Cache-Control: no-store`. Chromium
 can decline to restore that combination. The test checks both headers and
 observes whether Back restores the existing document or requests a fresh one.
 The suite explicitly enables the back/forward cache in headless Chromium.

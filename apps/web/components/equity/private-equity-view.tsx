@@ -9,6 +9,13 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
+function matchesLocation(pathname: string, search: string) {
+  return (
+    window.location.pathname === pathname &&
+    new URLSearchParams(window.location.search).toString() === search
+  );
+}
+
 export function PrivateEquityView({
   pathname,
   openAction,
@@ -28,19 +35,13 @@ export function PrivateEquityView({
     if (activePathname !== pathname) return;
     let active = true;
     let generation = 0;
-    let leftCommittedView = false;
-
-    function isCommittedLocation() {
-      return (
-        window.location.pathname === pathname &&
-        new URLSearchParams(window.location.search).toString() === activeSearch
-      );
-    }
 
     function open() {
       const current = ++generation;
       const canDisplay = () =>
-        active && current === generation && isCommittedLocation();
+        active &&
+        current === generation &&
+        matchesLocation(pathname, activeSearch);
 
       // Wait until all layout effects for this route commit have run.
       queueMicrotask(() => {
@@ -59,7 +60,7 @@ export function PrivateEquityView({
 
     function clear() {
       generation++;
-      // Scrub the outgoing document before the browser can retain it.
+      // Remove private content before the browser restores or retains the page.
       flushSync(() => setResult(undefined));
     }
 
@@ -68,14 +69,9 @@ export function PrivateEquityView({
     }
 
     function onPopState() {
-      if (!isCommittedLocation()) {
-        leftCommittedView = true;
-        clear();
-      } else if (leftCommittedView) {
-        // History can return before Next commits the intervening route.
-        leftCommittedView = false;
-        open();
-      }
+      // Separate visits can have identical URLs.
+      clear();
+      if (matchesLocation(pathname, activeSearch)) open();
     }
 
     // Next may restore a hidden React tree. Clear its result before paint.
@@ -99,6 +95,24 @@ export function PrivateEquityView({
       window.removeEventListener("pagehide", clear);
     };
   }, [activePathname, activeSearch, pathname, openAction]);
+
+  useLayoutEffect(() => {
+    if (
+      pathname !== "/equity" ||
+      activePathname !== pathname ||
+      !result ||
+      !matchesLocation(pathname, activeSearch)
+    ) {
+      return;
+    }
+
+    // Native fragment restoration can run before the authorized result mounts.
+    const { hash } = window.location;
+    if (!hash.startsWith("#transaction-evidence-")) return;
+    const target = document.getElementById(hash.slice(1));
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView();
+  }, [activePathname, activeSearch, pathname, result]);
 
   if (activePathname !== pathname) return null;
   if (result === undefined) return <p role="status">{pending}</p>;

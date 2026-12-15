@@ -97,7 +97,13 @@ historyTest(
     await workspaceLink(page, "Equity").press("Enter");
     const table = page.getByRole("table", { name: "Gross issued by holder" });
     await expect(table).toBeVisible();
+    const evidence = page.locator("#transaction-evidence-2");
     await page.evaluate(() => {
+      window.history.replaceState(
+        window.history.state,
+        "",
+        "#transaction-evidence-2",
+      );
       document.documentElement.dataset.equityHistory = "same-document";
     });
     await workspaceLink(page, "Inbox").press("Enter");
@@ -125,8 +131,10 @@ historyTest(
       const read = page.waitForRequest((request) => isOpen(request, equity));
       await page.goBack();
       await read;
+      await expect(page).toHaveURL(/\/equity#transaction-evidence-2$/u);
       await expect(page.getByText("Opening Equity…")).toBeVisible();
       await expect(table).toHaveCount(0);
+      await expect(evidence).toHaveCount(0);
       expect(
         await page.locator("html").getAttribute("data-restored-cap-table"),
       ).toBeNull();
@@ -134,6 +142,8 @@ historyTest(
       release();
     }
     await expect(table).toBeVisible();
+    await expect(evidence).toBeFocused();
+    await expect(evidence).toBeInViewport();
     await page.unroute(dashboardUrl);
     await page.goBack();
     await expect(page).toHaveURL(/\/inbox$/u);
@@ -147,7 +157,7 @@ historyTest(
       delete document.documentElement.dataset.restoredCapTable;
     });
     await page.goForward();
-    await expect(page).toHaveURL(/\/equity$/u);
+    await expect(page).toHaveURL(/\/equity#transaction-evidence-2$/u);
     await expect(
       page.getByText(/The Equity ledger is unavailable|Page unavailable/),
     ).toBeVisible();
@@ -173,7 +183,7 @@ historyTest(
       await page.context().clearCookies();
       await page.context().addCookies(await alternatePage.context().cookies());
       await page.goForward();
-      await expect(page).toHaveURL(/\/equity$/u);
+      await expect(page).toHaveURL(/\/equity#transaction-evidence-2$/u);
       await expect(
         page.getByText(/The Equity ledger is unavailable|No equity records/),
       ).toBeVisible();
@@ -238,7 +248,7 @@ historyTest(
 );
 
 historyTest(
-  "Keyboard evidence links keep their targets on fragment Back and Forward",
+  "Keyboard evidence links regain focus on fragment Back and Forward",
   async ({ page, company }) => {
     await signIn(page, company.admin);
     await workspaceLink(page, "Equity").press("Enter");
@@ -246,10 +256,6 @@ historyTest(
     const second = page.locator("#transaction-evidence-2");
     await expect(second).toBeVisible();
 
-    let opens = 0;
-    page.on("request", (request) => {
-      if (isOpen(request, equity)) opens++;
-    });
     for (const target of [first, second]) {
       const id = await target.getAttribute("id");
       await page
@@ -262,11 +268,161 @@ historyTest(
 
     await page.goBack();
     await expect(page).toHaveURL(/#transaction-evidence-1$/u);
+    await expect(first).toBeFocused();
     await expect(first).toBeInViewport();
     await page.goForward();
     await expect(page).toHaveURL(/#transaction-evidence-2$/u);
+    await expect(second).toBeFocused();
     await expect(second).toBeInViewport();
-    expect(opens).toBe(0);
+  },
+);
+
+historyTest(
+  "A same-URL history jump rechecks scope across separate Equity visits",
+  async ({ page, authEnvironment, company, createUser }) => {
+    const member = await createUser({
+      companyId: company.id,
+      role: "member",
+      workspaceScopes: ["record", "equity"],
+    });
+    await signIn(page, member);
+    const table = page.locator(capTable);
+    await workspaceLink(page, "Equity").press("Enter");
+    await expect(table).toBeVisible();
+    await workspaceLink(page, "Inbox").press("Enter");
+    await expect(page).toHaveURL(/\/inbox$/u);
+    await expect(table).toHaveCount(0);
+    await workspaceLink(page, "Equity").press("Enter");
+    await expect(page).toHaveURL(/\/equity$/u);
+    await expect(table).toBeVisible();
+
+    authEnvironment.query(`
+      update public.memberships set workspace_scopes = '{record}'
+      where company_id = '${company.id}' and user_id = '${member.id}';
+    `);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => url.pathname === equity,
+      async (route) => {
+        if (isOpen(route.request(), equity)) await held;
+        await route.continue();
+      },
+    );
+
+    try {
+      const read = page.waitForRequest((request) => isOpen(request, equity));
+      await page.evaluate(() => window.history.go(-2));
+      await read;
+      await expect(page).toHaveURL(/\/equity$/u);
+      await expect(page.getByText("Opening Equity…")).toBeVisible();
+      await expect(table).toHaveCount(0);
+    } finally {
+      release();
+    }
+    await expect(
+      page.getByText(/The Equity ledger is unavailable/),
+    ).toBeVisible();
+    await expect(table).toHaveCount(0);
+  },
+);
+
+historyTest(
+  "An authorized Equity response from a departed visit cannot populate history",
+  async ({ page, authEnvironment, company, createUser }) => {
+    const member = await createUser({
+      companyId: company.id,
+      role: "member",
+      workspaceScopes: ["record", "equity"],
+    });
+    await signIn(page, member);
+    const table = page.locator(capTable);
+    await workspaceLink(page, "Equity").press("Enter");
+    await expect(table).toBeVisible();
+    await workspaceLink(page, "Inbox").press("Enter");
+    await expect(page).toHaveURL(/\/inbox$/u);
+    await expect(table).toHaveCount(0);
+
+    let markAuthorized: (authorized: boolean) => void = () => {};
+    const authorized = new Promise<boolean>((resolve) => {
+      markAuthorized = resolve;
+    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let opened = false;
+    await page.route(
+      (url) => url.pathname === equity,
+      async (route) => {
+        if (!isOpen(route.request(), equity) || opened) {
+          await route.continue();
+          return;
+        }
+        opened = true;
+        const response = await route.fetch();
+        markAuthorized(
+          response.ok() && (await response.text()).includes("Cap table views"),
+        );
+        await held;
+        await route.fulfill({ response });
+      },
+    );
+
+    try {
+      await workspaceLink(page, "Equity").press("Enter");
+      expect(await authorized).toBe(true);
+      await expect(page.getByText("Opening Equity…")).toBeVisible();
+      await page.evaluate((selector) => {
+        new MutationObserver((records) => {
+          if (
+            records.some(({ addedNodes }) =>
+              Array.from(addedNodes).some(
+                (node) =>
+                  node instanceof Element &&
+                  (node.matches(selector) || node.querySelector(selector)),
+              ),
+            )
+          ) {
+            document.documentElement.dataset.lateCapTable = "present";
+          }
+        }).observe(document.body, { childList: true, subtree: true });
+      }, capTable);
+      authEnvironment.query(`
+        update public.memberships set workspace_scopes = '{record}'
+        where company_id = '${company.id}' and user_id = '${member.id}';
+      `);
+      const deniedRead = page.waitForRequest((request) =>
+        isOpen(request, equity),
+      );
+      await page.evaluate(() => {
+        window.addEventListener(
+          "popstate",
+          () => {
+            document.documentElement.dataset.historyJump = "complete";
+          },
+          { once: true },
+        );
+        window.history.go(-2);
+      });
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-history-jump",
+        "complete",
+      );
+      release();
+      await deniedRead;
+      await expect(
+        page.getByText(/The Equity ledger is unavailable/),
+      ).toBeVisible();
+      await expect(table).toHaveCount(0);
+      expect(
+        await page.locator("html").getAttribute("data-late-cap-table"),
+      ).toBeNull();
+    } finally {
+      release();
+    }
   },
 );
 
