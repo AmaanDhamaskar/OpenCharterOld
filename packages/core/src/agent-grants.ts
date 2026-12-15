@@ -328,7 +328,9 @@ export function deriveAgentRunGrant(
     return undefined;
   }
 
-  if (request.kind === "interactive" && schedule !== undefined) return undefined;
+  if (request.kind === "interactive" && schedule !== undefined) {
+    return undefined;
+  }
   const tools =
     request.kind === "scheduled"
       ? getScheduledTools(request, current.data)
