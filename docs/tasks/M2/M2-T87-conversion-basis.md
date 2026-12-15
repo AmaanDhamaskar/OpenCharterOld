@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T87-conversion-basis |
 | Base | milestone/M2 |
 | Depends on | T16, T62 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Use a bounded order-independent exact sum with cancellation, apply component limits to the reduced final value and test permutations of securities and quantities. No shared arithmetic API changes.
 
 - changes_requested — Fix 1 reassigned on PR #159 at b1f0d73. Sum exact entitlements independently of order and bound intermediate work.
+
+- in_review — PR #159 at 76ac6ca. Hosted run 49456827729 passed. Second independent review assigned for permutation independence and the numeric work limit.
