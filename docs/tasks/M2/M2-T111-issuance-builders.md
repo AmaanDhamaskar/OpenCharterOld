@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T111-issuance-builders |
 | Base | milestone/M2 |
 | Depends on | T05, T15, T20, T63, T77, T85 |
@@ -42,3 +42,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #187 at 4a08889. Hosted run 49494332596 passed. Round 2 assigned to verify exemptions, exact terms and supported exercise windows.
 
 - in_review — APPROVE. Hosted run 49494332596 passed. Round 2 verified the exemption and exercise-window fixes, including 221,410 date boundaries and exact financing amounts above the safe integer range.
+
+- done — PR #187 squash-merged at 7b1191b. Round 2 verified the exemption and exercise-window fixes, including 221,410 date boundaries and exact financing amounts above the safe integer range.
