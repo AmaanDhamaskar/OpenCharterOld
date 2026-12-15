@@ -80,6 +80,61 @@ test("confirms edited terms through the offline question flow", async ({
   ).toBe("t");
 });
 
+test("adds zero shares when the existing reserve meets the minimum", async ({
+  page,
+  createCompany,
+  createUser,
+}) => {
+  test.setTimeout(90_000);
+  const companyId = await createCompany("Fictional Pool Company");
+  const user = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["equity"],
+  });
+  await signIn(page, user);
+  await page.goto(questionPath);
+  const input = page.getByRole("textbox", { name: "Financing question" });
+  const propose = page.getByRole("button", { name: "Propose inputs" });
+  const review = page.getByRole("form", { name: "Review proposed inputs" });
+  await input.fill(
+    "Raise $4m at $20m pre-money and set the option pool to exactly 5% post-money",
+  );
+  await propose.click();
+  await expect(page.getByRole("alert")).toContainText("supported format");
+  await expect(review).toHaveCount(0);
+
+  await input.fill(
+    "Raise $4m at $20m pre-money and top up the option pool to at least 5% post-money",
+  );
+  await propose.click();
+  await expect(review.getByLabel("Pool adjustment")).toHaveValue("minimum");
+  await expect(review.getByLabel("Minimum available pool (%)")).toHaveValue(
+    "5",
+  );
+  await expect(
+    review.getByText("The closing percentage can exceed the minimum."),
+  ).toBeVisible();
+  const run = review.getByRole("button", { name: "Run confirmed simulation" });
+  await expect(run).toBeDisabled();
+  const confirm = review.getByRole("checkbox", {
+    name: /I confirm these inputs/,
+  });
+  await confirm.check();
+  await run.click();
+
+  const result = page.getByRole("region", {
+    name: "Hypothetical simulation results",
+  });
+  const ownership = result.getByRole("table", { name: "Ownership by holder" });
+  await expect(
+    ownership.getByRole("row", { name: /Available option pool/ }),
+  ).toContainText("8.3333%");
+  const totals = ownership.getByRole("row", { name: /Fully diluted total/ });
+  await expect(totals).toContainText("12000000");
+  await expect(totals).toContainText("Pool shares added 0");
+});
+
 test("withholds results after an Equity grant changes", async ({
   page,
   authEnvironment,

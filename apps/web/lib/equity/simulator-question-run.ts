@@ -58,6 +58,7 @@ export async function confirmSimulatorQuestion(
           remainderHolderId: "other-investors",
           classId: "round-preferred",
         },
+        // T40 calls its increase-only minimum a target.
         pool:
           terms.poolKind === "fixed"
             ? {

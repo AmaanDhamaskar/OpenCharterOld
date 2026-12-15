@@ -184,24 +184,33 @@ function ReviewForm({
           >
             <option value="">Choose adjustment</option>
             <option value="fixed">Fixed share increase</option>
-            <option value="target">Target available percentage at close</option>
+            <option value="minimum">
+              Minimum available percentage at close
+            </option>
           </select>
         </label>
         <AmountField
           key={poolKind}
           label={
-            poolKind === "target"
-              ? "Available pool target (%)"
+            poolKind === "minimum"
+              ? "Minimum available pool (%)"
               : "Pool shares to add"
           }
           name="poolValue"
           value={poolKind === proposal.poolKind ? proposal.poolValue : null}
         />
         <TimingField
-          label="Pool timing"
+          label="Pool top-up timing"
           name="poolTiming"
           value={proposal.poolTiming}
         />
+        {poolKind === "minimum" && (
+          <p className="sm:col-span-2">
+            The simulator adds pool shares only if needed to meet the minimum at
+            close. If the existing reserve already meets it, the simulator adds
+            zero pool shares. The closing percentage can exceed the minimum.
+          </p>
+        )}
       </fieldset>
       <label className="flex items-start gap-2">
         <input

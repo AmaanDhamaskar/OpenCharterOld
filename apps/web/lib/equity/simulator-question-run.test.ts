@@ -71,13 +71,13 @@ it("runs the engine on edited terms and the original binding", async () => {
   });
 });
 
-it("passes the exact target and propagates authority denial", async () => {
+it("passes the minimum fraction and propagates authority denial", async () => {
   vi.mocked(runSimulatorSession).mockResolvedValue({
     ok: false,
     code: "forbidden",
   });
   const form = confirmedTerms();
-  form.set("poolKind", "target");
+  form.set("poolKind", "minimum");
   form.set("poolValue", "12.125");
   form.set("poolTiming", "post-money");
   await expect(confirmSimulatorQuestion(binding, form)).resolves.toEqual({

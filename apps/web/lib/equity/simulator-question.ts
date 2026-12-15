@@ -7,7 +7,7 @@ const amount = z.string().regex(/^(?:0|[1-9][0-9]{0,29})(?:\.[0-9]{1,12})?$/u);
 const units = z.string().regex(/^(?:0|[1-9][0-9]{0,29})$/u);
 const percent = z.string().regex(/^(?:0|[1-9][0-9]?)(?:\.[0-9]{1,12})?$/u);
 const timing = z.enum(["pre-money", "post-money"]);
-const poolKind = z.enum(["fixed", "target"]);
+const poolKind = z.enum(["fixed", "minimum"]);
 const proposalSchema = z
   .strictObject({
     cash: amount.nullable(),
@@ -55,7 +55,11 @@ type Interpretation =
   | { status: "unsupported" }
   | { status: "proposal"; proposal: QuestionProposal };
 
-/** M3 can supply a text-only adapter. Its return value remains untrusted. */
+/**
+ * M3 can supply a text-only adapter. Its return value remains untrusted.
+ * Propose "minimum" for an increase-only closing percentage. Exact closing
+ * percentages and reserve reductions are unsupported.
+ */
 export type QuestionInterpreter = (
   question: string,
 ) => unknown | Promise<unknown>;
@@ -113,8 +117,8 @@ const fixedPoolClause = new RegExp(
     ")?$",
   "u",
 );
-const targetPoolClause = new RegExp(
-  "^set (?:the )?(?:option )?pool to\\s+(" +
+const minimumPoolClause = new RegExp(
+  "^(?:set|top up) (?:the )?(?:option )?pool to\\s+(?:at least\\s+)?(" +
     number +
     ")\\s*%(?:\\s+" +
     basis +
@@ -178,12 +182,12 @@ function offlineInterpreter(question: string): Interpretation {
       continue;
     }
     const fixed = fixedPoolClause.exec(term);
-    const pool = fixed ?? targetPoolClause.exec(term);
+    const pool = fixed ?? minimumPoolClause.exec(term);
     if (pool) {
       const value = pool[1].replaceAll(",", "");
       if (!(fixed ? units : percent).safeParse(value).success)
         return { status: "unsupported" };
-      propose("poolKind", fixed ? "fixed" : "target");
+      propose("poolKind", fixed ? "fixed" : "minimum");
       propose("poolValue", value);
       propose("poolTiming", parseTiming(pool[2]));
       continue;
