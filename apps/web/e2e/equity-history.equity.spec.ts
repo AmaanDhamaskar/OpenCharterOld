@@ -354,22 +354,34 @@ historyTest(
       release = resolve;
     });
     let opened = false;
-    await page.route(
-      (url) => url.pathname === equity,
-      async (route) => {
-        if (!isOpen(route.request(), equity) || opened) {
-          await route.continue();
-          return;
-        }
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send("Fetch.enable", {
+      patterns: [
+        {
+          urlPattern: new URL(equity, page.url()).href,
+          requestStage: "Response",
+        },
+      ],
+    });
+    devtools.on("Fetch.requestPaused", async (event) => {
+      const { requestId, request, responseStatusCode } = event;
+      if (request.method === "POST" && !opened) {
         opened = true;
-        const response = await route.fetch();
+        // Pause the browser's response after the live server authorizes it.
+        const { body, base64Encoded } = await devtools.send(
+          "Fetch.getResponseBody",
+          { requestId },
+        );
+        const content = base64Encoded
+          ? Buffer.from(body, "base64").toString("utf8")
+          : body;
         markAuthorized(
-          response.ok() && (await response.text()).includes("Ledger revision"),
+          responseStatusCode === 200 && content.includes("Ledger revision"),
         );
         await held;
-        await route.fulfill({ response });
-      },
-    );
+      }
+      await devtools.send("Fetch.continueResponse", { requestId });
+    });
 
     try {
       await workspaceLink(page, "Equity").press("Enter");
