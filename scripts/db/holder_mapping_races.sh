@@ -85,26 +85,33 @@ insert into public.memberships (company_id, user_id, id, role, updated_at)
 select md5('home')::uuid, md5(who)::uuid, md5(who || '-grant')::uuid, who, '2026-02-03T04:05:06.123456Z'
 from unnest(array['admin', 'member', 'advisor']) as x(who);
 
-begin;
-with fixture as (
-  select md5('home')::uuid as company_id, jsonb_build_array(
-    jsonb_build_object('id', 'stakeholder', 'object_type', 'STAKEHOLDER', 'stakeholder_type', 'INDIVIDUAL',
-      'name', jsonb_build_object('legal_name', 'Fictional Holder'))
-  ) as objects
-), posting as (
-  insert into public.equity_postings (company_id, ledger_revision, request_id, approval_id, proposed_by, approved_by,
-    proposed_at, approved_at, posted_at, intent, batch_size, batch_sha256)
-  select company_id, 1, gen_random_uuid(), gen_random_uuid(), md5('admin')::uuid, md5('admin')::uuid,
-    '2026-01-01', '2026-01-02', '2026-01-03', 'post_native', 1,
-    opencharter_private.equity_batch_sha256(company_id, 'post_native', 0, objects)
-  from fixture returning company_id, id
-)
-insert into public.ocf_objects (company_id, id, posting_id, ledger_revision, source, batch_size, position,
-  object_type, ocf_id, payload)
-select posting.company_id, md5('stakeholder')::uuid, posting.id, 1, 'native', 1, 1,
-  'STAKEHOLDER', 'stakeholder', fixture.objects -> 0
-from posting join fixture using (company_id);
-commit;
+create function holder_race.post_stakeholder(p_revision bigint, p_ocf_id text)
+returns void language plpgsql as $$
+begin
+  -- Use the same company lock as the posting RPC.
+  perform 1 from public.companies where id = md5('home')::uuid for no key update;
+  with fixture as (
+    select md5('home')::uuid as company_id, jsonb_build_array(
+      jsonb_build_object('id', p_ocf_id, 'object_type', 'STAKEHOLDER', 'stakeholder_type', 'INDIVIDUAL',
+        'name', jsonb_build_object('legal_name', 'Fictional Holder'))
+    ) as objects
+  ), posting as (
+    insert into public.equity_postings (company_id, ledger_revision, request_id, approval_id, proposed_by, approved_by,
+      proposed_at, approved_at, posted_at, intent, batch_size, batch_sha256)
+    select company_id, p_revision, gen_random_uuid(), gen_random_uuid(), md5('admin')::uuid, md5('admin')::uuid,
+      '2026-01-01', '2026-01-02', '2026-01-03', 'post_native', 1,
+      opencharter_private.equity_batch_sha256(company_id, 'post_native', p_revision - 1, objects)
+    from fixture returning company_id, id
+  )
+  insert into public.ocf_objects (company_id, id, posting_id, ledger_revision, source, batch_size, position,
+    object_type, ocf_id, payload)
+  select posting.company_id, md5(p_ocf_id)::uuid, posting.id, p_revision, 'native', 1, 1,
+    'STAKEHOLDER', p_ocf_id, fixture.objects -> 0
+  from posting join fixture using (company_id);
+end;
+$$;
+
+select holder_race.post_stakeholder(1, 'stakeholder');
 
 create function holder_race.decide(
   p_revision bigint, p_recipient text default 'member', p_action text default 'assign',
@@ -123,20 +130,22 @@ end;
 $$;
 
 
-create function holder_race.replay(p_mapping uuid, p_confirm boolean)
+create function holder_race.replay(
+  p_mapping uuid, p_confirm boolean, p_revision bigint default 1, p_row_count integer default 1
+)
 returns void language plpgsql as $$
 begin
   set local role service_role;
   if p_confirm then
     if public.confirm_holder_replay(md5('home')::uuid, md5('member')::uuid, md5('member-grant')::uuid,
       '2026-02-03T04:05:06.123456Z', p_mapping, md5('stakeholder')::uuid,
-      jsonb_build_object('sub', md5('member')::uuid), 1, 1) is distinct from true then
+      jsonb_build_object('sub', md5('member')::uuid), p_revision, p_row_count) is distinct from true then
       raise exception 'Expected exact replay confirmation';
     end if;
   else
     if public.read_holder_replay_page(md5('home')::uuid, md5('member')::uuid, md5('member-grant')::uuid,
       '2026-02-03T04:05:06.123456Z', p_mapping, md5('stakeholder')::uuid,
-      jsonb_build_object('sub', md5('member')::uuid), 0, 1, 1) #>> '{objects,0,payload,id}'
+      jsonb_build_object('sub', md5('member')::uuid), 0, p_revision, p_row_count) #>> '{objects,0,payload,id}'
       is distinct from 'stakeholder' then
       raise exception 'Expected one snapshot across an uncommitted change';
     end if;
@@ -245,6 +254,16 @@ then
   fail 'Holder replay did not reject stronger snapshot isolation.'
 fi
 
+race 'replay rejects the prior snapshot after a concurrent posting commits' \
+  "select holder_race.post_stakeholder(2, 'posted-stakeholder');" \
+  "$read_replay;
+    select holder_race.expect_denial(\$q\$${confirm_replay}\$q\$, 'P0002', 'Holder replay ledger changed');"
+
+read_replay="select holder_race.replay('$mapping_id', false, 2, 2)"
+confirm_replay="select holder_race.replay('$mapping_id', true, 2, 2)"
+sql contender -c "$read_replay; $confirm_replay" >/dev/null 2>&1 ||
+  fail 'Holder replay did not accept the snapshot after the posting.'
+
 revoke="select holder_race.decide(1, 'member', 'revoke', '$mapping_id')"
 race 'duplicate revocation' "$revoke;" \
   "$read_replay;
@@ -282,4 +301,4 @@ select holder_race.expect_denial('select public.read_holder_mapping(null,null,nu
   'Holder mapping requires read committed isolation');
 rollback;
 SQL
-echo 'Holder mapping and replay races passed for concurrent decisions, grants, Auth verification and transaction isolation.'
+echo 'Holder mapping and replay races passed for concurrent decisions, grants, Auth verification, postings and transaction isolation.'
