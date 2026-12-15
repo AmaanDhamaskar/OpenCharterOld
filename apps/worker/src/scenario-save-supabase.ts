@@ -119,12 +119,16 @@ export function createScenarioSaveSupabase(env: NodeJS.ProcessEnv) {
       if (status !== 200 || !result.success)
         return { status: "unavailable" } as const;
       const grant = result.data;
+      const permissions = getEquityPermissions({
+        role: grant.role,
+        workspace_scopes: grant.workspace_scopes,
+      });
       if (
         grant.company_id !== command.company_id ||
         grant.user_id !== user.id ||
         grant.id !== command.membership_id ||
         grant.updated_at !== command.membership_updated_at ||
-        !getEquityPermissions(grant).canManagePrivateScenarios
+        !permissions.canManagePrivateScenarios
       )
         return { status: "forbidden" } as const;
 

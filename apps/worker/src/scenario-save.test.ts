@@ -499,19 +499,17 @@ it.each([
       response.setHeader("Preference-Applied", "tx=rollback");
     if (mode === "redirect")
       response.setHeader("Location", "/rest/v1/rpc/open_private_scenario");
-    const variants = { "invalid UUID": [saved], oversized: "x".repeat(129) };
-    const value =
-      mode === "invalid UUID" || mode === "oversized"
-        ? variants[mode]
-        : saved;
+    const variants: Record<string, unknown> = {
+      "invalid UUID": [saved],
+      oversized: "x".repeat(129),
+    };
+    const value = variants[mode] ?? saved;
     json(response, value, mode === "redirect" ? 307 : 200);
     return true;
   };
   await expect(save(command())).resolves.toEqual({ status: "ambiguous" });
   expect(writes()).toHaveLength(1);
-  const opens = rpcCalls.filter(
-    ({ name }) => name === "open_private_scenario",
-  );
+  const opens = rpcCalls.filter(({ name }) => name === "open_private_scenario");
   expect(opens).toHaveLength(mode === "invisible save" ? 1 : 0);
 });
 

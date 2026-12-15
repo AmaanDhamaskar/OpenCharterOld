@@ -133,7 +133,7 @@ async function sendOnce(
     },
   });
   try {
-    return await new Promise<IncomingMessage>((resolve, reject) => {
+    const response = await new Promise<IncomingMessage>((resolve, reject) => {
       outgoing.once("response", resolve);
       outgoing.once("error", reject);
       outgoing.once("upgrade", (_response, socket) => {
@@ -142,6 +142,13 @@ async function sendOnce(
       });
       outgoing.end(body);
     });
+    return {
+      response,
+      close() {
+        response.destroy();
+        if (!outgoing.writableFinished) outgoing.destroy();
+      },
+    };
   } catch (error) {
     outgoing.destroy();
     throw error;
@@ -157,7 +164,7 @@ export async function sendEquityRpc(
 ) {
   const [procedure, requestLimit, responseLimit] = operations[operation];
   if (Buffer.byteLength(body) > requestLimit) throw new Error();
-  const response = await sendOnce(
+  const { response, close } = await sendOnce(
     new URL(`/rest/v1/rpc/${procedure}`, origin),
     credential,
     credential,
@@ -179,7 +186,7 @@ export async function sendEquityRpc(
     );
     return { status, bytes };
   } finally {
-    response.destroy();
+    close();
   }
 }
 
@@ -215,7 +222,8 @@ export async function sendScenarioSupabase(
   if (body !== undefined && Buffer.byteLength(body) > requestLimit)
     throw new Error();
   const endpoint = new URL(path, origin);
-  const response = await sendOnce(endpoint, token, key, body, signal);
+  const exchange = await sendOnce(endpoint, token, key, body, signal);
+  const { response, close } = exchange;
   try {
     const status = response.statusCode ?? 0;
     const authority = operation === "user" || operation === "grant";
@@ -232,6 +240,6 @@ export async function sendScenarioSupabase(
     if (response.rawTrailers.length > 0) throw new Error();
     return { status, bytes };
   } finally {
-    response.destroy();
+    close();
   }
 }
