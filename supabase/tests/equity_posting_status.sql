@@ -246,5 +246,33 @@ exception when sqlstate 'Z0001' then
 end;
 $$;
 
+do $$
+declare
+  original_attempt jsonb := (select attempt from status_cases where label = 'first');
+  original_membership_id uuid := (original_attempt ->> 'membership_id')::uuid;
+  original_version timestamptz := (original_attempt ->> 'membership_updated_at')::timestamptz;
+  current_grant public.memberships;
+begin
+  update public.memberships
+  set updated_at = updated_at + interval '1 second'
+  where id = original_membership_id
+  returning * into strict current_grant;
+
+  perform pg_temp.status_assert(
+    current_grant.id = original_membership_id and current_grant.role = 'admin'
+    and current_grant.updated_at <> original_version,
+    'the original administrator retains the same membership ID with a changed version'
+  );
+  perform pg_temp.status_denied();
+  perform pg_temp.status_assert(
+    pg_temp.status_lookup('first', jsonb_build_object('membership_updated_at', current_grant.updated_at)) is null,
+    'the current version of the same administrator grant cannot recover the original receipt'
+  );
+  raise sqlstate 'Z0001'; -- Roll back the temporary changed version fixture.
+exception when sqlstate 'Z0001' then
+  null;
+end;
+$$;
+
 select pg_temp.status_assert(pg_temp.status_lookup('first') = (select receipt from status_cases where label = 'first'),
   'original grant remains eligible when denial fixtures are rolled back');
