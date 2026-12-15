@@ -311,6 +311,22 @@ describe("model transport", () => {
     });
   });
 
+  it("rejects informational responses and destroys the request", async () => {
+    const outgoing = Object.assign(new EventEmitter(), {
+      destroy: vi.fn(),
+      end() {
+        outgoing.emit("information", { statusCode: 103 });
+      },
+    });
+    wire.request.mockReturnValue(outgoing);
+    expect(await requestModelJson(settings(), "default", "{}")).toEqual({
+      ok: false,
+      code: "provider_status",
+    });
+    expect(outgoing.destroy).toHaveBeenCalledTimes(1);
+    expect(wire.request).toHaveBeenCalledTimes(1);
+  });
+
   it("handles a connection closed before response headers", async () => {
     wire.request.mockImplementation(() => {
       const outgoing = new EventEmitter();
