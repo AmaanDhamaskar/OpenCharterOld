@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T45-scenario-sharing |
 | Base | milestone/M2 |
 | Depends on | T43, T44, T106, T110, T118, T130, T136 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Assigned T110 owner, approver and recipient workflows with T136 read-only view. Exercise three distinct sessions, fresh exact approval, revocation, receipt recovery and forwarding denial. Preserve T44 history handling.
 
 - in_review — PR #235 at c04f9bd. Hosted run 49580115177 passed. Independent review assigned for three-session approval, forwarding denial, lost receipt recovery and permanent revocation.
+
+- changes_requested — Review 1 requires a single expiry check for approval, copy and status and a fresh check before returning a link.
