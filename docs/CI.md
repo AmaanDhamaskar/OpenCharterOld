@@ -45,6 +45,36 @@ are suppressed because the CLI can display local credentials. `pnpm test:db` app
 versioned migrations and runs the RLS suite against the local database. The Playwright suite
 starts the web and worker servers from its committed configuration.
 
+## Formatting diagnostics
+
+After `pnpm lint` fails, the workspace job uses the installed, lockfile-pinned Prettier
+(MIT) to compare eligible files in memory. It reports the first changed line of up to 20
+files and a short formatting hint. The lint step retains its failing result.
+
+From the repository root, use the installed formatter. The `--no-editorconfig` flag
+matches the diagnostic's configuration discovery for a file.
+
+```bash
+pnpm install --frozen-lockfile
+node .github/ci/format-diagnostics.mjs
+pnpm exec prettier --no-editorconfig --check -- path/to/file.ts
+pnpm exec prettier --no-editorconfig --write -- path/to/file.ts
+pnpm lint
+```
+
+The diagnostic validates the root `.prettierrc.json` as a JSON object before asking
+Prettier to resolve settings. It reports that diagnostics are unavailable for invalid
+configuration, external config references or plugins declared at the root or in an
+override. It uses the root `.gitignore` and `.prettierignore` and disables EditorConfig
+discovery to avoid reading unchecked configuration files. The pinned Prettier defaults
+supply two-space indentation, LF line endings and a final newline, matching the root
+`.editorconfig` for eligible files. The normal `pnpm lint` command still uses EditorConfig.
+It reads supported tracked text paths with safe repository-relative names and skips
+links and files Prettier cannot parse. It examines at most 2,000 candidates and formats
+up to 16 MiB total, with a 256 KiB limit per file and a one-minute CI timeout. It logs
+locations and fixed hints, with no source excerpts or parser errors. It makes no file
+changes or uploads, and adds no dependencies.
+
 ## Investor data and licences
 
 `verify` calls the existing `investor-db` workflow with Python 3.12.16. On Linux x86-64,
