@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Link the existing core package by workspace name. Its grant implementation in T02 changes no manifest or package name and is only needed when skills use the API.
 
 - in_progress — Assigned worker and agent workspace links, frozen lockfile and import boundary tests. T06 only changes internal settings.
+
+- in_progress — PR #251 at 2a85f1a passed CI. Executor reassigned to verify the result and complete its report after the restart.

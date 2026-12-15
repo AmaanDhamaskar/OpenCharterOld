@@ -47,3 +47,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Assigned disabled-by-default model settings, explicit per-task routing and exact limits with mocked environment tests.
 
 - in_review — PR #250 at b3f4d68. Hosted run 49655508167 passed. Independent review assigned. Check disabled defaults, key isolation, per-task provider resolution and exact spending limits.
+
+- in_review — PR #250 at b3f4d68. Round 1 reassigned after workspace restart.

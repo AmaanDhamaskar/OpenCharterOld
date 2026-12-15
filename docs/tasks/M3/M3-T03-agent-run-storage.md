@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 031b5e4. The owner prohibits executing TRUNCATE. Assert exact live catalog bindings for the enabled BEFORE STATEMENT trigger, and exercise the same unconditional rejection function safely at statement level. Verify SQLSTATE 55000 and retained fixtures.
 
 - in_review — PR #248 at f732977. Hosted run 49655689587 passed. Independent review assigned. Round 2 checks catalog assertions and safe statement-level retention coverage.
+
+- in_review — PR #248 at f732977. Independent round 2 reassigned after workspace restart. Verify statement guard coverage without issuing TRUNCATE.

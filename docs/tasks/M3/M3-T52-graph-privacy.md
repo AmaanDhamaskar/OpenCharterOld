@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — T01 identified tracing-capable transitive dependencies. Protect all production graph and chat entry points before enabling them.
 
 - in_progress — Assigned guard for implicit graph and chat tracing. Exercise pinned libraries under hostile ambient settings with network mocked.
+
+- in_progress — Reassigned after workspace restart. No commits on the task branch beyond dispatch at 9d44085.
