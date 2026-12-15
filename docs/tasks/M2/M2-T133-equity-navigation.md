@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T133-equity-navigation |
 | Base | milestone/M2 |
 | Depends on | T29, T30, T31, T32, T33, T34, T35, T36, T39, T41, T131, T42, T142 |
@@ -40,3 +40,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #242 at 103d884. Hosted run 49621630410 passed. Independent review assigned for role-specific navigation, invalid dates, keyboard and compact layout and protection against prefetch and stale history.
 
 - in_review — APPROVE. Hosted run 49621630410 passed. Round 1 approved. Verified compact and keyboard navigation, read-only scenario recipient access, invalid dashboard dates, history authorization and the separate My holdings path.
+
+- done — PR #242 squash-merged at e826cc7. Round 1 approved. Verified compact and keyboard navigation, read-only scenario recipient access, invalid dashboard dates, history authorization and the separate My holdings path.
