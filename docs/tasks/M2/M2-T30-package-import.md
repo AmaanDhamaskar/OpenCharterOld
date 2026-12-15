@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #216 at 5cfc5e8. Hosted run 49542115791 passed. Independent round 2 review assigned for pre-dispatch validation and exact submission recovery in the same tab.
 
 - changes_requested — Round 2 verified original retry fixes. Second fix queued for compact extensionless export names and status-neutral receipt confirmation after rejection.
+
+- changes_requested — Second fix assigned at 5cfc5e8. Accept compact export filenames within the decoder contract. Verify an exact retry after rejection without claiming the request remains pending.
