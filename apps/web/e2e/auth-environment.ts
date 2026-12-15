@@ -14,11 +14,12 @@ const environmentSchema = z
     mailPort: portSchema,
     anonKey: z.string().min(1),
     production: z.literal(true),
-    workerPort: z.literal(3401).optional(),
+    workerPort: z.literal(3401),
+    withVault: z.boolean(),
     extractionCompanyId: z.uuidv4().optional(),
   })
   .refine(
-    ({ extractionCompanyId, workerPort }) => !extractionCompanyId || workerPort,
+    ({ extractionCompanyId, withVault }) => !extractionCompanyId || withVault,
   );
 
 function readSettings(): unknown {
@@ -42,6 +43,7 @@ export function authBrowserSettings() {
     anonKey,
     production,
     workerPort,
+    withVault,
     extractionCompanyId,
   } = settings.data;
   return {
@@ -51,9 +53,9 @@ export function authBrowserSettings() {
     mail: `http://127.0.0.1:${mailPort}`,
     anonKey,
     production,
+    withVault,
     extractionCompanyId,
-    worker:
-      workerPort === undefined ? undefined : `http://127.0.0.1:${workerPort}`,
+    worker: `http://127.0.0.1:${workerPort}`,
   };
 }
 

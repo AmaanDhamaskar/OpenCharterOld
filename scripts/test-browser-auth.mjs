@@ -35,9 +35,9 @@ import {
 
 /* global AbortController, AbortSignal, fetch */
 
-const { withWorker, withExtraction } = authBrowserWorkerMode(process.env);
+const { withVault, withExtraction } = authBrowserWorkerMode(process.env);
 const officeSetting =
-  withWorker && process.env.OPENCHARTER_AUTH_BROWSER_OFFICE_ROOT;
+  withVault && process.env.OPENCHARTER_AUTH_BROWSER_OFFICE_ROOT;
 const env = isolatedAuthEnvironment(process.env);
 // The Docker and Supabase helpers also run in this allowlisted environment.
 for (const name of Object.keys(process.env)) delete process.env[name];
@@ -262,23 +262,21 @@ async function runBrowser(settings, ports, configureEnvs) {
     build = undefined;
     cancellation.signal.throwIfAborted();
     const environments = configureEnvs();
-    if (withWorker) {
-      await releasePort(ports.worker);
-      cancellation.signal.throwIfAborted();
-      worker = launchBrowserProcess([workerEntry], {
-        cwd: rootDir,
-        env: environments.worker,
-        marker: `Worker health server listening at ${workerUrl}/health`,
-      });
-      delete environments.worker.APP_ENCRYPTION_KEY;
-      delete environments.worker.SUPABASE_SERVICE_ROLE_KEY;
-      await waitForServer(
-        worker,
-        `${workerUrl}/health`,
-        30_000,
-        "The disposable vault worker did not start.",
-      );
-    }
+    await releasePort(ports.worker);
+    cancellation.signal.throwIfAborted();
+    worker = launchBrowserProcess([workerEntry], {
+      cwd: rootDir,
+      env: environments.worker,
+      marker: `Worker health server listening at ${workerUrl}/health`,
+    });
+    delete environments.worker.APP_ENCRYPTION_KEY;
+    delete environments.worker.SUPABASE_SERVICE_ROLE_KEY;
+    await waitForServer(
+      worker,
+      `${workerUrl}/health`,
+      30_000,
+      "The disposable browser worker did not start.",
+    );
     cancellation.signal.throwIfAborted();
     await releasePort(ports.web);
     cancellation.signal.throwIfAborted();
@@ -320,7 +318,7 @@ async function runBrowser(settings, ports, configureEnvs) {
       Promise.race([
         browser.exit.then((code) => code === 0),
         web.exit.then(() => false),
-        ...(worker ? [worker.exit.then(() => false)] : []),
+        worker.exit.then(() => false),
       ]),
       cancellation.signal,
       "The authenticated browser tests did not complete successfully.",
@@ -349,37 +347,35 @@ async function run() {
     throw new Error(
       "Select the same local Docker socket for Docker and Supabase.",
     );
-  if (withWorker) {
-    const version = await docker(
-      ["version", "--format", "{{.Server.Os}} {{.Server.Version}}"],
-      "Could not read the local Docker Engine version.",
-      setup,
+  const version = await docker(
+    ["version", "--format", "{{.Server.Os}} {{.Server.Version}}"],
+    "Could not read the local Docker Engine version.",
+    setup,
+  );
+  const major = version.stdout.trim().match(/^linux ([0-9]+)\./u);
+  if (!major || Number(major[1]) < 28)
+    throw new Error(
+      "Worker-backed browser tests require Linux Docker Engine 28 or later.",
     );
-    const major = version.stdout.trim().match(/^linux ([0-9]+)\./u);
-    if (!major || Number(major[1]) < 28)
-      throw new Error(
-        "Worker-backed browser tests require Linux Docker Engine 28 or later.",
-      );
-  }
   cancellation.signal.throwIfAborted();
   const projectId = `opencharter-auth-${randomBytes(10).toString("hex")}`;
+  const authJwtSecret = randomBytes(32).toString("hex");
+  const projectSetup = { ...setup, authJwtSecret };
   const workdir = await realpath(
     await mkdtemp(join(tmpdir(), `${projectId}-`)),
   );
   const reservations = {};
   try {
     reservations.web = await reservePort(webPort);
-    if (withWorker) {
-      reservations.worker = await reservePort(workerPort);
-      await checkSandbox();
-    }
+    reservations.worker = await reservePort(workerPort);
+    if (withVault) await checkSandbox();
     cancellation.signal.throwIfAborted();
     const ports = await browserPorts();
     await configureProject(workdir, projectId, ports);
     await withBrowserSupabase(
       workdir,
       projectId,
-      cancellation.signal,
+      projectSetup,
       async () => {
         const { apiPort, dbPort, mailPort, smtpPort } = ports;
         if (
@@ -423,12 +419,12 @@ async function run() {
           workdir,
           ["status", "--output", "json"],
           "Could not read the disposable project status.",
-          setup,
+          projectSetup,
         );
         const { anonKey, serviceKey } = readBrowserCredentials(
           status,
           api,
-          withWorker,
+          authJwtSecret,
         );
         await waitForHttp(
           localUrl(apiPort, "/rest/v1/"),
@@ -456,7 +452,8 @@ async function run() {
             mailPort,
             anonKey,
             production: true,
-            ...(withWorker ? { workerPort } : {}),
+            workerPort,
+            withVault,
             ...(extractionCompanyId ? { extractionCompanyId } : {}),
           },
           reservations,
@@ -466,6 +463,7 @@ async function run() {
               anonKey,
               smtpPort,
               serviceKey,
+              withVault,
               officeRoot: office,
               extractionCompanyId,
             }),

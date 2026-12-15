@@ -75,11 +75,15 @@ export function docker(args, failure, options) {
 }
 
 export async function supabase(workdir, args, failure, options) {
+  // Only the disposable browser project supplies an explicit JWT secret.
+  const env = options?.authJwtSecret
+    ? { ...cliEnv, SUPABASE_AUTH_JWT_SECRET: options.authJwtSecret }
+    : cliEnv;
   const { stdout } = await quiet(
     "pnpm",
     ["exec", "supabase", ...args, "--workdir", workdir, "--agent=no"],
     failure,
-    cliEnv,
+    env,
     options,
   );
   return stdout;
@@ -157,7 +161,7 @@ export async function startLocalSupabase(
   await assertProjectOwner(projectId, workdir, options);
 }
 
-async function stopBrowserSupabase(workdir, projectId) {
+async function stopBrowserSupabase(workdir, projectId, authJwtSecret) {
   const timeout = 120_000;
   const signal = AbortSignal.timeout(timeout);
   await assertProjectOwner(projectId, workdir, { signal });
@@ -165,7 +169,7 @@ async function stopBrowserSupabase(workdir, projectId) {
     workdir,
     ["stop", "--project-id", projectId, "--no-backup"],
     "Could not remove the disposable browser Supabase project.",
-    { signal, timeout },
+    { signal, timeout, authJwtSecret },
   );
 }
 
@@ -199,7 +203,7 @@ async function removeBrowserNetwork(workdir, projectId) {
 export async function withBrowserSupabase(
   workdir,
   projectId,
-  signal,
+  { signal, authJwtSecret },
   useProject,
 ) {
   if (!/^opencharter-auth-[a-f0-9]{20}$/u.test(projectId))
@@ -228,12 +232,15 @@ export async function withBrowserSupabase(
     startRequested = true;
     await startLocalSupabase(workdir, projectId, ["--network-id", networkId], {
       signal,
+      authJwtSecret,
     });
     return await useProject();
   } finally {
     // Cleanup must still run when the setup signal has already been aborted.
     if (startRequested)
-      await stopBrowserSupabase(workdir, projectId).catch(reportFailure);
+      await stopBrowserSupabase(workdir, projectId, authJwtSecret).catch(
+        reportFailure,
+      );
     await removeBrowserNetwork(workdir, projectId).catch(reportFailure);
   }
 }

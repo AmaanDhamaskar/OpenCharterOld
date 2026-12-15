@@ -13,7 +13,7 @@ export function authBrowserWorkerMode(source: NodeJS.ProcessEnv) {
   const withExtraction = source.OPENCHARTER_AUTH_BROWSER_EXTRACTION === "1";
   return {
     withExtraction,
-    withWorker:
+    withVault:
       withExtraction || source.OPENCHARTER_AUTH_BROWSER_WORKER === "1",
   };
 }
@@ -85,7 +85,7 @@ export async function assertCallbackTraceClean(webDir: string, marker: string) {
 export function readBrowserCredentials(
   status: string,
   api: string,
-  worker: boolean,
+  authJwtSecret: string,
 ) {
   const failure =
     "Could not read credentials for the disposable Supabase gateway.";
@@ -93,12 +93,12 @@ export function readBrowserCredentials(
     const values = JSON.parse(status);
     if (
       values?.API_URL !== api ||
+      values.JWT_SECRET !== authJwtSecret ||
       typeof values.ANON_KEY !== "string" ||
       !/^[!-~]+$/u.test(values.ANON_KEY)
     ) {
       throw new Error();
     }
-    if (!worker) return { anonKey: values.ANON_KEY };
     const key = values.SERVICE_ROLE_KEY;
     if (
       typeof key !== "string" ||
@@ -118,7 +118,8 @@ type ProjectSettings = {
   api: string;
   anonKey: string;
   smtpPort: number;
-  serviceKey?: string;
+  serviceKey: string;
+  withVault?: boolean;
   officeRoot?: string;
   extractionCompanyId?: string;
 };
@@ -130,6 +131,7 @@ export function serverEnvironments(
     anonKey,
     smtpPort,
     serviceKey,
+    withVault = false,
     officeRoot,
     extractionCompanyId,
   }: ProjectSettings,
@@ -146,32 +148,27 @@ export function serverEnvironments(
     SMTP_HOST: "127.0.0.1",
     SMTP_PORT: String(smtpPort),
     SMTP_FROM: "opencharter@example.test",
+    VAULT_WORKER_ORIGIN: `http://127.0.0.1:${workerPort}`,
   };
-  if (!serviceKey) return { web };
-
-  web.VAULT_WORKER_ORIGIN = `http://127.0.0.1:${workerPort}`;
-  const master = randomBytes(32);
-  try {
-    return {
-      web,
-      worker: {
-        ...runtime,
-        WORKER_HEALTH_PORT: String(workerPort),
-        NEXT_PUBLIC_SUPABASE_URL: api,
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
-        SUPABASE_SERVICE_ROLE_KEY: serviceKey,
-        APP_ENCRYPTION_KEY: master.toString("base64"),
-        ...(extractionCompanyId
-          ? { WORKER_EXTRACTION_COMPANY_ID: extractionCompanyId }
-          : {}),
-        ...(officeRoot
-          ? { OPENCHARTER_CONVERTER_LIBREOFFICE: officeRoot }
-          : {}),
-      },
-    };
-  } finally {
-    master.fill(0);
+  const worker: NodeJS.ProcessEnv = {
+    ...runtime,
+    WORKER_HEALTH_PORT: String(workerPort),
+    NEXT_PUBLIC_SUPABASE_URL: api,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
+    SUPABASE_SERVICE_ROLE_KEY: serviceKey,
+  };
+  if (withVault) {
+    const master = randomBytes(32);
+    try {
+      worker.APP_ENCRYPTION_KEY = master.toString("base64");
+    } finally {
+      master.fill(0);
+    }
+    if (extractionCompanyId)
+      worker.WORKER_EXTRACTION_COMPANY_ID = extractionCompanyId;
+    if (officeRoot) worker.OPENCHARTER_CONVERTER_LIBREOFFICE = officeRoot;
   }
+  return { web, worker };
 }
 
 export async function reservePort(port: number) {
