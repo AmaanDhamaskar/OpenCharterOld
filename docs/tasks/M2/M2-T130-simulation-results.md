@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T130-simulation-results |
 | Base | milestone/M2 |
 | Depends on | T03, T40 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Split read-only result tables from T41 entry controls and T44 comparison for separate verification.
 
 - in_progress — Assigned the reusable T40 results view and independent T03 render checks. T41 retains the live controls and route.
+
+- in_review — PR #214 at 9ddec2a. Hosted run 49528037725 passed. Fresh independent review assigned.
