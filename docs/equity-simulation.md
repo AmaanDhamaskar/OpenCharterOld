@@ -49,8 +49,9 @@ reconciled ownership at every stage. A target that disagrees with placed shares 
 ## Exit and display
 
 Confirm terms for every class with positive outstanding stock at close. The engine derives
-eligibility from native opening stock and whole simulated issuances, with each simulated share
-using one reporting share equivalent. Awards, promised options and the available pool stay on
+eligibility from native opening stock and whole simulated issuances. Simulated paid issuances
+use a new class or the reporting class, with one reporting share equivalent for each simulated
+share. Awards, promised options and the available pool stay on
 the diluted view. Common classes use the reporting unit. For a newly issued preferred class,
 the waterfall uses its exact financing price. Each such class requires one uniform exact
 price. A preferred class combining opening and simulated stock is unsupported for exits.

@@ -269,15 +269,11 @@ export function simulateScenario(input: unknown, ledger?: SimulationLedger) {
   try {
     return { ok: true, value: simulate(checked.value.inputs, ledger) } as const;
   } catch (error) {
-    if (
-      !(
-        error instanceof RangeError ||
-        error instanceof TypeError ||
-        error instanceof SyntaxError
-      )
-    ) {
-      throw error;
-    }
+    const expectedError =
+      error instanceof RangeError ||
+      error instanceof TypeError ||
+      error instanceof SyntaxError;
+    if (!expectedError) throw error;
     return {
       ok: false,
       code: "invalid_scenario_terms",

@@ -30,7 +30,9 @@ function opening(founder: string, reserve: string, shared = "0"): Hypothetical {
     ],
     availablePool: { holderId: "reserve", classId: "option", shares: reserve },
     grantedShares: "0",
-    outstanding: [{ classId: "common", shares: common, reportingShares: common }],
+    outstanding: [
+      { classId: "common", shares: common, reportingShares: common },
+    ],
   };
 }
 
@@ -403,5 +405,32 @@ it("applies MFN elections and rejects infeasible conversions", () => {
   expect(simulateScenario(input)).toMatchObject({
     ok: false,
     code: "invalid_scenario_terms",
+  });
+});
+
+it("denies issuance into an opening class on a different share basis", () => {
+  const baseline = opening("100", "0");
+  baseline.fullyDilutedShares = "120";
+  baseline.holders.push({ id: "prior-investor", shares: "20" });
+  baseline.classes.push({ id: "legacy-preferred", shares: "20" });
+  baseline.outstanding.push({
+    classId: "legacy-preferred",
+    shares: "10",
+    reportingShares: "20",
+  });
+  const input = request(baseline, {
+    kind: "priced",
+    pool: { kind: "fixed", timing: "pre-money", increaseShares: "0" },
+    round: {
+      classId: "legacy-preferred",
+      valuation: { basis: "pre-money", amount: "1200" },
+      baseCash: "100",
+      checks: [],
+      remainderHolderId: "buyer",
+    },
+  });
+  expect(simulateScenario(input)).toMatchObject({
+    ok: false,
+    message: "Simulated issuances require a new class or the reporting class",
   });
 });

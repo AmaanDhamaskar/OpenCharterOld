@@ -1,4 +1,5 @@
 import { ExactValue } from "./exact-value.ts";
+import type { OcfRecord } from "./ocf/relationship-types.ts";
 import { deriveScenarioBaseline } from "./scenario-baseline.ts";
 import type { SimulationInputs } from "./scenario-input.ts";
 import { compareScenarioOwnership } from "./scenario-ownership.ts";
@@ -30,10 +31,17 @@ export function captureScenarioOpening(
       );
     }
     const { opening, grantedShares, basisClassId, outstanding } = checked.value;
+    // T120 checked the complete revision, including unissued and future classes.
+    const recordedClasses = (ledger.records as readonly OcfRecord[])
+      .filter(({ object_type }) => object_type === "STOCK_CLASS")
+      .map(({ id }) => id);
     return {
       source: baseline,
       opening,
       basisClassId,
+      otherOpeningClassIds: new Set(
+        recordedClasses.filter((id) => id !== basisClassId),
+      ),
       grantedShares,
       positions: outstanding.positions.map(({ stockClassId, ...position }) => ({
         classId: stockClassId,
@@ -97,6 +105,11 @@ export function captureScenarioOpening(
     source: { kind: baseline.kind },
     opening,
     basisClassId,
+    otherOpeningClassIds: new Set(
+      opening.classes
+        .filter(({ id, shares }) => id !== basisClassId && shares > 0n)
+        .map(({ id }) => id),
+    ),
     grantedShares: grants,
     positions: positions.sort((left, right) =>
       left.classId < right.classId ? -1 : left.classId > right.classId ? 1 : 0,

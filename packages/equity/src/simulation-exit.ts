@@ -42,6 +42,11 @@ export function scenarioExit(
   for (const issuance of issuances) {
     const { classId, shares } = issuance;
     if (shares === 0n) continue;
+    if (baseline.otherOpeningClassIds.has(classId)) {
+      throw new RangeError(
+        "Simulated issuances require a new class or the reporting class",
+      );
+    }
     add({ classId, shares, reportingShares: shares });
     const existing = sources.get(classId) ?? [];
     existing.push(issuance);

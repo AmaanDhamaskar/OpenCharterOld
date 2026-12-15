@@ -9,7 +9,7 @@ const id = z
   .max(128)
   .regex(/\S/u)
   .refine((value) => !/\p{Cc}/u.test(value));
-const currency = z.string().length(3).regex(/^[A-Z]{3}$/u);
+const currency = z.string().regex(/^[A-Z]{3}$/u);
 const shares = z
   .string()
   .max(MAX_DECIMAL_DIGITS)
