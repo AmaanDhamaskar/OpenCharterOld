@@ -40,3 +40,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 1 assigned. Reuse the exact v2 schedule rules without circular imports. Reject conflicting ratio targets and existing same-day adjustments. Exclusive use of the public equity API for this fix.
 
 - in_review — PR #185 at 252d193. Hosted run 49501357936 passed. Round 2 assigned for v2 vesting rules, explicit conversion targets and prior adjustments.
+
+- in_review — APPROVE. Hosted run 49501357936 passed. Round 2 verified the exact v2 schedule, duplicate target and same-day adjustment fixes, including 9007199254740993.0000000001 shares. T113 supplies v1 terms.
