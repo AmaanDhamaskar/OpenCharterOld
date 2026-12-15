@@ -319,40 +319,39 @@ test("links evidence to issuance IDs that differ by a line break", async ({
   await page.goto(changesPath);
   await change(page, "transfer", issuanceA.id, "10");
   await page.getByLabel("Enter advanced OCF issuance records").check();
+  const advanced = {
+    results: [
+      {
+        ...issuanceA,
+        id: plainId,
+        security_id: "fictional-advanced-security-a",
+        custom_id: "C-3",
+        stakeholder_id: holderB.id,
+        date,
+        quantity: "4",
+      },
+      {
+        ...issuanceA,
+        id: lineBreakId,
+        security_id: "fictional-advanced-security-b",
+        custom_id: "C-4",
+        stakeholder_id: holderB.id,
+        date,
+        quantity: "6",
+      },
+    ],
+    balance: {
+      ...issuanceA,
+      id: "fictional-advanced-balance",
+      security_id: "fictional-advanced-security-c",
+      custom_id: "C-5",
+      date,
+      quantity: "50",
+    },
+  };
   await page
     .getByLabel("Advanced OCF issuance records", { exact: true })
-    .fill(
-      JSON.stringify({
-        results: [
-          {
-            ...issuanceA,
-            id: plainId,
-            security_id: "fictional-advanced-security-a",
-            custom_id: "C-3",
-            stakeholder_id: holderB.id,
-            date,
-            quantity: "4",
-          },
-          {
-            ...issuanceA,
-            id: lineBreakId,
-            security_id: "fictional-advanced-security-b",
-            custom_id: "C-4",
-            stakeholder_id: holderB.id,
-            date,
-            quantity: "6",
-          },
-        ],
-        balance: {
-          ...issuanceA,
-          id: "fictional-advanced-balance",
-          security_id: "fictional-advanced-security-c",
-          custom_id: "C-5",
-          date,
-          quantity: "50",
-        },
-      }),
-    );
+    .fill(JSON.stringify(advanced));
 
   const add = page.getByRole("button", { name: "Add issuance evidence" });
   for (const [index, id, version] of [
