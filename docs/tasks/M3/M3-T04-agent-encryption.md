@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T04-agent-encryption |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #247 at 50991fe. Hosted run 49650452652 passed. Independent review assigned. Check authenticated identities, byte limits, malformation denials and document compatibility.
 
 - in_review — APPROVE. Hosted run 49650452652 passed. Round 1 approved. Verified domain separation, exact context binding, authenticated decryption and existing document format compatibility.
+
+- done — PR #247 squash-merged at 8a5bb8f. Round 1 approved. Verified domain separation, exact context binding, authenticated decryption and existing document format compatibility.
