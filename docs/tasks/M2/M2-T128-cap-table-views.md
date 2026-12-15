@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T128-cap-table-views |
 | Base | milestone/M2 |
 | Depends on | T20 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 requires individual amounts for incompatible reporting classes and distinct labels when a holder name matches a reserve. Fix queued for next available executor.
 
 - changes_requested — Fix 1 assigned at ba0a1c6. Preserve available individual positions without combining reporting units. Disambiguate synthetic labels in both axes.
+
+- in_review — PR #211 at b76d68e. Hosted run 49526929234 passed. Round 2 assigned. Verify individual positions on incompatible bases and stable IDs for reserved labels.
