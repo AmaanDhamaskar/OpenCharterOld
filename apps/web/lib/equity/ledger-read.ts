@@ -63,6 +63,9 @@ const openSession: OpenEquityLedgerSession = async (
   };
 };
 
+// Private scenario reads bind their RPCs to the same authenticated session.
+export { openSession as openEquityLedgerSession };
+
 export function readEquityLedger(input: unknown) {
   return readEquityLedgerSnapshot(input, openSession);
 }
