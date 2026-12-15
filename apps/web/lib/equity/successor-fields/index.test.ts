@@ -80,10 +80,11 @@ it("preserves stock fields and metadata through multipart", async () => {
   form.set(resultField("exemption.0.jurisdiction"), "US");
   form.set(resultField("exemption.0.description"), " Fictional exemption ");
   form.set(resultField("exemption.1.jurisdiction"), "Fictional jurisdiction");
-  form.set(
-    resultField("exemption.1.description"),
-    "Second exemption\nContinued on its own line",
+  const description = "Second exemption\nContinued on its own line".padEnd(
+    4096,
+    "x",
   );
+  form.set(resultField("exemption.1.description"), description);
   form.set(includeBalanceField, "on");
   setIssuance(form, "balance");
   form.set(stockLegendField("balance", plainLegendId), "on");
@@ -96,6 +97,11 @@ it("preserves stock fields and metadata through multipart", async () => {
     /^multipart\/form-data; boundary=/,
   );
   const submitted = await request.formData();
+  expect(submitted.get(stockLegendField("result", plainLegendId))).toBe("on");
+  expect(submitted.get(stockLegendField("result", legendId))).toBe("on");
+  expect(submitted.get(resultField("exemption.1.description"))).toBe(
+    description.replace("\n", "\r\n"),
+  );
   expect(parseSuccessorFields(submitted, context)).toEqual({
     ok: true,
     result: {
@@ -116,7 +122,7 @@ it("preserves stock fields and metadata through multipart", async () => {
         { jurisdiction: "US", description: " Fictional exemption " },
         {
           jurisdiction: "Fictional jurisdiction",
-          description: "Second exemption\r\nContinued on its own line",
+          description,
         },
       ],
     },

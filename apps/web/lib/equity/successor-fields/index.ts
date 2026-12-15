@@ -85,7 +85,10 @@ function parseIssuance(
     const jurisdiction = read("exemption." + index + ".jurisdiction");
     const description = read("exemption." + index + ".description");
     if (jurisdiction === undefined && description === undefined) break;
-    exemptions.push({ jurisdiction, description });
+    exemptions.push({
+      jurisdiction,
+      description: description?.replace(/\r\n/g, "\n"),
+    });
   }
 
   const legends = [];

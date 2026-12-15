@@ -35,9 +35,13 @@ export function stockChoiceKey(id: string) {
   return JSON.stringify(id).replace(/[^\x21-\x7e]/gu, escapeCharacter);
 }
 
-// Multipart rewrites quotes in names, so encode the entire choice key.
+// Use ASCII letters, digits and punctuation that multipart leaves intact.
 export function stockLegendField(slot: StockSlot, id: string) {
-  return stockField(slot, "legend." + encodeURIComponent(stockChoiceKey(id)));
+  const key = stockChoiceKey(id).replace(
+    /[^A-Za-z0-9.-]/g,
+    (character) => "_" + character.charCodeAt(0).toString(16),
+  );
+  return stockField(slot, "legend." + key);
 }
 
 export function stockChoiceLabel(choice: StockChoice) {

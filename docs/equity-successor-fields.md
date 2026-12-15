@@ -18,9 +18,9 @@ to ten decimal places. The parser preserves exact decimal strings, including
 trailing zeroes. A stock legend, plan, vesting terms, issuance type and each
 jurisdiction and description pair for a securities law exemption are explicit
 choices. Use the multiline description field to enter exemption clauses with
-line breaks. The parser preserves the submitted text, including the browser's
-CRLF line endings in multipart submissions. The required OCF legend and
-exemption arrays can be empty. Unselected optional fields are omitted.
+line breaks. The parser converts multipart CRLF line endings to LF before
+applying the 4,096 UTF-16 code unit description limit. The required OCF legend
+and exemption arrays can be empty. Unselected optional fields are omitted.
 
 Supply holder, class, legend, plan and vesting choices as arrays of unique
 `{ id, label }` items from the authorized ledger revision. Use empty arrays
