@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T75-award-vesting-balances |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -68,3 +68,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #155 at 076651a. Hosted run 49461413478 passed. Round 5 assigned to a fresh independent reviewer.
 
 - in_review — APPROVE. Hosted run 49461413478 passed. Round 5 verified the dated 0.10 acceleration and 0.20 denial at bounded precision. Lumen vested and exercised amounts reconcile.
+
+- done — PR #155 squash-merged at c1f6cb7. Round 5 verified the dated 0.10 acceleration and 0.20 denial at bounded precision. Lumen vested and exercised amounts reconcile.
