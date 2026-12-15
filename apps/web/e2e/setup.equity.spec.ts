@@ -498,8 +498,8 @@ test("setup recovers the original request after navigation and reload", async ({
     },
   ]);
 
-  await page.getByRole("link", { name: "Back to Equity" }).click();
-  await page.waitForURL("**/equity");
+  // A browser navigation can leave while the server action is pending.
+  await page.goto("/equity");
   await expect.poll(() => attempt.replied).toBe(true);
   await page.goto(setupPath);
   const recovered = page.getByRole("region", {
@@ -508,6 +508,9 @@ test("setup recovers the original request after navigation and reload", async ({
   await expect(
     recovered.getByText(`Submission ${submissionId}.`, { exact: true }),
   ).toBeVisible();
+  await page.getByRole("link", { name: "Back to Equity" }).click();
+  await page.waitForURL("**/equity");
+  await page.goto(setupPath);
   await page.reload();
   await expect(
     recovered.getByText(`Submission ${submissionId}.`, { exact: true }),
@@ -531,8 +534,11 @@ test("setup recovers the original request after navigation and reload", async ({
   await expect(page.getByLabel("Issuer legal name")).toBeVisible();
   await expect(recovered).toHaveCount(0);
   await page.getByRole("link", { name: "Review posting requests" }).click();
+  const request = page.getByRole("listitem").filter({
+    hasText: `Submission ${submissionId}`,
+  });
   await expect(
-    page.getByRole("button", {
+    request.getByRole("button", {
       name: `Review request ${requestId}`,
       exact: true,
     }),
