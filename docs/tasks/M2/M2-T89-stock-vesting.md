@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T89-stock-vesting |
 | Base | milestone/M2 |
 | Depends on | T16, T18, T75 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Acceleration after a split can be scaled twice. Use the share basis at the transaction date.
 
 - changes_requested — Fix 2 assigned for dated acceleration units. Cover pre-split, same-day and subsequent changes, reverse splits and exact or explicitly unsupported normalization.
+
+- in_review — PR #170 at 43c1efb. Hosted run 49470946970 passed. Round 3 assigned to verify dated split and acceleration amounts.
