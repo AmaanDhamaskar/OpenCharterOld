@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #182 at 72cce4b. Hosted run 49486200726 passed. Fresh review assigned. T107 owns transport and T108 checks separate vault authority for T39.
 
 - changes_requested — Round 1 requires negative isolation tests for active warrants and pending deliveries.
+
+- changes_requested — Fix 1 assigned. Verify both active positions are excluded from the projection for a different authenticated holder.
