@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #248 at 031b5e4. Hosted run 49651534755 passed. Independent review assigned. Review migration 03900, private registry grants, snapshot integrity and every role and operation.
 
 - changes_requested — Round 1 on PR #248. The registry retention trigger for statement operations lacks a regression test.
+
+- changes_requested — Fix 1 assigned at 031b5e4. The owner prohibits executing TRUNCATE. Assert exact live catalog bindings for the enabled BEFORE STATEMENT trigger, and exercise the same unconditional rejection function safely at statement level. Verify SQLSTATE 55000 and retained fixtures.
