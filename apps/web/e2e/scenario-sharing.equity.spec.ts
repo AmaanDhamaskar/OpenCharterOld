@@ -234,7 +234,9 @@ test("separate sessions request, approve, open and revoke an exact snapshot", as
     await expect(
       ownerPage.getByText("Approved and eligible to open."),
     ).toHaveCount(0);
-    await expect(ownerPage.getByLabel("Approved recipient link")).toHaveCount(0);
+    await expect(
+      ownerPage.getByLabel("Approved recipient link"),
+    ).toHaveCount(0);
     await recipientPage.goto(copied);
     await expect(recipientPage.getByText(unavailable)).toBeVisible();
 

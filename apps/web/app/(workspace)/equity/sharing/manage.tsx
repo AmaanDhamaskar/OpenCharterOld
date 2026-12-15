@@ -206,7 +206,10 @@ function ConfirmShare({
         complete: true,
         message: "The matching receipt was verified.",
         content: (
-          <VerifiedShareReceipt actor={attempt.actor} receipt={result.receipt} />
+          <VerifiedShareReceipt
+            actor={attempt.actor}
+            receipt={result.receipt}
+          />
         ),
       };
     } catch {
