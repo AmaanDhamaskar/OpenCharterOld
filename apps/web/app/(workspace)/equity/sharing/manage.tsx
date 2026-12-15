@@ -25,7 +25,7 @@ import {
   shareRequestId,
 } from "../../../../lib/equity/scenario-sharing";
 import { SaveScenarioForm, type SaveFormOutcome } from "../simulator/save-form";
-import { CopyScenarioLink } from "./copy-link";
+import { CopyScenarioLink, ShareReceiptControls } from "./copy-link";
 
 const denied = { message: "This scenario share is unavailable." };
 const uncertain = "The outcome is unknown. Check the exact request receipt.";
@@ -122,6 +122,27 @@ function ReceiptStatus({
   );
 }
 
+function VerifiedShareReceipt({
+  actor,
+  receipt,
+}: {
+  actor: ShareActor;
+  receipt: ShareReceipt;
+}) {
+  return (
+    <div className="grid min-w-0 gap-2">
+      <label className="grid gap-1">
+        Verified request ID
+        <input className="oc-input" readOnly value={receipt.request.id} />
+      </label>
+      {!receipt.approval && !receipt.revocation && (
+        <p>Give this request ID to a company administrator to review.</p>
+      )}
+      <ReceiptStatus actor={actor} receipt={receipt} />
+    </div>
+  );
+}
+
 function ShareRecovery({ attempt }: { attempt: ShareAttempt }) {
   async function recover(): Promise<SaveFormOutcome> {
     "use server";
@@ -137,7 +158,9 @@ function ShareRecovery({ attempt }: { attempt: ShareAttempt }) {
     return {
       complete: true,
       message: "The matching receipt was verified.",
-      content: <ReceiptStatus actor={current.actor} receipt={result.receipt} />,
+      content: (
+        <VerifiedShareReceipt actor={current.actor} receipt={result.receipt} />
+      ),
     };
   }
 
@@ -183,7 +206,7 @@ function ConfirmShare({
         complete: true,
         message: "The matching receipt was verified.",
         content: (
-          <ReceiptStatus actor={attempt.actor} receipt={result.receipt} />
+          <VerifiedShareReceipt actor={attempt.actor} receipt={result.receipt} />
         ),
       };
     } catch {
@@ -308,23 +331,32 @@ export function ManageScenarioShares({
     try {
       const receipt = await readScenarioShare({ actor, requestId });
       const { request, approval, revocation } = receipt;
+      const reviewApproval =
+        canApprove && !approval && !revocation
+          ? reviewShareApproval(actor, request.id)
+          : undefined;
       return {
         content: (
           <section aria-label="Share receipt" className="grid min-w-0 gap-3">
-            <ReceiptStatus actor={actor} receipt={receipt} />
-            {canApprove && !approval && !revocation && (
-              <ReviewApproval actor={actor} requestId={request.id} />
-            )}
-            {revocation ? (
-              <ShareScope scope={request} />
-            ) : (
-              <ConfirmShare
-                attempt={{
-                  actor,
-                  confirmation: { action: "revoke", scope: request },
-                }}
-              />
-            )}
+            <ShareReceiptControls
+              status={
+                <>
+                  <ReceiptStatus actor={actor} receipt={receipt} />
+                  <ShareScope scope={request} />
+                </>
+              }
+              reviewApproval={reviewApproval}
+              revocation={
+                revocation ? undefined : (
+                  <ConfirmShare
+                    attempt={{
+                      actor,
+                      confirmation: { action: "revoke", scope: request },
+                    }}
+                  />
+                )
+              }
+            />
           </section>
         ),
       };
@@ -353,21 +385,20 @@ export function ManageScenarioShares({
       >
         <label className="grid gap-1">
           Share request ID
-          <input name="requestId" className="oc-input" maxLength={36} required />
+          <input
+            name="requestId"
+            className="oc-input"
+            maxLength={36}
+            required
+          />
         </label>
       </SaveScenarioForm>
     </div>
   );
 }
 
-function ReviewApproval({
-  actor,
-  requestId,
-}: {
-  actor: ShareActor;
-  requestId: string;
-}) {
-  async function review(): Promise<SaveFormOutcome> {
+function reviewShareApproval(actor: ShareActor, requestId: string) {
+  return async function review(): Promise<SaveFormOutcome> {
     "use server";
 
     if (!(await allowsScenarioSharing())) return denied;
@@ -382,15 +413,7 @@ function ReviewApproval({
         ),
       };
     } catch {
-      return denied;
+      return { ...denied, complete: true };
     }
-  }
-
-  return (
-    <SaveScenarioForm
-      label="Review approval"
-      button="Review approval"
-      action={review}
-    />
-  );
+  };
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { type ReactNode, useState, useTransition } from "react";
+import { SaveScenarioForm, type SaveFormOutcome } from "../simulator/save-form";
 
 export function CopyScenarioLink({
   getLink,
@@ -54,5 +55,45 @@ export function CopyScenarioLink({
         </label>
       )}
     </div>
+  );
+}
+
+export function ShareReceiptControls({
+  status,
+  reviewApproval,
+  revocation,
+}: {
+  status: ReactNode;
+  reviewApproval?: () => Promise<SaveFormOutcome>;
+  revocation?: ReactNode;
+}) {
+  const [revoking, setRevoking] = useState(false);
+  if (revoking) return revocation;
+
+  const summary = (
+    <>
+      {status}
+      {revocation && (
+        <button
+          type="button"
+          className="oc-button justify-self-start"
+          onClick={() => setRevoking(true)}
+        >
+          Review revocation
+        </button>
+      )}
+    </>
+  );
+
+  return reviewApproval ? (
+    <SaveScenarioForm
+      label="Review approval"
+      button="Review approval"
+      action={reviewApproval}
+    >
+      {summary}
+    </SaveScenarioForm>
+  ) : (
+    summary
   );
 }

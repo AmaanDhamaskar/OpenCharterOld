@@ -180,10 +180,9 @@ test("separate sessions request, approve, open and revoke an exact snapshot", as
       ownerPage.getByText("Awaiting administrator approval."),
     ).toBeVisible();
 
-    const requestId = query(`
-      select id from opencharter_private.scenario_share_requests
-      where company_id = '${companyId}' and scenario_id = '${snapshot}';
-    `);
+    const requestId = await ownerPage
+      .getByLabel("Verified request ID")
+      .inputValue();
     expect(/^[0-9a-f-]{36}$/u.test(requestId)).toBe(true);
     const href = `/equity/shared?companyId=${companyId}&requestId=${requestId}`;
     await recipientPage.goto(href);
@@ -229,8 +228,13 @@ test("separate sessions request, approve, open and revoke an exact snapshot", as
     await adminPage.goto(copied);
     await expect(adminPage.getByText(unavailable)).toBeVisible();
 
+    await ownerPage.getByRole("button", { name: "Review revocation" }).click();
     await confirm(ownerPage, "Revoke access permanently");
     await expect(ownerPage.getByText("Revoked permanently.")).toBeVisible();
+    await expect(
+      ownerPage.getByText("Approved and eligible to open."),
+    ).toHaveCount(0);
+    await expect(ownerPage.getByLabel("Approved recipient link")).toHaveCount(0);
     await recipientPage.goto(copied);
     await expect(recipientPage.getByText(unavailable)).toBeVisible();
 
@@ -240,10 +244,9 @@ test("separate sessions request, approve, open and revoke an exact snapshot", as
     await expect(
       ownerPage.getByText("Awaiting administrator approval."),
     ).toBeVisible();
-    const stale = query(`
-      select id from opencharter_private.scenario_share_requests
-      where company_id = '${companyId}' and scenario_id = '${sameTitle}';
-    `);
+    const stale = await ownerPage
+      .getByLabel("Verified request ID")
+      .inputValue();
     expect(/^[0-9a-f-]{36}$/u.test(stale)).toBe(true);
     await findShare(adminPage, stale);
     await adminPage.getByRole("button", { name: "Review approval" }).click();
