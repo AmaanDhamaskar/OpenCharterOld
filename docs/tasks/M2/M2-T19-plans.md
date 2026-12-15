@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T19-plans |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -25,6 +25,7 @@ Work only in these areas, their tests and directly related documentation. Follow
 - [ ] Reconcile plan amendments, issued awards, exercises, cancellations and explicit pool returns against T17. Define exactly when reservations change. Preserve grant identity and vesting links. Expose overdraws with the first offending date and references. Do not obscure negative balances.
 - [ ] Golden checks must cover amended reserves, partial returns, simultaneous operations, plans with similar names, future cutoffs and no double counting of exercise or cancellation.
 - [ ] Compare a classless return with each possible known source under identical terms. If every candidate is eligible and establishes the same exact credit, accept it even when older split histories differ. Otherwise report uncertainty. Preserve partial credits and bound comparisons. Test matching, overlapping and incompatible destination classes and compare with separately named sources.
+- [ ] For a classless award under a plan consider only classes effective on the original grant date, inclusive. Retain that date through successors. Preserve uncertainty if no such class is established. Compare named and classless returns at date boundaries, including a class approved after issuance, before or after the return, and an entirely unresolved source plan. Bound candidate work.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
@@ -57,3 +58,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Revised task assigned at 5adb8ba. Keep all earlier regressions. Verify candidate equivalence with independent expected credits.
 
 - in_review — PR #154 at 63dbf3d. Hosted run 49459059802 passed. Fourth independent review assigned under the revised class eligibility criterion.
+
+- changes_requested — Review 4. Orchestrator decision after reading the full diff — Clarify the revised eligibility criterion before integration. In 63dbf3d the list comes from all plan classes. I checked T15 and T17. An explicitly named class must already be effective at grant, even if the plan refers to future classes. Keep this same condition for classless awards.
