@@ -1,0 +1,88 @@
+import "server-only";
+
+import type { ReactNode } from "react";
+import styles from "./cap-table.module.css";
+
+export function ScrollTable({
+  caption,
+  children,
+}: {
+  caption: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={styles.scroll}
+      role="region"
+      aria-label={caption}
+      tabIndex={0}
+    >
+      <table className={styles.table}>
+        <caption>{caption}</caption>
+        {children}
+      </table>
+    </div>
+  );
+}
+
+export function Percentage({ value }: { value: string | null }) {
+  if (value === null) return <span className={styles.note}>Unavailable</span>;
+  return (
+    <span className={styles.percentage}>
+      <bdi>{value}%</bdi>
+      {/^\d+(?:\/[1-9]\d*)?$/.test(value) && (
+        <span className={styles.track} aria-hidden="true">
+          <span style={{ inlineSize: `calc(1% * ${value})` }} />
+        </span>
+      )}
+    </span>
+  );
+}
+
+type Label = { name: string; id?: string };
+
+export function Identity({ label }: { label: Label }) {
+  return (
+    <>
+      <bdi>{label.name}</bdi>
+      {label.id !== undefined && (
+        <bdi className={styles.identifier}>{label.id}</bdi>
+      )}
+    </>
+  );
+}
+
+function labelsFor(records: readonly { id: string; name: string }[]) {
+  const names = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const { name } of records) {
+    if (names.has(name)) duplicates.add(name);
+    names.add(name);
+  }
+  return new Map(
+    records.map(({ id, name }) => [
+      id,
+      { name, id: duplicates.has(name) ? id : undefined },
+    ]),
+  );
+}
+
+export function makeLabels(
+  holders: readonly { id: string; name: string }[],
+  classes: readonly { id: string; name: string }[],
+) {
+  const holderLabels = labelsFor(holders);
+  const classLabels = labelsFor(classes);
+  return {
+    holder(id: string | null): Label {
+      if (id === null) return { name: "Available plan reserve" };
+      return holderLabels.get(id) ?? { name: "Unknown holder", id };
+    },
+    stockClass(id: string | null): Label {
+      if (id === null) return { name: "Unresolved stock class" };
+      return classLabels.get(id) ?? { name: "Unknown stock class", id };
+    },
+  };
+}
+
+export type Labels = ReturnType<typeof makeLabels>;
