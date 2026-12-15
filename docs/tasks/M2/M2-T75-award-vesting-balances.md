@@ -66,3 +66,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Revised full-schedule precision task assigned at 90ec3ef. Recheck all scale-sensitive T18 results under the same dated evidence.
 
 - in_review — PR #155 at 076651a. Hosted run 49461413478 passed. Round 5 assigned to a fresh independent reviewer.
+
+- in_review — APPROVE. Hosted run 49461413478 passed. Round 5 verified the dated 0.10 acceleration and 0.20 denial at bounded precision. Lumen vested and exercised amounts reconcile.
