@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T52-graph-privacy |
 | Base | milestone/M3 |
 | Depends on | T01 |
@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 2 on PR #252. Array options on invoke could bypass callback denial for chat and graphs.
 
 - changes_requested — Fix 2 assigned at 746f3e6. Constrain arrays by operation, deny callback-bearing options before execution and test both paths. Correct the two pinned source links.
+
+- in_review — PR #252 at b922c57. Hosted run 49669382237 passed. Independent review assigned. Round 3 covers chat and graph option checks, callback removal and source links.
