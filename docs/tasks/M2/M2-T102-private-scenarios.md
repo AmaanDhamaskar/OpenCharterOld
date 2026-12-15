@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T102-private-scenarios |
 | Base | milestone/M2 |
 | Depends on | T04, T23, T24, T58, T88 |
@@ -43,3 +43,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #176 at d030905. Hosted run 49479353221 passed. Round 2 assigned to verify role grants, independent RLS coverage and append-only mutation safeguards.
 
 - in_review — APPROVE. Hosted run 49479353221 passed. Round 2 verified locked worker saves, private audited reads, four independent RLS checks and the append-only guard in 03000.
+
+- done — PR #176 squash-merged at 8af3317. Round 2 verified locked worker saves, private audited reads, four independent RLS checks and the append-only guard in 03000.
