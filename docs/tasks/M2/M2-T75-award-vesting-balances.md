@@ -62,3 +62,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #155 at 90ec3ef. Hosted run 49459163529 passed. Fourth independent review assigned for the pending vesting evidence and bounded retries.
 
 - changes_requested — Review 4. Orchestrator decision after reading the full diff — Apply the criterion to the whole dated calculation. In 90ec3ef a coarse template can account for the row as pending yet leave no dated acceleration donors. T18 can establish a valid 0.10 from two 0.05 donors at scale two. Keep the PR open for this correction.
+
+- changes_requested — Revised full-schedule precision task assigned at 90ec3ef. Recheck all scale-sensitive T18 results under the same dated evidence.
