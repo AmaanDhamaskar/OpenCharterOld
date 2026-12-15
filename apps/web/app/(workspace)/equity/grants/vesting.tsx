@@ -92,16 +92,15 @@ export function VestingTerms({
   );
 }
 
+type DatedInstallment = { date: string; quantity: string };
+
 export function CalculatedVestingInstallments({
   installments,
   expiresOn,
   stock = false,
   heading: Heading = "h5",
 }: {
-  installments:
-    | readonly { date: string; quantity: string }[]
-    | null
-    | undefined;
+  installments: readonly DatedInstallment[] | null | undefined;
   expiresOn: string | undefined;
   stock?: boolean;
   heading?: "h4" | "h5";
