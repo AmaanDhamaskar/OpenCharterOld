@@ -275,7 +275,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T128](M2/M2-T128-cap-table-views.md) | Render exact cap tables by holder and class | in_review | `task/M2-T128-cap-table-views` | 1 | PR #211 at b76d68e. Hosted run 49526929234 passed. Round 2 assigned. Verify individual positions on incompatible bases and stable IDs for reserved labels. |
 | [M2-T129](M2/M2-T129-fixed-conversion-lineage.md) | Prevent duplicated fixed shares after a convertible transfer | done | `task/M2-T129-fixed-conversion-lineage` | 1 | PR #213 squash-merged at cf3a9ba. Verified no conflicting paths. Ambiguous fixed settlement fails across split successors. Full single-recipient settlement and variable terms still work. |
 | [M2-T130](M2/M2-T130-simulation-results.md) | Render simulated ownership, conversion and exit results | in_progress | `task/M2-T130-simulation-results` | 0 | Assigned the reusable T40 results view and independent T03 render checks. T41 retains the live controls and route. |
-| [M2-T131](M2/M2-T131-holder-access-admin.md) | Review and decide holder access as an administrator | todo | `task/M2-T131-holder-access-admin` | 0 | Keep administrator-only data and authority out of the T39 holder page and test the decision path independently. |
+| [M2-T131](M2/M2-T131-holder-access-admin.md) | Review and decide holder access as an administrator | in_progress | `task/M2-T131-holder-access-admin` | 0 | Assigned /equity/holder-access administrator decisions and browser verification using T94. Keep T39 holder data and T35 dashboard files separate. |
 
 ## Local verification environment
 
