@@ -1,0 +1,499 @@
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { CallbackManager } from "@langchain/core/callbacks/manager";
+import {
+  registerConfigureHook,
+  setContextVariable,
+} from "@langchain/core/context";
+import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
+import { StringPromptValue } from "@langchain/core/prompt_values";
+import type { RunnableConfig } from "@langchain/core/runnables";
+import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
+import { FakeChatModel } from "@langchain/core/utils/testing";
+import { END, MemorySaver, START, StateGraph } from "@langchain/langgraph";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { runWithAgentPrivacy } from "./runtime";
+
+const prompt = "Fictional private prompt";
+const state = z.object({ prompt: z.string(), answer: z.string().optional() });
+
+async function invokeChat(model: BaseChatModel, options?: RunnableConfig) {
+  return runWithAgentPrivacy(model, "invoke", prompt, options);
+}
+
+function buildGraph(
+  model: BaseChatModel,
+  beforeChat?: () => Promise<void>,
+  checkpointer?: MemorySaver,
+) {
+  return new StateGraph(state)
+    .addNode("chat", async () => {
+      await beforeChat?.();
+      const reply = await invokeChat(model);
+      return { answer: z.string().parse(reply.content) };
+    })
+    .addEdge(START, "chat")
+    .addEdge("chat", END)
+    .compile({ checkpointer });
+}
+
+async function invokeGraph(
+  graph: ReturnType<typeof buildGraph>,
+  options?: RunnableConfig,
+) {
+  return runWithAgentPrivacy(graph, "invoke", { prompt }, options);
+}
+
+describe("private agent runtime", () => {
+  const fetch = vi.fn(async () => {
+    throw new Error("Unexpected network request");
+  });
+  const handleChainStart = vi.fn();
+  const handleChatModelStart = vi.fn();
+  const callbacks = [{ handleChainStart, handleChatModelStart }];
+  const storage = AsyncLocalStorageProviderSingleton.getInstance();
+
+  beforeEach(() => {
+    for (const name of Object.keys(process.env)) {
+      if (/^(LANGCHAIN_|LANGGRAPH_|LANGSMITH_|OTEL_)/i.test(name)) {
+        vi.stubEnv(name, undefined);
+      }
+    }
+    vi.clearAllMocks();
+    vi.stubGlobal("fetch", fetch);
+    for (const method of ["debug", "error", "info", "log", "warn"] as const) {
+      vi.spyOn(console, method).mockImplementation(() => {});
+    }
+  });
+
+  afterEach(() => {
+    try {
+      expect(fetch).not.toHaveBeenCalled();
+      expect(handleChainStart).not.toHaveBeenCalled();
+      expect(handleChatModelStart).not.toHaveBeenCalled();
+      for (const method of ["debug", "error", "info", "log", "warn"] as const) {
+        expect(console[method]).not.toHaveBeenCalled();
+      }
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("retains and restores the shared context under native Node execution", () => {
+    const moduleUrl = new URL("./runtime.ts", import.meta.url).href;
+    const cwd = fileURLToPath(new URL("../../", import.meta.url));
+    const script = `
+      globalThis.fetch = () => {
+        process.exitCode = 1;
+        throw new Error("Unexpected network request");
+      };
+      const { runWithAgentPrivacy } = await import(process.argv[1]);
+      const { AsyncLocalStorageProviderSingleton } =
+        await import("@langchain/core/singletons");
+      const { FakeChatModel } = await import("@langchain/core/utils/testing");
+      const storage = AsyncLocalStorageProviderSingleton.getInstance();
+      const caller = { tracingEnabled: false };
+      const model = new FakeChatModel({});
+      const generate = model._generate.bind(model);
+      model._generate = async (...args) => {
+        const active = storage.getStore();
+        await Promise.resolve();
+        if (
+          active?.tracingEnabled !== false ||
+          active === caller ||
+          storage.getStore() !== active
+        ) {
+          throw new Error("Isolated tracing context was lost");
+        }
+        return generate(...args);
+      };
+
+      const pending = runWithAgentPrivacy(model, "invoke", "ready");
+      if (storage.getStore() !== undefined || (await pending).content !== "ready") {
+        throw new Error("Root call did not restore the outer scope");
+      }
+      if (storage.getStore() !== undefined) {
+        throw new Error("Root call leaked its context");
+      }
+
+      await storage.run(caller, async () => {
+        await runWithAgentPrivacy(model, "invoke", "ready");
+        if (storage.getStore() !== caller) {
+          throw new Error("Nested call did not restore the caller context");
+        }
+      });
+      if (storage.getStore() !== undefined) {
+        throw new Error("Nested call leaked its context");
+      }
+    `;
+    const child = spawnSync(
+      process.execPath,
+      ["--input-type=module", "--eval", script, moduleUrl],
+      { cwd, env: {}, stdio: "ignore", timeout: 4_000 },
+    );
+    expect(child.status).toBe(0);
+  });
+
+  it("runs a compiled graph and fake chat with tracing disabled", async () => {
+    vi.stubEnv("LANGCHAIN_TRACING", "false");
+    vi.stubEnv("LANGCHAIN_TRACING_V2", "false");
+    vi.stubEnv("LANGSMITH_TRACING", "false");
+    vi.stubEnv("LANGSMITH_TRACING_V2", "false");
+    const model = new FakeChatModel({});
+    await expect(invokeGraph(buildGraph(model))).resolves.toMatchObject({
+      prompt,
+      answer: prompt,
+    });
+    await expect(invokeChat(model)).resolves.toMatchObject({ content: prompt });
+    expect(process.env.LANGCHAIN_TRACING).toBe("false");
+    expect(storage.getStore()).toBeUndefined();
+  });
+
+  it.each([
+    ["LANGCHAIN_TRACING", "true"],
+    ["LANGCHAIN_TRACING_V2", "true"],
+    ["LANGSMITH_TRACING", "true"],
+    ["LANGSMITH_TRACING_V2", "true"],
+    ["LANGCHAIN_VERBOSE", "true"],
+    ["LANGSMITH_DEBUG", "true"],
+    ["LANGCHAIN_OTEL_ENABLED", "true"],
+    ["LANGSMITH_OTEL_ENABLED", "true"],
+    ["OTEL_ENABLED", "true"],
+    ["LANGSMITH_TRACING_MODE", "otel"],
+    ["OTEL_EXPORTER_OTLP_ENDPOINT", "fixture-value"],
+    ["LANGSMITH_ENDPOINT", "fixture-value"],
+    ["LANGSMITH_TRACING", "fixture-value"],
+  ])(
+    "denies unsafe %s before invoking a graph or chat model",
+    async (name, value) => {
+      const model = new FakeChatModel({});
+      const graph = buildGraph(model);
+      const graphInvoke = vi.spyOn(graph, "invoke");
+      const modelInvoke = vi.spyOn(model, "invoke");
+      vi.stubEnv(name, value);
+
+      const diagnostic = {
+        code: "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
+        message: "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
+      };
+      await expect(invokeGraph(graph)).rejects.toMatchObject(diagnostic);
+      await expect(invokeChat(model)).rejects.toMatchObject(diagnostic);
+      expect(graphInvoke).not.toHaveBeenCalled();
+      expect(modelInvoke).not.toHaveBeenCalled();
+      expect(process.env[name]).toBe(value);
+    },
+  );
+
+  it("denies call-site and bound callbacks on graphs and chat models", async () => {
+    const model = new FakeChatModel({});
+    const graph = buildGraph(model);
+    const boundGraph = graph.withConfig({
+      callbacks: CallbackManager.fromHandlers(callbacks[0]),
+    });
+    const boundModel = new FakeChatModel({ callbacks });
+    const diagnostic = { code: "AGENT_RUNTIME_UNSAFE_CALLBACKS" };
+
+    await expect(invokeGraph(graph, { callbacks })).rejects.toMatchObject(
+      diagnostic,
+    );
+    await expect(
+      invokeGraph(boundGraph, { callbacks: [] }),
+    ).rejects.toMatchObject(diagnostic);
+    await expect(invokeChat(model, { callbacks })).rejects.toMatchObject(
+      diagnostic,
+    );
+    await expect(
+      invokeChat(boundModel, { callbacks: [] }),
+    ).rejects.toMatchObject(diagnostic);
+  });
+
+  it("denies callback-bearing array options before either invoke method starts", () => {
+    const model = new FakeChatModel({});
+    const graph = buildGraph(model);
+    const modelInvoke = vi.spyOn(model, "invoke");
+    const graphInvoke = vi.spyOn(graph, "invoke");
+    const options = Object.assign(["fixture stop"], { callbacks });
+    const diagnostic = "AGENT_RUNTIME_UNSUPPORTED_OPERATION";
+
+    expect(() => runWithAgentPrivacy(model, "invoke", prompt, options)).toThrow(
+      diagnostic,
+    );
+    expect(() =>
+      runWithAgentPrivacy(graph, "invoke", { prompt }, options),
+    ).toThrow(diagnostic);
+    expect(modelInvoke).not.toHaveBeenCalled();
+    expect(graphInvoke).not.toHaveBeenCalled();
+  });
+
+  it.each(["graph", "chat"])(
+    "reads call-option callbacks once before %s invocation",
+    async (target) => {
+      const model = new FakeChatModel({});
+      const readCallbacks = vi.fn(() => callbacks).mockReturnValueOnce([]);
+      const options = {
+        get callbacks() {
+          return readCallbacks();
+        },
+      };
+
+      if (target === "graph") {
+        await expect(
+          invokeGraph(buildGraph(model), options),
+        ).resolves.toMatchObject({ answer: prompt });
+      } else {
+        await expect(invokeChat(model, options)).resolves.toMatchObject({
+          content: prompt,
+        });
+      }
+      expect(readCallbacks).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("denies positional chat callbacks before either generation method starts", () => {
+    const model = new FakeChatModel({});
+    const generate = vi.spyOn(model, "generate");
+    const generatePrompt = vi.spyOn(model, "generatePrompt");
+    const promptValues = [new StringPromptValue(prompt)];
+    const diagnostic = "AGENT_RUNTIME_UNSAFE_CALLBACKS";
+
+    expect(() =>
+      runWithAgentPrivacy(model, "generate", [[prompt]], undefined, callbacks),
+    ).toThrow(diagnostic);
+    expect(() =>
+      runWithAgentPrivacy(
+        model,
+        "generatePrompt",
+        promptValues,
+        ["fixture stop"],
+        CallbackManager.fromHandlers(callbacks[0]),
+      ),
+    ).toThrow(diagnostic);
+    expect(generate).not.toHaveBeenCalled();
+    expect(generatePrompt).not.toHaveBeenCalled();
+  });
+
+  it("runs guarded chat generation with safe options and callbacks", async () => {
+    const model = new FakeChatModel({});
+    await expect(
+      runWithAgentPrivacy(model, "generate", [[prompt]], {}, []),
+    ).resolves.toMatchObject({ generations: [[{ text: prompt }]] });
+    await expect(
+      runWithAgentPrivacy(
+        model,
+        "generatePrompt",
+        [new StringPromptValue(prompt)],
+        ["fixture stop"],
+        new CallbackManager(),
+      ),
+    ).resolves.toMatchObject({ generations: [[{ text: "fixture stop" }]] });
+  });
+
+  it("checks state operation options before using the checkpointer", async () => {
+    const model = new FakeChatModel({});
+    const graph = buildGraph(model, undefined, new MemorySaver());
+    const config = { configurable: { thread_id: "fictional-thread" } };
+    const getState = vi.spyOn(graph, "getState");
+    const updateState = vi.spyOn(graph, "updateState");
+    const unsafe = { ...config, callbacks };
+    const diagnostic = "AGENT_RUNTIME_UNSAFE_CALLBACKS";
+
+    expect(() => runWithAgentPrivacy(graph, "getState", unsafe)).toThrow(
+      diagnostic,
+    );
+    expect(() =>
+      runWithAgentPrivacy(graph, "updateState", unsafe, { prompt }),
+    ).toThrow(diagnostic);
+    expect(getState).not.toHaveBeenCalled();
+    expect(updateState).not.toHaveBeenCalled();
+
+    await invokeGraph(graph, config);
+    await runWithAgentPrivacy(graph, "updateState", config, {
+      answer: "Fictional update",
+    });
+    const snapshot = await runWithAgentPrivacy(graph, "getState", config);
+    expect(snapshot.values).toEqual({ prompt, answer: "Fictional update" });
+  });
+
+  it("denies callback-backed graph stream modes before invocation", () => {
+    const graph = buildGraph(new FakeChatModel({}));
+    const invoke = vi.spyOn(graph, "invoke");
+    const options = { streamMode: "messages" } as const;
+    expect(() =>
+      runWithAgentPrivacy(graph, "invoke", { prompt }, options),
+    ).toThrow("AGENT_RUNTIME_UNSAFE_CALLBACKS");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("denies a runnable binding in place of a concrete model", () => {
+    const model = new FakeChatModel({});
+    const bound = model.withConfig({ callbacks });
+    const invoke = vi.spyOn(bound, "invoke");
+    expect(() => runWithAgentPrivacy(bound, "invoke", prompt)).toThrow(
+      "AGENT_RUNTIME_UNSUPPORTED_OPERATION",
+    );
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("denies inherited callbacks in a disabled context", async () => {
+    const model = new FakeChatModel({});
+    const graph = buildGraph(model);
+    const context = {
+      tracingEnabled: false,
+      extra: { [Symbol.for("lc:child_config")]: { callbacks } },
+    };
+    const diagnostic = { code: "AGENT_RUNTIME_UNSAFE_CALLBACKS" };
+
+    await storage.run(context, async () => {
+      await expect(invokeGraph(graph)).rejects.toMatchObject(diagnostic);
+      await expect(invokeChat(model)).rejects.toMatchObject(diagnostic);
+      expect(storage.getStore()).toBe(context);
+    });
+  });
+
+  it.each([
+    ["graph", "async caller"],
+    ["chat", "async caller"],
+    ["graph", "graph node"],
+    ["chat", "graph node"],
+  ] as const)(
+    "isolates %s dispatch from changing inherited settings in a %s",
+    async (target, caller) => {
+      const model = new FakeChatModel({});
+      const graph = buildGraph(model);
+      const readCallbacks = vi.fn(() => callbacks).mockReturnValueOnce([]);
+      const readTracingEnabled = vi.fn(() => true).mockReturnValueOnce(false);
+      const readVerbose = vi.fn(() => true).mockReturnValueOnce(false);
+      const readDebug = vi.fn(() => true).mockReturnValueOnce(false);
+      const readStreamMode = vi
+        .fn<() => "values" | "messages">(() => "messages")
+        .mockReturnValueOnce("values");
+      const readConfigurable = vi.fn(() => ({ thread_id: "ambient-thread" }));
+      const context = {
+        get tracingEnabled() {
+          return readTracingEnabled();
+        },
+        extra: {
+          [Symbol.for("lc:child_config")]: {
+            get callbacks() {
+              return readCallbacks();
+            },
+            get verbose() {
+              return readVerbose();
+            },
+            get debug() {
+              return readDebug();
+            },
+            get streamMode() {
+              return readStreamMode();
+            },
+            get configurable() {
+              return readConfigurable();
+            },
+          },
+        },
+      };
+
+      const invokeFromCaller = async () => {
+        const callerContext = storage.getStore();
+        await storage.run(context, async () => {
+          await Promise.resolve();
+          if (target === "graph") {
+            await expect(invokeGraph(graph)).resolves.toMatchObject({
+              answer: prompt,
+            });
+          } else {
+            await expect(invokeChat(model)).resolves.toMatchObject({
+              content: prompt,
+            });
+          }
+          expect(storage.getStore()).toBe(context);
+        });
+        expect(storage.getStore()).toBe(callerContext);
+      };
+
+      if (caller === "graph node") {
+        const outerGraph = buildGraph(model, invokeFromCaller);
+        await expect(invokeGraph(outerGraph)).resolves.toMatchObject({
+          answer: prompt,
+        });
+      } else {
+        await invokeFromCaller();
+      }
+
+      for (const read of [
+        readCallbacks,
+        readTracingEnabled,
+        readVerbose,
+        readDebug,
+        readStreamMode,
+      ]) {
+        expect(read).toHaveBeenCalledTimes(1);
+      }
+      expect(readConfigurable).not.toHaveBeenCalled();
+    },
+  );
+
+  it("denies ambient configure hooks even with tracing disabled", async () => {
+    const model = new FakeChatModel({});
+    const graph = buildGraph(model);
+    await storage.run({ tracingEnabled: false }, async () => {
+      registerConfigureHook({ contextVar: "fixture-tracer" });
+      setContextVariable(
+        "fixture-tracer",
+        CallbackManager.fromHandlers(callbacks[0]).handlers[0],
+      );
+      const diagnostic = { code: "AGENT_RUNTIME_UNSAFE_CONTEXT" };
+      await expect(invokeGraph(graph)).rejects.toMatchObject(diagnostic);
+      await expect(invokeChat(model)).rejects.toMatchObject(diagnostic);
+    });
+  });
+
+  it("denies verbose chat and debug graph options", async () => {
+    const model = new FakeChatModel({ verbose: true });
+    const graph = buildGraph(model);
+    const diagnostic = { code: "AGENT_RUNTIME_UNSAFE_DIAGNOSTICS" };
+    await expect(invokeChat(model)).rejects.toMatchObject(diagnostic);
+    const options = { debug: true };
+    expect(() =>
+      runWithAgentPrivacy(graph, "invoke", { prompt }, options),
+    ).toThrow("AGENT_RUNTIME_UNSAFE_DIAGNOSTICS");
+  });
+
+  it("rechecks the process before a nested model call", async () => {
+    const model = new FakeChatModel({});
+    const modelInvoke = vi.spyOn(model, "invoke");
+    const graph = buildGraph(model, async () => {
+      vi.stubEnv("LANGSMITH_TRACING", "true");
+    });
+
+    await expect(invokeGraph(graph)).rejects.toMatchObject({
+      code: "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
+    });
+    expect(modelInvoke).not.toHaveBeenCalled();
+    vi.stubEnv("LANGSMITH_TRACING", undefined);
+    await expect(invokeGraph(buildGraph(model))).resolves.toMatchObject({
+      answer: prompt,
+    });
+  });
+
+  it("denies active traces during concurrent clean runs", async () => {
+    const model = new FakeChatModel({});
+    const graph = buildGraph(model);
+    const context = { tracingEnabled: true };
+    const diagnostic = { code: "AGENT_RUNTIME_UNSAFE_CONTEXT" };
+
+    await Promise.all([
+      expect(invokeGraph(graph)).resolves.toMatchObject({ answer: prompt }),
+      expect(invokeChat(model)).resolves.toMatchObject({ content: prompt }),
+      storage.run(context, async () => {
+        await expect(invokeGraph(graph)).rejects.toMatchObject(diagnostic);
+        await expect(invokeChat(model)).rejects.toMatchObject(diagnostic);
+        expect(storage.getStore()).toBe(context);
+      }),
+    ]);
+    expect(storage.getStore()).toBeUndefined();
+  });
+});
