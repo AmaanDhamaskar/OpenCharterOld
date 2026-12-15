@@ -1,17 +1,28 @@
 import { createServer, type RequestListener } from "node:http";
 import { createEquityRoute, type EquityRouteOptions } from "./equity.ts";
+import {
+  createHolderRoute,
+  holderPath,
+  type HolderRouteOptions,
+} from "./holder.ts";
 import { privateRequestDeadlineMs } from "./private-http.ts";
 import { createVaultRoute, type VaultRouteOptions } from "./vault.ts";
 
 export function createHealthServer(
   options: VaultRouteOptions = {},
   equityOptions: EquityRouteOptions = {},
+  holderOptions: HolderRouteOptions = {},
 ) {
   const vault = createVaultRoute(options);
   const equity = createEquityRoute(equityOptions);
+  const holder = createHolderRoute(holderOptions);
   const serve: RequestListener = (request, response) => {
     const path = request.url?.split("?", 1)[0];
 
+    if (path === holderPath) {
+      void holder(request, response);
+      return;
+    }
     if (path === "/equity") {
       void equity(request, response);
       return;
@@ -46,11 +57,13 @@ export function createHealthServer(
   server.timeout = 30_000;
   server.on("checkContinue", (request, response) => {
     const path = request.url?.split("?", 1)[0];
-    if (path !== "/vault" && path !== "/equity") response.writeContinue();
+    if (path !== "/vault" && path !== "/equity" && path !== holderPath)
+      response.writeContinue();
     serve(request, response);
   });
   server.on("checkExpectation", (request, response) => {
-    if (request.url?.split("?", 1)[0] === "/equity") serve(request, response);
+    const path = request.url?.split("?", 1)[0];
+    if (path === "/equity" || path === holderPath) serve(request, response);
     else response.writeHead(417).end();
   });
   return server;

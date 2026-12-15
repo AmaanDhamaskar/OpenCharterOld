@@ -3,10 +3,13 @@ import { readFileSync } from "node:fs";
 import http, {
   createServer,
   get,
+  request,
   type IncomingHttpHeaders,
   type Server,
+  type ServerResponse,
 } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHealthServer } from "../health.ts";
 import { createSupabaseHolderProjection } from "./projection.ts";
 import { createSupabaseHolderReplayReader } from "./reader.ts";
 
@@ -101,7 +104,7 @@ const requests: {
   headers: IncomingHttpHeaders;
   body: string;
 }[] = [];
-const replies: (() => Response)[] = [];
+const replies: ((outgoing: ServerResponse) => Response | null)[] = [];
 let server: Server;
 let origin: string;
 
@@ -173,7 +176,8 @@ beforeEach(async () => {
       headers: incoming.headers,
       body,
     });
-    const response = replies.shift()?.();
+    const response = replies.shift()?.(outgoing);
+    if (response === null) return;
     if (!response) {
       outgoing.writeHead(500).end();
       return;
@@ -933,5 +937,271 @@ describe("holder-only projection", () => {
       message: "Holder replay is unavailable.",
     });
     expect(requestPaths()).toEqual([auth, mapping, page]);
+  });
+
+  describe("private holder listener", () => {
+    const input = { ...selection, as_of: asOf };
+    let listener: Server;
+    let url: string;
+    const headers = {
+      Authorization: "Bearer " + bearer(),
+      "Content-Type": "application/json",
+    };
+
+    async function startListener(configured = true, deadlineMs?: number) {
+      listener = createHealthServer(
+        {},
+        {},
+        {
+          project: createSupabaseHolderProjection(
+            configured ? { ...config, NEXT_PUBLIC_SUPABASE_URL: origin } : {},
+          ),
+          deadlineMs,
+        },
+      );
+      url = (await listen(listener)) + "/holder";
+    }
+
+    function post(body = JSON.stringify(input), init: RequestInit = {}) {
+      return fetch(url, { method: "POST", headers, body, ...init });
+    }
+
+    async function expectDenied(response: Response, status: number) {
+      expect(response.status).toBe(status);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.has("location")).toBe(false);
+      await expect(response.text()).resolves.toBe("");
+    }
+
+    function replyWithLedger(payloads = records) {
+      // T81 returns the self-binding with no broad Equity scope.
+      reply(
+        Response.json(authUser),
+        scalar(binding),
+        projectionPage(founder, payloads),
+        Response.json(authUser),
+      );
+    }
+
+    afterEach(async () => {
+      if (listener) await close(listener);
+    });
+
+    it("returns only the confirmed holder projection", async () => {
+      await startListener();
+      replyWithLedger();
+      reply(scalar(true));
+      const response = await post();
+      const body = await response.text();
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("application/json");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      const length = Buffer.byteLength(body);
+      expect(response.headers.get("content-length")).toBe(String(length));
+      expect(length).toBeLessThanOrEqual(1024 * 1024);
+      const result = JSON.parse(body);
+      expect(Object.keys(result)).toEqual([
+        "asOf",
+        "stakeholderOcfId",
+        "stock",
+        "awards",
+        "pendingDeliveries",
+        "warrants",
+        "convertibles",
+      ]);
+      expect(result).toMatchObject({
+        asOf,
+        stakeholderOcfId: founder,
+        stock: [
+          { securityId: "lumen-security-founder-b", shares: "3675000" },
+          { securityId: "lumen-security-founder-b-transfer", shares: "200000" },
+          { securityId: "lumen-security-from-option", shares: "25000" },
+          { securityId: "lumen-security-restricted-award", shares: "25000" },
+        ],
+        awards: [{ vestedQuantity: "50000", unvestedQuantity: "250000" }],
+        pendingDeliveries: [],
+        warrants: [],
+        convertibles: [],
+      });
+      for (const excluded of [
+        founderA,
+        "lumen-security-founder-a",
+        "object_type",
+        "ledger_revision",
+        "stakeholder_id",
+        "legal_name",
+        "document",
+        "membership",
+      ]) {
+        expect(body.includes(excluded)).toBe(false);
+      }
+      expect(requestPaths()).toEqual([auth, mapping, page, auth, confirm]);
+      expect(
+        requests[0].headers.authorization === headers.Authorization &&
+          requests[1].headers.authorization === headers.Authorization &&
+          requests[3].headers.authorization === headers.Authorization,
+        "The same bearer must verify, look up the mapping and verify again.",
+      ).toBe(true);
+    });
+
+    it("denies tampered actor, company and current grant", async () => {
+      await startListener();
+      await expectDenied(
+        await post(JSON.stringify({ ...input, actor_id: id(16) })),
+        403,
+      );
+      expect(requests).toHaveLength(0);
+      const cases = [
+        { change: { company_id: id(16) }, mapped: binding },
+        { change: { membership_id: id(16) }, mapped: binding },
+        {
+          change: { membership_updated_at: "2026-12-01T12:30:00.123457+00:00" },
+          mapped: binding,
+        },
+        { change: {}, mapped: null },
+      ];
+      for (const { change, mapped } of cases) {
+        reply(Response.json(authUser), scalar(mapped));
+        await expectDenied(
+          await post(JSON.stringify({ ...input, ...change })),
+          403,
+        );
+      }
+      expect(requestPaths()).toEqual(cases.flatMap(() => [auth, mapping]));
+    });
+
+    it.each([403, 503])(
+      "withholds the result when confirmation fails with %i",
+      async (status) => {
+        await startListener();
+        replyWithLedger();
+        reply(status === 403 ? Response.json({}, { status }) : scalar(false));
+        await expectDenied(await post(), status);
+        expect(requestPaths()).toEqual([auth, mapping, page, auth, confirm]);
+      },
+    );
+
+    it("withholds an oversized confirmed projection", async () => {
+      await startListener();
+      const extra = Array.from({ length: 70 }, (_, index) => ({
+        object_type: "TX_STOCK_ISSUANCE",
+        id: "synthetic-transport-issuance-" + index,
+        security_id:
+          "synthetic-transport-security-" + index + "x".repeat(16_000),
+        stakeholder_id: founder,
+        stock_class_id: "lumen-common",
+        date: "2025-12-01",
+        quantity: "1",
+        share_price: { amount: "1", currency: "USD" },
+        security_law_exemptions: [],
+        stock_legend_ids: [],
+      }));
+      replyWithLedger([...records, ...extra]);
+      reply(scalar(true));
+      await expectDenied(await post(), 413);
+      expect(requestPaths()).toEqual([auth, mapping, page, auth, confirm]);
+    });
+
+    it("rejects invalid inputs without reaching Supabase", async () => {
+      await startListener();
+      const invalid = [
+        "{",
+        "null",
+        JSON.stringify({ ...input, as_of: "2025-02-29" }),
+        JSON.stringify({ ...input, stakeholder_id: id(16) }),
+        JSON.stringify({ ...input, projection: {} }),
+        JSON.stringify(input).replace("{", '{"as_of":"2025-01-01",'),
+      ];
+      for (const body of invalid) await expectDenied(await post(body), 400);
+      await expectDenied(await post(" ".repeat(1025)), 413);
+      await expectDenied(await post("{}", { headers: {} }), 401);
+      await expectDenied(
+        await post("{}", {
+          headers: { ...headers, "Content-Type": "text/plain" },
+        }),
+        415,
+      );
+      await expectDenied(
+        await post("{}", { headers: { ...headers, Cookie: "x=y" } }),
+        400,
+      );
+      await expectDenied(
+        await fetch(url + "?holder=other", { method: "POST", headers }),
+        400,
+      );
+      const wrongMethod = await fetch(url);
+      expect(wrongMethod.headers.get("allow")).toBe("POST");
+      await expectDenied(wrongMethod, 405);
+      expect(requests).toHaveLength(0);
+    });
+
+    it.each([undefined, "100-continue", "synthetic-expectation"])(
+      "rejects oversized chunked bodies or an Expect header (%j)",
+      async (expectation) => {
+        await startListener();
+        const status = await new Promise<number | undefined>(
+          (resolve, reject) => {
+            const outgoing = request(
+              url,
+              {
+                method: "POST",
+                headers: {
+                  ...headers,
+                  ...(expectation ? { Expect: expectation } : {}),
+                },
+                signal: AbortSignal.timeout(2000),
+              },
+              (response) => {
+                response.resume();
+                resolve(response.statusCode);
+              },
+            );
+            outgoing.once("error", reject);
+            outgoing.once("continue", () =>
+              reject(new Error("Unexpected Continue.")),
+            );
+            outgoing.write(" ".repeat(512));
+            outgoing.end(" ".repeat(513));
+          },
+        );
+        expect(status).toBe(expectation ? 400 : 413);
+        expect(requests).toHaveLength(0);
+      },
+    );
+
+    it("disables holder reads with missing settings", async () => {
+      await startListener(false);
+      await expectDenied(await post(), 503);
+      const health = await fetch(new URL("/health", url));
+      expect(health.status).toBe(200);
+      await expect(health.json()).resolves.toEqual({ status: "ok" });
+      expect(requests).toHaveLength(0);
+    });
+
+    it("applies the deadline while awaiting upstream", async () => {
+      await startListener(true, 250);
+      replies.push(() => null);
+      await expectDenied(await post(), 503);
+      expect(requestPaths()).toEqual([auth]);
+    });
+
+    it("cancels confirmation on disconnect", async () => {
+      await startListener();
+      replyWithLedger();
+      const pending = new Promise<{ closed: Promise<unknown> }>((resolve) => {
+        replies.push((outgoing) => {
+          resolve({ closed: once(outgoing, "close") });
+          return null;
+        });
+      });
+      const controller = new AbortController();
+      const disconnected = expect(
+        post(undefined, { signal: controller.signal }),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      const { closed } = await pending;
+      controller.abort();
+      await Promise.all([disconnected, closed]);
+      expect(requestPaths()).toEqual([auth, mapping, page, auth, confirm]);
+    });
   });
 });

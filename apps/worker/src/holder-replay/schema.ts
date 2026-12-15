@@ -25,6 +25,13 @@ export const holderSelection = z.strictObject({
 });
 export type HolderSelection = z.infer<typeof holderSelection>;
 
+export const holderAsOf = z.iso
+  .date()
+  .refine((date) => !date.startsWith("0000-"));
+export const holderProjectionRequest = holderSelection.extend({
+  as_of: holderAsOf,
+});
+
 export const callerClaims = z.object({
   sub: id,
   is_anonymous: z.literal(false).optional(),
