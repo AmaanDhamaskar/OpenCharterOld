@@ -143,12 +143,13 @@ async function lot(
   await group.getByLabel("Share quantity").fill(quantity);
   await group.getByLabel("Price per share").fill("1.2500000000");
   await group.getByLabel("Currency (three-letter code)").fill("USD");
-  await group
-    .getByLabel("Holder", { exact: true })
-    .selectOption(JSON.stringify(holder));
-  await group
-    .getByLabel("Stock class", { exact: true })
-    .selectOption(JSON.stringify("fictional-dashboard-common"));
+  const slot = role === "Resulting stock" ? "result" : "balance";
+  const holderSelect = group.locator(
+    `select[name="stock.${slot}.stakeholder_id"]`,
+  );
+  const classSelect = group.locator(`select[name="stock.${slot}.stock_class_id"]`);
+  await holderSelect.selectOption(JSON.stringify(holder));
+  await classSelect.selectOption(JSON.stringify("fictional-dashboard-common"));
 }
 
 async function preview(page: Page) {
