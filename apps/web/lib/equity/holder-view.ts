@@ -82,8 +82,6 @@ export async function readHolderView() {
 
   return {
     positions,
-    choices: instruments
-      ? rememberHolderChoices(workspace, instruments)
-      : null,
+    choices: instruments ? rememberHolderChoices(workspace, instruments) : null,
   };
 }
