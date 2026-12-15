@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T111-issuance-builders |
 | Base | milestone/M2 |
 | Depends on | T05, T15, T20, T63, T77, T85 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned server-only issuance and financing builders with production replay tests. Keep changes separate from T109 setup and T69 preview.
 
 - in_review — PR #187 at 82fc650. Hosted run 49490568224 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 needs explicit exemptions and representable termination windows under the pinned OCF and replay rules. Fix queued for the next executor slot.
