@@ -14,7 +14,9 @@ const exitTreatment = {
 
 export function SimulationResults({ result }: { result: SimulationResult }) {
   const { baseline, ownership, waterfall } = result;
-  const basis = ownership.classes.find(({ id }) => id === baseline.basisClassId);
+  const basis = ownership.classes.find(
+    ({ id }) => id === baseline.basisClassId,
+  );
   const basisName = basis ? positionName(basis) : baseline.basisClassId;
   return (
     <section
@@ -62,12 +64,8 @@ export function SimulationResults({ result }: { result: SimulationResult }) {
                   <bdi>{row.classId}</bdi>
                 </th>
                 <td>{exitTreatment[row.treatment]}</td>
-                <td>
-                  <bdi>{`${row.preferencePaid} ${waterfall.currency}`}</bdi>
-                </td>
-                <td>
-                  <bdi>{`${row.residualPaid} ${waterfall.currency}`}</bdi>
-                </td>
+                <td>{`${row.preferencePaid} ${waterfall.currency}`}</td>
+                <td>{`${row.residualPaid} ${waterfall.currency}`}</td>
                 <td>
                   <Measure
                     display={`${row.payoutDisplay} ${waterfall.currency}`}
