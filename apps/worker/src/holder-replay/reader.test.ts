@@ -230,6 +230,20 @@ describe("trusted holder replay", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("requires seconds in the exact grant version", async () => {
+    const read = createSupabaseHolderReplayReader(config);
+    if (!read) throw new Error("Invalid fixture configuration");
+    const input = {
+      ...selection,
+      membership_updated_at: "2026-12-01T12:30+00:00",
+    };
+    const project = vi.fn();
+    await expect(read(input, bearer(), project)).rejects.toMatchObject({
+      code: "invalid_request",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("rejects a bearer claiming a different subject", async () => {
     await expect(run(bearer({ sub: id(10) }))).rejects.toMatchObject({
       code: "forbidden",

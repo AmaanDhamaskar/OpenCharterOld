@@ -7,7 +7,7 @@ export const ledgerByteLimit = 16 * 1024 * 1024;
 const id = z.guid().refine((value) => value === value.toLowerCase());
 const dateTime = z.iso.datetime({ offset: true });
 const timestamp = dateTime.refine((value) => {
-  const utcWithSeconds = /:\d\d(?:\.\d{0,5}[1-9])?\+00:00$/u;
+  const utcWithSeconds = /T\d\d:\d\d:\d\d(?:\.\d{0,5}[1-9])?\+00:00$/u;
   return !value.startsWith("0000-") && utcWithSeconds.test(value);
 });
 const decimal = z.string().regex(/^(0|[1-9]\d{0,18})(?![\s\S])/u);
@@ -39,14 +39,8 @@ const assignment = z.strictObject({
   recipient_verified: z.boolean(),
 });
 
-const adminMapping = z.strictObject({
-  mapping: assignment.nullable(),
-  revision,
-});
-const adminLookup = adminMapping.refine(({ mapping, revision }) => {
-  return mapping === null || revision !== "0";
-});
 const holderLookup = assignment.nullable();
+const adminLookup = z.strictObject({ mapping: holderLookup, revision });
 export const mappingResponse = z.union([adminLookup, holderLookup]);
 
 const payload = z.strictObject({

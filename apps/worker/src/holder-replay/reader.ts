@@ -86,7 +86,9 @@ async function resolveHolder(
   const mapping = mappingResponse.safeParse(result.value);
   if (!mapping.success) throw unavailable();
   const data = mapping.data;
-  const binding = data && "mapping" in data ? data.mapping : data;
+  const admin = data !== null && "mapping" in data;
+  if (admin && data.mapping && data.revision === "0") throw unavailable();
+  const binding = admin ? data.mapping : data;
   if (
     !binding?.recipient_verified ||
     binding.company_id !== selection.company_id ||
