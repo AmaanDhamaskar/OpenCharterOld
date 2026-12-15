@@ -352,6 +352,37 @@ it.each(["hypothetical", "ledger"])("saves the %s opening", async (kind) => {
   ]);
 });
 
+it("accepts an Auth user with fractional metadata", async () => {
+  intercept = ({ request, response }) => {
+    if (request.url !== "/auth/v1/user") return;
+    json(response, {
+      id: actor,
+      is_anonymous: false,
+      user_metadata: { fraction: 0.5 },
+    });
+    return true;
+  };
+  const request = command();
+  await expect(save(request)).resolves.toEqual({ status: "saved", id: saved });
+});
+
+it.each([
+  [{ id: other }, "forbidden"],
+  [{ id: "invalid" }, "unavailable"],
+  [{ is_anonymous: "false" }, "unauthenticated"],
+] as const)(
+  "rejects invalid Auth identity fields (%#)",
+  async (change, status) => {
+    intercept = ({ request, response }) => {
+      if (request.url !== "/auth/v1/user") return;
+      json(response, { id: actor, is_anonymous: false, ...change });
+      return true;
+    };
+    await expect(save(command())).resolves.toEqual({ status });
+    expect(rpcCalls).toEqual([]);
+  },
+);
+
 it("preserves retry identity and detects conflicts", async () => {
   const request = command();
   await expect(save(request)).resolves.toEqual({ status: "saved", id: saved });
@@ -511,6 +542,21 @@ it.each([
   expect(writes()).toHaveLength(1);
   const opens = rpcCalls.filter(({ name }) => name === "open_private_scenario");
   expect(opens).toHaveLength(mode === "invisible save" ? 1 : 0);
+});
+
+it("withholds the ID when a persisted save cannot be reopened", async () => {
+  intercept = ({ request, response }) => {
+    if (!request.url?.endsWith("open_private_scenario")) return;
+    json(response, databaseError("42501"), 403);
+    return true;
+  };
+  await expect(save(command())).resolves.toEqual({ status: "ambiguous" });
+  expect(stored).toMatchObject({ p_submission_id: submission });
+  expect(writes()).toHaveLength(1);
+  expect(rpcCalls).toContainEqual({
+    name: "open_private_scenario",
+    body: { ...identity, p_scenario_id: saved },
+  });
 });
 
 it("distinguishes a database write denial", async () => {

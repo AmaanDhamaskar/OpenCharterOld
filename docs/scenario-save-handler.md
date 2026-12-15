@@ -24,8 +24,9 @@ The request has exactly these fields.
 | `envelope` | The original [T40 simulation envelope](equity-simulation.md), limited to 65,536 bytes of PostgreSQL JSONB text |
 
 The handler verifies the bearer with Supabase Auth and checks the live default company and
-exact grant using [T122](equity-workspace-grant.md). A complete, caller-scoped snapshot
-must match the confirmed revision. Ledger openings replay the exact ordered OCF payloads.
+exact grant using [T122](equity-workspace-grant.md). Only the Auth user ID and explicit
+non-anonymous status are used from the bounded Auth user response. A complete, caller-scoped
+snapshot must match the confirmed revision. Ledger openings replay the exact ordered OCF payloads.
 Hypothetical openings run with the explicit inputs alone. Both use the production T40 engine.
 
 Immediately before dispatch, the handler verifies the original bearer and the live grant again.
@@ -42,20 +43,23 @@ the ledger.
   rejections. An unavailable prerequisite, cancellation or deadline before dispatch returns
   `unavailable`.
 - `ambiguous` means the worker could not confirm the durable outcome or could not release it
-  under the original authority. Preserve the original intent and use the authorized private
-  scenario list and reopen flow to inspect saved copies. The read contract exposes no submission
-  UUID, so matching contents alone cannot distinguish intentional identical copies. Do not retry
-  automatically or issue a new UUID in response to uncertain delivery. A subsequent confirmed
-  save of the same intent uses the original UUID. A deliberate separate copy uses a new UUID.
+  under the original authority. This includes a save that returned an ID followed by a denied
+  reopen. Preserve the original intent and use the authorized private scenario list and reopen
+  flow to inspect saved copies. The read contract exposes no submission UUID, so matching
+  contents alone cannot distinguish intentional identical copies. Do not retry automatically or
+  issue a new UUID in response to uncertain delivery. A subsequent confirmed save of the same
+  intent uses the original UUID. A deliberate separate copy uses a new UUID.
 
 The bounded Supabase adapter sends one HTTP request per operation. It accepts HTTPS origins and
 HTTP loopback for local development. The service key is used only for `save_private_scenario`.
 Auth, workspace and grant checks, ledger reads and the audited reopen use the caller's bearer
 with the public key. The worker uses the existing `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_ANON_KEY` and legacy `SUPABASE_SERVICE_ROLE_KEY` configuration.
-T125 must verify PostgREST is in normal commit-only mode before enabling the operation. The
-adapter requests no transaction overrides and rejects rollback or conflicting response
-preferences. It bounds the request, responses and end-to-end time and propagates cancellation.
+Before enabling the operation, T125 must follow the
+[deployment verification procedure](scenario-security.md#deployment-and-verification) to confirm
+PostgREST is in normal commit-only mode. The adapter requests no transaction overrides and
+rejects rollback or conflicting response preferences. It bounds the request, responses and
+end-to-end time and propagates cancellation.
 Diagnostic results contain only fixed statuses.
 
 There are no new dependencies. The worker code and tests use the repository's AGPL-3.0-or-later

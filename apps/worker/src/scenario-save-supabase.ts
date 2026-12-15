@@ -18,6 +18,7 @@ import {
   type ScenarioSaveCommand,
 } from "./scenario-save-contract.ts";
 
+const authUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const claimsSchema = z.object({
   sub: id,
   is_anonymous: z.literal(false),
@@ -93,7 +94,10 @@ export function createScenarioSaveSupabase(env: NodeJS.ProcessEnv) {
             undefined,
             signal,
           );
-          return { status, data: json(bytes) };
+          const data: unknown = bytes
+            ? JSON.parse(authUtf8.decode(bytes))
+            : undefined;
+          return { status, data };
         },
         token,
         command.actor_id,
