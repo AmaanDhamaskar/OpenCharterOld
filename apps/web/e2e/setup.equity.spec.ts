@@ -390,14 +390,12 @@ test("setup retries a lost acknowledgement", async ({
   await expect(
     page.getByText(/Proposal submitted for administrator review/u),
   ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Reload setup" }),
-  ).toHaveCount(0);
-  await expect(exactSource).toHaveText(originalSource);
+  const reload = page.getByRole("button", { name: "Reload setup" });
+  await expect(reload).toHaveCount(0);
+  expect(await exactSource.innerText()).toBe(originalSource);
 
-  const submissionId = (await notice.innerText()).match(
-    /Submission ([a-f0-9-]+)\./u,
-  )?.[1];
+  const message = await notice.innerText();
+  const submissionId = message.match(/Submission ([a-f0-9-]+)\./u)?.[1];
   if (!submissionId)
     throw new Error("The unconfirmed proposal has no submission ID.");
   const { query } = authEnvironment;
@@ -406,9 +404,8 @@ test("setup retries a lost acknowledgement", async ({
     where company_id = '${companyId}' and submission_id = '${submissionId}';
   `);
   expect(originalRequest).toMatch(/^[a-f0-9-]{36}$/u);
-  await page
-    .getByRole("button", { name: "Retry same submission" })
-    .press("Enter");
+  const retry = page.getByRole("button", { name: "Retry same submission" });
+  await retry.press("Enter");
   expect(await submittedRequest(page)).toBe(originalRequest);
   expect(submissions).toBe(2);
   expect(
@@ -491,9 +488,10 @@ test("setup enforces current proposal and directory access", async ({
   await signIn(page, equityOnly);
   await page.goto(setupPath);
   const nameSource = page.getByLabel("Name source");
-  await expect(
-    nameSource.getByRole("option", { name: /directory/u }),
-  ).toHaveCount(0);
+  const directoryOptions = nameSource.getByRole("option", {
+    name: /directory/u,
+  });
+  await expect(directoryOptions).toHaveCount(0);
   await nameSource.selectOption("manual");
   await page.getByLabel("Stakeholder type").selectOption("INDIVIDUAL");
   await page.getByLabel("Legal name").fill("Fictional Manual Profile");
@@ -519,9 +517,8 @@ test("setup enforces current proposal and directory access", async ({
   await expect(nameSource).toHaveAccessibleDescription(
     "Record access is required to use a directory profile.",
   );
-  await expect(
-    page.getByRole("button", { name: "Submit for review" }),
-  ).toHaveCount(0);
+  const submitButton = page.getByRole("button", { name: "Submit for review" });
+  await expect(submitButton).toHaveCount(0);
   expect(
     query(`
       select count(*) from public.equity_proposals where company_id = '${companyId}';
