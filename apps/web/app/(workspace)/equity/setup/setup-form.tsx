@@ -63,13 +63,11 @@ function Confirmation({
       >
         Confirm setup proposal
       </h2>
-      <p>
-        Prior ledger revision {preview.revision}. Submission requests a
-        separate administrator review before posting.
-      </p>
+      <p>Prior ledger revision {preview.revision}.</p>
+      <p>An administrator reviews the proposal before posting.</p>
       {preview.directoryName && (
         <p className="wrap-anywhere">
-          Directory profile: {preview.directoryName}
+          {`Directory profile: ${preview.directoryName}`}
         </p>
       )}
       <details open>
@@ -91,14 +89,12 @@ function Confirmation({
       {pending && <p role="status">Submitting the proposal…</p>}
       {outcome?.status === "proposed" && (
         <p role="status" className="wrap-anywhere">
-          Proposal submitted for administrator review. Request{" "}
-          {outcome.requestId}.
+          {`Proposal submitted for administrator review. Request ${outcome.requestId}.`}
         </p>
       )}
       {outcome?.status === "uncertain" && (
         <p role="alert" className="wrap-anywhere">
-          Submission unconfirmed. Ask an administrator to check the review
-          queue before proposing again. Submission {outcome.submissionId}.
+          {`Submission unconfirmed. Ask an administrator to check the review queue before proposing again. Submission ${outcome.submissionId}.`}
         </p>
       )}
       {outcome?.status === "error" && <p role="alert">{outcome.message}</p>}
@@ -155,7 +151,7 @@ function Editor({
   return (
     <>
       <form action={prepare} hidden={showPreview} aria-label={labels[kind]}>
-        <fieldset disabled={pending} className="grid gap-4">
+        <fieldset disabled={pending} className="grid min-w-0 gap-4">
           {children}
           <SetupFields
             kind={kind}
@@ -212,12 +208,11 @@ export function SetupForm({
           <label className="grid gap-1">
             Record type
             <select
-              className="oc-field"
+              className="oc-field w-full min-w-0"
               value={kind}
               onChange={(event) => {
-                const selected = kinds.find(
-                  (value) => value === event.target.value,
-                );
+                const next = event.target.value;
+                const selected = kinds.find((value) => value === next);
                 if (selected) setKind(selected);
               }}
             >
