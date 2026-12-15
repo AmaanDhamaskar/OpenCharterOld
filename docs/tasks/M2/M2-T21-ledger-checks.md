@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T21-ledger-checks |
 | Base | milestone/M2 |
 | Depends on | T20, T86, T89, T90, T95 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T89 for restricted issuance evidence and T90 for class-specific valuation checks, including historical grants. Preserve the separate T24 and T73 consent and instrument states.
 
 - todo — Use T95 for verified evidence per transaction. Flag the two missing links independently.
+
+- in_progress — Assigned the equity server checks API. Reconcile current and historical findings with T20 and T95. Preserve approval and evidence distinctions.
