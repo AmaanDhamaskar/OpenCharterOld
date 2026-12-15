@@ -55,3 +55,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #217 at 5a82022. Hosted run 49556003479 passed. Independent review round 3 assigned. Verify corrected subdivision input and recovery across delayed acknowledgements, navigation and account changes.
 
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — The saved UUID survives navigation, but T29 lists only current undecided proposals. T126 needs an approving administrator and decision details. Neither can resolve the proposer’s historical submission ID. Keep PR #217 open while T138 supplies the missing read, then integrate it before another review.
+
+- changes_requested — Revised task assigned at daa8c4a on PR #217 after integrating T138. Recover the exact submission after a lost response, decision and navigation.
