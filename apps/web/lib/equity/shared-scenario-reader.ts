@@ -17,10 +17,7 @@ type Grant = Awaited<ReturnType<typeof readScenarioWorkspaceGrant>>;
 type OpenReceipt = Awaited<ReturnType<typeof readScenarioOpenReceipt>>;
 
 /** Read one approved share for the signed-in recipient. */
-export async function openSharedScenario(
-  input: unknown,
-  signal?: AbortSignal,
-) {
+export async function openSharedScenario(input: unknown, signal?: AbortSignal) {
   const parsed = shareSelection.safeParse(input);
   if (!parsed.success) throw new EquityLedgerReadError("invalid_request");
   const { actor, requestId } = parsed.data;

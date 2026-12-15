@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getEquityLedgerSession, getEquityWorkerSession } from "../auth/session";
+import {
+  getEquityLedgerSession,
+  getEquityWorkerSession,
+} from "../auth/session";
 import { openSharedScenario } from "./shared-scenario-reader";
 
 const { getUser } = vi.hoisted(() => ({ getUser: vi.fn() }));
@@ -119,7 +122,7 @@ const verifySession = vi.mocked(getEquityLedgerSession);
 const verifyWorkspace = vi.mocked(getEquityWorkerSession);
 const readWorkspace = vi.fn<() => Response>();
 const readPage = vi.fn<() => Response>();
-const readShare = vi.fn<() => Response>();
+const readShare = vi.fn<() => Response | Promise<Response>>();
 let ledger: ReturnType<typeof object>[];
 let membership: typeof grant;
 
@@ -202,7 +205,7 @@ async function expectDenied(code: string) {
 }
 
 describe("openSharedScenario", () => {
-  it("audits both opens for a read-only recipient and returns the exact prefix", async () => {
+  it("audits both opens for a read-only recipient", async () => {
     const result = await openSharedScenario(input);
     expect(result).toEqual({
       scenario,
@@ -224,7 +227,7 @@ describe("openSharedScenario", () => {
     expect(result).toEqual({ companyId, revision: "0", objects: [] });
   });
 
-  it("rejects a malformed request or a foreign session before opening", async () => {
+  it("rejects a malformed request or a foreign session", async () => {
     await expect(
       openSharedScenario({ ...input, requestId: "malformed" }),
     ).rejects.toMatchObject({ code: "invalid_request" });
@@ -241,25 +244,42 @@ describe("openSharedScenario", () => {
     expect(readShare).not.toHaveBeenCalled();
   });
 
-  it("does not treat ledger permission as authorization for a forwarded link", async () => {
+  it("denies a forwarded link despite Equity read permission", async () => {
     readShare.mockImplementationOnce(() => new Response(null, { status: 404 }));
     await expectDenied("unavailable");
     expect(readPage).not.toHaveBeenCalled();
   });
 
-  it.each(["revoked", "expired"])(
-    "stops disclosure when the share becomes %s during preparation",
-    () => {
-      readPage.mockImplementationOnce(() => {
-        // T43 returns the same denial for expiry and revocation.
-        readShare.mockImplementation(() => new Response(null, { status: 404 }));
-        return rows(ledger);
-      });
-      return expectDenied("unavailable");
-    },
-  );
+  it("rechecks T43 after revocation during ledger preparation", async () => {
+    let revoked = false;
+    readShare.mockImplementation(() =>
+      revoked ? new Response(null, { status: 404 }) : receipt(scenario),
+    );
+    readPage.mockImplementationOnce(() => {
+      revoked = true;
+      return rows(ledger);
+    });
+    await expectDenied("unavailable");
+    expect(readShare).toHaveBeenCalledTimes(2);
+  });
 
-  it("rejects a recipient grant changed during ledger preparation", async () => {
+  it("rechecks T43 after expiry during ledger preparation", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const expiresAt = Date.now() + 1_000;
+    readShare.mockImplementation(() =>
+      Date.now() >= expiresAt
+        ? new Response(null, { status: 404 })
+        : receipt(scenario),
+    );
+    readPage.mockImplementationOnce(() => {
+      vi.setSystemTime(expiresAt);
+      return rows(ledger);
+    });
+    await expectDenied("unavailable");
+    expect(readShare).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a grant changed during ledger preparation", async () => {
     readPage.mockImplementationOnce(() => {
       membership = { ...grant, id: id(99) };
       return rows(ledger);
@@ -281,7 +301,7 @@ describe("openSharedScenario", () => {
     await expectDenied("unauthenticated");
   });
 
-  it("denies a default workspace switch even with the old grant intact", async () => {
+  it("denies a workspace switch with the old grant intact", async () => {
     readWorkspace
       .mockImplementationOnce(() => receipt(grant))
       .mockImplementationOnce(() => receipt(grant))
@@ -290,9 +310,11 @@ describe("openSharedScenario", () => {
     expect(readShare).toHaveBeenCalledTimes(2);
   });
 
-  it("rejects substituted scenario IDs or contents in the final receipt", async () => {
+  it("rejects substituted IDs or inputs in the final receipt", async () => {
     readShare.mockImplementationOnce(() => receipt(scenario));
-    readShare.mockImplementationOnce(() => receipt({ ...scenario, id: id(99) }));
+    readShare.mockImplementationOnce(() =>
+      receipt({ ...scenario, id: id(99) }),
+    );
     await expectDenied("changed");
     readShare.mockImplementationOnce(() => receipt(scenario));
     readShare.mockImplementationOnce(() =>
@@ -345,6 +367,16 @@ describe("openSharedScenario", () => {
     readShare.mockImplementationOnce(() => receipt(scenario));
     readShare.mockImplementationOnce(() => new Response(null, { status: 500 }));
     await expectDenied("unavailable");
+    expect(readShare).toHaveBeenCalledTimes(2);
+  });
+
+  it("bounds a stalled final open by the T80 deadline", async () => {
+    vi.useFakeTimers();
+    readShare.mockImplementationOnce(() => receipt(scenario));
+    readShare.mockImplementationOnce(() => new Promise(() => {}));
+    const check = expectDenied("timeout");
+    await vi.advanceTimersByTimeAsync(10_001);
+    await check;
     expect(readShare).toHaveBeenCalledTimes(2);
   });
 
