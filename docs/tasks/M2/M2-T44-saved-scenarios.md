@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T44-saved-scenarios |
 | Base | milestone/M2 |
 | Depends on | T41, T43, T93, T102, T104, T124, T125, T135 |
@@ -54,3 +54,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #229 at 89f99d7. Hosted run 49572312709 passed. Round 2 assigned to verify the history protection after revocation, audited reread and a 64-note duplicate that preserves the original.
 
 - in_review — APPROVE. Hosted run 49572312709 passed. Verified audited Back, denial after revocation, a large 64-note copy and 17,946,273 versus 18,394,930 shares without changing the original or ledger.
+
+- done — PR #229 squash-merged at 88d4016. Verified audited Back, denial after revocation, a large 64-note copy and 17,946,273 versus 18,394,930 shares without changing the original or ledger.
