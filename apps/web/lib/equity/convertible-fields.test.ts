@@ -235,6 +235,38 @@ it("builds a note for the selected class with exact ordered note rates", () => {
   ]);
 });
 
+it.each([
+  ["safe", "AUTOMATIC_ON_CONDITION", "\n"],
+  ["note", "ELECTIVE_ON_CONDITION", "\r\n"],
+] as const)("keeps %s clauses multiline in OCF", (kind, type, newline) => {
+  const form = kind === "safe" ? safeForm() : noteForm();
+  form.delete("convertible." + right + "start");
+  form.delete("convertible." + right + "end");
+
+  const condition = `On financing${newline}  With new investors.`;
+  const description = ` First clause.${newline}${newline}Second clause. `;
+  const capitalization = ` Include shares.${newline}  Include reserves. `;
+  set(form, right + "trigger", type);
+  set(form, right + "condition", condition);
+  set(form, right + "description", description);
+  set(form, right + "capitalization", capitalization);
+
+  expect(build(form, kind)).toMatchObject([
+    {
+      conversion_triggers: [
+        {
+          type,
+          trigger_condition: condition,
+          trigger_description: description,
+          conversion_right: {
+            conversion_mechanism: { capitalization_definition: capitalization },
+          },
+        },
+      ],
+    },
+  ]);
+});
+
 it("allows a later rate to end an open-ended period", () => {
   const form = noteForm();
   form.delete("convertible." + right + "rate.0.end");

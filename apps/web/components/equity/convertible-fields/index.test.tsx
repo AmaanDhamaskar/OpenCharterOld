@@ -1,6 +1,12 @@
+import { useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { ConvertibleFields } from "./index";
+
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>();
+  return { ...actual, useState: vi.fn(actual.useState) };
+});
 
 const classChoices = [
   { id: "stock-a", label: "Fictional preferred" },
@@ -33,6 +39,18 @@ it("labels native SAFE fields and distinguishes equal class labels", () => {
   expectLabel(html, "Number of conversion rights", "rights", "select");
   expectLabel(html, "Conversion trigger", "right.0.trigger", "select");
   expectLabel(html, "Conversion target", "right.0.target", "select");
+  expectLabel(
+    html,
+    "Trigger description (optional)",
+    "right.0.description",
+    "textarea",
+  );
+  expectLabel(
+    html,
+    "Capitalization definition (optional)",
+    "right.0.capitalization",
+    "textarea",
+  );
   expectLabel(html, "Most favored nation (MFN)", "right.0.mfn", "select");
   expectLabel(
     html,
@@ -62,6 +80,20 @@ it("labels native SAFE fields and distinguishes equal class labels", () => {
   expect(html).not.toContain('name="convertible.right.0.dayCount"');
   expect(html).not.toMatch(/<form\b|href=|type="submit"/u);
 });
+
+it.each(["AUTOMATIC_ON_CONDITION", "ELECTIVE_ON_CONDITION"])(
+  "labels the multiline trigger condition for %s",
+  (trigger) => {
+    vi.mocked(useState)
+      .mockImplementationOnce(() => ["1", vi.fn()])
+      .mockImplementationOnce(() => [trigger, vi.fn()]);
+
+    const html = renderToStaticMarkup(
+      <ConvertibleFields kind="safe" classChoices={classChoices} />,
+    );
+    expectLabel(html, "Trigger condition", "right.0.condition", "textarea");
+  },
+);
 
 it("labels note accrual choices and leaves the schedule unselected", () => {
   const html = renderToStaticMarkup(

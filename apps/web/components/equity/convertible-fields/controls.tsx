@@ -24,6 +24,21 @@ export function TermInput({ label, ...props }: InputProps) {
   );
 }
 
+type TextareaProps = Pick<
+  React.ComponentProps<"textarea">,
+  "name" | "required" | "maxLength"
+> & { label: string };
+
+export function TermTextarea({ label, ...props }: TextareaProps) {
+  const id = React.useId();
+  return (
+    <div className="grid gap-1">
+      <label htmlFor={id}>{label}</label>
+      <textarea {...props} id={id} className={controlClass} rows={4} />
+    </div>
+  );
+}
+
 type SelectProps = {
   label: string;
   name: string;

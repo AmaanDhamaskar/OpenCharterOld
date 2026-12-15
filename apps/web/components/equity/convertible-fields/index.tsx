@@ -11,7 +11,7 @@ import {
   type ConvertibleClassChoice,
   type ConvertibleKind,
 } from "./contract";
-import { TermInput, TermSelect } from "./controls";
+import { TermInput, TermSelect, TermTextarea } from "./controls";
 
 const sectionClass = "grid min-w-0 gap-3 rounded border p-3";
 const amountPattern = "\\+?[0-9]+(\\.[0-9]{1,10})?";
@@ -142,7 +142,7 @@ function AdditionalTerms({ base }: { base: string }) {
           name={base + "nickname"}
           maxLength={4096}
         />
-        <TermInput
+        <TermTextarea
           label="Trigger description (optional)"
           name={base + "description"}
           maxLength={4096}
@@ -162,7 +162,7 @@ function AdditionalTerms({ base }: { base: string }) {
           maxLength={128}
           pattern={amountPattern}
         />
-        <TermInput
+        <TermTextarea
           label="Capitalization definition (optional)"
           name={base + "capitalization"}
           maxLength={4096}
@@ -238,7 +238,7 @@ function ConversionRight({
       )}
       {(trigger === "AUTOMATIC_ON_CONDITION" ||
         trigger === "ELECTIVE_ON_CONDITION") && (
-        <TermInput
+        <TermTextarea
           label="Trigger condition"
           name={base + "condition"}
           maxLength={4096}

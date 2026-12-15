@@ -20,8 +20,10 @@ A SAFE requires an explicit MFN choice. Note MFN is optional.
 Enter one to eight ordered rights. Each right needs a trigger and either a
 current stock class or future-round stock. The supported triggers are automatic
 on a date or condition and elective at will, in a date range or on a condition.
-Optional terms include an exit multiple with both parts, capitalization
-language and structured rules with every inclusion choice selected.
+Trigger conditions, trigger descriptions and capitalization definitions use
+multiline fields. Submitted line breaks carry through to the OCF issuance.
+Optional terms also include an exit multiple with both parts and structured
+capitalization rules with every inclusion choice selected.
 
 For each note right, choose the day count, payout, accrual period and
 compounding. Actual/365 and Actual/360 are supported. Choose zero to twelve
