@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T54-route-bounds |
 | Base | milestone/M3 |
 | Depends on | T06, T09 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #258 at b3372f8. Hosted run 49671478973 passed. Independent review assigned. Review paired deployment limits, verified route identity and denial of invalid or over-budget attempts.
 
 - in_review — APPROVE. Hosted run 49671478973 passed. Round 1 approved. Verified independent route limits, frozen evidence and denial of excess spend. Each deployer must verify billable ceilings before use.
+
+- done — PR #258 squash-merged at 69e905d. Round 1 approved. Verified independent route limits, frozen evidence and denial of excess spend. Each deployer must verify billable ceilings before use.
