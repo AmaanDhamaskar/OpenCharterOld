@@ -45,7 +45,7 @@ test("edits the published SAFE scenario at compact width", async ({
     await expect(
       conversions
         .getByRole("row")
-        .filter({ has: conversions.getByRole("rowheader", { name: id }) })
+        .filter({ has: page.getByRole("rowheader", { name: id, exact: true }) })
         .getByRole("cell", { name: shares, exact: true }),
     ).toBeVisible();
   }
