@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isAccessApproved } from "../../../../lib/auth/access-inputs";
 import {
   decideHolderMapping,
   HolderMappingError,
@@ -43,9 +44,8 @@ function makeReview(
   ): Promise<Notice> {
     "use server";
 
-    if (!(form instanceof FormData)) return "confirm";
-    const approval = form.getAll("approve");
-    if (approval.length !== 1 || approval[0] !== "yes") return "confirm";
+    if (!(form instanceof FormData) || !isAccessApproved(form))
+      return "confirm";
     try {
       const workspace = await reopenRecipient(binding);
       const { mapping } = await workspace.readMapping(binding.recipient);

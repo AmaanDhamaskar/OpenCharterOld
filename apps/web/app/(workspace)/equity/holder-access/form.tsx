@@ -115,7 +115,7 @@ function ConfirmDecision({ review }: { review: Review }) {
       <form action={submit} className="grid gap-3">
         <fieldset className="grid gap-3" disabled={pending}>
           <label className="flex items-start gap-2">
-            <input type="checkbox" name="approve" value="yes" required />
+            <input type="checkbox" name="approved" value="yes" required />
             <span>I approve this exact holder access decision.</span>
           </label>
           <button

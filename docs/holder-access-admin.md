@@ -1,11 +1,12 @@
 # Administrator holder access
 
 Company administrators can open `/equity/holder-access` in their current workspace. Look up a
-current recipient by exact email address or membership UUID. For a recipient with no assignment,
-select the posted stakeholder by name and OCF ID. Review the email, user and membership UUIDs,
-posted stakeholder row UUID, and the effect. For an existing assignment, review the exact mapping
-before revoking it. A reserved assignment whose recipient is no longer verified can still be revoked
-when the recipient's membership grant is current.
+current recipient by exact email address or membership UUID. If multiple current memberships share
+an email address, use the intended membership's UUID. For a recipient with no assignment, select
+the posted stakeholder by name and OCF ID. Review the email, user and membership UUIDs, posted
+stakeholder row UUID, and the effect. For an existing assignment, review the exact mapping before
+revoking it. A reserved assignment whose recipient is no longer verified can still be revoked when
+the recipient's membership grant is current.
 
 Each decision requires its own approval checkbox and submission. Selection and cancellation perform
 reads only. The confirmation is bound on the server to the verified session, both current membership

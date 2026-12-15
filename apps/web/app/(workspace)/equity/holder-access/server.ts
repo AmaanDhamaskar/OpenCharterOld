@@ -121,6 +121,8 @@ export async function openHolderAccess(binding?: ReviewBinding) {
       const { data, error } = await (cursor ? page.gt("id", cursor) : page);
       const rows = recipientRows.safeParse(data);
       if (error || !rows.success) throw new HolderMappingError("unavailable");
+      // The Data API can cap nonempty pages below the requested size.
+      if (rows.data.length === 0) return match;
       for (const row of rows.data) {
         if (cursor && row.id <= cursor)
           throw new HolderMappingError("unavailable");
@@ -130,7 +132,6 @@ export async function openHolderAccess(binding?: ReviewBinding) {
           match = row;
         }
       }
-      if (rows.data.length < membershipPageSize) return match;
     }
   }
 
