@@ -40,3 +40,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 1 assigned on bd51edf. Preserve strict identity validation and withhold confirmation on a 403 after commit.
 
 - in_review — PR #208 at 2fc4766. Hosted run 49520233034 passed. Round 2 independent review assigned for Auth metadata handling and denied reopen.
+
+- in_review — APPROVE. Hosted run 49520233034 passed. Round 2 verified T122 authority around T102 saves and caller-scoped reopen. A denied reopen withholds the ID without retry.
