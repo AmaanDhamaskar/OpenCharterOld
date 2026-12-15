@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T41-simulator-controls |
 | Base | milestone/M2 |
-| Depends on | T03, T35, T40, T130 |
+| Depends on | T03, T35, T40, T130, T134 |
 | Requirements | EQ-12, EQ-13, EQ-16, EQ-17 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T03, T35, T40.
 
 - todo — Use T130 to present authorized T40 results. Own the controls, live authorization, date and revision, input-only published preset, navigation and browser verification.
+
+- todo — Use T134 for exact authorized simulation and the published input-only preset. Render through T130. T41 owns the controls, simulator route, dashboard link and production browser verification.
