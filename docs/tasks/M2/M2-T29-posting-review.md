@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T29-posting-review |
 | Base | milestone/M2 |
 | Depends on | T22, T25, T26, T28, T57, T60, T67, T69, T73, T78, T80, T126, T127 |
@@ -58,3 +58,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #210 at 8d7bdc3. Hosted run 49528495364 passed. Fresh round 2 review assigned for the scoped and unscoped denial navigation and exact decision binding.
 
 - in_review — APPROVE. Hosted run 49528495364 passed. Round 2 verified authorized navigation, explicit decisions, exact proposal and revision binding and read-only receipt recovery after a lost response.
+
+- done — PR #210 squash-merged at 3b11dbd. Round 2 verified authorized navigation, explicit decisions, exact proposal and revision binding and read-only receipt recovery after a lost response.
