@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T123-holder-instrument-client |
 | Base | milestone/M2 |
 | Depends on | T94, T108, T114, T115, T119 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Separate the T114 server delivery checks from T39 holder and mapping pages.
+
+- in_progress — Assigned the server-only T114 client and original-session M1 vault delivery checks.

@@ -267,7 +267,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T120](M2/M2-T120-scenario-baseline.md) | Derive the simulator opening balances from an approved cap table | done | `task/M2-T120-scenario-baseline` | 1 | PR #195 squash-merged at 83e9192. Mergeability rechecked with no file overlap. Lumen reconciles 10,000,000 diluted shares on both axes, with USD 200,000 and USD 800,000 SAFEs separate. |
 | [M2-T121](M2/M2-T121-lifecycle-builders.md) | Build and replay native security and plan changes | changes_requested | `task/M2-T121-lifecycle-builders` | 1 | Assigned all three replay fixes and counterexample tests on b1e154b. |
 | [M2-T122](M2/M2-T122-equity-workspace-grant.md) | Verify the current workspace and exact Equity grant in one query | done | `task/M2-T122-equity-workspace-grant` | 1 | PR #197 squash-merged at 1024dc6. The current default company and exact caller grant share one database snapshot. Verified all five roles, lower and higher company membership, active accounts and microsecond versions. |
-| [M2-T123](M2/M2-T123-holder-instrument-client.md) | Verify holder instruments around audited vault delivery | todo | `task/M2-T123-holder-instrument-client` | 0 | Separate the T114 server delivery checks from T39 holder and mapping pages. |
+| [M2-T123](M2/M2-T123-holder-instrument-client.md) | Verify holder instruments around audited vault delivery | in_progress | `task/M2-T123-holder-instrument-client` | 0 | Assigned the server-only T114 client and original-session M1 vault delivery checks. |
 
 ## Local verification environment
 
