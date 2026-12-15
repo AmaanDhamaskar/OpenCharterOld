@@ -34,9 +34,14 @@ create function pg_temp.agent_run_insert_sql(
 returns text language sql as $$
   select format(
     'insert into opencharter_private.agent_runs
-      (company_id, actor_id, membership_id, membership_updated_at, workspace_scope, run_kind)
-      values (%L, %L, %L, %L, %L, %L)',
-    p_company, p_actor, p_grant, p_version, p_workspace, p_kind
+      (company_id, actor_id, membership_id, membership_updated_at, workspace_scope, run_kind, task, request_id)
+      values (%L, %L, %L, %L, %L, %L, %L, %L)',
+    p_company, p_actor, p_grant, p_version, p_workspace, p_kind,
+    case p_kind
+      when 'record_integrity_sweep' then 'record_integrity'
+      when 'compliance_sweep' then 'compliance_deadlines'
+      else 'vault_read'
+    end, case when p_kind = 'interactive' then gen_random_uuid() end
   );
 $$;
 
@@ -106,7 +111,8 @@ begin
     select array_agg(a.attname::text order by a.attnum) from pg_catalog.pg_attribute as a
     where a.attrelid = 'opencharter_private.agent_runs'::regclass and a.attnum > 0 and not a.attisdropped
   ) = array['company_id', 'id', 'workspace_scope', 'run_kind', 'actor_id', 'membership_id',
-    'membership_updated_at', 'created_at', 'status', 'input_tokens', 'output_tokens', 'cost_usd_micros'],
+    'membership_updated_at', 'created_at', 'status', 'input_tokens', 'output_tokens', 'cost_usd_micros',
+    'task', 'request_id'],
     'registry contains only the declared metadata');
 
   perform pg_temp.agent_run_denied(pg_temp.agent_run_insert_sql(
@@ -129,10 +135,10 @@ begin
   ), '23514', 'version must be finite');
   perform pg_temp.agent_run_denied(format(
     'insert into opencharter_private.agent_runs
-      (company_id, id, actor_id, membership_id, membership_updated_at, workspace_scope, run_kind, created_at)
-      values (%L, %L, %L, %L, %L, %L, %L, %L)',
+      (company_id, id, actor_id, membership_id, membership_updated_at, workspace_scope, run_kind, created_at, task, request_id)
+      values (%L, %L, %L, %L, %L, %L, %L, %L, %L, %L)',
     fixture.company_id, fixture.id, fixture.actor_id, fixture.membership_id, fixture.membership_updated_at,
-    fixture.workspace_scope, fixture.run_kind, fixture.created_at
+    fixture.workspace_scope, fixture.run_kind, fixture.created_at, fixture.task, gen_random_uuid()
   ), '23505', 'run ID cannot be reused within a company');
   perform pg_temp.agent_run_denied(pg_temp.agent_run_insert_sql(
     home.company_id, null, home.id, home.updated_at
