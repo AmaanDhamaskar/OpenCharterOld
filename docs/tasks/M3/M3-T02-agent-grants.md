@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T02-agent-grants |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Assigned run grant matrix and scoped tool catalogue. Check every role against current application access.
 
 - in_review — PR #249 at 24a673b. Hosted run 49651145311 passed. Independent review assigned. Review the effective scopes of each role, immutable grant bindings and proposal-only authority.
+
+- changes_requested — Round 1 on PR #249. Model-facing parsing includes closure proposals and scheduled detectors. Require a deliberate human selection and deterministic worker-only detection.
