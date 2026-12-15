@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T121-lifecycle-builders |
 | Base | milestone/M2 |
 | Depends on | T15, T16, T17, T69, T74, T75, T77, T89, T111 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Separate the T34 transaction construction and exact replay tests from the accessible forms and browser workflow.
 
 - in_progress — Assigned the server-only lifecycle builders. Use existing T69, T77 and T111 contracts. Keep all arithmetic in the equity engine and defer form wiring to T34.
+
+- in_review — PR #198 at b1e154b. Hosted run 49504343327 passed. Fresh independent review assigned.
