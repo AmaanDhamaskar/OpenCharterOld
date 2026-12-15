@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T133-equity-navigation |
 | Base | milestone/M2 |
 | Depends on | T29, T30, T31, T32, T33, T34, T35, T36, T39, T41, T131, T42, T142 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Preserve the T142 history checks on Equity and My holdings, plus T42 question access and vault and timeline links for eligible users on invalid dates.
 
 - in_progress — Assigned final authorized navigation, including /equity/changes, T42 questions and T45 sharing access for eligible recipients. Preserve history checks, vault and timeline links and all role boundaries.
+
+- in_review — PR #242 at 103d884. Hosted run 49621630410 passed. Independent review assigned for role-specific navigation, invalid dates, keyboard and compact layout and protection against prefetch and stale history.
