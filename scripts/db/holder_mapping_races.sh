@@ -12,6 +12,8 @@ share_migration=supabase/migrations/20261201003100_scenario_shares.sql
 [[ -f "$share_migration" ]] || fail 'The scenario share migration is missing.'
 instrument_migration=supabase/migrations/20261201003300_holder_instruments.sql
 [[ -f "$instrument_migration" ]] || fail 'The holder instrument migration is missing.'
+active_session_migration=supabase/migrations/20261201003400_active_equity_sessions.sql
+[[ -f "$active_session_migration" ]] || fail 'The active Equity session migration is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail "The local Docker image $image is required."
@@ -78,7 +80,7 @@ SQL
   for migration in supabase/migrations/*.sql; do
     cat "$migration"
     printf '\n'
-    if [[ "$migration" == "$instrument_migration" ]]; then break; fi
+    if [[ "$migration" == "$active_session_migration" ]]; then break; fi
   done
   cat <<'SQL'
 create schema holder_race;

@@ -269,6 +269,7 @@ declare
   initial_audit_count bigint;
   initial_event_count bigint;
   invalid_flag jsonb;
+  account_state record;
   invalid_flags constant jsonb[] := array['true', '"false"', '"true"', '0', '[]', '{}', 'null']::jsonb[];
 begin
   perform pg_temp.equity_read_claims('admin');
@@ -380,6 +381,35 @@ begin
 
   approval := pg_temp.equity_read_decide(approve_target, 'approve');
   rejected := pg_temp.equity_read_decide(reject_target, 'reject', null);
+
+  perform pg_temp.equity_read_claims('admin', null);
+  for account_state in select * from (values
+    ('active ban', statement_timestamp() + interval '1 day', null::timestamptz, false, false),
+    ('expired ban', statement_timestamp() - interval '1 day', null::timestamptz, false, true),
+    ('soft deletion', null, statement_timestamp(), false, false),
+    ('restored account', null, null, false, true),
+    ('anonymous Auth user', null, null, true, false)
+  ) as states(label, banned_until, deleted_at, is_anonymous, allowed) loop
+    update auth.users set banned_until = account_state.banned_until, deleted_at = account_state.deleted_at,
+      is_anonymous = account_state.is_anonymous where id = admin;
+    set local role authenticated;
+    if account_state.allowed then
+      perform pg_temp.equity_read_assert(
+        public.list_pending_equity_proposals(home, admin_grant, grant_version, 0) -> 'item_count' = '1'::jsonb
+        and pg_temp.equity_read_pending(imported) = detail and pg_temp.equity_read_status(approve_target) = approval,
+        'legacy admin can list, read and recover after ' || account_state.label);
+    else
+      perform pg_temp.equity_read_denied(format('select public.list_pending_equity_proposals(%L,%L,%L,0)',
+        home, admin_grant, grant_version), '42501', 'list denies ' || account_state.label);
+      perform pg_temp.equity_read_denied(format('select pg_temp.equity_read_pending(%L)', imported),
+        '42501', 'pending detail denies ' || account_state.label);
+      perform pg_temp.equity_read_denied(format('select pg_temp.equity_read_status(%L)', approve_target),
+        '42501', 'decision receipt denies ' || account_state.label);
+    end if;
+    reset role;
+  end loop;
+  update auth.users set is_anonymous = false where id = admin;
+
   select count(*) into initial_audit_count from public.audit_log where company_id = home;
   select count(*) into initial_event_count from public.events where company_id = home;
 

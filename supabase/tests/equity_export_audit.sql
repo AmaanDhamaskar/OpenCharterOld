@@ -245,6 +245,15 @@ begin
       'select pg_temp.export_call(''home-admin-grant'', 3, ''csv'', p_is_anonymous => %L)', invalid_flag),
       '42501', 'export denies flag ' || invalid_flag::text, 'Equity export authority unavailable');
   end loop;
+  update auth.users set banned_until = statement_timestamp() + interval '1 day' where id = pg_temp.export_id('admin');
+  perform pg_temp.export_denied(
+    'select pg_temp.export_call(''home-admin-grant'', 3, ''csv'', p_is_anonymous => null)',
+    '42501', 'active ban denies export to an unchanged admin grant', 'Equity export authority unavailable');
+  update auth.users set banned_until = statement_timestamp() - interval '1 day' where id = pg_temp.export_id('admin');
+  perform pg_temp.export_verify(pg_temp.export_call('home-admin-grant', 3, 'csv', p_is_anonymous => null),
+    'home-admin-grant', 3, 'csv', null);
+  update auth.users set banned_until = null where id = pg_temp.export_id('admin');
+
   perform pg_temp.export_denied($sql$
     select pg_temp.export_call('home-admin-grant', 3, 'csv', '{"jwt_actor":null}')
   $sql$, '42501', 'missing authenticated subject');
