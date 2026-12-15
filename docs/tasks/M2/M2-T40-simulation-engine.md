@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T40-simulation-engine |
 | Base | milestone/M2 |
 | Depends on | T07, T08, T09, T10, T11, T20, T49, T50, T93, T97, T100, T101, T105, T120 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Exclusive equity API assignment. Compose verified T120 openings and explicit example openings with the confirmed financing calculators. Use strict JSON contracts for T41 and T44. Preserve exact values and reject unsupported combinations.
 
 - in_review — PR #201 at 0ce5a59. Hosted run 49507004664 passed. Confirmed the T102 versioned envelope shape. Assigned independent review of golden outputs, reconciliation and rejected terms.
+
+- changes_requested — PR #201 round 1 requires ledger cutoff and class-kind enforcement and full holder, class and price trace assertions. Queued for the next executor slot.
