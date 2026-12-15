@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T101-note-ownership |
 | Base | milestone/M2 |
 | Depends on | T07, T09, T49, T93, T97 |
@@ -37,3 +37,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #175 at 2c46a72. Hosted run 49474280555 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49474280555 passed. Verified 19 and 6 note shares in two scenarios, separate cash issuance, and exact recurring prices through the waterfall.
+
+- done — PR #175 squash-merged at 0dc39eb. Verified 19 and 6 note shares in two scenarios, separate cash issuance, and exact recurring prices through the waterfall.
