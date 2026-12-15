@@ -357,11 +357,8 @@ test("isolates holdings and audits authorized documents", async ({
 
     const sent = holder.waitForEvent("download");
     await download.press("Enter");
-    await expect.poll(() => delivery, { timeout: 35_000 }).toEqual({
-      status: 200,
-      uncached: true,
-      exact: true,
-    });
+    const deliveryStatus = expect.poll(() => delivery, { timeout: 35_000 });
+    await deliveryStatus.toEqual({ status: 200, uncached: true, exact: true });
     expect((await sent).suggestedFilename()).toBe("holder-document.bin");
 
     function exactAudits() {
