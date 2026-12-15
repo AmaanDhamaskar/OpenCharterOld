@@ -6,7 +6,7 @@
 | State | changes_requested |
 | Branch | task/M2-T110-scenario-share-client |
 | Base | milestone/M2 |
-| Depends on | T04, T43, T80, T88, T104, T106 |
+| Depends on | T04, T43, T80, T88, T104, T106, T122 |
 | Requirements | EQ-15, EQ-16, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -49,3 +49,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #191 at 23bd2ed. Hosted run 49499365330 passed. Round 3 assigned to verify the final session and grant checks and recovery without replay.
 
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — Separate session and grant reads leave a gap whichever runs last. Migration 00300 picks the lowest company UUID. A new lower membership can change the workspace without changing the old grant. Wait for T122 and use one tenant-scoped database snapshot for both conditions. Retain the original bearer and durable recovery checks.
+
+- changes_requested — Revised task assigned at 23bd2ed. Use T122 for the final joint check of the verified default company and current grant. Preserve permission checks, exact timestamps and read-only recovery. Cover both dispatch and disclosure.
