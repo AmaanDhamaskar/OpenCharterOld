@@ -105,8 +105,10 @@ it("reconciles original issuance, closing shares and both normalized views at ea
   ]) {
     const table = accepted(records, date);
     expect(table.issued.totalShares).toBe("13");
-    expect(table.issued.byClass.map(({ shares }) => shares)).toEqual(["10", "3"]);
-    expect(table.issued.byHolder.map(({ shares }) => shares)).toEqual(["10", "3"]);
+    const issuedByClass = table.issued.byClass.map(({ shares }) => shares);
+    const issuedByHolder = table.issued.byHolder.map(({ shares }) => shares);
+    expect(issuedByClass).toEqual(["10", "3"]);
+    expect(issuedByHolder).toEqual(["10", "3"]);
     expect(table.outstanding.totalShares).toBe(raw);
     expect(table.asConverted.total).toEqual({
       kind: "complete",
@@ -180,7 +182,10 @@ it("reconciles original issuance, closing shares and both normalized views at ea
 });
 
 it("composes the Lumen vesting, financing and fully diluted golden totals", () => {
-  const directory = new URL("../test/fixtures/lumen-labs-ocf/", import.meta.url);
+  const directory = new URL(
+    "../test/fixtures/lumen-labs-ocf/",
+    import.meta.url,
+  );
   const records = [
     manifest.issuer,
     ...[
@@ -200,18 +205,18 @@ it("composes the Lumen vesting, financing and fully diluted golden totals", () =
   const table = accepted(records, lumen.asOf);
   expect(table.issued.totalShares).toBe("9356000");
   expect(table.outstanding.totalShares).toBe("9250000");
-  expect(
-    Object.fromEntries(table.outstanding.byHolder.map(({ id, shares }) => [id, shares])),
-  ).toEqual(lumen.commonByHolder);
-  expect(
-    Object.fromEntries(table.outstanding.byClass.map(({ id, shares }) => [id, shares])),
-  ).toEqual(lumen.outstandingByClass);
+  const { byHolder, byClass } = table.outstanding;
+  const sharesByHolder = byHolder.map(({ id, shares }) => [id, shares]);
+  const sharesByClass = byClass.map(({ id, shares }) => [id, shares]);
+  expect(Object.fromEntries(sharesByHolder)).toEqual(lumen.commonByHolder);
+  expect(Object.fromEntries(sharesByClass)).toEqual(lumen.outstandingByClass);
   expect(table.fullyDiluted.total).toMatchObject({
     kind: "complete",
     equivalent: lumen.fullyDilutedShares,
     basisClassId: "lumen-common",
   });
-  expect(table.fullyDiluted.byHolder.map(({ percentage }) => percentage)).toEqual([
+  const dilutedByHolder = table.fullyDiluted.byHolder;
+  expect(dilutedByHolder.map(({ percentage }) => percentage)).toEqual([
     "213/4",
     "169/4",
     "9/2",
@@ -231,7 +236,11 @@ it("composes the Lumen vesting, financing and fully diluted golden totals", () =
       position: expect.objectContaining({
         securityId: "lumen-security-restricted-award",
       }),
-      vesting: { kind: "resolved", vestedQuantity: "25000", unvestedQuantity: "0" },
+      vesting: {
+        kind: "resolved",
+        vestedQuantity: "25000",
+        unvestedQuantity: "0",
+      },
     }),
   );
   expect(
@@ -253,15 +262,19 @@ it("composes the Lumen vesting, financing and fully diluted golden totals", () =
   expect(accepted(records, "2025-03-15").asConverted.total.kind).toBe(
     "unavailable",
   );
-  expect(accepted(records, "2025-05-01").asConverted.total.kind).toBe("complete");
+  expect(accepted(records, "2025-05-01").asConverted.total.kind).toBe(
+    "complete",
+  );
 });
 
 it("retains unknown terms, unresolved rights and exact native quantities", () => {
-  const unknownCommon = { ...common };
-  delete unknownCommon.initial_shares_authorized;
+  const nonApplicable = {
+    ...common,
+    initial_shares_authorized: "NOT APPLICABLE",
+  };
   const table = accepted([
     issuer,
-    unknownCommon,
+    nonApplicable,
     preferred,
     ...base.slice(3),
     stock("large", "9007199254740993"),
@@ -274,6 +287,7 @@ it("retains unknown terms, unresolved rights and exact native quantities", () =>
       date: first,
       security_law_exemptions: [],
       exercise_triggers: [],
+      purchase_price: price,
     },
     {
       id: "unallocated",
@@ -284,16 +298,21 @@ it("retains unknown terms, unresolved rights and exact native quantities", () =>
     },
   ]);
   expect(table.stockClasses.map(({ authorization }) => authorization)).toEqual([
-    expect.objectContaining({ kind: "unknown", sourceId: "common" }),
+    expect.objectContaining({ kind: "not-applicable", sourceId: "common" }),
     expect.objectContaining({ kind: "unlimited", sourceId: "preferred" }),
   ]);
+  expect(table.issuerAuthorization).toMatchObject({
+    kind: "unknown",
+    sourceId: "issuer",
+  });
   expect(table.outstanding.totalShares).toBe("9007199254740993");
   expect(table.asConverted.total).toMatchObject({
     kind: "complete",
     equivalent: "9007199254740993",
   });
   expect(table.fullyDiluted.total).toEqual({ kind: "unavailable" });
-  expect(table.fullyDiluted.byHolder.map(({ percentage }) => percentage)).toEqual([
+  const dilutedByHolder = table.fullyDiluted.byHolder;
+  expect(dilutedByHolder.map(({ percentage }) => percentage)).toEqual([
     null,
     null,
   ]);
@@ -313,6 +332,106 @@ it("retains unknown terms, unresolved rights and exact native quantities", () =>
       shares: "5",
     }),
   );
+});
+
+it("reconciles a pending delivery and reports replay failures without inventing shares", () => {
+  const award = {
+    id: "issue-rsu",
+    object_type: "TX_EQUITY_COMPENSATION_ISSUANCE",
+    security_id: "rsu",
+    stakeholder_id: "operator",
+    custom_id: "rsu",
+    date: first,
+    stock_plan_id: "pool",
+    compensation_type: "RSU",
+    early_exercisable: false,
+    expiration_date: null,
+    security_law_exemptions: [],
+    termination_exercise_windows: [],
+    quantity: "5",
+    vestings: [
+      { date: first, amount: "3" },
+      { date: "2024-05-01", amount: "2" },
+    ],
+  };
+  const records = [
+    ...base,
+    stock("direct", "10"),
+    {
+      id: "pool",
+      object_type: "STOCK_PLAN",
+      plan_name: "Fictional common plan",
+      initial_shares_reserved: "12",
+      stock_class_ids: ["common"],
+    },
+    {
+      id: "release",
+      object_type: "TX_EQUITY_COMPENSATION_RELEASE",
+      date: second,
+      security_id: "rsu",
+      quantity: "3",
+      release_price: price,
+      settlement_date: third,
+      resulting_security_ids: ["delivery"],
+    },
+    stock("delivery", "3", "common", "operator", third),
+  ];
+  const pending = accepted([...records, award], second);
+  const delivered = accepted([...records, award], third);
+  expect(pending.outstanding.totalShares).toBe("10");
+  expect(delivered.outstanding.totalShares).toBe("13");
+  expect(pending.fullyDiluted.entries).toContainEqual(
+    expect.objectContaining({
+      kind: "pending-delivery",
+      shares: "3",
+      settlesOn: third,
+      resultSecurityIds: ["delivery"],
+      sourceIds: ["release", "issue-rsu"],
+    }),
+  );
+  expect(delivered.fullyDiluted.entries.map(({ kind }) => kind)).not.toContain(
+    "pending-delivery",
+  );
+
+  // 10 founder shares + 5 operator entitlements + 7 unassigned shares = 22.
+  for (const table of [pending, delivered]) {
+    expect(table.fullyDiluted.total).toMatchObject({ equivalent: "22" });
+    expect(
+      table.fullyDiluted.byHolder.map(({ id, percentage }) => [id, percentage]),
+    ).toEqual([
+      ["founder", "500/11"],
+      ["operator", "250/11"],
+      [null, "350/11"],
+    ]);
+    expect(table.fullyDiluted.byClass).toMatchObject([
+      { id: "common", percentage: "100", knownTotal: { equivalent: "22" } },
+    ]);
+  }
+
+  const unresolved = accepted(
+    [...records, { ...award, vestings: [{ date: "2024-05-01", amount: "5" }] }],
+    second,
+  );
+  expect(unresolved.vesting).toMatchObject({
+    ok: false,
+    code: "insufficient_vested_award",
+    sourceId: "release",
+  });
+  expect(unresolved.fullyDiluted).toMatchObject({
+    total: { kind: "unavailable" },
+    replayProblems: [
+      {
+        stage: "awardVesting",
+        code: "insufficient_vested_award",
+        sourceId: "release",
+      },
+    ],
+  });
+  expect(unresolved.outstanding.totalShares).toBe("10");
+  expect(unresolved.asConverted.total).toMatchObject({
+    kind: "complete",
+    equivalent: "10",
+  });
 });
 
 it("handles a valid empty ledger and denies invalid inputs", () => {
@@ -338,7 +457,9 @@ it("handles a valid empty ledger and denies invalid inputs", () => {
   expect(
     buildCapTable(base, first, "estimate" as CapTableDilutionPolicy),
   ).toMatchObject({ ok: false, code: "invalid_dilution_policy" });
-  expect(buildCapTable([...base, stock("fractional", "1.5")], first, policy)).toMatchObject({
+  const fractional = stock("fractional", "1.5");
+  const invalid = buildCapTable([...base, fractional], first, policy);
+  expect(invalid).toMatchObject({
     ok: false,
     code: "invalid_stock_quantity",
     sourceId: "issue-fractional",

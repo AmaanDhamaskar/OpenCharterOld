@@ -70,7 +70,10 @@ function summarizeStock(
   const holdingsByHolder = new Map<string, ClassHolding[]>();
   let totalShares = 0n;
   const byClass = [...classes].map(([id, holders]) => {
-    const shares = [...holders.values()].reduce((sum, value) => sum + value, 0n);
+    const shares = [...holders.values()].reduce(
+      (sum, value) => sum + value,
+      0n,
+    );
     totalShares += shares;
     const holdings: ClassHolding[] = [...holders]
       .sort(([left], [right]) => compareText(left, right))

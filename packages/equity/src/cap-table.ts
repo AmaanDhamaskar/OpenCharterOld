@@ -102,7 +102,9 @@ export function buildCapTable(
     replayProblems,
     unpricedInstruments,
   } = buildDilutedPositions(instruments, {
-    awardVesting: vesting.ok ? { ok: true, value: vesting.value.awards } : vesting,
+    awardVesting: vesting.ok
+      ? { ok: true, value: vesting.value.awards }
+      : vesting,
     plans,
     warrants,
   });
