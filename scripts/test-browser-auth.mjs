@@ -360,7 +360,7 @@ async function run() {
   cancellation.signal.throwIfAborted();
   const projectId = `opencharter-auth-${randomBytes(10).toString("hex")}`;
   const authJwtSecret = randomBytes(32).toString("hex");
-  const projectSetup = { ...setup, authJwtSecret };
+  const disposableProjectOptions = { ...setup, authJwtSecret };
   const workdir = await realpath(
     await mkdtemp(join(tmpdir(), `${projectId}-`)),
   );
@@ -375,7 +375,7 @@ async function run() {
     await withBrowserSupabase(
       workdir,
       projectId,
-      projectSetup,
+      disposableProjectOptions,
       async () => {
         const { apiPort, dbPort, mailPort, smtpPort } = ports;
         if (
@@ -419,7 +419,7 @@ async function run() {
           workdir,
           ["status", "--output", "json"],
           "Could not read the disposable project status.",
-          projectSetup,
+          disposableProjectOptions,
         );
         const { anonKey, serviceKey } = readBrowserCredentials(
           status,

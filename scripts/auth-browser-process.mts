@@ -13,8 +13,7 @@ export function authBrowserWorkerMode(source: NodeJS.ProcessEnv) {
   const withExtraction = source.OPENCHARTER_AUTH_BROWSER_EXTRACTION === "1";
   return {
     withExtraction,
-    withVault:
-      withExtraction || source.OPENCHARTER_AUTH_BROWSER_WORKER === "1",
+    withVault: withExtraction || source.OPENCHARTER_AUTH_BROWSER_WORKER === "1",
   };
 }
 
