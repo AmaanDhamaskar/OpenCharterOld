@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T147-simulator-design |
 | Base | milestone/M2 |
 | Depends on | T41, T44, T130 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — The simulator guide calls for rolling digit changes, while the same guide prohibits motion on first paint. T130 and T41 clear stale results and render a fresh table. Document this deliberate choice.
+
+- in_progress — Assigned a documentation-only design reconciliation. Verify observed first-paint behavior, absence of stale comparisons and existing motion checks against the source before recording the decision.
