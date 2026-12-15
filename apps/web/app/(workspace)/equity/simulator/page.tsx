@@ -51,7 +51,11 @@ export default async function SimulatorPage({
           Back to Equity
         </Link>
         {canManagePrivateScenarios && (
-          <Link href={savedScenariosPath} prefetch={false} className="oc-button">
+          <Link
+            href={savedScenariosPath}
+            prefetch={false}
+            className="oc-button"
+          >
             Private scenario library
           </Link>
         )}

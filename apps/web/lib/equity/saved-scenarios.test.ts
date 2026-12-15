@@ -137,6 +137,9 @@ it("checks audited recovery candidates without sending a second save", async () 
     status: "matched",
     id: candidateId,
   });
-  expect(mocks.recover).toHaveBeenCalledExactlyOnceWith(intent.save, candidateId);
+  expect(mocks.recover).toHaveBeenCalledExactlyOnceWith(
+    intent.save,
+    candidateId,
+  );
   expect(mocks.save).not.toHaveBeenCalled();
 });

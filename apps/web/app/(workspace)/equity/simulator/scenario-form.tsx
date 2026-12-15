@@ -93,7 +93,10 @@ export function ScenarioForm({
             initialKind={kind}
             onEdit={() => setOutcome(null)}
           />
-          <details open={exit ? true : undefined} className="grid min-w-0 gap-2">
+          <details
+            open={exit ? true : undefined}
+            className="grid min-w-0 gap-2"
+          >
             <summary className="cursor-pointer font-semibold">
               Optional exit terms
             </summary>

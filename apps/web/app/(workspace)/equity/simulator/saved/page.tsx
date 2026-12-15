@@ -25,9 +25,9 @@ import { ScenarioComparison } from "./comparison";
 
 const libraryQuery = z.union([
   z.strictObject({ id: scenarioId, edit: z.literal("duplicate").optional() }),
-  z.strictObject({ before: scenarioId, after: scenarioId }).refine(
-    ({ before, after }) => before !== after,
-  ),
+  z
+    .strictObject({ before: scenarioId, after: scenarioId })
+    .refine(({ before, after }) => before !== after),
   z.strictObject({
     cursor: scenarioId.optional(),
     first: scenarioId.optional(),

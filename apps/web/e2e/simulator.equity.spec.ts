@@ -400,8 +400,12 @@ test("saves, reopens, edits and compares private copies", async ({
     `);
   const readLedger = () =>
     authEnvironment.query(`
-      select (select count(*) from public.ocf_objects where company_id = '${companyId}'),
-             (select count(*) from public.equity_postings where company_id = '${companyId}');
+      select concat(
+        (select md5(jsonb_agg(to_jsonb(o) order by o.id)::text)
+          from public.ocf_objects o where company_id = '${companyId}'),
+        (select md5(jsonb_agg(to_jsonb(p) order by p.ledger_revision)::text)
+          from public.equity_postings p where company_id = '${companyId}')
+      );
     `);
   const initialLedger = readLedger();
 
@@ -496,6 +500,10 @@ test("saves, reopens, edits and compares private copies", async ({
   await expect(added).toContainText("Added");
   await expect(removed).toContainText("Removed");
   await expect(removed).toContainText("Absent");
+  const founders = differences.getByRole("row", { name: "founders" });
+  await expect(founders.getByRole("cell").last()).toContainText(
+    "Exact -41500772500000/330120435595892 pp",
+  );
   const tableScroll = page.getByRole("region", {
     name: "Closing differences by holder",
   });
@@ -514,7 +522,7 @@ test("saves, reopens, edits and compares private copies", async ({
     second.getByText("18394930", { exact: true }).first(),
   ).toBeVisible();
 
-  const other = await browser.newPage();
+  const other = await browser.newPage({ baseURL: page.url() });
   await signIn(other, colleague);
   await other.goto(library);
   await expect(
@@ -568,9 +576,9 @@ test("saves, reopens, edits and compares private copies", async ({
   await expect(
     page.getByText("17946273", { exact: true }).first(),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Edit a duplicate" })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("link", { name: "Edit a duplicate" }),
+  ).toHaveCount(0);
   expect(readCopies()).toBe(confirmedCopies);
   expect(readLedger()).toBe(laterLedger);
 });

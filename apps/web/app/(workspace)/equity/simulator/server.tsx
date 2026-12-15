@@ -135,7 +135,9 @@ export function confirmSimulation(
         );
         const original = scenarios[0];
         if (original.metadata.ledger_revision !== revision)
-          return { error: "The saved opening changed. Reopen the private copy." };
+          return {
+            error: "The saved opening changed. Reopen the private copy.",
+          };
         savedBaseline = original.envelope.inputs.baseline;
       } catch {
         return { error: "This private copy is unavailable." };
