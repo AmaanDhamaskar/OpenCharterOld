@@ -37,3 +37,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #167 at 7afbd35. Hosted run 49462968163 passed. Fresh independent review assigned.
 
 - changes_requested — A simultaneous matching revocation can mask rollback of the exact decision. Require the committed T81 audit identity.
+
+- changes_requested — Fix 1 assigned. Check the exact durable T81 audit via the same caller and company before final state confirmation. Use only tenant and opaque audit selectors. Keep personal details out of URLs.
