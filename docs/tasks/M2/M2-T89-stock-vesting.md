@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T89-stock-vesting |
 | Base | milestone/M2 |
 | Depends on | T16, T18, T75 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — A partial movement from a consolidation can prove the vesting totals without proving the source for each share.
 
 - changes_requested — Fix 1 assigned. Separate exact vesting from unresolved origin allocation and preserve uncertainty through successor chains including consolidations with ordinary stock.
+
+- in_review — PR #170 at 401fe8f. Hosted run 49467779100 passed. Round 2 assigned after an unrelated development server timeout cleared on retry.
