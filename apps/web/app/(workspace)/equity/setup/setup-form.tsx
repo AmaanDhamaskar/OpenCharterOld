@@ -36,11 +36,17 @@ type PreviewAction = (kind: SetupKind, form: FormData) => Promise<SetupPreview>;
 type Confirmable = Extract<SetupPreview, { confirmAction: unknown }>;
 
 const recoveryId = z.uuid();
+const recoveryChanged = "opencharter:setup-recovery-changed";
 
-function storedSubmission(key: string) {
+function recoveryReferences(saved: string | null) {
+  const references = (saved ?? "").split("\n");
+  const valid = references.filter((id) => recoveryId.safeParse(id).success);
+  return [...new Set(valid)];
+}
+
+function storedRecovery(key: string) {
   try {
-    const saved = recoveryId.safeParse(sessionStorage.getItem(key));
-    return saved.success ? saved.data : null;
+    return sessionStorage.getItem(key);
   } catch {
     return null;
   }
@@ -48,13 +54,28 @@ function storedSubmission(key: string) {
 
 function subscribeToStorage(notify: () => void) {
   window.addEventListener("storage", notify);
-  return () => window.removeEventListener("storage", notify);
+  window.addEventListener(recoveryChanged, notify);
+  return () => {
+    window.removeEventListener("storage", notify);
+    window.removeEventListener(recoveryChanged, notify);
+  };
+}
+
+function saveRecovery(key: string, submissionId: string) {
+  const saved = recoveryReferences(sessionStorage.getItem(key));
+  if (!saved.includes(submissionId)) {
+    sessionStorage.setItem(key, [...saved, submissionId].join("\n"));
+  }
 }
 
 function clearRecovery(key: string, submissionId: string) {
   try {
-    if (sessionStorage.getItem(key) !== submissionId) return false;
-    sessionStorage.removeItem(key);
+    const saved = recoveryReferences(sessionStorage.getItem(key));
+    if (!saved.includes(submissionId)) return true;
+    const remaining = saved.filter((id) => id !== submissionId);
+    if (remaining.length) sessionStorage.setItem(key, remaining.join("\n"));
+    else sessionStorage.removeItem(key);
+    window.dispatchEvent(new Event(recoveryChanged));
     return true;
   } catch {
     return false;
@@ -79,10 +100,12 @@ function SetupRecovery({
   storageKey,
   submissionId,
   recoveryAction,
+  reloadAfterClear,
 }: {
   storageKey: string;
   submissionId: string;
   recoveryAction: SetupRecoveryAction;
+  reloadAfterClear: boolean;
 }) {
   const [clearFailed, setClearFailed] = useState(false);
 
@@ -100,9 +123,11 @@ function SetupRecovery({
   );
   const receipt = result?.status === "confirmed" ? result.receipt : null;
 
+  const headingId = `setup-recovery-${submissionId}`;
+
   return (
-    <section aria-labelledby="setup-recovery" className="grid gap-3">
-      <h2 id="setup-recovery" className="text-lg font-semibold">
+    <section aria-labelledby={headingId} className="grid gap-3">
+      <h2 id={headingId} className="text-lg font-semibold">
         Recover setup submission
       </h2>
       <p className="wrap-anywhere">{`Submission ${submissionId}.`}</p>
@@ -117,12 +142,12 @@ function SetupRecovery({
             variant="quiet"
             className="w-fit"
             onClick={() => {
-              if (clearRecovery(storageKey, submissionId))
-                window.location.reload();
-              else setClearFailed(true);
+              if (!clearRecovery(storageKey, submissionId))
+                setClearFailed(true);
+              else if (reloadAfterClear) window.location.reload();
             }}
           >
-            Continue to setup
+            {reloadAfterClear ? "Continue to setup" : "Clear reference"}
           </Button>
           {clearFailed && (
             <p role="alert">
@@ -141,7 +166,7 @@ function SetupRecovery({
           {!pending && result?.status === "unconfirmed" && (
             <p role="alert">
               The submission is still unconfirmed. The reference is saved in
-              this tab. Check again to continue.
+              this tab. You can check again later.
             </p>
           )}
         </>
@@ -155,11 +180,13 @@ function Confirmation({
   edit,
   storageKey,
   onSubmission,
+  startBlankProposal,
 }: {
   preview: Confirmable;
   edit: () => void;
   storageKey: string;
   onSubmission: (submissionId: string) => void;
+  startBlankProposal: () => void;
 }) {
   async function confirm(
     current: SetupOutcome | null,
@@ -172,14 +199,7 @@ function Confirmation({
       return current;
 
     try {
-      const saved = storedSubmission(storageKey);
-      if (saved && saved !== preview.submissionId) {
-        return {
-          status: "error",
-          message: "Reload setup to recover the existing submission.",
-        };
-      }
-      sessionStorage.setItem(storageKey, preview.submissionId);
+      saveRecovery(storageKey, preview.submissionId);
       onSubmission(preview.submissionId);
     } catch {
       if (current) return { ...current, retryFailed: true };
@@ -262,13 +282,21 @@ function Confirmation({
       {outcome?.status === "uncertain" && (
         <div role="alert" className="grid gap-2 wrap-anywhere">
           <p>{`Submission unconfirmed. Submission ${outcome.submissionId}.`}</p>
-          <p>
-            Retry this submission or check its status when you return to setup.
-          </p>
+          <p>The reference is saved in this tab for later checks.</p>
           {outcome.retryFailed && (
             <p>The retry could not confirm the original submission.</p>
           )}
         </div>
+      )}
+      {outcome?.status === "uncertain" && (
+        <Button
+          variant="quiet"
+          className="w-fit"
+          disabled={pending}
+          onClick={startBlankProposal}
+        >
+          Start a blank proposal
+        </Button>
       )}
       {outcome?.status === "error" && <p role="alert">{outcome.message}</p>}
       {outcome && outcome.status !== "uncertain" && (
@@ -290,6 +318,7 @@ function Editor({
   directoryAction,
   storageKey,
   onSubmission,
+  startBlankProposal,
   children,
 }: {
   kind: SetupKind;
@@ -299,6 +328,7 @@ function Editor({
   directoryAction: DirectoryAction;
   storageKey: string;
   onSubmission: (submissionId: string) => void;
+  startBlankProposal: () => void;
   children: ReactNode;
 }) {
   const [showPreview, setShowPreview] = useState(false);
@@ -373,6 +403,7 @@ function Editor({
           edit={() => setShowPreview(false)}
           storageKey={storageKey}
           onSubmission={onSubmission}
+          startBlankProposal={startBlankProposal}
         />
       )}
     </>
@@ -396,59 +427,89 @@ export function SetupForm({
   directoryAction: DirectoryAction;
   recoveryAction: SetupRecoveryAction;
 }) {
-  const [kind, setKind] = useState<SetupKind>(kinds[0] ?? "issuer");
+  const initialKind = kinds[0] ?? "issuer";
+  const [kind, setKind] = useState<SetupKind>(initialKind);
   const [activeSubmission, setActiveSubmission] = useState<string>();
+  const [draftNumber, setDraftNumber] = useState(0);
+  const editor = useRef<HTMLDivElement>(null);
   const storageKey = `opencharter.equity.setup:${recoveryScope}`;
   const saved = useSyncExternalStore(
     subscribeToStorage,
-    () => storedSubmission(storageKey),
+    () => storedRecovery(storageKey),
     () => undefined,
   );
-  if (saved === undefined) return null;
-  if (saved && saved !== activeSubmission) {
-    return (
-      <SetupRecovery
-        key={saved}
-        storageKey={storageKey}
-        submissionId={saved}
-        recoveryAction={recoveryAction}
-      />
-    );
+
+  useEffect(() => {
+    if (draftNumber) {
+      editor.current
+        ?.querySelector<HTMLElement>('input:not([type="hidden"]), select')
+        ?.focus();
+    }
+  }, [draftNumber]);
+
+  function startBlankProposal() {
+    setActiveSubmission(undefined);
+    setKind(initialKind);
+    setDraftNumber((number) => number + 1);
   }
+
+  if (saved === undefined) return null;
+  const references = recoveryReferences(saved).filter(
+    (id) => id !== activeSubmission,
+  );
+  const showEditor = draftNumber > 0 || references.length === 0;
 
   return (
     <div className="grid min-w-0 max-w-2xl gap-5">
-      <Editor
-        key={kind}
-        kind={kind}
-        classes={classes}
-        canUseDirectory={canUseDirectory}
-        previewAction={previewAction}
-        directoryAction={directoryAction}
-        storageKey={storageKey}
-        onSubmission={setActiveSubmission}
-      >
-        {kinds.length > 1 && (
-          <label className="grid gap-1">
-            Record type
-            <select
-              className="oc-field w-full min-w-0"
-              value={kind}
-              onChange={(event) => {
-                const next = event.target.value;
-                const selected = kinds.find((value) => value === next);
-                if (selected) setKind(selected);
-              }}
-            >
-              {kinds.map((value) => (
-                <option key={value} value={value}>
-                  {labels[value]}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </Editor>
+      {references.map((submissionId) => (
+        <SetupRecovery
+          key={submissionId}
+          storageKey={storageKey}
+          submissionId={submissionId}
+          recoveryAction={recoveryAction}
+          reloadAfterClear={!showEditor && references.length === 1}
+        />
+      ))}
+      {showEditor ? (
+        <div ref={editor}>
+          <Editor
+            key={`${kind}:${draftNumber}`}
+            kind={kind}
+            classes={classes}
+            canUseDirectory={canUseDirectory}
+            previewAction={previewAction}
+            directoryAction={directoryAction}
+            storageKey={storageKey}
+            onSubmission={setActiveSubmission}
+            startBlankProposal={startBlankProposal}
+          >
+            {kinds.length > 1 && (
+              <label className="grid gap-1">
+                Record type
+                <select
+                  className="oc-field w-full min-w-0"
+                  value={kind}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    const selected = kinds.find((value) => value === next);
+                    if (selected) setKind(selected);
+                  }}
+                >
+                  {kinds.map((value) => (
+                    <option key={value} value={value}>
+                      {labels[value]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </Editor>
+        </div>
+      ) : (
+        <Button variant="quiet" className="w-fit" onClick={startBlankProposal}>
+          Start a blank proposal
+        </Button>
+      )}
     </div>
   );
 }
