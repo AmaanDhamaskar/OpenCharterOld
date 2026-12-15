@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T126-posting-status |
 | Base | milestone/M2 |
 | Depends on | T23, T56, T67, T78, T88, T115, T116, T122 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 requires isolated SQL coverage for a changed membership version with the same administrator role and membership ID. Fix 1 queued.
 
 - changes_requested — Fix 1 assigned at 2131ba0. Test old and new versions of an unchanged administrator membership UUID with rollback-only fixtures.
+
+- in_review — PR #206 at 3526320. Hosted run 49516234517 passed. Independent review 2 assigned. Verify old and changed versions of the same administrator grant against a historical posting.
