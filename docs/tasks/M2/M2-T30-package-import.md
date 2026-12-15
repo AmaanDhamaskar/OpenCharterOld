@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T12, T28, T29.
 
 - todo — Use T77 for authenticated proposal submission. The browser must preserve exact package bytes.
+
+- todo — Ready after T29. Use /equity/import with explicit selection of manifest and sibling JSON files, preserving exact bytes. Use T77 and the T29 /equity/review queue. T35 owns the dashboard.

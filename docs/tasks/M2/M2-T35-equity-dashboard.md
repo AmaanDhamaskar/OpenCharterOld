@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Own the common Equity entry point. Link authorized users to /equity/download with prefetch disabled and the T29 review page. Coordinate import, setup and simulator links with the respective routes. Keep T73 evidence checks and withhold incomplete data.
 
 - todo — Render T128 from a current T80 read with T73 evidence. T35 owns as-of control, live checks, financing, company record, navigation and browser tests. Link /equity/review and /equity/download without prefetch.
+
+- todo — Keep the Equity heading and existing workspace guards. Include authorized links to /equity/review and /equity/download without prefetch. Add /equity/import, /equity/setup and admin /equity/holder-access when available. T41 owns the simulator route.
