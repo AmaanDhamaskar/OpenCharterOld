@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T144-setup-recovery |
 | Base | milestone/M2 |
 | Depends on | T32, T138 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #238 at 423ccd0. Hosted run 49598004653 passed. Independent review assigned. Verify the original UUID survives a separate proposal and scope changes, without resubmission or duplicate posting.
 
 - in_review — APPROVE. Hosted run 49598004653 passed. Round 1 approved. Setup retains unresolved references for separate status checks after a new proposal. Browser and database checks verified no duplicate submission after loss before dispatch or a grant change.
+
+- done — PR #238 squash-merged at a659efd. Round 1 approved. Setup retains unresolved references for separate status checks after a new proposal. Browser and database checks verified no duplicate submission after loss before dispatch or a grant change.
