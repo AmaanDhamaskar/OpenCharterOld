@@ -230,6 +230,28 @@ describe("listPrivateScenarios", () => {
       code: "changed",
     });
   });
+
+  it("rejects a rotated bearer during the metadata RPC", async () => {
+    rpc = () => {
+      verify.mockResolvedValue({ ...session, bearer: "Bearer fake-rotated" });
+      return receipt([metadata]);
+    };
+    await expect(listPrivateScenarios(selection)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+    expect(rpcCalls()).toHaveLength(1);
+  });
+
+  it("rejects a workspace switch during the metadata RPC", async () => {
+    rpc = () => {
+      verify.mockResolvedValue({ ...session, companyId: id(51) });
+      return receipt([metadata]);
+    };
+    await expect(listPrivateScenarios(selection)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    expect(rpcCalls()).toHaveLength(1);
+  });
 });
 
 describe("openPrivateScenario", () => {
