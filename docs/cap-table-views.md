@@ -3,8 +3,8 @@
 Import `CapTableViews` from `apps/web/components/equity/cap-table` into a Next.js
 Server Component. Pass the successful `buildCapTable` value from
 `@opencharter/equity/server`. For an authorized request with an unavailable
-calculation, pass `null` to show a generic message. The view does not fetch,
-authorize, cache or mutate ledger data.
+calculation, pass `null` to show a generic message. The component renders only
+the supplied result.
 
 T35 owns the protected dashboard route, date control, fresh company and Equity
 access checks, the T80 complete ledger read, T73 evidence checks and links,
@@ -30,7 +30,8 @@ stay on the server. See [the cap table API](cap-table.md) and the
   text required by the tables. The full result, OCF records, financing
   details and raw diagnostics stay in the Server Component. Numeric text
   uses the engine’s supplied strings, including fractions. Decorative bars
-  scale those same percentages to visual width in CSS.
+  use SVG coordinates and stylesheet colors so they work with the production
+  Content Security Policy. Long ratios remain available as text.
 
 Tables use native captions, column, row and row-group headers, and total
 footers. Each scroll region is keyboard-focusable and has a visible outline.

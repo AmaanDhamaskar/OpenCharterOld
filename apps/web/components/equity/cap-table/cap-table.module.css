@@ -125,8 +125,6 @@
   background: var(--oc-outline-subtle);
 }
 
-.track span {
-  display: block;
-  block-size: 100%;
-  background: var(--oc-outline);
+.track rect {
+  fill: var(--oc-outline);
 }

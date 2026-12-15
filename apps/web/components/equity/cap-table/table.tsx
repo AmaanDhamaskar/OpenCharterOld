@@ -27,13 +27,20 @@ export function ScrollTable({
 
 export function Percentage({ value }: { value: string | null }) {
   if (value === null) return <span className={styles.note}>Unavailable</span>;
+  const fraction = /^(\d{1,30})(?:\/([1-9]\d{0,29}))?$/.exec(value);
   return (
     <span className={styles.percentage}>
       <bdi>{value}%</bdi>
-      {/^\d+(?:\/[1-9]\d*)?$/.test(value) && (
-        <span className={styles.track} aria-hidden="true">
-          <span style={{ inlineSize: `calc(1% * ${value})` }} />
-        </span>
+      {fraction && (
+        <svg
+          className={styles.track}
+          aria-hidden="true"
+          focusable="false"
+          viewBox={`0 0 ${fraction[2] ?? "1"}00 4`}
+          preserveAspectRatio="none"
+        >
+          <rect width={fraction[1]} height="4" />
+        </svg>
       )}
     </span>
   );

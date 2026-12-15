@@ -150,6 +150,9 @@ it("uses exact fractional equivalents and escapes duplicate holder and class lab
   expect(html).toContain('scope="row"');
   expect(html).toContain('scope="rowgroup"');
   expect(normalized).toContain('aria-hidden="true"');
+  expect(normalized).toContain('viewBox="0 0 2900 4"');
+  expect(normalized).toContain('<rect width="900" height="4"');
+  expect(html).not.toContain('style="');
 });
 
 it("withholds incomplete dilution totals while retaining known quantities and reasons", () => {
