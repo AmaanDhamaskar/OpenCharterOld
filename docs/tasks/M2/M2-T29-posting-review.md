@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T29-posting-review |
 | Base | milestone/M2 |
-| Depends on | T22, T25, T26, T28, T57, T60, T67, T69, T73, T78, T80, T126 |
+| Depends on | T22, T25, T26, T28, T57, T60, T67, T69, T73, T78, T80, T126, T127 |
 | Requirements | EQ-1, EQ-2, EQ-4, EQ-5, EQ-8, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use the verified T80 grant and revision for T67 and the T73 review snapshot.
 
 - todo — Use T126 for read-only historical posting status and T67 for the decision. Keep unconfirmed results distinct. Require a separate explicit action and fresh checks for any further execution.
+
+- todo — Render the verified T127 review. Bind explicit confirmation to its exact identity and summary in trusted server code. Use T78 for decisions and T67 and T126 for separate read-only recovery.
