@@ -1,0 +1,42 @@
+# M3-T42 Build an accessible streaming assistant panel
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T42-assistant-panel |
+| Base | milestone/M3 |
+| Depends on | T39 |
+| Requirements | AG-1, AG-2, AG-5, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Render verified progress, grounded answers, draft labels, evidence, interruptions and failures.
+
+## Scope
+
+apps/web/components/agent, tests and docs/agent-panel.md. Standalone controlled panel with injected transport. No shared shell changes.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Match DESIGN.md and shared components. Provide explicit workspace and question controls, bounded stream handling, accessible status, keyboard focus, cancellation, retry and reduced-motion behavior. Show incomplete information clearly. Use typed trusted links for citations, plain untrusted text and deliberate confirmation for proposals. No approval or execution from chat.
+- [ ] Test supported and compact layouts, hostile content, stale sessions, cancellation and interleaved responses, missing citations, malformed output, draft labels, focus and status announcements. Clear data on identity or context changes.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Build panel behavior separately from shared navigation.

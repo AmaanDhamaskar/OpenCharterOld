@@ -1,0 +1,42 @@
+# M3-T41 Broker authenticated assistant streams from the web server
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T41-web-agent-route |
+| Base | milestone/M3 |
+| Depends on | T39, T40 |
+| Requirements | AG-1, AG-2, AG-5, AG-6, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Let a signed-in user request one run in their verified workspace and receive only bound output.
+
+## Scope
+
+apps/web/lib/agent transport and apps/web/app/api/agent route, tests and docs/agent-web.md. Use the existing deployment-controlled private worker configuration. No browser app shell changes.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Require same-origin, bounded POST with CSRF protection, live verified identity, current company, exact grant and selected workspace. Derive authority and trusted selections on the server, reject untrusted IDs or approval instructions and use the private authenticated route. Validate order, size and closure of responses, abort upstream on disconnect and recheck access before releasing sensitive results.
+- [ ] Test mixed tenant and compromised upstream, session changes, privilege, expired and absent authority, malformed streams, timeout, cancellation and error redaction. Keep questions out of URLs, client caches and logs. No direct browser access to the worker.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Guard both sides of the server boundary.

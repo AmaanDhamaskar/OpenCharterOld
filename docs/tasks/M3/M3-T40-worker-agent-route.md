@@ -1,0 +1,42 @@
+# M3-T40 Serve scoped interactive runs on the private worker
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T40-worker-agent-route |
+| Base | milestone/M3 |
+| Depends on | T28, T29, T36, T39 |
+| Requirements | AG-1, AG-2, AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Run the verified graph through an explicit private worker route with bounded streams and cancellation.
+
+## Scope
+
+apps/worker/src/agent/http, worker route registration and docs/agent-private-route.md. No service credential in web requests or new public listener.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Require existing private transport authentication and a live actor session matching trusted company, grant and workspace. Register the exact run, bind selected sources to authority and refuse effects beyond pending proposal. Recheck current access around asynchronous tools and all data-bearing output. Emit only validated T39 messages. Default disabled, no caching or payload logging.
+- [ ] Test invalid callers, mixed sessions, stale grants during output, unauthorized proposal attempts, size, deadline, abort, malformed frame and lost final response. Verify other worker handlers remain isolated and the server exposes no internal identifiers beyond authorized citations.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Keep model and service credentials in the worker.

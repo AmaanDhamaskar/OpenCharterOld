@@ -1,0 +1,42 @@
+# M3-T38 Consume fenced jobs and resume approved work
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T38-worker-poller |
+| Base | milestone/M3 |
+| Depends on | T29, T30, T35, T37 |
+| Requirements | AG-1, AG-3, AG-4, AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Run a private, explicitly configured agent worker alongside existing extraction services.
+
+## Scope
+
+apps/worker/src/agent/poller, worker startup integration, tests and docs/agent-polling.md. No UI, network listener or changes to other worker permissions.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use a fixed configured company, bounded concurrency, leases, cancellation, retry limits and safe shutdown. Dispatch the verified job kind to the matching graph, recheck access at every sensitive boundary and use the exact receipt to finish. No persisted user sessions. Refuse unavailable user-only reads. Handle interrupted approval and resume without replaying effects.
+- [ ] Exercise disabled startup, bad config, competing pollers, stale lease, crash and recovery, attempts exhausted, account or enrollment changes, typed failures and graceful shutdown. Verify existing worker startup and extraction restart coverage remains green.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Enable background execution only by explicit configuration.

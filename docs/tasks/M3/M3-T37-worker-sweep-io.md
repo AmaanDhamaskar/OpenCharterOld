@@ -1,0 +1,42 @@
+# M3-T37 Bind scheduled work to authorized facts and finding receipts
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T37-worker-sweep-io |
+| Base | milestone/M3 |
+| Depends on | T32, T33, T34, T36 |
+| Requirements | AG-3, AG-4, AG-9, ROLE-4, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Connect scheduled runs to read-only nonprivileged detection inputs and idempotent finding storage.
+
+## Scope
+
+apps/worker/src/agent/sweeps, tests and docs/sweep-worker.md. No database permission expansion or web routes.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the enrolled company, sweep, grant and event from the verified job. Load only eligible complete source sets, recheck live enrollment, apply bounded scans and fail closed on partial data. Use narrow worker RPCs for filing and deduplication with verified commit receipts. Keep unreadable evidence, secrets and privileged records outside explanations, findings and logs.
+- [ ] Test both sweeps end to end with realistic adapters, stale leases, malformed or mixed tenants, disabled schedule, rolled-back responses, loss of authority mid-run, duplicate work and unsupported source limits. Document retry and partial scan behavior.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Wire trusted scheduled reads independently of the web session.

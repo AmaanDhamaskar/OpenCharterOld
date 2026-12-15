@@ -1,0 +1,42 @@
+# M3-T36 Load authorized read tools and exact citations in the worker
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T36-worker-run-inputs |
+| Base | milestone/M3 |
+| Depends on | T17, T23, T24, T25 |
+| Requirements | AG-1, AG-2, AG-6, ROLE-4, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Connect interactive skills to the actual scoped Equity, vault and Compliance record at one verified grant.
+
+## Scope
+
+apps/worker/src/agent/readers and docs/agent-readers.md. Use existing private readers where available. No direct unscoped service access, bypass of document audit or new read RPC without separate task.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Implement bounded read adapters with explicit company and exact grant checks before and after access. Keep source identity server-owned, require complete revisions, exclude privileged and sealed material and use audited vault access. Verify provenance and derived citations. Do not persist a user's bearer or silently substitute service privileges.
+- [ ] Test representative trusted shapes and current integrations, cross-role scope, changed actor or revision, ambiguous source, pagination omission, cancellation, and content injection. Document any reads that require a fresh interactive session after restart.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Resolve evidence through approved application boundaries.

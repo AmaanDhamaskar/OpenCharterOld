@@ -329,6 +329,16 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T30](M3/M3-T30-agent-queue.md) | Lease tenant-scoped agent jobs durably | todo | `task/M3-T30-agent-queue` | 0 | Prefer pgmq where it meets the mandatory tenant policy. |
 | [M3-T31](M3/M3-T31-agent-schedules.md) | Schedule and target the first two workspace sweeps | todo | `task/M3-T31-agent-schedules` | 0 | Make both scheduled and relevant-event detection durable. |
 | [M3-T32](M3/M3-T32-agent-findings.md) | Deduplicate findings and preserve dismissals | todo | `task/M3-T32-agent-findings` | 0 | Give inboxes stable, source-backed rows. |
+| [M3-T33](M3/M3-T33-integrity-detector.md) | Detect incomplete or conflicting security evidence | todo | `task/M3-T33-integrity-detector` | 0 | Reconcile only facts that a reviewer can verify. |
+| [M3-T34](M3/M3-T34-compliance-detector.md) | Detect approaching and missed manual deadlines | todo | `task/M3-T34-compliance-detector` | 0 | Build the compliance sweep over the M1 tracker. |
+| [M3-T35](M3/M3-T35-sweep-graphs.md) | Run detection and explanation through bounded sweep graphs | todo | `task/M3-T35-sweep-graphs` | 0 | Keep findings useful with providers disabled. |
+| [M3-T36](M3/M3-T36-worker-run-inputs.md) | Load authorized read tools and exact citations in the worker | todo | `task/M3-T36-worker-run-inputs` | 0 | Resolve evidence through approved application boundaries. |
+| [M3-T37](M3/M3-T37-worker-sweep-io.md) | Bind scheduled work to authorized facts and finding receipts | todo | `task/M3-T37-worker-sweep-io` | 0 | Wire trusted scheduled reads independently of the web session. |
+| [M3-T38](M3/M3-T38-worker-poller.md) | Consume fenced jobs and resume approved work | todo | `task/M3-T38-worker-poller` | 0 | Enable background execution only by explicit configuration. |
+| [M3-T39](M3/M3-T39-agent-wire.md) | Define a bounded private assistant protocol | todo | `task/M3-T39-agent-wire` | 0 | Validate both sides before implementing streaming. |
+| [M3-T40](M3/M3-T40-worker-agent-route.md) | Serve scoped interactive runs on the private worker | todo | `task/M3-T40-worker-agent-route` | 0 | Keep model and service credentials in the worker. |
+| [M3-T41](M3/M3-T41-web-agent-route.md) | Broker authenticated assistant streams from the web server | todo | `task/M3-T41-web-agent-route` | 0 | Guard both sides of the server boundary. |
+| [M3-T42](M3/M3-T42-assistant-panel.md) | Build an accessible streaming assistant panel | todo | `task/M3-T42-assistant-panel` | 0 | Build panel behavior separately from shared navigation. |
 
 ## Local verification environment
 

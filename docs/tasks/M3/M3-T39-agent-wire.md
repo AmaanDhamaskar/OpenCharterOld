@@ -1,0 +1,42 @@
+# M3-T39 Define a bounded private assistant protocol
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T39-agent-wire |
+| Base | milestone/M3 |
+| Depends on | T02, T05, T23, T24, T25 |
+| Requirements | AG-1, AG-2, AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give the web server and private worker one strict contract for interactive commands and streamed progress.
+
+## Scope
+
+packages/core/src/agent-wire modules, narrow exports and docs/agent-wire.md. No HTTP handler, model or secrets.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use strict, versioned schemas for trusted run binding, typed questions or deliberate selection, progress, citations, incomplete answers, drafts, pending actions, final state and safe failures. Keep tenant, identity, grant and resource selections out of the model message. Do not allow raw HTML, tool execution requests, arbitrary links or leaked provider errors.
+- [ ] Guarantee ordering, byte and count bounds, exact terminal state and failure on missing, repeated or forged frames. Test Unicode streaming, cancellation, malformed JSON and mixed run or workspace, hostile suggestions and attempted authority escalation.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Validate both sides before implementing streaming.
