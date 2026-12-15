@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T46-equity-exit |
 | Base | milestone/M2 |
-| Depends on | T14, T30, T31, T34, T35, T36, T37, T39, T42, T45, T52, T133 |
+| Depends on | T14, T30, T31, T34, T35, T36, T37, T39, T42, T45, T52, T133, T137 |
 | Requirements | EQ-1 to EQ-17, REC-8, REC-9, ADM-6 |
 | Security-sensitive | yes |
 
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Include exact reordered allocation checks. Compare ExactValue results by ratios or .compare, including nested trace entries.
 
 - todo — Include the T133 production navigation when exercising the UI exit path and verify T03 exact output with reordered input using ratio comparisons.
+
+- todo — T137 reconciles the technical guide with production storage and replay. Preserve T133 navigation and verify the exact T03 results and full OCF round trip.
