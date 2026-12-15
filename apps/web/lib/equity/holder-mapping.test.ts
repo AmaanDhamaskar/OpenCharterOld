@@ -57,7 +57,7 @@ type Session = Extract<
   Awaited<ReturnType<typeof authorized>>,
   { status: "authorized" }
 >;
-const session: Session = {
+let session: Session = {
   status: "authorized",
   companyId: selection.company_id,
   bearer: "Bearer synthetic-caller",
@@ -108,7 +108,7 @@ function rawJson(body: string, length?: string) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  session.expiry = Date.now() + 60_000;
+  session = { ...session, expiry: Date.now() + 60_000 };
   authorized.mockResolvedValue(session);
   vi.stubGlobal("fetch", fetchRpc);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://synthetic.example");
