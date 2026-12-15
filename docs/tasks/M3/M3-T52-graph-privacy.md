@@ -1,0 +1,42 @@
+# M3-T52 Prevent implicit tracing in the agent runtime
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T52-graph-privacy |
+| Base | milestone/M3 |
+| Depends on | T01 |
+| Requirements | AG-1, AG-7, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Apply the constraint in decision 0019 to production graph and chat execution in the presence of ambient tracing settings.
+
+## Scope
+
+Internal packages/agent/src/privacy modules, tests and docs/agent-privacy.md. No public exports, manifest, provider settings, startup integration or new dependencies. T22 and T28 will use this boundary.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Inspect the pinned upstream implementations. Provide a reusable guard that fails closed before any graph or model operation could enable LangSmith or other automatic remote tracing. Account for inherited callbacks and ambient tracing context as well as explicit environment flags. Never mutate global configuration or rely on caller-provided environment values to certify the real process. Distinguish unsafe configuration using fixed diagnostics only.
+- [ ] Exercise a real compiled LangGraph and fake chat under disabled and adversarial ambient settings. Verify that no implicit network, sensitive console output or tracing callback occurs. Mock network sinks before testing. Include late changes and concurrent runs. Document mandatory integration points, runtime assumptions, provider I/O separation and remaining limitations.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — T01 identified tracing-capable transitive dependencies. Protect all production graph and chat entry points before enabling them.
