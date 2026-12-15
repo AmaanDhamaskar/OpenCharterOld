@@ -13,7 +13,7 @@ async function lookup(page: Page, recipient: string) {
 
 async function reviewAssignment(page: Page) {
   await page
-    .getByLabel("Posted stakeholder", { exact: true })
+    .getByRole("combobox", { name: "Posted stakeholder", exact: true })
     .selectOption({ label: "Fictional Twin (fictional-b)" });
   await page.getByRole("button", { name: "Review assignment" }).click();
   await expect(

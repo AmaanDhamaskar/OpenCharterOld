@@ -165,9 +165,10 @@ function ChooseStakeholder({
       {lookup.stakeholders.length ? (
         <form action={submit} className="grid gap-3">
           <fieldset disabled={pending} className="grid gap-3">
-            <label className="grid gap-1">
-              Posted stakeholder
+            <div className="grid gap-1">
+              <label htmlFor="holder-stakeholder">Posted stakeholder</label>
               <select
+                id="holder-stakeholder"
                 name="stakeholder"
                 className={inputStyle}
                 defaultValue=""
@@ -182,7 +183,7 @@ function ChooseStakeholder({
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
             <button type="submit" className="oc-button w-fit">
               Review assignment
             </button>
