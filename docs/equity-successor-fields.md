@@ -22,8 +22,8 @@ optional fields are omitted.
 
 Supply holder, class, legend, plan and vesting choices as arrays of unique
 `{ id, label }` items from the authorized ledger revision. Use empty arrays
-where no choices apply. The displayed identifiers escape whitespace controls
-and non-ASCII characters so identical names and unusual identifiers can be
+where no choices apply. The displayed identifiers escape whitespace and
+non-ASCII characters so identical names and unusual identifiers can be
 distinguished. The parser restores the exact authorized IDs. Keep every
 selected field available in the matching authorized choice set on submission.
 

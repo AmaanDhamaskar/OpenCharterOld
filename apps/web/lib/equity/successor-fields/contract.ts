@@ -30,9 +30,9 @@ function escapeCharacter(character: string) {
 }
 
 // Use an ASCII representation for identifiers so form transport preserves even
-// unusual IDs and adjacent choices remain distinguishable.
+// unusual IDs and native option labels cannot collapse whitespace in IDs.
 export function stockChoiceKey(id: string) {
-  return JSON.stringify(id).replace(/[^\x20-\x7e]/gu, escapeCharacter);
+  return JSON.stringify(id).replace(/[^\x21-\x7e]/gu, escapeCharacter);
 }
 
 export function stockChoiceLabel(choice: StockChoice) {

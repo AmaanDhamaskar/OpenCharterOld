@@ -10,6 +10,8 @@ const choices: StockChoices = {
   ],
   classes: [
     { id: "class-a", label: "Fictional class" },
+    { id: "class A", label: "Fictional class" },
+    { id: "class  A", label: "Fictional class" },
     { id: "class-a\r\n", label: "Fictional class" },
   ],
   legends: [],
@@ -50,6 +52,8 @@ it("renders native labelled controls, the date and escaped distinct identities",
     "&quot;holder-a\\u{200f}&quot; · Fictional &lt;holder&gt;",
   );
   expect(html).toContain("&quot;class-a&quot; · Fictional class");
+  expect(html).toContain("&quot;class\\u{20}A&quot; · Fictional class");
+  expect(html).toContain("&quot;class\\u{20}\\u{20}A&quot; · Fictional class");
   expect(html).toContain("&quot;class-a\\r\\n&quot; · Fictional class");
   expect(html).toMatch(
     /<label[^>]*>Share quantity<input[^>]*inputMode="decimal"/i,

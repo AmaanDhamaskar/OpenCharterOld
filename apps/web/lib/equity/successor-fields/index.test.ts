@@ -18,7 +18,7 @@ vi.mock("server-only", () => ({}));
 
 const eventDate = "2024-02-29";
 const holderId = "holder\r\nB\u202e";
-const classId = 'class "< common';
+const classId = 'class  "< common';
 const legendId = "legend\r\nA";
 const context: SuccessorFieldsContext = {
   eventDate,
@@ -29,7 +29,10 @@ const context: SuccessorFieldsContext = {
       { id: "holder-a", label: "Fictional holder" },
       { id: holderId, label: "Fictional holder" },
     ],
-    classes: [{ id: classId, label: "Fictional Common" }],
+    classes: [
+      { id: 'class "< common', label: "Fictional Common" },
+      { id: classId, label: "Fictional Common" },
+    ],
     legends: [{ id: legendId, label: "Fictional legend" }],
     plans: [{ id: "plan", label: "Fictional plan" }],
     vestingTerms: [{ id: "terms", label: "Fictional vesting terms" }],
