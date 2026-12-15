@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import manifest from "../test/fixtures/lumen-labs-ocf/manifest.json";
+import history from "../test/golden/class-history.json";
 import {
   SCENARIO_ENGINE_VERSION,
   type SimulationEnvelope,
@@ -185,4 +186,198 @@ it("denies a ledger source accessor without exposing its content", () => {
     message: "Supply the exact confirmed ledger revision",
   });
   expect(accessed).toBe(false);
+});
+
+it("uses the inclusive approved opening cutoff for note conversion", () => {
+  const input: SimulationEnvelope = {
+    version: 1,
+    engine_version: SCENARIO_ENGINE_VERSION,
+    inputs: {
+      currency: "USD",
+      baseline: {
+        kind: "ledger",
+        revision: "17",
+        asOf: "2024-03-16",
+        pool: {
+          kind: "existing-class",
+          holderId: "simulation-reserve",
+          classId: "lumen-common",
+        },
+      },
+      financing: {
+        kind: "notes",
+        pricingBasis: "independent-of-notes",
+        conversionDate: "2024-03-15",
+        pool: { kind: "fixed", timing: "pre-money", increaseShares: "0" },
+        round: {
+          classId: "new-financing-class",
+          valuation: { basis: "pre-money", amount: "9175000" },
+          baseCash: "1",
+          checks: [],
+          remainderHolderId: "round-buyer",
+        },
+        notes: [
+          {
+            noteId: "lumen-security-bridge-note",
+            holderId: "lumen-holder-bridge",
+            classId: "new-note-class",
+            terms: {
+              principal: { amount: "100000", currency: "USD" },
+              annualRate: "0.06",
+              accrualStart: "2024-03-15",
+              dayCount: { convention: "ACTUAL_365" },
+              accrual: { method: "SIMPLE" },
+              interestTreatment: "convert",
+              cap: null,
+              discountRate: null,
+              priceChoice: "round",
+              shareRounding: "floor",
+            },
+          },
+        ],
+      },
+    },
+  };
+  const ledger = { records, revision: "17" };
+  expect(simulateScenario(input, ledger)).toEqual({
+    ok: false,
+    code: "invalid_scenario_terms",
+    message: "Note conversion cannot precede the approved opening cutoff",
+  });
+
+  const { financing } = input.inputs;
+  if (financing.kind !== "notes") throw new Error("Expected note terms");
+  // The round price is $1 and the note accrues $6,000 / 365 per day.
+  for (const [date, shares] of [
+    ["2024-03-16", "100016"],
+    ["2024-03-17", "100032"],
+  ]) {
+    financing.conversionDate = date;
+    expect(simulateScenario(input, ledger)).toMatchObject({
+      ok: true,
+      value: {
+        financing: { conversion: { convertedShares: shares } },
+      },
+    });
+  }
+});
+
+it("enforces recorded exit class kinds even at a one-to-one ratio", () => {
+  const [issuer, common, preferred] = history.records;
+  const [right] = preferred.conversion_rights ?? [];
+  const preferredClass = {
+    ...preferred,
+    conversion_rights: [
+      {
+        ...right,
+        conversion_mechanism: {
+          ...right.conversion_mechanism,
+          ratio: { numerator: "1", denominator: "1" },
+        },
+      },
+    ],
+  };
+  const holder = {
+    id: "holder",
+    object_type: "STAKEHOLDER",
+    stakeholder_type: "INSTITUTION",
+    name: { legal_name: "Fictional holder" },
+  };
+  const asOf = "2024-03-01";
+  const openingStock = [
+    { classId: common.id, quantity: "100" },
+    { classId: preferred.id, quantity: "10" },
+  ].map(({ classId, quantity }) => ({
+    id: "issue-" + classId,
+    object_type: "TX_STOCK_ISSUANCE",
+    security_id: "security-" + classId,
+    custom_id: classId,
+    stakeholder_id: holder.id,
+    stock_class_id: classId,
+    date: asOf,
+    quantity,
+    share_price: { amount: "2", currency: "USD" },
+    security_law_exemptions: [],
+    stock_legend_ids: [],
+  }));
+  const ledger = {
+    revision: "17",
+    records: [issuer, common, preferredClass, holder, ...openingStock],
+  };
+  const exit: NonNullable<SimulationEnvelope["inputs"]["exit"]> = {
+    proceeds: { currency: "USD", amount: "15" },
+    payoutScale: 2,
+    classes: [
+      { classId: common.id, kind: "common" },
+      {
+        classId: preferred.id,
+        kind: "preferred",
+        preferred: {
+          issuePrice: { currency: "USD", amount: "2" },
+          seniority: "2",
+          preferenceMultiple: "1",
+          participation: "none",
+          conversionAllowed: true,
+          election: "retain",
+        },
+      },
+    ],
+  };
+  const input: SimulationEnvelope = {
+    version: 1,
+    engine_version: SCENARIO_ENGINE_VERSION,
+    inputs: {
+      currency: "USD",
+      baseline: {
+        kind: "ledger",
+        revision: ledger.revision,
+        asOf,
+        pool: {
+          kind: "existing-class",
+          holderId: "simulation-reserve",
+          classId: common.id,
+        },
+      },
+      financing: {
+        kind: "priced",
+        pool: { kind: "fixed", timing: "pre-money", increaseShares: "0" },
+        round: {
+          classId: common.id,
+          valuation: { basis: "pre-money", amount: "110" },
+          baseCash: "1",
+          checks: [],
+          remainderHolderId: "round-buyer",
+        },
+      },
+      exit,
+    },
+  };
+  expect(simulateScenario(input, ledger)).toMatchObject({
+    ok: true,
+    value: {
+      outstanding: [
+        { classId: common.id, shares: "101", reportingShares: "101" },
+        { classId: preferred.id, shares: "10", reportingShares: "10" },
+      ],
+      waterfall: {
+        allocations: [
+          { classId: common.id, payoutDisplay: "0.00" },
+          { classId: preferred.id, payoutDisplay: "15.00" },
+        ],
+      },
+    },
+  });
+
+  const preferredTerms = exit.classes[1];
+  exit.classes[1] = { classId: preferred.id, kind: "common" };
+  const mismatch = {
+    ok: false,
+    code: "invalid_scenario_terms",
+    message: "Exit class kind must match the approved opening",
+  };
+  expect(simulateScenario(input, ledger)).toEqual(mismatch);
+
+  exit.classes[1] = preferredTerms;
+  exit.classes[0] = { ...preferredTerms, classId: common.id };
+  expect(simulateScenario(input, ledger)).toEqual(mismatch);
 });

@@ -53,15 +53,22 @@ export function captureScenarioOpening(
     }
     const { opening, grantedShares, basisClassId, outstanding } = checked.value;
     // T120 checked the complete revision, including unissued and future classes.
-    const recordedClasses = (records as readonly OcfRecord[])
-      .filter(({ object_type }) => object_type === "STOCK_CLASS")
-      .map(({ id }) => id);
+    const ledgerClassKinds = new Map<string, "common" | "preferred">();
+    for (const record of records as readonly OcfRecord[]) {
+      if (record.object_type === "STOCK_CLASS") {
+        ledgerClassKinds.set(
+          record.id,
+          record.class_type === "PREFERRED" ? "preferred" : "common",
+        );
+      }
+    }
     return {
       source: baseline,
       opening,
       basisClassId,
-      otherOpeningClassIds: new Set<string>(
-        recordedClasses.filter((id) => id !== basisClassId),
+      ledgerClassKinds,
+      otherOpeningClassIds: new Set(
+        [...ledgerClassKinds.keys()].filter((id) => id !== basisClassId),
       ),
       grantedShares,
       positions: outstanding.positions.map(({ stockClassId, ...position }) => ({
@@ -130,6 +137,7 @@ export function captureScenarioOpening(
     source: { kind: baseline.kind },
     opening,
     basisClassId,
+    ledgerClassKinds: null,
     otherOpeningClassIds: new Set<string>(
       opening.classes
         .filter(({ id, shares }) => id !== basisClassId && shares > 0n)
@@ -169,6 +177,12 @@ export function verifyScenarioInstruments(
     }
   }
   if (financing.kind === "notes") {
+    const { source } = baseline;
+    if (source.kind === "ledger" && financing.conversionDate < source.asOf) {
+      throw new ScenarioTermsError(
+        "Note conversion cannot precede the approved opening cutoff",
+      );
+    }
     for (const { noteId: id, holderId, terms } of financing.notes) {
       if (terms.cap && terms.cap.valuation.currency !== currency) {
         throw new ScenarioTermsError(

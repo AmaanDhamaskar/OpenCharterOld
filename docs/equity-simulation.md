@@ -22,6 +22,7 @@ The server adapter establishes read authority, company, provenance and completen
 derives the opening, grants, stock and unpriced contracts from those records. Every outstanding
 convertible requires confirmed terms and a matching security ID, instrument type, holder,
 currency and principal. A ledger with both open SAFEs and open notes falls outside these routes.
+A note conversion date may equal the approved opening's inclusive `asOf` cutoff or come after it.
 A saved result is recomputed from the versioned envelope and the exact recorded prefix. Apply
 the persistence size and authority checks in the [private scenario contract](private-scenarios.md).
 
@@ -52,8 +53,9 @@ Confirm terms for every class with positive outstanding stock at close. The engi
 eligibility from native opening stock and whole simulated issuances. Simulated paid issuances
 use a new class or the reporting class, with one reporting share equivalent for each simulated
 share. Awards, promised options and the available pool stay on
-the diluted view. Common classes use the reporting unit. For a newly issued preferred class,
-the waterfall uses its exact financing price. Each such class requires one uniform exact
+the diluted view. Common classes use the reporting unit. Exit terms for recorded stock classes
+must match the OCF class kind, including preferred classes with a one-to-one reporting ratio.
+For a newly issued preferred class, the waterfall uses its exact financing price. Each such class requires one uniform exact
 price. A preferred class combining opening and simulated stock is unsupported for exits.
 A preferred class with only opening stock requires an explicit issue price. Confirm the
 proceeds, seniority, preference multiple, participation and cap, conversion permission and

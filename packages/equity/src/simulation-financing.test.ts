@@ -224,9 +224,48 @@ it.each(noteGoldens)("$name", (golden) => {
       moneyResidual: { amount: exact(row.moneyResidual) },
     });
   }
-  expect(result.ownership.after.fullyDilutedShares).toBe(
-    expected.afterCashShares,
+  const { before, after, holders } = conversion.ownership;
+  for (const axis of ["holders", "classes"] as const) {
+    expect(after[axis]).toEqual(
+      Object.entries(expected[axis]).map(([id, shares]) => ({ id, shares })),
+    );
+  }
+  expect(after.availablePool).toEqual(before.availablePool);
+  const ratio = (value: string) => (value.includes("/") ? value : value + "/1");
+  expect(holders.find(({ id }) => id === "founder")?.after.percentage).toBe(
+    expected.founderPercent.replace(/\/1$/u, ""),
   );
+  expect(
+    conversion.classPrices.map(({ classId, status, issuePrice, sources }) => ({
+      classId,
+      status,
+      amount: issuePrice && ratio(issuePrice.amount),
+      sources: sources.map(
+        (source) =>
+          `${source.kind === "cash" ? "cash" : source.noteId} ${ratio(source.amount)}`,
+      ),
+    })),
+  ).toEqual(expected.classPrices);
+
+  expect(result.stages.map(({ kind }) => kind)).toEqual(["conversion", "cash"]);
+  const [conversionStage, cashStage] = result.stages;
+  expect(conversionStage.ownership).toEqual(conversion.ownership);
+  expect(before).toEqual(result.ownership.before);
+  expect(cashStage.ownership.before).toEqual(after);
+  expect(cashStage.ownership.after).toEqual(result.ownership.after);
+  const cashClose = result.ownership.after;
+  expect(cashClose.fullyDilutedShares).toBe(expected.afterCashShares);
+  expect(
+    Object.fromEntries(cashClose.holders.map(({ id, shares }) => [id, shares])),
+  ).toEqual({ ...expected.holders, buyer: round.cashShares });
+  expect(
+    Object.fromEntries(cashClose.classes.map(({ id, shares }) => [id, shares])),
+  ).toEqual({
+    ...expected.classes,
+    preferred: (
+      BigInt(expected.classes.preferred) + BigInt(round.cashShares)
+    ).toString(),
+  });
 
   withExit(input, ["note-preferred", "preferred"]);
   if (basis === "pre-money") {

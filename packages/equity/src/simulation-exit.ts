@@ -78,6 +78,12 @@ export function scenarioExit(
         "Confirm terms for every positive outstanding exit class",
       );
     }
+    const recordedKind = baseline.ledgerClassKinds?.get(classId);
+    if (recordedKind && terms.kind !== recordedKind) {
+      throw new ScenarioTermsError(
+        "Exit class kind must match the approved opening",
+      );
+    }
     const row = { classId, outstandingShares: shares };
     if (terms.kind === "common") {
       if (shares !== reportingShares) {
