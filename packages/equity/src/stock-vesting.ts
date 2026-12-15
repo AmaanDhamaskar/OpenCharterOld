@@ -4,6 +4,7 @@ import { ExactValue } from "./exact-value.ts";
 import { compareText } from "./ocf/replay-order.ts";
 import { recordList, textField } from "./ocf/relationship-types.ts";
 import type { OcfIssuance, OcfTransaction } from "./ocf/relationship-types.ts";
+import { normalizeStockAccelerations } from "./stock-vesting-acceleration.ts";
 import {
   StockVestingLineageError,
   traceStockVesting,
@@ -32,7 +33,7 @@ type OriginalStockVesting = {
     | { readonly kind: "early_exercise"; readonly trigger: OcfTransaction };
   readonly atTrigger: StockVestingAmounts;
   readonly beforeMovements: StockVestingAmounts;
-  readonly schedule: VestingReplay;
+  readonly schedule: VestingReplay | undefined;
 };
 
 class StockScheduleLimit extends Error {
@@ -89,7 +90,6 @@ function stockVesting(instruments: Instruments, awards: AwardVestingBalances) {
   const { snapshot } = stock.history;
   const { asOf } = snapshot;
   const evidence = stockEvidence(snapshot);
-  const scheduleAt = makeVestingSchedules(snapshot, new Map(), evidence, fail);
   function fail(id: string): never {
     throw new StockScheduleLimit(id);
   }
@@ -99,8 +99,38 @@ function stockVesting(instruments: Instruments, awards: AwardVestingBalances) {
       restriction,
     ]),
   );
+  const directAcceleratedIds = new Set<string>();
+  for (const [id, transactions] of evidence) {
+    if (
+      !earlyBySecurity.has(id) &&
+      !isStockMovement(snapshot.resultParentBySecurityId(id)) &&
+      transactions.some(
+        ({ object_type }) => object_type === "TX_VESTING_ACCELERATION",
+      )
+    ) {
+      directAcceleratedIds.add(id);
+    }
+  }
+  const normalized = normalizeStockAccelerations(stock, directAcceleratedIds);
+  const { adjustments, unresolved } = normalized;
+  const scheduleEvidence = new Map(evidence);
+  for (const id of directAcceleratedIds) {
+    const transactions = evidence.get(id)!;
+    scheduleEvidence.set(
+      id,
+      transactions.map(
+        (transaction) => adjustments.get(transaction.id) ?? transaction,
+      ),
+    );
+  }
+  const scheduleAt = makeVestingSchedules(
+    snapshot,
+    new Map(),
+    scheduleEvidence,
+    fail,
+  );
   const originals: OriginalStockVesting[] = [];
-  const seeds = new Map<string, ExactValue>();
+  const seeds = new Map<string, ExactValue | UnresolvedStockVesting>();
   const local = new Map<string, UnresolvedStockVesting>();
 
   function recordDirect(issuance: OcfIssuance) {
@@ -108,8 +138,34 @@ function stockVesting(instruments: Instruments, awards: AwardVestingBalances) {
       textField(issuance, "quantity")!,
     );
     const origin = { kind: "direct_stock", trigger: issuance } as const;
-    const onIssue = scheduleAt(issuance, issuance.date);
-    const vestedAtIssue = grossAt(onIssue, issuance.date);
+    const unsupported = unresolved.get(issuance.security_id);
+    const issueVesting = (): StockVestingAmounts => {
+      const onIssue = scheduleAt(issuance, issuance.date);
+      const vestedAtIssue = grossAt(onIssue, issuance.date);
+      return vestingAmounts(
+        issuedQuantity,
+        issuedQuantity.subtract(vestedAtIssue),
+      );
+    };
+    if (unsupported) {
+      const restriction = {
+        kind: "unresolved",
+        reason: "unsupported_acceleration_basis",
+        sourceId: unsupported.id,
+      } as const;
+      seeds.set(issuance.security_id, restriction);
+      originals.push({
+        issuance,
+        origin,
+        issuedQuantity,
+        atTrigger:
+          unsupported.date <= issuance.date ? restriction : issueVesting(),
+        beforeMovements: restriction,
+        schedule: undefined,
+      });
+      return;
+    }
+    const atTrigger = issueVesting();
     const projection = scheduleAt(issuance, asOf);
     const vestedQuantity = grossAt(projection, asOf);
     const unvestedQuantity = issuedQuantity.subtract(vestedQuantity);
@@ -118,10 +174,7 @@ function stockVesting(instruments: Instruments, awards: AwardVestingBalances) {
       issuance,
       origin,
       issuedQuantity,
-      atTrigger: vestingAmounts(
-        issuedQuantity,
-        issuedQuantity.subtract(vestedAtIssue),
-      ),
+      atTrigger,
       beforeMovements: vestingAmounts(issuedQuantity, unvestedQuantity),
       schedule: {
         ...projection.schedule,

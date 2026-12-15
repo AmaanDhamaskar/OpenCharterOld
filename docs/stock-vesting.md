@@ -19,9 +19,23 @@ terms or rows uses the OCF default of full vesting at issuance and retains its R
 Ordinary stock legends alone give no dated vesting schedule. Transfer, repurchase and
 other restrictions can require separate evidence.
 
-`beforeMovements` uses units of the original issuance. The original remains in the result
-after all its stock is cancelled, repurchased or otherwise disposed. T21 can use the trigger
-ID, date and issuance to identify a potential 83(b) review for the original holder. The
+`beforeMovements` and direct stock schedule tranches use units of the original
+issuance. A direct stock acceleration records shares in the basis of its security at
+the transaction's position in T16 replay order. Exact normalization divides the
+recorded quantity by the cumulative split ratio since issuance. A class split comes
+before same-day accelerations and issuances in T16 order. The dated snapshot retains
+the recorded acceleration and its quantity. Later splits affect only the current
+balances.
+
+If an acceleration refers to a retired certificate or cannot be expressed exactly
+within ten decimal places in issuance units, `beforeMovements` and descendant vesting
+are unresolved with reason `unsupported_acceleration_basis` and the acceleration
+transaction ID. The cutoff schedule is unavailable. The original issuance and
+available trigger amounts are still reported.
+
+The original remains in the result after all its stock is cancelled, repurchased or
+otherwise disposed. T21 can use the trigger ID, date and issuance to identify a potential
+83(b) review for the original holder. The
 evidence supplies no tax conclusion, deadline or filing status. A transfer or replacement
 certificate carries its inheritance without creating a new original issuance trigger.
 
@@ -71,7 +85,8 @@ as awards, including all dated precision attempts. Each projection allows 150,00
 estimated expansion slots and 12,000,000 weighted work units. Stock lineage allows
 100,000 units for origin links, traced issuances, movement results, consolidation
 sources, unresolved movement links and split updates. A limit returns a fixed error
-with no partial result.
+with no partial result. The acceleration basis pass visits only original lots with
+direct acceleration evidence and is bounded by T16's split position update limit.
 The engine reads only validated OCF objects. All quantities use exact arithmetic.
 The module is internal and adds no configuration, public export or dependency. It
 uses the existing [OCF v1.2.1 schema validation and licensing](decisions/0016-ocf-validation.md)

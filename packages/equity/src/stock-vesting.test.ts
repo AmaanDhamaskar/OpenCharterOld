@@ -192,7 +192,7 @@ describe("restricted stock vesting", () => {
       expect(quantities(original.atTrigger)).toEqual(["0.00", "10.00"]);
       if (expected.date >= acceleration.date) {
         expect(quantities(original.beforeMovements)).toEqual(["1.25", "8.75"]);
-        const rows = original.schedule.tranches;
+        const rows = original.schedule?.tranches ?? [];
         const amounts = rows.map((row) => row.quantity.format(2, "exact"));
         expect(amounts).toEqual(["1.25", "2.25", "6.50"]);
         expect(rows.map((row) => row.date)).toEqual([
@@ -203,6 +203,138 @@ describe("restricted stock vesting", () => {
       }
     },
   );
+
+  it.each(golden.datedAccelerations.checkpoints)(
+    "uses the recorded share units for accelerations through $date",
+    (expected) => {
+      const postSplit = { ...acceleration, date: "2024-02-02", quantity: "3" };
+      const records = [
+        ...base,
+        { ...rsa, vestings: [{ date: cliff, amount: "10" }] },
+        split("first-split", "2024-02-01", "2", "1"),
+        postSplit,
+        {
+          ...acceleration,
+          id: "same-day-first",
+          date: "2024-02-03",
+          quantity: "2",
+        },
+        {
+          ...acceleration,
+          id: "same-day-second",
+          date: "2024-02-03",
+          quantity: "3",
+        },
+        split("z-second-split", "2024-02-03", "2", "1"),
+        split("reverse-split", "2024-02-04", "1", "2"),
+        {
+          ...acceleration,
+          id: "after-reverse",
+          date: "2024-02-05",
+          quantity: "1",
+        },
+      ];
+      const result = accepted(balances(records, expected.date));
+      const { current, originals } = result;
+      expect(current).toHaveLength(1);
+      expect(current[0].position.quantity).toBe(BigInt(expected.quantity));
+      expect(quantities(current[0].vesting)).toEqual([
+        expected.vested,
+        expected.unvested,
+      ]);
+      expect(quantities(originals[0].beforeMovements)).toEqual([
+        expected.originalVested,
+        expected.originalUnvested,
+      ]);
+      if (expected.date >= postSplit.date) {
+        const checked = replayInstruments(records, expected.date);
+        const instruments = accepted(checked);
+        const { snapshot } = instruments.stock.history;
+        accepted(reconcileStockVesting(instruments));
+        expect(snapshot.objectById(postSplit.id)).toEqual(postSplit);
+        const [tranche] = originals[0].schedule?.tranches ?? [];
+        expect(tranche.quantity.format(2, "exact")).toBe("1.50");
+        expect(tranche.source).toMatchObject({
+          kind: "acceleration",
+          transactionId: postSplit.id,
+        });
+      }
+    },
+  );
+
+  it("keeps a new same-day issuance in its issued share units", () => {
+    const records = [
+      ...base,
+      rsa,
+      split("z-split-before-issuance", issuedOn, "2", "1"),
+      { ...acceleration, date: issuedOn, quantity: "3" },
+    ];
+    const result = accepted(balances(records, issuedOn));
+    expect(quantities(result.current[0].vesting)).toEqual(["3.00", "7.00"]);
+    const { atTrigger } = result.originals[0];
+    expect(quantities(atTrigger)).toEqual(["3.00", "7.00"]);
+  });
+
+  it("preserves origins for an inexact share basis", () => {
+    const date = "2024-02-03";
+    const records = [
+      ...base,
+      rsa,
+      split("three-for-one", "2024-02-01", "3", "1"),
+      { ...acceleration, date: "2024-02-02", quantity: "1" },
+      {
+        id: "transfer-all",
+        object_type: "TX_STOCK_TRANSFER",
+        date,
+        security_id: "rsa",
+        quantity: "30",
+        resulting_security_ids: ["transferred"],
+      },
+      issue("transferred", "30", date, "recipient"),
+    ];
+    const result = accepted(balances(records, date));
+    const unresolved = {
+      kind: "unresolved",
+      reason: "unsupported_acceleration_basis",
+      sourceId: acceleration.id,
+    };
+    expect(result.current).toMatchObject([
+      {
+        position: { securityId: "transferred", quantity: 30n },
+        originAllocation: { kind: "resolved", originSecurityIds: ["rsa"] },
+        vesting: unresolved,
+      },
+    ]);
+    expect(result.originals).toHaveLength(1);
+    expect(result.originals[0]).toMatchObject({
+      issuance: rsa,
+      origin: { kind: "direct_stock", trigger: rsa },
+      beforeMovements: unresolved,
+      schedule: undefined,
+    });
+    const { atTrigger } = result.originals[0];
+    expect(quantities(atTrigger)).toEqual(["0.00", "10.00"]);
+  });
+
+  it("leaves an acceleration on a retired certificate unresolved", () => {
+    const disposedOn = "2024-02-01";
+    const records = [
+      ...base,
+      rsa,
+      repurchase("rsa", "10", disposedOn),
+      { ...acceleration, date: "2024-02-02", quantity: "1" },
+    ];
+    const result = accepted(balances(records, "2024-02-02"));
+    expect(result.current).toEqual([]);
+    expect(result.originals).toHaveLength(1);
+    expect(result.originals[0].beforeMovements).toEqual({
+      kind: "unresolved",
+      reason: "unsupported_acceleration_basis",
+      sourceId: acceleration.id,
+    });
+    const { atTrigger } = result.originals[0];
+    expect(quantities(atTrigger)).toEqual(["0.00", "10.00"]);
+  });
 
   it("retains issuance evidence after cancellation and repurchase", () => {
     const partial = accepted(balances(chain, "2024-02-13"));
@@ -468,7 +600,7 @@ describe("restricted stock vesting", () => {
     expect(original.issuance).toMatchObject(issuance);
     expect(quantities(original.atTrigger)).toEqual(["4.00", "0.00"]);
     expect(quantities(result.current[0].vesting)).toEqual(["4.00", "0.00"]);
-    expect(original.schedule.tranches[0].source).toEqual({ kind: "issuance" });
+    expect(original.schedule?.tranches[0].source).toEqual({ kind: "issuance" });
   });
 
   it("keeps T75 early exercise evidence after repurchase", () => {
@@ -524,7 +656,7 @@ describe("restricted stock vesting", () => {
       kind: "early_exercise",
       trigger: exercise,
     });
-    expect(initial.originals[0].schedule.securityId).toBe("option");
+    expect(initial.originals[0].schedule?.securityId).toBe("option");
     const partial = accepted(balances(records, repurchasedOn));
     expect(partial.current[0]).toMatchObject({
       position: { securityId: "exercise-balance", quantity: 3n },

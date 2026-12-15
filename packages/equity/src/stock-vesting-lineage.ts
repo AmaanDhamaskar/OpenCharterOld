@@ -15,7 +15,8 @@ export type UnresolvedStockVesting = {
     | "missing_schedule"
     | "competing_schedule"
     | "unallocated_movement"
-    | "unallocated_conversion";
+    | "unallocated_conversion"
+    | "unsupported_acceleration_basis";
   readonly sourceId: string;
 };
 
@@ -49,7 +50,7 @@ type Lot = {
   readonly restriction: Restriction;
 };
 
-export type Seeds = ReadonlyMap<string, ExactValue>;
+export type Seeds = ReadonlyMap<string, Restriction>;
 export type LocalEvidence = ReadonlyMap<string, UnresolvedStockVesting>;
 
 const messages = {
