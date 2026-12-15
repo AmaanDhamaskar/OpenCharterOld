@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T35-equity-dashboard |
 | Base | milestone/M2 |
-| Depends on | T20, T21, T25, T29, T73 |
+| Depends on | T20, T21, T25, T29, T73, T128 |
 | Requirements | EQ-3, EQ-5, EQ-8, EQ-9, EQ-11, REC-1 |
 | Security-sensitive | yes |
 
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Show T73 authorized exact evidence and individual missing-link findings. Keep the whole view unavailable on incomplete reads.
 
 - todo — Own the common Equity entry point. Link authorized users to /equity/download with prefetch disabled and the T29 review page. Coordinate import, setup and simulator links with the respective routes. Keep T73 evidence checks and withhold incomplete data.
+
+- todo — Render T128 from a current T80 read with T73 evidence. T35 owns as-of control, live checks, financing, company record, navigation and browser tests. Link /equity/review and /equity/download without prefetch.

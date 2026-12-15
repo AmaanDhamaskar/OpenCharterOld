@@ -1,0 +1,32 @@
+# M2-T128 Render exact cap tables by holder and class
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T128-cap-table-views |
+| Base | milestone/M2 |
+| Depends on | T20 |
+| Requirements | EQ-3, EQ-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Separate the reusable cap table presentation from T35 authorization, company record integration and dashboard navigation.
+
+## Scope
+
+Server-rendered, route-independent web components under apps/web/components/equity/cap-table, scoped styles, their tests and docs/cap-table-views.md. Consume the existing successful T20 result on the server only. No package API, arithmetic, client data copy, route, shell, global CSS or data access.
+
+Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer) and [product requirements](../../PRODUCT.md). Do not edit applied migrations, unrelated code, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Present both holder and class groupings, distinct gross issued, outstanding, as-converted and fully diluted values with the correct units, percentage denominators and totals. Show unresolved instruments, reserve, unknown and unavailable cases without inventing values. Keep duplicate display names distinct. Use exact strings from T20. Follow docs/DESIGN.md with semantic headers, keyboard-scrollable narrow tables, frozen first column, quiet percentage indicators, legible dark mode and text equivalents. No float conversion or client calculations.
+- [ ] Exercise the real T20 result in render tests with Lumen and independent expected totals, fractions, empty or incomplete data, reserve, duplicate and hostile labels. Verify safe output including omission of unrelated OCF fields. Describe integration with T35, which owns the date control, access checks, real route and browser tests.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. No live model calls, real data or credential output.
+- [ ] Document changed behavior, configuration and dependencies including licensing.
+
+## Log
+
+- todo — Split the grouped table and rendering tests from the dashboard to keep the security review of T35 focused.
