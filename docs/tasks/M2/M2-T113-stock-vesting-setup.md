@@ -53,3 +53,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Revised task assigned at 4d99ac4 after T31. Reuse engine date range validation through the validation entry. No calendar arithmetic in web code.
 
 - in_review — PR #200 at 8dc91fa. Hosted run 49531803638 passed. Fresh review 4 assigned. Verify v1 terms and shared graph constraints on relative dates, including cliffs and monthly date boundaries.
+
+- in_review — APPROVE. Hosted run 49531803638 passed. Round 4 verified v1 date bounds and 19-share RSA vesting 9, 5, 5. The seven-share v2 option still vests 3 then 4.
