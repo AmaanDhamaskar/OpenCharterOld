@@ -48,8 +48,8 @@ export function PlanBalance({
             {plan.history.map((day) => (
               <li key={day.date} className="grid gap-1">
                 <p>
-                  <time dateTime={day.date}>{day.date}</time> · Closing
-                  balance{" "}
+                  <time dateTime={day.date}>{day.date}</time>
+                  {" · Closing balance "}
                   <bdi className="tabular-nums">{day.available}</bdi>
                 </p>
                 <ul className="grid gap-2 border-s border-outline-subtle ps-3">

@@ -135,6 +135,9 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await expect(
     option.getByText("Cliff at installment 1", { exact: true }),
   ).toBeVisible();
+  await expect(
+    option.getByText("1 installment at 12-month intervals", { exact: true }),
+  ).toBeVisible();
   await expect(option.getByText(/Vesting acceleration/)).toBeVisible();
   await expect(option.getByText("30", { exact: true })).toBeVisible();
   await expect(option.getByText("Grant valuation needs review")).toBeVisible();

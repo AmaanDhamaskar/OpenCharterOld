@@ -93,7 +93,7 @@ function originalGrants(
 
     // An early-exercised lot takes its terms from the original award.
     const source = stock?.schedule
-      ? index.objectById(stock.schedule.issuanceId) ?? issuance
+      ? (index.objectById(stock.schedule.issuanceId) ?? issuance)
       : issuance;
     const termsId = source.vesting_template_id ?? source.vesting_terms_id;
     const terms =

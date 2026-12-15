@@ -23,22 +23,43 @@ function rows(value: unknown) {
   });
 }
 
-function cliffDescriptions(terms: Grant["terms"]) {
-  const installments = rows(terms?.vesting_conditions).flatMap((condition) => {
-    const trigger = object(condition.trigger);
-    const installment = object(trigger?.period)?.cliff_installment;
-    return typeof installment === "number" && installment > 0
-      ? [`Cliff at installment ${installment}`]
-      : [];
+function cadence(unit: unknown, length: unknown, count: unknown) {
+  if (
+    typeof unit !== "string" ||
+    typeof length !== "number" ||
+    typeof count !== "number"
+  )
+    return undefined;
+  const period = unit.toLowerCase();
+  const installment = count === 1 ? "installment" : "installments";
+  return `${count} ${installment} at ${length}-${period.replace(/s$/u, "")} intervals`;
+}
+
+function scheduleDescriptions(terms: Grant["terms"]) {
+  const conditions = rows(terms?.vesting_conditions).flatMap((condition) => {
+    const period = object(object(condition.trigger)?.period);
+    const installment = period?.cliff_installment;
+    return [
+      cadence(period?.type, period?.length, period?.occurrences),
+      typeof installment === "number" && installment > 0
+        ? `Cliff at installment ${installment}`
+        : undefined,
+    ];
   });
-  const periods = rows(terms?.statements).flatMap((statement) => {
-    const cliff = object(object(statement.schedule)?.cliff);
-    return typeof cliff?.length === "number" &&
+  const statements = rows(terms?.statements).flatMap((statement) => {
+    const schedule = object(statement.schedule);
+    const cliff = object(schedule?.cliff);
+    return [
+      cadence(schedule?.period_type, schedule?.period, schedule?.occurrences),
+      typeof cliff?.length === "number" &&
       typeof cliff.period_type === "string"
-      ? [`Cliff after ${cliff.length} ${cliff.period_type.toLowerCase()}`]
-      : [];
+        ? `Cliff after ${cliff.length} ${cliff.period_type.toLowerCase()}`
+        : undefined,
+    ];
   });
-  return [...installments, ...periods];
+  return [...conditions, ...statements].filter(
+    (description) => description !== undefined,
+  );
 }
 
 const eventNames = {
@@ -56,7 +77,7 @@ function Schedule({
 }) {
   const { scheduleSource, terms, events, stock } = grant;
   const materialized = rows(scheduleSource.vestings);
-  const cliffs = cliffDescriptions(terms);
+  const descriptions = scheduleDescriptions(terms);
   const start = scheduleSource.vesting_start_date;
   return (
     <details>
@@ -69,10 +90,10 @@ function Schedule({
             Vesting commencement <time dateTime={start}>{start}</time>
           </p>
         )}
-        {cliffs.length > 0 && (
+        {descriptions.length > 0 && (
           <ul>
-            {cliffs.map((cliff, index) => (
-              <li key={index}>{cliff}</li>
+            {descriptions.map((description, index) => (
+              <li key={index}>{description}</li>
             ))}
           </ul>
         )}
@@ -217,6 +238,8 @@ export function GrantList({
       {grants.map((grant) => {
         const { issuance, stock } = grant;
         const kind = issuance.compensation_type ?? issuance.option_grant_type;
+        const hasPosition =
+          grant.expired.length > 0 || grant.outstanding.length > 0;
         const title =
           grant.kind === "stock"
             ? "Restricted stock"
@@ -239,8 +262,8 @@ export function GrantList({
             <p>
               Issued <time dateTime={issuance.date}>{issuance.date}</time>
               {" · "}
-              <bdi className="tabular-nums">{String(issuance.quantity)}</bdi>{" "}
-              shares
+              <bdi className="tabular-nums">{String(issuance.quantity)}</bdi>
+              {" shares"}
             </p>
             <Sources id={issuance.id} evidence={evidence} />
             {stock && stock.origin.trigger.id !== issuance.id && (
@@ -263,10 +286,9 @@ export function GrantList({
                     expired
                   />
                 ))}
-                {grant.expired.length === 0 &&
-                  grant.outstanding.length === 0 && (
-                    <li>No remaining award balance through this date.</li>
-                  )}
+                {!hasPosition && (
+                  <li>No remaining award balance through this date.</li>
+                )}
               </ul>
             )}
             {grant.pending.map(({ movement }) => (
