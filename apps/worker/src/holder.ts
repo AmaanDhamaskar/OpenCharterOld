@@ -29,17 +29,15 @@ const instrumentConfirmPath = "/holder/instruments/confirm";
 const defaultRequestBytes = 1024;
 const projectionResponseBytes = 1024 * 1024;
 
-type HolderPath =
-  | typeof holderPath
-  | typeof instrumentListPath
-  | typeof instrumentConfirmPath;
+const holderPaths = [
+  holderPath,
+  instrumentListPath,
+  instrumentConfirmPath,
+] as const;
+type HolderPath = (typeof holderPaths)[number];
 
 export function isHolderPath(path: string | undefined): path is HolderPath {
-  return (
-    path === holderPath ||
-    path === instrumentListPath ||
-    path === instrumentConfirmPath
-  );
+  return holderPaths.some((knownPath) => knownPath === path);
 }
 
 const replayFailures = {

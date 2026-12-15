@@ -80,7 +80,8 @@ async function resolveHolder(
       binding.company_id !== selection.company_id ||
       binding.recipient_id !== user.id ||
       binding.recipient_membership_id !== selection.membership_id ||
-      binding.recipient_membership_updated_at !== selection.membership_updated_at
+      binding.recipient_membership_updated_at !==
+        selection.membership_updated_at
     ) {
       throw new HolderReplayError("forbidden");
     }
@@ -148,10 +149,15 @@ export async function withHolderAuthority<Result>(
       onAbort = () => reject(new HolderReplayError("cancelled"));
       signal.addEventListener("abort", onAbort, { once: true });
     });
-    const resolve = async () =>
-      work(
-        await resolveHolder(transport, selection.data, accessToken, activity),
+    const resolve = async () => {
+      const holder = await resolveHolder(
+        transport,
+        selection.data,
+        accessToken,
+        activity,
       );
+      return work(holder);
+    };
     const result = await Promise.race([interrupted, resolve()]);
     activity.check();
     return result;

@@ -131,7 +131,7 @@ export function createSupabaseHolderReplayReader(env: NodeJS.ProcessEnv) {
             stakeholderId: holder.identity.p_stakeholder_id,
             objects: ledger.objects,
             stakeholderOcfId: ledger.stakeholderOcfId,
-            signal,
+            signal: holder.activeSession.signal,
           });
         } catch {
           throw unavailable();

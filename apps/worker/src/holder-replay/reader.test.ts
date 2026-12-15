@@ -1376,7 +1376,7 @@ describe("private holder instrument listener", () => {
       ...binding,
       recipient_membership_updated_at: "2026-12-01T12:30:00.123457+00:00",
     },
-  ])("withholds committed references after an authority change", async (next) => {
+  ])("withholds references after an authority change", async (next) => {
     begin();
     reply(scalar(receipt), Response.json(authUser), scalar(next));
     await denied(await post(listPath), 403);
@@ -1414,7 +1414,7 @@ describe("private holder instrument listener", () => {
     );
   });
 
-  it.each([
+  const inexactReferences = [
     [],
     [{ ...reference, issuance_row_id: id(16) }],
     [{ ...reference, security_id: "foreign-security" }],
@@ -1422,7 +1422,9 @@ describe("private holder instrument listener", () => {
     [{ ...reference, document_version_id: id(16) }],
     [{ ...reference, document_version_id: undefined }],
     [reference, { ...reference, issuance_row_id: id(16) }],
-  ].map((references) => ({ references })))(
+  ].map((references) => ({ references }));
+
+  it.each(inexactReferences)(
     "withholds any confirmation without one exact tuple",
     async ({ references }) => {
       begin();
