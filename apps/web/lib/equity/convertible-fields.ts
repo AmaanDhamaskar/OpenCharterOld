@@ -130,6 +130,17 @@ function readMechanism(read: Read, kind: ConvertibleKind, currency: string) {
   };
 }
 
+function readTarget(target: string | undefined, classIds: ReadonlySet<string>) {
+  if (target === "future") return { converts_to_future_round: true };
+  if (!target?.startsWith(classPrefix)) invalid();
+  const stockClass = target.slice(classPrefix.length);
+  if (!id.safeParse(stockClass).success) invalid();
+  if (!classIds.has(stockClass)) {
+    throw new ConvertibleFieldsError("invalid_selection");
+  }
+  return { converts_to_stock_class_id: stockClass };
+}
+
 function readTrigger(
   read: Read,
   index: number,
@@ -138,29 +149,13 @@ function readTrigger(
   classIds: ReadonlySet<string>,
 ) {
   const type = read("trigger");
-  const target = read("target");
-  let to:
-    | { converts_to_future_round: true }
-    | { converts_to_stock_class_id: string };
-  if (target === "future") {
-    to = { converts_to_future_round: true };
-  } else {
-    if (!target?.startsWith(classPrefix)) invalid();
-    const stockClass = target.slice(classPrefix.length);
-    if (!id.safeParse(stockClass).success) invalid();
-    if (!classIds.has(stockClass)) {
-      throw new ConvertibleFieldsError("invalid_selection");
-    }
-    to = { converts_to_stock_class_id: stockClass };
-  }
-
   const common = {
     type,
     trigger_id: "trigger-" + (index + 1),
     nickname: read("nickname"),
     trigger_description: read("description"),
     conversion_right: {
-      ...to,
+      ...readTarget(read("target"), classIds),
       type: "CONVERTIBLE_CONVERSION_RIGHT",
       conversion_mechanism: readMechanism(read, kind, currency),
     },
