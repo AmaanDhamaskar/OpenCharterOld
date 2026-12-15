@@ -485,7 +485,10 @@ historyTest(
       const original =
         (await html.getAttribute("data-holdings-document")) === "original";
       if (original) {
-        await expect(html).toHaveAttribute("data-holdings-at-restore", "absent");
+        await expect(html).toHaveAttribute(
+          "data-holdings-at-restore",
+          "absent",
+        );
       }
 
       if (baseURL !== "http://127.0.0.1:3400") {
@@ -496,11 +499,7 @@ historyTest(
         storageState: await page.context().storageState(),
       });
       try {
-        await checkPersistedHoldings(
-          harness,
-          new URL(baseURL),
-          !original,
-        );
+        await checkPersistedHoldings(harness, new URL(baseURL), !original);
       } finally {
         await harness.close();
       }
