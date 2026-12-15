@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T100-pool-financing |
 | Base | milestone/M2 |
 | Depends on | T07, T10, T93 |
@@ -33,3 +33,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — T10 assumes an aggregate purchaser. T07 allocates buyers separately. Check the resulting dilution against actual placement.
 
 - in_progress — Assigned pool and priced allocation reconciliation with T93 ownership checks. No public API edits.
+
+- in_review — PR #174 at 40ea44d. Hosted run 49473665140 passed. Fresh independent review assigned.
