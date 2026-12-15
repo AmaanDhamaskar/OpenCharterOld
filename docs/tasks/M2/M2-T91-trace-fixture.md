@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — PR #162 job 152241694039 failed during fixture setup when cp could no longer stat a transient .vitest-cache entry. Keep the callback privacy assertions intact.
 
 - in_progress — Executor assigned to isolate the development trace fixture from concurrent Vitest cache updates. Preserve all callback checks.
+
+- in_progress — PR #163 at 4ab2d02. Hosted verification running on the isolated cache fixture.

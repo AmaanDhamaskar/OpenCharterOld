@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #160 at 8b1e203. Fresh reviewer assigned after interruption. Verify PostgREST scalar responses and decision recovery.
 
 - changes_requested — R1 requires real PostgREST scalar response support and independent confirmation that the decision committed. Fix queued.
+
+- changes_requested — Fix 1 assigned. Accept complete PostgREST scalars. Confirm the exact committed decision ID and original choice by a separate bounded read before reporting success or dispatching. Recovery alone cannot trigger execution.
