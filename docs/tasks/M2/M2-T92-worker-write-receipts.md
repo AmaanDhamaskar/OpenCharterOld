@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T92-worker-write-receipts |
 | Base | milestone/M2 |
 | Depends on | T68, T88 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — T78 review identified PostgREST rollback responses. The T68 worker transport also accepts those responses. Correct before activation.
+
+- in_progress — Executor assigned PostgREST rollback and ambiguous worker write receipt handling. Keep normal scalar responses and read-only receipt recovery working.
