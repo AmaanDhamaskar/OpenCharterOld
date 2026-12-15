@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T135-scenario-comparison |
 | Base | milestone/M2 |
 | Depends on | T40, T93, T104, T122 |
@@ -33,3 +33,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — T104 can open one saved copy. Bind comparison of two private copies to a single verified session before T44 releases either result.
 
 - in_progress — Assigned server-only private replay and comparison using T104, T80 and T40. Test grant changes across the paired operation and confirm historical prefixes.
+
+- in_review — PR #225 at 6ed4cd0. Hosted run 49554085061 passed. Fresh review assigned to check ordered results, historical revisions, one session and the final T122 authorization.
