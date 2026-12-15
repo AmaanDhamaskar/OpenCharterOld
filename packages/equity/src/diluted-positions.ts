@@ -1,4 +1,4 @@
-import type { reconcileAwardVesting } from "./award-vesting-balances.ts";
+import type { AwardVestingBalances } from "./award-vesting-balances.ts";
 import {
   buildConversionBasis,
   summarizeConversionBasis,
@@ -26,7 +26,9 @@ type KnownQuantity = Extract<ReportingQuantity, { kind: "known" }>;
 type KnownTotal = ReturnType<typeof summarizeConversionBasis>;
 
 type Replays = Readonly<{
-  awardVesting: ReturnType<typeof reconcileAwardVesting>;
+  awardVesting:
+    | { ok: true; value: AwardVestingBalances }
+    | { ok: false; code: string; sourceId?: string };
   plans: ReturnType<typeof replayPlans>;
   warrants: Warrants;
 }>;
@@ -164,9 +166,15 @@ function percentage(part: KnownTotal, whole: KnownTotal): ExactValue | null {
     return null;
   if (part.kind === "empty") return zero;
   if (part.kind !== "complete") return null;
-  const numerator =
-    100n * part.equivalent.numerator * whole.equivalent.denominator;
-  const denominator = part.equivalent.denominator * whole.equivalent.numerator;
+  return percentageOfRatio(
+    part.equivalent.numerator * whole.equivalent.denominator,
+    part.equivalent.denominator * whole.equivalent.numerator,
+  );
+}
+
+export function percentageOfRatio(part: bigint, whole: bigint): ExactValue {
+  const numerator = 100n * part;
+  const denominator = whole;
 
   // Reduce the scaled ratio before enforcing the ExactValue component limit.
   let divisor = numerator;
@@ -318,11 +326,27 @@ export function buildDilutedPositions(
   );
 
   entries.sort((left, right) => compareText(left.id, right.id));
+  return Object.freeze({
+    asOf,
+    ...summarizePositionEntries(entries, replayProblems.length > 0),
+    replayProblems: Object.freeze(
+      replayProblems.map((item) => Object.freeze(item)),
+    ),
+    unpricedInstruments: Object.freeze(unpricedInstruments),
+    conversionBasis: basis,
+  });
+}
+
+/** Reconcile holder and class subtotals in one common reporting unit. */
+export function summarizePositionEntries(
+  entries: readonly Entry[],
+  unavailableReplay = false,
+) {
   const holders = groupEntries(entries, "holderId");
   const classes = groupEntries(entries, "stockClassId");
   const knownTotal = summarizeConversionBasis(entries.flatMap(knownQuantity));
   const problems = new Set<TotalProblem>();
-  if (replayProblems.length) problems.add("unavailable-replay");
+  if (unavailableReplay) problems.add("unavailable-replay");
   for (const entry of entries)
     for (const problem of entry.problems) problems.add(problem);
   function recordProblems(subtotal: KnownTotal) {
@@ -353,7 +377,6 @@ export function buildDilutedPositions(
     });
   }
   return Object.freeze({
-    asOf,
     entries: Object.freeze(entries),
     byHolder: Object.freeze(holders.map(withPercentage)),
     byClass: Object.freeze(classes.map(withPercentage)),
@@ -370,10 +393,5 @@ export function buildDilutedPositions(
         : { kind: "unavailable" as const },
     ),
     problems: Object.freeze([...problems].sort(compareText)),
-    replayProblems: Object.freeze(
-      replayProblems.map((item) => Object.freeze(item)),
-    ),
-    unpricedInstruments: Object.freeze(unpricedInstruments),
-    conversionBasis: basis,
   });
 }
