@@ -401,7 +401,7 @@ describe("scenario share management", () => {
     },
   );
 
-  it.each(["audit failure", "workspace change", "acknowledgement substitution"])(
+  it.each(["audit failure", "workspace change", "changed creation time"])(
     "leaves the outcome unknown after post-write %s",
     async (failure) => {
       rpc = (operation) => {
@@ -411,7 +411,7 @@ describe("scenario share management", () => {
           return new Response(null, { status: 500 });
         if (failure === "workspace change") companyId = id(10);
         const storedRequest =
-          failure === "acknowledgement substitution"
+          failure === "changed creation time"
             ? { ...stored, created_at: "2020-12-01T12:11:00+00:00" }
             : stored;
         return json({ ...pending, request: storedRequest });

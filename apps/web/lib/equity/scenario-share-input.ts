@@ -1,9 +1,6 @@
 import "server-only";
 
-import {
-  membershipRoleSchema,
-  workspaceScopesSchema,
-} from "@opencharter/core";
+import { membershipRoleSchema, workspaceScopesSchema } from "@opencharter/core";
 import { z } from "zod";
 
 export const shareId = z

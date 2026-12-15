@@ -25,9 +25,8 @@ import {
 
 const receiptBytes = 4096;
 const unknownOutcome = { status: "unknown" } as const;
-type Outcome =
-  | typeof unknownOutcome
-  | { status: "verified"; receipt: ShareReceipt };
+type VerifiedOutcome = { status: "verified"; receipt: ShareReceipt };
+type Outcome = typeof unknownOutcome | VerifiedOutcome;
 type ShareProcedure =
   | "request_scenario_share"
   | "review_scenario_share"
@@ -101,15 +100,12 @@ async function openAuthority(
   };
 
   async function readGrant() {
+    const { companyId, userId } = actor;
     const [grant] = parse(
       shareGrantRows,
       await readScenarioJson(
         session,
-        {
-          kind: "membership",
-          companyId: actor.companyId,
-          userId: actor.userId,
-        },
+        { kind: "membership", companyId, userId },
         activity,
       ),
       "unavailable",
@@ -288,9 +284,12 @@ export async function recordScenarioShare(
       const { actor, confirmation } = attempt;
       const { action, scope } = confirmation;
       const requestId = scope.id;
-      const requirement =
-        action === "approve" ? "admin" : action === "request" ? "owner" : "manager";
-      const access = await openAuthority(actor, requirement, activity);
+      const requirements = {
+        request: "owner",
+        approve: "admin",
+        revoke: "manager",
+      } as const;
+      const access = await openAuthority(actor, requirements[action], activity);
       let acknowledgement: StoredShareRequest | undefined;
 
       if (action === "request") {
