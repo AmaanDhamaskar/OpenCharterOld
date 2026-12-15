@@ -53,6 +53,22 @@ approval, open and revocation records the actor, tenant, action, timestamp and r
 Audit details omit input contents, ledger rows and session claims. RLS and revoked direct
 privileges restrict the tables to the scoped RPCs.
 
+## Deployment and verification
+
 Apply migration `20261201003100_scenario_shares.sql` after T102's private scenario migration.
-The SQL APIs use the existing Supabase Auth roles and audit log. There are no additional
-configuration settings, dependencies or licence changes. Code and tests use AGPL-3.0-or-later.
+Before exposing the authenticated RPCs, require commit-only mode on every PostgREST instance that
+serves them. The effective `db-tx-end` setting must be `commit` (`PGRST_DB_TX_END=commit` when
+setting it through the environment). This mode commits successful transactions and ignores client
+transaction overrides. The open RPC returns private inputs in the transaction that inserts the
+audit row, so the transaction must commit before the gateway returns success.
+
+Verify the effective behavior through the authenticated gateway on an isolated deployment before
+enabling shares and after gateway configuration changes. With a synthetic approved share, open it
+once normally and once with `Prefer: tx=rollback`. Both opens must succeed, the gateway must ignore
+the transaction preference, and an independent database session must see one additional matching
+audit row after each response. The disposable Supabase suite in `pnpm test:e2e:auth` runs this check
+against the local gateway. Enable the RPCs only after confirming commit-only behavior for the
+gateway serving them.
+
+The SQL APIs use the existing Supabase Auth roles and audit log. There are no dependency or licence
+changes. Code and tests use AGPL-3.0-or-later.

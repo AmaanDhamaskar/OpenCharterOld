@@ -67,7 +67,8 @@ with fixtures as (
     ('anonymous-user', 'home', 'anonymous-user', 'admin', '{}'::text[]),
     ('away-admin', 'away', 'admin', 'admin', '{}'::text[]),
     ('away-owner', 'away', 'owner', 'member', array['equity']),
-    ('away-recipient', 'away', 'recipient', 'counsel', array['equity'])
+    ('away-recipient', 'away', 'recipient', 'counsel', array['equity']),
+    ('away-finance', 'away', 'finance', 'finance', array['equity'])
   ) as grants(label, tenant, actor, role, scopes)
 ), inserted as (
   insert into public.memberships (id, company_id, user_id, role, workspace_scopes)
@@ -84,7 +85,8 @@ insert into scenario_share_grants values
 insert into public.scenarios (company_id, id, owner_id, owner_membership_id, owner_membership_updated_at,
   submission_id, name, ledger_revision, envelope)
 select company_id, pg_temp.share_id('snapshot'), user_id, id, updated_at, pg_temp.share_id('submission'),
-  'Fictional Plan', 0, '{"version":1,"engine_version":"fixture-v1","inputs":{"price":"1.25"}}'
+  'Fictional Plan', 0, jsonb_build_object('version', 1, 'engine_version', 'fixture-v1',
+    'inputs', jsonb_build_object('price', case when label = 'owner' then '1.25' else '3.75' end))
 from scenario_share_grants where label in ('owner', 'away-owner');
 
 insert into public.scenarios (company_id, id, owner_id, owner_membership_id, owner_membership_updated_at,
@@ -160,6 +162,8 @@ declare
   patch jsonb;
   scope jsonb;
   opened jsonb;
+  away_scope jsonb;
+  away_opened jsonb;
   opt jsonb;
   alt jsonb := jsonb_build_object('request', pg_temp.share_id('alternate'));
   state text;
@@ -262,6 +266,47 @@ begin
   perform set_config('opencharter.share_audit_failure', 'off', true);
   perform pg_temp.share_assert(pg_temp.share_call('open', 'recipient') = opened, 'a failed revocation leaves the share intact');
 
+  -- Reuse the home scenario and request UUIDs in the second tenant with different inputs.
+  away_scope := pg_temp.share_call('request', 'away-owner', '{"recipient_label":"away-finance"}');
+  perform pg_temp.share_assert(
+    away_scope -> 'id' = scope -> 'id' and away_scope -> 'scenario_id' = scope -> 'scenario_id'
+    and away_scope ->> 'company_id' = pg_temp.share_id('away')::text
+    and away_scope ->> 'recipient_id' = pg_temp.share_id('finance')::text,
+    'second-tenant owner authorizes finance for the overlapping identifiers');
+  perform pg_temp.share_assert(pg_temp.share_call('review', 'away-admin') = away_scope,
+    'second-tenant admin reviews the exact second-tenant scope');
+  perform pg_temp.share_reject('approve', 'away-admin', opt, 'P0002', 'home approval scope cannot approve away share');
+  perform pg_temp.share_reject('approve', 'admin', jsonb_build_object('review', away_scope), 'P0002',
+    'away approval scope cannot approve home share');
+  perform pg_temp.share_assert(pg_temp.share_call('approve', 'away-admin',
+    jsonb_build_object('review', away_scope)) = away_scope -> 'id', 'second-tenant admin approves finance access');
+
+  perform pg_temp.share_reject('open', 'finance', '{}', 'P0002', 'finance cannot open the home share');
+  perform pg_temp.share_reject('open', 'away-recipient', '{}', 'P0002', 'home recipient cannot open the away share');
+  away_opened := pg_temp.share_call('open', 'away-finance');
+  perform pg_temp.share_assert(away_opened = (select jsonb_build_object(
+    'id', s.id, 'name', s.name, 'ledger_revision', '0', 'created_at', s.created_at, 'envelope', s.envelope
+  ) from public.scenarios as s where s.company_id = pg_temp.share_id('away') and s.id = pg_temp.share_id('snapshot'))
+    and away_opened #>> '{envelope,inputs,price}' = '3.75'
+    and opened #>> '{envelope,inputs,price}' = '1.25',
+    'finance reads exactly the second-tenant inputs');
+
+  perform pg_temp.share_call('revoke', 'away-owner');
+  perform pg_temp.share_reject('open', 'away-finance', '{}', 'P0002', 'second-tenant revocation denies finance');
+  perform pg_temp.share_assert(pg_temp.share_call('open', 'recipient') = opened,
+    'second-tenant revocation leaves the overlapping home share intact');
+  perform pg_temp.share_assert((
+    select count(*) = 5 and bool_and(details = '{}') and jsonb_object_agg(action, created_by) = jsonb_build_object(
+      'equity.scenario.share.requested', pg_temp.share_id('owner'),
+      'equity.scenario.share.reviewed', pg_temp.share_id('admin'),
+      'equity.scenario.share.approved', pg_temp.share_id('admin'),
+      'equity.scenario.share.opened', pg_temp.share_id('finance'),
+      'equity.scenario.share.revoked', pg_temp.share_id('owner')
+    ) from public.audit_log
+    where company_id = pg_temp.share_id('away') and resource_id = pg_temp.share_id('request')
+      and resource_type = 'equity_scenario_share'
+  ), 'second-tenant history records each operation and its actor');
+
   -- Cancel a pending request independently of revoking an approved share.
   scope := pg_temp.share_call('request', 'owner', alt || '{"recipient_label":"finance"}');
   perform pg_temp.share_call('revoke', 'admin', alt);
@@ -343,7 +388,7 @@ begin
 
   perform pg_temp.share_call('revoke', 'owner');
   perform pg_temp.share_reject('revoke', 'admin', '{}', '23505', 'revocation is recorded once');
-  perform pg_temp.share_assert((select count(*) = 2 from public.audit_log
+  perform pg_temp.share_assert((select count(*) = 3 from public.audit_log
     where company_id = pg_temp.share_id('home') and resource_id = pg_temp.share_id('request')
       and action = 'equity.scenario.share.opened' and created_by = pg_temp.share_id('recipient'))
     and (select count(*) = 1 from public.audit_log
