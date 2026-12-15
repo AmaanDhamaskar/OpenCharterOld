@@ -507,17 +507,20 @@ describe("holder replay delivery", () => {
     vi.useFakeTimers();
     start();
     let finish: (() => void) | undefined;
-    const entered = Promise.withResolvers<void>();
+    let enter: (() => void) | undefined;
+    const entered = new Promise<void>((resolve) => {
+      enter = resolve;
+    });
     const project = vi.fn(
       () =>
         new Promise<Projection>((resolve) => {
           finish = () => resolve({ positions: 1 });
-          entered.resolve();
+          enter?.();
         }),
     );
     const result = run(bearer(), project);
     const rejected = expect(result).rejects.toMatchObject({ code: "timeout" });
-    await entered.promise;
+    await entered;
     await vi.advanceTimersByTimeAsync(10_000);
     await rejected;
     expect(project).toHaveBeenCalledOnce();
