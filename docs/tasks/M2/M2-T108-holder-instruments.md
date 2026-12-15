@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T108-holder-instruments |
 | Base | milestone/M2 |
 | Depends on | T24, T81, T88, T96, T106 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 blocked on banned and soft-deleted audit readers and a concurrent posting that makes an instrument ambiguous.
 
 - changes_requested — Fix 1 assigned. Restrict audit reads to currently verified active admins and test the second posting race with no success audit. Keep changes in the unmerged T108 migration and its tests and docs.
+
+- in_review — PR #188 at b2148d0. Hosted run 49496369720 passed. Round 2 assigned to check active admin audit access and concurrent posting ambiguity with synthetic approved journal entries.
