@@ -215,17 +215,18 @@ for (const interruption of interruptions) {
     await chooseFiles(page);
 
     // The real route and worker record the proposal before delivery is interrupted.
-    const recorded = Promise.withResolvers<number>();
-    const release = Promise.withResolvers<void>();
+    let recordedStatus: number | undefined;
+    let releaseResponse = () => {};
+    const delivery = new Promise<void>((resolve) => {
+      releaseResponse = resolve;
+    });
     await page.route(
       "**/api/equity/import",
       async (route) => {
         try {
           const response = await route.fetch();
-          recorded.resolve(response.status());
-          if (interruption === "cancel") await release.promise;
-        } catch {
-          recorded.reject(new Error("The real upload failed."));
+          recordedStatus = response.status();
+          if (interruption === "cancel") await delivery;
         } finally {
           await route.abort().catch(() => {});
         }
@@ -235,13 +236,13 @@ for (const interruption of interruptions) {
     await page.getByRole("button", { name: "Submit for review" }).click();
     const uncertain = page.getByText(/Import outcome unconfirmed/u);
     try {
-      expect(await recorded.promise).toBe(201);
+      await expect.poll(() => recordedStatus, { timeout: 45_000 }).toBe(201);
       if (interruption === "cancel") {
         await page.getByRole("button", { name: "Cancel upload" }).click();
         await expect(uncertain).toBeVisible();
       }
     } finally {
-      release.resolve();
+      releaseResponse();
     }
     await expect(uncertain).toBeVisible();
     const submission = page.getByText(/^Submission [a-f0-9-]{36}$/u);
@@ -257,7 +258,7 @@ for (const interruption of interruptions) {
       .locator("span")
       .textContent();
     if (!requestId || !/^[a-f0-9-]{36}$/u.test(requestId))
-      throw new Error("The authorized review queue was missing the request ID.");
+      throw new Error("The review queue was missing the request ID.");
 
     await page.goto(importPath);
     if (interruption === "changed grant") {
