@@ -1,0 +1,32 @@
+# M2-T142 Recheck private Equity views on browser history restoration
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T142-equity-history |
+| Base | milestone/M2 |
+| Depends on | T35, T39, T136 |
+| Requirements | EQ-9, EQ-10, ROLE-3, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Prevent browser history from showing an earlier user's cap table or holder positions after access is revoked or the session changes. T136 covers shared scenarios and T44 owns its private library.
+
+## Scope
+
+Focused history handling at the web app layout or Equity and holdings route boundaries, dedicated browser tests, docs/equity-history.md. Do not alter permissions, the UI shell navigation, data APIs, T44 or T136 files, or any ledger writes.
+
+Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer) and [product requirements](../../PRODUCT.md). Do not edit applied migrations, unrelated code, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Exercise Back and Forward with a populated Equity dashboard and My holdings in the real browser, including Next router navigation where available and return from another document. Cover continued access, loss of scope or holder mapping and changed account. Verify that a fresh authorized read occurs before any restored sensitive page displays. Include a delayed or denied read and prevent stale content on restoration.
+- [ ] Use the narrowest viable change. Preserve working navigation, keyboard access, explicitly confirmed proposals and existing T136 history and audit behavior. No re-submission of actions or sensitive URLs, no reload loops, no additional privilege or speculative reads. Document history handling, limitations and verification.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. No live model calls, real data or credential output.
+- [ ] Document changed behavior, configuration and dependencies including licensing.
+
+## Log
+
+- todo — The T44 review and T136 tests show that Next can restore private results after revocation. The dashboard and individual holdings also send sensitive server-rendered results. Verify these paths before navigation integration.
