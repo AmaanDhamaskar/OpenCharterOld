@@ -15,17 +15,16 @@ type Valuation = Readonly<{
   boardApprovalDate: string | undefined;
 }>;
 
-type Evidence = Valuation &
-  Readonly<{
-    sameEffectiveDateCount: number;
-  }>;
+type Evidence = Valuation & Readonly<{ sameEffectiveDateCount: number }>;
+
+type UnresolvedClass = "unknown-grant-class" | "ambiguous-plan-class";
 
 type ClassEvidence =
   | { stockClassId: string; classSourceId: string }
   | {
       stockClassId?: undefined;
       classSourceId?: string;
-      reason: "unknown-grant-class" | "ambiguous-plan-class";
+      reason: UnresolvedClass;
     };
 
 type ValuationResult =
@@ -39,10 +38,7 @@ type ValuationResult =
     }
   | {
       status: "unconfirmed";
-      reason:
-        | "unknown-grant-class"
-        | "ambiguous-plan-class"
-        | "class-not-visible";
+      reason: UnresolvedClass | "class-not-visible";
       evidence?: never;
     };
 
@@ -57,6 +53,11 @@ type GrantValuation = Readonly<
     classSourceId?: string;
   } & ValuationResult
 >;
+
+const missingValuation = {
+  status: "missing",
+  reason: "no-effective-class-409a",
+} as const;
 
 function classEvidence(
   snapshot: Snapshot,
@@ -158,7 +159,7 @@ function classValuations(valuations: readonly Valuation[]) {
         evidence: effective,
       };
 
-    return { status: "missing", reason: "no-effective-class-409a" };
+    return missingValuation;
   };
 }
 
@@ -246,14 +247,8 @@ export function checkGrantValuations(
         });
 
       const lookup = lookups.get(resolved.stockClassId);
-      const result: ValuationResult = lookup?.(
-        grant.date,
-        sources.lookbackStart,
-      ) ?? {
-        status: "missing",
-        reason: "no-effective-class-409a",
-      };
-      return Object.freeze({ ...sources, ...result });
+      const result = lookup?.(grant.date, sources.lookbackStart);
+      return Object.freeze({ ...sources, ...(result ?? missingValuation) });
     }),
   );
 }
