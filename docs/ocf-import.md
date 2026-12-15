@@ -5,9 +5,10 @@ scope can submit an import. Select the official OCF v1.2.1 manifest and each sib
 listed in it. Use the original, unmodified files so their manifest checksums still match.
 
 Select up to 64 UTF-8 JSON files, including the manifest, with up to 8 MiB per file and 16 MiB
-in total. Use portable names of up to 128 characters with a `.json` extension. Names must be
-unique even when compared without case. The importer reads the supplied files only. Archives,
-paths outside the file set, missing or extra files, and duplicate object IDs are rejected.
+in total. Use portable names of up to 128 characters, unique when compared without case.
+Compact exports can have extensionless names such as `0` and `1`. The importer reads the
+supplied files only. Archives, paths outside the file set, missing or extra files, and duplicate
+object IDs are rejected.
 The package parser also enforces the ledger and import metadata limits.
 
 Imports create the first revision of an empty ledger. Once the company has posted a revision,
@@ -31,7 +32,10 @@ An absent pending request alone does not establish the outcome.
 
 In the same browser tab, including after a reload, reselect the original manifest and unchanged
 JSON files and choose **Retry exact submission**. A retry requires the original actor, company,
-grant and ledger revision. The worker can return the original request ID for an exact retry.
+grant and ledger revision. An exact retry can return the original request ID after an administrator has already decided it.
+This receipt confirms that the proposal was recorded. Check the authorized review queue for
+pending requests.
+
 The tab keeps only the submission ID, selection digest and a SHA-256 fingerprint of the upload
 framing and bytes salted with the submission ID. File names, contents and session credentials
 stay out of browser storage. The recovery details expire when the browser discards the tab's

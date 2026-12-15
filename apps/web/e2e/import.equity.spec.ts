@@ -14,9 +14,9 @@ function md5(bytes: Buffer) {
 
 async function chooseFiles(
   page: Page,
-  { price = exactPrice, missingReference = false } = {},
+  { price = exactPrice, missingReference = false, compactNames = false } = {},
 ) {
-  const manifest = await readFile(join(directory, "manifest.json"), "utf8");
+  let manifest = await readFile(join(directory, "manifest.json"), "utf8");
   const transactions = await readFile(join(directory, "transactions.json"));
   let updated = transactions
     .toString()
@@ -28,25 +28,33 @@ async function chooseFiles(
     );
   }
   const precise = Buffer.from(updated);
+  const names = (await readdir(directory)).filter(
+    (name) => name !== "manifest.json",
+  );
+  const siblings = await Promise.all(
+    names.map(async (name, index) => ({
+      name: compactNames ? index.toString(36) : name,
+      mimeType: "application/json",
+      buffer:
+        name === "transactions.json"
+          ? precise
+          : await readFile(join(directory, name)),
+    })),
+  );
+  if (compactNames) {
+    for (const [index, name] of names.entries()) {
+      manifest = manifest.replace(
+        JSON.stringify(name),
+        JSON.stringify(siblings[index].name),
+      );
+    }
+  }
   await page.getByLabel("Manifest JSON file").setInputFiles({
-    name: "manifest.json",
+    name: compactNames ? "ocf-manifest.json" : "manifest.json",
     mimeType: "application/json",
     buffer: Buffer.from(manifest.replace(md5(transactions), md5(precise))),
   });
-  await page.getByLabel("Sibling JSON files").setInputFiles(
-    await Promise.all(
-      (await readdir(directory))
-        .filter((name) => name !== "manifest.json")
-        .map(async (name) => ({
-          name,
-          mimeType: "application/json",
-          buffer:
-            name === "transactions.json"
-              ? precise
-              : await readFile(join(directory, name)),
-        })),
-    ),
-  );
+  await page.getByLabel("Sibling JSON files").setInputFiles(siblings);
 }
 
 for (const decision of ["approve", "reject"] as const) {
@@ -97,15 +105,15 @@ for (const decision of ["approve", "reject"] as const) {
       `),
     ).toBe("0");
 
-    await chooseFiles(page);
+    await chooseFiles(page, { compactNames: decision === "approve" });
     const acknowledgement = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/equity/import",
     );
     await submit.click();
     expect((await acknowledgement).status()).toBe(201);
-    const pending = page.getByText(/Import pending administrator review/u);
-    await expect(pending).toBeVisible({ timeout: 45_000 });
-    const requestId = await pending.locator("span").textContent();
+    const recorded = page.getByText(/Import proposal recorded/u);
+    await expect(recorded).toBeVisible({ timeout: 45_000 });
+    const requestId = await recorded.locator("span").textContent();
     if (!requestId || !/^[a-f0-9-]{36}$/u.test(requestId))
       throw new Error("The import request was missing its ID.");
     expect(
@@ -194,7 +202,12 @@ test("a read-only finance user cannot submit an OCF import", async ({
   expect(response).toBe(403);
 });
 
-const interruptions = ["cancel", "lost response", "changed grant"] as const;
+const interruptions = [
+  "cancel",
+  "lost response",
+  "lost response and rejection",
+  "changed grant",
+] as const;
 
 for (const interruption of interruptions) {
   test(`reconcile an OCF upload after ${interruption}`, async ({
@@ -260,6 +273,21 @@ for (const interruption of interruptions) {
     if (!requestId || !/^[a-f0-9-]{36}$/u.test(requestId))
       throw new Error("The review queue was missing the request ID.");
 
+    if (interruption === "lost response and rejection") {
+      await row
+        .getByRole("button", { name: `Review request ${requestId}` })
+        .click();
+      await page.getByRole("radio", { name: /Reject and close/u }).check();
+      await page.getByRole("button", { name: "Confirm decision" }).click();
+      await expect(
+        page.getByText("Rejection recorded.", { exact: true }),
+      ).toBeVisible({ timeout: 40_000 });
+      await page.reload();
+      await expect(
+        page.getByText("No pending posting requests at this revision."),
+      ).toBeVisible();
+    }
+
     await page.goto(importPath);
     if (interruption === "changed grant") {
       authEnvironment.query(`
@@ -291,10 +319,11 @@ for (const interruption of interruptions) {
 
       await chooseFiles(page);
       await retry.click();
-      const confirmed = page.getByText(/Import pending administrator review/u);
-      await expect(confirmed.locator("span")).toHaveText(requestId, {
-        timeout: 45_000,
-      });
+      const confirmed = page.getByText(/Import proposal recorded/u);
+      await expect(confirmed).toHaveText(
+        `Import proposal recorded. Request ${requestId}.`,
+        { timeout: 45_000 },
+      );
       expect(uploaded).toEqual([submissionId]);
     }
 

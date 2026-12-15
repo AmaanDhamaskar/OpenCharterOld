@@ -208,7 +208,6 @@ export function ImportForm({
               <input
                 ref={manifest}
                 type="file"
-                accept=".json"
                 aria-describedby="ocf-limits"
                 onChange={() => setMessage(undefined)}
               />
@@ -218,7 +217,6 @@ export function ImportForm({
               <input
                 ref={siblings}
                 type="file"
-                accept=".json"
                 multiple
                 aria-describedby="ocf-limits"
                 onChange={() => setMessage(undefined)}
@@ -256,7 +254,7 @@ export function ImportForm({
         {message && <p>{message}</p>}
         {requestId && (
           <p>
-            Import pending administrator review. Request{" "}
+            Import proposal recorded. Request{" "}
             <span className="break-all font-mono">{requestId}</span>.
           </p>
         )}

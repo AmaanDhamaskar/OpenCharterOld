@@ -46,7 +46,7 @@ export const importStatusCodes: Record<ImportCode, number> = {
   uncertain: 503,
 };
 
-const fileName = /^[A-Z0-9][A-Z0-9_-]*(?:\.[A-Z0-9][A-Z0-9_-]*)*$/i;
+const fileName = /^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*)*$/u;
 
 export function validImportFiles(
   files: readonly { name: string; size: number }[],
@@ -66,8 +66,7 @@ export function validImportFiles(
       total > importSourceBytes ||
       name.length > fileNameLength ||
       !fileName.test(name) ||
-      !folded.endsWith(".json") ||
-      /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])\./iu.test(name) ||
+      /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/iu.test(name) ||
       names.has(folded)
     ) {
       return false;

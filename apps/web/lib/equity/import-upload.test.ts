@@ -1,3 +1,4 @@
+import { decodeOcfPackage, encodeOcfPackage } from "@opencharter/equity/server";
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { importBodyLimit } from "./import-contract";
@@ -37,12 +38,52 @@ it("retains the original ordered names and exact OCF bytes", async () => {
   expect((await parse(frame(input))).files).toEqual(input);
 });
 
+it("retains the names and exact bytes of a compact OCF export", async () => {
+  const source = decodeOcfPackage(files);
+  if (!source.ok) throw new Error(source.message);
+  const { issuer, as_of, generated_at } = source.value.manifest;
+  const siblings = source.value.objects.slice(1);
+  const metadata = { as_of, generated_at };
+  const ordinary = encodeOcfPackage(
+    [{ ...issuer, comments: [] }, ...siblings],
+    metadata,
+  );
+  if (!ordinary.ok) throw new Error(ordinary.message);
+
+  // Leave room for compact names in the manifest's 4 MiB text budget.
+  let textLength = 0;
+  const manifest = Buffer.from(ordinary.value[0].bytes).toString();
+  JSON.parse(manifest, function (key, value: unknown) {
+    if (!Array.isArray(this)) textLength += key.length;
+    if (typeof value === "string") textLength += value.length;
+    return value;
+  });
+  const remaining = 4 * 1024 * 1024 - textLength + 1;
+  const stringLimit = 16 * 1024;
+  const comments = Array<string>(Math.floor(remaining / stringLimit)).fill(
+    "x".repeat(stringLimit),
+  );
+  comments.push("x".repeat(remaining % stringLimit));
+  const compact = encodeOcfPackage(
+    [{ ...issuer, comments }, ...siblings],
+    metadata,
+  );
+  if (!compact.ok) throw new Error(compact.message);
+  expect(compact.value.map(({ name }) => name)).toContain("0");
+
+  const input = compact.value.map(({ name, bytes }) => ({
+    name,
+    bytes: Buffer.from(bytes),
+  }));
+  expect((await parse(frame(input))).files).toEqual(input);
+});
+
 it("rejects hostile names, duplicate names and ambiguous framing", async () => {
   for (const name of [
     "../nested.json",
     "other\\file.json",
     "CON.json",
-    "archive.zip",
+    "NUL",
     "MANIFEST.JSON",
   ]) {
     const input = [...files, { name, bytes: Buffer.from("{}") }];
@@ -59,6 +100,13 @@ it("rejects hostile names, duplicate names and ambiguous framing", async () => {
 });
 
 it("rejects a misplaced manifest and malformed package bytes", async () => {
+  const archive = {
+    name: "archive.zip",
+    bytes: Buffer.from([0x50, 0x4b, 3, 4]),
+  };
+  await expect(parse(frame([...files, archive]))).rejects.toMatchObject({
+    code: "invalid_package",
+  });
   const misplaced = [...files.slice(1), files[0]];
   await expect(parse(frame(misplaced))).rejects.toMatchObject({
     code: "invalid_manifest",
