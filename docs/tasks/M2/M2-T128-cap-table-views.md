@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T128-cap-table-views |
 | Base | milestone/M2 |
 | Depends on | T20 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned the T20 cap table views and independent render tests. Keep server data out of client props. T35 owns the protected route and shell.
 
 - in_review — PR #211 at ba0a1c6. Hosted run 49523564205 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 requires individual amounts for incompatible reporting classes and distinct labels when a holder name matches a reserve. Fix queued for next available executor.
