@@ -144,14 +144,13 @@ async function lot(
   await group.getByLabel("Price per share").fill("1.2500000000");
   await group.getByLabel("Currency (three-letter code)").fill("USD");
   const slot = role === "Resulting stock" ? "result" : "balance";
-  const holderSelect = group.locator(
-    `select[name="stock.${slot}.stakeholder_id"]`,
-  );
-  const stockClass = group.locator(
-    `select[name="stock.${slot}.stock_class_id"]`,
-  );
+  const holderField = `stock.${slot}.stakeholder_id`;
+  const classField = `stock.${slot}.stock_class_id`;
+  const holderSelect = group.locator(`select[name="${holderField}"]`);
+  const classSelect = group.locator(`select[name="${classField}"]`);
+  const common = JSON.stringify("fictional-dashboard-common");
   await holderSelect.selectOption(JSON.stringify(holder));
-  await classSelect.selectOption(JSON.stringify("fictional-dashboard-common"));
+  await classSelect.selectOption(common);
 }
 
 async function preview(page: Page) {
