@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #186 at 5db51ca. Hosted run 49490561478 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 requires a stable comparison date for both ledgers, explicit handling of open settlements and exact class conversion effects. First in queue for the next executor.
+
+- changes_requested — Fix 1 assigned. Compare both revisions on a stable bound date, identify previously unresolved settlements and show the full class and security conversion changes.
