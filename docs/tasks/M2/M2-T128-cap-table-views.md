@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T128-cap-table-views |
 | Base | milestone/M2 |
 | Depends on | T20 |
@@ -24,6 +24,7 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 
 - [ ] Present both holder and class groupings, distinct gross issued, outstanding, as-converted and fully diluted values with the correct units, percentage denominators and totals. Show unresolved instruments, reserve, unknown and unavailable cases without inventing values. Keep duplicate display names distinct. Use exact strings from T20. Follow docs/DESIGN.md with semantic headers, keyboard-scrollable narrow tables, frozen first column, quiet percentage indicators, legible dark mode and text equivalents. No float conversion or client calculations.
 - [ ] Exercise the real T20 result in render tests with Lumen and independent expected totals, fractions, empty or incomplete data, reserve, duplicate and hostile labels. Verify safe output including omission of unrelated OCF fields. Describe integration with T35, which owns the date control, access checks, real route and browser tests.
+- [ ] Display the stable identifier with each actual holder and class, independently of the name. Retain human-readable names, normalized for display. Use reversible plain text for identifiers, escaping backslashes, whitespace, non-ASCII and controls without normalizing the ID. Keep synthetic rows distinct. Cover composed and decomposed Café as both names and IDs, escaped literals, invisible characters and the earlier mixed-unit cases.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. No live model calls, real data or credential output.
 - [ ] Document changed behavior, configuration and dependencies including licensing.
 
@@ -46,3 +47,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 2 assigned at b76d68e. Handle normalized and empty labels with stable readable identifiers, including differences in whitespace within the IDs themselves. Preserve mixed-class checks.
 
 - in_review — PR #211 at 9112902. Hosted run 49530522496 passed. Fresh round 3 assigned for mixed units, reserved or blank names and whitespace-safe identifiers.
+
+- changes_requested — Review 3. Orchestrator decision after reading the full diff — Whitespace handling is fixed. Canonically equivalent Unicode names can still hide distinct holdings. Use stable, reversible identifier text for each holder and class so identity does not depend on rendered names.
