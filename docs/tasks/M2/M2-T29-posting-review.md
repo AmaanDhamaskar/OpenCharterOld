@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T29-posting-review |
 | Base | milestone/M2 |
 | Depends on | T22, T25, T26, T28, T57, T60, T67, T69, T73, T78, T80, T126, T127 |
@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T126 for read-only historical posting status and T67 for the decision. Keep unconfirmed results distinct. Require a separate explicit action and fresh checks for any further execution.
 
 - todo — Render the verified T127 review. Bind explicit confirmation to its exact identity and summary in trusted server code. Use T78 for decisions and T67 and T126 for separate read-only recovery.
+
+- in_progress — Assigned /equity/review for explicit T127 review, T78 decision and read-only T67 and T126 recovery. Cover the live T28 paths in dedicated browser tests. T35 owns the shared dashboard link.
