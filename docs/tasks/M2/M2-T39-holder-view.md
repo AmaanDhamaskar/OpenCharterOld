@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T39-holder-view |
 | Base | milestone/M2 |
 | Depends on | T38, T81, T94, T107, T108, T114, T115, T119, T123, T131 |
@@ -56,3 +56,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #220 at f626597. Hosted run 49548200833 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49548200833 passed. Verified 41 units split into 17 vested and 24 unvested. Same opaque document choice delivered before revocation and denied afterward. Separate holder retained access. Hosted rerun 152560298697 passed.
+
+- done — PR #220 squash-merged at 9092d88. Verified 41 units split into 17 vested and 24 unvested. Same opaque document choice delivered before revocation and denied afterward. Separate holder retained access. Hosted rerun 152560298697 passed.
