@@ -5,7 +5,7 @@ import { dashboardFixture } from "./equity-dashboard-fixture";
 
 const equity = "/equity";
 const holdings = "/holdings";
-const capTable = 'table[aria-label="Gross issued by holder"]';
+const capTable = 'section[aria-label="Cap table views"]';
 const stock = 'table[aria-label="Stock"]';
 
 test.use({
@@ -91,7 +91,7 @@ historyTest(
     });
     await signIn(page, member);
     await workspaceLink(page, "Equity").press("Enter");
-    const table = page.locator(capTable);
+    const table = page.getByRole("table", { name: "Gross issued by holder" });
     await expect(table).toBeVisible();
     await page.evaluate(() => {
       document.documentElement.dataset.equityHistory = "same-document";
