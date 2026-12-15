@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T94-holder-mapping-client |
 | Base | milestone/M2 |
 | Depends on | T81, T84, T88 |
@@ -49,3 +49,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #167 at 3f2ba1a. Hosted run 49467004828 passed. Round 3 assigned for UTC receipt and audit verification.
 
 - in_review — APPROVE. Hosted run 49467004828 passed. Round 3 confirmed exact durable audit checks and UTC handling under simulated non-UTC defaults. T39 must bind explicit confirmation to the displayed snapshot.
+
+- done — PR #167 squash-merged at f77a4a2. Round 3 confirmed exact durable audit checks and UTC handling under simulated non-UTC defaults. T39 must bind explicit confirmation to the displayed snapshot.
