@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T124-scenario-save-handler |
 | Base | milestone/M2 |
 | Depends on | T25, T26, T40, T66, T88, T92, T102, T115, T122 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Separate T102 restricted saves and T40 server validation from the private transport and T44 comparison pages.
+
+- in_progress — Assigned internal T40 and T102 private save checks, recomputation and durable verification. Keep routing disabled until T125.
