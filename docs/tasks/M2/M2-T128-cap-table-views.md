@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T128-cap-table-views |
 | Base | milestone/M2 |
 | Depends on | T20 |
@@ -44,3 +44,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 2 passed mixed units and exact name collisions. Whitespace-equivalent and blank names still need distinct labels.
 
 - changes_requested — Fix 2 assigned at b76d68e. Handle normalized and empty labels with stable readable identifiers, including differences in whitespace within the IDs themselves. Preserve mixed-class checks.
+
+- in_review — PR #211 at 9112902. Hosted run 49530522496 passed. Fresh round 3 assigned for mixed units, reserved or blank names and whitespace-safe identifiers.
