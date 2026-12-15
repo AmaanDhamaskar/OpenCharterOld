@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T30-package-import |
 | Base | milestone/M2 |
 | Depends on | T12, T28, T29, T77 |
@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 verified original retry fixes. Second fix queued for compact extensionless export names and status-neutral receipt confirmation after rejection.
 
 - changes_requested — Second fix assigned at 5cfc5e8. Accept compact export filenames within the decoder contract. Verify an exact retry after rejection without claiming the request remains pending.
+
+- in_review — PR #216 at bfb05da. Hosted run 49545778012 passed. Round 3 assigned for compact filename acceptance and exact request receipt recovery after rejection.
