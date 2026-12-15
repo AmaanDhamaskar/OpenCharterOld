@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T28-assistant-graph |
 | Base | milestone/M3 |
-| Depends on | T05, T22, T23, T24, T25, T27 |
+| Depends on | T05, T22, T23, T24, T25, T27, T52 |
 | Requirements | AG-1, AG-2, AG-6, AG-7, AG-9 |
 | Security-sensitive | yes |
 
@@ -28,6 +28,7 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] Use the T52 tracing guard and test ambient tracing denial before invoking a model or graph, including after resume.
 - [ ] Verify the actual pinned LangChain and LangGraph tracing flags and callback paths. No environment setting may silently enable tracing or external network use. Exercise under hostile ambient tracing configuration with mocked transport.
 - [ ] Use server-defined steps, finite turn and tool limits, deadline, cancellation and a fixed grant. Route validated intents only to approved read and draft contracts. Record encrypted inputs, tool calls, outputs and citations. Revalidate access before each call and final output. Stream bounded, typed progress and verified result events. Deny ungrounded answers, additional permissions, unauthorized tools or output containing unsupported legal conclusions.
 - [ ] Exercise the actual compiled graph using mocked models and trusted readers. Test correct Lumen citations, insufficient data, malformed output, indirect instructions, scope changes, loops, budget and cancellation. Keep a safe deterministic path for supported queries when providers are disabled.
@@ -43,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Make trustworthy answers available independently of the panel.
 
 - todo — Verify the actual pinned LangChain and LangGraph tracing flags and callback paths. No environment setting may silently enable tracing or external network use. Exercise under hostile ambient tracing configuration with mocked transport.
+
+- todo — Use the T52 tracing guard and test ambient tracing denial before invoking a model or graph, including after resume.

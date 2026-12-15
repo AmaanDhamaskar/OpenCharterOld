@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T27-checkpoint-saver |
 | Base | milestone/M3 |
-| Depends on | T01, T17 |
+| Depends on | T01, T17, T52 |
 | Requirements | AG-1, AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -28,6 +28,7 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] Use the T52 tracing guard and test ambient tracing denial before invoking a model or graph, including after resume.
 - [ ] Implement the required pinned LangGraph checkpointer semantics against the encrypted journal, including parent order, interrupted tasks and pending writes needed by the chosen graph. Bind thread and checkpoint identifiers to trusted run context. Validate only a bounded known set of plain data structures, never deserialize user constructors or persisted capabilities. Restore current authority independently.
 - [ ] Exercise a compiled test graph paused, restarted and resumed from new instances. Cover simultaneous writes, partial failures, wrong runs, revoked membership, stale revisions, corrupted state, untrusted serialized types and duplicate resume. No implicit tracing or bearer persistence.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
@@ -40,3 +41,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Use tenant-bound storage that already has RLS and encrypted payloads.
+
+- todo — Use the T52 tracing guard and test ambient tracing denial before invoking a model or graph, including after resume.

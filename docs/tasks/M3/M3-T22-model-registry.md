@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T22-model-registry |
 | Base | milestone/M3 |
-| Depends on | T18, T19, T20, T21 |
+| Depends on | T18, T19, T20, T21, T52 |
 | Requirements | AG-1, AG-7, AG-9, INT-7 |
 | Security-sensitive | yes |
 
@@ -28,6 +28,7 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] Use the T52 tracing guard and test ambient tracing denial before invoking a model or graph, including after resume.
 - [ ] Use one server-only LangChain interface for all configured providers. Apply the T18 guard to every model attempt. Bind trusted run, task, settings, exact response schema and authorization, deny unbounded alternate invoke or batch paths and disable tracing or callbacks that can leak messages. No implicit provider choice or hard-coded model names.
 - [ ] Test routing and partial configuration, extraction, drafting, reasoning and default overrides, strict Zod output, limits, cancellation, disabled deployment and private key isolation. Verify the worker can compile and exercise each adapter with a mock transport.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
@@ -40,3 +41,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Unify providers only after the billing guard and dialects are verified.
+
+- todo — Use the T52 tracing guard and test ambient tracing denial before invoking a model or graph, including after resume.
