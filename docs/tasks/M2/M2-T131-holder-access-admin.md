@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #215 at 9a80e7d. Hosted run 49532551274 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 found short pages can hide matching recipients. Validate submitted approval with Zod.
+
+- changes_requested — Fix 1 assigned at 9a80e7d. Require a confirmed end of the membership list, validate all confirmation values and test capped results and denials.
