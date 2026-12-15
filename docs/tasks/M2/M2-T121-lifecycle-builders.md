@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T121-lifecycle-builders |
 | Base | milestone/M2 |
 | Depends on | T15, T16, T17, T69, T74, T75, T77, T89, T111 |
@@ -62,3 +62,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #198 at bc057b1. Hosted run 49520530220 passed. Independent round 5 assigned. Exact aggregate fixed conversion quantity and ambiguous settlements covered in engine and proposal tests.
 
 - in_review — APPROVE. Hosted run 49520530220 passed. Round 5 verified dated lifecycle replay, intermediate vesting and exact fixed-amount settlement. T129 tracks successor rights before T34.
+
+- done — PR #198 squash-merged at 8a19467. Round 5 verified dated lifecycle replay, intermediate vesting and exact fixed-amount settlement. T129 tracks successor rights before T34.
