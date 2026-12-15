@@ -137,8 +137,9 @@ describe.each([seriesA, seriesSeed])("$id", ({ inputs, expected }) => {
       },
     });
 
-    const { currency, financing: result, stages, ownership } =
-      simulateSafeOwnership(input);
+    const scenario = simulateSafeOwnership(input);
+    const { currency, stages, ownership } = scenario;
+    const result = scenario.financing;
     expect(currency).toBe(inputs.currency);
     expectBalances(stages.conversion.before, expected.ownership.before);
     expectBalances(stages.conversion.after, expected.ownership.afterConversion);
@@ -457,8 +458,7 @@ it("rejects pool identities in conversion and cash destinations", () => {
     { ...synthetic.financing, remainderHolderId: "pool" },
     { ...synthetic.financing, checks: [{ holderId: "pool", cash: "0.5" }] },
   ]) {
-    expect(() => simulateSafeOwnership({ ...synthetic, financing })).toThrow(
-      /pool identities/,
-    );
+    const terms = { ...synthetic, financing };
+    expect(() => simulateSafeOwnership(terms)).toThrow(/pool identities/);
   }
 });
