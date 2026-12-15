@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T43-scenario-storage |
 | Base | milestone/M2 |
 | Depends on | T04, T24, T88, T102 |
@@ -39,3 +39,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Sole migration executor assigned authenticated owner requests, exact admin approval and read-only scenario access bound to T102.
 
 - in_review — PR #181 at 0fcf0cb. Hosted run 49482399585 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 needs evidence of durable audit writes under commit-only gateway configuration and successful finance access in the second tenant with overlapping identifiers.
