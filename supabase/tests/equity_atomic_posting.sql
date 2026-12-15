@@ -298,6 +298,30 @@ select pg_temp.post_denied($$select pg_temp.post_attempt('initial')$$, 'P0001', 
 select pg_temp.post_count(0, 0);
 drop trigger posting_test_digest_failure on public.ocf_objects;
 
+do $$
+declare
+  actor text;
+  account_state record;
+begin
+  foreach actor in array array['admin', 'member'] loop
+    for account_state in select * from (values
+      ('active ban', clock_timestamp() + interval '1 day', null::timestamptz, false),
+      ('soft deletion', null, clock_timestamp(), false),
+      ('anonymous account', null, null, true)
+    ) as states(label, banned_until, deleted_at, is_anonymous) loop
+      update auth.users set banned_until = account_state.banned_until,
+        deleted_at = account_state.deleted_at, is_anonymous = account_state.is_anonymous
+      where id = pg_temp.post_id(actor);
+      perform pg_temp.post_denied($q$select pg_temp.post_attempt('initial')$q$, '42501',
+        actor || ' with ' || account_state.label, 'Equity posting authority unavailable');
+    end loop;
+    update auth.users set is_anonymous = false, banned_until = clock_timestamp() - interval '1 second'
+      where id = pg_temp.post_id(actor);
+  end loop;
+  perform pg_temp.post_count(0, 0);
+end;
+$$;
+
 create temporary table posting_receipts as select pg_temp.post_attempt('initial') as receipt;
 select pg_temp.post_count(1, 3);
 select pg_temp.post_assert((select r.receipt = jsonb_build_object(
@@ -327,6 +351,14 @@ select pg_temp.post_assert(exists (
 ), 'metadata-only event and audit evidence');
 select pg_temp.post_assert(pg_temp.post_attempt('initial') = (select receipt from posting_receipts),
   'exact replay returns the committed receipt');
+update auth.users set deleted_at = clock_timestamp() where id = pg_temp.post_id('member');
+select pg_temp.post_assert(pg_temp.post_attempt('initial', p_recovery => true) = (select receipt from posting_receipts),
+  'active approver can recover the committed receipt while the proposer is inactive');
+update auth.users set deleted_at = null where id = pg_temp.post_id('member');
+update auth.users set banned_until = clock_timestamp() + interval '1 day' where id = pg_temp.post_id('admin');
+select pg_temp.post_denied($q$select pg_temp.post_attempt('initial', p_recovery => true)$q$, '42501',
+  'inactive approver cannot recover the receipt', 'Equity posting authority unavailable');
+update auth.users set banned_until = null where id = pg_temp.post_id('admin');
 select pg_temp.post_denied($$select pg_temp.post_attempt('stale')$$, 'P0002', 'stale unconsumed approval');
 select pg_temp.post_denied($$select pg_temp.post_prepare('duplicate', pg_temp.post_stakeholders(1, 1), 1)$$,
   '23505', 'T47 rejects an already-posted ID');

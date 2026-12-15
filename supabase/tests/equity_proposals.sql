@@ -177,7 +177,8 @@ begin
       from pg_policy where polrelid = 'public.equity_proposals'::regclass)
     and not exists (select 1 from pg_proc as p join pg_namespace as n on n.oid = p.pronamespace
       where n.nspname = 'opencharter_private' and p.proname in (
-        'equity_review_sha256', 'equity_proposal_grant_matches', 'check_equity_proposal_input'
+        'equity_review_sha256', 'equity_proposal_grant_matches', 'check_equity_proposal_input',
+        'lock_active_equity_account'
       ) and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')
         or has_function_privilege('service_role', p.oid, 'execute'))),
     'all four operations have RLS policies and private functions are closed');
@@ -195,6 +196,7 @@ declare
   r public.equity_proposals;
   actor text;
   bad jsonb;
+  account_state record;
 begin
   foreach actor in array array['unscoped', 'counsel', 'finance', 'advisor', 'other-admin', 'guest', 'unknown'] loop
     perform pg_temp.proposal_denied(format('select pg_temp.propose_equity(''denied'', %L)', actor),
@@ -206,6 +208,27 @@ begin
     '42501', 'inexact grant version');
   perform pg_temp.proposal_denied('select pg_temp.propose_equity(''denied'', p_revision => 1)',
     'P0002', 'empty ledger at zero');
+
+  for account_state in select * from (values
+    ('active ban', clock_timestamp() + interval '1 day', null::timestamptz, false),
+    ('soft deletion', null, clock_timestamp(), false),
+    ('anonymous account', null, null, true)
+  ) as states(label, banned_until, deleted_at, is_anonymous) loop
+    update auth.users set banned_until = account_state.banned_until,
+      deleted_at = account_state.deleted_at, is_anonymous = account_state.is_anonymous
+    where id = pg_temp.proposal_id('member');
+    perform pg_temp.proposal_denied(format('select pg_temp.propose_equity(''shared'', p_evidence => %L)', links),
+      '42501', account_state.label, 'Equity proposal authority unavailable');
+  end loop;
+  perform pg_temp.proposal_assert(
+    not exists (select 1 from public.equity_proposals where company_id = pg_temp.proposal_id('home'))
+    and not exists (select 1 from public.events
+      where company_id = pg_temp.proposal_id('home') and kind = 'equity.proposal.submitted')
+    and not exists (select 1 from public.audit_log
+      where company_id = pg_temp.proposal_id('home') and action = 'equity.proposal.submitted'),
+    'inactive proposer wrote no proposal, event or audit');
+  update auth.users set is_anonymous = false, banned_until = clock_timestamp() - interval '1 second'
+    where id = pg_temp.proposal_id('member');
 
   receipt := pg_temp.propose_equity('shared', p_evidence => links);
   imported := pg_temp.propose_equity('import', 'admin', p_intent => 'import_ocf', p_evidence => links, p_context => context);

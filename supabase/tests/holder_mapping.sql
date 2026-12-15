@@ -171,6 +171,7 @@ declare
   fourth_mapping uuid;
   invalid_flag jsonb;
   admin_state record;
+  recipient_state record;
   invalid_flags constant jsonb[] := array['true', '"false"', '"true"', '0', '[]', '{}', 'null']::jsonb[];
   original_version constant timestamptz := '2026-02-03T04:05:06.123456Z';
 begin
@@ -213,6 +214,16 @@ begin
     perform pg_temp.holder_reject(format('select pg_temp.holder_call(p_recipient => %L)', actor),
       'P0002', 'Holder mapping recipient unavailable');
   end loop;
+  for recipient_state in select * from (values
+    (clock_timestamp() + interval '1 day', null::timestamptz),
+    (null, clock_timestamp())
+  ) as states(banned_until, deleted_at) loop
+    update auth.users set banned_until = recipient_state.banned_until, deleted_at = recipient_state.deleted_at
+      where id = pg_temp.holder_id('member');
+    perform pg_temp.holder_reject('select pg_temp.holder_call()', 'P0002', 'Holder mapping recipient unavailable');
+  end loop;
+  update auth.users set banned_until = clock_timestamp() - interval '1 second', deleted_at = null
+    where id = pg_temp.holder_id('member');
   foreach actor in array array['issuer', 'foreign-stakeholder', 'missing'] loop
     perform pg_temp.holder_reject(format('select pg_temp.holder_call(p_stakeholder => %L)', actor),
       'P0002', 'Holder mapping stakeholder unavailable');
@@ -294,7 +305,11 @@ begin
     'select pg_temp.holder_call(p_stakeholder => %L, p_revision => 1, p_action => %L, p_mapping => %L)',
     'stakeholder-b', 'revoke', first_mapping), 'P0002', 'Holder mapping to revoke unavailable');
 
+  update auth.users set banned_until = clock_timestamp() + interval '1 day' where id = pg_temp.holder_id('member');
+  perform pg_temp.holder_assert(pg_temp.holder_read('admin', 'member') #>> '{mapping,recipient_verified}' = 'false',
+    'active admin can locate a banned recipient assignment for revocation');
   revoke_receipt := pg_temp.holder_call(p_revision => 1, p_action => 'revoke', p_mapping => first_mapping);
+  update auth.users set banned_until = null where id = pg_temp.holder_id('member');
   perform pg_temp.holder_assert(revoke_receipt ->> 'mapping_id' = first_mapping::text
     and revoke_receipt ->> 'decision_id' <> first_mapping::text
     and pg_temp.holder_read('member', 'member') is null, 'revoke exact assignment');
