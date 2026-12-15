@@ -37,3 +37,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — PR #166 opened. Formatting checks require changes in the new scenario files.
 
 - in_review — PR #166 at 2615ad2. Hosted run 49460962412 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49460962412 passed. Both published scenarios and the unallocated residual case reconciled. T40 and T44 use the internal ownership calculator.
