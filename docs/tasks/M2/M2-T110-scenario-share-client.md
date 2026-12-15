@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #191 at 61e0cc6. Hosted run 49493694719 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 requires a final workspace and bearer check after the grant read and broader recovery tests.
+
+- changes_requested — Fix 1 assigned. Detect session changes during the last grant read and verify recovery for both request and revocation without a retry.
