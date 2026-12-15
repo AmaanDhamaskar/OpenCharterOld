@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T39-holder-view |
 | Base | milestone/M2 |
-| Depends on | T38, T36, T81, T94, T107, T108 |
+| Depends on | T38, T36, T81, T94, T107, T108, T114 |
 | Requirements | EQ-7, EQ-10, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T107 for the worker projection and T94 for mapping controls. Bind every web call to the original signed-in session and recheck before releasing holder data.
 
 - todo — Use T108 to discover and recheck exact authorized instrument versions. Require the current M1 audited vault download and check binding at delivery. Holders without separate document access retain the T38 position view.
+
+- todo — Use T114 for instrument discovery and final confirmation around the M1 audited download. No service credential in web code.
