@@ -32,12 +32,15 @@ type OriginalStockVesting = {
     | { readonly kind: "early_exercise"; readonly trigger: OcfTransaction };
   readonly atTrigger: StockVestingAmounts;
   readonly beforeMovements: StockVestingAmounts;
-  readonly schedule: VestingReplay | undefined;
+  readonly schedule: VestingReplay;
 };
 
 class StockScheduleLimit extends Error {
-  constructor(readonly sourceId?: string) {
+  readonly sourceId: string;
+
+  constructor(sourceId: string) {
     super("Stock vesting exceeds the aggregate schedule bounds.");
+    this.sourceId = sourceId;
   }
 }
 
@@ -86,14 +89,10 @@ function stockVesting(instruments: Instruments, awards: AwardVestingBalances) {
   const { snapshot } = stock.history;
   const { asOf } = snapshot;
   const evidence = stockEvidence(snapshot);
-  const scheduleAt = makeVestingSchedules(
-    snapshot,
-    new Map(),
-    evidence,
-    (id) => {
-      throw new StockScheduleLimit(id);
-    },
-  );
+  const scheduleAt = makeVestingSchedules(snapshot, new Map(), evidence, fail);
+  function fail(id: string): never {
+    throw new StockScheduleLimit(id);
+  }
   const earlyBySecurity = new Map(
     awards.stockRestrictions.map((restriction) => [
       restriction.issuance.security_id,
@@ -101,30 +100,14 @@ function stockVesting(instruments: Instruments, awards: AwardVestingBalances) {
     ]),
   );
   const originals: OriginalStockVesting[] = [];
-  const seeds = new Map<string, ExactValue | UnresolvedStockVesting>();
+  const seeds = new Map<string, ExactValue>();
   const local = new Map<string, UnresolvedStockVesting>();
 
-  function recordDirect(
-    issuance: OcfIssuance,
-    missing: UnresolvedStockVesting | undefined,
-  ) {
+  function recordDirect(issuance: OcfIssuance) {
     const issuedQuantity = ExactValue.fromDecimal(
       textField(issuance, "quantity")!,
     );
     const origin = { kind: "direct_stock", trigger: issuance } as const;
-    if (missing) {
-      originals.push({
-        issuance,
-        issuedQuantity,
-        origin,
-        atTrigger: missing,
-        beforeMovements: missing,
-        schedule: undefined,
-      });
-      seeds.set(issuance.security_id, missing);
-      return;
-    }
-
     const onIssue = scheduleAt(issuance, issuance.date);
     const vestedAtIssue = grossAt(onIssue, issuance.date);
     const projection = scheduleAt(issuance, asOf);
@@ -151,15 +134,13 @@ function stockVesting(instruments: Instruments, awards: AwardVestingBalances) {
 
   function recordEarly(early: EarlyExercise) {
     const { issuance, exercise, schedule, restrictedQuantity } = early;
-    const issuedQuantity = ExactValue.fromInteger(exercise.movement.quantity);
+    const { earlyExercisedQuantity, movement } = exercise;
+    const issuedQuantity = ExactValue.fromInteger(movement.quantity);
     originals.push({
       issuance,
-      origin: { kind: "early_exercise", trigger: exercise.movement.transaction },
+      origin: { kind: "early_exercise", trigger: movement.transaction },
       issuedQuantity,
-      atTrigger: vestingAmounts(
-        issuedQuantity,
-        exercise.earlyExercisedQuantity,
-      ),
+      atTrigger: vestingAmounts(issuedQuantity, earlyExercisedQuantity),
       beforeMovements: vestingAmounts(issuedQuantity, restrictedQuantity),
       schedule,
     });
@@ -176,22 +157,22 @@ function stockVesting(instruments: Instruments, awards: AwardVestingBalances) {
     const inherited = isStockMovement(snapshot.resultParentBySecurityId(id));
     const early = earlyBySecurity.get(issuance.security_id);
 
-    if (scheduled || event) {
-      if (inherited || early)
+    if (inherited || early) {
+      if (scheduled || event) {
         local.set(id, {
           kind: "unresolved",
           reason: "competing_schedule",
           sourceId: scheduled ? issuance.id : event!.id,
         });
-      else recordDirect(issuance, undefined);
-    } else if (rsa && !early) {
-      const missing = {
-        kind: "unresolved",
-        reason: "missing_schedule",
-        sourceId: issuance.id,
-      } as const;
-      if (inherited) local.set(id, missing);
-      else recordDirect(issuance, missing);
+      } else if (rsa && !early) {
+        local.set(id, {
+          kind: "unresolved",
+          reason: "missing_schedule",
+          sourceId: issuance.id,
+        });
+      }
+    } else if (rsa || scheduled || event) {
+      recordDirect(issuance);
     }
 
     if (early) recordEarly(early);
@@ -216,7 +197,8 @@ export function reconcileStockVesting(
   const awards = reconcileAwardVesting(instruments, terminationEvidence);
   if (!awards.ok) return awards;
   try {
-    return { ok: true, value: stockVesting(instruments, awards.value) } as const;
+    const value = stockVesting(instruments, awards.value);
+    return { ok: true, value } as const;
   } catch (error) {
     if (error instanceof VestingScheduleError) return error.failure;
     if (error instanceof StockVestingLineageError)

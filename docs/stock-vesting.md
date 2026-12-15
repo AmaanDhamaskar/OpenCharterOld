@@ -11,12 +11,13 @@ follows the T75 grant-specific contract. A new date requires a fresh checked rep
 `originals` retains each stock issuance marked RSA or carrying stock vesting evidence, and
 each lot resulting from a T75 early exercise. It includes the issuance, trigger transaction,
 original issued quantity, schedule and exact vesting quantities at the trigger and cutoff
-where the evidence permits. Early exercise uses the award settlement date and amounts
-recorded by T75. The attached schedule identifies the originating award, including its
+where the evidence permits. Early exercise uses the T75 exercise date and settlement
+amounts. The attached schedule identifies the originating award, including its
 terms, dated tranches and any effective termination. For direct stock, T18 resolves the
-issuance schedule with the evidence visible on each relevant date. A marked RSA without
-terms or rows retains its issuance evidence with unresolved restriction status.
-Ordinary stock legends alone give no dated vesting schedule.
+issuance schedule with the evidence visible on each relevant date. A direct RSA without
+terms or rows uses the OCF default of full vesting at issuance and retains its RSA evidence.
+Ordinary stock legends alone give no dated vesting schedule. Transfer, repurchase and
+other restrictions can require separate evidence.
 
 `beforeMovements` uses units of the original issuance. The original remains in the result
 after all its stock is cancelled, repurchased or otherwise disposed. T21 can use the trigger

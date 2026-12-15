@@ -63,11 +63,11 @@ function balances(records: readonly unknown[], date: string) {
     );
     for (const lot of result.value.current) {
       expect(lot.position).toBe(byId.get(lot.position.securityId));
-      if (lot.vesting.kind !== "resolved") continue;
-      const total = lot.vesting.vestedQuantity.add(lot.vesting.unvestedQuantity);
-      expect(total.compare(ExactValue.fromInteger(lot.position.quantity))).toBe(
-        0,
-      );
+      const { vesting, position } = lot;
+      if (vesting.kind !== "resolved") continue;
+      const total = vesting.vestedQuantity.add(vesting.unvestedQuantity);
+      const expected = ExactValue.fromInteger(position.quantity);
+      expect(total.compare(expected)).toBe(0);
     }
   }
   return result;
@@ -181,24 +181,20 @@ describe("restricted stock vesting", () => {
       expect(lot.position.securityId).toBe(expected.id);
       expect(lot.position.quantity).toBe(BigInt(expected.quantity));
       expect(lot.originSecurityIds).toEqual(["rsa"]);
-      expect(quantities(lot.vesting)).toEqual([
-        expected.vested,
-        expected.unvested,
-      ]);
+      const { vested, unvested } = expected;
+      expect(quantities(lot.vesting)).toEqual([vested, unvested]);
       expect(original.issuance).toMatchObject(rsa);
       expect(original.issuedQuantity.numerator).toBe(10n);
       expect(quantities(original.atTrigger)).toEqual(["0.00", "10.00"]);
       if (expected.date >= acceleration.date) {
         expect(quantities(original.beforeMovements)).toEqual(["1.25", "8.75"]);
-        expect(
-          original.schedule?.tranches.map(({ date, quantity }) => [
-            date,
-            quantity.format(2, "exact"),
-          ]),
-        ).toEqual([
-          ["2024-02-01", "1.25"],
-          [cliff, "2.25"],
-          ["2024-05-01", "6.50"],
+        const rows = original.schedule.tranches;
+        const amounts = rows.map((row) => row.quantity.format(2, "exact"));
+        expect(amounts).toEqual(["1.25", "2.25", "6.50"]);
+        expect(rows.map((row) => row.date)).toEqual([
+          "2024-02-01",
+          cliff,
+          "2024-05-01",
         ]);
       }
     },
@@ -271,7 +267,7 @@ describe("restricted stock vesting", () => {
     });
   });
 
-  it("tracks conversion provenance without assigning converted restrictions", () => {
+  it("tracks unresolved conversion restrictions", () => {
     const date = "2024-04-01";
     const result = accepted(
       balances(
@@ -319,23 +315,17 @@ describe("restricted stock vesting", () => {
     ]);
   });
 
-  it("does not treat an RSA without a schedule as a release", () => {
-    const result = accepted(
-      balances(
-        [...base, { ...issue("no-terms", "4"), issuance_type: "RSA" }],
-        cliff,
-      ),
-    );
-    const unresolved = {
-      kind: "unresolved",
-      reason: "missing_schedule",
-      sourceId: "issue-no-terms",
-    };
-    expect(result.originals[0].atTrigger).toEqual(unresolved);
-    expect(result.current[0].vesting).toEqual(unresolved);
+  it("keeps fully vested direct RSA evidence under the OCF default", () => {
+    const issuance = { ...issue("no-terms", "4"), issuance_type: "RSA" };
+    const result = accepted(balances([...base, issuance], cliff));
+    const [original] = result.originals;
+    expect(original.issuance).toMatchObject(issuance);
+    expect(quantities(original.atTrigger)).toEqual(["4.00", "0.00"]);
+    expect(quantities(result.current[0].vesting)).toEqual(["4.00", "0.00"]);
+    expect(original.schedule.tranches[0].source).toEqual({ kind: "issuance" });
   });
 
-  it("reuses T75 early exercise evidence after the stock is repurchased", () => {
+  it("keeps T75 early exercise evidence after repurchase", () => {
     const exercisedOn = "2024-01-20";
     const repurchasedOn = "2024-02-10";
     const exercise = {
@@ -388,7 +378,7 @@ describe("restricted stock vesting", () => {
       kind: "early_exercise",
       trigger: exercise,
     });
-    expect(initial.originals[0].schedule?.securityId).toBe("option");
+    expect(initial.originals[0].schedule.securityId).toBe("option");
     const partial = accepted(balances(records, repurchasedOn));
     expect(partial.current[0]).toMatchObject({
       position: { securityId: "exercise-balance", quantity: 3n },
@@ -399,10 +389,8 @@ describe("restricted stock vesting", () => {
     expect(after.current).toEqual([]);
     expect(after.originals).toHaveLength(1);
     expect(quantities(after.originals[0].atTrigger)).toEqual(["4.00", "3.00"]);
-    expect(quantities(after.originals[0].beforeMovements)).toEqual([
-      "7.00",
-      "0.00",
-    ]);
+    const { beforeMovements } = after.originals[0];
+    expect(quantities(beforeMovements)).toEqual(["7.00", "0.00"]);
     expect(after.awards.outstanding[0].award.quantity).toBe(3n);
   });
 
@@ -438,7 +426,8 @@ describe("restricted stock vesting", () => {
     expect(
       accepted(balances([...base, schedule, issuances[0]], issuedOn)).current,
     ).toHaveLength(1);
-    expect(balances([...base, schedule, ...issuances], issuedOn)).toMatchObject({
+    const result = balances([...base, schedule, ...issuances], issuedOn);
+    expect(result).toMatchObject({
       ok: false,
       code: "calculation_limit",
     });

@@ -35,7 +35,7 @@ type Lot = {
   readonly restriction: Restriction;
 };
 
-export type Seeds = ReadonlyMap<string, Restriction>;
+export type Seeds = ReadonlyMap<string, ExactValue>;
 export type LocalEvidence = ReadonlyMap<string, UnresolvedStockVesting>;
 
 const messages = {
@@ -45,11 +45,13 @@ const messages = {
 } as const;
 
 export class StockVestingLineageError extends Error {
-  constructor(
-    readonly code: keyof typeof messages,
-    readonly sourceId?: string,
-  ) {
+  readonly code: keyof typeof messages;
+  readonly sourceId: string | undefined;
+
+  constructor(code: keyof typeof messages, sourceId?: string) {
     super(messages[code]);
+    this.code = code;
+    this.sourceId = sourceId;
   }
 }
 
@@ -142,7 +144,8 @@ export function traceStockVesting(
     const originSecurityIds =
       inherited?.originSecurityIds ?? (original === undefined ? [] : [id]);
     charge(1 + originSecurityIds.length, transaction.id);
-    active.set(id, { quantity: quantityOf(id), originSecurityIds, restriction });
+    const quantity = quantityOf(id);
+    active.set(id, { quantity, originSecurityIds, restriction });
     const classId = textField(transaction, "stock_class_id")!;
     const ids = activeByClass.get(classId);
     if (ids) ids.add(id);

@@ -28,8 +28,11 @@ const MAX_SHARE_SCALE = 10;
 const LEGACY_TRAVERSAL_LIMIT = 100_001;
 
 export class VestingScheduleError extends Error {
-  constructor(readonly failure: VestingFailure) {
+  readonly failure: VestingFailure;
+
+  constructor(failure: VestingFailure) {
     super(failure.message);
+    this.failure = failure;
   }
 }
 
