@@ -5,11 +5,9 @@ const rowLimit = 5_000;
 export const ledgerByteLimit = 16 * 1024 * 1024;
 
 const id = z.guid().refine((value) => value === value.toLowerCase());
-const timestamp = z
-  .iso
-  .datetime({ offset: true })
-  .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{0,5}[1-9])?\+00:00$/u)
-  .refine((value) => !value.startsWith("0000-"));
+const timestampFormat =
+  /^(?!0000-)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{0,5}[1-9])?\+00:00$/u;
+const timestamp = z.iso.datetime({ offset: true }).regex(timestampFormat);
 const revision = z
   .string()
   .regex(/^(0|[1-9]\d{0,18})(?![\s\S])/u)
@@ -38,13 +36,14 @@ const assignment = z.strictObject({
   recipient_verified: z.boolean(),
 });
 
-export const mappingResponse = z.union([
-  z
-    .strictObject({ mapping: assignment.nullable(), revision })
-    .refine(({ mapping, revision }) => mapping === null || revision !== "0")
-    .transform(({ mapping }) => mapping),
-  assignment.nullable(),
-]);
+const adminMapping = z.strictObject({
+  mapping: assignment.nullable(),
+  revision,
+});
+const adminLookup = adminMapping.refine(
+  ({ mapping, revision }) => mapping === null || revision !== "0",
+);
+export const mappingResponse = z.union([adminLookup, assignment.nullable()]);
 
 const payload = z.strictObject({
   ledger_revision: revision.refine((value) => value !== "0"),

@@ -55,8 +55,7 @@ async function resolveHolder(
       activity.signal,
     );
     activity.check();
-    if (verified.status === 401)
-      throw new HolderReplayError("unauthenticated");
+    if (verified.status === 401) throw new HolderReplayError("unauthenticated");
     if (verified.status === 403) throw new HolderReplayError("forbidden");
     if (verified.status !== 200) throw unavailable();
     return verified;
@@ -86,7 +85,8 @@ async function resolveHolder(
   );
   const mapping = mappingResponse.safeParse(result.value);
   if (!mapping.success) throw unavailable();
-  const binding = mapping.data;
+  const data = mapping.data;
+  const binding = data && "mapping" in data ? data.mapping : data;
   if (
     !binding?.recipient_verified ||
     binding.company_id !== selection.company_id ||
@@ -97,6 +97,7 @@ async function resolveHolder(
     throw new HolderReplayError("forbidden");
   }
 
+  const { is_anonymous } = claims.data;
   return {
     identity: {
       p_company_id: selection.company_id,
@@ -105,10 +106,7 @@ async function resolveHolder(
       p_membership_updated_at: selection.membership_updated_at,
       p_mapping_id: binding.mapping_id,
       p_stakeholder_id: binding.stakeholder_id,
-      p_verified_claims: {
-        sub: user.id,
-        ...(claims.data.is_anonymous === false ? { is_anonymous: false } : {}),
-      },
+      p_verified_claims: { sub: user.id, is_anonymous },
     },
     activeSession,
     verifyBearer,
