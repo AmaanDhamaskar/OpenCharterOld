@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T09-usage-math |
 | Base | milestone/M3 |
 | Depends on | T06 |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Define the arithmetic for the worker budget guard.
+
+- in_progress — Assigned conservative token and cost bounds using T06 settings. Test exact arithmetic with partial responses and uncertain usage.
