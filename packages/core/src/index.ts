@@ -124,10 +124,12 @@ export {
   agentToolCallSchema,
   agentToolCatalog,
   deriveAgentRunGrant,
+  parseAgentClosureSelection,
   parseAgentToolCall,
 } from "./agent-grants.ts";
 export type {
   AgentAuthority,
+  AgentClosureSelection,
   AgentRunGrant,
   AgentRunRequest,
   AgentToolCall,

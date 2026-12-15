@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { civilDateSchema, utcTimestampSchema } from "./company-record.ts";
+import {
+  civilDateSchema,
+  documentVersionReferenceSchema,
+  utcTimestampSchema,
+} from "./company-record.ts";
 import { getEquityPermissions } from "./equity-permissions.ts";
 import { roleViewSchema } from "./role-views.ts";
 import {
@@ -9,7 +13,7 @@ import {
 } from "./roles.ts";
 import { vaultSearchRequestSchema } from "./vault-search.ts";
 
-const maxEvidenceRefs = 8;
+const maxDataArrayLength = 8;
 
 function readDataProperty(value: object, key: string, depth: number): unknown {
   const property = Object.getOwnPropertyDescriptor(value, key);
@@ -31,7 +35,7 @@ function copyData(value: unknown, depth = 0): unknown {
     const length = value.length;
     if (
       prototype !== Array.prototype ||
-      length > maxEvidenceRefs ||
+      length > maxDataArrayLength ||
       keys.length !== length + 1
     ) {
       throw new TypeError("Expected a bounded data array");
@@ -164,8 +168,8 @@ export const agentRunRequestSchema = z.preprocess(
   ]),
 );
 
-// The effectful entry submits a proposal for human approval. The catalogue
-// contains no tool for the decision or the resulting execution.
+// The catalogue describes both model tools and trusted server or worker
+// permissions. Use grant.tools to select tools for the model.
 export const agentToolCatalog = Object.freeze({
   read_cap_table: Object.freeze({ tier: "read", approvalRequired: false }),
   draft_simulation: Object.freeze({ tier: "draft", approvalRequired: false }),
@@ -189,16 +193,12 @@ export const agentToolCatalog = Object.freeze({
 export type AgentToolName = keyof typeof agentToolCatalog;
 export type AgentAuthority = z.output<typeof agentAuthoritySchema>;
 export type AgentRunRequest = z.output<typeof agentRunRequestSchema>;
-export type AgentRunGrant = Readonly<
-  AgentRunRequest & { tools: readonly AgentToolName[] }
->;
 
 const decimalAmount = z
   .string()
   .regex(/^(?:0|[1-9]\d{0,17})(?:\.\d{1,6})?$/u)
   .refine((value) => /[1-9]/u.test(value));
 
-const localRef = z.int().positive();
 const noInputs = z.strictObject({});
 
 export const agentToolCallSchema = z.preprocess(
@@ -225,60 +225,61 @@ export const agentToolCallSchema = z.preprocess(
       }),
     }),
     z.strictObject({ tool: z.literal("read_obligations"), input: noInputs }),
-    z.strictObject({
-      tool: z.literal("propose_close_obligation"),
-      input: z.strictObject({
-        obligationRef: localRef,
-        evidenceRefs: z
-          .array(localRef)
-          .min(1)
-          .max(maxEvidenceRefs)
-          .refine((refs) => new Set(refs).size === refs.length),
-      }),
-    }),
-    z.strictObject({
-      tool: z.literal("detect_record_integrity"),
-      input: noInputs,
-    }),
-    z.strictObject({
-      tool: z.literal("detect_compliance_deadlines"),
-      input: noInputs,
-    }),
   ]),
 );
 
 export type AgentToolCall = z.output<typeof agentToolCallSchema>;
+
+type AgentToolGrant = {
+  tools: readonly AgentToolCall["tool"][];
+  trustedTool?: Exclude<AgentToolName, AgentToolCall["tool"]>;
+};
+
+export type AgentRunGrant = Readonly<AgentRunRequest & AgentToolGrant>;
+
+const closureSelectionSchema = z.preprocess(
+  ownData,
+  z.strictObject({
+    obligationId: id,
+    evidence: documentVersionReferenceSchema,
+  }),
+);
+
+export type AgentClosureSelection = z.output<typeof closureSelectionSchema>;
 
 const issuedGrants = new WeakSet<AgentRunGrant>();
 
 function getInteractiveTools(
   request: Extract<AgentRunRequest, { kind: "interactive" }>,
   assignment: Pick<AgentAuthority["membership"], "role" | "workspace_scopes">,
-): AgentToolName[] | undefined {
+): AgentToolGrant | undefined {
   switch (request.task) {
     case "equity_cap_table":
       return getEquityPermissions(assignment).canReadLedger
-        ? ["read_cap_table"]
+        ? { tools: ["read_cap_table"] }
         : undefined;
     case "equity_simulation":
       return getEquityPermissions(assignment).canSimulate
-        ? ["read_cap_table", "draft_simulation"]
+        ? { tools: ["read_cap_table", "draft_simulation"] }
         : undefined;
     case "vault_read":
-      return ["read_vault"];
+      return { tools: ["read_vault"] };
     case "compliance_obligations":
-      return ["read_obligations"];
+      return { tools: ["read_obligations"] };
     case "compliance_close":
       // The workspace assignment already limits Compliance to admin, member
       // and finance. These roles may submit a proposal from that workspace.
-      return ["read_obligations", "read_vault", "propose_close_obligation"];
+      return {
+        tools: ["read_obligations", "read_vault"],
+        trustedTool: "propose_close_obligation",
+      };
   }
 }
 
 function getScheduledTools(
   request: Extract<AgentRunRequest, { kind: "scheduled" }>,
   authority: AgentAuthority,
-): AgentToolName[] | undefined {
+): AgentToolGrant | undefined {
   const { schedule, membership } = authority;
   if (
     membership.role !== "admin" ||
@@ -294,9 +295,13 @@ function getScheduledTools(
     return undefined;
   }
 
-  return request.task === "record_integrity"
-    ? ["detect_record_integrity"]
-    : ["detect_compliance_deadlines"];
+  return {
+    tools: [],
+    trustedTool:
+      request.task === "record_integrity"
+        ? "detect_record_integrity"
+        : "detect_compliance_deadlines",
+  };
 }
 
 /** Call with a verified server authority projection before processing model data. */
@@ -331,18 +336,22 @@ export function deriveAgentRunGrant(
   if (request.kind === "interactive" && schedule !== undefined) {
     return undefined;
   }
-  const tools =
+  const toolGrant =
     request.kind === "scheduled"
       ? getScheduledTools(request, current.data)
       : getInteractiveTools(request, assignment);
-  if (!tools) return undefined;
+  if (!toolGrant) return undefined;
 
-  const grant = Object.freeze({ ...request, tools: Object.freeze(tools) });
+  const grant = Object.freeze({
+    ...request,
+    ...toolGrant,
+    tools: Object.freeze(toolGrant.tools),
+  });
   issuedGrants.add(grant);
   return grant;
 }
 
-/** Validate call data against an in-process grant. Live authorization remains required. */
+/** Validate model call data against an in-process grant. Recheck live authority at dispatch. */
 export function parseAgentToolCall(
   grant: AgentRunGrant,
   input: unknown,
@@ -352,4 +361,19 @@ export function parseAgentToolCall(
   return result.success && grant.tools.includes(result.data.tool)
     ? result.data
     : undefined;
+}
+
+/** Validate a selection from a verified user interaction. The server verifies provenance and access. */
+export function parseAgentClosureSelection(
+  grant: AgentRunGrant,
+  input: unknown,
+): AgentClosureSelection | undefined {
+  if (
+    !issuedGrants.has(grant) ||
+    grant.trustedTool !== "propose_close_obligation"
+  ) {
+    return undefined;
+  }
+  const result = closureSelectionSchema.safeParse(input);
+  return result.success ? result.data : undefined;
 }

@@ -5,6 +5,7 @@ import {
   agentToolCatalog,
   deriveAgentRunGrant,
   getDefaultWorkspaceScopes,
+  parseAgentClosureSelection,
   parseAgentToolCall,
   type Role,
 } from "./index.ts";
@@ -103,7 +104,8 @@ const tasks = [
   {
     task: "compliance_close",
     workspace: "compliance",
-    tools: ["read_obligations", "read_vault", "propose_close_obligation"],
+    tools: ["read_obligations", "read_vault"],
+    trustedTool: "propose_close_obligation",
     roles: ["admin", "member", "finance"],
   },
 ];
@@ -115,17 +117,34 @@ const capTable = {
   kind: "interactive",
 };
 
+const complianceClose = {
+  ...capTable,
+  task: "compliance_close",
+  workspace: "compliance",
+};
+
+const closureSelection = {
+  obligationId: "00000000-0000-4000-8000-000000000006",
+  evidence: {
+    document_id: "00000000-0000-4000-8000-000000000007",
+    document_version_id: "00000000-0000-4000-8000-000000000008",
+  },
+};
+
 describe("interactive agent grants", () => {
   it.each(tasks)(
     "uses the role boundary for $task in $workspace",
-    ({ task, workspace, tools, roles }) => {
+    ({ task, workspace, tools, trustedTool, roles }) => {
       for (const role of allRoles) {
         const scopes =
           role === "member" ? [workspace] : getDefaultWorkspaceScopes(role);
         const request = { ...capTable, task, workspace };
         const grant = deriveAgentRunGrant(authority(role, scopes), request);
+        const expected = trustedTool
+          ? { ...request, tools, trustedTool }
+          : { ...request, tools };
         expect(grant, role).toEqual(
-          roles.includes(role) ? { ...request, tools } : undefined,
+          roles.includes(role) ? expected : undefined,
         );
       }
     },
@@ -191,6 +210,7 @@ describe("interactive agent grants", () => {
       { workspace: "equity", workspaceScopes: ["equity"] },
       { privileged: false },
       { tools: ["read_cap_table"] },
+      { trustedTool: "propose_close_obligation" },
       { scheduleId },
       { kind: "scheduled" },
     ]) {
@@ -268,9 +288,19 @@ describe("scheduled agent grants", () => {
       };
       const current = { ...authority("admin"), schedule };
       const grant = deriveAgentRunGrant(current, run);
-      expect(grant).toEqual({ ...run, tools: [tool] });
+      expect(grant).toEqual({ ...run, tools: [], trustedTool: tool });
       if (!grant) throw new Error("Expected a scheduled grant");
-      expect(parseAgentToolCall(grant, { tool, input: {} })).toBeDefined();
+      for (const detector of [
+        "detect_record_integrity",
+        "detect_compliance_deadlines",
+      ]) {
+        expect(
+          parseAgentToolCall(grant, { tool: detector, input: {} }),
+        ).toBeUndefined();
+      }
+      expect(
+        parseAgentClosureSelection(grant, closureSelection),
+      ).toBeUndefined();
       expect(
         parseAgentToolCall(grant, { tool: "read_cap_table", input: {} }),
       ).toBeUndefined();
@@ -329,12 +359,6 @@ describe("agent tool calls", () => {
     },
     { tool: "read_vault", input: { query: "fixture receipt" } },
     { tool: "read_obligations", input: {} },
-    {
-      tool: "propose_close_obligation",
-      input: { obligationRef: 1, evidenceRefs: [2, 3] },
-    },
-    { tool: "detect_compliance_deadlines", input: {} },
-    { tool: "detect_record_integrity", input: {} },
   ];
 
   it.each(validCalls)("validates a scoped $tool call", (call) => {
@@ -363,23 +387,9 @@ describe("agent tool calls", () => {
     { tool: "read_vault", input: { query: "x".repeat(513) } },
     { tool: "read_vault", input: { query: "test", ["__proto__"]: {} } },
     { tool: "read_obligations", input: { obligationId: otherId } },
-    {
-      tool: "propose_close_obligation",
-      input: { obligationRef: 1, evidenceRefs: [] },
-    },
-    {
-      tool: "propose_close_obligation",
-      input: { obligationRef: 1, evidenceRefs: [2, 2] },
-    },
-    {
-      tool: "propose_close_obligation",
-      input: { obligationRef: 1, evidenceRefs: [0] },
-    },
-    {
-      tool: "propose_close_obligation",
-      input: { obligationRef: 1, evidenceRefs: [otherId] },
-    },
-    { tool: "detect_record_integrity", input: { documentId: otherId } },
+    { tool: "propose_close_obligation", input: closureSelection },
+    { tool: "detect_record_integrity", input: {} },
+    { tool: "detect_compliance_deadlines", input: {} },
   ])("denies invalid tool input for $tool", (call) => {
     expect(agentToolCallSchema.safeParse(call).success).toBe(false);
   });
@@ -408,5 +418,74 @@ describe("agent tool calls", () => {
       stage: "proposal",
       approvalRequired: true,
     });
+  });
+});
+
+describe("trusted closure selection", () => {
+  it.each(["admin", "member", "finance"] as const)(
+    "accepts a trusted exact selection for an eligible %s and denies model proposals",
+    (role) => {
+      const grant = deriveAgentRunGrant(
+        authority(role, ["compliance"]),
+        complianceClose,
+      );
+      if (!grant) throw new Error("Expected a closure grant");
+      expect(parseAgentClosureSelection(grant, closureSelection)).toEqual(
+        closureSelection,
+      );
+      for (const input of [
+        closureSelection,
+        { obligationRef: 1, evidenceRefs: [2] },
+      ]) {
+        expect(
+          parseAgentToolCall(grant, {
+            tool: "propose_close_obligation",
+            input,
+          }),
+        ).toBeUndefined();
+      }
+      const read = { tool: "read_obligations", input: {} };
+      expect(parseAgentToolCall(grant, read)).toEqual(read);
+    },
+  );
+
+  it("requires an issued closure grant", () => {
+    const current = authority("admin");
+    const readGrant = deriveAgentRunGrant(current, {
+      ...complianceClose,
+      task: "compliance_obligations",
+    });
+    const closureGrant = deriveAgentRunGrant(current, complianceClose);
+    if (!readGrant || !closureGrant) throw new Error("Expected grants");
+    expect(
+      parseAgentClosureSelection(readGrant, closureSelection),
+    ).toBeUndefined();
+    expect(
+      parseAgentClosureSelection({ ...closureGrant }, closureSelection),
+    ).toBeUndefined();
+    expect(
+      Reflect.set(readGrant, "trustedTool", "propose_close_obligation"),
+    ).toBe(false);
+  });
+
+  it("requires one obligation and exactly one document version", () => {
+    const grant = deriveAgentRunGrant(authority("admin"), complianceClose);
+    if (!grant) throw new Error("Expected a closure grant");
+    for (const input of [
+      { obligationRef: 1, evidenceRefs: [2] },
+      { ...closureSelection, obligationId: 1 },
+      { ...closureSelection, companyId: otherId },
+      { ...closureSelection, evidence: [closureSelection.evidence] },
+      {
+        ...closureSelection,
+        evidence: { document_id: closureSelection.evidence.document_id },
+      },
+      {
+        ...closureSelection,
+        evidence: { ...closureSelection.evidence, ["__proto__"]: {} },
+      },
+    ]) {
+      expect(parseAgentClosureSelection(grant, input)).toBeUndefined();
+    }
   });
 });
