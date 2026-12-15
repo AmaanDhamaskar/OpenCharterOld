@@ -247,8 +247,7 @@ it.each([
 
     const condition = "On financing\n  With new investors.".padEnd(4096, "a");
     const description = "📝" + "\n".repeat(4094);
-    const capitalization =
-      " Include shares.\n\n  Include reserves. ".padEnd(4096, " ");
+    const capitalization = " Shares.\n\n  Reserves. ".padEnd(4096, " ");
     const nickname = "Fictional\r\ntrigger";
     set(form, right + "trigger", type);
     set(form, right + "nickname", nickname);
