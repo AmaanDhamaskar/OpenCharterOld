@@ -92,12 +92,13 @@ declare
   receipt jsonb;
 begin
   execute format('set local role %I', p_role);
-  receipt := public.read_equity_posting_status(
-    (attempt ->> 'company_id')::uuid, (attempt ->> 'membership_id')::uuid,
-    (attempt ->> 'membership_updated_at')::timestamptz, (attempt ->> 'request_id')::uuid,
-    (attempt ->> 'decision_id')::uuid, (attempt ->> 'expected_revision')::bigint,
-    attempt ->> 'intent', attempt ->> 'review_sha256', attempt ->> 'batch_sha256'
-  );
+  -- Plan the call under this invocation's role so the test exercises its EXECUTE grant.
+  execute 'select public.read_equity_posting_status($1, $2, $3, $4, $5, $6, $7, $8, $9)'
+    into receipt
+    using (attempt ->> 'company_id')::uuid, (attempt ->> 'membership_id')::uuid,
+      (attempt ->> 'membership_updated_at')::timestamptz, (attempt ->> 'request_id')::uuid,
+      (attempt ->> 'decision_id')::uuid, (attempt ->> 'expected_revision')::bigint,
+      attempt ->> 'intent', attempt ->> 'review_sha256', attempt ->> 'batch_sha256';
   reset role;
   return receipt;
 end;
@@ -157,6 +158,13 @@ select pg_temp.status_assert(pg_temp.status_lookup('first') = (select receipt fr
   'original receipt after later posting');
 select pg_temp.status_assert(pg_temp.status_lookup('later') = (select receipt from status_cases where label = 'later'),
   'later receipt matches its own posting');
+
+select pg_temp.status_assert(
+  has_function_privilege('authenticated', rpc, 'execute')
+  and not has_function_privilege('anon', rpc, 'execute')
+  and not has_function_privilege('service_role', rpc, 'execute'),
+  'only authenticated callers may execute the status RPC'
+) from (values ('public.read_equity_posting_status(uuid,uuid,timestamptz,uuid,uuid,bigint,text,text,text)')) as status_rpc(rpc);
 
 select pg_temp.status_denied(p_role => 'anon');
 select pg_temp.status_denied(p_role => 'service_role');
