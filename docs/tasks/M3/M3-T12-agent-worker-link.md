@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T12-agent-worker-link |
 | Base | milestone/M3 |
 | Depends on | T01, T04 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 2a85f1a. Resolve actual manifest aliases during source checks. Test scoped, unscoped, subpath and re-export cases inside and outside the models directory.
 
 - in_review — PR #251 at 4bf7cd9. Hosted run 49662145286 passed. Independent review assigned. Round 2 checks the npm alias regression and worker import restrictions.
+
+- changes_requested — Round 2 on PR #251. Root dependency aliases and pnpm workspace aliases can evade the provider and agent import checks.
