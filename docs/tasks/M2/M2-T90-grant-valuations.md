@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T90-grant-valuations |
 | Base | milestone/M2 |
 | Depends on | T15, T17, T62, T79 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T15, T17, T62, T79.
+
+- in_progress — Executor assigned internal valuation checks for both option grant aliases. Preserve unknown classes and check approval and effective dates separately.
