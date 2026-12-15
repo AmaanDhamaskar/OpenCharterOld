@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T19-plans |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -55,3 +55,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — Rewrite return eligibility around the result for each possible source class. The common historical factor check in 5adb8ba rejects a valid 10-share credit to a second plan accepting both classes after one split. Keep the PR open until the invariant holds.
 
 - changes_requested — Revised task assigned at 5adb8ba. Keep all earlier regressions. Verify candidate equivalence with independent expected credits.
+
+- in_review — PR #154 at 63dbf3d. Hosted run 49459059802 passed. Fourth independent review assigned under the revised class eligibility criterion.
