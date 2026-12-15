@@ -444,15 +444,20 @@ function replayAwards(snapshot: OcfSnapshot, asOf: string) {
 export function replayInstruments(input: unknown, asOf: string) {
   const stock = replayStock(input, asOf);
   if (!stock.ok) return stock;
-  const { snapshot } = stock.value.history;
+  return replayInstrumentsFromStock(stock.value);
+}
+
+/** Reuse a checked stock replay for the same revision and cutoff. */
+export function replayInstrumentsFromStock(stock: StockReplay["value"]) {
+  const { snapshot } = stock.history;
   const convertibles = replayConvertibles(snapshot);
   if (!convertibles.ok) return convertibles;
   try {
-    const awards = replayAwards(snapshot, asOf);
+    const awards = replayAwards(snapshot, snapshot.asOf);
     return {
       ok: true,
       value: Object.freeze({
-        stock: stock.value,
+        stock,
         awards,
         convertibles: convertibles.value,
       }),

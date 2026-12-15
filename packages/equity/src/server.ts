@@ -5,6 +5,12 @@ export {
   type CapTableResult,
 } from "./cap-table.ts";
 export {
+  checkLedger,
+  type LedgerCheckFinding,
+  type LedgerChecksResult,
+  type LedgerChecksSnapshot,
+} from "./ledger-checks.ts";
+export {
   decodeOcfJsonBytes,
   decodeProposalJsonBytes,
   OCF_JSON_MAX_BYTES,

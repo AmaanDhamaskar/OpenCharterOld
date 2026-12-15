@@ -94,7 +94,11 @@ function scope(id: string) {
   };
 }
 
-function reconcileHistory({ history, quantityChanges }: StockReplay) {
+/** Reuse a checked stock replay for the same revision and cutoff. */
+export function reconcileAuthorizationHistory({
+  history,
+  quantityChanges,
+}: StockReplay) {
   const { asOf, snapshot } = history;
   const issuerRecord = snapshot.issuer;
   if (!issuerRecord)
@@ -179,5 +183,8 @@ function reconcileHistory({ history, quantityChanges }: StockReplay) {
 export function buildAuthorizationHistory(input: unknown, asOf: string) {
   const stock = replayStock(input, asOf);
   if (!stock.ok) return stock;
-  return { ok: true, value: reconcileHistory(stock.value) } as const;
+  return {
+    ok: true,
+    value: reconcileAuthorizationHistory(stock.value),
+  } as const;
 }
