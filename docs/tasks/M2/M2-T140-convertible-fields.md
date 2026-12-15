@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T140-convertible-fields |
 | Base | milestone/M2 |
 | Depends on | T111 |
@@ -44,3 +44,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Review 2 requests matching the 4,096-character textarea limit after multipart newline expansion. Fix queued first for T33.
 
 - changes_requested — Fix 2 assigned on PR #231 at 757c4b0. Normalize multiline transport newlines for the 4,096-unit boundary and verify the full T111 output after multipart.
+
+- in_review — PR #231 at 4d920d7. Hosted run 49580834839 passed. Round 3 assigned after aligning the 4,096-unit clause boundary with multipart and T111 validation. T33 covers the live browser submission.
