@@ -205,7 +205,9 @@ test("admin holder access decisions are exact and audited", async ({
   await lookup(page, grant);
   await reviewAssignment(page);
   await confirm(page, "Assign");
-  await expect(page.getByRole("status")).toContainText("may have been recorded");
+  await expect(page.getByRole("status")).toContainText(
+    "may have been recorded",
+  );
   expect(auditCount()).toBe("2");
   await page.getByRole("button", { name: "Look up a recipient" }).click();
   await lookup(page, grant);

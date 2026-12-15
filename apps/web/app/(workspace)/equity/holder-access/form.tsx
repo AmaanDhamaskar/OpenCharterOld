@@ -8,11 +8,13 @@ const messages: Record<Notice, string> = {
   invalid_recipient: "Enter a membership ID or an email address.",
   recipient_unavailable:
     "No unique current membership matches that entry in this company.",
-  choose_stakeholder: "Choose a stakeholder from this company's posted records.",
+  choose_stakeholder:
+    "Choose a stakeholder from this company's posted records.",
   confirm: "Confirm the exact decision before submitting.",
   changed: "The record or access changed. Look up the recipient again.",
   denied: "Holder access administration is unavailable for this session.",
-  unavailable: "Holder access could not be checked. Look up the recipient again.",
+  unavailable:
+    "Holder access could not be checked. Look up the recipient again.",
   uncertain:
     "The decision could not be verified and may have been recorded. Look up the recipient again to check the current assignment.",
   assigned: "Holder access assigned.",
