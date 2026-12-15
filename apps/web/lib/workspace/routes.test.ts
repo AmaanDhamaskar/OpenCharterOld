@@ -30,11 +30,12 @@ describe("workspace route policy", () => {
       workspace_scopes: ["equity", "fundraising"],
     });
     expect(
-      getWorkspaceNavigation(counsel).flatMap(({ items }) => items),
+      getWorkspaceNavigation(counsel, true).flatMap(({ items }) => items),
     ).toEqual([
       { label: "Inbox", href: "/inbox" },
       { label: "Equity", href: "/equity" },
       { label: "Fundraising", href: "/fundraising" },
+      { label: "My holdings", href: "/holdings" },
     ]);
 
     const legalCounsel = roleViewSchema.parse({
@@ -48,8 +49,25 @@ describe("workspace route policy", () => {
     const admin = roleViewSchema.parse({ role: "admin", workspace_scopes: [] });
     const guest = roleViewSchema.parse({ role: "guest", workspace_scopes: [] });
     expect(
-      getWorkspaceNavigation(admin).flatMap(({ items }) => items),
-    ).toHaveLength(10);
-    expect(getWorkspaceNavigation(guest)).toEqual([]);
+      getWorkspaceNavigation(admin, true).flatMap(({ items }) => items),
+    ).toHaveLength(11);
+    expect(getWorkspaceNavigation(guest, false)).toEqual([]);
+    expect(getWorkspaceNavigation(guest, true)).toEqual([]);
+  });
+
+  it("offers the holder route to signed-in members without Equity scope", () => {
+    const member = roleViewSchema.parse({
+      role: "member",
+      workspace_scopes: [],
+    });
+    expect(
+      getWorkspaceNavigation(member, true).flatMap(({ items }) => items),
+    ).toEqual([
+      { label: "Inbox", href: "/inbox" },
+      { label: "My holdings", href: "/holdings" },
+    ]);
+    expect(
+      getWorkspaceNavigation(member, false).flatMap(({ items }) => items),
+    ).toEqual([{ label: "Inbox", href: "/inbox" }]);
   });
 });

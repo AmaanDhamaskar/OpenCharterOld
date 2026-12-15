@@ -1,15 +1,43 @@
 import { createServer, type RequestListener } from "node:http";
+import { createEquityRoute, type EquityRouteOptions } from "./equity.ts";
 import {
-  createVaultRoute,
-  vaultDeadlineMs,
-  type VaultRouteOptions,
-} from "./vault.ts";
+  createHolderRoute,
+  isHolderPath,
+  type HolderRouteOptions,
+} from "./holder.ts";
+import { privateRequestDeadlineMs } from "./private-http.ts";
+import {
+  createScenarioSaveRoute,
+  scenarioSavePath,
+  type ScenarioSaveRouteOptions,
+} from "./scenario-save-route.ts";
+import { createVaultRoute, type VaultRouteOptions } from "./vault.ts";
 
-export function createHealthServer(options: VaultRouteOptions = {}) {
+export function createHealthServer(
+  options: VaultRouteOptions = {},
+  equityOptions: EquityRouteOptions = {},
+  holderOptions: HolderRouteOptions = {},
+  scenarioOptions: ScenarioSaveRouteOptions = {},
+) {
   const vault = createVaultRoute(options);
+  const equity = createEquityRoute(equityOptions);
+  const holder = createHolderRoute(holderOptions);
+  const scenarioSave = createScenarioSaveRoute(scenarioOptions);
   const serve: RequestListener = (request, response) => {
     const path = request.url?.split("?", 1)[0];
 
+    if (isHolderPath(path)) {
+      void holder(request, response, path);
+      return;
+    }
+    if (path === "/equity") {
+      void equity(request, response);
+      return;
+    }
+    if (path === scenarioSavePath) {
+      void scenarioSave(request, response);
+      return;
+    }
     if (path === "/vault") {
       void vault(request, response);
       return;
@@ -32,15 +60,28 @@ export function createHealthServer(options: VaultRouteOptions = {}) {
   const server = createServer(
     {
       headersTimeout: 10_000,
-      requestTimeout: vaultDeadlineMs,
+      requestTimeout: privateRequestDeadlineMs,
       connectionsCheckingInterval: 1_000,
     },
     serve,
   );
   server.timeout = 30_000;
   server.on("checkContinue", (request, response) => {
-    if (request.url?.split("?", 1)[0] !== "/vault") response.writeContinue();
+    const path = request.url?.split("?", 1)[0];
+    if (
+      path !== "/vault" &&
+      path !== "/equity" &&
+      path !== scenarioSavePath &&
+      !isHolderPath(path)
+    )
+      response.writeContinue();
     serve(request, response);
+  });
+  server.on("checkExpectation", (request, response) => {
+    const path = request.url?.split("?", 1)[0];
+    if (path === "/equity" || path === scenarioSavePath || isHolderPath(path))
+      serve(request, response);
+    else response.writeHead(417).end();
   });
   return server;
 }

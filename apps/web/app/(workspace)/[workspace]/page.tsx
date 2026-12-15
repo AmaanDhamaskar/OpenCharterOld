@@ -8,6 +8,7 @@ import {
 import { CompanyContent } from "./company-content";
 import { WorkspaceContent } from "./workspace-content";
 import { ObligationTracker } from "../compliance/_obligations/tracker";
+import { EquityDashboard } from "../equity/dashboard";
 
 export default async function WorkspacePage({
   params,
@@ -30,6 +31,9 @@ export default async function WorkspacePage({
   const scope = getWorkspaceScope(segment);
   const workspace = scope && getWorkspace(view, scope);
   if (!workspace) notFound();
+  if (scope === "equity") {
+    return <EquityDashboard companyId={membership.company_id} />;
+  }
   return (
     <WorkspaceContent
       workspace={workspace}

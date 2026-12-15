@@ -1,0 +1,17 @@
+{
+  "file_type": "OCF_VALUATIONS_FILE",
+  "items": [
+    {
+      "object_type": "VALUATION",
+      "id": "lumen-valuation",
+      "stock_class_id": "lumen-common",
+      "effective_date": "2024-05-15",
+      "board_approval_date": "2024-05-15",
+      "valuation_type": "409A",
+      "price_per_share": {
+        "amount": "0.12500",
+        "currency": "USD"
+      }
+    }
+  ]
+}

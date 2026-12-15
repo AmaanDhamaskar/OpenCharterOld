@@ -80,7 +80,7 @@ export function canOpenCompanyPage(view: RoleView, page: CompanyPage) {
   }
 }
 
-export function getWorkspaceNavigation(view: RoleView) {
+export function getWorkspaceNavigation(view: RoleView, signedIn: boolean) {
   const workspaces = workspaceScopeSchema.options
     .filter((scope) => getWorkspace(view, scope))
     .map((scope) => ({
@@ -100,5 +100,12 @@ export function getWorkspaceNavigation(view: RoleView) {
         .map((page) => companyPages[page]),
     },
     { label: "Workspaces", items: workspaces },
+    {
+      label: "Personal",
+      items:
+        signedIn && view.role !== "guest"
+          ? [{ label: "My holdings", href: "/holdings" }]
+          : [],
+    },
   ].filter((group) => group.items.length > 0);
 }

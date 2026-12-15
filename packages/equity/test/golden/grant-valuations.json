@@ -1,0 +1,47 @@
+{
+  "derivation": "A February 29, 2024 grant looks back through February 28, 2023. A valuation from February 29, 2024 is available on its February 29 approval and remains within the window through February 28, 2025. On March 1, 2025 that valuation is stale. Same-day March 2 approval can support a grant dated March 2, even if the effective date is March 1.",
+  "boundaryCases": [
+    {
+      "grantDate": "2024-02-29",
+      "effectiveDate": "2023-02-27",
+      "lookbackStart": "2023-02-28",
+      "status": "stale"
+    },
+    {
+      "grantDate": "2024-02-29",
+      "effectiveDate": "2023-02-28",
+      "lookbackStart": "2023-02-28",
+      "status": "current"
+    },
+    {
+      "grantDate": "2024-02-29",
+      "effectiveDate": "2024-02-29",
+      "lookbackStart": "2023-02-28",
+      "status": "current"
+    },
+    {
+      "grantDate": "2025-02-28",
+      "effectiveDate": "2024-02-29",
+      "lookbackStart": "2024-02-28",
+      "status": "current"
+    },
+    {
+      "grantDate": "2025-03-01",
+      "effectiveDate": "2024-02-29",
+      "lookbackStart": "2024-03-01",
+      "status": "stale"
+    },
+    {
+      "grantDate": "2025-03-01",
+      "effectiveDate": "2024-03-01",
+      "lookbackStart": "2024-03-01",
+      "status": "current"
+    }
+  ],
+  "lateApproval": {
+    "effectiveDate": "2025-03-01",
+    "boardApprovalDate": "2025-03-02",
+    "beforeApproval": "unconfirmed",
+    "onApproval": "current"
+  }
+}

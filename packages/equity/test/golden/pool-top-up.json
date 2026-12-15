@@ -1,0 +1,167 @@
+[
+  {
+    "name": "Pool included in pricing",
+    "input": {
+      "timing": "pre-money",
+      "existingHolderShares": "850",
+      "grantedShares": "50",
+      "reservedShares": "100",
+      "preMoneyValuation": "1000000",
+      "investmentBudget": "250000",
+      "targetAvailableFraction": "0.2",
+      "issuanceRounding": "floor"
+    },
+    "expected": {
+      "topUpShares": "250",
+      "pricingShares": "1200",
+      "pricePerShare": "2500/3",
+      "issuance": "300",
+      "investmentUsed": "250000/1",
+      "unspentInvestment": "0/1",
+      "available": "300",
+      "fullyDiluted": "1500",
+      "fraction": "1/5"
+    },
+    "derivation": "At 250 extra options the pricing base is 1,200, the budget buys 300 shares, and 300 available out of 1,500 meets 20%. One share fewer gives 299 available out of 1,498."
+  },
+  {
+    "name": "Pool increased after investor issuance",
+    "input": {
+      "timing": "post-money",
+      "existingHolderShares": "850",
+      "grantedShares": "50",
+      "reservedShares": "100",
+      "preMoneyValuation": "1000000",
+      "investmentBudget": "250000",
+      "targetAvailableFraction": "0.2",
+      "issuanceRounding": "floor"
+    },
+    "expected": {
+      "topUpShares": "235",
+      "pricingShares": "950",
+      "pricePerShare": "20000/19",
+      "issuance": "237",
+      "investmentUsed": "4740000/19",
+      "unspentInvestment": "10000/19",
+      "available": "285",
+      "fullyDiluted": "1422",
+      "fraction": "95/474"
+    },
+    "derivation": "237.5 shares floors to 237, so the base is 1,187 before adjustment. Solving (50 + x) / (1187 + x) >= 1/5 gives x >= 234.25, requiring 235 whole shares."
+  },
+  {
+    "name": "The first feasible whole-share result precedes a failing candidate",
+    "input": {
+      "timing": "pre-money",
+      "existingHolderShares": "1",
+      "grantedShares": "0",
+      "reservedShares": "0",
+      "preMoneyValuation": "2",
+      "investmentBudget": "1",
+      "targetAvailableFraction": "0.6",
+      "issuanceRounding": "floor"
+    },
+    "expected": {
+      "topUpShares": "6",
+      "pricingShares": "7",
+      "pricePerShare": "2/7",
+      "issuance": "3",
+      "investmentUsed": "6/7",
+      "unspentInvestment": "1/7",
+      "available": "6",
+      "fullyDiluted": "10",
+      "fraction": "3/5"
+    },
+    "derivation": "Pricing bases 1 through 6 yield available fractions 0, 1/3, 2/4, 3/6, 4/7 and 5/9. At 7 the fraction is 6/10 and at 8 it falls to 7/12."
+  },
+  {
+    "name": "Existing surplus",
+    "input": {
+      "timing": "pre-money",
+      "existingHolderShares": "50",
+      "grantedShares": "20",
+      "reservedShares": "50",
+      "preMoneyValuation": "1000",
+      "investmentBudget": "250",
+      "targetAvailableFraction": "0.2",
+      "issuanceRounding": "floor"
+    },
+    "expected": {
+      "topUpShares": "0",
+      "pricingShares": "100",
+      "pricePerShare": "10/1",
+      "issuance": "25",
+      "investmentUsed": "250/1",
+      "unspentInvestment": "0/1",
+      "available": "30",
+      "fullyDiluted": "125",
+      "fraction": "6/25"
+    },
+    "derivation": "30 available out of 125 after issuance is 24%, already sufficient."
+  },
+  {
+    "name": "Zero target and zero budget",
+    "input": {
+      "timing": "post-money",
+      "existingHolderShares": "100",
+      "grantedShares": "10",
+      "reservedShares": "10",
+      "preMoneyValuation": "55",
+      "investmentBudget": "0",
+      "targetAvailableFraction": "0",
+      "issuanceRounding": "floor"
+    },
+    "expected": {
+      "topUpShares": "0",
+      "pricingShares": "110",
+      "pricePerShare": "1/2",
+      "issuance": "0",
+      "investmentUsed": "0/1",
+      "unspentInvestment": "0/1",
+      "available": "0",
+      "fullyDiluted": "110",
+      "fraction": "0/1"
+    },
+    "derivation": "All ten reserved shares are granted. With no investment or target, the 110 shares and empty reserve are unchanged, and 55 / 110 is the reference price."
+  },
+  {
+    "name": "Whole shares above the safe integer range",
+    "input": {
+      "timing": "post-money",
+      "existingHolderShares": "9007199254740993",
+      "grantedShares": "0",
+      "reservedShares": "0",
+      "preMoneyValuation": "9007199254740993",
+      "investmentBudget": "1",
+      "targetAvailableFraction": "0.2",
+      "issuanceRounding": "floor"
+    },
+    "expected": {
+      "topUpShares": "2251799813685249",
+      "pricingShares": "9007199254740993",
+      "pricePerShare": "1/1",
+      "issuance": "1",
+      "investmentUsed": "1/1",
+      "unspentInvestment": "0/1",
+      "available": "2251799813685249",
+      "fullyDiluted": "11258999068426243",
+      "fraction": "2251799813685249/11258999068426243"
+    },
+    "derivation": "The price is one currency unit and the investment buys one share. A fifth of the final denominator requires four times the top-up to be at least 9,007,199,254,740,994, so divide by four and round up."
+  },
+  {
+    "name": "Infeasible pre-money percentage below 100%",
+    "input": {
+      "timing": "pre-money",
+      "existingHolderShares": "1",
+      "grantedShares": "0",
+      "reservedShares": "0",
+      "preMoneyValuation": "1",
+      "investmentBudget": "1",
+      "targetAvailableFraction": "0.5",
+      "issuanceRounding": "floor"
+    },
+    "expectedError": "Pre-money pool target is infeasible",
+    "derivation": "With one issued investor share per pricing share, the available fraction is x / (2 * (1 + x)), strictly below one half at any finite top-up."
+  }
+]

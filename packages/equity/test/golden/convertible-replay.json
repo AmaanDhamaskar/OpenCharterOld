@@ -1,0 +1,35 @@
+{
+  "lumen": {
+    "noteBefore": "2025-03-14",
+    "noteAfter": "2025-03-15",
+    "notePrincipalUsd": "100000",
+    "noteStockShares": "106000",
+    "safeBefore": "2025-09-09",
+    "safePartial": "2025-09-10",
+    "safeAfter": "2025-09-11"
+  },
+  "safeExtension": {
+    "transferredUsd": "125000.0000000001",
+    "recipientUsd": ["100000", "25000.0000000001"],
+    "transferBalanceUsd": "74999.9999999999",
+    "cancelledUsd": "4999.9999999999",
+    "cancellationBalanceUsd": "70000.00",
+    "conversionBalanceUsd": "60000.00",
+    "recordedConversionQuantity": "0.25",
+    "stockShares": ["700", "300", "4500"],
+    "otherCurrencyPrincipalEur": "200000.00"
+  },
+  "expected": {
+    "safeMovementsUsd": [
+      "125000.0000000001",
+      "4999.9999999999",
+      "10000",
+      "60000"
+    ],
+    "safeBeforeUsd": "1000000",
+    "safePartialUsd": "985000.0000000001",
+    "safeAfterUsd": "925000.0000000001",
+    "stockOutputShares": "5500"
+  },
+  "derivation": "The recorded note converts USD 100000 principal plus USD 6000 interest into 106000 shares, leaving no note principal. In the synthetic extension, USD 200000 SAFE A principal is split into USD 100000, USD 25000.0000000001 and USD 74999.9999999999. Cancelling USD 4999.9999999999 leaves USD 70000 at the original holder. The explicit USD 60000 residual leaves USD 10000 converted. On the next day the last USD 60000 converts in full. The two transferred balances and USD 800000 SAFE B remain. EUR 200000 is a separate obligation at every SAFE cutoff. The stock records show 700 + 300 + 4500 = 5500 SAFE-result shares."
+}

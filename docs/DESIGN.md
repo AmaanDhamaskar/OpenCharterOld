@@ -79,8 +79,12 @@ Product-specific components and their rules:
 - **Draft treatment:** dashed outline and a "Draft" or "Suggested" label for anything unconfirmed.
 - **Cap table:** frozen first column, grouped by class, totals row, percentage bars as quiet inline
   marks, a date control for "as of".
-- **Simulator:** inputs at the left, before and after ownership at the right, changes animated by
-  rolling only the digits that change.
+- **Simulator:** on wide layouts, place inputs at the left and before and after ownership at the
+  right. On compact layouts, stack the inputs above the results and make wide tables scrollable by
+  keyboard. Editing inputs clears that form's previous calculation. On successful confirmation, show
+  the newly calculated table with its exact values on first paint, without displaying digits from
+  the previous run or intermediate values. Apply the same first-paint rule to authorized saved and shared
+  scenario results. [Decision 0018](decisions/0018-simulator-results.md)
 - **Document viewer:** page thumbnails, search, extracted fields in a side panel with source
   highlights. For [audited vault review](decisions/0011-term-decisions.md#audited-page-navigation),
   show the page number, total and previous and next controls. Search only the loaded page.
@@ -106,8 +110,10 @@ Adopt Stageshow's rule for all motion in the product: every motion has a cause.
 - Elements enter from where they were triggered and leave toward where they went.
 - Parts stay mounted during transitions so they move instead of popping.
 - Groups stagger slightly; nothing loops unless it represents ongoing work.
-- Numbers roll only the digits that change.
-- No motion on first paint of data tables.
+- For an in-place update to an already visible value, roll only the digits that change. Show the
+  final value immediately when the user prefers reduced motion.
+- No motion on first paint of data tables, including a fresh table after simulator confirmation or
+  authorized replay.
 
 ## 7. Product illustrations (Stageshow)
 

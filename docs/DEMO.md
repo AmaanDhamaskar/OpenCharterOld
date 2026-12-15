@@ -166,3 +166,143 @@ The walkthrough uses a signed-in browser and the real worker.
 
 The full Auth stage also exercises company profiles, the directory and appointment history.
 The walkthrough adds no runtime configuration, API changes or dependencies.
+
+## M2 equity fixture
+
+Use all nine JSON files in the [Lumen Labs OCF package](../packages/equity/test/fixtures/lumen-labs-ocf/)
+together. Keep their original names and bytes so the manifest's checksums match. The manifest gives
+the 31 December 2025 cutoff. The package includes fictional holders, common and bridge preferred
+classes, a plan and amendment, a valuation, vesting terms, and three completed financing records.
+Issuance objects have their own IDs and separate security IDs. Financing records cite issuance
+object IDs. Transfers, exercises, conversion and vesting reference security IDs.
+
+The workspace's regular CI unit command runs the fixture test. These commands run it locally
+with Node 24 and frozen workspace dependencies.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test packages/equity/test/lumen-labs-ocf.test.ts --maxWorkers=1
+```
+
+The test passes the source bytes through the offline OCF v1.2.1 decoder, compares every decoded
+object to the JSON on disk, exports the complete projection, then decodes it again and compares
+all objects and interchange metadata. This checks IDs, nested arrays and decimal text, including
+trailing zeros and the original manifest timestamp. File names and checksums may differ in an
+export. The test also pins the original package digest and exercises missing-file, checksum and
+schema rejection. The synthetic fixtures and tests use AGPL-3.0-or-later and the existing
+[OCF schema and validator versions and licences](decisions/0016-ocf-validation.md).
+
+### Expected capitalization
+
+The [hand-counted values](../packages/equity/test/golden/lumen-labs-cap-totals.json) describe the
+cutoff above. The common class has 20,000,000 authorized shares and Bridge Preferred has 5,000,000.
+
+| Position | Derivation | Shares |
+| --- | --- | ---: |
+| Alder Moonwick, common | 5,500,000 initial − 200,000 transferred + 25,000 from warrant exercise | 5,325,000 |
+| Bracken Starvale, common | 3,675,000 initial + 200,000 transferred + 25,000 restricted stock + 25,000 from option exercise | 3,925,000 |
+| Bridge Preferred outstanding | 106,000 from note conversion − 106,000 repurchased and retired | 0 |
+| Outstanding stock | Add both common positions and the preferred balance | 9,250,000 |
+| Plan shares available | 800,000 amended reserve − 25,000 restricted stock − 25,000 exercised options − 300,000 live options − 50,000 surrendered options + 50,000 returned | 450,000 |
+| Fully diluted | 9,250,000 outstanding stock + 300,000 live options + 450,000 available plan shares | 10,000,000 |
+
+The founder transfer replaces the original 5,500,000-share position with a 5,300,000-share
+balance and a 200,000-share recipient position. The reserve started at 650,000. The exercised
+options and restricted stock consume plan shares already counted in outstanding common.
+The live option cliff falls on 1 June 2026. The recorded acceleration vests 50,000 of the
+300,000 live options by the cutoff. The restricted stock cliff passed on 1 August 2025.
+Both exercises fully consume their original securities.
+
+The bridge note accrues USD 100,000 × 6% × 365/365 = USD 6,000 in simple deferred interest.
+At USD 1.0000 per share, principal plus interest converts to 106,000 preferred shares on
+15 March 2025. The issuer repurchases the whole position on 1 May 2025 at USD 1.1000 per share.
+The two still-outstanding cap-only SAFEs have USD 1,000,000 in aggregate principal. They contribute
+shares only in the hypothetical priced round.
+
+### Published Series A simulation
+
+Use the inputs from the [published Series A golden case](../packages/equity/test/golden/safe-published-series-a.json).
+The two founders' common shares and 300,000 granted options match the opening capitalization.
+Within the 450,000 unissued plan shares, allocate 350,000 to promised options and 100,000 to
+available options for the scenario. This split is an explicit simulation assumption.
+
+| Scenario input | Value |
+| --- | --- |
+| SAFE A, `lumen-security-safe-a` held by Paper Comet Capital | USD 200,000 at a USD 4,000,000 post-money cap |
+| SAFE B, `lumen-security-safe-b` held by Copper Sundial Partners | USD 800,000 at a USD 8,000,000 post-money cap with pre-round pro rata participation |
+| Priced round | USD 15,000,000 pre-money, USD 5,000,000 new cash including the USD 4,000,000 lead target and SAFE B's purchase |
+| Pool increase | 1,695,000 whole shares added to the available pool |
+
+The source file records SAFE B’s pro rata as `0.10`. The simulation uses the exact pre-round
+ownership fraction. Both yield 448,656 whole shares for this purchase under the stated policy.
+
+Use the guide's cap-only terms and whole-share floor policy. Include both SAFE conversions in
+the conversion capitalization and the pool increase in the priced-round denominator. From the
+golden case, SAFE A receives 588,235 shares and SAFE B receives 1,176,470 shares. The priced
+round issues 4,486,568 shares at an exact price of USD 3,000,000/2,691,941 per share. The
+closing fully diluted total is 17,946,273. See the full allocation and the guide's source
+and rounding details. [Published post-money SAFE examples](equity-safe-examples.md)
+
+### M2 exit walkthrough
+
+Use a clean checkout with the pinned Node 24 and pnpm versions, Linux Docker
+Engine 28 or later, and Playwright Chromium with its system libraries. Leave
+loopback ports 3400 and 3401 free and remove local dotenv configuration from
+`apps/web`. The Auth launcher starts a disposable Supabase project, the
+production web app, and the real worker. The tests create two fictional
+companies with empty ledgers and separate administrators. They use the
+checked-in Lumen fixture directly.
+
+From the repository root, run the focused walkthrough and Equity golden suite.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install --with-deps chromium
+pnpm test packages/equity
+pnpm test:e2e:auth walkthrough.equity.spec.ts simulator.equity.spec.ts --workers=1
+```
+
+1. Open **Import OCF** from **Equity sections**. Select the original Lumen
+   manifest and every sibling file and submit them for review. Verify that the
+   ledger remains empty while the request is pending.
+2. Open **Review postings** from Equity, inspect the matching request and confirm
+   **Approve and post**. At revision 1, open **Equity downloads** from Equity and
+   download the ZIP. The test reads the browser download and validates every
+   file and object against the pinned T01 OCF v1.2.1 schemas, including the
+   manifest checksums.
+3. Sign in as the second administrator and import the downloaded files through
+   the same screens. Confirm approval. The source, download and both posted
+   ledgers agree on the full set of OCF payloads keyed by ID, including
+   instrument, financing and transaction links, exact amounts and nested array
+   order. Replay at the original manifest cutoff to verify the outstanding
+   totals and the 10,000,000 fully diluted shares in both companies.
+4. Open **Open simulator** from Equity and choose the **Published Series A
+   SAFE example (fictional)**. Confirm the inputs and inspect the exact
+   conversion prices, shares and residuals, the priced-round allocations and
+   the closing total. Reverse the two SAFE entries and confirm the same
+   results. Change the round size to USD 5,500,000 and confirm 4,935,225 cash
+   shares and 18,394,930 fully diluted shares at the same exact round price.
+
+For the full verification, leave port 3416 free for the shared UI tests. Run
+`pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm test:e2e` after the frozen
+install. The hosted verify workflow also runs `pnpm test:db` against its
+disposable Supabase stack. The complete browser suite includes the rejected
+import and finance write denial, private scenario isolation, holder
+visibility, setup recovery, vault sign-out and administrator posting identity
+tests. The shared UI suite exercises keyboard approval focus. The unit suite
+exercises Auth callback privacy across both development startup paths.
+
+The Auth launcher uses synthetic credentials in memory, scans gateway logs
+and production traces for the existing callback privacy checks, and removes
+its project, volumes, network and listeners on exit. The walkthrough
+explicitly deletes the browser ZIP after reading it. The OCF round trip covers
+the posted OCF payloads and interchange metadata. Company memberships,
+approval history, vault evidence and private scenarios belong to the
+application and are outside the package. The published simulator case uses
+hypothetical inputs and leaves the posted ledger untouched.
+
+This walkthrough uses the existing Playwright 1.65.1 (Apache-2.0) and pinned
+OCF v1.2.1 schemas under the separate
+[Schema and Documentation License](decisions/0014-ocf-reference.md#distribution-terms).
+The tests and fixture are AGPL-3.0-or-later. There are no configuration,
+dependency or API changes.

@@ -10,3 +10,5 @@ pnpm-lock.yaml
 **/next-env.d.ts
 supabase/.branches/
 supabase/.temp/
+/packages/equity/ocf-schema/schema/
+/packages/equity/ocf-schema/LICENSE.md

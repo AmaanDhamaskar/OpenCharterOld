@@ -1,0 +1,130 @@
+[
+  {
+    "id": "different-capitalizations",
+    "derivation": "The pre-money cap includes all 100 pool shares and gives 500 / (5500 / 1100) = 100 shares. The second cap includes 50 pool shares and both conversions, so its entitlement x = (1000 + 50 + 100 + x) / 10 gives x = 1150/9. At the whole total of 1227, its cap basis is 1277 and its entitlement is 127.7. The round excludes conversions and prices at 11000/1100.",
+    "input": {
+      "existingFullyDilutedShares": "1000",
+      "round": {
+        "preMoneyValuation": "11000",
+        "poolIncreaseShares": "100",
+        "includeSafeConversions": false
+      },
+      "instruments": [
+        {
+          "id": "first",
+          "purchaseAmount": "500",
+          "terms": {
+            "cap": {
+              "valuation": "5500",
+              "basis": "pre-money",
+              "poolIncreaseIncludedShares": "100"
+            },
+            "discountRate": null
+          },
+          "mfn": null
+        },
+        {
+          "id": "second",
+          "purchaseAmount": "600",
+          "terms": {
+            "cap": {
+              "valuation": "6000",
+              "basis": "post-money",
+              "poolIncreaseIncludedShares": "50"
+            },
+            "discountRate": null
+          },
+          "mfn": null
+        }
+      ],
+      "rounding": "floor",
+      "tieBreak": "financing"
+    },
+    "expected": {
+      "fractionalConversionCapitalizationShares": "11050/9",
+      "conversionCapitalizationShares": "1227",
+      "roundCapitalizationShares": "1100",
+      "roundPrice": "10/1",
+      "conversions": [
+        {
+          "id": "first",
+          "reason": "cap",
+          "price": "5/1",
+          "wholeShares": "100",
+          "unissuedFractionalShares": "0/1"
+        },
+        {
+          "id": "second",
+          "reason": "cap",
+          "price": "6000/1277",
+          "wholeShares": "127",
+          "unissuedFractionalShares": "7/10"
+        }
+      ]
+    }
+  },
+  {
+    "id": "downward-rounding-adjustment",
+    "derivation": "Initial shares are one and cap entitlements are 1/10 and 3/5 of conversion capitalization C, so C = 1 + 7C/10 = 10/3. Initial floors are zero and two. At a whole basis of three the grants are zero and one. At a basis of two they stay zero and one, with 1/5 share residual each.",
+    "input": {
+      "existingFullyDilutedShares": "1",
+      "round": {
+        "preMoneyValuation": "100",
+        "poolIncreaseShares": "0",
+        "includeSafeConversions": true
+      },
+      "instruments": [
+        {
+          "id": "first",
+          "purchaseAmount": "1",
+          "terms": {
+            "cap": {
+              "valuation": "10",
+              "basis": "post-money",
+              "poolIncreaseIncludedShares": "0"
+            },
+            "discountRate": null
+          },
+          "mfn": null
+        },
+        {
+          "id": "second",
+          "purchaseAmount": "6",
+          "terms": {
+            "cap": {
+              "valuation": "10",
+              "basis": "post-money",
+              "poolIncreaseIncludedShares": "0"
+            },
+            "discountRate": null
+          },
+          "mfn": null
+        }
+      ],
+      "rounding": "floor",
+      "tieBreak": "financing"
+    },
+    "expected": {
+      "fractionalConversionCapitalizationShares": "10/3",
+      "conversionCapitalizationShares": "2",
+      "roundCapitalizationShares": "2",
+      "roundPrice": "50/1",
+      "conversions": [
+        {
+          "id": "first",
+          "reason": "cap",
+          "price": "5/1",
+          "wholeShares": "0",
+          "unissuedFractionalShares": "1/5"
+        },
+        {
+          "id": "second",
+          "reason": "cap",
+          "price": "5/1",
+          "wholeShares": "1",
+          "unissuedFractionalShares": "1/5"
+        }
+      ]
+    }
+  }
+]

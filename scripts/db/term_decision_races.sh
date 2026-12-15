@@ -47,6 +47,7 @@ sql() {
     psql -XqAtw -h "$cluster" -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate "$@"
 }
 
+# The races use explicit actor IDs and have no Auth session.
 {
   cat <<'SQL'
 create role anon;
@@ -54,12 +55,18 @@ create role authenticated;
 create role service_role bypassrls;
 create role supabase_auth_admin;
 create schema auth;
-create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text);
+create table auth.users (
+  id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text,
+  is_anonymous boolean not null default false
+);
 create function auth.uid() returns uuid language sql stable as $$ select null::uuid; $$;
+create function auth.jwt() returns jsonb language sql stable as $$ select null::jsonb; $$;
 SQL
+  # Keep transaction-scoped locks through the whole migration.
   for migration in supabase/migrations/*.sql; do
+    printf 'begin;\n'
     cat "$migration"
-    printf '\n'
+    printf '\ncommit;\n'
   done
   cat scripts/db/vault_write_races.sql
   cat <<'SQL'

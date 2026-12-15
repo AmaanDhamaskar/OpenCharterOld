@@ -12,8 +12,11 @@ const membershipSchema = z.object({
   companies: z.object({ name: z.string().min(1) }),
 });
 
-async function verifySession(signal?: AbortSignal) {
-  const client = await createSessionClient(signal);
+async function verifySession(
+  signal?: AbortSignal,
+  checkBeforeFetch?: () => void,
+) {
+  const client = await createSessionClient(signal, checkBeforeFetch);
   if (!client) return null;
   const { data, error } = await client.auth.getUser();
   return error || !data.user ? null : { client, user: data.user };
@@ -65,28 +68,47 @@ export const getSessionMembership = cache(async (companyId: string) => {
   return session ? loadSessionMembership(session, companyId) : null;
 });
 
-const vaultCredentialSchema = z.object({
+const workerCredentialSchema = z.object({
   access_token: z
     .string()
     .regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u),
 });
-const vaultTokenClaimsSchema = z.object({ exp: z.int().positive() });
+const workerTokenClaimsSchema = z.object({ exp: z.int().positive() });
+const equityTokenClaimsSchema = workerTokenClaimsSchema.extend({
+  role: z.literal("authenticated"),
+  is_anonymous: z.literal(false).optional(),
+});
 
-export async function getVaultSession(signal: AbortSignal) {
-  const verified = await verifySession(signal);
-  if (!verified || !z.guid().safeParse(verified.user.id).success) {
+async function getWorkerSession(
+  signal: AbortSignal,
+  checkBeforeFetch: (() => void) | undefined,
+  requireEquityIdentity: boolean,
+) {
+  const verified = await verifySession(signal, checkBeforeFetch);
+  signal.throwIfAborted();
+  if (
+    !verified ||
+    !z.guid().safeParse(verified.user.id).success ||
+    (requireEquityIdentity && verified.user.is_anonymous !== false)
+  ) {
     return { status: "unauthenticated" } as const;
   }
 
   const { data, error } = await verified.client.auth.getSession();
-  const credential = vaultCredentialSchema.safeParse(data.session);
+  signal.throwIfAborted();
+  const credential = workerCredentialSchema.safeParse(data.session);
   if (error || !credential.success)
     return { status: "unauthenticated" } as const;
 
   // Cookie session data supplies the candidate token only. Auth verifies that exact token.
   const { access_token: token } = credential.data;
   const tokenUser = await verified.client.auth.getUser(token);
-  if (tokenUser.error || tokenUser.data.user?.id !== verified.user.id) {
+  signal.throwIfAborted();
+  if (
+    tokenUser.error ||
+    tokenUser.data.user?.id !== verified.user.id ||
+    (requireEquityIdentity && tokenUser.data.user.is_anonymous !== false)
+  ) {
     return { status: "unauthenticated" } as const;
   }
 
@@ -96,26 +118,73 @@ export async function getVaultSession(signal: AbortSignal) {
     const claims: unknown = JSON.parse(
       Buffer.from(payload, "base64url").toString("utf8"),
     );
-    expiry = vaultTokenClaimsSchema.parse(claims).exp * 1000;
+    const schema = requireEquityIdentity
+      ? equityTokenClaimsSchema
+      : workerTokenClaimsSchema;
+    expiry = schema.parse(claims).exp * 1000;
   } catch {
     return { status: "unauthenticated" } as const;
   }
-  if (expiry <= Date.now()) return { status: "unauthenticated" } as const;
+  if (
+    expiry <= Date.now() ||
+    (requireEquityIdentity && !Number.isSafeInteger(expiry))
+  )
+    return { status: "unauthenticated" } as const;
 
   // Use the verified bearer for both fresh database reads, including after cookie rotation.
   const bearer = `Bearer ${token}`;
   const companyId = await loadDefaultCompanyId(verified, bearer);
+  signal.throwIfAborted();
   if (!companyId) return { status: "forbidden" } as const;
-  const membership = await loadSessionMembership(verified, companyId, bearer);
-  if (membership?.company_id !== companyId)
+  return { status: "authorized", verified, bearer, expiry, companyId } as const;
+}
+
+export function getPrivateWorkerSession(
+  signal: AbortSignal,
+  checkBeforeFetch?: () => void,
+) {
+  return getWorkerSession(signal, checkBeforeFetch, false);
+}
+
+export function getEquityWorkerSession(
+  signal: AbortSignal,
+  checkBeforeFetch: () => void,
+) {
+  return getWorkerSession(signal, checkBeforeFetch, true);
+}
+
+async function loadScopedWorkerSession(
+  session: Awaited<ReturnType<typeof getWorkerSession>>,
+) {
+  if (session.status !== "authorized") return session;
+  const membership = await loadSessionMembership(
+    session.verified,
+    session.companyId,
+    session.bearer,
+  );
+  if (membership?.company_id !== session.companyId)
     return { status: "forbidden" } as const;
-  if (expiry <= Date.now()) return { status: "unauthenticated" } as const;
+  if (session.expiry <= Date.now())
+    return { status: "unauthenticated" } as const;
 
   return {
     status: "authorized",
-    bearer,
-    expiry,
-    companyId,
-    userId: verified.user.id,
+    bearer: session.bearer,
+    expiry: session.expiry,
+    companyId: session.companyId,
+    userId: session.verified.user.id,
   } as const;
+}
+
+export async function getVaultSession(signal: AbortSignal) {
+  return loadScopedWorkerSession(await getPrivateWorkerSession(signal));
+}
+
+export async function getEquityLedgerSession(
+  signal: AbortSignal,
+  checkBeforeFetch: () => void,
+) {
+  return loadScopedWorkerSession(
+    await getEquityWorkerSession(signal, checkBeforeFetch),
+  );
 }

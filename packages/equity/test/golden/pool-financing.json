@@ -1,0 +1,53 @@
+{
+  "targets": [
+    {
+      "timing": "pre-money",
+      "basis": "pre-money",
+      "valuation": "1000000",
+      "increase": "250",
+      "pricingShares": "1200",
+      "price": "2500/3",
+      "issued": "300",
+      "unspentCash": "0/1",
+      "available": "300",
+      "total": "1500",
+      "previousAvailable": "299",
+      "previousTotal": "1498",
+      "derivation": "At 250 extra options the price is 1,000,000 / 1,200 and the buyer places 300 shares. The reserve is 300 / 1,500. At one less share the buyer places 299 and the reserve is 299 / 1,498."
+    },
+    {
+      "timing": "post-money",
+      "basis": "post-money",
+      "valuation": "1250000",
+      "increase": "235",
+      "pricingShares": "950",
+      "price": "20000/19",
+      "issued": "237",
+      "unspentCash": "10000/19",
+      "available": "285",
+      "total": "1422",
+      "previousAvailable": "284",
+      "previousTotal": "1421",
+      "derivation": "Subtracting 250,000 gives a pre-money valuation of 1,000,000. The budget buys 237.5 shares and the buyer places 237. A fifth of the final total requires x >= (1187 - 250) / 4 = 234.25."
+    }
+  ],
+  "separateFloors": {
+    "opening": "97",
+    "valuation": "232.8",
+    "baseCash": "20",
+    "checks": [
+      { "holderId": "buyer-a", "cash": "9" },
+      { "holderId": "buyer-b", "cash": "11" }
+    ],
+    "increase": "27",
+    "price": "12/5",
+    "assumedIssued": "8",
+    "placed": "7",
+    "unallocated": "1",
+    "fixedUnspentCash": "16/5",
+    "filledUnspentCash": "4/5",
+    "fixedTotal": "131",
+    "filledTotal": "132",
+    "derivation": "A price of 12/5 gives a whole base capacity of eight. Checks buy 3 and 4 after separate floors. The aggregate target requires ceil((97 + 8) / 4) = 27. With only seven placed, the actual target would require 26. A remainder buyer places the eighth share and restores the aggregate basis."
+  }
+}

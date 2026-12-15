@@ -21,6 +21,9 @@ export type { VaultSearchResult } from "./vault-search.ts";
 export { canViewPrivileged, roleViewSchema } from "./role-views.ts";
 export type { RoleView } from "./role-views.ts";
 
+export { getEquityPermissions } from "./equity-permissions.ts";
+export type { EquityPermissions } from "./equity-permissions.ts";
+
 export {
   getInvitationStatus,
   invitationAssignmentSchema,
@@ -98,3 +101,19 @@ export type {
   ReviewRequest,
   ReviewResponse,
 } from "./term-review.ts";
+
+export {
+  equityCommandSchema,
+  equityResponseSchema,
+  equitySubmissionSha256,
+  equityWireLimits,
+  matchesEquityCommandContext,
+  matchesEquityResponse,
+  parseEquityCommand,
+  parseEquityResponse,
+} from "./equity-wire.ts";
+export type {
+  EquityCommand,
+  EquityCommandContext,
+  EquityResponse,
+} from "./equity-wire.ts";

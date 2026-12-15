@@ -1,0 +1,15 @@
+{
+  "file_type": "OCF_STOCK_PLANS_FILE",
+  "items": [
+    {
+      "object_type": "STOCK_PLAN",
+      "id": "lumen-plan",
+      "plan_name": "2024 Equity Incentive Plan",
+      "stock_class_ids": ["lumen-common"],
+      "initial_shares_reserved": "650000",
+      "board_approval_date": "2024-05-01",
+      "stockholder_approval_date": "2024-05-01",
+      "default_cancellation_behavior": "RETURN_TO_POOL"
+    }
+  ]
+}

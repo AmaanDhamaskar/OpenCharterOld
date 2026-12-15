@@ -1,0 +1,68 @@
+{
+  "file_type": "OCF_MANIFEST_FILE",
+  "ocf_version": "1.2.1",
+  "as_of": "2025-12-31",
+  "generated_at": "2026-01-01T09:30:00.012300-05:00",
+  "issuer": {
+    "object_type": "ISSUER",
+    "id": "lumen-issuer",
+    "legal_name": "Lumen Labs, Inc.",
+    "formation_date": "2024-03-01",
+    "country_of_formation": "US",
+    "country_subdivision_of_formation": "DE",
+    "initial_shares_authorized": "25000000",
+    "comments": ["Synthetic demo issuer."]
+  },
+  "comments": [
+    "Synthetic Lumen Labs equity history.",
+    "The next priced round is a separate simulation."
+  ],
+  "stock_plans_files": [
+    {
+      "filepath": "stock-plans.json",
+      "md5": "916b39c3450cbbf8463bb7abb91712c7"
+    }
+  ],
+  "stock_legend_templates_files": [
+    {
+      "filepath": "stock-legend-templates.json",
+      "md5": "ace0612427a2009018004ffc48a46ec3"
+    }
+  ],
+  "stock_classes_files": [
+    {
+      "filepath": "stock-classes.json",
+      "md5": "fc2aef760e4f766208431804da8466d7"
+    }
+  ],
+  "vesting_terms_files": [
+    {
+      "filepath": "vesting-terms.json",
+      "md5": "1e34526f26e3628156c400475a253812"
+    }
+  ],
+  "valuations_files": [
+    {
+      "filepath": "valuations.json",
+      "md5": "d302fbe08d42e035ff4197e2ee8fcc83"
+    }
+  ],
+  "transactions_files": [
+    {
+      "filepath": "transactions.json",
+      "md5": "a29452dc4c6ce5e1cc615d5091db91bd"
+    }
+  ],
+  "stakeholders_files": [
+    {
+      "filepath": "stakeholders.json",
+      "md5": "150b537d361efb9bc728729b0a2f3a81"
+    }
+  ],
+  "financings_files": [
+    {
+      "filepath": "financings.json",
+      "md5": "f3b7812f33279b691adcb60254cdf175"
+    }
+  ]
+}

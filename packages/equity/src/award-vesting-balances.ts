@@ -1,0 +1,451 @@
+import { ExactValue } from "./exact-value.ts";
+import type { replayInstruments } from "./instrument-replay.ts";
+import { compareText } from "./ocf/replay-order.ts";
+import { recordList, textField } from "./ocf/relationship-types.ts";
+import type { OcfIssuance, OcfTransaction } from "./ocf/relationship-types.ts";
+import type { VestingReplay, VestingTermination } from "./vesting-replay.ts";
+import {
+  grossAt,
+  makeVestingSchedules,
+  VestingScheduleError,
+} from "./vesting-schedules.ts";
+import type { Schedules, VestingFailure } from "./vesting-schedules.ts";
+import {
+  advanceVestingStatementDay,
+  formatVestingStatementDay,
+  isVestingStatementDay,
+  parseVestingStatementDay,
+} from "./vesting-statement-dates.ts";
+import type { VestingStatementPeriod } from "./vesting-statement-dates.ts";
+import { resolveVestingTermination } from "./vesting-termination.ts";
+
+type Instruments = Extract<
+  ReturnType<typeof replayInstruments>,
+  { ok: true }
+>["value"];
+type Award = Instruments["awards"]["outstanding"][number];
+type Movement = Instruments["awards"]["movements"][number];
+type SettlementMovement = Extract<Movement, { settlement: unknown }>;
+type Snapshot = Instruments["stock"]["history"]["snapshot"];
+
+const zero = ExactValue.fromInteger(0n);
+
+const messages = {
+  invalid_termination:
+    "Termination evidence is invalid for this original grant.",
+  unsupported_termination_window:
+    "Termination requires one applicable, bounded exercise window.",
+  closed_exercise_window:
+    "The exercise date is outside the award's exercise window.",
+  insufficient_vested_award:
+    "The movement exceeds the remaining vested award quantity.",
+  unsupported_award_allocation:
+    "The award schedule cannot be allocated to these successors.",
+  unsupported_successor_vesting:
+    "Successor vesting evidence requires an explicit allocation of the original schedule.",
+  unsupported_stock_restriction_allocation:
+    "The exercise does not identify how restricted shares are allocated to its stock results.",
+  changed_restriction_basis:
+    "Later evidence removes vesting used by an earlier exercise.",
+  calculation_limit: "Award vesting exceeds the aggregate calculation bounds.",
+} as const;
+
+type Failure = {
+  ok: false;
+  code: keyof typeof messages;
+  message: string;
+  sourceId?: string;
+};
+
+class ReconciliationError extends Error {
+  readonly failure: Failure;
+
+  constructor(failure: Failure) {
+    super(failure.message);
+    this.failure = failure;
+  }
+}
+
+function reject(code: keyof typeof messages, sourceId?: string): never {
+  throw new ReconciliationError({
+    ok: false,
+    code,
+    message: messages[code],
+    sourceId,
+  });
+}
+
+function minDate(left: string | undefined, right: string | undefined) {
+  if (left === undefined) return right;
+  if (right === undefined) return left;
+  return left < right ? left : right;
+}
+
+function windowEnd(grant: OcfIssuance, termination: VestingTermination) {
+  const windows = recordList(grant, "termination_exercise_windows").filter(
+    (window) => textField(window, "reason") === termination.reason,
+  );
+  const [window] = windows;
+  if (windows.length !== 1 || !window)
+    reject("unsupported_termination_window", grant.id);
+  const period = window.period as number;
+  const end = advanceVestingStatementDay(
+    parseVestingStatementDay(termination.date),
+    period,
+    textField(window, "period_type") as VestingStatementPeriod,
+  );
+  if (
+    !Number.isSafeInteger(period) ||
+    period < 0 ||
+    !isVestingStatementDay(end)
+  )
+    reject("unsupported_termination_window", grant.id);
+  return formatVestingStatementDay(end);
+}
+
+function makeExerciseEnd(
+  terminations: ReadonlyMap<string, VestingTermination>,
+  scheduleAt: Schedules,
+) {
+  const byGrant = new Map<string, string | null>();
+  return (award: Award, date: string) => {
+    const grant = award.originalIssuance;
+    const id = grant.security_id;
+    const termination = terminations.get(id);
+    if (
+      award.kind !== "option" ||
+      !termination ||
+      date < termination.date ||
+      (award.expiresOn && award.expiresOn < termination.date)
+    )
+      return award.expiresOn;
+
+    let cutoff = byGrant.get(id);
+    if (cutoff === undefined) {
+      // The first applicable movement or position includes rights not yet
+      // consumed on or after termination. Later movements use the same window.
+      const projection = scheduleAt(grant, termination.date);
+      const remaining = vestedAt(projection, termination.date, award.quantity);
+      cutoff =
+        remaining.round(0, "floor") > 0n ? windowEnd(grant, termination) : null;
+      byGrant.set(id, cutoff);
+    }
+    return minDate(award.expiresOn, cutoff ?? undefined);
+  };
+}
+
+function terminationByGrant(
+  snapshot: Snapshot,
+  terminations: readonly VestingTermination[],
+) {
+  if (terminations.length > 10_000) reject("calculation_limit");
+  const byGrant = new Map<string, VestingTermination>();
+  for (const evidence of terminations) {
+    const security = snapshot.securityById(evidence.securityId);
+    if (!security && evidence.date > snapshot.asOf) continue;
+    if (
+      security?.kind !== "compensation" ||
+      snapshot.resultParentBySecurityId(evidence.securityId) ||
+      byGrant.has(evidence.securityId) ||
+      !resolveVestingTermination(security.issuance, snapshot.asOf, evidence).ok
+    )
+      reject("invalid_termination", security?.issuance.id);
+    byGrant.set(evidence.securityId, evidence);
+  }
+  return byGrant;
+}
+
+function vestingEvidence(snapshot: Snapshot) {
+  const byGrant = new Map<string, OcfTransaction[]>();
+  for (const transaction of snapshot.transactions) {
+    const type = transaction.object_type;
+    if (
+      type !== "TX_VESTING_START" &&
+      type !== "TX_VESTING_EVENT" &&
+      type !== "TX_VESTING_ACCELERATION"
+    )
+      continue;
+    const id = textField(transaction, "security_id")!;
+    if (snapshot.securityById(id)?.kind !== "compensation") continue;
+    if (snapshot.resultParentBySecurityId(id))
+      reject("unsupported_successor_vesting", transaction.id);
+    const evidence = byGrant.get(id);
+    if (evidence) evidence.push(transaction);
+    else byGrant.set(id, [transaction]);
+  }
+  return byGrant;
+}
+
+function limitQuantity(value: ExactValue, total: ExactValue) {
+  if (value.compare(zero) < 0) return zero;
+  return value.compare(total) < 0 ? value : total;
+}
+
+function vestedAt(
+  projection: ReturnType<Schedules>,
+  date: string,
+  remaining: bigint,
+) {
+  const quantity = ExactValue.fromInteger(remaining);
+  const used = projection.schedule.grantQuantity.subtract(quantity);
+  return limitQuantity(grossAt(projection, date).subtract(used), quantity);
+}
+
+export interface AwardVestingPosition {
+  readonly award: Award;
+  readonly vestedQuantity: ExactValue;
+  readonly unvestedQuantity: ExactValue;
+  readonly stoppedQuantity: ExactValue;
+  readonly exercisableQuantity: bigint;
+  readonly releasableQuantity: bigint;
+  readonly expiresOn: string | undefined;
+  readonly termination: VestingTermination | undefined;
+}
+
+interface SettlementEvidence {
+  readonly movement: SettlementMovement;
+  readonly vestedQuantity: ExactValue;
+  readonly earlyExercisedQuantity: ExactValue;
+}
+
+interface StockRestrictionEvidence {
+  readonly exercise: SettlementEvidence;
+  readonly issuance: OcfIssuance;
+  readonly schedule: VestingReplay;
+  readonly restrictedQuantity: ExactValue;
+}
+
+export interface AwardVestingBalances {
+  readonly asOf: string;
+  readonly outstanding: readonly AwardVestingPosition[];
+  readonly expired: readonly AwardVestingPosition[];
+  readonly settlements: readonly SettlementEvidence[];
+  readonly stockRestrictions: readonly StockRestrictionEvidence[];
+}
+
+function settleAward(
+  movement: SettlementMovement,
+  available: ExactValue,
+  terminated: boolean,
+): SettlementEvidence {
+  const amount = ExactValue.fromInteger(movement.quantity);
+  const vestedQuantity = limitQuantity(available, amount);
+  const earlyExercisedQuantity = amount.subtract(vestedQuantity);
+  if (earlyExercisedQuantity.compare(zero) > 0) {
+    if (
+      terminated ||
+      movement.kind !== "exercise" ||
+      movement.source.issuance.early_exercisable !== true
+    )
+      reject("insufficient_vested_award", movement.transaction.id);
+    const { settlement } = movement;
+    if (settlement.kind !== "issued" || settlement.issuances.length !== 1)
+      reject(
+        "unsupported_stock_restriction_allocation",
+        movement.transaction.id,
+      );
+  }
+  return { movement, vestedQuantity, earlyExercisedQuantity };
+}
+
+function checkMovements(
+  movements: Instruments["awards"]["movements"],
+  scheduleAt: Schedules,
+  exerciseEnd: ReturnType<typeof makeExerciseEnd>,
+) {
+  const settlements: SettlementEvidence[] = [];
+  for (const movement of movements) {
+    const {
+      source,
+      transaction: { date, id },
+    } = movement;
+    const grant = source.originalIssuance;
+    const cancellation = movement.kind === "cancellation";
+    const cutoff =
+      !cancellation || movement.balance ? exerciseEnd(source, date) : undefined;
+    if (!cancellation && cutoff && date > cutoff)
+      reject("closed_exercise_window", id);
+    if ("settlement" in movement) {
+      const projection = scheduleAt(grant, date);
+      const available = vestedAt(projection, date, source.quantity);
+      settlements.push(
+        settleAward(
+          movement,
+          available,
+          projection.schedule.termination !== undefined,
+        ),
+      );
+    } else if (
+      movement.balance ||
+      (movement.kind === "transfer" && movement.recipients.length !== 1)
+    ) {
+      const vestingDate = minDate(cutoff, date) ?? date;
+      const projection = scheduleAt(grant, vestingDate);
+      const available = vestedAt(projection, vestingDate, source.quantity);
+      if (available.compare(ExactValue.fromInteger(source.quantity)) !== 0)
+        reject("unsupported_award_allocation", id);
+    }
+  }
+  return settlements;
+}
+
+function remainingPosition(
+  award: Award,
+  asOf: string,
+  scheduleAt: Schedules,
+  termination: VestingTermination | undefined,
+  expiresOn: string | undefined,
+): AwardVestingPosition {
+  const grant = award.originalIssuance;
+  const date = minDate(expiresOn, asOf) ?? asOf;
+  const projection = scheduleAt(grant, date);
+  const vestedQuantity = vestedAt(projection, date, award.quantity);
+  const unvestedQuantity = ExactValue.fromInteger(award.quantity).subtract(
+    vestedQuantity,
+  );
+  const effectiveTermination =
+    termination && termination.date <= asOf ? termination : undefined;
+  const stoppedQuantity = projection.schedule.termination
+    ? unvestedQuantity
+    : zero;
+  const open = expiresOn === undefined || asOf <= expiresOn;
+  const vestedWhole = vestedQuantity.round(0, "floor");
+  return {
+    award,
+    vestedQuantity,
+    unvestedQuantity,
+    stoppedQuantity,
+    exercisableQuantity:
+      open && award.kind === "option"
+        ? award.issuance.early_exercisable === true && !effectiveTermination
+          ? award.quantity
+          : vestedWhole
+        : 0n,
+    releasableQuantity: open && award.kind === "rsu" ? vestedWhole : 0n,
+    expiresOn,
+    termination: effectiveTermination,
+  };
+}
+
+function restrictionsAt(
+  settlements: readonly SettlementEvidence[],
+  asOf: string,
+  scheduleAt: Schedules,
+) {
+  const restrictions: StockRestrictionEvidence[] = [];
+  for (const exercise of settlements) {
+    if (exercise.earlyExercisedQuantity.compare(zero) === 0) continue;
+    const { movement } = exercise;
+    const { settlement, source } = movement;
+    // settleAward requires a single issued lot for any early-exercised shares.
+    if (settlement.kind !== "issued" || settlement.issuances.length !== 1)
+      reject(
+        "unsupported_stock_restriction_allocation",
+        movement.transaction.id,
+      );
+    const projection = scheduleAt(source.originalIssuance, asOf);
+    const amount = ExactValue.fromInteger(movement.quantity);
+    const vested = limitQuantity(
+      vestedAt(projection, asOf, source.quantity),
+      amount,
+    );
+    const restrictedQuantity = amount.subtract(vested);
+    if (restrictedQuantity.compare(exercise.earlyExercisedQuantity) > 0)
+      reject("changed_restriction_basis", movement.transaction.id);
+    const vestedQuantity = grossAt(projection, asOf);
+    const unvestedQuantity =
+      projection.schedule.grantQuantity.subtract(vestedQuantity);
+    restrictions.push({
+      exercise,
+      issuance: settlement.issuances[0],
+      schedule: {
+        ...projection.schedule,
+        asOf,
+        vestedQuantity,
+        unvestedQuantity,
+        stoppedQuantity: projection.schedule.termination
+          ? unvestedQuantity
+          : zero,
+      },
+      restrictedQuantity,
+    });
+  }
+  return restrictions;
+}
+
+/** Reconcile the instruments of one checked ledger revision at its civil cutoff. */
+export function reconcileAwardVesting(
+  instruments: Instruments,
+  terminationEvidence: readonly VestingTermination[] = [],
+): { ok: true; value: AwardVestingBalances } | Failure | VestingFailure {
+  try {
+    const {
+      awards,
+      stock: {
+        history: { snapshot },
+      },
+    } = instruments;
+    const { asOf } = snapshot;
+    const terminations = terminationByGrant(snapshot, terminationEvidence);
+    const evidence = vestingEvidence(snapshot);
+    const scheduleAt = makeVestingSchedules(
+      snapshot,
+      terminations,
+      evidence,
+      (id) => reject("calculation_limit", id),
+    );
+    const exerciseEnd = makeExerciseEnd(terminations, scheduleAt);
+    const settlements = checkMovements(
+      awards.movements,
+      scheduleAt,
+      exerciseEnd,
+    );
+    const outstanding: AwardVestingPosition[] = [];
+    const expired: AwardVestingPosition[] = [];
+    const positions = [...awards.outstanding, ...awards.expired].sort(
+      (left, right) =>
+        compareText(left.issuance.security_id, right.issuance.security_id),
+    );
+    for (const award of positions) {
+      const position = remainingPosition(
+        award,
+        asOf,
+        scheduleAt,
+        terminations.get(award.originalIssuance.security_id),
+        exerciseEnd(award, asOf),
+      );
+      (position.expiresOn && asOf > position.expiresOn
+        ? expired
+        : outstanding
+      ).push(position);
+    }
+    const stockRestrictions = restrictionsAt(settlements, asOf, scheduleAt);
+
+    // Validate visible acceleration even on fully settled, cancelled or expired awards.
+    for (const [id, transactions] of evidence) {
+      if (
+        transactions.some(
+          ({ object_type }) => object_type === "TX_VESTING_ACCELERATION",
+        )
+      )
+        scheduleAt(snapshot.securityById(id)!.issuance, asOf);
+    }
+    return {
+      ok: true,
+      value: { asOf, outstanding, expired, settlements, stockRestrictions },
+    };
+  } catch (error) {
+    if (
+      error instanceof ReconciliationError ||
+      error instanceof VestingScheduleError
+    )
+      return error.failure;
+    if (error instanceof RangeError)
+      return {
+        ok: false,
+        code: "calculation_limit",
+        message: messages.calculation_limit,
+      };
+    throw error;
+  }
+}

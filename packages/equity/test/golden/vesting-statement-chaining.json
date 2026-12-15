@@ -1,0 +1,26 @@
+{
+  "derivation": "From January 10, one nominal month ends on February 10 and its last-day installment lands on February 29. The second segment adds one civil day to February 10 and vests on February 11. Each statement allocates half of the 100-share grant. Output order follows vesting dates, so statement 2 comes first.",
+  "start": "2024-01-10",
+  "quantity": "100",
+  "statements": [
+    {
+      "order": 1,
+      "percentage": "0.5",
+      "schedule": {
+        "occurrences": 1,
+        "period": 1,
+        "period_type": "MONTHS",
+        "vesting_day_of_month": "LAST_DAY_OF_MONTH"
+      }
+    },
+    {
+      "order": 2,
+      "percentage": "0.5",
+      "schedule": { "occurrences": 1, "period": 1, "period_type": "DAYS" }
+    }
+  ],
+  "expected": [
+    { "statementOrder": 2, "date": "2024-02-11", "quantity": "50" },
+    { "statementOrder": 1, "date": "2024-02-29", "quantity": "50" }
+  ]
+}

@@ -9,6 +9,7 @@ import { localAuthEnvironment } from "./auth-environment";
 
 export type AuthFixtureUser = { id: string; email: string; password: string };
 type MembershipFixture = {
+  id?: string;
   companyId: string;
   role: MembershipRole;
   workspaceScopes: WorkspaceScope[];
@@ -65,8 +66,10 @@ export const test = base.extend<
           workspace_scopes: membership.workspaceScopes,
         });
         const scopes = `array[${workspace_scopes.map(sqlText).join(",")}]::text[]`;
-        return `insert into public.memberships (company_id, user_id, role, workspace_scopes)
-          values (${sqlText(membership.companyId)}, '${id}', ${sqlText(role)}, ${scopes});`;
+        const membershipId =
+          membership.id === undefined ? "default" : sqlText(membership.id);
+        return `insert into public.memberships (id, company_id, user_id, role, workspace_scopes)
+          values (${membershipId}, ${sqlText(membership.companyId)}, '${id}', ${sqlText(role)}, ${scopes});`;
       });
       authEnvironment.query(`
         begin;

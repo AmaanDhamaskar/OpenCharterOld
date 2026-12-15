@@ -1,0 +1,65 @@
+{
+  "file_type": "OCF_STAKEHOLDERS_FILE",
+  "items": [
+    {
+      "object_type": "STAKEHOLDER",
+      "id": "lumen-holder-founder-a",
+      "name": {
+        "legal_name": "Alder Moonwick"
+      },
+      "stakeholder_type": "INDIVIDUAL",
+      "issuer_assigned_id": "H-01",
+      "current_relationships": ["FOUNDER"]
+    },
+    {
+      "object_type": "STAKEHOLDER",
+      "id": "lumen-holder-founder-b",
+      "name": {
+        "legal_name": "Bracken Starvale"
+      },
+      "stakeholder_type": "INDIVIDUAL",
+      "issuer_assigned_id": "H-02",
+      "current_relationships": ["FOUNDER"]
+    },
+    {
+      "object_type": "STAKEHOLDER",
+      "id": "lumen-holder-employee",
+      "name": {
+        "legal_name": "Sorrel Shadefern"
+      },
+      "stakeholder_type": "INDIVIDUAL",
+      "issuer_assigned_id": "H-03",
+      "current_relationships": ["EMPLOYEE"]
+    },
+    {
+      "object_type": "STAKEHOLDER",
+      "id": "lumen-holder-bridge",
+      "name": {
+        "legal_name": "Glass Lantern Bridge Fund"
+      },
+      "stakeholder_type": "INSTITUTION",
+      "issuer_assigned_id": "H-04",
+      "current_relationships": ["INVESTOR"]
+    },
+    {
+      "object_type": "STAKEHOLDER",
+      "id": "lumen-holder-safe-a",
+      "name": {
+        "legal_name": "Paper Comet Capital"
+      },
+      "stakeholder_type": "INSTITUTION",
+      "issuer_assigned_id": "H-05",
+      "current_relationships": ["INVESTOR"]
+    },
+    {
+      "object_type": "STAKEHOLDER",
+      "id": "lumen-holder-safe-b",
+      "name": {
+        "legal_name": "Copper Sundial Partners"
+      },
+      "stakeholder_type": "INSTITUTION",
+      "issuer_assigned_id": "H-06",
+      "current_relationships": ["INVESTOR"]
+    }
+  ]
+}

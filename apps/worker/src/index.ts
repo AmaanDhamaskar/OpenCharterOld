@@ -2,6 +2,10 @@ import { loadMasterKey, type CompanyKeyWrapper } from "@opencharter/signing";
 import { createExtractionRpc } from "./documents/extraction-rpc.ts";
 import { runDocumentExtraction } from "./documents/extraction-worker.ts";
 import { createHealthServer } from "./health.ts";
+import { createSupabaseHolderInstruments } from "./holder-replay/instruments.ts";
+import { createSupabaseHolderProjection } from "./holder-replay/projection.ts";
+import { createScenarioSaveHandler } from "./scenario-save.ts";
+import { createWorkerEquityOptions } from "./worker-equity.ts";
 import { createWorkerVaultOptions } from "./worker-vault.ts";
 
 const host = "127.0.0.1";
@@ -31,7 +35,20 @@ if (rpc) {
   }
 }
 
-const server = createHealthServer(createWorkerVaultOptions(companyKeys));
+const server = createHealthServer(
+  createWorkerVaultOptions(companyKeys),
+  createWorkerEquityOptions(process.env),
+  {
+    project: createSupabaseHolderProjection(process.env),
+    instruments: createSupabaseHolderInstruments(process.env),
+  },
+  {
+    save:
+      process.env.WORKER_EQUITY_SCENARIO_SAVE_ENABLED === "1"
+        ? createScenarioSaveHandler(process.env)
+        : null,
+  },
+);
 const shutdown = new AbortController();
 function stop() {
   if (shutdown.signal.aborted) return;

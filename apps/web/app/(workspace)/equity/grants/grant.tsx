@@ -1,0 +1,309 @@
+import "server-only";
+
+import Link from "next/link";
+import { Identity } from "../../../../components/equity/cap-table/table";
+import type {
+  Grant,
+  GrantAward,
+  GrantEvidence,
+  GrantStock,
+} from "../../../../lib/equity/grants";
+import { Shares, Sources } from "./sources";
+import {
+  CalculatedVestingInstallments,
+  RecordedVestingInstallments,
+  recordedVestingInstallments,
+  VestingTerms,
+} from "./vesting";
+
+const eventNames = {
+  TX_VESTING_ACCELERATION: "Vesting acceleration",
+  TX_VESTING_EVENT: "Vesting event",
+  TX_VESTING_START: "Vesting start",
+};
+
+function Schedule({
+  grant,
+  evidence,
+}: {
+  grant: Grant;
+  evidence: GrantEvidence;
+}) {
+  const { scheduleSource, terms, events, stock, awardInstallments, expiresOn } =
+    grant;
+  const materialized = recordedVestingInstallments(scheduleSource);
+  const installments =
+    awardInstallments ??
+    (stock?.origin.kind === "direct_stock"
+      ? stock.schedule?.tranches
+      : undefined);
+  return (
+    <details>
+      <summary className="w-fit cursor-pointer font-semibold">
+        Vesting terms and events
+      </summary>
+      <div className="mt-2 grid gap-2">
+        <VestingTerms
+          source={scheduleSource}
+          terms={terms}
+          commencementPending={grant.commencementPending}
+        />
+        {terms && <Sources id={terms.id} evidence={evidence} />}
+        <RecordedVestingInstallments
+          installments={materialized}
+          expiresOn={expiresOn}
+        />
+        <CalculatedVestingInstallments
+          installments={awardInstallments === null ? null : installments}
+          expiresOn={expiresOn}
+          stock={!awardInstallments}
+        />
+        {events.map((event) => (
+          <div key={event.id}>
+            <p>
+              {eventNames[event.object_type as keyof typeof eventNames]}
+              {" · "}
+              <time dateTime={event.date}>{event.date}</time>
+              {typeof event.quantity === "string" && (
+                <>
+                  {" · "}
+                  <bdi className="tabular-nums">{event.quantity}</bdi>
+                </>
+              )}
+            </p>
+            <Sources id={event.id} evidence={evidence} />
+          </div>
+        ))}
+        {!terms && materialized.length === 0 && events.length === 0 && (
+          <p>No separate vesting terms or events are recorded.</p>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function AwardBalance({
+  position,
+  expired,
+  evidence,
+}: {
+  position: GrantAward;
+  expired: boolean;
+  evidence: GrantEvidence;
+}) {
+  const {
+    award,
+    holderName,
+    vestedQuantity,
+    unvestedQuantity,
+    expiresOn,
+    parent,
+  } = position;
+  return (
+    <li className="grid gap-1">
+      <p>
+        <Identity
+          label={{
+            name: expired
+              ? "Expired award balance"
+              : "Outstanding award balance",
+            id: award.issuance.security_id,
+          }}
+        />
+      </p>
+      <p>
+        Position holder{" · "}
+        <Identity
+          label={{ name: holderName, id: award.issuance.stakeholder_id }}
+        />
+      </p>
+      {expiresOn && (
+        <p>
+          {expired ? "Expired" : "Expires"}{" "}
+          <time dateTime={expiresOn}>{expiresOn}</time>
+        </p>
+      )}
+      {parent && (
+        <div>
+          <p>
+            {parent.object_type.endsWith("_TRANSFER")
+              ? "Transfer on"
+              : "Cancellation on"}{" "}
+            <time dateTime={parent.date}>{parent.date}</time>
+          </p>
+          <Sources id={parent.id} evidence={evidence} />
+        </div>
+      )}
+      <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <Shares label="Remaining shares" value={award.quantity} />
+        <Shares label="Vested to date" value={vestedQuantity} />
+        <Shares label="Unvested shares" value={unvestedQuantity} />
+        {award.kind === "option" ? (
+          <Shares
+            label="Exercisable shares"
+            value={position.exercisableQuantity}
+          />
+        ) : (
+          <Shares
+            label="Releasable shares"
+            value={position.releasableQuantity}
+          />
+        )}
+      </dl>
+    </li>
+  );
+}
+
+function StockBalance({ stock }: { stock: GrantStock }) {
+  const balance = stock.beforeMovements;
+  return balance.kind === "resolved" ? (
+    <div>
+      <p className="text-sm">
+        Original stock vesting before subsequent stock movements
+      </p>
+      <dl className="grid gap-2 sm:grid-cols-2">
+        <Shares label="Vested to date" value={balance.vestedQuantity} />
+        <Shares label="Unvested shares" value={balance.unvestedQuantity} />
+      </dl>
+    </div>
+  ) : (
+    <p>Stock vesting is unresolved.</p>
+  );
+}
+
+export function GrantList({
+  grants,
+  evidence,
+  vestingAvailable,
+  packetThrough,
+}: {
+  grants: readonly Grant[];
+  evidence: GrantEvidence;
+  vestingAvailable: boolean;
+  packetThrough: string | undefined;
+}) {
+  if (grants.length === 0) return <p>No grants through this date.</p>;
+  return (
+    <ul className="grid gap-4">
+      {grants.map((grant) => {
+        const { issuance, stock } = grant;
+        const rowId = evidence.get(issuance.id)?.transaction_row_id;
+        const kind = issuance.compensation_type ?? issuance.option_grant_type;
+        const hasPosition =
+          grant.expired.length > 0 || grant.outstanding.length > 0;
+        const title =
+          grant.kind === "stock"
+            ? "Restricted stock"
+            : kind === "RSU"
+              ? "Restricted stock units"
+              : "Option grant";
+        return (
+          <li
+            key={issuance.id}
+            className="grid min-w-0 gap-2 border-t border-outline-subtle pt-3"
+          >
+            <h4 className="font-semibold">
+              Original grantee{" · "}
+              <Identity
+                label={{
+                  name: grant.originalGranteeName,
+                  id: issuance.stakeholder_id,
+                }}
+              />
+            </h4>
+            <p>
+              <Identity label={{ name: title, id: issuance.security_id }} />
+            </p>
+            <p>
+              Issued <time dateTime={issuance.date}>{issuance.date}</time>
+              {" · "}
+              <bdi className="tabular-nums">{String(issuance.quantity)}</bdi>
+              {" shares"}
+            </p>
+            <Sources id={issuance.id} evidence={evidence} />
+            {packetThrough &&
+              issuance.date <= packetThrough &&
+              rowId &&
+              (grant.kind === "compensation" ||
+                stock?.origin.kind === "direct_stock") && (
+                <Link
+                  href={`/equity/grants/packet/${rowId}`}
+                  prefetch={false}
+                  className="w-fit text-accent underline underline-offset-2"
+                >
+                  Review grant packet
+                </Link>
+              )}
+            {stock && stock.origin.trigger.id !== issuance.id && (
+              <Sources id={stock.origin.trigger.id} evidence={evidence} />
+            )}
+            {stock && <StockBalance stock={stock} />}
+            {vestingAvailable && grant.kind === "compensation" && (
+              <ul className="grid gap-3">
+                {grant.outstanding.map((position) => (
+                  <AwardBalance
+                    key={position.award.issuance.id}
+                    position={position}
+                    expired={false}
+                    evidence={evidence}
+                  />
+                ))}
+                {grant.expired.map((position) => (
+                  <AwardBalance
+                    key={position.award.issuance.id}
+                    position={position}
+                    expired
+                    evidence={evidence}
+                  />
+                ))}
+                {!hasPosition && (
+                  <li>No remaining award balance through this date.</li>
+                )}
+              </ul>
+            )}
+            {grant.pending.map(
+              ({
+                transactionId,
+                holderId,
+                holderName,
+                quantity,
+                settlesOn,
+              }) => (
+                <div key={transactionId}>
+                  <p>
+                    Pending stock settlement · <bdi>{quantity}</bdi> shares
+                  </p>
+                  <p>
+                    Settlement holder{" · "}
+                    <Identity label={{ name: holderName, id: holderId }} />
+                  </p>
+                  <p>
+                    Settlement date{" "}
+                    <time dateTime={settlesOn}>{settlesOn}</time>
+                  </p>
+                  <Sources id={transactionId} evidence={evidence} />
+                </div>
+              ),
+            )}
+            {grant.followUps.map(({ code, nextStep, sourceIds }) => (
+              <div key={code} className="grid gap-1">
+                <p className="font-semibold">
+                  {code === "grant_409a_review"
+                    ? "Grant valuation needs review"
+                    : "Restricted stock follow-up"}
+                </p>
+                <p>{nextStep}</p>
+                {sourceIds
+                  .filter((id) => id !== issuance.id)
+                  .map((id) => (
+                    <Sources key={id} id={id} evidence={evidence} />
+                  ))}
+              </div>
+            ))}
+            <Schedule grant={grant} evidence={evidence} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

@@ -8,7 +8,8 @@ fail() { echo "$*" >&2; exit 1; }
 
 # Borrow the Docker container's PostgreSQL binaries and start a private, Unix-only cluster.
 container="supabase_db_${OPENCHARTER_LOCAL_PROJECT_ID:-opencharter}"
-as_postgres=(docker exec -u postgres "$container")
+local_docker=(docker --host unix:///var/run/docker.sock)
+as_postgres=("${local_docker[@]}" exec -u postgres "$container")
 "${as_postgres[@]}" pg_ctl --version >/dev/null 2>&1 || fail 'Start the selected local Supabase database container.'
 
 work=$(mktemp -d)
@@ -40,12 +41,12 @@ cluster=$("${as_postgres[@]}" mktemp -d /tmp/opencharter-vault-races.XXXXXXXXXX)
 sql() {
   local session=$1
   shift
-  docker exec -i -u postgres "$container" env -u PGOPTIONS -u PGHOSTADDR -u PGSERVICE \
+  "${local_docker[@]}" exec -i -u postgres "$container" env -u PGOPTIONS -u PGHOSTADDR -u PGSERVICE \
     -u PGPASSWORD -u PGPASSFILE PGAPPNAME="$session" PGCONNECT_TIMEOUT=5 \
     psql -XqAtw -h "$cluster" -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate "$@"
 }
 
-# The races use explicit actor IDs. Supply only the Auth schema objects required by the migrations.
+# The races use explicit actor IDs and have no Auth session.
 {
   cat <<'SQL'
 create role anon;
@@ -53,12 +54,18 @@ create role authenticated;
 create role service_role bypassrls;
 create role supabase_auth_admin;
 create schema auth;
-create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text);
+create table auth.users (
+  id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text,
+  is_anonymous boolean not null default false
+);
 create function auth.uid() returns uuid language sql stable as $$ select null::uuid; $$;
+create function auth.jwt() returns jsonb language sql stable as $$ select null::jsonb; $$;
 SQL
+  # Keep transaction-scoped locks through the whole migration.
   for migration in supabase/migrations/*.sql; do
+    printf 'begin;\n'
     cat "$migration"
-    printf '\n'
+    printf '\ncommit;\n'
   done
   cat scripts/db/vault_write_races.sql
 } | sql observer

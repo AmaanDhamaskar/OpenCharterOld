@@ -1,0 +1,476 @@
+{
+  "derivation": "On February 29, A receives 9,007,199,254,740,996 common and 9 preferred, and B receives 20 restricted common. On March 1, six common move from A to B (four) and C (two). C cancels one the same day. A converts three preferred at 3/2 with FLOOR for four common and retains six preferred. On March 2 the recorded 1/2 ratio with NORMAL rounding gives two common for three preferred, leaving A with three preferred. B's repurchase removes five common. On March 3 the 2-for-1 split doubles all existing common positions, including A's original balance, which is reissued once. B's new seven common on March 3 are already denominated in post-split shares.",
+  "records": [
+    {
+      "object_type": "ISSUER",
+      "id": "issuer",
+      "legal_name": "Fictional Class History Issuer",
+      "formation_date": "2024-02-29",
+      "country_of_formation": "US"
+    },
+    {
+      "object_type": "STOCK_CLASS",
+      "id": "common",
+      "name": "Fictional Common",
+      "class_type": "COMMON",
+      "default_id_prefix": "C-",
+      "initial_shares_authorized": "9007199254740993",
+      "board_approval_date": "2024-02-29",
+      "votes_per_share": "1",
+      "seniority": "1"
+    },
+    {
+      "object_type": "STOCK_CLASS",
+      "id": "preferred",
+      "name": "Fictional Preferred",
+      "class_type": "PREFERRED",
+      "default_id_prefix": "P-",
+      "initial_shares_authorized": "UNLIMITED",
+      "votes_per_share": "1",
+      "seniority": "2",
+      "conversion_rights": [
+        {
+          "type": "STOCK_CLASS_CONVERSION_RIGHT",
+          "converts_to_stock_class_id": "common",
+          "conversion_mechanism": {
+            "type": "RATIO_CONVERSION",
+            "ratio": {
+              "numerator": "3",
+              "denominator": "2"
+            },
+            "conversion_price": {
+              "amount": "2.00",
+              "currency": "USD"
+            },
+            "rounding_type": "FLOOR"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a",
+      "object_type": "STAKEHOLDER",
+      "stakeholder_type": "INSTITUTION",
+      "name": {
+        "legal_name": "Fictional holder a"
+      }
+    },
+    {
+      "id": "b",
+      "object_type": "STAKEHOLDER",
+      "stakeholder_type": "INSTITUTION",
+      "name": {
+        "legal_name": "Fictional holder b"
+      }
+    },
+    {
+      "id": "c",
+      "object_type": "STAKEHOLDER",
+      "stakeholder_type": "INSTITUTION",
+      "name": {
+        "legal_name": "Fictional holder c"
+      }
+    },
+    {
+      "id": "restricted-legend",
+      "object_type": "STOCK_LEGEND_TEMPLATE",
+      "name": "Fictional restriction",
+      "text": "Fictional legend"
+    },
+    {
+      "id": "issue-original",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "original",
+      "custom_id": "certificate-original",
+      "date": "2024-02-29",
+      "stakeholder_id": "a",
+      "stock_class_id": "common",
+      "quantity": "9007199254740996",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": []
+    },
+    {
+      "id": "issue-restricted",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "restricted",
+      "custom_id": "certificate-restricted",
+      "date": "2024-02-29",
+      "stakeholder_id": "b",
+      "stock_class_id": "common",
+      "quantity": "20",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": ["restricted-legend"],
+      "issuance_type": "RSA",
+      "vestings": [
+        {
+          "date": "2025-02-28",
+          "amount": "20"
+        }
+      ]
+    },
+    {
+      "id": "issue-preferred-start",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "preferred-start",
+      "custom_id": "certificate-preferred-start",
+      "date": "2024-02-29",
+      "stakeholder_id": "a",
+      "stock_class_id": "preferred",
+      "quantity": "9",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": []
+    },
+    {
+      "id": "transfer",
+      "object_type": "TX_STOCK_TRANSFER",
+      "security_id": "original",
+      "date": "2024-03-01",
+      "quantity": "6",
+      "resulting_security_ids": ["to-b", "to-c"],
+      "balance_security_id": "transfer-balance"
+    },
+    {
+      "id": "issue-to-b",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "to-b",
+      "custom_id": "certificate-to-b",
+      "date": "2024-03-01",
+      "stakeholder_id": "b",
+      "stock_class_id": "common",
+      "quantity": "4.00",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": []
+    },
+    {
+      "id": "issue-to-c",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "to-c",
+      "custom_id": "certificate-to-c",
+      "date": "2024-03-01",
+      "stakeholder_id": "c",
+      "stock_class_id": "common",
+      "quantity": "2",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": []
+    },
+    {
+      "id": "issue-transfer-balance",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "transfer-balance",
+      "custom_id": "certificate-transfer-balance",
+      "date": "2024-03-01",
+      "stakeholder_id": "a",
+      "stock_class_id": "common",
+      "quantity": "9007199254740990",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": []
+    },
+    {
+      "id": "cancel-to-c",
+      "object_type": "TX_STOCK_CANCELLATION",
+      "security_id": "to-c",
+      "date": "2024-03-01",
+      "quantity": "1",
+      "reason_text": "Fictional cancellation",
+      "balance_security_id": "cancel-balance"
+    },
+    {
+      "id": "issue-cancel-balance",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "cancel-balance",
+      "custom_id": "certificate-cancel-balance",
+      "date": "2024-03-01",
+      "stakeholder_id": "c",
+      "stock_class_id": "common",
+      "quantity": "1",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": []
+    },
+    {
+      "id": "convert-preferred-start",
+      "object_type": "TX_STOCK_CONVERSION",
+      "security_id": "preferred-start",
+      "date": "2024-03-01",
+      "quantity_converted": "3",
+      "resulting_security_ids": ["converted-first"],
+      "balance_security_id": "preferred-first"
+    },
+    {
+      "id": "issue-converted-first",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "converted-first",
+      "custom_id": "certificate-converted-first",
+      "date": "2024-03-01",
+      "stakeholder_id": "a",
+      "stock_class_id": "common",
+      "quantity": "4",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": []
+    },
+    {
+      "id": "issue-preferred-first",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "preferred-first",
+      "custom_id": "certificate-preferred-first",
+      "date": "2024-03-01",
+      "stakeholder_id": "a",
+      "stock_class_id": "preferred",
+      "quantity": "6",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": []
+    },
+    {
+      "object_type": "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT",
+      "id": "adjust-ratio",
+      "stock_class_id": "preferred",
+      "date": "2024-03-02",
+      "new_ratio_conversion_mechanism": {
+        "type": "RATIO_CONVERSION",
+        "ratio": {
+          "numerator": "0.75",
+          "denominator": "1.50"
+        },
+        "conversion_price": {
+          "amount": "1.50",
+          "currency": "USD"
+        },
+        "rounding_type": "NORMAL"
+      }
+    },
+    {
+      "id": "convert-preferred-first",
+      "object_type": "TX_STOCK_CONVERSION",
+      "security_id": "preferred-first",
+      "date": "2024-03-02",
+      "quantity_converted": "3",
+      "resulting_security_ids": ["converted-second"],
+      "balance_security_id": "preferred-second"
+    },
+    {
+      "id": "issue-converted-second",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "converted-second",
+      "custom_id": "certificate-converted-second",
+      "date": "2024-03-02",
+      "stakeholder_id": "a",
+      "stock_class_id": "common",
+      "quantity": "2",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": []
+    },
+    {
+      "id": "issue-preferred-second",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "preferred-second",
+      "custom_id": "certificate-preferred-second",
+      "date": "2024-03-02",
+      "stakeholder_id": "a",
+      "stock_class_id": "preferred",
+      "quantity": "3",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": []
+    },
+    {
+      "id": "repurchase",
+      "object_type": "TX_STOCK_REPURCHASE",
+      "security_id": "restricted",
+      "date": "2024-03-02",
+      "quantity": "5",
+      "price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "balance_security_id": "repurchase-balance"
+    },
+    {
+      "id": "issue-repurchase-balance",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "repurchase-balance",
+      "custom_id": "certificate-repurchase-balance",
+      "date": "2024-03-02",
+      "stakeholder_id": "b",
+      "stock_class_id": "common",
+      "quantity": "15",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": []
+    },
+    {
+      "id": "split-common",
+      "object_type": "TX_STOCK_CLASS_SPLIT",
+      "date": "2024-03-03",
+      "stock_class_id": "common",
+      "split_ratio": {
+        "numerator": "2",
+        "denominator": "1"
+      }
+    },
+    {
+      "id": "reissue-transfer-balance",
+      "object_type": "TX_STOCK_REISSUANCE",
+      "security_id": "transfer-balance",
+      "date": "2024-03-03",
+      "resulting_security_ids": ["replacement"],
+      "split_transaction_id": "split-common"
+    },
+    {
+      "id": "issue-replacement",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "replacement",
+      "custom_id": "certificate-replacement",
+      "date": "2024-03-03",
+      "stakeholder_id": "a",
+      "stock_class_id": "common",
+      "quantity": "18014398509481980",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": []
+    },
+    {
+      "id": "issue-new-stock",
+      "object_type": "TX_STOCK_ISSUANCE",
+      "security_id": "new-stock",
+      "custom_id": "certificate-new-stock",
+      "date": "2024-03-03",
+      "stakeholder_id": "b",
+      "stock_class_id": "common",
+      "quantity": "7",
+      "share_price": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "security_law_exemptions": [],
+      "stock_legend_ids": []
+    }
+  ],
+  "checkpoints": [
+    {
+      "asOf": "2024-02-28",
+      "holders": {},
+      "classes": {}
+    },
+    {
+      "asOf": "2024-02-29",
+      "holders": {
+        "a": {
+          "common": "9007199254740996",
+          "preferred": "9"
+        },
+        "b": {
+          "common": "20"
+        }
+      },
+      "classes": {
+        "common": "9007199254741016",
+        "preferred": "9"
+      }
+    },
+    {
+      "asOf": "2024-03-01",
+      "holders": {
+        "a": {
+          "common": "9007199254740994",
+          "preferred": "6"
+        },
+        "b": {
+          "common": "24"
+        },
+        "c": {
+          "common": "1"
+        }
+      },
+      "classes": {
+        "common": "9007199254741019",
+        "preferred": "6"
+      }
+    },
+    {
+      "asOf": "2024-03-02",
+      "holders": {
+        "a": {
+          "common": "9007199254740996",
+          "preferred": "3"
+        },
+        "b": {
+          "common": "19"
+        },
+        "c": {
+          "common": "1"
+        }
+      },
+      "classes": {
+        "common": "9007199254741016",
+        "preferred": "3"
+      }
+    },
+    {
+      "asOf": "2024-03-03",
+      "holders": {
+        "a": {
+          "common": "18014398509481992",
+          "preferred": "3"
+        },
+        "b": {
+          "common": "45"
+        },
+        "c": {
+          "common": "2"
+        }
+      },
+      "classes": {
+        "common": "18014398509482039",
+        "preferred": "3"
+      }
+    }
+  ]
+}
