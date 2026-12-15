@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T124-scenario-save-handler |
 | Base | milestone/M2 |
 | Depends on | T25, T26, T40, T66, T88, T92, T102, T115, T122 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 found fractional user metadata rejects a valid session. Test an audited save followed by a denied reopen.
 
 - changes_requested — Fix 1 assigned on bd51edf. Preserve strict identity validation and withhold confirmation on a 403 after commit.
+
+- in_review — PR #208 at 2fc4766. Hosted run 49520233034 passed. Round 2 independent review assigned for Auth metadata handling and denied reopen.
