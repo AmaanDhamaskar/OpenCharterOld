@@ -1,0 +1,237 @@
+"use client";
+
+import { Button } from "@opencharter/ui";
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import type {
+  DirectoryAction,
+  SetupOutcome,
+  SetupPreview,
+} from "./setup-actions";
+import { SetupFields } from "./setup-fields";
+import type { SetupKind } from "./setup-input";
+
+const labels: Record<SetupKind, string> = {
+  issuer: "Issuer",
+  stakeholder: "Stakeholder",
+  class: "Stock class",
+  plan: "Stock plan",
+  "stock-vesting": "Restricted stock vesting terms (OCF v1)",
+  "option-vesting": "Option vesting template (OCF v2)",
+  valuation: "409A valuation",
+  "issuer-authorization": "Issuer share authorization",
+  "class-authorization": "Stock class share authorization",
+};
+
+type PreviewAction = (kind: SetupKind, form: FormData) => Promise<SetupPreview>;
+type Confirmable = Extract<SetupPreview, { confirmAction: unknown }>;
+
+function Confirmation({
+  preview,
+  edit,
+}: {
+  preview: Confirmable;
+  edit: () => void;
+}) {
+  const [outcome, submit, pending] = useActionState<
+    SetupOutcome | null,
+    FormData
+  >(
+    async (current) => {
+      if (current) return current;
+      try {
+        return await preview.confirmAction();
+      } catch {
+        return { status: "uncertain", submissionId: preview.submissionId };
+      }
+    },
+    null,
+  );
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+
+  return (
+    <section aria-labelledby="setup-preview" className="grid min-w-0 gap-4">
+      <h2
+        id="setup-preview"
+        ref={heading}
+        tabIndex={-1}
+        className="text-lg font-semibold"
+      >
+        Confirm setup proposal
+      </h2>
+      <p>
+        Prior ledger revision {preview.revision}. Submission requests a
+        separate administrator review before posting.
+      </p>
+      {preview.directoryName && (
+        <p className="wrap-anywhere">
+          Directory profile: {preview.directoryName}
+        </p>
+      )}
+      <details open>
+        <summary>Exact OCF record</summary>
+        <pre className="mt-2 min-w-0 whitespace-pre-wrap wrap-anywhere rounded-lg border border-outline-subtle p-3 text-sm">
+          {JSON.stringify(JSON.parse(preview.source), null, 2)}
+        </pre>
+      </details>
+      {!outcome && (
+        <form action={submit} className="flex flex-wrap gap-2">
+          <Button type="submit" variant="primary" disabled={pending}>
+            Submit for review
+          </Button>
+          <Button variant="quiet" disabled={pending} onClick={edit}>
+            Edit record
+          </Button>
+        </form>
+      )}
+      {pending && <p role="status">Submitting the proposal…</p>}
+      {outcome?.status === "proposed" && (
+        <p role="status" className="wrap-anywhere">
+          Proposal submitted for administrator review. Request{" "}
+          {outcome.requestId}.
+        </p>
+      )}
+      {outcome?.status === "uncertain" && (
+        <p role="alert" className="wrap-anywhere">
+          Submission unconfirmed. Ask an administrator to check the review
+          queue before proposing again. Submission {outcome.submissionId}.
+        </p>
+      )}
+      {outcome?.status === "error" && <p role="alert">{outcome.message}</p>}
+      {outcome && (
+        <a href="/equity/setup" className="oc-button w-fit">
+          Reload setup
+        </a>
+      )}
+    </section>
+  );
+}
+
+function Editor({
+  kind,
+  classes,
+  canUseDirectory,
+  previewAction,
+  directoryAction,
+  children,
+}: {
+  kind: SetupKind;
+  classes: readonly { value: string; label: string }[];
+  canUseDirectory: boolean;
+  previewAction: PreviewAction;
+  directoryAction: DirectoryAction;
+  children: ReactNode;
+}) {
+  const [preview, prepare, pending] = useActionState<
+    SetupPreview | null,
+    FormData
+  >(
+    async (_, data) => {
+      try {
+        const result = await previewAction(kind, data);
+        setShowPreview("confirmAction" in result);
+        return result;
+      } catch {
+        return {
+          message: "Equity setup is unavailable. Reload setup and try again.",
+        };
+      }
+    },
+    null,
+  );
+  const [showPreview, setShowPreview] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (preview && !showPreview) editButton.current?.focus();
+  }, [preview, showPreview]);
+
+  return (
+    <>
+      <form action={prepare} hidden={showPreview} aria-label={labels[kind]}>
+        <fieldset disabled={pending} className="grid gap-4">
+          {children}
+          <SetupFields
+            kind={kind}
+            classes={classes}
+            canUseDirectory={canUseDirectory}
+            directoryAction={directoryAction}
+          />
+          <Button
+            ref={editButton}
+            type="submit"
+            variant="primary"
+            className="w-fit"
+          >
+            Preview proposal
+          </Button>
+        </fieldset>
+        {pending && <p role="status">Validating the record…</p>}
+        {preview && "message" in preview && (
+          <p role="alert">{preview.message}</p>
+        )}
+      </form>
+      {showPreview && preview && "confirmAction" in preview && (
+        <Confirmation preview={preview} edit={() => setShowPreview(false)} />
+      )}
+    </>
+  );
+}
+
+export function SetupForm({
+  kinds,
+  classes,
+  canUseDirectory,
+  previewAction,
+  directoryAction,
+}: {
+  kinds: readonly SetupKind[];
+  classes: readonly { value: string; label: string }[];
+  canUseDirectory: boolean;
+  previewAction: PreviewAction;
+  directoryAction: DirectoryAction;
+}) {
+  const [kind, setKind] = useState<SetupKind>(kinds[0] ?? "issuer");
+  return (
+    <div className="grid min-w-0 max-w-2xl gap-5">
+      <Editor
+        key={kind}
+        kind={kind}
+        classes={classes}
+        canUseDirectory={canUseDirectory}
+        previewAction={previewAction}
+        directoryAction={directoryAction}
+      >
+        {kinds.length > 1 && (
+          <label className="grid gap-1">
+            Record type
+            <select
+              className="oc-field"
+              value={kind}
+              onChange={(event) => {
+                const selected = kinds.find(
+                  (value) => value === event.target.value,
+                );
+                if (selected) setKind(selected);
+              }}
+            >
+              {kinds.map((value) => (
+                <option key={value} value={value}>
+                  {labels[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </Editor>
+    </div>
+  );
+}

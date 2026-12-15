@@ -1,0 +1,73 @@
+import { describe, expect, it, vi } from "vitest";
+import { readSetupInput } from "./setup-input";
+
+vi.mock("server-only", () => ({}));
+
+function fields(entries: Record<string, string>) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(entries)) form.set(key, value);
+  return form;
+}
+
+describe("Equity setup form input", () => {
+  it("preserves exact decimal strings for a class authorization", () => {
+    const form = fields({
+      stockClass: "fictional-class",
+      date: "2026-01-02",
+      authorized: "+9007199254740993.0000000001",
+      boardDate: "",
+      stockholderDate: "",
+    });
+    expect(readSetupInput("class-authorization", form).record).toMatchObject({
+      object_type: "TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT",
+      stock_class_id: "fictional-class",
+      new_shares_authorized: "+9007199254740993.0000000001",
+    });
+    form.append("stockClass", "second-class");
+    expect(() => readSetupInput("class-authorization", form)).toThrow();
+  });
+
+  it("requires a separate verified selection for a directory profile", () => {
+    const profileId = "30000000-0000-4000-8000-000000000002";
+    const profileVersion = "2026-01-01T12:00:00+00:00";
+    const form = fields({ source: "person", profileId, profileVersion });
+    const { record, profile } = readSetupInput("stakeholder", form);
+    expect(record).toMatchObject({
+      object_type: "STAKEHOLDER",
+      stakeholder_type: "INDIVIDUAL",
+    });
+    expect(profile).toEqual({
+      id: profileId,
+      updatedAt: profileVersion,
+      kind: "person",
+    });
+    form.set("profileId", "invalid-profile");
+    expect(() => readSetupInput("stakeholder", form)).toThrow();
+  });
+
+  it("rejects unsupported periods and incomplete cliffs", () => {
+    const stock = fields({
+      name: "Fictional terms",
+      description: "Vests in four installments",
+      allocation: "CUMULATIVE_ROUND_DOWN",
+      period: "1",
+      occurrences: "4",
+      unit: "YEARS",
+    });
+    expect(() => readSetupInput("stock-vesting", stock)).toThrow();
+
+    const options = fields({
+      name: "Fictional option template",
+      occurrences: "4",
+      period: "1",
+      unit: "YEARS",
+      cliffLength: "1",
+      cliffPercentage: "0.2500",
+    });
+    expect(() => readSetupInput("option-vesting", options)).toThrow();
+    options.set("cliffUnit", "YEARS");
+    expect(readSetupInput("option-vesting", options).record).toMatchObject({
+      statements: [{ schedule: { cliff: { percentage: "0.2500" } } }],
+    });
+  });
+});
