@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T52-graph-privacy |
 | Base | milestone/M3 |
 | Depends on | T01 |
@@ -58,3 +58,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 2 assigned at 746f3e6. Constrain arrays by operation, deny callback-bearing options before execution and test both paths. Correct the two pinned source links.
 
 - in_review — PR #252 at b922c57. Hosted run 49669382237 passed. Independent review assigned. Round 3 covers chat and graph option checks, callback removal and source links.
+
+- changes_requested — Round 3 on PR #252. LangChain and LangGraph can reread changing inherited callbacks after validation.
