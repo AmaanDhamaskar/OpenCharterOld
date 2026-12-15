@@ -263,7 +263,7 @@ it.each([
   ]);
 });
 
-const planClasses = [
+const planClasses: Record<string, string | string[]>[] = [
   { stock_class_id: common.id },
   { stock_class_ids: [common.id] },
 ];
