@@ -1,6 +1,9 @@
 import { buildCapTable, type CapTable } from "@opencharter/equity/server";
 import { z } from "zod";
-import { createSupabaseHolderReplayReader, HolderReplayError } from "./reader.ts";
+import {
+  createSupabaseHolderReplayReader,
+  HolderReplayError,
+} from "./reader.ts";
 
 const civilDate = z.iso.date().refine((date) => !date.startsWith("0000-"));
 
