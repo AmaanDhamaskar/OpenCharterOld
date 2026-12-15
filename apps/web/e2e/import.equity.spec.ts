@@ -6,17 +6,17 @@ import { expect, signIn, test } from "./auth.fixture";
 
 const importPath = "/equity/import";
 const directory = "packages/equity/test/fixtures/lumen-labs-ocf";
-const exactPrice = "0.00010000000000000000";
+const exactPrice = "0.0001000000";
 
 function md5(bytes: Buffer) {
   return createHash("md5").update(bytes).digest("hex");
 }
 
-async function chooseFiles(page: Page) {
+async function chooseFiles(page: Page, price = exactPrice) {
   const manifest = await readFile(join(directory, "manifest.json"), "utf8");
   const transactions = await readFile(join(directory, "transactions.json"));
   const precise = Buffer.from(
-    transactions.toString().replace('"0.00010"', JSON.stringify(exactPrice)),
+    transactions.toString().replace('"0.00010"', JSON.stringify(price)),
   );
   await page.getByLabel("Manifest JSON file").setInputFiles({
     name: "manifest.json",
@@ -69,8 +69,16 @@ for (const decision of ["approve", "reject"] as const) {
     await expect(
       page.getByText("Select one OCF manifest and its sibling JSON files."),
     ).toBeVisible();
-    await chooseFiles(page);
+    await chooseFiles(page, "0.00010000000");
     await submit.click();
+    await expect(page.getByText(/Use an OCF v1\.2\.1 export/u)).toBeVisible();
+
+    await chooseFiles(page);
+    const acknowledgement = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/equity/import",
+    );
+    await submit.click();
+    expect((await acknowledgement).status()).toBe(201);
     const pending = page.getByText(/Import pending administrator review/u);
     await expect(pending).toBeVisible({ timeout: 45_000 });
     const requestId = await pending.locator("span").textContent();
