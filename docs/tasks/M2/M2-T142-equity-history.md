@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T142-equity-history |
 | Base | milestone/M2 |
 | Depends on | T35, T39, T136 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — The T44 review and T136 tests show that Next can restore private results after revocation. The dashboard and individual holdings also send sensitive server-rendered results. Verify these paths before navigation integration.
 
 - in_progress — Assigned focused browser history checks on the dashboard and holder view after scope, account or mapping changes. Keep T136 and the T44 library separate and preserve their existing tests.
+
+- in_review — PR #234 at b5bde6e. Hosted run 49578186588 passed. Independent review assigned to recheck scope, account changes, company selection and holder mapping on Back and Forward.
