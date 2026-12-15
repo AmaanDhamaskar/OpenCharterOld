@@ -21,8 +21,9 @@ a fixed Equity error. The existing T76 deadline and cancellation checks run
 around encoding and during archive assembly.
 [Posting capacity](equity-capacity.md#retained-import-comments)
 
-T13 encodes the snapshot in ledger order and revalidates the generated file set
-through T12. The ZIP stores those files in T13 order with the manifest first.
+T13 encodes collections in its fixed order, preserving ledger order within each
+collection. It revalidates the generated file set through T12. The ZIP stores
+those files in T13 order with the manifest first.
 It keeps their names and bytes exactly, including compact names when T13 uses
 them. Each entry has a flat ASCII name, exact compressed and uncompressed sizes,
 and a ZIP CRC-32 checksum. Filenames reject device names and case-insensitive
