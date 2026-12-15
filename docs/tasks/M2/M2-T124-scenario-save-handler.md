@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T124-scenario-save-handler |
 | Base | milestone/M2 |
 | Depends on | T25, T26, T40, T66, T88, T92, T102, T115, T122 |
@@ -42,3 +42,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #208 at 2fc4766. Hosted run 49520233034 passed. Round 2 independent review assigned for Auth metadata handling and denied reopen.
 
 - in_review — APPROVE. Hosted run 49520233034 passed. Round 2 verified T122 authority around T102 saves and caller-scoped reopen. A denied reopen withholds the ID without retry.
+
+- done — PR #208 squash-merged at c9d1206. Round 2 verified T122 authority around T102 saves and caller-scoped reopen. A denied reopen withholds the ID without retry.
