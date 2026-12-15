@@ -6,7 +6,9 @@ trusted server context. Supply `company_id`, `actor_id`, `membership_id` and
 `membership_updated_at`. Preserve the canonical UTC timestamp, including its
 fractional seconds and offset. The adapter uses the original Supabase bearer
 for T94 self-lookups and T114 requests. Discovery verifies the entire T114
-receipt and checks the live bearer, exact grant and self-mapping again.
+receipt and checks the live bearer, exact grant and self-mapping again. After
+the final self-mapping lookup, it verifies the original bearer and current
+workspace once more before returning any choices.
 [Membership versions](membership-versions.md)
 [T114 transport](holder-instrument-transport.md)
 

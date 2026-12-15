@@ -464,6 +464,24 @@ describe("holder instrument discovery and delivery", () => {
     expect(requests.map(({ path }) => path)).toEqual([listPath]);
   });
 
+  it.each([
+    ["workspace", { companyId: uuid(10) }, "forbidden"],
+    ["session", { bearer: "Bearer synthetic-replacement" }, "unauthenticated"],
+  ] as const)(
+    "withholds choices if the %s changes during the final self-mapping lookup",
+    async (_case, replacement, code) => {
+      lookup
+        .mockResolvedValueOnce(Response.json(self))
+        .mockImplementationOnce(async () => {
+          sessions.mockResolvedValue({ ...session, ...replacement });
+          return Response.json(self);
+        });
+      await expectFailure(discover(), code);
+      expect(lookup).toHaveBeenCalledTimes(2);
+      expect(requests.map(({ path }) => path)).toEqual([listPath]);
+    },
+  );
+
   it("withholds bytes after in-flight mapping revocation", async () => {
     const found = await discover();
     replies.push(receipt(first), (response) => {

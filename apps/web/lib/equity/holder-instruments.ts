@@ -229,6 +229,8 @@ export function listHolderInstrumentChoices(
     const byChoice = new Map<string, Reference>(
       references.map((reference) => [randomUUID(), reference] as const),
     );
+    const releaseSession = await verifyHolderSession(selection, activity);
+    requireOriginalHolderSession(original, releaseSession);
     requireActiveSession(original, activity);
 
     function download(
