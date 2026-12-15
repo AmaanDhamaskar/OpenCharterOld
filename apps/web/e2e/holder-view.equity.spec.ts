@@ -12,6 +12,7 @@ const unavailable =
 function holderObjects() {
   const classId = "fictional-holder-common";
   const planId = "fictional-holder-plan";
+  const termsId = "fictional-holder-vesting";
   return [
     {
       object_type: "ISSUER",
@@ -40,6 +41,33 @@ function holderObjects() {
       board_approval_date: "2020-01-01",
       stockholder_approval_date: "2020-01-01",
       default_cancellation_behavior: "RETURN_TO_POOL",
+    },
+    {
+      object_type: "VESTING_TERMS",
+      id: termsId,
+      name: "Fictional two-part vesting",
+      description: "Two scheduled vesting installments for the holder fixture.",
+      allocation_type: "CUMULATIVE_ROUND_DOWN",
+      vesting_conditions: [
+        {
+          id: "fixture-vesting-start",
+          trigger: { type: "VESTING_START_DATE" },
+          next_condition_ids: ["fixture-first-vesting"],
+          portion: { numerator: "0", denominator: "1" },
+        },
+        {
+          id: "fixture-first-vesting",
+          trigger: { type: "VESTING_SCHEDULE_ABSOLUTE", date: "2020-02-01" },
+          next_condition_ids: ["fixture-second-vesting"],
+          portion: { numerator: "17", denominator: "41" },
+        },
+        {
+          id: "fixture-second-vesting",
+          trigger: { type: "VESTING_SCHEDULE_ABSOLUTE", date: "9998-02-01" },
+          next_condition_ids: [],
+          portion: { numerator: "24", denominator: "41" },
+        },
+      ],
     },
     ...["A", "B"].flatMap((label, index) => {
       const id = `fictional-stakeholder-${label.toLowerCase()}`;
@@ -77,10 +105,14 @@ function holderObjects() {
           security_law_exemptions: [],
           termination_exercise_windows: [],
           quantity: index === 0 ? "41" : "53",
-          vestings: [
-            { date: "2020-02-01", amount: index === 0 ? "17" : "21" },
-            { date: "9998-02-01", amount: index === 0 ? "24" : "32" },
-          ],
+          vesting_terms_id: termsId,
+        },
+        {
+          object_type: "TX_VESTING_START",
+          id: `fictional-vesting-start-${label}`,
+          date: "2020-01-03",
+          security_id: `fictional-award-${label}`,
+          vesting_condition_id: "fixture-vesting-start",
         },
       ];
     }),
@@ -298,7 +330,8 @@ test("isolates holdings and audits authorized documents", async ({
     await expect(page.getByText(unavailable)).toBeVisible();
     expect((await probe(page, baseURL, oldChoice)).status).toBe(404);
 
-    let exactBytes = false;
+    type Delivery = { status: number; uncached: boolean; exact: boolean };
+    let delivery: Delivery | undefined;
     await holder.route(
       `**${instrument}`,
       async (route) => {
@@ -306,9 +339,14 @@ test("isolates holdings and audits authorized documents", async ({
           throw new Error("Could not forward the fictional document request.");
         });
         try {
-          exactBytes = (await response.body()).equals(
-            pdf(["Fictional holder instrument version 1"]),
-          );
+          delivery = {
+            status: response.status(),
+            uncached:
+              response.headers()["cache-control"]?.includes("no-store") ?? false,
+            exact: (await response.body()).equals(
+              pdf(["Fictional holder instrument version 1"]),
+            ),
+          };
           await route.fulfill({ response });
         } finally {
           await response.dispose();
@@ -318,20 +356,13 @@ test("isolates holdings and audits authorized documents", async ({
     );
 
     const sent = holder.waitForEvent("download");
-    const matched = holder.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === instrument &&
-        response.request().method() === "POST",
-    );
     await download.press("Enter");
-    const response = await matched;
-    expect(response.status(), "authenticated attachment status").toBe(200);
-    expect(response.headers()["cache-control"]).toContain("no-store");
+    await expect.poll(() => delivery, { timeout: 35_000 }).toEqual({
+      status: 200,
+      uncached: true,
+      exact: true,
+    });
     expect((await sent).suggestedFilename()).toBe("holder-document.bin");
-    expect(
-      exactBytes,
-      "delivery contains the posted version even when a later version exists",
-    ).toBe(true);
 
     function exactAudits() {
       return query(`select count(*) from public.audit_log
