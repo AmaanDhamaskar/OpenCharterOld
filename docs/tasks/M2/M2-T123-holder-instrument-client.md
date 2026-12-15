@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T123-holder-instrument-client |
 | Base | milestone/M2 |
 | Depends on | T94, T108, T114, T115, T119 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned the server-only T114 client and original-session M1 vault delivery checks.
 
 - in_review — PR #203 at 6e2ebf0. Hosted run 49509777395 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 requires a final session and workspace check after the last self-mapping lookup during discovery. Queued for fix 1.
