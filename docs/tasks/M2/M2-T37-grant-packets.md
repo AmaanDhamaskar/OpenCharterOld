@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T37-grant-packets |
 | Base | milestone/M2 |
 | Depends on | T36, T24 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 2 requests accurate award units, expiry and human-readable fixed-date schedules in the grant packet.
 
 - changes_requested — Fix 2 assigned on PR #233 at 8ec8ffc. Reuse the original grant interpretation and verify the 12-option fixture showing 3 and 9 around the July 15 expiry.
+
+- in_review — PR #233 at cbc031e. Hosted run 49586069531 passed. Round 3 assigned after verifying award type, units and expiry. The 12-option fixture marks nine of the twelve options as scheduled after expiry.
