@@ -37,3 +37,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #173 at 9e86ad9. Hosted run 49472978628 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 found proxy-sensitive service requests. Keep both privileged calls on a direct connection and test the process proxy configuration.
+
+- changes_requested — Fix 1 assigned at 9e86ad9. Reuse direct worker transport safeguards for T96 and exercise the effective route with synthetic data.
