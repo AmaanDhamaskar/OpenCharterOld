@@ -229,12 +229,10 @@ it.each(["original session", "workspace", "grant", "saved contents"])(
           verified: { user: { id: actor.userId } },
         });
       } else {
+        const saved =
+          change === "saved contents" ? { ...copy, name: "Wrong" } : copy;
         dataApi
-          .mockResolvedValueOnce(
-            rpc(
-              change === "saved contents" ? { ...copy, name: "Different" } : copy,
-            ),
-          )
+          .mockResolvedValueOnce(rpc(saved))
           .mockResolvedValueOnce(
             rpc(change === "grant" ? { ...grant, id: uuid(6) } : grant),
           );
