@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T75-award-vesting-balances |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -25,6 +25,7 @@ Work only in these areas, their tests and directly related documentation. Follow
 - [ ] Reconcile exercised and released amounts by date against the correct grant, prior consumption and termination evidence. Apply explicit exercise terms and documented cutoffs. Distinguish vesting from remaining exercisability and expiration. Carry the originating schedule for an early exercise into the restriction evidence on resulting stock. Keep pending settlements visible without double counting shares. Reject unsupported cases explicitly, including ambiguous allocations to successors.
 - [ ] Verify exact conservation, repeated partial consumption, remaining and expired positions, both award aliases, exercise before and after a cliff, early exercise and repurchase restrictions, acceleration, explicit recorded termination and window boundaries. Confirm the fictional Lumen ledger and document the result expected by T20.
 - [ ] Find the lowest supported scale consistent with dated evidence including pending templates. Bound and charge attempts through scale ten. Include the R3 fractional milestone case, true ambiguity at all scales, and guard exhaustion. Do not infer event dates or use later evidence.
+- [ ] For templates with materialized evidence, find the lowest supported precision that satisfies the complete T18 schedule and its dated accelerations. Cover all rounding-dependent outcomes, including lack of donors and donor reconciliation. Preserve true errors and whole-share exercise rules. Test the R4 example and genuine excess against an independent bounded search. Do not change trusted evidence or extend work limits.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
@@ -59,3 +60,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Revised precision task assigned at cd5e4dd. Preserve rejection of genuinely unsupported schedules and prior consumption rules.
 
 - in_review — PR #155 at 90ec3ef. Hosted run 49459163529 passed. Fourth independent review assigned for the pending vesting evidence and bounded retries.
+
+- changes_requested — Review 4. Orchestrator decision after reading the full diff — Apply the criterion to the whole dated calculation. In 90ec3ef a coarse template can account for the row as pending yet leave no dated acceleration donors. T18 can establish a valid 0.10 from two 0.05 donors at scale two. Keep the PR open for this correction.
