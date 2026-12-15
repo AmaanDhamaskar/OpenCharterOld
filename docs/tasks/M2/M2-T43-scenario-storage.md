@@ -6,13 +6,13 @@
 | State | todo |
 | Branch | task/M2-T43-scenario-storage |
 | Base | milestone/M2 |
-| Depends on | T04, T40, T24, T102 |
+| Depends on | T04, T24, T88, T102 |
 | Requirements | EQ-15, EQ-16, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
 ## Goal
 
-Define immutable private scenario snapshots, a separate internal read-only share grant and revocation.
+Authorize an expiring read-only link to a single immutable T102 scenario. Record the owner's request, admin approval, access and revocation separately from the ledger.
 
 ## Scope
 
@@ -22,7 +22,8 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 ## Acceptance criteria
 
-- [ ] Store named immutable scenarios including versioned validated inputs and exact source revision independently from ledger records. Scope private reads and writes to the authorized creator under current Equity permissions. Require explicit recorded admin approval bound to the exact owner-authorized snapshot and one authenticated tenant recipient with current scope. Support read-only, expiring, revocable links with no bearer credential in the URL. Never give a recipient unrelated ledger access. Audit creation, sharing, reads and revocation.
+- [ ] Bind to the stored T102 snapshot with its exact owner, engine version and source revision. Preserve T102 private isolation. Require explicit recorded admin approval bound to the exact owner-authorized snapshot and one authenticated tenant recipient with current scope. Support read-only, expiring, revocable links with no bearer credential in the URL. Never give a recipient unrelated ledger access. Audit creation, sharing, reads and revocation.
+- [ ] Bind all parties to exact current company grants, strict signed-in sessions and verified users. Use an internal recipient with existing Equity read rights. Approve only an immutable owner request. Recheck approval, expiry and authority before revealing any private inputs. Do not reveal unrelated scenario data or grant broader workspace rights. Keep links free of authorization tokens. Validate concurrent revocation and membership changes under lock.
 - [ ] Test all four operations per role and tenant, altered or stale snapshots, invitation replay, expired or revoked access, replacement membership, direct table access and cross-user denial. Demonstrate no ledger write capability from any scenario operation.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
@@ -32,3 +33,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T04, T40, T24.
 
 - todo — Use T102 private snapshots. Limit T43 to owner requests, recorded admin approval, scoped read-only grants, retrieval, expiry and revocation. Test exact snapshot binding and audit.
+
+- todo — T102 owns the immutable input contract. T43 can bind approvals to it before T40 ships. T44 and T45 still require T40 for validation and replay.
