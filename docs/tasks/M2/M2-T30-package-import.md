@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T30-package-import |
 | Base | milestone/M2 |
 | Depends on | T12, T28, T29, T77 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Ready after T29. Use /equity/import with explicit selection of manifest and sibling JSON files, preserving exact bytes. Use T77 and the T29 /equity/review queue. T35 owns the dashboard.
 
 - in_progress — Assigned /equity/import OCF file set selection and exact authenticated submission through T77. Verify import via T29 /equity/review and the real worker. Keep the dashboard separate.
+
+- in_review — PR #216 at 114dafb. Hosted run 49535883236 passed. Fresh independent review assigned.
