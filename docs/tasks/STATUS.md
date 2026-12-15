@@ -182,7 +182,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T35](M2/M2-T35-equity-dashboard.md) | Show as-of cap tables, checks and completed financings | todo | `task/M2-T35-equity-dashboard` | 0 | Show T73 authorized exact evidence and individual missing-link findings. Keep the whole view unavailable on incomplete reads. |
 | [M2-T36](M2/M2-T36-plans-and-grants.md) | Present vesting, equity pools and grant review | todo | `task/M2-T36-plans-and-grants` | 0 | Wait for T18, T19, T21, T35. |
 | [M2-T37](M2/M2-T37-grant-packets.md) | Prepare grant packets and an approval-bound signature handoff | todo | `task/M2-T37-grant-packets` | 0 | Wait for T36, T24. |
-| [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | todo | `task/M2-T38-holder-access` | 0 | Reuse T88 strict session authority in all holder checks, including projection and delivery. |
+| [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | todo | `task/M2-T38-holder-access` | 0 | Use T96 for SQL and final binding checks. T38 now owns only the restricted worker-side projection with T20 and its tests. Do not create another migration. Keep raw replay inputs and other holders private. |
 | [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Use T94 for lookup and explicit admin mapping decisions. Show exact verified identities and the effect before confirmation. T38 rechecks access independently. |
 | [M2-T40](M2/M2-T40-simulation-engine.md) | Compose deterministic dilution and exit scenarios | todo | `task/M2-T40-simulation-engine` | 0 | Use T93 for reconciled ownership after each supported financing stage. Keep changes and assumptions visible for each calculator. |
 | [M2-T41](M2/M2-T41-simulator-controls.md) | Build the interactive Equity simulator | todo | `task/M2-T41-simulator-controls` | 0 | Wait for T03, T35, T40. |
@@ -240,6 +240,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T93](M2/M2-T93-scenario-ownership.md) | Reconcile scenario ownership snapshots and differences | in_review | `task/M2-T93-scenario-ownership` | 0 | PR #166 at 2615ad2. Hosted run 49460962412 passed. Fresh independent review assigned. |
 | [M2-T94](M2/M2-T94-holder-mapping-client.md) | Verify holder assignments and revocations on the web server | in_progress | `task/M2-T94-holder-mapping-client` | 0 | Executor assigned T81 caller-scoped reads and explicit admin decisions. Require separate confirmation and a fresh authority check. No ledger or document delivery. |
 | [M2-T95](M2/M2-T95-transaction-evidence.md) | Reconcile posted and proposed transaction evidence | in_progress | `task/M2-T95-transaction-evidence` | 0 | Assigned the internal evidence join to one executor. No public exports. |
+| [M2-T96](M2/M2-T96-holder-replay-authority.md) | Authorize private worker replay for one verified holder | todo | `task/M2-T96-holder-replay-authority` | 0 | Split the SQL boundary from T38 so replay can stay in packages/equity and raw inputs stay inside the worker. |
 
 ## Local verification environment
 
