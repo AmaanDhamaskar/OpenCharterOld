@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T109-setup-builders |
 | Base | milestone/M2 |
 | Depends on | T05, T15, T77, T80 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 requires exact v2 schedule validation, one ratio per explicit target and checks against prior same-day adjustments. Queue behind T69 for the equity API.
 
 - changes_requested — Fix 1 assigned. Reuse the exact v2 schedule rules without circular imports. Reject conflicting ratio targets and existing same-day adjustments. Exclusive use of the public equity API for this fix.
+
+- in_review — PR #185 at 252d193. Hosted run 49501357936 passed. Round 2 assigned for v2 vesting rules, explicit conversion targets and prior adjustments.
