@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T42-scenario-language |
 | Base | milestone/M2 |
 | Depends on | T40, T130, T134 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — T134 supplies the verified simulator session and T130 renders its results. Build the independent question flow at /equity/simulator/question, including an editable confirmation step. No shared page, shell or T41 changes. T133 will link it.
 
 - in_progress — Assigned the offline question, edit and confirmation flow with T134 and T130 on its own route. Include denial and injection tests. Keep M3 inference separate from any calculation.
+
+- in_review — PR #224 at f2cd296. Hosted run 49555240948 passed. Independent review assigned for edit and confirmation boundaries, rejection of unsupported instructions and denial after grant changes.
