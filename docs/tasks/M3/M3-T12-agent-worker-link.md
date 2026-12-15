@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T12-agent-worker-link |
 | Base | milestone/M3 |
 | Depends on | T01, T04 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Assigned worker and agent workspace links, frozen lockfile and import boundary tests. T06 only changes internal settings.
 
 - in_progress — PR #251 at 2a85f1a passed CI. Executor reassigned to verify the result and complete its report after the restart.
+
+- in_review — PR #251 at 2a85f1a. Hosted run 49657094360 passed. Independent review assigned. Verify the Node-only boundary, frozen workspace links and provider import tests.
