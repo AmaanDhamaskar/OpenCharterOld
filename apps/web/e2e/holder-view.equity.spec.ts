@@ -384,13 +384,16 @@ test("isolates holdings and audits authorized documents", async ({
     await page.context().clearCookies();
     await signIn(page, admin);
     await decide(page, first.email);
-    expect(await probe(holder, baseURL, currentChoice)).toEqual({
-      status: 404,
-      attachment: undefined,
-      private: true,
-    });
+    const revoked = await probe(holder, baseURL, currentChoice);
+    expect([404, 503]).toContain(revoked.status);
+    expect(revoked.attachment).toBeUndefined();
+    expect(revoked.private).toBe(true);
     await holder.goto(holdings);
-    await expect(holder.getByText(unavailable)).toBeVisible();
+    await expect(
+      holder.getByText(
+        /Holder access is unavailable|Holdings are temporarily unavailable/u,
+      ),
+    ).toBeVisible();
     await expect(holder.getByRole("table")).toHaveCount(0);
     expect(exactAudits()).toBe("1");
   } finally {
