@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T28-equity-storage-adapter |
 | Base | milestone/M2 |
 | Depends on | T27, T68, T83, T84, T88, T92, T112, T115, T116, T114 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Register posting after T114 so the startup changes preserve holder and document routing. Require T116 and T27 before enabling the service.
 
 - in_progress — Assigned service registration with T68 and T27. Exercise actual T112 worker and disposable Supabase after T116. Preserve T114 holder support.
+
+- in_review — PR #205 at e357bcb. Hosted run 49512921854 passed. Fresh independent review assigned.
