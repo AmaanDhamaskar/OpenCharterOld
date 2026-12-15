@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T43-scenario-storage |
 | Base | milestone/M2 |
 | Depends on | T04, T24, T88, T102 |
@@ -35,3 +35,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T102 private snapshots. Limit T43 to owner requests, recorded admin approval, scoped read-only grants, retrieval, expiry and revocation. Test exact snapshot binding and audit.
 
 - todo — T102 owns the immutable input contract. T43 can bind approvals to it before T40 ships. T44 and T45 still require T40 for validation and replay.
+
+- in_progress — Sole migration executor assigned authenticated owner requests, exact admin approval and read-only scenario access bound to T102.
