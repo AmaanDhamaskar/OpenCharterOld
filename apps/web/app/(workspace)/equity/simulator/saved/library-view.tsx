@@ -21,10 +21,14 @@ export function SavedLibraryView({
   path,
   search,
   openLibraryAction,
+  loading = "Opening private scenarios…",
+  fallback = <SavedLibraryUnavailable />,
 }: {
   path: string;
   search: string;
   openLibraryAction: () => Promise<ReactNode>;
+  loading?: string;
+  fallback?: ReactNode;
 }) {
   const [result, setResult] = useState<ReactNode>();
   useLayoutEffect(() => {
@@ -93,7 +97,6 @@ export function SavedLibraryView({
     };
   }, [openLibraryAction, path, search]);
 
-  if (result === undefined)
-    return <p role="status">Opening private scenarios…</p>;
-  return result ?? <SavedLibraryUnavailable />;
+  if (result === undefined) return <p role="status">{loading}</p>;
+  return result ?? fallback;
 }

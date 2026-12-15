@@ -28,8 +28,35 @@ decimal strings through JSON.
    compares the JSON to the immutable owner request and verifies both grants before recording the
    admin's exact grant and approval time. The returned request UUID identifies the approved share.
 
-T45 owns confirmation UI and link transport. The share RPCs are for direct authenticated human
-actions. Any future agent integration must go through its own recorded approval boundary.
+The share RPCs serve direct authenticated human actions. Any future agent integration must
+go through its own recorded approval boundary.
+
+## Use scenario sharing in the workspace
+
+1. The recipient opens `/equity/sharing` in their signed-in Equity workspace.
+   They give their recipient reference to the owner through their chosen private channel.
+   The reference contains their own company, user, membership and exact UTC grant version.
+2. The owner opens the intended copy in the private scenario library and reviews a share
+   request with that reference and a future UTC expiry. Confirm the displayed scenario ID,
+   revision and recipient. Names can repeat. Give the administrator the displayed request ID.
+3. The administrator opens **Manage scenario shares** in the library, checks that request ID,
+   and reviews the stored request. The confirmation displays the exact immutable snapshot,
+   recipient, grant versions and expiry. The server rechecks the reviewed scope and current
+   authority before recording approval.
+4. An authorized owner or administrator checks the request ID and selects **Copy approved link**.
+   The server checks the committed receipt and current eligibility again. Copying places a
+   same-origin URL on the clipboard and displays the URL for manual copying. The owner or
+   administrator delivers it privately outside OpenCharter. The recipient opens it while
+   signed in to the company with the approved grant.
+
+The same management page shows pending, expired, revoked and approved states. An expired request
+hides approval review and link copying. The copy action checks expiry again after reading and
+reauthorizing the current receipt. An authorized owner or administrator confirms revocation
+against the exact request. If a mutation response
+is lost or its committed result cannot be verified, **Check receipt** recovers the original
+attempt by its request ID, exact scope and actor grant. Recovery reads the receipt without
+submitting another mutation. A receipt reports recorded history and current eligibility.
+Opening the link independently rechecks recipient access and recomputes the approved snapshot.
 
 ## Open and revoke
 
@@ -70,5 +97,7 @@ audit row after each response. The disposable Supabase suite in `pnpm test:e2e:a
 against the local gateway. Enable the RPCs only after confirming commit-only behavior for the
 gateway serving them.
 
-The SQL APIs use the existing Supabase Auth roles and audit log. There are no dependency or licence
-changes. Code and tests use AGPL-3.0-or-later.
+The UI uses the existing Next.js 16.4.6 and React 19.3.1 (MIT) server actions, Zod 4.6.7
+(MIT) and the browser clipboard. The SQL APIs use the existing Supabase Auth roles and
+audit log. The workflow adds no configuration or dependencies. Code and tests use
+AGPL-3.0-or-later.

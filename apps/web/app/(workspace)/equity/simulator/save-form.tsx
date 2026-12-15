@@ -13,12 +13,14 @@ export function SaveScenarioForm({
   label,
   button,
   recovery,
+  recoveryMessage = "The save outcome is uncertain. Check the private library for a matching copy.",
   children,
 }: {
   action: (form: FormData) => Promise<SaveFormOutcome>;
   label: string;
   button: string;
   recovery?: ReactNode;
+  recoveryMessage?: string;
   children?: ReactNode;
 }) {
   const [pending, startTransition] = useTransition();
@@ -35,8 +37,7 @@ export function SaveScenarioForm({
         setOutcome(
           recovery
             ? {
-                message:
-                  "The save outcome is uncertain. Check the private library for a matching copy.",
+                message: recoveryMessage,
                 content: recovery,
                 complete: true,
               }
