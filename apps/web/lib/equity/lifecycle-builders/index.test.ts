@@ -405,6 +405,75 @@ it("retires convertible principal and records the explicit closing stock", () =>
   ]);
 });
 
+it("reconciles the selected fixed conversion amount through T69 preparation", () => {
+  const fixedNote = {
+    ...note,
+    conversion_triggers: [
+      ...note.conversion_triggers,
+      {
+        trigger_id: "fixed",
+        type: "ELECTIVE_AT_WILL",
+        conversion_right: {
+          type: "CONVERTIBLE_CONVERSION_RIGHT",
+          converts_to_stock_class_id: "common",
+          conversion_mechanism: {
+            type: "FIXED_AMOUNT_CONVERSION",
+            converts_to_quantity: "+05.0000000000",
+          },
+        },
+      },
+    ],
+  };
+  const event = {
+    id: "convert-fixed-note",
+    object_type: "TX_CONVERTIBLE_CONVERSION",
+    date: second,
+    security_id: "note",
+    trigger_id: "fixed",
+    reason_text: "Recorded closing.",
+    results: [stock("converted", "5.000", second)],
+  } satisfies Event;
+  const ledger = snapshot(fixedNote);
+  const single = accepted(prepare(ledger, [event]));
+  expect(single.preview.effects.securities).toMatchObject([
+    { id: "converted", after: { shares: "5" } },
+    {
+      id: "note",
+      before: { principal: "1234567890123456789/1000", currency: "USD" },
+      after: null,
+    },
+  ]);
+  expect(single.objects[1]).toMatchObject({ quantity: "5.000" });
+
+  const split = accepted(
+    prepare(ledger, [
+      {
+        ...event,
+        results: [
+          stock("converted-a", "2.000", second),
+          stock("converted-b", "3.000", second),
+        ],
+      },
+    ]),
+  );
+  expect(split.preview.effects.securities).toMatchObject([
+    { id: "converted-a", after: { shares: "2" } },
+    { id: "converted-b", after: { shares: "3" } },
+    { id: "note", after: null },
+  ]);
+
+  expect(
+    prepare(ledger, [{ ...event, results: [stock("converted", "6", second)] }]),
+  ).toMatchObject({
+    ok: false,
+    code: "replay_failed",
+    failure: {
+      code: "invalid_conversion_quantity",
+      sourceId: event.id,
+    },
+  });
+});
+
 it("checks inclusive elective convertible trigger boundaries and the selected automatic date", () => {
   const start = "2024-02-27";
   const end = "2024-02-28";

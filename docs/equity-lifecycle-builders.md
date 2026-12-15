@@ -46,13 +46,18 @@ The builder rejects a proposed vesting start or acceleration on stock or an
 award that an approved event retired on the same date. This applies to every
 source of a consolidation and to exercises or releases that leave no award
 balance. The rule uses the effective date and security ID.
-Convertible replay verifies principal and stock links. A conversion using an
-elective date range must fall between its recorded dates, including both
-endpoints. A conversion using a dated automatic trigger must occur on the
-recorded trigger date. The closing documents supply the issued stock terms and
-quantities. A plan pool adjustment records a new authorized reserve. The preview
-provides the resulting commitment and available reserve. Ledger check findings
-surface authorization exceptions, pool overdraws and missing evidence for review.
+Convertible replay verifies principal and stock links. When the selected OCF
+trigger records a fixed amount, the exact sum of all resulting stock issuances
+must equal that amount. The amount applies to a full conversion into one stock
+class, which can be recorded as one or several issuances. Replay rejects partial
+fixed-amount conversions and results spanning multiple classes as ambiguous.
+A conversion using an elective date range must fall between its recorded dates,
+including both endpoints. A conversion using a dated automatic trigger must
+occur on the recorded trigger date. Enter the stock terms and quantities from
+the closing documents. A plan pool adjustment records a new authorized reserve.
+The preview provides the resulting commitment and available reserve. Ledger
+check findings surface authorization exceptions, pool overdraws and missing
+evidence for review.
 A plan may have one pool adjustment per effective date across the approved ledger
 and proposal.
 

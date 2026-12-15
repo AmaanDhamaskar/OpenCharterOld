@@ -2,7 +2,12 @@ import { isDeepStrictEqual } from "node:util";
 import { ExactValue } from "./exact-value.ts";
 import type { buildOcfIndex } from "./ocf/reference-index.ts";
 import { compareText } from "./ocf/replay-order.ts";
-import { recordField, textField, textList } from "./ocf/relationship-types.ts";
+import {
+  recordField,
+  recordList,
+  textField,
+  textList,
+} from "./ocf/relationship-types.ts";
 import type {
   OcfIssuance,
   OcfObjectId,
@@ -66,8 +71,12 @@ class ReplayError extends Error {
   readonly code: keyof typeof messages;
   readonly sourceId: OcfObjectId;
 
-  constructor(code: keyof typeof messages, sourceId: OcfObjectId) {
-    super(messages[code]);
+  constructor(
+    code: keyof typeof messages,
+    sourceId: OcfObjectId,
+    message: string = messages[code],
+  ) {
+    super(message);
     this.code = code;
     this.sourceId = sourceId;
   }
@@ -139,6 +148,57 @@ function successor(
   });
 }
 
+function reconcileFixedConversion(
+  transaction: OcfTransaction,
+  source: OcfIssuance,
+  stockIssuances: readonly OcfIssuance[],
+) {
+  const triggerId = textField(transaction, "trigger_id");
+  const trigger = recordList(source, "conversion_triggers").find(
+    (candidate) => candidate.trigger_id === triggerId,
+  )!;
+  const right = recordField(trigger, "conversion_right")!;
+  const mechanism = recordField(right, "conversion_mechanism")!;
+  if (mechanism.type !== "FIXED_AMOUNT_CONVERSION") return;
+
+  if (textField(transaction, "balance_security_id") !== undefined)
+    throw new ReplayError(
+      "ambiguous_conversion",
+      transaction.id,
+      "A fixed convertible amount cannot be allocated to a partial conversion.",
+    );
+  const stockClass = stockIssuances[0]!.stock_class_id;
+  if (stockIssuances.some((issuance) => issuance.stock_class_id !== stockClass))
+    throw new ReplayError(
+      "ambiguous_conversion",
+      transaction.id,
+      "A fixed convertible amount must settle into one stock class.",
+    );
+
+  const expected = positiveAmount(
+    textField(mechanism, "converts_to_quantity")!,
+    transaction.id,
+    "invalid_conversion_quantity",
+  );
+  const actual = stockIssuances.reduce(
+    (sum, issuance) =>
+      sum.add(
+        positiveAmount(
+          textField(issuance, "quantity")!,
+          transaction.id,
+          "invalid_conversion_quantity",
+        ),
+      ),
+    zero,
+  );
+  if (actual.compare(expected) !== 0)
+    throw new ReplayError(
+      "invalid_conversion_quantity",
+      transaction.id,
+      "The resulting stock issuances do not match the fixed convertible amount.",
+    );
+}
+
 function replayMovement(
   snapshot: OcfSnapshot,
   transaction: OcfTransaction,
@@ -164,10 +224,12 @@ function replayMovement(
     const converted = source.principal.amount.subtract(remaining);
     if (converted.compare(zero) <= 0)
       throw new ReplayError("principal_mismatch", transaction.id);
-    const stockResults = resultIds.map((id) => {
-      const { security_id, id: issuanceId } = issue(id);
-      return Object.freeze({ securityId: security_id, issuanceId });
-    });
+    const stockIssuances = resultIds.map(issue);
+    reconcileFixedConversion(transaction, source.issuance, stockIssuances);
+    const stockResults = stockIssuances.map(
+      ({ security_id, id: issuanceId }) =>
+        Object.freeze({ securityId: security_id, issuanceId }),
+    );
     return Object.freeze({
       kind: "conversion",
       transaction,

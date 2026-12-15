@@ -558,3 +558,142 @@ describe("convertible principal replay", () => {
     ).toBe(true);
   });
 });
+
+function fixedSource(shares: string, futureRound = false) {
+  return {
+    ...safe(
+      "fixed-source",
+      "12345.6789012345",
+      safeHolder,
+      "USD",
+      lumen.safeBefore,
+    ),
+    conversion_triggers: [
+      ...safeA.conversion_triggers!,
+      {
+        type: "ELECTIVE_AT_WILL",
+        trigger_id: "fixed",
+        conversion_right: {
+          type: "CONVERTIBLE_CONVERSION_RIGHT",
+          ...(futureRound
+            ? { converts_to_future_round: true }
+            : { converts_to_stock_class_id: "lumen-bridge-preferred" }),
+          conversion_mechanism: {
+            type: "FIXED_AMOUNT_CONVERSION",
+            converts_to_quantity: shares,
+          },
+        },
+      },
+    ],
+  };
+}
+
+function fixedConversion(
+  source: ReturnType<typeof fixedSource>,
+  ids: string[],
+) {
+  return {
+    ...convert("fixed-conversion", source.security_id, ids),
+    trigger_id: "fixed",
+  };
+}
+
+describe("fixed convertible stock settlement", () => {
+  it.each([
+    ["5", ["5.000"]],
+    ["5.0000000001", ["2.0000000000", "3.0000000001"]],
+  ])("reconciles a fixed amount of %s against %j", (amount, quantities) => {
+    const source = fixedSource(amount);
+    const results = quantities.map((quantity, index) =>
+      stock(`fixed-stock-${index}`, quantity),
+    );
+    const conversion = fixedConversion(
+      source,
+      results.map(({ security_id }) => security_id),
+    );
+    const replay = accepted(
+      run([...lumenRecords, source, conversion, ...results]),
+    );
+    expect(
+      replay.outstanding.some(({ issuance }) => issuance.id === source.id),
+    ).toBe(false);
+    const movement = replay.movements.find(
+      ({ transaction }) => transaction.id === conversion.id,
+    );
+    if (movement?.kind !== "conversion")
+      throw new Error("Expected conversion");
+    expectAmount(movement.principal.amount, "12345.6789012345");
+    expect(movement.principal.currency).toBe("USD");
+    expect(movement.balance).toBeUndefined();
+    expect(movement.stockResults).toEqual(
+      results.map(({ security_id, id }) => ({
+        securityId: security_id,
+        issuanceId: id,
+      })),
+    );
+  });
+
+  it.each([
+    ["5", "6"],
+    ["5.0000000001", "5.0000000000"],
+    ["9007199254740993.0000000001", "9007199254740993"],
+  ])("rejects a fixed amount of %s with %s stock", (amount, quantity) => {
+    const source = fixedSource(amount);
+    const result = stock("fixed-stock", quantity);
+    const conversion = fixedConversion(source, [result.security_id]);
+    expect(run([...lumenRecords, source, conversion, result])).toMatchObject({
+      ok: false,
+      code: "invalid_conversion_quantity",
+      sourceId: conversion.id,
+    });
+  });
+
+  it("uses the selected trigger even when the convertible has a fixed alternative", () => {
+    const source = fixedSource("5");
+    const result = stock("variable-stock", "6");
+    const conversion = convert("variable-conversion", source.security_id, [
+      result.security_id,
+    ]);
+    expect(run([...lumenRecords, source, conversion, result]).ok).toBe(true);
+  });
+
+  it("rejects a fixed amount on a partial conversion even when the stock total matches", () => {
+    const source = fixedSource("5");
+    const result = stock("fixed-stock", "5");
+    const balance = {
+      ...safe("fixed-balance", "2345.6789012345"),
+      conversion_triggers: source.conversion_triggers,
+    };
+    const conversion = {
+      ...fixedConversion(source, [result.security_id]),
+      balance_security_id: balance.security_id,
+    };
+    expect(
+      run([...lumenRecords, source, conversion, result, balance]),
+    ).toMatchObject({
+      ok: false,
+      code: "ambiguous_conversion",
+      sourceId: conversion.id,
+    });
+  });
+
+  it("rejects a fixed amount across different stock classes in a future round", () => {
+    const source = fixedSource("5", true);
+    const firstResult = stock("first-class", "2");
+    const secondResult = {
+      ...stock("second-class", "3"),
+      stock_class_id: "lumen-common",
+    };
+    const conversion = fixedConversion(source, [
+      firstResult.security_id,
+      secondResult.security_id,
+    ]);
+    expect(
+      run([...lumenRecords, source, conversion, firstResult, secondResult]),
+    ).toMatchObject({
+      ok: false,
+      code: "ambiguous_conversion",
+      sourceId: conversion.id,
+    });
+  });
+});
