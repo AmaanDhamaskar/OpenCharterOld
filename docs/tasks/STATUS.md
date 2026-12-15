@@ -18,18 +18,18 @@ Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on e
 
 ## Resume checkpoint
 
-M2 Equity starts from main at 236df73 after the [M1 review](../reviews/M1.md) and [PR #97](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/97). Use the [milestone folder convention](../agents/ORCHESTRATION.md#3-task-files) for each new task, including fixes. The unit suite verifies every task file and ledger link.
+M3 Agent core starts from main at 55222a8 after the [M2 review](../reviews/M2.md) and [PR #245](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/245). Use the [milestone folder convention](../agents/ORCHESTRATION.md#3-task-files) for every new task. The unit suite verifies each file and ledger link.
 
 The GitHub repository for this build is AmaanDhamaskar/OpenCharterOld. Local snapshots and published commits can have different commit IDs. Verify tree IDs and publish through the GitHub connector with expected branch heads. Do not touch the original Supabase project named stack. Use the development project opencharter on ports 54821/54822/54824/54825 only for approved migrations. Use isolated projects for task verification. Serialize browser builds on this host.
 
-M2 arithmetic belongs only in packages/equity. Validate each stored OCF payload against pinned official schemas. No change to a ledger or sharing without recorded approval and a fresh authority check. No live models, real data, real signing or external delivery. Reserve migration work for one task at a time.
+M3 requires a fresh independent audit of the full milestone and an Owner: read first section in its review. Keep tool authority fixed before untrusted data enters the run. Never take scopes, approvals or record IDs from a model. Agent effects require an exact recorded human decision and fresh database authority checks. Keep equity arithmetic in packages/equity. Serialize migrations. Use mocks for implementation and CI. Live evaluations are restricted to milestone review within USD 10, with no credentials available through the GitHub connector.
 
 ## Current state
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M2 Equity (merged) |
-| Milestone branch | `milestone/M2` |
+| Current milestone | M3 Agent core (opened) |
+| Milestone branch | `milestone/M3` |
 | Last milestone review | [M2](../reviews/M2.md) · Exit test passed · [CI](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/49645636448) · [PR #245](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/245) merged at [1b2707b](https://github.com/AmaanDhamaskar/OpenCharterOld/commit/1b2707b9612b9f440d92bcd4fc45ee23fb20da12) |
 
 ## Tasks
@@ -292,6 +292,11 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T145](M2/M2-T145-trace-store.md) | Verify the development trace fixture reuses frozen dependencies | done | `task/M2-T145-trace-store` | 1 | PR #239 squash-merged at 6e2aead. Round 1 approved. Both development launches reused the frozen dependencies with a different pnpm store path and verified that synthetic callback values stayed out of logs and traces. |
 | [M2-T146](M2/M2-T146-posting-identities.md) | Distinguish exact OCF identifiers during administrator review | done | `task/M2-T146-posting-identities` | 1 | PR #241 squash-merged at e5ca1b2. Round 1 approved. The administrator review shows reversible IDs for evidence associations, object summaries, changes and findings. The reviewer verified all UTF-16 code units and keyboard rejection. |
 | [M2-T147](M2/M2-T147-simulator-design.md) | Document first paint behavior for confirmed simulator results | done | `task/M2-T147-simulator-design` | 1 | PR #244 squash-merged at 9ac3cea. Round 1 approved. Decision 0018 clarifies motionless first paint for each newly confirmed simulator result and authorized replay. |
+
+### M3 Agent core
+
+| Task | Title | State | Branch | Review rounds | Notes |
+| --- | --- | --- | --- | --- | --- |
 
 ## Local verification environment
 
