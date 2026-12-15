@@ -19,3 +19,28 @@ Use pure TypeScript in `packages/equity`. Its decimal arithmetic library uses ex
 - Bind an explicit human approval to one company, the proposed operation, immutable validated contents and expected prior ledger revision. Display the effect before confirmation. Record the verified user and time. On execution recheck authority, revision, approval, content and references. Use a locked atomic operation for the ledger, approval consumption and history. Deny direct writes. The worker validates every payload against the pinned schemas on the trusted write path. Only the worker holds the service credential. A guest or browser cannot invoke a privileged database write.
 - Simulations use separate state. A scenario cannot post to the ledger. Keep saved copies private unless an authorized person explicitly approves sharing that exact snapshot. Apply the [guest safeguards](../SECURITY.md#3-threats-and-required-controls) to guest links. Never grant an anonymous reader ledger access. Use an authenticated, scoped recipient for internal sharing.
 - M2 can prepare typed, user-confirmed simulator inputs and grant packets. M3 adds the model provider and agent tools. M4 adds the signature transport. Reuse one human approval boundary per effect and require any later agent action to pass its own approval checks. Use only synthetic fixtures and local stand-ins in tests.
+
+## Reviewed M2 storage paths (2026-12-15)
+
+M2 uses one checked revision for complete OCF objects and a private posting journal. The
+journal ties ordered objects to the immutable proposal and admin decision that supplied the
+batch, review digest and exact vault evidence. The database advances the revision and commits
+the journal, objects, history and audit together under the company lock. The worker validates
+the pinned schemas and resulting ledger before posting. The human decision authorizes recording
+the batch. Corporate consent and future M3 agent approval each have their own evidence or
+approval boundary.
+[Storage migration](../../supabase/migrations/20261201001800_equity_posting_storage.sql) · [Current posting RPC](../../supabase/migrations/20261201003600_active_equity_decisions.sql) · [Evidence](../equity-transaction-sources.md)
+
+The journal gives readers a complete immutable revision to verify and leaves the original OCF
+objects available for export and deterministic replay. Import provenance belongs to the posted
+revision and its approved manifest. M8's Carta mirror keeps its own external ledger of record.
+Downloads require committed authorization for the exact verified head. Scenarios keep versioned
+inputs outside the posting path and replay the saved historical prefix. A share requires a
+recorded admin decision, current authority and an authenticated recipient. Deployers verify
+durability before enabling each worker operation and use commit-only mode for the scenario and
+download gateways.
+[Ledger reads](../equity-reading.md) · [Exports](../equity-export-authorization.md) · [Scenarios](../private-scenarios.md) · [Authenticated sharing](../scenario-security.md) · [Worker switches](../ARCHITECTURE.md#deployment)
+
+This reconciliation changes documentation only. It adds no runtime configuration or dependencies.
+Application code remains AGPL-3.0-or-later. The pinned OCF v1.2.1 schemas retain their separate
+[Schema and Documentation License](0014-ocf-reference.md#distribution-terms).
