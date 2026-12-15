@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T69-posting-preview |
 | Base | milestone/M2 |
 | Depends on | T13, T21, T24, T60, T82, T95 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 requires a stable comparison date for both ledgers, explicit handling of open settlements and exact class conversion effects. First in queue for the next executor.
 
 - changes_requested — Fix 1 assigned. Compare both revisions on a stable bound date, identify previously unresolved settlements and show the full class and security conversion changes.
+
+- in_review — PR #186 at cdc64da. Hosted run 49494535972 passed. Round 2 assigned for stable comparison dates, open warrant settlement and class conversion effects.
