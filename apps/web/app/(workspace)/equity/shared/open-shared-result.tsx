@@ -20,9 +20,13 @@ export async function openSharedResult(query: unknown) {
   if (
     !workspace ||
     link.companyId !== workspace.membership.company_id ||
-    user?.is_anonymous !== false ||
-    !getEquityPermissions(workspace.membership).canReadLedger
+    user?.is_anonymous !== false
   ) {
+    return null;
+  }
+
+  const { role, workspace_scopes } = workspace.membership;
+  if (!getEquityPermissions({ role, workspace_scopes }).canReadLedger) {
     return null;
   }
 
