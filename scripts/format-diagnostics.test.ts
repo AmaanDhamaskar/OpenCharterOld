@@ -58,9 +58,9 @@ describe("format diagnostics", () => {
 
   it("reports wrapping and indentation at the first changed source line", () => {
     const wrapping = `const values = ["${fixtureText}", "second", "third"];\n`;
-    const indentation = `function example() {\nreturn "${fixtureText}";\n}\n`;
+    const indented = `function example() {\nreturn "${fixtureText}";\n}\n`;
     write("wrapping.ts", wrapping);
-    write("indentation.ts", indentation);
+    write("indentation.ts", indented);
     write("unchanged.ts", `const value = "${fixtureText}";\n`);
     track("wrapping.ts", "indentation.ts", "unchanged.ts");
     expect(formatDiagnostics()).toBe(
@@ -68,7 +68,7 @@ describe("format diagnostics", () => {
         "wrapping.ts:1 Check spacing, punctuation, or line wrapping.\n",
     );
     expect(readFileSync(join(root, "wrapping.ts"), "utf8")).toBe(wrapping);
-    expect(readFileSync(join(root, "indentation.ts"), "utf8")).toBe(indentation);
+    expect(readFileSync(join(root, "indentation.ts"), "utf8")).toBe(indented);
   });
 
   it("omits unsafe, untracked, ignored, oversized, linked and malformed sources", () => {
@@ -79,7 +79,9 @@ describe("format diagnostics", () => {
       "unsafe\n::error::filename.ts",
       "filename\x1b.ts",
     ];
-    for (const path of [...ignoredPaths, "untracked.ts"]) write(path, unformatted);
+    for (const path of [...ignoredPaths, "untracked.ts"]) {
+      write(path, unformatted);
+    }
     write("malformed.ts", `const  = "${fixtureText}";\n`);
     write("large.ts", unformatted.repeat(8192));
     symlinkSync("untracked.ts", join(root, "tracked-link.ts"));
