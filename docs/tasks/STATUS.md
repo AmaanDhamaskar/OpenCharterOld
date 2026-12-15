@@ -246,7 +246,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T99](M2/M2-T99-holder-replay-reader.md) | Read a bound holder snapshot inside the worker | in_review | `task/M2-T99-holder-replay-reader` | 0 | PR #173 at 9e86ad9. Hosted run 49472978628 passed. Fresh independent review assigned. |
 | [M2-T100](M2/M2-T100-pool-financing.md) | Reconcile pool targets with actual priced allocations | in_progress | `task/M2-T100-pool-financing` | 0 | Assigned pool and priced allocation reconciliation with T93 ownership checks. No public API edits. |
 | [M2-T101](M2/M2-T101-note-ownership.md) | Apply confirmed note conversions to scenario ownership | in_progress | `task/M2-T101-note-ownership` | 0 | Assigned note ownership reconciliation on a confirmed independent financing price. Keep the calculator internal. |
-| [M2-T102](M2/M2-T102-private-scenarios.md) | Store immutable private scenarios at an exact ledger revision | todo | `task/M2-T102-private-scenarios` | 0 | Separate private persistence from T43 share approvals. The payload contract is versioned independently of T40. |
+| [M2-T102](M2/M2-T102-private-scenarios.md) | Store immutable private scenarios at an exact ledger revision | in_progress | `task/M2-T102-private-scenarios` | 0 | Sole migration executor assigned private storage and audited reads. T43 owns sharing separately. |
 
 ## Local verification environment
 

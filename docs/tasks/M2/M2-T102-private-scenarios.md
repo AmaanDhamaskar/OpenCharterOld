@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T102-private-scenarios |
 | Base | milestone/M2 |
 | Depends on | T04, T23, T24, T58, T88 |
@@ -31,3 +31,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Separate private persistence from T43 share approvals. The payload contract is versioned independently of T40.
+
+- in_progress — Sole migration executor assigned private storage and audited reads. T43 owns sharing separately.
