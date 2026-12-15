@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #211 at ba0a1c6. Hosted run 49523564205 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 requires individual amounts for incompatible reporting classes and distinct labels when a holder name matches a reserve. Fix queued for next available executor.
+
+- changes_requested — Fix 1 assigned at ba0a1c6. Preserve available individual positions without combining reporting units. Disambiguate synthetic labels in both axes.
