@@ -1,0 +1,121 @@
+import { decodeProposalJsonBytes } from "@opencharter/equity/server";
+import { beforeEach, expect, it, vi } from "vitest";
+import { grantsFixture } from "../../e2e/equity-grants-fixture";
+import { readGrantReview } from "./grants";
+import { EquityLedgerReadError } from "./ledger-read";
+
+const { getSessionUser, readBoundEquityLedgerWithEvidence } = vi.hoisted(
+  () => ({
+    getSessionUser: vi.fn(),
+    readBoundEquityLedgerWithEvidence: vi.fn(),
+  }),
+);
+
+vi.mock("server-only", () => ({}));
+vi.mock("../auth/session", () => ({ getSessionUser }));
+vi.mock("./ledger-read", async () => {
+  const { EquityLedgerReadError } =
+    await import("@opencharter/core/server/equity-ledger");
+  return { EquityLedgerReadError, readBoundEquityLedgerWithEvidence };
+});
+
+const companyId = "a0000000-0000-4000-8000-000000000001";
+const userId = "a0000000-0000-4000-8000-000000000002";
+const instrument = {
+  document_id: "c0000000-0000-4000-8000-000000000001",
+  document_version_id: "c0000000-0000-4000-8000-000000000002",
+};
+const { plan, grant, stock, adjustment, acceleration } = grantsFixture;
+const objects = grantsFixture.objects.map((payload, position) => ({
+  id: `b0000000-0000-4000-8000-${String(position).padStart(12, "0")}`,
+  company_id: companyId,
+  ocf_id: payload.id,
+  object_type: payload.object_type,
+  ledger_revision: "1",
+  position: position + 1,
+  source: "native",
+  payload,
+}));
+const postedEvidence = objects
+  .filter(({ object_type }) => object_type.startsWith("TX_"))
+  .map(({ id, ocf_id }) => ({
+    transaction_id: ocf_id,
+    transaction_row_id: id,
+    instrument: ocf_id === grant.id ? instrument : null,
+    consent: null,
+  }));
+const snapshot = { companyId, revision: "1", objects, postedEvidence };
+const selection = {
+  role: "finance",
+  workspaceScopes: ["equity"],
+  revision: "1",
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  getSessionUser.mockResolvedValue({ id: userId, is_anonymous: false });
+  readBoundEquityLedgerWithEvidence.mockResolvedValue({ snapshot, selection });
+});
+
+it.each([
+  ["2024-09-30", "80", "0", "25", "0", "40", false],
+  ["2024-10-01", "80", "0", "25", "0", "40", false],
+  ["2024-10-02", "80", "10", "35", "0", "40", false],
+  ["2024-11-30", "80", "10", "35", "0", "40", false],
+  ["2024-12-01", "100", "10", "55", "10", "30", true],
+  ["2025-05-31", "100", "10", "55", "10", "30", true],
+  ["2025-06-01", "100", "10", "55", "40", "0", true],
+])(
+  "replays the pool and original grant through %s",
+  async (date, authorized, returned, available, vested, unvested, adjusted) => {
+    const data = await readGrantReview(companyId, date);
+    expect(readBoundEquityLedgerWithEvidence).toHaveBeenCalledExactlyOnceWith(
+      { mode: "initial", companyId, userId },
+      decodeProposalJsonBytes,
+    );
+    expect(data.status).toBe("ready");
+    if (data.status !== "ready") return;
+    expect(data.plans).toMatchObject({
+      ok: true,
+      value: [{ authorized, returned, available, charged: "55" }],
+    });
+    const grants = data.byPlan.get(plan.id);
+    const option = grants?.find(({ issuance }) => issuance.id === grant.id);
+    expect(option?.outstanding).toMatchObject([
+      { vestedQuantity: vested, unvestedQuantity: unvested },
+    ]);
+    expect(option?.events.map(({ id }) => id)).toEqual(
+      adjusted ? [acceleration.id] : [],
+    );
+    expect(option?.followUps.map(({ code }) => code)).toContain(
+      "grant_409a_review",
+    );
+    const restricted = grants?.find(({ issuance }) => issuance.id === stock.id);
+    expect(restricted?.followUps.map(({ code }) => code)).toContain(
+      "restricted_stock_83b_review",
+    );
+    expect(data.evidence.get(grant.id)).toMatchObject({
+      instrument,
+      consent: null,
+    });
+    expect(data.evidence.has(adjustment.id)).toBe(adjusted);
+  },
+);
+
+it("withholds data after denial or incomplete evidence", async () => {
+  readBoundEquityLedgerWithEvidence
+    .mockRejectedValueOnce(new EquityLedgerReadError("forbidden"))
+    .mockResolvedValueOnce({
+      selection: { ...selection, workspaceScopes: ["record"] },
+      snapshot,
+    })
+    .mockResolvedValueOnce({
+      selection,
+      snapshot: { ...snapshot, postedEvidence: postedEvidence.slice(1) },
+    });
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await expect(readGrantReview(companyId, "2024-12-01")).resolves.toEqual({
+      status: "unavailable",
+    });
+  }
+});

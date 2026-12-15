@@ -1,0 +1,36 @@
+# Equity plan and grant review
+
+Open **Equity plans and grants** at `/equity/grants`. Choose an as-of date to
+review the current posted ledger revision through that date, inclusive. The
+date defaults to the current UTC date. Reopening the same date can show a new
+revision if additional dated records were posted.
+
+Pool history shows reserve amendments, charges, explicit returns and split
+adjustments with their closing available balances. A cancellation leaves the
+plan charge in place until a recorded return. The history uses the share units
+of each closing date. See [dated equity plans](equity-plans.md).
+
+Each plan lists original grants by holder. Award positions show the remaining
+vested and unvested rights and the quantities currently exercisable or
+releasable. Expired balances and pending settlements have separate labels.
+The vesting disclosure shows recorded installment amounts, cliff terms and
+dated vesting events, including acceleration. Recorded installments describe
+the underlying terms. Dated remaining-rights balances include adjustments and
+consumption from the deterministic engine. The stock vesting schedule and
+balances describe the original lot before subsequent stock movements. See
+[award vesting balances](award-vesting-balances.md) and
+[stock restriction evidence](stock-vesting.md).
+
+A valuation or possible restricted-stock follow-up comes from the dated
+[ledger checks](ledger-checks.md) and names a reviewer. Open instrument or
+consent links to review the exact available vault version. A missing link and
+a version outside current access both appear as unavailable. The vault checks
+current access again on navigation. The page uses the existing
+[bound ledger and evidence reader](equity-reading.md#include-authorized-posted-evidence).
+
+The page adds a read-only server route and an optional `asOf` query parameter
+in `YYYY-MM-DD` form. There are no new dependencies, configuration keys,
+database changes or public package exports. It uses the existing Next.js
+16.4.6, React 19.3.1 and Zod 4.6.7 dependencies (MIT) and the pinned
+[OCF schemas and licensing](decisions/0016-ocf-validation.md). Application
+code remains AGPL-3.0-or-later.
