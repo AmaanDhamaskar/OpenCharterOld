@@ -1,0 +1,112 @@
+import "server-only";
+
+import { decodeProposalJsonBytes } from "@opencharter/equity/server";
+import type { supabaseConfig } from "../auth/config";
+
+const messages = {
+  invalid_request: "The holder mapping request is invalid.",
+  unauthenticated: "Sign in to access holder mappings.",
+  forbidden: "Holder mapping access was denied.",
+  changed: "The holder mapping has changed. Reload before confirming again.",
+  unavailable: "Holder mapping is unavailable.",
+  uncertain: "The holder mapping decision remains unconfirmed.",
+  cancelled: "The holder mapping request was cancelled.",
+  timeout: "The holder mapping request timed out.",
+} as const;
+
+export class HolderMappingError extends Error {
+  constructor(readonly code: keyof typeof messages) {
+    super(messages[code]);
+    this.name = "HolderMappingError";
+  }
+}
+
+type Connection = NonNullable<ReturnType<typeof supabaseConfig>> & {
+  bearer: string;
+};
+
+const procedures = {
+  read: "/rest/v1/rpc/read_holder_mapping",
+  decide: "/rest/v1/rpc/record_holder_mapping_decision",
+} as const;
+const responseLimit = 4096;
+
+export async function postHolderRpc(
+  { url, key, bearer }: Connection,
+  operation: keyof typeof procedures,
+  parameters: object,
+  signal: AbortSignal,
+  check: () => void,
+) {
+  check();
+  const response = await fetch(new URL(procedures[operation], url), {
+    method: "POST",
+    headers: {
+      apikey: key,
+      Authorization: bearer,
+      Accept: "application/json",
+      "Accept-Encoding": "identity",
+      "Cache-Control": "no-store, no-cache",
+      "Content-Type": "application/json",
+    },
+    cache: "no-store",
+    redirect: "error",
+    signal,
+    body: JSON.stringify(parameters),
+  });
+
+  const body = response.body;
+  try {
+    check();
+    if (response.status === 401)
+      throw new HolderMappingError("unauthenticated");
+    if (response.status === 403) throw new HolderMappingError("forbidden");
+    const headers = response.headers;
+    const mime = headers.get("content-type") ?? "";
+    const length = headers.get("content-length");
+    const encoding = headers.get("content-encoding") ?? "identity";
+    const applied = headers.get("preference-applied") ?? "";
+    if (
+      response.status !== 200 ||
+      response.redirected ||
+      !body ||
+      !/^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu.test(
+        mime,
+      ) ||
+      encoding.toLowerCase() !== "identity" ||
+      headers.has("content-range") ||
+      /(?:^|,)\s*tx\s*=\s*"?rollback"?\s*(?:,|$)/iu.test(applied) ||
+      (length !== null &&
+        (!/^[0-9]+$/u.test(length) || Number(length) > responseLimit))
+    ) {
+      throw new HolderMappingError("unavailable");
+    }
+
+    const reader = body.getReader();
+    const bytes = new Uint8Array(responseLimit);
+    const cancel = () => void reader.cancel().catch(() => {});
+    signal.addEventListener("abort", cancel, { once: true });
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        check();
+        if (done) break;
+        if (size + value.byteLength > responseLimit)
+          throw new HolderMappingError("unavailable");
+        bytes.set(value, size);
+        size += value.byteLength;
+      }
+    } finally {
+      signal.removeEventListener("abort", cancel);
+      reader.releaseLock();
+    }
+    if (length !== null && size !== Number(length))
+      throw new HolderMappingError("unavailable");
+    const decoded = decodeProposalJsonBytes(bytes.subarray(0, size));
+    if (!decoded.ok) throw new HolderMappingError("unavailable");
+    return decoded.value;
+  } finally {
+    void body?.cancel().catch(() => {});
+  }
+}
