@@ -74,20 +74,21 @@ async function loadDashboardAccess(companyId: string) {
   return { canSimulate };
 }
 
-export async function EquityDashboard({
-  companyId,
-  searchParams,
-}: {
-  companyId: string;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const { asOf, invalid } = equityDashboardDate(await searchParams);
-
-  async function openAction() {
+export function EquityDashboard({ companyId }: { companyId: string }) {
+  async function openAction(search: unknown) {
     "use server";
 
     const access = await loadDashboardAccess(companyId);
     if (!access) return null;
+
+    const params =
+      typeof search === "string" ? new URLSearchParams(search) : null;
+    const dates = params?.getAll("asOf") ?? [];
+    const query =
+      params?.size === dates.length
+        ? { asOf: dates.length > 1 ? dates : dates[0] }
+        : null;
+    const { asOf, invalid } = equityDashboardDate(query);
     const data = invalid ? null : await readEquityDashboard(companyId, asOf);
 
     return (
@@ -151,7 +152,6 @@ export async function EquityDashboard({
     <div className="grid min-w-0 gap-5">
       <PageHeader title="Equity" />
       <PrivateEquityView
-        key={invalid ? "invalid" : asOf}
         pathname="/equity"
         openAction={openAction}
         pending="Opening Equity…"

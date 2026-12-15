@@ -188,6 +188,81 @@ historyTest(
 );
 
 historyTest(
+  "Equity Back and Forward open the committed as-of query",
+  async ({ page, company }) => {
+    await signIn(page, company.admin);
+    await workspaceLink(page, "Equity").press("Enter");
+    const date = page.getByLabel("As-of date (UTC)");
+    const laterEvidence = page.locator("#transaction-evidence-2");
+    await expect(laterEvidence).toBeVisible();
+    const today = await date.inputValue();
+
+    const earlier = dashboardFixture.issuanceA.date;
+    await page.evaluate(
+      (date) => window.history.pushState(null, "", `?asOf=${date}`),
+      earlier,
+    );
+    await expect(date).toHaveValue(earlier);
+    await expect(laterEvidence).toHaveCount(0);
+
+    const dashboardUrl = (url: URL) => url.pathname === equity;
+    for (const forward of [false, true]) {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(dashboardUrl, async (route) => {
+        if (isOpen(route.request(), equity)) await held;
+        await route.continue();
+      });
+      try {
+        const read = page.waitForRequest((request) => isOpen(request, equity));
+        await (forward ? page.goForward() : page.goBack());
+        expect(new URL((await read).url()).search).toBe(
+          forward ? `?asOf=${earlier}` : "",
+        );
+        await expect(page.getByText("Opening Equity…")).toBeVisible();
+        await expect(page.locator(capTable)).toHaveCount(0);
+      } finally {
+        release();
+        await page.unroute(dashboardUrl);
+      }
+      await expect(date).toHaveValue(forward ? earlier : today);
+      await expect(laterEvidence).toHaveCount(forward ? 0 : 1);
+    }
+  },
+);
+
+historyTest(
+  "Keyboard evidence links keep their targets on fragment Back and Forward",
+  async ({ page, company }) => {
+    await signIn(page, company.admin);
+    await workspaceLink(page, "Equity").press("Enter");
+    const first = page.locator("#transaction-evidence-1");
+    const second = page.locator("#transaction-evidence-2");
+    await expect(second).toBeVisible();
+
+    let opens = 0;
+    page.on("request", (request) => {
+      if (isOpen(request, equity)) opens++;
+    });
+    for (const target of [first, second]) {
+      const id = await target.getAttribute("id");
+      await page.locator(`a[href="#${id}"]`).first().press("Enter");
+      await expect(target).toBeFocused();
+    }
+
+    await page.goBack();
+    await expect(page).toHaveURL(/#transaction-evidence-1$/u);
+    await expect(first).toBeInViewport();
+    await page.goForward();
+    await expect(page).toHaveURL(/#transaction-evidence-2$/u);
+    await expect(second).toBeInViewport();
+    expect(opens).toBe(0);
+  },
+);
+
+historyTest(
   "My holdings rechecks the current account and mapping on document Back and Forward",
   async ({ page, browser, baseURL, company, createUser }) => {
     test.setTimeout(120_000);
@@ -253,8 +328,11 @@ historyTest(
           );
         });
         window.addEventListener("pageshow", (event) => {
-          if (event.persisted && document.querySelector(selector)) {
-            sessionStorage.setItem("holdings-on-restore", "present");
+          if (event.persisted) {
+            sessionStorage.setItem(
+              "holdings-on-restore",
+              document.querySelector(selector) ? "present" : "absent",
+            );
           }
         });
       }, stock);
@@ -263,11 +341,32 @@ historyTest(
         await page.evaluate(() => sessionStorage.getItem("holdings-on-hide")),
       ).toBe("absent");
 
-      const backRead = page.waitForRequest((request) =>
-        isOpen(request, holdings),
-      );
-      await page.goBack();
-      await backRead;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const holdingsUrl = (url: URL) => url.pathname === holdings;
+      await page.route(holdingsUrl, async (route) => {
+        if (isOpen(route.request(), holdings)) await held;
+        await route.continue();
+      });
+      try {
+        const backRead = page.waitForRequest((request) =>
+          isOpen(request, holdings),
+        );
+        await page.goBack();
+        await backRead;
+        await expect(page.getByText("Opening holdings…")).toBeVisible();
+        await expect(positions).toHaveCount(0);
+        expect(
+          await page.evaluate(() =>
+            sessionStorage.getItem("holdings-on-restore"),
+          ),
+        ).toBe("absent");
+      } finally {
+        release();
+        await page.unroute(holdingsUrl);
+      }
       await expect(
         positions.getByRole("cell", { name: "60", exact: true }),
       ).toBeVisible();
@@ -287,11 +386,6 @@ historyTest(
       await expect(
         positions.getByRole("cell", { name: "60", exact: true }),
       ).toHaveCount(0);
-      expect(
-        await page.evaluate(() =>
-          sessionStorage.getItem("holdings-on-restore"),
-        ),
-      ).toBeNull();
       await page.goForward();
       await expect(page).toHaveURL(/\/inbox$/u);
 

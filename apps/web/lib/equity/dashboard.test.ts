@@ -1,5 +1,8 @@
 import { decodeProposalJsonBytes } from "@opencharter/equity/server";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { EquityDashboard } from "../../app/(workspace)/equity/dashboard";
 import { dashboardFixture } from "../../e2e/equity-dashboard-fixture";
 import {
   equityDashboardDate,
@@ -9,17 +12,28 @@ import {
 import { EquityLedgerReadError } from "./ledger-read";
 
 const {
+  getDefaultCompanyId,
+  getSessionMembership,
   getSessionUser,
   readBoundEquityLedger,
   readBoundEquityLedgerWithEvidence,
 } = vi.hoisted(() => ({
+  getDefaultCompanyId: vi.fn(),
+  getSessionMembership: vi.fn(),
   getSessionUser: vi.fn(),
   readBoundEquityLedger: vi.fn(),
   readBoundEquityLedgerWithEvidence: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("../auth/session", () => ({ getSessionUser }));
+vi.mock("../auth/session", () => ({
+  getDefaultCompanyId,
+  getSessionMembership,
+  getSessionUser,
+}));
+vi.mock("./private-view-request", () => ({
+  allowsPrivateViewOpen: () => Promise.resolve(true),
+}));
 vi.mock("./ledger-read", async () => {
   const { EquityLedgerReadError } =
     await import("@opencharter/core/server/equity-ledger");
@@ -63,6 +77,11 @@ const selection = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  getDefaultCompanyId.mockResolvedValue(companyId);
+  getSessionMembership.mockResolvedValue({
+    role: "finance",
+    workspace_scopes: ["equity"],
+  });
   getSessionUser.mockResolvedValue({ id: userId, is_anonymous: false });
   readBoundEquityLedger.mockResolvedValue({ snapshot, selection });
   readBoundEquityLedgerWithEvidence.mockResolvedValue({ snapshot, selection });
@@ -84,6 +103,38 @@ describe("Equity dashboard", () => {
     ];
     for (const asOf of invalidDates) {
       expect(equityDashboardDate({ asOf }, now).invalid).toBe(true);
+    }
+  });
+
+  it("resolves the UTC cutoff separately for every authorized open", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2020-01-02T23:59:59Z"));
+      const shell = EquityDashboard({ companyId });
+      const { openAction } = shell.props.children[1].props as {
+        openAction: (search: string) => Promise<ReactNode>;
+      };
+      const before = renderToStaticMarkup(await openAction(""));
+      expect(before).toContain('value="2020-01-02"');
+      expect(before).not.toContain(dashboardFixture.issuanceB.id);
+
+      vi.setSystemTime(new Date("2020-01-03T00:00:01Z"));
+      const restored = renderToStaticMarkup(await openAction(""));
+      expect(restored).toContain('value="2020-01-03"');
+      expect(restored).toContain(dashboardFixture.issuanceB.id);
+
+      const dated = renderToStaticMarkup(await openAction("asOf=2020-01-02"));
+      expect(dated).toContain('value="2020-01-02"');
+      expect(dated).not.toContain(dashboardFixture.issuanceB.id);
+      expect(readBoundEquityLedgerWithEvidence).toHaveBeenCalledTimes(3);
+
+      const invalid = renderToStaticMarkup(
+        await openAction("asOf=2020-01-02&asOf=2020-01-03"),
+      );
+      expect(invalid).toContain("Choose a valid as-of date.");
+      expect(readBoundEquityLedgerWithEvidence).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
     }
   });
 

@@ -5,17 +5,19 @@ heading and a loading status on navigation. The page opens its private content
 through a same-origin Server Action after it becomes active. Prefetching does
 not open the private view. The dashboard action rechecks the current company
 against the workspace shell and rechecks Equity permissions before using the
-existing bound ledger read. Holdings uses
-the current session and holder mapping through the existing holder view read.
+existing bound ledger read. It uses the committed route query and resolves the
+current UTC date at each open when the URL omits a date. Holdings uses the
+current session and holder mapping through the existing holder view read.
 Holder document downloads still require a separate, authorized and audited POST.
 
 An outgoing document clears its private content on `pagehide`. A document
 restored from the browser's back/forward cache opens the view again on
 `pageshow`. Next.js can retain route trees for same-document Back and Forward.
-The view clears prior content before paint when it becomes active again and
-reopens on history traversal. It discards late responses after a newer open or
-departure. No history handler submits a date form, downloads a document, or
-changes an approval or the ledger.
+The view clears prior content on departure and waits for Next.js to commit the
+destination pathname and query before reopening. Fragment history within the
+active view keeps the evidence anchors mounted for browser scroll and focus
+handling. The view discards late responses after a newer open or departure.
+History traversal only opens the private view for reading.
 
 Restoration requires JavaScript and a successful request. While a read is
 pending or denied, the page displays a status. A signed-out holder can follow
@@ -29,7 +31,8 @@ dependencies, both MIT licensed.
 The disposable Supabase browser suite runs
 `apps/web/e2e/equity-history.equity.spec.ts` through `pnpm test:e2e:auth`.
 It exercises Next.js Back and Forward on Equity, including a held read and
-revoked scope. It exercises document Back and Forward for holdings with
-continued access, a different account and a revoked holder mapping. The
-browser test enables the back/forward cache and also checks when the browser
-chooses a new document request.
+revoked scope, dated and undated entries, and keyboard evidence links. It
+exercises document Back and Forward for holdings with continued access,
+a different account and a revoked holder mapping. The browser test requires a
+persisted `pageshow` with holdings absent throughout a delayed authorized read.
+A unit test reopens the same Equity shell across a UTC date rollover.

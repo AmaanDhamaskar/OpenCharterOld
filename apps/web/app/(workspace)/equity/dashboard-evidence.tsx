@@ -50,9 +50,9 @@ export function EvidenceReference({
   const href = anchors.get(id);
   const identity = <Identity label={{ name: "", id }} />;
   return href ? (
-    <Link href={href} prefetch={false} className={linkClass}>
+    <a href={href} className={linkClass}>
       {identity}
-    </Link>
+    </a>
   ) : (
     identity
   );

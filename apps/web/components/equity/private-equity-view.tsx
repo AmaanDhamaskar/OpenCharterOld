@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   startTransition,
   useLayoutEffect,
@@ -16,34 +16,39 @@ export function PrivateEquityView({
   unavailable,
 }: {
   pathname: "/equity" | "/holdings";
-  openAction: () => Promise<ReactNode>;
+  openAction: (search: string) => Promise<ReactNode>;
   pending: string;
   unavailable: string;
 }) {
   const activePathname = usePathname();
+  const activeSearch = useSearchParams().toString();
   const [result, setResult] = useState<ReactNode>();
 
   useLayoutEffect(() => {
     if (activePathname !== pathname) return;
     let active = true;
     let generation = 0;
+    let leftCommittedView = false;
+
+    function isCommittedLocation() {
+      return (
+        window.location.pathname === pathname &&
+        new URLSearchParams(window.location.search).toString() === activeSearch
+      );
+    }
 
     function open() {
       const current = ++generation;
-      const { search } = window.location;
       const canDisplay = () =>
-        active &&
-        current === generation &&
-        window.location.pathname === pathname &&
-        window.location.search === search;
+        active && current === generation && isCommittedLocation();
 
-      // Wait for the route commit before requesting private content.
+      // Wait until all layout effects for this route commit have run.
       queueMicrotask(() => {
         if (!canDisplay()) return;
         startTransition(async () => {
           let content: ReactNode = null;
           try {
-            content = await openAction();
+            content = await openAction(activeSearch);
           } catch {
             // Transport and server failures leave the private view unavailable.
           }
@@ -63,8 +68,14 @@ export function PrivateEquityView({
     }
 
     function onPopState() {
-      clear();
-      open();
+      if (!isCommittedLocation()) {
+        leftCommittedView = true;
+        clear();
+      } else if (leftCommittedView) {
+        // History can return before Next commits the intervening route.
+        leftCommittedView = false;
+        open();
+      }
     }
 
     // Next may restore a hidden React tree. Clear its result before paint.
@@ -87,7 +98,7 @@ export function PrivateEquityView({
       window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("pagehide", clear);
     };
-  }, [activePathname, pathname, openAction]);
+  }, [activePathname, activeSearch, pathname, openAction]);
 
   if (activePathname !== pathname) return null;
   if (result === undefined) return <p role="status">{pending}</p>;
