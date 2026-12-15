@@ -105,6 +105,8 @@ describe("authenticated browser process isolation", () => {
     expect(worker.WORKER_HEALTH_PORT).toBe("3401");
     expect(worker.WORKER_EQUITY_POSTING_ENABLED).toBe("1");
     expect(web).not.toHaveProperty("WORKER_EQUITY_POSTING_ENABLED");
+    expect(worker.WORKER_EQUITY_SCENARIO_SAVE_ENABLED).toBe("1");
+    expect(web).not.toHaveProperty("WORKER_EQUITY_SCENARIO_SAVE_ENABLED");
     expect(worker.NEXT_PUBLIC_SUPABASE_URL).toBe(api);
     expect(web.NEXT_PUBLIC_SUPABASE_URL).toBe(api);
     expect(

@@ -4,6 +4,7 @@ import { runDocumentExtraction } from "./documents/extraction-worker.ts";
 import { createHealthServer } from "./health.ts";
 import { createSupabaseHolderInstruments } from "./holder-replay/instruments.ts";
 import { createSupabaseHolderProjection } from "./holder-replay/projection.ts";
+import { createScenarioSaveHandler } from "./scenario-save.ts";
 import { createWorkerEquityOptions } from "./worker-equity.ts";
 import { createWorkerVaultOptions } from "./worker-vault.ts";
 
@@ -40,6 +41,12 @@ const server = createHealthServer(
   {
     project: createSupabaseHolderProjection(process.env),
     instruments: createSupabaseHolderInstruments(process.env),
+  },
+  {
+    save:
+      process.env.WORKER_EQUITY_SCENARIO_SAVE_ENABLED === "1"
+        ? createScenarioSaveHandler(process.env)
+        : null,
   },
 );
 const shutdown = new AbortController();

@@ -153,6 +153,7 @@ export function serverEnvironments(
     ...runtime,
     WORKER_HEALTH_PORT: String(workerPort),
     WORKER_EQUITY_POSTING_ENABLED: "1",
+    WORKER_EQUITY_SCENARIO_SAVE_ENABLED: "1",
     NEXT_PUBLIC_SUPABASE_URL: api,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
     SUPABASE_SERVICE_ROLE_KEY: serviceKey,
