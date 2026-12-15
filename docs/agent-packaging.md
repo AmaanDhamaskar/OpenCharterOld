@@ -26,10 +26,19 @@ TypeScript resolution and tests source boundaries for the web app and shared pac
 worker smoke test runs a local graph without a provider and rejects network use.
 
 The source check reads literal specifiers in imports, re-exports, TypeScript import types and import
-assignments, and direct `import()` and `require()` calls, including `module.require()`. Use package
-names with optional scopes and subpaths, `node:` built-ins, or plain `./` and `../` paths. The guard
-checks declared dependency aliases and normalized relative paths. It rejects package-local
-`#` imports, paths through `node_modules`, absolute paths, filesystem and network URLs, percent
-escapes, and query or fragment suffixes. The check enforces repository conventions for workspace
-application source. Computed specifiers and custom loaders are outside its scope. It cannot
-sandbox executable code.
+assignments, and direct `import()` and `require()` calls. It covers dot and literal bracket access
+such as `module.require()` and `module["require"]()`, including parentheses and TypeScript
+assertions around a callee or argument. Use package names with optional scopes and subpaths,
+`node:` built-ins, or plain `./` and `../` paths.
+
+The guard checks declared dependency aliases, normalized relative paths and canonical filesystem
+targets. It also checks targets found through Node's CommonJS resolver and the repository's
+TypeScript bundler resolution conventions, including extensionless paths. Local dependency links
+are checked against their canonical workspace targets. The guard rejects package-local `#` imports,
+paths through `node_modules`, absolute paths, filesystem and network URLs, percent escapes, and
+query or fragment suffixes.
+
+The check enforces repository conventions for workspace application source. It covers direct
+syntax and the documented resolution conventions. Computed specifiers or property names, indirect
+calls, custom loaders and custom resolver configuration are outside its scope. It cannot sandbox
+executable code.

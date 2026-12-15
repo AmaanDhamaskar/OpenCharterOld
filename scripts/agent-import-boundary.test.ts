@@ -1,10 +1,18 @@
-import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { expect, test } from "vitest";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
+const root = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const agent = "packages/agent";
 const worker = "apps/worker";
 const signing = "packages/signing";
@@ -22,6 +30,15 @@ function repositoryPath(path: string) {
   return relative(root, path).split(sep).join("/");
 }
 
+function canonicalRepositoryPath(path: string) {
+  try {
+    return repositoryPath(realpathSync(path));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+  }
+}
+
 const dependencyFields = [
   "dependencies",
   "devDependencies",
@@ -32,25 +49,29 @@ type PackageManifest = Partial<
   Record<(typeof dependencyFields)[number], Record<string, string>>
 >;
 
-function resolveDependencyAlias(path: string, version: string) {
+function resolveDependencyAliases(path: string, version: string) {
   const localTarget =
     /^(?:file|link):(.+)$/.exec(version)?.[1] ??
     /^(?:workspace:)?(\.\.?\/.+)$/.exec(version)?.[1];
   if (localTarget) {
-    const target = repositoryPath(resolve(root, dirname(path), localTarget));
-    return target === agent ? "@opencharter/agent" : target;
+    const absolute = resolve(root, dirname(path), localTarget);
+    const target = repositoryPath(absolute);
+    const canonical = canonicalRepositoryPath(absolute) ?? target;
+    return [...new Set([target, canonical])].map((name) =>
+      name === agent ? "@opencharter/agent" : name,
+    );
   }
-  return (
+  const alias =
     /^npm:((?:@[^/@]+\/)?[^/@]+)(?:@.*)?$/.exec(version)?.[1] ??
-    /^workspace:((?:@[^/@]+\/)?[^/@]+)@.+$/.exec(version)?.[1]
-  );
+    /^workspace:((?:@[^/@]+\/)?[^/@]+)@.+$/.exec(version)?.[1];
+  return alias ? [alias] : [];
 }
 
 function declaredDependencies(path: string, manifest: PackageManifest) {
   return dependencyFields.flatMap((field) =>
     Object.entries(manifest[field] ?? {}).map(([name, version]) => ({
       name,
-      alias: resolveDependencyAlias(path, version),
+      aliases: resolveDependencyAliases(path, version),
     })),
   );
 }
@@ -66,8 +87,8 @@ function manifestViolations(
   path: string,
   dependencies: ReturnType<typeof declaredDependencies>,
 ) {
-  const forbidden = dependencies.filter(({ name, alias = name }) =>
-    [name, alias].some((specifier) =>
+  const forbidden = dependencies.filter(({ name, aliases }) =>
+    [name, ...aliases].some((specifier) =>
       providerSdk.test(specifier)
         ? !within(path, agent)
         : deniedImport(path, specifier),
@@ -80,22 +101,22 @@ const relativeSpecifier = /^\.{1,2}\/[\w./@()[\]-]+$/;
 const packageSpecifier =
   /^(?:(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*|node:[\w-]+)(?:\/[\w-][\w.-]*)*$/;
 
+function throughNodeModules(path: string) {
+  return path.split("/").some((part) => part.toLowerCase() === "node_modules");
+}
+
 function supportedModuleSpecifier(specifier: string) {
-  const parts = specifier.split("/");
   return (
     (relativeSpecifier.test(specifier) || packageSpecifier.test(specifier)) &&
-    !parts.some(
-      (part) =>
-        part.toLowerCase() === "node_modules" ||
-        (part !== "." && part !== ".." && part.endsWith(".")),
-    )
+    !throughNodeModules(specifier) &&
+    !specifier
+      .split("/")
+      .some((part) => part !== "." && part !== ".." && part.endsWith("."))
   );
 }
 
-function deniedImport(path: string, specifier: string) {
-  const target = specifier.startsWith(".")
-    ? repositoryPath(resolve(root, dirname(path), specifier)).toLowerCase()
-    : specifier;
+function deniedImport(path: string, target: string) {
+  if (throughNodeModules(target)) return true;
   if (providerSdk.test(target)) return !within(path, agent + "/src/models");
   if (within(path, agent)) return false;
   if (within(path, worker) && target === "@opencharter/agent") return false;
@@ -113,6 +134,62 @@ function deniedImport(path: string, specifier: string) {
   );
 }
 
+function resolveCommonJsImport(importer: string, specifier: string) {
+  try {
+    return createRequire(importer).resolve(specifier);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "MODULE_NOT_FOUND") {
+      throw error;
+    }
+  }
+}
+
+function deniedRelativeImport(path: string, specifier: string) {
+  const importer = join(root, path);
+  const absolute = resolve(dirname(importer), specifier);
+  const lexical = repositoryPath(absolute).toLowerCase();
+  if (deniedImport(path, lexical)) return true;
+
+  const compilerOptions = {
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    resolveJsonModule: true,
+  };
+  const typescript = ts.resolveModuleName(
+    specifier,
+    importer,
+    compilerOptions,
+    ts.sys,
+  ).resolvedModule?.resolvedFileName;
+  const commonJs = resolveCommonJsImport(importer, specifier);
+  return [absolute, typescript, commonJs].some((candidate) => {
+    if (!candidate) return false;
+    const canonical = canonicalRepositoryPath(candidate)?.toLowerCase();
+    return canonical !== undefined && deniedImport(path, canonical);
+  });
+}
+
+function unwrapExpression(expression: ts.Expression) {
+  while (
+    ts.isParenthesizedExpression(expression) ||
+    ts.isAsExpression(expression) ||
+    ts.isTypeAssertionExpression(expression) ||
+    ts.isNonNullExpression(expression) ||
+    ts.isSatisfiesExpression(expression)
+  ) {
+    expression = expression.expression;
+  }
+  return expression;
+}
+
+function isLiteralRequireProperty(callee: ts.Expression) {
+  if (ts.isPropertyAccessExpression(callee)) {
+    return callee.name.text === "require";
+  }
+  if (!ts.isElementAccessExpression(callee)) return false;
+  const property = unwrapExpression(callee.argumentExpression);
+  return ts.isStringLiteralLike(property) && property.text === "require";
+}
+
 function moduleSpecifier(node: ts.Node): ts.Node | undefined {
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
     return node.moduleSpecifier;
@@ -122,13 +199,14 @@ function moduleSpecifier(node: ts.Node): ts.Node | undefined {
   }
   if (ts.isExternalModuleReference(node)) return node.expression;
   if (ts.isCallExpression(node)) {
-    const callee = node.expression;
+    const callee = unwrapExpression(node.expression);
     if (
       callee.kind === ts.SyntaxKind.ImportKeyword ||
       (ts.isIdentifier(callee) && callee.text === "require") ||
-      (ts.isPropertyAccessExpression(callee) && callee.name.text === "require")
+      isLiteralRequireProperty(callee)
     ) {
-      return node.arguments[0];
+      const argument = node.arguments[0];
+      return argument && unwrapExpression(argument);
     }
   }
 }
@@ -149,12 +227,15 @@ function sourceViolations(
       if (!supportedModuleSpecifier(text)) {
         violations.add("unsupported module specifier");
       } else if (
-        deniedImport(path, text) ||
+        (relativeSpecifier.test(text)
+          ? deniedRelativeImport(path, text)
+          : deniedImport(path, text)) ||
         dependencies.some(
-          ({ name, alias }) =>
-            alias &&
+          ({ name, aliases }) =>
             within(text, name) &&
-            deniedImport(path, alias + text.slice(name.length)),
+            aliases.some((alias) =>
+              deniedImport(path, alias + text.slice(name.length)),
+            ),
         )
       ) {
         violations.add("private module import");
@@ -216,6 +297,25 @@ test.each([
   expect(sourceViolations(path, source)).toEqual(["private module import"]);
 });
 
+test.each([
+  'module.require("@opencharter/agent");',
+  'module["require"]("@opencharter/agent");',
+  'module[`require`]("@opencharter/agent");',
+  '(module[("require")])?.(("@opencharter/agent"));',
+])("checks literal CommonJS require calls (%s)", (source) => {
+  expect(sourceViolations("apps/web/lib/proxy.cjs", source)).toEqual([
+    "private module import",
+  ]);
+  expect(sourceViolations(worker + "/src/proxy.cjs", source)).toEqual([]);
+});
+
+test("checks literal specifiers inside TypeScript expression wrappers", () => {
+  const source = '(require as NodeRequire)("openai" satisfies string);';
+  expect(sourceViolations(worker + "/src/proxy.cts", source)).toEqual([
+    "private module import",
+  ]);
+});
+
 test("rejects a provider re-export through a package-local imports map", () => {
   const specifier = "#provider";
   const path = agent + "/package.json";
@@ -243,6 +343,51 @@ test("rejects a relative import through the worker's installed agent link", () =
   expect(sourceViolations(worker + "/src/run.ts", source)).toEqual([
     "unsupported module specifier",
   ]);
+});
+
+test("checks relative imports and workspace aliases through symlinks", () => {
+  const directory = mkdtempSync(join(root, ".agent-boundary-"));
+  try {
+    symlinkSync(join(root, agent), join(directory, "runtime"), "junction");
+    symlinkSync(join(root, agent, "src/index.ts"), join(directory, "entry.ts"));
+    symlinkSync(
+      join(root, "packages/core"),
+      join(directory, "core"),
+      "junction",
+    );
+
+    const path = worker + "/src/proxy.cts";
+    const fromSource = relative(join(root, dirname(path)), directory)
+      .split(sep)
+      .join("/");
+    for (const entry of ["runtime/src/index.ts", "entry", "entry.js"]) {
+      const source = `import "${fromSource}/${entry}";`;
+      expect(sourceViolations(path, source)).toEqual(["private module import"]);
+    }
+    const allowed = `import "${fromSource}/core/package.json";`;
+    expect(sourceViolations(path, allowed)).toEqual([]);
+
+    const manifest = "apps/web/package.json";
+    const manifestPath = join(root, dirname(manifest));
+    const link = relative(manifestPath, join(directory, "runtime"))
+      .split(sep)
+      .join("/");
+    const dependencies = declaredDependencies(manifest, {
+      dependencies: { runtime: "link:" + link },
+    });
+    expect(manifestViolations(manifest, dependencies)).toEqual([
+      manifest + ": private module dependency",
+    ]);
+    expect(
+      sourceViolations(
+        "apps/web/lib/proxy.cjs",
+        'require("runtime");',
+        dependencies,
+      ),
+    ).toEqual(["private module import"]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 const agentEntry = new URL("../packages/agent/src/index.ts", import.meta.url);
@@ -450,7 +595,7 @@ test("workspace source and manifests respect the agent import boundary", () => {
   for (const parent of ["apps", "packages"]) {
     const entries = readdirSync(join(root, parent), { withFileTypes: true });
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
 
       const directory = join(root, parent, entry.name);
       const manifest = join(directory, "package.json");
