@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T140-convertible-fields |
 | Base | milestone/M2 |
 | Depends on | T111 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Review 1 requires preservation of multiline contract clauses in trigger and capitalization controls.
 
 - changes_requested — Fix 1 assigned on PR #231 at 92c6f58. Verify multiline conditions, descriptions and capitalization definitions through T111.
+
+- in_review — PR #231 at 757c4b0. Hosted run 49575526025 passed. Fresh review round 2 assigned to verify multiline controls and T111 output for both instruments.
