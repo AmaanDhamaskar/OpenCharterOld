@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T139-approval-focus |
 | Base | milestone/M2 |
 | Depends on | T29 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #230 at 9a7dab1. Hosted run 49563269061 passed. Independent review assigned for safe initial focus and deliberate approval. All 32 component checks passed.
 
 - in_review — APPROVE. Hosted run 49563269061 passed. Both runs passed all 32 UI checks. Verified Cancel receives focus before Tab moves to approval on reopening. Deliberate approval and pending server checks remain in place.
+
+- done — PR #230 squash-merged at cf1e5f2. Both runs passed all 32 UI checks. Verified Cancel receives focus before Tab moves to approval on reopening. Deliberate approval and pending server checks remain in place.
