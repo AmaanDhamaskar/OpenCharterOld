@@ -311,6 +311,39 @@ describe("award vesting balances", () => {
     expectQuantity(stopped.stoppedQuantity, "2.5");
   });
 
+  it("uses finer template precision when rows fit a coarser scale", () => {
+    const dates = ["2024-02-15", cliff];
+    const events = dates.map((date, index) => ({
+      object_type: "TX_VESTING_EVENT",
+      id: `firing-${index}`,
+      date,
+      event_id: `event-${index}`,
+      security_id: option.security_id,
+    }));
+    const terms = {
+      ...template,
+      statements: ["0.05", "0.05", "0.05", "0.85"].map((percentage, index) => ({
+        order: index + 1,
+        percentage,
+        event_condition: { event_id: events[index % 2].event_id },
+      })),
+    };
+    const dated = {
+      ...option,
+      quantity: "1",
+      vestings: [
+        { date: dates[0], amount: "0.1" },
+        { date: dates[1], amount: "0.9" },
+      ],
+    };
+    // At scale 1, both nonzero statement allocations fall on the second date.
+    const [position] = accepted(
+      balances([...base, terms, dated, ...events], cliff),
+    ).outstanding;
+    expectQuantity(position.vestedQuantity, "1");
+    expect(position.exercisableQuantity).toBe(1n);
+  });
+
   it("keeps whole-share template rounding for integral materializations with trailing zeros", () => {
     const dated = {
       ...option,
@@ -377,6 +410,60 @@ describe("award vesting balances", () => {
       ).outstanding[0].vestedQuantity,
       "40",
     );
+  });
+
+  it("uses fractional acceleration with integral materialized rows", () => {
+    const date = "2024-02-29";
+    const dated = {
+      ...grant,
+      compensation_type: option.compensation_type,
+      exercise_price: price,
+      quantity: "5",
+      vestings: [{ date: cliff, amount: "5" }],
+    };
+    const acceleration = {
+      object_type: "TX_VESTING_ACCELERATION",
+      id: "fractional-acceleration",
+      reason_text: "Fictional recorded acceleration.",
+      date,
+      security_id: option.security_id,
+      quantity: "0.5",
+    };
+    const records = [...base, dated, acceleration];
+    const [position] = accepted(balances(records, date)).outstanding;
+    expectQuantity(position.vestedQuantity, "0.5");
+    expectQuantity(position.unvestedQuantity, "4.5");
+    expect(position.exercisableQuantity).toBe(0n);
+    expect(
+      balances([...records, ...exercise("extra", date, "1")], date),
+    ).toMatchObject({ ok: false, code: "insufficient_vested_award" });
+  });
+
+  it("keeps the precision of an exercise before later fractional evidence", () => {
+    const date = "2024-04-01";
+    const acceleration = {
+      object_type: "TX_VESTING_ACCELERATION",
+      id: "later-acceleration",
+      reason_text: "Fictional recorded acceleration.",
+      date,
+      security_id: option.security_id,
+      quantity: "0.5",
+    };
+    const result = accepted(
+      balances(
+        [
+          ...base,
+          template,
+          { ...option, quantity: "5", early_exercisable: true },
+          ...exercise("early", cliff, "3"),
+          acceleration,
+        ],
+        date,
+      ),
+    );
+    expectQuantity(result.settlements[0].vestedQuantity, "2");
+    expectQuantity(result.settlements[0].earlyExercisedQuantity, "1");
+    expectQuantity(result.stockRestrictions[0].restrictedQuantity, "0");
   });
 
   it("uses milestone evidence only through the settlement movement date", () => {
@@ -623,6 +710,67 @@ describe("award vesting balances", () => {
     },
   );
 
+  it("permits transfers through termination expiry and cancellations after it", () => {
+    const last = "2024-02-29";
+    const next = "2024-03-01";
+    const evidence = [{ ...termination, date: last }];
+    const vested = {
+      ...grant,
+      compensation_type: option.compensation_type,
+      exercise_price: price,
+      termination_exercise_windows: [
+        { ...window, period: 0, period_type: "DAYS" },
+      ],
+    };
+    const transfersOn = (date: string) => [
+      ...base,
+      vested,
+      {
+        ...vested,
+        id: "issue-successor",
+        security_id: "successor",
+        stakeholder_id: "recipient",
+        custom_id: "O-2",
+        date,
+      },
+      {
+        object_type: "TX_EQUITY_COMPENSATION_TRANSFER",
+        id: "transfer",
+        date,
+        security_id: vested.security_id,
+        quantity: vested.quantity,
+        resulting_security_ids: ["successor"],
+      },
+    ];
+    const [lastDay] = accepted(
+      balances(transfersOn(last), last, evidence),
+    ).outstanding;
+    expect(lastDay.award.issuance.security_id).toBe("successor");
+    expect(lastDay).toMatchObject({
+      expiresOn: last,
+      exercisableQuantity: 120n,
+    });
+    expect(balances(transfersOn(next), next, evidence)).toMatchObject({
+      ok: false,
+      code: "closed_exercise_window",
+      sourceId: "transfer",
+    });
+
+    const cancellation = {
+      object_type: "TX_EQUITY_COMPENSATION_CANCELLATION",
+      id: "cancel-expired",
+      date: next,
+      security_id: vested.security_id,
+      quantity: vested.quantity,
+      reason_text: "Fictional cancellation after expiration.",
+    };
+    const retired = accepted(
+      balances([...base, vested, cancellation], next, evidence),
+    );
+    expect(retired.outstanding).toEqual([]);
+    expect(retired.expired).toEqual([]);
+  });
+
   it("uses the earlier expiration, freezes stopped rights, and requires grant-specific evidence", () => {
     const dated = {
       ...option,
@@ -803,7 +951,7 @@ describe("award vesting balances", () => {
         portion: { numerator: "1", denominator: "1", remainder: true },
       })),
     };
-    const grants = Array.from({ length: 250 }, (_, index) => ({
+    const grants = Array.from({ length: 56 }, (_, index) => ({
       ...grant,
       compensation_type: option.compensation_type,
       exercise_price: price,
@@ -816,8 +964,9 @@ describe("award vesting balances", () => {
       balances([...base, terms, grants[0]], start),
     ).outstanding;
     expect(position.exercisableQuantity).toBe(120n);
-    // Each remainder searches its ancestors and descendants. Together the
-    // searches visit 89,700 edges per grant, before other schedule work.
+    // Each 300-condition grant visits 89,700 ancestry edges, merges 45,150
+    // descendants and scans 90,000 related entries. The 56 grants together
+    // exceed the work budget even before the remaining schedule passes.
     expect(balances([...base, terms, ...grants], start)).toMatchObject({
       ok: false,
       code: "calculation_limit",

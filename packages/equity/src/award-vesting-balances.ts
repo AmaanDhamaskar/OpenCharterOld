@@ -32,6 +32,7 @@ type VestingFailure = Extract<ReturnType<typeof replayVesting>, { ok: false }>;
 const zero = ExactValue.fromInteger(0n);
 const MAX_SCHEDULE_WORK = 12_000_000;
 const MAX_SCHEDULE_SLOTS = 150_000;
+const MAX_SHARE_SCALE = 10;
 // Each T64 traversal can visit one more entry when it rejects at its limit.
 const LEGACY_TRAVERSAL_LIMIT = 100_001;
 
@@ -226,12 +227,11 @@ function legacyScheduleCost(snapshot: Snapshot, termsId: string) {
 
   const edges = nextEdges + anchorEdges;
   const expansion = 1 + slots + edges;
-  // Each ancestry search can visit every edge. Remainders search both ways,
-  // then inspect the related conditions, at most one per visit plus the root.
-  const ancestry = Math.min(
-    LEGACY_TRAVERSAL_LIMIT,
-    edges * (Number(starts === 1) + 2 * remainders),
-  );
+  const searches = Number(starts === 1) + 2 * remainders;
+  const ancestryEdges = Math.min(LEGACY_TRAVERSAL_LIMIT, edges * searches);
+  // Each search visits its root and at most one new node per edge. A remainder
+  // also merges descendants and scans the union of ancestors and descendants.
+  const ancestry = 4 * ancestryEdges + searches + 2 * remainders;
   // Fixed and unresolved dates propagate once in each direction, followed by
   // a confirmation pass each way. Relative periods can hit T64's visit cap
   // and can initialize the ranges for up to 31 possible start days.
@@ -259,7 +259,7 @@ function legacyScheduleCost(snapshot: Snapshot, termsId: string) {
   const linearPasses = 12 * expansion;
   return {
     expansion,
-    work: linearPasses + 2 * ancestry + remainders + ranges + ordering,
+    work: linearPasses + ancestry + ranges + ordering,
   };
 }
 
@@ -290,17 +290,26 @@ function workPerSchedule(snapshot: Snapshot, grant: OcfIssuance) {
   return legacyScheduleCost(snapshot, termsId);
 }
 
-function materializedShareScale(grant: OcfIssuance) {
+function minimumShareScale(
+  grant: OcfIssuance,
+  evidence: readonly OcfTransaction[],
+) {
   let scale = 0;
   let quantumDenominator = 1n;
-  for (const row of recordList(grant, "vestings")) {
-    const { denominator } = ExactValue.fromDecimal(textField(row, "amount")!);
-    // T18 rejects any amount outside its supported scale. Trailing zeros
-    // disappear in the reduced denominator and leave whole-share rounding intact.
-    while (scale < 10 && quantumDenominator % denominator !== 0n) {
+  function include(amount: string) {
+    const { denominator } = ExactValue.fromDecimal(amount);
+    // T18 rejects amounts beyond its precision limit. The reduced denominator
+    // ignores trailing zeros and preserves whole-share rounding when possible.
+    while (scale < MAX_SHARE_SCALE && quantumDenominator % denominator !== 0n) {
       scale++;
       quantumDenominator *= 10n;
     }
+  }
+  for (const row of recordList(grant, "vestings"))
+    include(textField(row, "amount")!);
+  for (const transaction of evidence) {
+    if (transaction.object_type === "TX_VESTING_ACCELERATION")
+      include(textField(transaction, "quantity")!);
   }
   return scale;
 }
@@ -317,7 +326,6 @@ function makeSchedules(
       visible: number;
       terminated: boolean;
       unitCost: ReturnType<typeof workPerSchedule>;
-      shareScale: number;
       projection: Projection;
     }
   >();
@@ -345,18 +353,29 @@ function makeSchedules(
     )
       ? Math.min(9, visible)
       : 1;
-    work += resolves * (unitCost.work + visible);
-    slots += resolves * (unitCost.expansion + visible);
-    if (work > MAX_SCHEDULE_WORK || slots > MAX_SCHEDULE_SLOTS)
-      reject("calculation_limit", grant.id);
+    let shareScale: number | undefined;
+    let result: ReturnType<typeof replayVesting>;
+    for (;;) {
+      work += resolves * (unitCost.work + visible);
+      slots += resolves * (unitCost.expansion + visible);
+      if (work > MAX_SCHEDULE_WORK || slots > MAX_SCHEDULE_SLOTS)
+        reject("calculation_limit", grant.id);
 
-    const shareScale = previous?.shareScale ?? materializedShareScale(grant);
-    const result = replayVesting(
-      { ...snapshot, asOf: date, transactions: evidence },
-      id,
-      { shareScale, termination },
-    );
-    if (!result.ok) throw new ReconciliationError(result);
+      shareScale ??= minimumShareScale(grant, evidence);
+      result = replayVesting(
+        { ...snapshot, asOf: date, transactions: evidence },
+        id,
+        { shareScale, termination },
+      );
+      if (result.ok) break;
+      if (
+        result.code !== "materialization_mismatch" ||
+        shareScale === MAX_SHARE_SCALE
+      )
+        throw new ReconciliationError(result);
+      // Template rounding can require finer precision than the row amounts.
+      shareScale++;
+    }
     let total = zero;
     const through = result.value.tranches.map(({ quantity }) => {
       total = total.add(quantity);
@@ -367,7 +386,6 @@ function makeSchedules(
       visible,
       terminated,
       unitCost,
-      shareScale,
       projection,
     });
     return projection;
@@ -469,9 +487,12 @@ function checkMovements(
       transaction: { date, id },
     } = movement;
     const grant = source.originalIssuance;
+    const cancellation = movement.kind === "cancellation";
+    const cutoff =
+      !cancellation || movement.balance ? exerciseEnd(source, date) : undefined;
+    if (!cancellation && cutoff && date > cutoff)
+      reject("closed_exercise_window", id);
     if ("settlement" in movement) {
-      const cutoff = exerciseEnd(source, date);
-      if (cutoff && date > cutoff) reject("closed_exercise_window", id);
       const projection = scheduleAt(grant, date);
       const available = vestedAt(projection, date, source.quantity);
       settlements.push(
@@ -485,7 +506,7 @@ function checkMovements(
       movement.balance ||
       (movement.kind === "transfer" && movement.recipients.length !== 1)
     ) {
-      const vestingDate = minDate(exerciseEnd(source, date), date) ?? date;
+      const vestingDate = minDate(cutoff, date) ?? date;
       const projection = scheduleAt(grant, vestingDate);
       const available = vestedAt(projection, vestingDate, source.quantity);
       if (available.compare(ExactValue.fromInteger(source.quantity)) !== 0)
