@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T33-native-issuance |
 | Base | milestone/M2 |
 | Depends on | T32, T24, T111, T113, T132, T138, T140 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Assigned /equity/issuance with T111, T132 and T140 controls. Reuse T32 and T138 for lost acknowledgements and T77 and T29 for submission and review. T34 follows this pattern for lifecycle transactions.
 
 - in_review — PR #237 at 71d9e0c. Hosted run 49592780642 passed. Fresh review assigned on all seven issuance families, exact evidence, financing, authority changes and recovery after a lost acknowledgment.
+
+- changes_requested — Review 1 requests an explicit separate draft after a lost request, imported plan support, complete stock terms, repeat financing references and reliable evidence loading.
