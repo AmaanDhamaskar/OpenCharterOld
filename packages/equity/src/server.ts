@@ -1,4 +1,10 @@
 export {
+  buildCapTable,
+  type CapTable,
+  type CapTableDilutionPolicy,
+  type CapTableResult,
+} from "./cap-table.ts";
+export {
   decodeOcfJsonBytes,
   decodeProposalJsonBytes,
   OCF_JSON_MAX_BYTES,
