@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T32-native-objects |
 | Base | milestone/M2 |
 | Depends on | T28, T29, T77, T109, T113 |
@@ -61,3 +61,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #217 at 1dacad1. Hosted run 49572126199 passed. Fresh review round 4 assigned to verify recovery during navigation and after a lost acknowledgement, administrator decision and posting through T138.
 
 - in_review — APPROVE. Hosted run 49572126199 passed. Verified retry and navigation while pending, historical receipt after approval with one proposal and one posting, and a 9, 5, 5 share vesting schedule.
+
+- done — PR #217 squash-merged at eaa1d5c. Verified retry and navigation while pending, historical receipt after approval with one proposal and one posting, and a 9, 5, 5 share vesting schedule.
