@@ -236,7 +236,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T89](M2/M2-T89-stock-vesting.md) | Reconcile restricted stock and inherited vesting evidence | todo | `task/M2-T89-stock-vesting` | 0 | Wait for T16, T18, T75. |
 | [M2-T90](M2/M2-T90-grant-valuations.md) | Check option grants against dated class valuations | in_review | `task/M2-T90-grant-valuations` | 0 | PR #164 at e27eefc. Hosted run 49458758374 passed. Fresh independent review assigned. |
 | [M2-T91](M2/M2-T91-trace-fixture.md) | Isolate the development trace fixture from concurrent cache changes | done | `task/M2-T91-trace-fixture` | 1 | PR #163 squash-merged at fb4e0e4. The fixture excludes the live cache while preserving dependency links, missing-input failures and both callback privacy tests. |
-| [M2-T92](M2/M2-T92-worker-write-receipts.md) | Reject rolled-back worker write receipts | in_progress | `task/M2-T92-worker-write-receipts` | 0 | Executor assigned PostgREST rollback and ambiguous worker write receipt handling. Keep normal scalar responses and read-only receipt recovery working. |
+| [M2-T92](M2/M2-T92-worker-write-receipts.md) | Reject rolled-back worker write receipts | in_progress | `task/M2-T92-worker-write-receipts` | 0 | PR #165 at 18483dd. Hosted verification running for scalar responses and transaction outcomes. |
 | [M2-T93](M2/M2-T93-scenario-ownership.md) | Reconcile scenario ownership snapshots and differences | in_progress | `task/M2-T93-scenario-ownership` | 0 | Executor assigned deterministic ownership comparison, conservation checks and T50 integration using T03 examples. No public exports or persistence. |
 
 ## Local verification environment

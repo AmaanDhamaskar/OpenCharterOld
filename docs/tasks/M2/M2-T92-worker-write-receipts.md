@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — T78 review identified PostgREST rollback responses. The T68 worker transport also accepts those responses. Correct before activation.
 
 - in_progress — Executor assigned PostgREST rollback and ambiguous worker write receipt handling. Keep normal scalar responses and read-only receipt recovery working.
+
+- in_progress — PR #165 at 18483dd. Hosted verification running for scalar responses and transaction outcomes.
