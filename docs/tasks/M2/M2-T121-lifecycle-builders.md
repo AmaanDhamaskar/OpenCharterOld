@@ -56,3 +56,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #198 at 2bb0af1. Hosted run 49516871925 passed. Independent review 4 assigned. Check approved same-day retirements and all earlier fixes.
 
 - changes_requested — Review 4. Orchestrator decision after reading the full diff — The full conversion path verifies principal and resolves issuance IDs but does not check the share total for a fixed-amount trigger. Perform this check in the internal convertible replay so T69 preparation, approval and execution share the same result.
+
+- changes_requested — Revised task assigned on 2bb0af1. Reconcile fixed conversion quantities inside the engine. T31 retains public API ownership.
