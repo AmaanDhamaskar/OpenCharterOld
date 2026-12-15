@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T34-native-changes |
 | Base | milestone/M2 |
 | Depends on | T33, T121, T129, T132, T138, T141 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T141 for stock results and balances, T121 for event validation, T132 for evidence and T138 for recovery. Exercise the mounted controls and approval flow.
 
 - in_progress — Assigned /equity/changes using T121, T129 and T141. Follow T33 for T132 evidence availability and T138 recovery, including a separate draft after an inconclusive submission. Verify live T77 and T29 approval and denial.
+
+- in_review — PR #240 at 4178fc5. Hosted run 49611050072 passed. Round 1 assigned to verify all eight event families, exact stock and evidence versions, and administrator approval and rejection.
