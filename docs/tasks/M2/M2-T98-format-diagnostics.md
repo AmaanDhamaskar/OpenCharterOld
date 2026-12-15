@@ -42,3 +42,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #172 at c187752. Hosted run 49468914063 passed. Round 2 assigned for configuration validation and diagnostic safety.
 
 - changes_requested — Automatic nested EditorConfig discovery can read files outside diagnostic bounds.
+
+- changes_requested — Fix 2 assigned. Disable EditorConfig discovery in diagnostics and keep repository defaults for eligible paths. Cover nested links and oversized files. Leave pnpm lint unchanged.
