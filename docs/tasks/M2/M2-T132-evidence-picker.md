@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T132-evidence-picker |
 | Base | milestone/M2 |
 | Depends on | T24, T77, T80 |
@@ -35,3 +35,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned bounded evidence selection and exact version checks for T33 and T34. No route, shell, SQL or worker changes.
 
 - in_review — PR #218 at a2cae94. Hosted run 49539164543 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 requested capped PostgREST paging and browser assertions on the mounted controlled picker. First fix queued while T30, T32, T35 and T39 occupy the four executor slots.
