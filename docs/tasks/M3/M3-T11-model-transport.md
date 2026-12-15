@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T11-model-transport |
 | Base | milestone/M3 |
 | Depends on | T06 |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Keep model transport independent of provider dialects.
+
+- in_progress — Assigned configured HTTPS model transport. Pin DNS and TLS destinations and test deadlines and denial with mocked connections only.
