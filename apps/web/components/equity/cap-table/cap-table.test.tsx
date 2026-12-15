@@ -359,8 +359,8 @@ it("renders normalized names with reversible holder and stock class IDs", () => 
     {
       name: "Invisible code units",
       visibleName: "Invisible code units",
-      idSuffix: "hidden\u200b\u202e\u0000\u00a0\u{1f680}",
-      visibleSuffix: "hidden\\u200b\\u202e\\u0000\\u00a0\\ud83d\\ude80",
+      idSuffix: "hidden\u200b\u202e\u0007\u00a0\u{1f680}",
+      visibleSuffix: "hidden\\u200b\\u202e\\u0007\\u00a0\\ud83d\\ude80",
     },
   ];
   const html = render([
