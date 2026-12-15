@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T140-convertible-fields |
 | Base | milestone/M2 |
 | Depends on | T111 |
@@ -40,3 +40,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 1 assigned on PR #231 at 92c6f58. Verify multiline conditions, descriptions and capitalization definitions through T111.
 
 - in_review — PR #231 at 757c4b0. Hosted run 49575526025 passed. Fresh review round 2 assigned to verify multiline controls and T111 output for both instruments.
+
+- changes_requested — Review 2 requests matching the 4,096-character textarea limit after multipart newline expansion. Fix queued first for T33.
