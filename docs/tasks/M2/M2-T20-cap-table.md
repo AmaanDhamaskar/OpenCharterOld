@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T20-cap-table |
 | Base | milestone/M2 |
 | Depends on | T16, T17, T18, T19, T62, T74, T75, T85, T87, T89, T103 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Reconcile current and original stock restrictions with T89. Show unresolved allocations without altering T16 outstanding balances.
 
 - todo — Use T103 for fully diluted positions and totals. Reuse its inputs and one checked replay. T20 owns the complete cap table API, issued, outstanding and as-converted views and all supporting evidence.
+
+- in_progress — Assigned the public cap table API and composition over the reviewed T89 and T103 histories. Preserve all unknowns and dated evidence. Keep arithmetic in equity.
