@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T32-native-objects |
 | Base | milestone/M2 |
 | Depends on | T28, T29, T77, T109, T113 |
@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix assigned on PR #217 at 4b13922. Retain exact preview for explicit retry. T30 owns the shared queue’s submission ID display. Test denials and distinguish inaccessible or unsupported choices.
 
 - in_review — PR #217 at 10a16ca. Hosted run 49548422630 passed. Fresh round 2 review assigned for class identities, accessible errors, lost acknowledgements and live permission checks. PR #216 now supplies submission IDs in the milestone administrator queue.
+
+- changes_requested — PR #217 round 2 requires field validation for subdivision codes and navigation-safe recovery for potentially recorded submissions.
