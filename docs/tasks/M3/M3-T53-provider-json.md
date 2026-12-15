@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T53-provider-json |
 | Base | milestone/M3 |
 | Depends on | T09, T11 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T09 needs exact usage evidence. Default JSON number conversion can discard a fractional part before schema validation.
 
 - in_progress — Implement lossless usage decoding in the guarded transport and test ambiguous reports against exact settlement bounds.
+
+- in_review — PR #256 at 39f0915. Hosted run 49669248485 passed. Independent review assigned. Verify exact integer decoding, duplicate-key denial and conservative settlement.
