@@ -11,6 +11,7 @@ export default defineConfig({
     "**/workspace.spec.ts",
     "**/directory.spec.ts",
     "**/obligations.spec.ts",
+    "**/scenario-share.spec.ts",
     "**/vault.spec.ts",
     ...(worker ? ["**/*.vault-worker.spec.ts"] : []),
     ...(extractionCompanyId ? ["**/*.vault-extraction.spec.ts"] : []),

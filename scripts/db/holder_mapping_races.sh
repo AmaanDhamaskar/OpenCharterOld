@@ -8,6 +8,8 @@ fail() { echo "$*" >&2; exit 1; }
 
 replay_migration=supabase/migrations/20261201002900_holder_replay_authority.sql
 [[ -f "$replay_migration" ]] || fail 'The holder replay migration is missing.'
+share_migration=supabase/migrations/20261201003100_scenario_shares.sql
+[[ -f "$share_migration" ]] || fail 'The scenario share migration is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail "The local Docker image $image is required."
@@ -64,7 +66,7 @@ create schema auth;
 grant usage on schema auth to authenticated, service_role;
 create table auth.users (
   id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text,
-  is_anonymous boolean not null default false
+  is_anonymous boolean not null default false, deleted_at timestamptz, banned_until timestamptz
 );
 create function auth.jwt() returns jsonb language sql stable as $$
   select nullif(current_setting('request.jwt.claims', true), '')::jsonb;
@@ -74,7 +76,7 @@ SQL
   for migration in supabase/migrations/*.sql; do
     cat "$migration"
     printf '\n'
-    if [[ "$migration" == "$replay_migration" ]]; then break; fi
+    if [[ "$migration" == "$share_migration" ]]; then break; fi
   done
   cat <<'SQL'
 create schema holder_race;
@@ -302,3 +304,90 @@ select holder_race.expect_denial('select public.read_holder_mapping(null,null,nu
 rollback;
 SQL
 echo 'Holder mapping and replay races passed for concurrent decisions, grants, Auth verification, postings and transaction isolation.'
+
+# Share races use separate synthetic grants in the same disposable database.
+sql setup >/dev/null 2>&1 <<'SQL' || fail 'Could not seed the disposable scenario share fixtures.'
+insert into auth.users (id, email_confirmed_at)
+select md5('share-' || who)::uuid, now() from unnest(array['admin', 'owner', 'recipient', 'finance']) as x(who);
+insert into public.companies (id, name) values (md5('share-home')::uuid, 'Fictional Share Company');
+insert into public.memberships (company_id, user_id, id, role, workspace_scopes, updated_at)
+select md5('share-home')::uuid, md5('share-' || who)::uuid, md5('share-' || who || '-grant')::uuid, role,
+  case when role = 'admin' then '{}'::text[] else array['equity'] end, '2026-02-03T04:05:06.123456Z'
+from (values ('admin', 'admin'), ('owner', 'member'), ('recipient', 'counsel'), ('finance', 'finance')) as x(who, role);
+
+insert into public.scenarios (company_id, id, owner_id, owner_membership_id, owner_membership_updated_at,
+  submission_id, name, ledger_revision, envelope)
+values (md5('share-home')::uuid, md5('share-scenario')::uuid, md5('share-owner')::uuid,
+  md5('share-owner-grant')::uuid, '2026-02-03T04:05:06.123456Z', md5('share-submission')::uuid,
+  'Fictional Share Plan', 0, '{"version":1,"engine_version":"fixture-v1","inputs":{"price":"1.25"}}');
+
+create function holder_race.share_call(p_operation text, p_actor text, p_request text, p_review jsonb default null)
+returns jsonb language plpgsql as $$
+declare
+  company_id uuid := md5('share-home')::uuid;
+  actor_grant uuid := md5('share-' || p_actor || '-grant')::uuid;
+  grant_version timestamptz := '2026-02-03T04:05:06.123456Z';
+  request_id uuid := md5('share-' || p_request)::uuid;
+  result jsonb;
+begin
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('sub', md5('share-' || p_actor)::uuid, 'is_anonymous', false)::text, true);
+  set local role authenticated;
+  case p_operation
+    when 'request' then
+      result := public.request_scenario_share(company_id, actor_grant, grant_version, request_id,
+        md5('share-scenario')::uuid, 'fixture-v1', 0,
+        md5('share-' || p_request)::uuid, md5('share-' || p_request || '-grant')::uuid,
+        grant_version, clock_timestamp() + interval '1 hour');
+    when 'approve' then
+      result := to_jsonb(public.approve_scenario_share(company_id, actor_grant, grant_version, request_id, p_review));
+    when 'open' then
+      result := public.open_shared_scenario(company_id, actor_grant, grant_version, request_id);
+      if result #>> '{envelope,inputs,price}' is distinct from '1.25' then
+        raise exception 'Unexpected share projection';
+      end if;
+    when 'revoke' then
+      perform public.revoke_scenario_share(company_id, actor_grant, grant_version, request_id);
+  end case;
+  reset role;
+  return result;
+end;
+$$;
+
+create table holder_race.scenario_share_scopes as
+  select who, holder_race.share_call('request', 'owner', who) as scope
+  from unnest(array['recipient', 'finance']) as recipients(who);
+SQL
+
+approve_recipient="select holder_race.share_call('approve', 'admin', 'recipient',
+  (select scope from holder_race.scenario_share_scopes where who = 'recipient'))"
+open_recipient="select holder_race.share_call('open', 'recipient', 'recipient')"
+revoke_recipient="select holder_race.share_call('revoke', 'owner', 'recipient')"
+approve_finance="select holder_race.share_call('approve', 'admin', 'finance',
+  (select scope from holder_race.scenario_share_scopes where who = 'finance'))"
+
+race 'a waiting scenario read sees the committed approval' "$approve_recipient;" "$open_recipient;"
+race 'a waiting scenario read rechecks the approver Auth user' \
+  "update auth.users set email_confirmed_at = null where id = md5('share-admin')::uuid;" \
+  "$open_recipient;" rollback
+race 'a waiting scenario approval rejects the changed recipient grant' \
+  "update public.memberships set workspace_scopes = '{}' where id = md5('share-finance-grant')::uuid;" \
+  "select holder_race.expect_denial(\$q\$$approve_finance\$q\$, '42501', 'Scenario share authority unavailable');"
+race 'a waiting scenario read rejects the committed revocation' "$revoke_recipient;" \
+  "select holder_race.expect_denial(\$q\$$open_recipient\$q\$, 'P0002', 'Scenario share unavailable');"
+
+sql observer >/dev/null 2>&1 <<'SQL' || fail 'Unexpected scenario sharing race decisions or audits.'
+do $$
+begin
+  if (select count(*) from opencharter_private.scenario_share_decisions
+      where company_id = md5('share-home')::uuid) <> 2
+    or (select count(*) from public.audit_log
+      where company_id = md5('share-home')::uuid and action = 'equity.scenario.share.opened') <> 2
+    or exists (select 1 from public.equity_postings where company_id = md5('share-home')::uuid)
+  then
+    raise exception 'Unexpected scenario share race state';
+  end if;
+end;
+$$;
+SQL
+echo 'Scenario share races passed for approval, Auth verification, current grants and revocation.'
