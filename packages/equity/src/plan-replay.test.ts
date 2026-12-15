@@ -531,13 +531,16 @@ it("restates a dated reserve, earlier credit and unused disposal capacity while 
 });
 
 const preferred = { ...common, id: "preferred", name: "Fictional Preferred" };
-const multiClass = [
+const multiClassBase = [
   ...base.map((record) =>
     record.id === "plan-a"
       ? { ...record, stock_class_ids: ["common", "preferred"] }
       : record,
   ),
   preferred,
+];
+const multiClass = [
+  ...multiClassBase,
   { ...rsa, quantity: "10" },
   {
     ...stock("preferred-plan-stock", "20"),
@@ -610,6 +613,124 @@ it("denies a return from a split class into a plan without comparable units", ()
     ok: false,
     code: "unresolved_plan_split",
     sourceId: "return-preferred",
+  });
+});
+
+it.each([first, second, third])(
+  "checks return units for a destination plan approved on %s",
+  (approvalDate) => {
+    const input = [
+      ...base.map((record) =>
+        record.id === "plan-b"
+          ? {
+              ...record,
+              stock_class_id: "preferred",
+              board_approval_date: approvalDate,
+              initial_shares_reserved: approvalDate === first ? "100" : "200",
+            }
+          : record,
+      ),
+      preferred,
+      stock("unsplit-common", "10"),
+      {
+        ...movement("cancel-common", first, "unsplit-common", "10"),
+        object_type: "TX_STOCK_CANCELLATION",
+        reason_text: "Fictional cancellation.",
+      },
+      split("preferred-split", "2", "1", "preferred"),
+      {
+        ...stock("split-preferred", "20", second),
+        stock_class_id: "preferred",
+      },
+      {
+        ...movement("cancel-split-preferred", third, "split-preferred", "20"),
+        object_type: "TX_STOCK_CANCELLATION",
+        reason_text: "Fictional cancellation.",
+      },
+    ];
+    const incompatible = poolReturn(
+      "return-unsplit-common",
+      third,
+      "unsplit-common",
+      "10",
+      "plan-b",
+    );
+    expect(run([...input, incompatible], third)).toMatchObject({
+      ok: false,
+      code: "unresolved_plan_split",
+      sourceId: incompatible.id,
+    });
+
+    const compatible = poolReturn(
+      "return-split-preferred",
+      third,
+      "split-preferred",
+      "20",
+      "plan-b",
+    );
+    const [, plan] = valueOf([...input, compatible], third);
+    expect(plan).toMatchObject({
+      authorized: 200n,
+      returned: 20n,
+      available: 220n,
+    });
+  },
+);
+
+it("converts unused classless disposal capacity by the common split factor", () => {
+  const award = { ...option("classless", "10"), stock_plan_id: "plan-a" };
+  const disposal = {
+    ...movement("cancel-classless", first, award.security_id, "10"),
+    object_type: "TX_EQUITY_COMPENSATION_CANCELLATION",
+    reason_text: "Fictional cancellation.",
+  };
+  const input = [
+    ...multiClassBase,
+    award,
+    disposal,
+    poolReturn("return-classless-before", first, award.security_id, "2"),
+    split("classless-common-split", "2", "1"),
+    split("classless-preferred-split", "4", "2", "preferred"),
+  ];
+  const [before] = valueOf(input, second);
+  expect(before).toMatchObject({
+    authorized: 200n,
+    charged: 20n,
+    returned: 4n,
+    committed: 16n,
+    available: 184n,
+  });
+
+  const full = poolReturn(
+    "return-classless-full",
+    third,
+    award.security_id,
+    "16",
+  );
+  const [after] = valueOf([...input, full], third);
+  expect(after).toMatchObject({
+    authorized: 200n,
+    charged: 20n,
+    returned: 20n,
+    committed: 0n,
+    available: 200n,
+  });
+  expect(after.history[2].changes[0]).toMatchObject({
+    kind: "return",
+    originalGrant: { id: award.id },
+    disposal: { id: disposal.id },
+  });
+
+  const excess = poolReturn(
+    "return-classless-excess",
+    third,
+    award.security_id,
+    "17",
+  );
+  expect(run([...input, excess], third)).toMatchObject({
+    ok: false,
+    code: "pool_return_exceeds_disposal",
+    sourceId: excess.id,
   });
 });
 

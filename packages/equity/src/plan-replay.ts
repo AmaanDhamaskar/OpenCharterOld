@@ -67,7 +67,6 @@ type PlanState = {
   charged: bigint;
   returned: bigint;
   unsettledAwards: bigint;
-  hasSplit: boolean;
   changes: PlanChange[];
   history: PlanDay[];
   firstOverdraw?: PlanDay;
@@ -176,7 +175,6 @@ function replay(instruments: Instruments) {
       charged: 0n,
       returned: 0n,
       unsettledAwards: 0n,
-      hasSplit: false,
       changes: [],
       history: [],
     };
@@ -193,10 +191,38 @@ function replay(instruments: Instruments) {
   const disposals = new Map<string, Disposal>();
   const changed = new Set<PlanState>();
   const classUnits = new Map<string, ExactValue>();
+  const planUnits = new Map<PlanState, ExactValue | null>();
   let splitUpdates = 0;
 
   function unitsFor(classId: string | undefined) {
     return (classId === undefined ? undefined : classUnits.get(classId)) ?? ONE;
+  }
+
+  function commonPlanUnits(plan: PlanState) {
+    const cached = planUnits.get(plan);
+    if (cached !== undefined) return cached;
+
+    let units: ExactValue | undefined;
+    for (const classId of plan.classIds) {
+      const candidate = unitsFor(classId);
+      if (units !== undefined && units.compare(candidate) !== 0) {
+        planUnits.set(plan, null);
+        return null;
+      }
+      units = candidate;
+    }
+    const common = units ?? null;
+    planUnits.set(plan, common);
+    return common;
+  }
+
+  function disposalClass(
+    stockClassId: string | undefined,
+    awardPlan: PlanState | undefined,
+  ) {
+    // Every split during an active plan must apply the same ratio to all its
+    // classes, so any plan class measures the change since a classless disposal.
+    return stockClassId ?? awardPlan?.classIds.values().next().value;
   }
 
   function applySplits(date: string, transactions: readonly OcfTransaction[]) {
@@ -265,7 +291,7 @@ function replay(instruments: Instruments) {
       }
       plan.charged = convertShares(plan.charged, ratio, source);
       plan.returned = convertShares(plan.returned, ratio, source);
-      plan.hasSplit = true;
+      planUnits.delete(plan);
       plan.changes.push(
         Object.freeze({
           kind: "split",
@@ -369,15 +395,28 @@ function replay(instruments: Instruments) {
     if (!disposal)
       throw new PlanReplayError("pool_return_exceeds_disposal", transaction.id);
     const plan = plans.get(textField(transaction, "stock_plan_id")!)!;
-    const units = unitsFor(disposal.stockClassId);
-    const sourceAwardPlan = plans.get(disposal.awardPlanId ?? "");
-    if (
-      (units !== ONE || plan.hasSplit || sourceAwardPlan?.hasSplit) &&
-      (disposal.stockClassId === undefined ||
-        !plan.classIds.has(disposal.stockClassId))
-    )
-      throw new PlanReplayError("unresolved_plan_split", transaction.id);
-    if (disposal.units !== units) {
+    const { awardPlanId, stockClassId } = disposal;
+    const awardPlan =
+      awardPlanId === undefined ? undefined : plans.get(awardPlanId);
+    const units = unitsFor(disposalClass(stockClassId, awardPlan));
+    const matchesPlan =
+      stockClassId === undefined
+        ? awardPlan === plan
+        : plan.classIds.has(stockClassId);
+    if (!matchesPlan) {
+      const sourceUnits =
+        stockClassId === undefined && awardPlan !== undefined
+          ? commonPlanUnits(awardPlan)
+          : units;
+      const destinationUnits = commonPlanUnits(plan);
+      if (
+        sourceUnits === null ||
+        destinationUnits === null ||
+        sourceUnits.compare(destinationUnits) !== 0
+      )
+        throw new PlanReplayError("unresolved_plan_split", transaction.id);
+    }
+    if (disposal.units.compare(units) !== 0) {
       const ratio = exact(transaction, () => units.divide(disposal.units));
       disposal.remaining = convertShares(
         disposal.remaining,
@@ -417,15 +456,16 @@ function replay(instruments: Instruments) {
       case "TX_PLAN_SECURITY_CANCELLATION": {
         const movement = awardMovements.get(transaction.id)!;
         const { stockPlanId, stockClassId } = movement.source;
-        if (stockPlanId !== undefined)
-          plans.get(stockPlanId)!.unsettledAwards -= movement.quantity;
+        const awardPlan =
+          stockPlanId === undefined ? undefined : plans.get(stockPlanId);
+        if (awardPlan) awardPlan.unsettledAwards -= movement.quantity;
         disposals.set(movement.source.issuance.security_id, {
           transaction,
           issuance: movement.source.issuance,
           originalGrant: movement.source.originalIssuance,
           awardPlanId: stockPlanId,
           stockClassId,
-          units: unitsFor(stockClassId),
+          units: unitsFor(disposalClass(stockClassId, awardPlan)),
           remaining: movement.quantity,
         });
         break;
