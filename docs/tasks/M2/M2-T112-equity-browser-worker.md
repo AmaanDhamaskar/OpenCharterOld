@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T112-equity-browser-worker |
 | Base | milestone/M2 |
 | Depends on | T26, T57, T68, T92 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — The current default hosted browser suite omits the worker. T28 needs the live service without the optional document sandbox.
 
 - in_progress — Assigned default production browser coverage for the real Equity listener. Preserve vault opt-in, key isolation and all existing verification checks.
+
+- in_review — PR #189 at f7093e8. Hosted run 49492591333 passed. Fresh independent review assigned.
