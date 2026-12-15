@@ -34,7 +34,7 @@ function parse(body: Uint8Array) {
 
 it("retains the original ordered names and exact OCF bytes", async () => {
   const input = [files[0], ...files.slice(1).reverse()];
-  expect(await parse(frame(input))).toEqual(input);
+  expect((await parse(frame(input))).files).toEqual(input);
 });
 
 it("rejects hostile names, duplicate names and ambiguous framing", async () => {

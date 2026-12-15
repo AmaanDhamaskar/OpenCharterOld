@@ -89,5 +89,5 @@ export async function readImportUpload(request: Request, signal: AbortSignal) {
   if (!decoded.ok) throw new ImportUploadError("invalid_package");
   if (decoded.value.manifestName !== files[0].name)
     throw new ImportUploadError("invalid_manifest");
-  return files;
+  return { files, decoded: decoded.value };
 }

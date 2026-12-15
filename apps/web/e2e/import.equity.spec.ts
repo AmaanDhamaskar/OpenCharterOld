@@ -12,12 +12,22 @@ function md5(bytes: Buffer) {
   return createHash("md5").update(bytes).digest("hex");
 }
 
-async function chooseFiles(page: Page, price = exactPrice) {
+async function chooseFiles(
+  page: Page,
+  { price = exactPrice, missingReference = false } = {},
+) {
   const manifest = await readFile(join(directory, "manifest.json"), "utf8");
   const transactions = await readFile(join(directory, "transactions.json"));
-  const precise = Buffer.from(
-    transactions.toString().replace('"0.00010"', JSON.stringify(price)),
-  );
+  let updated = transactions
+    .toString()
+    .replace('"0.00010"', JSON.stringify(price));
+  if (missingReference) {
+    updated = updated.replace(
+      '"stakeholder_id": "lumen-holder-founder-a"',
+      '"stakeholder_id": "synthetic-missing-holder"',
+    );
+  }
+  const precise = Buffer.from(updated);
   await page.getByLabel("Manifest JSON file").setInputFiles({
     name: "manifest.json",
     mimeType: "application/json",
@@ -69,9 +79,23 @@ for (const decision of ["approve", "reject"] as const) {
     await expect(
       page.getByText("Select one OCF manifest and its sibling JSON files."),
     ).toBeVisible();
-    await chooseFiles(page, "0.00010000000");
+    await chooseFiles(page, { price: "0.00010000000" });
     await submit.click();
     await expect(page.getByText(/Use an OCF v1\.2\.1 export/u)).toBeVisible();
+
+    await chooseFiles(page, { missingReference: true });
+    const refused = page.waitForResponse("**/api/equity/import");
+    await submit.click();
+    expect((await refused).status()).toBe(422);
+    await expect(
+      page.getByText(/missing or incorrect ledger references/u),
+    ).toBeVisible();
+    await expect(page.getByText(/synthetic-missing-holder/u)).toHaveCount(0);
+    expect(
+      authEnvironment.query(`
+        select count(*) from public.equity_proposals where company_id = '${companyId}';
+      `),
+    ).toBe("0");
 
     await chooseFiles(page);
     const acknowledgement = page.waitForResponse(
@@ -169,3 +193,114 @@ test("a read-only finance user cannot submit an OCF import", async ({
   });
   expect(response).toBe(403);
 });
+
+const interruptions = ["cancel", "lost response", "changed grant"] as const;
+
+for (const interruption of interruptions) {
+  test(`reconcile an OCF upload after ${interruption}`, async ({
+    page,
+    createCompany,
+    createUser,
+    authEnvironment,
+  }) => {
+    test.setTimeout(90_000);
+    const companyId = await createCompany("Fictional OCF Retry Company");
+    const admin = await createUser({
+      companyId,
+      role: "admin",
+      workspaceScopes: [],
+    });
+    await signIn(page, admin);
+    await page.goto(importPath);
+    await chooseFiles(page);
+
+    // The real route and worker record the proposal before delivery is interrupted.
+    const recorded = Promise.withResolvers<number>();
+    const release = Promise.withResolvers<void>();
+    await page.route(
+      "**/api/equity/import",
+      async (route) => {
+        try {
+          const response = await route.fetch();
+          recorded.resolve(response.status());
+          if (interruption === "cancel") await release.promise;
+        } catch {
+          recorded.reject(new Error("The real upload failed."));
+        } finally {
+          await route.abort().catch(() => {});
+        }
+      },
+      { times: 1 },
+    );
+    await page.getByRole("button", { name: "Submit for review" }).click();
+    const uncertain = page.getByText(/Import outcome unconfirmed/u);
+    try {
+      expect(await recorded.promise).toBe(201);
+      if (interruption === "cancel") {
+        await page.getByRole("button", { name: "Cancel upload" }).click();
+        await expect(uncertain).toBeVisible();
+      }
+    } finally {
+      release.resolve();
+    }
+    await expect(uncertain).toBeVisible();
+    const submission = page.getByText(/^Submission [a-f0-9-]{36}$/u);
+    const submissionId = await submission.locator("span").textContent();
+    if (!submissionId || !/^[a-f0-9-]{36}$/u.test(submissionId))
+      throw new Error("The interrupted import was missing its submission ID.");
+
+    await page.getByRole("link", { name: "Open posting review" }).click();
+    const row = page.getByRole("listitem").filter({ hasText: submissionId });
+    await expect(row).toHaveCount(1);
+    const requestId = await row
+      .getByText(/^Request [a-f0-9-]{36}$/u)
+      .locator("span")
+      .textContent();
+    if (!requestId || !/^[a-f0-9-]{36}$/u.test(requestId))
+      throw new Error("The authorized review queue was missing the request ID.");
+
+    await page.goto(importPath);
+    if (interruption === "changed grant") {
+      authEnvironment.query(`
+        update public.memberships set updated_at = updated_at
+        where company_id = '${companyId}' and user_id = '${admin.id}';
+      `);
+    }
+    await page.reload();
+    await expect(submission).toHaveText(`Submission ${submissionId}`);
+    const retry = page.getByRole("button", { name: "Retry exact submission" });
+    if (interruption === "changed grant") {
+      await expect(retry).toBeDisabled();
+      await expect(
+        page.getByText(/original Equity access and ledger revision/u),
+      ).toBeVisible();
+    } else {
+      const uploaded: string[] = [];
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/api/equity/import") {
+          uploaded.push(request.headers()["x-equity-submission"]);
+        }
+      });
+      await chooseFiles(page, { price: "0.0002000000" });
+      await retry.click();
+      await expect(
+        page.getByText(/Select the original manifest and unchanged files/u),
+      ).toBeVisible();
+      expect(uploaded).toEqual([]);
+
+      await chooseFiles(page);
+      await retry.click();
+      const confirmed = page.getByText(/Import pending administrator review/u);
+      await expect(confirmed.locator("span")).toHaveText(requestId, {
+        timeout: 45_000,
+      });
+      expect(uploaded).toEqual([submissionId]);
+    }
+
+    expect(
+      authEnvironment.query(`
+        select count(*) from public.equity_proposals where company_id = '${companyId}';
+      `),
+    ).toBe("1");
+  });
+}

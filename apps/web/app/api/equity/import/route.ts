@@ -1,10 +1,12 @@
 import "server-only";
 
+import { previewEquityPosting } from "@opencharter/equity/server";
 import { z } from "zod";
 import { appOrigin } from "../../../../lib/auth/config";
 import {
   importBodyLimit,
   importMediaType,
+  importStatusCodes,
   type ImportCode,
 } from "../../../../lib/equity/import-contract";
 import { readImportSelection } from "../../../../lib/equity/import-selection";
@@ -27,29 +29,18 @@ const identity = z.strictObject({
     .regex(/^[0-9a-f]+$/u),
   submissionId: z.uuid().refine((id) => id === id.toLowerCase()),
 });
-const statusCodes: Record<ImportCode, number> = {
-  invalid_request: 400,
-  invalid_files: 400,
-  invalid_package: 400,
-  invalid_manifest: 400,
-  unauthenticated: 401,
-  forbidden: 403,
-  changed: 409,
-  posted: 409,
-  cancelled: 408,
-  timeout: 408,
-  unavailable: 503,
-  uncertain: 503,
-};
 const headers = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
 };
 
 export async function POST(request: Request) {
-  function fail(code: ImportCode) {
+  function fail(code: ImportCode, submissionId?: string) {
     if (!request.bodyUsed) void request.body?.cancel().catch(() => {});
-    return Response.json({ code }, { status: statusCodes[code], headers });
+    return Response.json(
+      { code, submissionId },
+      { status: importStatusCodes[code], headers },
+    );
   }
 
   const origin = appOrigin();
@@ -82,38 +73,73 @@ export async function POST(request: Request) {
   });
   if (!parsed.success) return fail("invalid_request");
 
+  const { submissionId } = parsed.data;
+  const refuse = (code: ImportCode) => fail(code, submissionId);
   const deadline = AbortSignal.timeout(20_000);
   const uploadSignal = AbortSignal.any([request.signal, deadline]);
+  let handedOff = false;
   try {
-    const { selection, digest } = await readImportSelection(uploadSignal);
-    if (parsed.data.digest !== digest) return fail("changed");
-    if (selection.revision !== "0") return fail("posted");
+    const { snapshot, selection, digest } =
+      await readImportSelection(uploadSignal);
+    if (parsed.data.digest !== digest) return refuse("changed");
+    if (selection.revision !== "0") return refuse("posted");
 
-    const files = await readImportUpload(request, uploadSignal);
+    const { files, decoded } = await readImportUpload(request, uploadSignal);
+    uploadSignal.throwIfAborted();
+    const preview = previewEquityPosting(
+      snapshot,
+      {
+        stage: "prepare",
+        draft: {
+          companyId: selection.companyId,
+          expectedRevision: selection.revision,
+          intent: "import_ocf",
+          source: "external",
+          objects: decoded.objects,
+          evidence: [],
+          importContext: decoded.importContext,
+        },
+      },
+      decoded.manifest,
+    );
+    uploadSignal.throwIfAborted();
+    if (!preview.ok) {
+      if (preview.code === "snapshot_mismatch") return refuse("changed");
+      return refuse(
+        preview.code === "missing_reference" ||
+          preview.code === "wrong_reference_type"
+          ? "invalid_references"
+          : "invalid_history",
+      );
+    }
+
+    handedOff = true;
     const { receipt } = await submitEquityProposal(
       {
         kind: "import",
         selection,
-        submissionId: parsed.data.submissionId,
+        submissionId,
         files,
         evidence: [],
       },
       request.signal,
     );
     return Response.json(
-      { requestId: receipt.request_id },
+      { requestId: receipt.request_id, submissionId },
       { status: 201, headers },
     );
   } catch (error) {
-    if (error instanceof EquityProposalSubmissionError) return fail(error.code);
-    if (request.signal.aborted) return fail("cancelled");
-    if (deadline.aborted) return fail("timeout");
+    if (error instanceof EquityProposalSubmissionError)
+      return refuse(error.code);
+    if (handedOff) return refuse("uncertain");
+    if (request.signal.aborted) return refuse("cancelled");
+    if (deadline.aborted) return refuse("timeout");
     if (
       error instanceof ImportUploadError ||
       error instanceof EquityLedgerReadError
     ) {
-      return fail(error.code);
+      return refuse(error.code);
     }
-    return fail("unavailable");
+    return refuse("unavailable");
   }
 }

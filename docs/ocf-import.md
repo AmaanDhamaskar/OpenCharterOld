@@ -12,8 +12,11 @@ The package parser also enforces the ledger and import metadata limits.
 
 Imports create the first revision of an empty ledger. Once the company has posted a revision,
 the import cannot replace it, append to it or merge conflicting IDs. A proposal retains the
-issuer, exact decimal strings and import metadata from the validated package. The worker
-revalidates the package and resulting ledger before it records the proposal.
+issuer, exact decimal strings and import metadata from the validated package. Before dispatch,
+the web server validates the proposed history against the bound ledger snapshot using
+[the shared posting preview](equity-preview.md). Correct missing references or invalid history
+in the source records, then export a complete file set. The worker independently validates the
+package and resulting ledger before it records the proposal.
 
 A current administrator opens the pending request at `/equity/review` and checks the exact
 objects, ledger consequences, completed financings and transaction evidence before approving
@@ -21,16 +24,25 @@ or rejecting it. The import supplies no vault instrument or consent links. The r
 missing evidence separately from the administrator's posting decision. Approval uses the
 existing atomic posting operation. Rejection closes the request without a ledger write.
 
-Clear the selection to cancel before submission. An interrupted upload can leave the outcome
-unconfirmed if the submission reached the worker. In that case, keep the submission ID and
-ask an administrator to verify the authorized review record before submitting again. An
-absent pending request alone does not establish the outcome.
+Clear the selection to cancel before submission. Cancel upload stops waiting for the server.
+An interrupted upload or lost acknowledgement can leave the outcome unconfirmed. A company
+administrator can match the submission ID to the request ID in the authorized review queue.
+An absent pending request alone does not establish the outcome.
+
+In the same browser tab, including after a reload, reselect the original manifest and unchanged
+JSON files and choose **Retry exact submission**. A retry requires the original actor, company,
+grant and ledger revision. The worker can return the original request ID for an exact retry.
+The tab keeps only the submission ID, selection digest and a SHA-256 fingerprint of the upload
+framing and bytes salted with the submission ID. File names, contents and session credentials
+stay out of browser storage. The recovery details expire when the browser discards the tab's
+session storage.
 
 The same-origin `POST /api/equity/import` upload accepts a bounded UTF-8 JSON descriptor line
 with the ordered file names and byte lengths, followed by the original file bytes in that
 order. The manifest is first. The route checks the page's grant and ledger selection with
-the current session and submits through [the T77 entry point](equity-submission.md). The
-submission ID stays fixed for the current selection on explicit retries after confirmed
-pre-dispatch failures. No dependencies or configuration were added. The web route uses the
+the current session and submits through [the T77 entry point](equity-submission.md). The browser
+sorts sibling file names for stable framing across reselections. Application acknowledgements
+and errors after request identification include the submission ID for matching. No dependencies
+or configuration were added. The web route uses the
 existing Next.js 16.4.6 and Zod 4.6.7 dependencies (MIT) and the pinned official OCF schemas
 under their existing Schema and Documentation License.

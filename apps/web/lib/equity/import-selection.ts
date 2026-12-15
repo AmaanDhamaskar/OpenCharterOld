@@ -1,9 +1,13 @@
 import "server-only";
 
 import { getEquityPermissions } from "@opencharter/core";
+import { decodeProposalJsonBytes } from "@opencharter/equity/server";
 import { createHash } from "node:crypto";
 import { getEquityLedgerSession } from "../auth/session";
-import { EquityLedgerReadError, readBoundEquityLedger } from "./ledger-read";
+import {
+  EquityLedgerReadError,
+  readBoundEquityLedgerWithEvidence,
+} from "./ledger-read";
 
 export async function readImportSelection(signal: AbortSignal) {
   const session = await getEquityLedgerSession(signal, () =>
@@ -13,8 +17,9 @@ export async function readImportSelection(signal: AbortSignal) {
     throw new EquityLedgerReadError(session.status);
 
   const { companyId, userId } = session;
-  const { selection } = await readBoundEquityLedger(
+  const { snapshot, selection } = await readBoundEquityLedgerWithEvidence(
     { mode: "initial", companyId, userId },
+    decodeProposalJsonBytes,
     signal,
   );
   const { membershipId, membershipUpdatedAt, role, workspaceScopes, revision } =
@@ -41,5 +46,17 @@ export async function readImportSelection(signal: AbortSignal) {
     )
     .digest("hex");
 
-  return { selection, digest, canReview: permissions.canApproveLedgerChange };
+  const retryScope = createHash("sha256")
+    .update(
+      JSON.stringify(["opencharter.equity.import.retry.v1", companyId, userId]),
+    )
+    .digest("hex");
+
+  return {
+    snapshot,
+    selection,
+    digest,
+    retryScope,
+    canReview: permissions.canApproveLedgerChange,
+  };
 }

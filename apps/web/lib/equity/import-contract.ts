@@ -11,6 +11,10 @@ export const importMessages = {
     "Use unique, portable JSON file names and stay within the file and package limits.",
   invalid_package:
     "Use an OCF v1.2.1 export with valid UTF-8 and every unchanged file listed in its manifest.",
+  invalid_references:
+    "The OCF package has missing or incorrect ledger references. Correct the source records and export the full file set again.",
+  invalid_history:
+    "The OCF package could not produce a valid ledger. Check the source history and export the full file set again.",
   invalid_manifest: "Select the OCF manifest in the manifest field.",
   unauthenticated: "Sign in again before submitting an import.",
   forbidden: "Your current access does not allow Equity imports.",
@@ -20,10 +24,27 @@ export const importMessages = {
   timeout: "The import timed out before dispatch. Try again.",
   unavailable: "Equity import is unavailable. Try again.",
   uncertain:
-    "Import outcome unconfirmed. Ask a company administrator to verify the review record before submitting again.",
+    "Import outcome unconfirmed. Ask a company administrator to check the review queue for this submission.",
 } as const;
 
 export type ImportCode = keyof typeof importMessages;
+
+export const importStatusCodes: Record<ImportCode, number> = {
+  invalid_request: 400,
+  invalid_files: 400,
+  invalid_package: 400,
+  invalid_references: 422,
+  invalid_history: 422,
+  invalid_manifest: 400,
+  unauthenticated: 401,
+  forbidden: 403,
+  changed: 409,
+  posted: 409,
+  cancelled: 408,
+  timeout: 408,
+  unavailable: 503,
+  uncertain: 503,
+};
 
 const fileName = /^[A-Z0-9][A-Z0-9_-]*(?:\.[A-Z0-9][A-Z0-9_-]*)*$/i;
 
