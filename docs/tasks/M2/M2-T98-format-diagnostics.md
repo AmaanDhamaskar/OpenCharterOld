@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T98-format-diagnostics |
 | Base | milestone/M2 |
 | Depends on | T91 |
@@ -44,3 +44,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Automatic nested EditorConfig discovery can read files outside diagnostic bounds.
 
 - changes_requested — Fix 2 assigned. Disable EditorConfig discovery in diagnostics and keep repository defaults for eligible paths. Cover nested links and oversized files. Leave pnpm lint unchanged.
+
+- in_review — PR #172 at 7c6f0b6. Hosted run 49470836177 passed. Round 3 assigned for disabled EditorConfig discovery.
