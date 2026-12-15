@@ -1,6 +1,12 @@
 import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
-import { readModelCredential, readModelSettings } from "./index";
+import { reserveModelUsage } from "../usage/index.ts";
+import {
+  readModelBillingEvidence,
+  readModelCredential,
+  readModelSettings,
+  type ModelTask,
+} from "./index.ts";
 
 const demoEnv = {
   LLM_ENABLED: "1",
@@ -236,5 +242,186 @@ describe("readModelSettings", () => {
         LLM_BASE_URL: url,
       }),
     ).toThrow(/^Invalid model configuration for LLM_BASE_URL\.$/);
+  });
+});
+
+describe("readModelBillingEvidence", () => {
+  const billable = {
+    LLM_MAX_BILLABLE_INPUT_TOKENS: "100",
+    LLM_MAX_BILLABLE_OUTPUT_TOKENS: "20",
+  };
+  const reasoningRoute = {
+    LLM_PROVIDER_REASONING: demoEnv.LLM_PROVIDER,
+    LLM_MODEL_REASONING: demoEnv.LLM_MODEL,
+    LLM_API_KEY_REASONING: "mock-reasoning-credential",
+    LLM_INPUT_USD_PER_MILLION_TOKENS_REASONING: "4",
+    LLM_OUTPUT_USD_PER_MILLION_TOKENS_REASONING: "8",
+  };
+
+  it("provides no evidence for disabled settings or an absent pair", () => {
+    const disabled = readModelSettings({ ...billable, LLM_ENABLED: "0" });
+    const absent = readModelSettings(demoEnv);
+    const blank = readModelSettings({
+      ...demoEnv,
+      LLM_MAX_BILLABLE_INPUT_TOKENS: "",
+      LLM_MAX_BILLABLE_OUTPUT_TOKENS: "",
+    });
+    expect(absent.enabled).toBe(true);
+    expect(blank.enabled).toBe(true);
+    for (const settings of [disabled, absent, blank]) {
+      expect(readModelBillingEvidence(settings, "default")).toBeUndefined();
+    }
+  });
+
+  it.each(["INPUT", "OUTPUT"])("requires a pair when %s is set", (side) => {
+    const missing = side === "INPUT" ? "OUTPUT" : "INPUT";
+    expect(() =>
+      readModelSettings({
+        ...demoEnv,
+        ["LLM_MAX_BILLABLE_" + side + "_TOKENS"]: "42",
+      }),
+    ).toThrow(
+      `Invalid model configuration for LLM_MAX_BILLABLE_${missing}_TOKENS.`,
+    );
+  });
+
+  it.each(["0", "01", "1.0", "1e3", "+1", "-1", "1\n", " ", "1000000001"])(
+    "rejects malformed and out-of-range route ceilings",
+    (value) => {
+      expect(() =>
+        readModelSettings({
+          ...demoEnv,
+          ...billable,
+          LLM_MAX_BILLABLE_INPUT_TOKENS: value,
+        }),
+      ).toThrow(
+        "Invalid model configuration for LLM_MAX_BILLABLE_INPUT_TOKENS.",
+      );
+      expect(() =>
+        readModelSettings({
+          ...demoEnv,
+          ...reasoningRoute,
+          LLM_MAX_BILLABLE_INPUT_TOKENS_REASONING: "1",
+          LLM_MAX_BILLABLE_OUTPUT_TOKENS_REASONING: value,
+        }),
+      ).toThrow(
+        "Invalid model configuration for LLM_MAX_BILLABLE_OUTPUT_TOKENS_REASONING.",
+      );
+    },
+  );
+
+  it("requires independent bounds for a fully configured override", () => {
+    const settings = readModelSettings({
+      ...demoEnv,
+      ...billable,
+      ...reasoningRoute,
+    });
+    expect(readModelBillingEvidence(settings, "default")).toBeDefined();
+    expect(readModelBillingEvidence(settings, "reasoning")).toBeUndefined();
+
+    expect(() =>
+      readModelSettings({
+        ...demoEnv,
+        ...reasoningRoute,
+        LLM_MAX_BILLABLE_INPUT_TOKENS_REASONING: "120",
+      }),
+    ).toThrow(
+      "Invalid model configuration for LLM_MAX_BILLABLE_OUTPUT_TOKENS_REASONING.",
+    );
+    expect(() =>
+      readModelSettings({
+        ...demoEnv,
+        LLM_MAX_BILLABLE_INPUT_TOKENS_REASONING: "120",
+        LLM_MAX_BILLABLE_OUTPUT_TOKENS_REASONING: "25",
+      }),
+    ).toThrow("Invalid model configuration for LLM_PROVIDER_REASONING.");
+  });
+
+  it("binds frozen evidence to each original task and route", () => {
+    const settings = readModelSettings({
+      ...demoEnv,
+      LLM_MAX_BILLABLE_INPUT_TOKENS: "1000000000",
+      LLM_MAX_BILLABLE_OUTPUT_TOKENS: "1",
+      LLM_MAX_BILLABLE_INPUT_TOKENS_DRAFTING: "",
+      LLM_MAX_BILLABLE_OUTPUT_TOKENS_DRAFTING: "",
+    });
+    if (!settings.enabled) throw new Error("Expected enabled settings.");
+
+    const tasks = ["default", "extraction", "drafting", "reasoning"] as const;
+    for (const task of tasks) {
+      const evidence = readModelBillingEvidence(settings, task);
+      if (!evidence) throw new Error("Expected billing evidence.");
+      expect(evidence.task).toBe(task);
+      expect(evidence.route).toBe(settings.routes[task]);
+      expect(evidence.route).toBe(settings.routes.default);
+      expect(evidence.bounds).toEqual({
+        input: { source: "configured-worst-case", tokens: 1_000_000_000 },
+        output: { source: "configured-worst-case", tokens: 1 },
+      });
+      for (const part of [
+        evidence,
+        evidence.route,
+        evidence.bounds,
+        evidence.bounds.input,
+        evidence.bounds.output,
+      ]) {
+        expect(Object.isFrozen(part)).toBe(true);
+      }
+    }
+    const copy = { ...settings };
+    expect(readModelBillingEvidence(copy, "default")).toBeUndefined();
+    expect(
+      readModelBillingEvidence(structuredClone(settings), "default"),
+    ).toBeUndefined();
+    expect(
+      readModelBillingEvidence(settings, "toString" as ModelTask),
+    ).toBeUndefined();
+  });
+
+  it("reserves each configured ceiling within the remaining budget", () => {
+    const settings = readModelSettings({
+      ...demoEnv,
+      ...billable,
+      ...reasoningRoute,
+      LLM_INPUT_USD_PER_MILLION_TOKENS: "2",
+      LLM_OUTPUT_USD_PER_MILLION_TOKENS: "5",
+      LLM_RUN_BUDGET_USD: "0.00068",
+      LLM_MAX_BILLABLE_INPUT_TOKENS_REASONING: "120",
+      LLM_MAX_BILLABLE_OUTPUT_TOKENS_REASONING: "25",
+    });
+    const remaining = {
+      runInputTokens: 200,
+      runOutputTokens: 40,
+      runUsdMicros: 680,
+      monthlyUsdMicros: 700,
+    };
+    const inherited = readModelBillingEvidence(settings, "extraction");
+    const override = readModelBillingEvidence(settings, "reasoning");
+    if (!inherited || !override) throw new Error("Expected billing evidence.");
+    expect(
+      reserveModelUsage(settings, "extraction", inherited, remaining),
+    ).toMatchObject({
+      kind: "reserved",
+      reservation: {
+        maximum: { inputTokens: 100, outputTokens: 20, costUsdMicros: 300 },
+      },
+    });
+    expect(
+      reserveModelUsage(settings, "reasoning", override, remaining),
+    ).toMatchObject({
+      kind: "reserved",
+      reservation: {
+        maximum: { inputTokens: 120, outputTokens: 25, costUsdMicros: 680 },
+      },
+    });
+    expect(
+      reserveModelUsage(settings, "reasoning", override, {
+        ...remaining,
+        runUsdMicros: 679,
+      }),
+    ).toEqual({ kind: "denied", reason: "limit-exceeded" });
+    expect(
+      reserveModelUsage(settings, "reasoning", inherited, remaining),
+    ).toEqual({ kind: "denied", reason: "unbounded-call" });
   });
 });

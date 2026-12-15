@@ -41,6 +41,17 @@ type ModelRoute = Readonly<
   )
 >;
 
+type BillingBound = Readonly<{
+  source: "configured-worst-case";
+  tokens: number;
+}>;
+type BillingBounds = Readonly<{ input: BillingBound; output: BillingBound }>;
+type ConfiguredRoute = Readonly<{
+  route: ModelRoute;
+  credential: string;
+  bounds: BillingBounds | undefined;
+}>;
+
 export type EnabledModelSettings = Readonly<{
   enabled: true;
   routes: Readonly<Record<ModelTask, ModelRoute>>;
@@ -58,6 +69,8 @@ const routeFields = [
   "BASE_URL",
   "INPUT_USD_PER_MILLION_TOKENS",
   "OUTPUT_USD_PER_MILLION_TOKENS",
+  "MAX_BILLABLE_INPUT_TOKENS",
+  "MAX_BILLABLE_OUTPUT_TOKENS",
 ] as const;
 type RouteField = (typeof routeFields)[number];
 
@@ -74,9 +87,9 @@ const knownKeys = new Set([
   monthlyLimitKey,
   ...tasks.flatMap((task) => routeFields.map((field) => routeKey(field, task))),
 ]);
-const credentials = new WeakMap<
+const configuredRoutes = new WeakMap<
   EnabledModelSettings,
-  Readonly<Record<ModelTask, string>>
+  Readonly<Record<ModelTask, ConfiguredRoute>>
 >();
 
 function routeKey(field: RouteField, task: ModelTask): string {
@@ -125,7 +138,25 @@ function readEndpoint(env: Environment, key: string): string {
   return url.href;
 }
 
-function readRoute(env: Environment, task: ModelTask) {
+function readBillingBounds(
+  env: Environment,
+  task: ModelTask,
+): BillingBounds | undefined {
+  const inputKey = routeKey("MAX_BILLABLE_INPUT_TOKENS", task);
+  const outputKey = routeKey("MAX_BILLABLE_OUTPUT_TOKENS", task);
+  if (read(env, inputKey) === undefined && read(env, outputKey) === undefined) {
+    return undefined;
+  }
+
+  const input = readTokens(env, inputKey);
+  const output = readTokens(env, outputKey);
+  return Object.freeze({
+    input: Object.freeze({ source: "configured-worst-case", tokens: input }),
+    output: Object.freeze({ source: "configured-worst-case", tokens: output }),
+  });
+}
+
+function readRoute(env: Environment, task: ModelTask): ConfiguredRoute {
   const baseUrlKey = routeKey("BASE_URL", task);
   const provider = validate(env, routeKey("PROVIDER", task), providerSchema);
   const model = validate(env, routeKey("MODEL", task), modelSchema);
@@ -139,6 +170,7 @@ function readRoute(env: Environment, task: ModelTask) {
     routeKey("OUTPUT_USD_PER_MILLION_TOKENS", task),
   );
 
+  const bounds = readBillingBounds(env, task);
   const common = {
     model,
     inputUsdMicrosPerMillionTokens,
@@ -149,10 +181,11 @@ function readRoute(env: Environment, task: ModelTask) {
     return {
       route: Object.freeze({ ...common, provider, baseUrl }),
       credential,
+      bounds,
     };
   }
   if (read(env, baseUrlKey) !== undefined) invalid(baseUrlKey);
-  return { route: Object.freeze({ ...common, provider }), credential };
+  return { route: Object.freeze({ ...common, provider }), credential, bounds };
 }
 
 export function readModelSettings(env: Environment): ModelSettings {
@@ -199,13 +232,18 @@ export function readModelSettings(env: Environment): ModelSettings {
     monthlyUsdMicros,
   });
 
-  credentials.set(settings, {
-    default: defaultRoute.credential,
-    extraction: extraction.credential,
-    drafting: drafting.credential,
-    reasoning: reasoning.credential,
+  configuredRoutes.set(settings, {
+    default: defaultRoute,
+    extraction,
+    drafting,
+    reasoning,
   });
   return settings;
+}
+
+function getConfiguredRoute(settings: ModelSettings, task: ModelTask) {
+  const routes = settings.enabled ? configuredRoutes.get(settings) : undefined;
+  return routes && Object.hasOwn(routes, task) ? routes[task] : undefined;
 }
 
 // Worker adapters retrieve one credential from the original settings object.
@@ -213,9 +251,21 @@ export function readModelCredential(
   settings: EnabledModelSettings,
   task: ModelTask,
 ): string {
-  const routes = credentials.get(settings);
-  if (!routes || !Object.hasOwn(routes, task)) {
-    throw new Error("Model credential is unavailable.");
-  }
-  return routes[task];
+  const configured = getConfiguredRoute(settings, task);
+  if (!configured) throw new Error("Model credential is unavailable.");
+  return configured.credential;
+}
+
+// The guard requests evidence for the exact task before reserving an attempt.
+export function readModelBillingEvidence(
+  settings: ModelSettings,
+  task: ModelTask,
+) {
+  const configured = getConfiguredRoute(settings, task);
+  if (!configured?.bounds) return undefined;
+  return Object.freeze({
+    task,
+    route: configured.route,
+    bounds: configured.bounds,
+  });
 }
