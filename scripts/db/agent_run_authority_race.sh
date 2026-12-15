@@ -6,8 +6,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 fail() { echo "$*" >&2; exit 1; }
 [[ $# -eq 0 ]] || fail 'Usage: bash scripts/db/agent_run_authority_race.sh'
 
-migration=supabase/migrations/20261201004100_agent_history.sql
-[[ -f "$migration" ]] || fail 'The agent history migration is missing.'
+migration=supabase/migrations/20261201004200_agent_budget.sql
+[[ -f "$migration" ]] || fail 'The agent budget migration is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail 'The pinned local Supabase Postgres image is required.'
@@ -238,3 +238,63 @@ SQL
 [[ "$stored_receipt" == "${appender_output[0]}" ]] ||
   fail 'The history run did not retain exactly one event matching the original receipt.'
 echo 'The overlapping history append returned the original receipt and retained one event.'
+
+budget_run=$(sql setup 2>/dev/null <<SQL
+begin;
+select set_config('request.jwt.claims', ($admin_claims)::text, true) as claims \gset
+set local role authenticated;
+select run_id from public.create_agent_run($admin_grant, md5('budget-request')::uuid);
+commit;
+SQL
+) || fail 'Could not create the competing synthetic budget run.'
+[[ "$budget_run" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ && "$budget_run" != "$history_run" ]] ||
+  fail 'The competing budget run did not return a distinct UUID.'
+
+reserving_call="public.reserve_agent_model_call($admin_grant, '$history_run', $admin_claims,
+  md5('budget-winner')::uuid, 4, 4, 60, 10, 10, 100, 100)"
+competing_call="public.reserve_agent_model_call($admin_grant, '$budget_run', $admin_claims,
+  md5('budget-contender')::uuid, 4, 4, 60, 10, 10, 100, 100)"
+
+# Each run fits on its own. Hold the first receipt until a second run reaches the lock.
+start_writer reserver "set local role service_role; select created from $reserving_call;" \
+  'The first reservation did not reach its pause before commit.'
+
+sql competing_reserver 3>&- >/dev/null 2>&1 <<SQL &
+begin;
+set local role service_role;
+do \$\$
+begin
+  perform created from $competing_call;
+  raise exception 'A competing reservation consumed the same balance';
+exception when invalid_parameter_value then
+  if sqlerrm <> 'Agent model monthly budget exhausted' then raise; end if;
+end;
+\$\$;
+commit;
+SQL
+contender_pid=$!
+wait_for_blocker competing_reserver reserver 'The competing reservation did not wait on the company budget.'
+
+printf '%s\n' 'commit;' '\q' >&3
+exec 3>&-
+wait "$writer_pid" || fail 'The original reservation could not commit.'
+writer_pid=''
+wait "$contender_pid" || fail 'The waiting reservation did not see the committed monthly charge.'
+contender_pid=''
+
+race_state=$(sql observer -v "first_run=$history_run" -v "second_run=$budget_run" 2>/dev/null <<'SQL'
+select (select count(*) from opencharter_private.agent_model_calls
+  where company_id = md5('tenant')::uuid) = 1
+  and exists (select 1 from opencharter_private.agent_model_calls
+    where company_id = md5('tenant')::uuid and run_id = :'first_run'::uuid
+      and call_id = md5('budget-winner')::uuid and state = 'reserved' and reserved_cost_usd_micros = 60)
+  and exists (select 1 from opencharter_private.agent_model_months
+    where company_id = md5('tenant')::uuid and accounted_usd_micros = 60)
+  and exists (select 1 from opencharter_private.agent_runs
+    where company_id = md5('tenant')::uuid and id = :'first_run'::uuid and reserved_cost_usd_micros = 60)
+  and exists (select 1 from opencharter_private.agent_runs
+    where company_id = md5('tenant')::uuid and id = :'second_run'::uuid and reserved_cost_usd_micros = 0);
+SQL
+) || fail 'Could not inspect the reservation race state.'
+[[ "$race_state" == t ]] || fail 'The reservation race did not leave exactly one charge and receipt.'
+echo 'Competing runs serialized and only one consumed the remaining monthly balance.'
