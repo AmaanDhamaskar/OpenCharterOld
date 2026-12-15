@@ -101,7 +101,8 @@ test("adds zero shares when the existing reserve meets the minimum", async ({
     "Raise $4m at $20m pre-money and set the option pool to exactly 5% post-money",
   );
   await propose.click();
-  await expect(page.getByRole("alert")).toContainText("supported format");
+  const ask = page.getByRole("form", { name: "Financing question" });
+  await expect(ask.getByRole("alert")).toContainText("supported format");
   await expect(review).toHaveCount(0);
 
   await input.fill(
