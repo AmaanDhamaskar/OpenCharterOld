@@ -21,7 +21,10 @@ import {
 } from "./review-proposal.ts";
 import { replayStock } from "./stock-replay.ts";
 import { reconcileTransactionEvidence } from "./transaction-evidence.ts";
-import { replayWarrants } from "./warrant-replay.ts";
+import {
+  replayWarrants,
+  type UnresolvedWarrantSettlement,
+} from "./warrant-replay.ts";
 
 type Capacity = typeof checkEquityPostingCapacity;
 export type PostingPreviewSnapshot = LedgerChecksSnapshot &
@@ -55,7 +58,11 @@ function latestLedgerDate(records: readonly OcfJsonObject[], minimum: string) {
   return asOf;
 }
 
-function replayPosting(records: readonly OcfJsonObject[], asOf: string) {
+function replayPosting(
+  records: readonly OcfJsonObject[],
+  asOf: string,
+  priorUnresolved?: UnresolvedWarrantSettlement[],
+) {
   const stock = replayStock(records, asOf);
   if (!stock.ok) return stock;
 
@@ -64,7 +71,7 @@ function replayPosting(records: readonly OcfJsonObject[], asOf: string) {
   if (!review.plans.ok) return review.plans;
   if (!review.vesting.ok) return review.vesting;
 
-  const warrants = replayWarrants(stock.value, asOf);
+  const warrants = replayWarrants(stock.value, asOf, priorUnresolved);
   if (!warrants.ok) return warrants;
 
   const financings = describeCompletedFinancings(stock.value.history.snapshot);
@@ -79,6 +86,7 @@ function replayPosting(records: readonly OcfJsonObject[], asOf: string) {
         plans: review.plans.value,
         vesting: review.vesting.value,
         warrants: warrants.value,
+        unresolvedWarrants: Object.freeze(priorUnresolved ?? []),
       },
       financings: financings.value,
     },
@@ -165,20 +173,20 @@ export function previewEquityPosting(
   if (!evidence.ok) return evidence;
 
   // T82 has revalidated all payloads against the pinned OCF schemas.
-  const exportAsOf =
+  const manifestAsOf =
     draft.intent === "import_ocf"
       ? String(draft.importContext!.as_of)
-      : exportDates.as_of;
-  const asOf = latestLedgerDate(objects, exportAsOf);
+      : "0001-01-01";
+  const asOf = latestLedgerDate(objects, manifestAsOf);
   const after = replayPosting(objects, asOf);
   if (!after.ok) return after;
 
-  // The prior revision's baseline precedes later recorded events.
+  // Compare both revisions at the same date. A proposal may settle a warrant
+  // whose recorded history left its automatic settlement open.
   const priorObjects = objects.slice(0, snapshot.objects.length);
-  const priorAsOf = priorObjects.length
-    ? latestLedgerDate(priorObjects, "0001-01-01")
+  const before = priorObjects.length
+    ? replayPosting(priorObjects, asOf, [])
     : null;
-  const before = priorAsOf ? replayPosting(priorObjects, priorAsOf) : null;
   if (before && !before.ok) return before;
 
   const added = objects.slice(snapshot.objects.length);
@@ -192,7 +200,8 @@ export function previewEquityPosting(
       revision,
       expectedRevision: snapshot.revision,
       source: draft.source,
-      priorAsOf,
+      asOf,
+      priorAsOf: before ? asOf : null,
       readerBytes,
       objects: objects as readonly Readonly<OcfJsonObject>[],
       importContext: draft.importContext as Readonly<OcfJsonObject> | null,

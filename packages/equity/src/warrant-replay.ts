@@ -52,6 +52,11 @@ interface WarrantPosition {
   readonly eligibleThrough: string | undefined;
 }
 
+export interface UnresolvedWarrantSettlement {
+  readonly position: WarrantPosition;
+  readonly settlementDate: string;
+}
+
 interface WarrantTerms {
   readonly position: WarrantPosition;
   readonly triggers: ReadonlyMap<string, Trigger>;
@@ -491,7 +496,11 @@ function changeWarrants(
   }
 }
 
-function replay(stock: StockReplay, asOf: string) {
+function replay(
+  stock: StockReplay,
+  asOf: string,
+  priorUnresolved: UnresolvedWarrantSettlement[] | undefined,
+) {
   const { snapshot } = stock.history;
   const active = new Map<string, WarrantTerms>();
   const retired = new Map<
@@ -564,8 +573,14 @@ function replay(stock: StockReplay, asOf: string) {
   for (const id of [...active.keys()].sort(compareText)) {
     const { position, triggers, automaticDate } = active.get(id)!;
     // All recorded movements on the cutoff day have now been applied.
-    if (automaticDate !== undefined && automaticDate <= asOf)
-      reject("unresolved_automatic_warrant_settlement", position.issuance);
+    if (automaticDate !== undefined && automaticDate <= asOf) {
+      if (!priorUnresolved)
+        reject("unresolved_automatic_warrant_settlement", position.issuance);
+      priorUnresolved.push(
+        Object.freeze({ position, settlementDate: automaticDate }),
+      );
+      continue;
+    }
     if (isExpired(position, asOf)) {
       expired.push(position);
       continue;
@@ -594,8 +609,15 @@ function replay(stock: StockReplay, asOf: string) {
   });
 }
 
-/** Replay warrants and their linked stock through one checked, inclusive civil date. */
-export function replayWarrants(stock: StockReplay, asOf: string) {
+/**
+ * Replay warrants and linked stock through an inclusive civil date.
+ * A posting baseline may collect open settlements after all recorded movements.
+ */
+export function replayWarrants(
+  stock: StockReplay,
+  asOf: string,
+  priorUnresolved?: UnresolvedWarrantSettlement[],
+) {
   if (stock.history.asOf !== asOf) {
     return {
       ok: false,
@@ -605,7 +627,7 @@ export function replayWarrants(stock: StockReplay, asOf: string) {
   }
 
   try {
-    return { ok: true, value: replay(stock, asOf) } as const;
+    return { ok: true, value: replay(stock, asOf, priorUnresolved) } as const;
   } catch (error) {
     if (!(error instanceof WarrantReplayError)) throw error;
     return {

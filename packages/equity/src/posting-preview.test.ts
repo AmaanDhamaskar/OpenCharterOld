@@ -9,6 +9,7 @@ import {
   type PostingPreviewSnapshot,
 } from "@opencharter/equity/server";
 import { expect, it } from "vitest";
+import classHistory from "../test/golden/class-history.json";
 import lumenTotals from "../test/golden/lumen-labs-cap-totals.json";
 import type { OcfJsonObject } from "./ocf/json-input.ts";
 
@@ -284,9 +285,16 @@ it("fails stale, duplicate, unsupported, unresolved and overspent histories", ()
   ).toMatchObject({ code: "stock_overspend" });
 });
 
-it("can add the required settlement of a previously open warrant", () => {
+function warrant(automatic: boolean) {
   const price = { currency: "USD", amount: "1.25" };
-  const warrant = {
+  const trigger = automatic
+    ? {
+        type: "AUTOMATIC_ON_DATE",
+        trigger_id: "automatic",
+        trigger_date: later,
+      }
+    : { type: "ELECTIVE_AT_WILL", trigger_id: "elective" };
+  return {
     id: "issue-warrant",
     object_type: "TX_WARRANT_ISSUANCE",
     security_id: "warrant",
@@ -301,9 +309,7 @@ it("can add the required settlement of a previously open warrant", () => {
     warrant_expiration_date: later,
     exercise_triggers: [
       {
-        type: "AUTOMATIC_ON_DATE",
-        trigger_id: "automatic",
-        trigger_date: later,
+        ...trigger,
         conversion_right: {
           type: "WARRANT_CONVERSION_RIGHT",
           converts_to_stock_class_id: "common",
@@ -315,7 +321,33 @@ it("can add the required settlement of a previously open warrant", () => {
       },
     ],
   };
-  const head = snapshot([issuer, common, holder("founder"), warrant]);
+}
+
+it("does not attribute the passage of time to an unrelated proposal", () => {
+  const head = snapshot([issuer, common, holder("founder"), warrant(false)]);
+  const exportDates = {
+    as_of: "2024-03-03",
+    generated_at: "2024-03-03T10:10:11Z",
+  };
+  const draft = native([holder("later-holder")], "1");
+  const result = accepted(
+    previewEquityPosting(head, { stage: "prepare", draft }, exportDates),
+  );
+  expect(result.asOf).toBe(dates.as_of);
+  expect(result.priorAsOf).toBe(result.asOf);
+  expect(result.effects.securities).toEqual([]);
+  expect(result.effects).toEqual(accepted(preview(draft, head)).effects);
+
+  const dated = accepted(
+    preview(native([stock("new", "1", exportDates.as_of)], "1"), head),
+  );
+  expect(dated.asOf).toBe(exportDates.as_of);
+  expect(dated.priorAsOf).toBe(dated.asOf);
+  expect(dated.effects.securities).toMatchObject([{ id: "new" }]);
+});
+
+it("reports and resolves the previously open automatic warrant settlement", () => {
+  const head = snapshot([issuer, common, holder("founder"), warrant(true)]);
   const exercise = {
     id: "exercise",
     object_type: "TX_WARRANT_EXERCISE",
@@ -327,24 +359,91 @@ it("can add the required settlement of a previously open warrant", () => {
   const result = accepted(
     preview(native([stock("settled", "5", later), exercise], "1"), head),
   );
-  expect(result.priorAsOf).toBe(dates.as_of);
+  expect(result.priorAsOf).toBe(later);
   expect(result.checks.asOf).toBe(later);
   expect(result.effects.securities).toMatchObject([
     { id: "settled", before: null, after: { kind: "stock", shares: "5" } },
     {
       id: "warrant",
-      before: { kind: "warrant", quantity: { kind: "exact", shares: "5" } },
+      before: {
+        kind: "warrant",
+        quantity: { kind: "exact", shares: "5" },
+        status: "settlement-unresolved",
+        settlementDate: later,
+      },
       after: null,
     },
   ]);
-  const resultWithoutSettlement = previewEquityPosting(
-    head,
-    { stage: "prepare", draft: native([holder("later-holder")], "1") },
-    { ...dates, as_of: later },
-  );
-  expect(resultWithoutSettlement).toMatchObject({
+  expect(
+    preview(native([stock("unrelated", "1", later)], "1"), head),
+  ).toMatchObject({
     code: "unresolved_automatic_warrant_settlement",
+    sourceId: "issue-warrant",
   });
+});
+
+it("reports the golden ratio adjustment on the class and outstanding security", () => {
+  const records = classHistory.records as readonly OcfJsonObject[];
+  const preferred = records.find(({ id }) => id === "preferred")!;
+  const adjustment = records.find(({ id }) => id === "adjust-ratio")!;
+  const head = snapshot([
+    issuer,
+    common,
+    preferred,
+    holder("founder"),
+    { ...stock("preferred-lot", "3"), stock_class_id: "preferred" },
+  ]);
+  const result = accepted(preview(native([adjustment], "1"), head));
+  const before = {
+    sourceId: "preferred",
+    ratio: classHistory.expected.conversionBefore.ratio,
+    rounding: "floor",
+    price: { amount: "2.00", currency: "USD" },
+  };
+  const after = {
+    sourceId: "adjust-ratio",
+    ratio: classHistory.expected.conversionAfter.ratio,
+    rounding: "half-away-from-zero",
+    price: { amount: "1.50", currency: "USD" },
+  };
+  expect(result.effects.stockClassConversions).toMatchObject([
+    {
+      id: "preferred",
+      before: {
+        rights: [{ targetClassId: "common", current: { mechanism: before } }],
+        ratioAdjustment: null,
+      },
+      after: {
+        rights: [{ targetClassId: "common", current: { mechanism: after } }],
+        ratioAdjustment: after,
+      },
+    },
+  ]);
+  expect(result.effects.securities).toMatchObject([
+    {
+      id: "preferred-lot",
+      before: {
+        shares: "3",
+        conversion: {
+          basisClassId: "common",
+          equivalent: "9/2",
+          roundedShares: classHistory.expected.conversionBefore.shares,
+          mechanism: before,
+        },
+      },
+      after: {
+        shares: "3",
+        conversion: {
+          basisClassId: "common",
+          equivalent: "3/2",
+          roundedShares: classHistory.expected.conversionAfter.shares,
+          mechanism: after,
+        },
+      },
+    },
+  ]);
+  expect(result.effects.plans).toEqual([]);
+  expect(result.effects.authorizations).toEqual([]);
 });
 
 it("reports exact authorization and plan exceptions as review findings", () => {
@@ -434,7 +533,7 @@ it("rejects a substituted stored row or cross-document version in a draft", () =
 });
 
 it("uses verified review and execution payloads and rejects digest substitutions", () => {
-  const head = snapshot([issuer, common, holder("founder")]);
+  const head = snapshot([issuer, common, holder("founder"), warrant(false)]);
   const objects = [stock("new", "5")];
   const evidence = [
     { ...consent, transaction_id: "issue-new", kind: "consent" },
@@ -501,8 +600,13 @@ it("uses verified review and execution payloads and rejects digest substitutions
     previewEquityPosting(head, { stage: "review", proposal: pending }, dates),
   );
   const execute = accepted(
-    previewEquityPosting(head, { stage: "execute", proposal: approved }, dates),
+    previewEquityPosting(
+      head,
+      { stage: "execute", proposal: approved },
+      { as_of: "2024-03-03", generated_at: "2024-03-03T10:10:11Z" },
+    ),
   );
+  expect(review.asOf).toBe(execute.asOf);
   expect(review.effects).toEqual(execute.effects);
   expect(review.evidence).toEqual(execute.evidence);
   expect(review.checks.findings).toEqual(

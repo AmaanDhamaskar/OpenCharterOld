@@ -22,24 +22,40 @@ original OCF payload.
 
 Use explicit `as_of` and `generated_at` for export capacity. For a native
 append after an import, use whole-second UTC `generated_at`. An initial
-import uses its original manifest dates and comments. The analysis date
-is the latest of the export civil date and the recorded effective and
-settlement dates. This checks all supplied history, including transactions
-dated after the export's civil date. The original manifest metadata remains
-as supplied. The cumulative check reserves space for retained comments after
-a native append to an import. [Capacity rules](equity-capacity.md)
+import uses its original manifest dates and comments. Both revisions use
+one comparison date, returned as `asOf`. It is the latest recorded effective
+or settlement date across the complete proposed ledger, also including
+the original manifest's `as_of` for an initial import. Caller export dates
+affect export capacity. This comparison checks all recorded history and
+produces the same effects for the same ledger and proposal at preparation,
+review and execution. The cumulative check reserves space for retained
+comments after a native append to an import. [Capacity rules](equity-capacity.md)
 
 A successful preview returns the expected and proposed revisions, the proposal
 source and import context, the cumulative reader byte count, and the original
 payload objects in storage order. Treat the inputs and returned payload
 references as immutable. Added object IDs follow batch order. Proposed
 transaction IDs follow deterministic replay order. Changes show exact before
-and after values for affected securities, plans and authorization limits.
-The prior revision uses its latest recorded effective or settlement date,
-returned as `priorAsOf`, so later settlements appear in the proposed revision.
-A null side means the position or limit is absent in that revision. The
-result also carries the complete recorded financing view and an ordered
-transaction evidence list with exact document and version pairs.
+and after values for affected securities, plans, authorization limits
+and stock class conversions. `priorAsOf` equals `asOf` when a prior revision
+exists and is null on the initial revision. A null side means the item is
+absent in that revision.
+
+`effects.stockClassConversions` shows each affected class's original and
+current conversion rights and latest ratio adjustment, with target class
+IDs, exact ratios, rounding, prices and source object IDs. The affected
+outstanding stock positions in `effects.securities` show the reporting
+basis class, exact common-share equivalent, rounded shares and mechanism
+when the terms establish one reporting basis. An unavailable reporting
+basis carries its reason.
+
+A prior warrant with an automatic settlement due on or before the comparison
+date appears with status `settlement-unresolved` and its `settlementDate` when
+the proposal closes that position. The proposed ledger still requires a
+valid recorded resolution at the cutoff. Other warrant replay failures
+remain hard errors in both revisions. The result also carries the complete
+recorded financing view and an ordered transaction evidence list with exact
+document and version pairs.
 
 A failure returns a fixed code and message and may include a source OCF ID.
 Schema, reference, capacity, replay and evidence identity failures prevent
