@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T117-ocf-download-archive |
 | Base | milestone/M2 |
 | Depends on | T12, T13, T76, T82 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #192 at 78cc0cc. Hosted run 49498234046 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49498234046 passed. Validated exact Lumen ZIP bytes, filenames, checksums and T12 re-import. T31 must await final T76 confirmation before releasing bytes.
+
+- done — PR #192 squash-merged at c6f028f. Validated exact Lumen ZIP bytes, filenames, checksums and T12 re-import. T31 must await final T76 confirmation before releasing bytes.
