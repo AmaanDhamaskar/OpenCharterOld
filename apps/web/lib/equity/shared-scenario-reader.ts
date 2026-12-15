@@ -28,7 +28,8 @@ export async function openSharedScenario(input: unknown, signal?: AbortSignal) {
 
   async function verifyWorkspaceGrant(activity: ScenarioActivity) {
     const current = await readScenarioWorkspaceGrant(session, actor, activity);
-    if (!getEquityPermissions(current).canReadLedger)
+    const { role, workspace_scopes } = current;
+    if (!getEquityPermissions({ role, workspace_scopes }).canReadLedger)
       throw new EquityLedgerReadError("forbidden");
     return current;
   }
