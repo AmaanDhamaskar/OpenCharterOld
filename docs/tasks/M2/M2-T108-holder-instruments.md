@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T108-holder-instruments |
 | Base | milestone/M2 |
 | Depends on | T24, T81, T88, T96, T106 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — T38 keeps the full ledger private and returns no document links. T39 needs a separate current check for its holder-specific links.
+
+- in_progress — Sole migration executor assigned exact holder instrument references after T106. Preserve independent vault authorization and the audited download path.
