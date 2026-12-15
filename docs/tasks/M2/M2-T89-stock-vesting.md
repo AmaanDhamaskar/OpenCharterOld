@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #170 at 401fe8f. Hosted run 49467779100 passed. Round 2 assigned after an unrelated development server timeout cleared on retry.
 
 - changes_requested — Acceleration after a split can be scaled twice. Use the share basis at the transaction date.
+
+- changes_requested — Fix 2 assigned for dated acceleration units. Cover pre-split, same-day and subsequent changes, reverse splits and exact or explicitly unsupported normalization.
