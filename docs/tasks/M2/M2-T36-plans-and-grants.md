@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T36-plans-and-grants |
 | Base | milestone/M2 |
 | Depends on | T18, T19, T21, T35 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 requires clear schedule semantics after expiry, successor transfer evidence and dated pending settlements for transferees.
 
 - changes_requested — Fix 2 assigned at 52eee56. Cover each dated transition, preserve the original terms and distinguish the current rights and obligations.
+
+- in_review — PR #222 at a86ccb9. Hosted run 49564313507 passed. Round 3 assigned for expiry, delayed settlement to a transferee and the exact transfer evidence version.
