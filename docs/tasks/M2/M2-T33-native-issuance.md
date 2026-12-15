@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T33-native-issuance |
 | Base | milestone/M2 |
 | Depends on | T32, T24, T111, T113, T132, T138, T140 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Reuse T138 and the revised T32 recovery flow with T111, T113 and T132 to avoid a duplicate after losing a response.
 
 - todo — Use T140 for SAFE and note terms. Cover its mounted interaction with the live T111 builder. Keep T132 evidence and the revised T32 and T138 recovery pattern for all native issuances.
+
+- in_progress — Assigned /equity/issuance with T111, T132 and T140 controls. Reuse T32 and T138 for lost acknowledgements and T77 and T29 for submission and review. T34 follows this pattern for lifecycle transactions.
