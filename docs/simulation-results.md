@@ -5,8 +5,10 @@ in a Server Component. Pass the successful `simulateScenario` value from
 `@opencharter/equity/server` as `result`. The view displays hypothetical
 financing and exit outcomes from one verified opening. It uses the engine’s
 display strings for prices, ownership and payouts, with exact values next to
-rounded figures. The ownership footers report both fully diluted totals.
-The financing breakdown shows the components of the change in total shares.
+rounded figures. Both ownership footers show opening and closing fully diluted
+totals and list the exact contributions from cash issuance, each conversion and
+the pool increase. The financing breakdown labels fully diluted shares after
+SAFE conversion separately from the shares issued by each SAFE.
 The holder table counts the available option pool as its own row. The class
 table includes it within its plan class.
 

@@ -34,6 +34,36 @@ function row(html: string, label: string) {
   return value.split("</tr>")[0];
 }
 
+function totalChange(html: string, before: string, after: string) {
+  const prefix =
+    '<tfoot><tr><th scope="row">Fully diluted total</th>' +
+    `<td><bdi>${before}</bdi></td><td><bdi>${after}</bdi></td><td>`;
+  expect(html).toContain(prefix);
+  return html.split(prefix)[1].split("</td>")[0];
+}
+
+function expectSeriesATotals(
+  html: string,
+  after: string,
+  cashShares: string,
+  poolShares: string,
+) {
+  expect(html).toContain(
+    "Fully diluted shares after SAFE conversion <bdi>11764705</bdi>",
+  );
+  for (const caption of ["Ownership by holder", "Ownership by class"]) {
+    const change = totalChange(table(html, caption), "10000000", after);
+    expect(change).toContain(
+      "SAFE conversion <bdi>safe-a</bdi> issued <bdi>588235</bdi> shares",
+    );
+    expect(change).toContain(
+      "SAFE conversion <bdi>safe-b</bdi> issued <bdi>1176470</bdi> shares",
+    );
+    expect(change).toContain(`Cash shares issued <bdi>${cashShares}</bdi>`);
+    expect(change).toContain(`Pool shares added <bdi>${poolShares}</bdi>`);
+  }
+}
+
 function published(increaseShares: string): SimulationInputs {
   const { capitalization: cap, currency, financing, safes } = seriesA.inputs;
   return {
@@ -115,9 +145,8 @@ it("renders exact T03 Series A prices and ownership", () => {
   expect(html).toContain(">1000000/2691941 USD<");
   const holders = table(html, "Ownership by holder");
   const classes = table(html, "Ownership by class");
-  for (const axis of [holders, classes]) {
-    expect(axis).toMatch(/<tfoot>.*>10000000<.*>17946273</);
-  }
+  // 588,235 + 1,176,470 + 4,486,568 + 1,695,000 = 7,946,273 new shares.
+  expectSeriesATotals(html, "17946273", "4486568", "1695000");
   const founder = row(holders, "founders");
   expect(founder).toContain(">92.5000%<");
   expect(founder).toContain(">51.5427%<");
@@ -139,6 +168,7 @@ it("renders exact T03 Series A prices and ownership", () => {
   const cash = table(html, "Cash allocations by holder");
   expect(row(cash, "lead")).toContain(">3589254<");
   expect(row(cash, "safe-b")).toMatch(/Pro rata within round.*>448656</);
+  expect(html).toContain("Pro rata within the base round.");
   expect(row(cash, "other-new")).toContain(">448658<");
   expect(html).not.toContain("Exit waterfall");
 });
@@ -153,7 +183,8 @@ it("reprices Series A when its fixed pool increase changes", () => {
   expect(table(html, "Ownership by holder")).toContain(">1900000<");
   const classes = table(html, "Ownership by class");
   expect(row(classes, "round-preferred")).toContain(">4521568<");
-  expect(classes).toContain(">18086273<");
+  // 588,235 + 1,176,470 + 4,521,568 + 1,800,000 = 8,086,273 new shares.
+  expectSeriesATotals(html, "18086273", "4521568", "1800000");
   expect(html).toContain(">925000000/18086273%<");
   expect(html).not.toContain(">17946273<");
 });
@@ -215,7 +246,12 @@ it("renders exact exit payouts and escapes labels", () => {
   expect(html).toContain("&lt;script&gt;example&lt;/script&gt;");
   expect(html).not.toMatch(/<(?:img|script)\b/u);
   expect(html).toContain(">10.00000000 USD<");
-  expect(html).not.toContain("Pro rata is");
+  expect(html).not.toMatch(/Pro rata (?:within|above) the base round\./);
+  expect(html).not.toContain("Participating holdings use");
+  const change = totalChange(table(html, "Ownership by holder"), "100", "110");
+  expect(change).toContain("Cash shares issued <bdi>10</bdi>");
+  expect(change).toContain("Pool shares added <bdi>0</bdi>");
+  expect(change).not.toContain("conversion");
   expect(html).not.toContain("SAFE conversions");
   expect(html).not.toContain("Note conversions");
   const payouts = table(html, "Exit payouts by class");
@@ -268,6 +304,10 @@ it("shows note interest, price and exact residuals", () => {
   ]) {
     expect(notes).toContain(`>${value}<`);
   }
+  const change = totalChange(table(html, "Ownership by class"), "100", "121");
+  expect(change).toContain(
+    "Note conversion <bdi>synthetic-note</bdi> issued <bdi>11</bdi> shares",
+  );
   expect(html).toContain("independent of note shares");
   expect(html).not.toContain("Exit waterfall");
 });

@@ -60,7 +60,8 @@ function OwnershipRow({ row, name }: { row: Row; name?: ReactNode }) {
   );
 }
 
-export function OwnershipTables({ ownership }: { ownership: Ownership }) {
+export function OwnershipTables({ result }: { result: SimulationResult }) {
+  const { ownership, financing, pool } = result;
   const { before, after, holders, classes, availablePool } = ownership;
   const poolClassId = after.availablePool.classId;
   const poolClass = classes.find(({ id }) => id === poolClassId);
@@ -73,7 +74,29 @@ export function OwnershipTables({ ownership }: { ownership: Ownership }) {
       <td>
         <bdi>{after.fullyDilutedShares}</bdi>
       </td>
-      <td />
+      <td>
+        {financing.issuances.map(({ source, shares }) => {
+          if (source.kind === "cash") {
+            return (
+              <span className={styles.secondary} key="cash">
+                Cash shares issued <bdi>{shares}</bdi>
+              </span>
+            );
+          }
+          return (
+            <span
+              className={styles.secondary}
+              key={`${source.kind}:${source.id}`}
+            >
+              {source.kind === "safe" ? "SAFE" : "Note"} conversion{" "}
+              <bdi>{source.id}</bdi> issued <bdi>{shares}</bdi> shares
+            </span>
+          );
+        })}
+        <span className={styles.secondary}>
+          Pool shares added <bdi>{pool.increaseShares}</bdi>
+        </span>
+      </td>
     </tr>
   );
   return (

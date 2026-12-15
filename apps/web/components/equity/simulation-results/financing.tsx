@@ -117,7 +117,7 @@ export function FinancingResults({ result }: { result: SimulationResult }) {
               : "The round price excludes converted SAFE shares."}
           </p>
           <p>
-            SAFE conversion share equivalents{" "}
+            Fully diluted shares after SAFE conversion{" "}
             <bdi>{financing.conversion.conversionCapitalizationShares}</bdi>
             {" · "}Unissued fractional base cash shares{" "}
             <bdi>{financing.round.unissuedFractionalBaseShares}</bdi>

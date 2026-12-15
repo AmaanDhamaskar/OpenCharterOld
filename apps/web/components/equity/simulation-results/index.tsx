@@ -36,7 +36,7 @@ export function SimulationResults({ result }: { result: SimulationResult }) {
         )}
         {" · "}Reporting class <bdi>{basisName}</bdi>
       </p>
-      <OwnershipTables ownership={ownership} />
+      <OwnershipTables result={result} />
       <FinancingResults result={result} />
       {waterfall && (
         <section className={styles.group}>
