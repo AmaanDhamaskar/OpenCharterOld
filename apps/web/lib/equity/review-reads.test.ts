@@ -13,6 +13,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getEquityWorkerSession } from "../auth/session";
 import { recordEquityDecision } from "./decision-client";
+import { recoverEquityPosting } from "./posting-status";
 import {
   readPendingEquityPage,
   readPendingEquityProposal,
@@ -1182,5 +1183,180 @@ describe("explicit Equity decisions", () => {
     });
     expect(decisionWrites()).toHaveLength(1);
     expect(worker).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("historical Equity posting status", () => {
+  const workspaceRpc = "/rest/v1/rpc/read_equity_workspace_grant";
+  const postingRpc = "/rest/v1/rpc/read_equity_posting_status";
+  const postingAttempt = {
+    ...identity,
+    intent: "post_native",
+    request_id: id(20),
+    decision_id: id(21),
+    review_sha256: "a".repeat(64),
+    batch_sha256: "b".repeat(64),
+  };
+  const postingReceipt = {
+    ...postingAttempt,
+    posting_id: id(22),
+    ledger_revision: "9007199254740994",
+    posted_at: "2026-12-14T09:00:04.999999+00:00",
+  };
+  const notConfirmed = { status: "unconfirmed" };
+
+  it("binds the scalar T56 receipt to the exact historical attempt and current authority", async () => {
+    replies.push(json(membership), json(postingReceipt), json(membership));
+    const result = await recoverEquityPosting(postingAttempt);
+    expect(result).toEqual({ status: "historical", receipt: postingReceipt });
+    expect(verify).toHaveBeenCalledTimes(2);
+    expect(requests.map(({ url }) => url)).toEqual([
+      workspaceRpc,
+      postingRpc,
+      workspaceRpc,
+    ]);
+    for (const request of requests) {
+      expect(request.method).toBe("POST");
+      expect(request.headers).toMatchObject({
+        authorization: bearer,
+        apikey: "synthetic-public-key",
+        "cache-control": "no-store, no-cache",
+        "accept-encoding": "identity",
+      });
+    }
+    const { p_expected_revision, ...scope } = rpcScope;
+    expect(JSON.parse(requests[1]!.body)).toEqual({
+      ...scope,
+      p_expected_revision,
+      p_request_id: postingAttempt.request_id,
+      p_decision_id: postingAttempt.decision_id,
+      p_intent: postingAttempt.intent,
+      p_review_sha256: postingAttempt.review_sha256,
+      p_batch_sha256: postingAttempt.batch_sha256,
+    });
+    for (const request of [requests[0]!, requests[2]!]) {
+      expect(JSON.parse(request.body)).toEqual({
+        ...scope,
+        p_actor_id: actorId,
+      });
+    }
+  });
+
+  it.each([
+    ["absent", null],
+    ["partial", { ...postingReceipt, posting_id: undefined }],
+    ["foreign actor", { ...postingReceipt, actor_id: id(101) }],
+    ["foreign company", { ...postingReceipt, company_id: id(102) }],
+    ["replacement grant", { ...postingReceipt, membership_id: id(103) }],
+    [
+      "changed grant version",
+      {
+        ...postingReceipt,
+        membership_updated_at: "2026-12-14T09:00:01.000008+00:00",
+      },
+    ],
+    ["changed request", { ...postingReceipt, request_id: id(104) }],
+    ["changed approval", { ...postingReceipt, decision_id: id(105) }],
+    ["changed intent", { ...postingReceipt, intent: "import_ocf" }],
+    ["changed review", { ...postingReceipt, review_sha256: "c".repeat(64) }],
+    ["changed batch", { ...postingReceipt, batch_sha256: "d".repeat(64) }],
+    ["nonconsecutive revision", { ...postingReceipt, ledger_revision: "7" }],
+    ["numeric revision", { ...postingReceipt, ledger_revision: 1 }],
+    ["extra fields", { ...postingReceipt, objects: [] }],
+    ["wrapped row", [postingReceipt]],
+  ])("keeps %s responses unconfirmed", async (_label, response) => {
+    replies.push(json(membership), json(response));
+    expect(await recoverEquityPosting(postingAttempt)).toEqual(notConfirmed);
+    expect(requests.map(({ url }) => url)).toEqual([workspaceRpc, postingRpc]);
+  });
+
+  it.each([
+    json(postgrestError("42501"), 403),
+    json(null, 307, { Location: "/unexpected" }),
+    json(postingReceipt, 206),
+    json(postingReceipt, 200, { "Content-Range": "0-1/*" }),
+    json(postingReceipt, 200, { "Content-Encoding": "gzip" }),
+    json(postingReceipt, 200, { "Content-Type": "text/plain" }),
+    json("x".repeat(5_000)),
+    (response: ServerResponse) =>
+      response
+        .writeHead(200, { "Content-Type": "application/json" })
+        .end(
+          JSON.stringify(postingReceipt).replace("{", '{"posting_id":null,'),
+        ),
+    (response: ServerResponse) => {
+      response.writeHead(200, {
+        "Content-Type": "application/json",
+        Trailer: "X-Extra",
+      });
+      response.write(JSON.stringify(postingReceipt));
+      response.addTrailers({ "X-Extra": "synthetic" });
+      response.end();
+    },
+  ])("rejects a transport failure without retrying", async (reply) => {
+    replies.push(json(membership), reply);
+    expect(await recoverEquityPosting(postingAttempt)).toEqual(notConfirmed);
+    expect(requests.map(({ url }) => url)).toEqual([workspaceRpc, postingRpc]);
+  });
+
+  it("does not look up an invalid selection or a different workspace", async () => {
+    expect(
+      await recoverEquityPosting({ ...postingAttempt, decision_id: undefined }),
+    ).toEqual(notConfirmed);
+    expect(verify).not.toHaveBeenCalled();
+
+    const changedSession = { ...session, companyId: id(200) };
+    verify.mockResolvedValue({
+      ...changedSession,
+      expiry: Date.now() + 60_000,
+    });
+    expect(await recoverEquityPosting(postingAttempt)).toEqual(notConfirmed);
+    expect(requests).toEqual([]);
+  });
+
+  it("requires current administrator access before dispatch", async () => {
+    replies.push(json({ ...membership, role: "member" }));
+    expect(await recoverEquityPosting(postingAttempt)).toEqual(notConfirmed);
+    expect(requests.map(({ url }) => url)).toEqual([workspaceRpc]);
+  });
+
+  it("withholds the receipt when the bearer changes", async () => {
+    const expiry = Date.now() + 60_000;
+    verify
+      .mockResolvedValueOnce({ ...session, expiry })
+      .mockResolvedValueOnce({ ...session, expiry, bearer: "Bearer rotated" });
+    replies.push(json(membership), json(postingReceipt));
+    expect(await recoverEquityPosting(postingAttempt)).toEqual(notConfirmed);
+    expect(requests.map(({ url }) => url)).toEqual([workspaceRpc, postingRpc]);
+  });
+
+  it.each([
+    json(postgrestError("42501"), 403),
+    json({ ...membership, id: id(201) }),
+    json({ ...membership, role: "member" }),
+  ])("withholds receipt when authority changes", async (grantReply) => {
+    replies.push(json(membership), json(postingReceipt), grantReply);
+    expect(await recoverEquityPosting(postingAttempt)).toEqual(notConfirmed);
+    expect(requests.map(({ url }) => url)).toEqual([
+      workspaceRpc,
+      postingRpc,
+      workspaceRpc,
+    ]);
+  });
+
+  it("does not disclose a receipt when cancellation interrupts the final authority check", async () => {
+    const cancellation = new AbortController();
+    replies.push(json(membership), json(postingReceipt), (response) => {
+      cancellation.abort();
+      json(membership)(response);
+    });
+    expect(
+      await recoverEquityPosting(postingAttempt, cancellation.signal),
+    ).toEqual(notConfirmed);
+    expect(requests.map(({ url }) => url)).toEqual([
+      workspaceRpc,
+      postingRpc,
+      workspaceRpc,
+    ]);
   });
 });

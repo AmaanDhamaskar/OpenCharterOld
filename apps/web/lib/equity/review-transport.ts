@@ -38,6 +38,8 @@ const rpcProcedures = {
   page: "/rest/v1/rpc/list_pending_equity_proposals",
   detail: "/rest/v1/rpc/read_pending_equity_proposal",
   recovery: "/rest/v1/rpc/read_equity_decision_status",
+  posting: "/rest/v1/rpc/read_equity_posting_status",
+  workspaceGrant: "/rest/v1/rpc/read_equity_workspace_grant",
 } as const;
 const errorBytes = 2 * 1024;
 const rpcError = z.object({
@@ -57,10 +59,16 @@ async function requestJson(
   path: string,
   { signal, check }: ReviewRequest,
   limit: number,
-  rpc?: { body: string; pending: boolean; decision?: DecisionDispatch },
+  rpc?: {
+    body: string;
+    pending: boolean;
+    decision?: DecisionDispatch;
+    strictScalar?: boolean;
+  },
 ) {
   const body = rpc?.body;
   const decision = rpc?.decision;
+  const strictScalar = decision !== undefined || rpc?.strictScalar === true;
   const endpoint = new URL(path, url);
   // Use Node transport directly so the request cannot enter a framework cache.
   const request = endpoint.protocol === "https:" ? https : http;
@@ -132,7 +140,7 @@ async function requestJson(
       ) ||
       (encoding !== undefined && encoding.toLowerCase() !== "identity") ||
       response.headersDistinct["content-type"]?.length !== 1 ||
-      (decision &&
+      (strictScalar &&
         (invalidScalarRange ||
           (response.headersDistinct["content-encoding"]?.length ?? 0) > 1)) ||
       (length !== undefined &&
@@ -162,7 +170,7 @@ async function requestJson(
     check();
     if (
       !response.complete ||
-      (decision && (exchangeFailed || response.rawTrailers.length !== 0)) ||
+      (strictScalar && (exchangeFailed || response.rawTrailers.length !== 0)) ||
       (length !== undefined && size !== Number(length))
     )
       throw new EquityReviewError("unavailable");
@@ -219,7 +227,8 @@ export function readReviewRpc(
 ) {
   return requestJson(connection, rpcProcedures[operation], request, limit, {
     body: JSON.stringify(parameters),
-    pending: operation !== "recovery",
+    pending: operation === "page" || operation === "detail",
+    strictScalar: operation === "posting" || operation === "workspaceGrant",
   });
 }
 

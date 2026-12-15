@@ -81,5 +81,11 @@ export const reviewRecoveryInput = identity.extend({
   decision_id: uuid.optional(),
 });
 
+export const reviewPostingInput = identity.extend({
+  ...target,
+  decision_id: uuid,
+  batch_sha256: digest,
+});
+
 export type ReviewSelection = z.infer<typeof reviewSelection>;
 export type ReviewGrant = z.infer<typeof grant>;
