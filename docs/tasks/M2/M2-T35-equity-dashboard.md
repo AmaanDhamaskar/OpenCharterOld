@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T35-equity-dashboard |
 | Base | milestone/M2 |
 | Depends on | T20, T21, T25, T29, T73, T128 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Keep the Equity heading and existing workspace guards. Include authorized links to /equity/review and /equity/download without prefetch. Add /equity/import, /equity/setup and admin /equity/holder-access when available. T41 owns the simulator route.
 
 - in_progress — Assigned dashboard, date control, T128 views, T73 and T80 evidence checks, financings and company record. Include authorized links to merged routes. Keep shared navigation in one place for subsequent integrations.
+
+- in_review — PR #219 at e8bb340. Hosted run 49541924736 passed. Fresh independent review assigned.
