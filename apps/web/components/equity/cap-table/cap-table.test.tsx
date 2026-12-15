@@ -284,6 +284,56 @@ it("distinguishes record names from the synthetic labels on each axis", () => {
   expect(classes[1]).not.toContain(">common</bdi>");
 });
 
+it("distinguishes normalized names, blank names and whitespace in IDs", () => {
+  const singleSpaceId = "reserve holder";
+  const doubleSpaceId = "reserve  holder";
+  const literalEscapeId = "reserve\\u0020holder";
+  const html = render([
+    issuer,
+    { ...common, name: " Class  A\t" },
+    { ...preferred, name: "Class\nA" },
+    { ...common, id: "blank-class", name: " \t ", default_id_prefix: "B-" },
+    holder(singleSpaceId, " Available  plan reserve\t"),
+    holder(doubleSpaceId, "Available plan\nreserve"),
+    holder(literalEscapeId, "Available plan reserve"),
+    holder("blank-holder", ""),
+    holder("named-holder", "Unnamed  holder"),
+    stock("first-reserve-lot", singleSpaceId, "common", "3"),
+    stock("second-reserve-lot", doubleSpaceId, "preferred", "2"),
+    stock("third-reserve-lot", literalEscapeId, "common", "1"),
+    stock("blank-lot", "blank-holder", "blank-class", "1"),
+    stock("named-lot", "named-holder", "blank-class", "1"),
+    {
+      id: "unallocated",
+      object_type: "STOCK_PLAN",
+      plan_name: "Fictional unallocated reserve",
+      stock_class_ids: ["preferred", "common"],
+      initial_shares_reserved: "5",
+    },
+  ]);
+
+  const holderCaption = "Fully diluted by holder";
+  const holders = reportingRows(html, holderCaption, "Available plan reserve");
+  expect(holders).toHaveLength(4);
+  const holderRows = holders.join("");
+  expect(holderRows).toContain(">reserve\\u0020holder</bdi>");
+  expect(holderRows).toContain(">reserve\\u0020\\u0020holder</bdi>");
+  expect(holderRows).toContain(">reserve\\\\u0020holder</bdi>");
+  expect(holderRows).toContain(">Available plan reserve</bdi></th>");
+  const unnamed = reportingRows(html, holderCaption, "Unnamed holder");
+  expect(unnamed).toHaveLength(2);
+  expect(unnamed.join("")).toContain(">blank-holder</bdi>");
+  expect(unnamed.join("")).toContain(">named-holder</bdi>");
+
+  const classCaption = "Outstanding by class";
+  const classes = reportingRows(html, classCaption, "Class A");
+  expect(classes).toHaveLength(2);
+  expect(classes.join("")).toContain(">common</bdi>");
+  expect(classes.join("")).toContain(">preferred</bdi>");
+  const [blankClass] = reportingRows(html, classCaption, "Unnamed stock class");
+  expect(blankClass).toContain(">blank-class</bdi>");
+});
+
 it("distinguishes a valid empty cutoff from an unavailable table", () => {
   const empty = render([issuer]);
   expect(empty).toContain("No stock recorded as of this date.");

@@ -48,12 +48,18 @@ export function Percentage({ value }: { value: string | null }) {
 
 type Label = { name: string; id?: string };
 
+function visibleIdentifier(id: string) {
+  return id.replace(/\\/g, "\\\\").replace(/\s/g, (character) => {
+    return "\\u" + character.charCodeAt(0).toString(16).padStart(4, "0");
+  });
+}
+
 export function Identity({ label }: { label: Label }) {
   return (
     <>
       <bdi>{label.name}</bdi>
       {label.id !== undefined && (
-        <bdi className={styles.identifier}>{label.id}</bdi>
+        <bdi className={styles.identifier}>{visibleIdentifier(label.id)}</bdi>
       )}
     </>
   );
@@ -66,18 +72,26 @@ const unknownClassLabel = "Unknown stock class";
 
 function labelsFor(
   records: readonly { id: string; name: string }[],
+  unnamedLabel: string,
   reservedNames: readonly string[],
 ) {
-  const names = new Set(reservedNames);
+  const normalized = records.map(({ id, name }) => ({
+    id,
+    name: name.replace(/\s+/g, " ").trim(),
+  }));
+  const names = new Set([unnamedLabel, ...reservedNames]);
   const duplicates = new Set<string>();
-  for (const { name } of records) {
+  for (const { name } of normalized) {
     if (names.has(name)) duplicates.add(name);
     names.add(name);
   }
   return new Map(
-    records.map(({ id, name }) => [
+    normalized.map(({ id, name }) => [
       id,
-      { name, id: duplicates.has(name) ? id : undefined },
+      {
+        name: name || unnamedLabel,
+        id: !name || duplicates.has(name) ? id : undefined,
+      },
     ]),
   );
 }
@@ -86,8 +100,11 @@ export function makeLabels(
   holders: readonly { id: string; name: string }[],
   classes: readonly { id: string; name: string }[],
 ) {
-  const holderLabels = labelsFor(holders, [reserveLabel, unknownHolderLabel]);
-  const classLabels = labelsFor(classes, [
+  const holderLabels = labelsFor(holders, "Unnamed holder", [
+    reserveLabel,
+    unknownHolderLabel,
+  ]);
+  const classLabels = labelsFor(classes, "Unnamed stock class", [
     unresolvedClassLabel,
     unknownClassLabel,
   ]);
