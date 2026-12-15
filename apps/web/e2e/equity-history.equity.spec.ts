@@ -364,7 +364,7 @@ historyTest(
         opened = true;
         const response = await route.fetch();
         markAuthorized(
-          response.ok() && (await response.text()).includes("Cap table views"),
+          response.ok() && (await response.text()).includes("Ledger revision"),
         );
         await held;
         await route.fulfill({ response });
