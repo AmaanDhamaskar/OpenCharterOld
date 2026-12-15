@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #256 at 39f0915. Hosted run 49669248485 passed. Independent review assigned. Verify exact integer decoding, duplicate-key denial and conservative settlement.
 
 - changes_requested — Round 1 on PR #256. Unrelated nested metadata sharing the usage property name can wrongly reject an otherwise valid response.
+
+- changes_requested — Fix 1 assigned at 39f0915. Validate exact integers throughout the top-level billing containers only. Preserve duplicate-key detection everywhere and exercise the regression through mocked HTTP.
