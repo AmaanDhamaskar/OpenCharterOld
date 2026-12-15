@@ -37,7 +37,7 @@ type Selection = Ledger["selection"];
 
 export type SetupOutcome =
   | { status: "proposed"; requestId: string }
-  | { status: "uncertain"; submissionId: string; retryMessage?: string }
+  | { status: "uncertain"; submissionId: string; retryFailed?: boolean }
   | { status: "error"; message: string };
 
 export type DirectoryPage =

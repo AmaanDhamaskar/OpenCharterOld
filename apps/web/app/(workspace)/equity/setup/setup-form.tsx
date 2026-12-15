@@ -51,7 +51,7 @@ function Confirmation({
     try {
       const result = await preview.confirmAction();
       if (current?.status === "uncertain" && result.status === "error")
-        return { ...current, retryMessage: result.message };
+        return { ...current, retryFailed: true };
       return result;
     } catch {
       return { status: "uncertain", submissionId: preview.submissionId };
@@ -130,7 +130,9 @@ function Confirmation({
             Keep this page open to retry the same submission. If the result
             remains unconfirmed, ask an administrator to check the review queue.
           </p>
-          {outcome.retryMessage && <p>{outcome.retryMessage}</p>}
+          {outcome.retryFailed && (
+            <p>The retry could not confirm the original submission.</p>
+          )}
         </div>
       )}
       {outcome?.status === "error" && <p role="alert">{outcome.message}</p>}
