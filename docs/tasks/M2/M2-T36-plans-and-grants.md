@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T36-plans-and-grants |
 | Base | milestone/M2 |
 | Depends on | T18, T19, T21, T35 |
@@ -24,6 +24,7 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 - [ ] Show pool amendments, reserves, returns and balance, grants by person and plan, cliffs, acceleration, vesting to date, outstanding obligations and source information. Flag missing valuation and restricted stock follow-up without giving legal advice. Preserve access constraints and use existing engine results.
 - [ ] Test a pool adjustment and a grant with an acceleration, timeline boundaries, missing or denied sources, narrow keyboard navigation and unauthorized direct access.
+- [ ] Present contingent v2 starts as pending. Show dated current restricted-stock positions with holder, quantities, vesting, origin linkage and available movement evidence. Use the existing current replay, preserve unresolved or mixed allocations explicitly and avoid double counting. Verify a contingent award and positions before and after transfer.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
@@ -46,3 +47,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 assigned at 52eee56. Cover each dated transition, preserve the original terms and distinguish the current rights and obligations.
 
 - in_review — PR #222 at a86ccb9. Hosted run 49564313507 passed. Round 3 assigned for expiry, delayed settlement to a transferee and the exact transfer evidence version.
+
+- changes_requested — Review 3. Orchestrator decision after reading the full diff — The disclosure prints a reserved v2 marker as a real start date. The original lot card uses beforeMovements alone, omitting the dated current stock that T89 already supplies. Keep one original card per grant and add a separate view of current restricted positions without allocating ambiguous shares.
