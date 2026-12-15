@@ -287,7 +287,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T140](M2/M2-T140-convertible-fields.md) | Enter SAFE and note terms for an issuance draft | changes_requested | `task/M2-T140-convertible-fields` | 2 | Review 2 requests matching the 4,096-character textarea limit after multipart newline expansion. Fix queued first for T33. |
 | [M2-T141](M2/M2-T141-successor-fields.md) | Enter successor and balance stock for lifecycle proposals | changes_requested | `task/M2-T141-successor-fields` | 1 | Fix 1 assigned on PR #232 at 857149a for multipart round trips and cross-slot ID conflicts. Preserve multiline exemption descriptions in the form. |
 | [M2-T142](M2/M2-T142-equity-history.md) | Recheck private Equity views on browser history restoration | in_progress | `task/M2-T142-equity-history` | 0 | Assigned focused browser history checks on the dashboard and holder view after scope, account or mapping changes. Keep T136 and the T44 library separate and preserve their existing tests. |
-| [M2-T143](M2/M2-T143-vault-session-transition.md) | Verify sign-out before switching vault test accounts | in_progress | `task/M2-T143-vault-session-transition` | 0 | Assigned the two scoped-vault sign-out redirects in the three-account browser test. Retain all privilege and denial assertions. |
+| [M2-T143](M2/M2-T143-vault-session-transition.md) | Verify sign-out before switching vault test accounts | in_review | `task/M2-T143-vault-session-transition` | 0 | PR #236 at a197c80. Hosted run 49578001754 passed. Independent review assigned for sign-out synchronization and the three role sessions. |
 
 ## Local verification environment
 

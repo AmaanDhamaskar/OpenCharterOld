@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T143-vault-session-transition |
 | Base | milestone/M2 |
 | Depends on | T39 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — PR #232 review timed out submitting the member sign-in at vault.spec.ts:297. Two sign-out buttons in this case start a server action and the next navigation currently races its redirect.
 
 - in_progress — Assigned the two scoped-vault sign-out redirects in the three-account browser test. Retain all privilege and denial assertions.
+
+- in_review — PR #236 at a197c80. Hosted run 49578001754 passed. Independent review assigned for sign-out synchronization and the three role sessions.
