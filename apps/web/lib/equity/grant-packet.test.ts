@@ -148,7 +148,7 @@ it.each([
   {
     version: {
       ...instrument,
-      document_version_id: consent.document_version_id,
+      document_version_id: "c0000000-0000-4000-8000-000000000005",
     },
   },
   { version: null },

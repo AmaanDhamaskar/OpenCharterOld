@@ -165,7 +165,7 @@ export type GrantPacketDecision =
   | "denied"
   | "changed"
   | "incomplete"
-  | "signing_unavailable";
+  | ReturnType<typeof grantSignatureHandoff>;
 
 function packetDigest(packet: GrantPacket) {
   const json = JSON.stringify(packet, (_key, value: unknown) => {
@@ -217,8 +217,9 @@ function today() {
 
 export async function considerGrantPacket(
   binding: ReviewBinding,
-  form: FormData,
+  form: unknown,
 ): Promise<GrantPacketDecision> {
+  if (!(form instanceof FormData)) return "denied";
   const decision = decisions.safeParse(form.getAll("decision"));
   if (!decision.success || binding.selection.role !== "admin") return "denied";
   try {
