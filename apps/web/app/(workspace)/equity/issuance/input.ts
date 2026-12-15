@@ -51,6 +51,7 @@ function formFields(form: FormData, kind: IssuanceKind) {
       invalid();
     bytes += name.length + Buffer.byteLength(value, "utf8");
     if (bytes > 256 * 1024) invalid();
+    if (name.startsWith("$ACTION_")) continue;
     if (
       (kind === "safe" || kind === "note") &&
       name.startsWith(convertiblePrefix)

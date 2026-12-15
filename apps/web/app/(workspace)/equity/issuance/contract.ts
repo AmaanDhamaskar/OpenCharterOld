@@ -59,10 +59,7 @@ export type IssuancePreview =
       confirmAction: () => Promise<SubmissionOutcome>;
     };
 
-export function availableClasses(
-  kind: IssuanceKind,
-  choices: IssuanceChoices,
-) {
+export function availableClasses(kind: IssuanceKind, choices: IssuanceChoices) {
   if (kind === "common")
     return choices.classes.filter(({ classType }) => classType === "COMMON");
   if (kind === "preferred")

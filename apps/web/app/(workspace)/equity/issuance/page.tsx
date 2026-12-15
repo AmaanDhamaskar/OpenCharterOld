@@ -80,7 +80,11 @@ function IssuanceEditor({
         completed financing for administrator review.
       </p>
       {canReview && (
-        <Link href="/equity/review" prefetch={false} className="oc-button w-fit">
+        <Link
+          href="/equity/review"
+          prefetch={false}
+          className="oc-button w-fit"
+        >
           Review posting requests
         </Link>
       )}

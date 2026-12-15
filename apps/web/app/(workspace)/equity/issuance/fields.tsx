@@ -360,7 +360,9 @@ export function FinancingFields({
           {!!choices.priorIssuances.length && (
             <ChoiceField
               label={
-                standalone ? "Posted instruments" : "Additional posted instruments"
+                standalone
+                  ? "Posted instruments"
+                  : "Additional posted instruments"
               }
               name="priorIssuance"
               choices={choices.priorIssuances}

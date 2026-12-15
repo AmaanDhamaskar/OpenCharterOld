@@ -23,7 +23,10 @@ const test = base.extend<{
     consent: string;
   };
 }>({
-  issuanceCompany: async ({ createCompany, createUser, authEnvironment }, use) => {
+  issuanceCompany: async (
+    { createCompany, createUser, authEnvironment },
+    use,
+  ) => {
     const companyId = await createCompany("Fictional Issuance Company");
     const admin = await createUser({
       companyId,
@@ -162,7 +165,9 @@ test("reviews and posts exact evidence by keyboard", async ({
   await commonFields(page);
 
   const instrument = page.getByLabel("Instrument", { exact: true });
-  const evidenceConsent = page.getByLabel("Corporate consent", { exact: true });
+  const evidenceConsent = page.getByLabel("Corporate consent", {
+    exact: true,
+  });
   await instrument.selectOption(first + "/" + older);
   await evidenceConsent.selectOption(second + "/" + consent);
   await expect(instrument).not.toHaveValue(first + "/" + newer);
@@ -202,6 +207,14 @@ test("reviews and posts exact evidence by keyboard", async ({
   });
   await signIn(reviewer, admin);
   await openReview(reviewer, request);
+  const exactEvidence = reviewer.getByRole("region", {
+    name: "Transaction evidence",
+  });
+  await expect(exactEvidence.getByText(older, { exact: true })).toBeVisible();
+  await expect(
+    exactEvidence.getByText(consent, { exact: true }),
+  ).toBeVisible();
+  await expect(exactEvidence.getByText(newer, { exact: true })).toHaveCount(0);
   await reviewer
     .getByRole("radio", { name: "Approve and post ledger revision 2." })
     .press("Space");
@@ -246,7 +259,9 @@ test("recovers a SAFE after navigation and records rejection", async ({
   await page.getByLabel("Most favored nation (MFN)").selectOption("no");
   await preview(page);
   await expect(page.getByText("Missing instrument evidence")).toBeVisible();
-  await expect(page.getByText("Missing corporate consent evidence")).toBeVisible();
+  await expect(
+    page.getByText("Missing corporate consent evidence"),
+  ).toBeVisible();
   const records: unknown = JSON.parse(await page.locator("pre").innerText());
   expect(records).toMatchObject([
     {
