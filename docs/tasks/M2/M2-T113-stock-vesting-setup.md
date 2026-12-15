@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T113-stock-vesting-setup |
 | Base | milestone/M2 |
 | Depends on | T15, T18, T64, T69, T89, T109, T111 |
@@ -55,3 +55,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #200 at 8dc91fa. Hosted run 49531803638 passed. Fresh review 4 assigned. Verify v1 terms and shared graph constraints on relative dates, including cliffs and monthly date boundaries.
 
 - in_review — APPROVE. Hosted run 49531803638 passed. Round 4 verified v1 date bounds and 19-share RSA vesting 9, 5, 5. The seven-share v2 option still vests 3 then 4.
+
+- done — PR #200 squash-merged at 98666c1. Round 4 verified v1 date bounds and 19-share RSA vesting 9, 5, 5. The seven-share v2 option still vests 3 then 4.
