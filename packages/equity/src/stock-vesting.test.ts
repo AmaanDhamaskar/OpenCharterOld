@@ -326,6 +326,55 @@ describe("restricted stock vesting", () => {
     expect(snapshot.objectById(id)).toEqual(postSplit);
   });
 
+  it("preserves exact fractional terms after a three-for-one split", () => {
+    const terms = legacyTerms("FRACTIONAL", ["20"]);
+    const issuance = {
+      ...issue("rsa", "10"),
+      issuance_type: "RSA",
+      vesting_terms_id: terms.id,
+    };
+    const { current, originals } = accepted(
+      balances(
+        [
+          ...base,
+          terms,
+          issuance,
+          split("three-for-one", "2024-01-31", "3", "1"),
+          { ...acceleration, quantity: "1" },
+        ],
+        acceleration.date,
+      ),
+    );
+
+    expect(current[0].position.quantity).toBe(30n);
+    expect(quantities(current[0].vesting)).toEqual(["1.00", "29.00"]);
+    const { beforeMovements, atTrigger, schedule } = originals[0];
+    expect(originals[0].issuance).toEqual(issuance);
+    expect(quantities(atTrigger)).toEqual(["0.00", "10.00"]);
+    if (beforeMovements.kind !== "resolved")
+      throw new Error(beforeMovements.reason);
+    const vested = ExactValue.fromRatio(1n, 3n);
+    const unvested = ExactValue.fromRatio(29n, 3n);
+    expect(beforeMovements.vestedQuantity.compare(vested)).toBe(0);
+    expect(beforeMovements.unvestedQuantity.compare(unvested)).toBe(0);
+    expect(schedule?.vestedQuantity.compare(vested)).toBe(0);
+    expect(schedule?.unvestedQuantity.compare(unvested)).toBe(0);
+    expect(
+      schedule?.tranches.map(({ quantity }) => [
+        quantity.numerator,
+        quantity.denominator,
+      ]),
+    ).toEqual([
+      [1n, 3n],
+      [29n, 3n],
+    ]);
+    expect(schedule?.tranches[0].source).toMatchObject({
+      kind: "acceleration",
+      transactionId: acceleration.id,
+      allocations: [{ date: cliff, source: { kind: "condition" } }],
+    });
+  });
+
   it.each([
     ["CUMULATIVE_ROUND_DOWN", false, "1.50", "7.00", "6.00", "14.00"],
     ["FRACTIONAL", false, "2.00", "6.50", "7.00", "13.00"],
@@ -432,46 +481,53 @@ describe("restricted stock vesting", () => {
     expect(quantities(atTrigger)).toEqual(["3.00", "7.00"]);
   });
 
-  it("preserves origins for an inexact share basis", () => {
-    const date = "2024-02-03";
-    const records = [
-      ...base,
-      rsa,
-      split("three-for-one", "2024-02-01", "3", "1"),
-      { ...acceleration, date: "2024-02-02", quantity: "1" },
-      {
-        id: "transfer-all",
-        object_type: "TX_STOCK_TRANSFER",
-        date,
-        security_id: "rsa",
-        quantity: "30",
-        resulting_security_ids: ["transferred"],
-      },
-      issue("transferred", "30", date, "recipient"),
-    ];
-    const result = accepted(balances(records, date));
-    const unresolved = {
-      kind: "unresolved",
-      reason: "unsupported_acceleration_basis",
-      sourceId: acceleration.id,
-    };
-    expect(result.current).toMatchObject([
-      {
-        position: { securityId: "transferred", quantity: 30n },
-        originAllocation: { kind: "resolved", originSecurityIds: ["rsa"] },
-        vesting: unresolved,
-      },
-    ]);
-    expect(result.originals).toHaveLength(1);
-    expect(result.originals[0]).toMatchObject({
-      issuance: rsa,
-      origin: { kind: "direct_stock", trigger: rsa },
-      beforeMovements: unresolved,
-      schedule: undefined,
-    });
-    const { atTrigger } = result.originals[0];
-    expect(quantities(atTrigger)).toEqual(["0.00", "10.00"]);
-  });
+  it.each([
+    ["without legacy terms", rsa],
+    ["with FRACTIONAL terms", { ...rsa, vesting_terms_id: "legacy-terms" }],
+  ] as const)(
+    "preserves origins for an unsupported row basis %s",
+    (_, issuance) => {
+      const date = "2024-02-03";
+      const records = [
+        ...base,
+        legacyTerms("FRACTIONAL", ["20"]),
+        issuance,
+        split("three-for-one", "2024-02-01", "3", "1"),
+        { ...acceleration, date: "2024-02-02", quantity: "1" },
+        {
+          id: "transfer-all",
+          object_type: "TX_STOCK_TRANSFER",
+          date,
+          security_id: "rsa",
+          quantity: "30",
+          resulting_security_ids: ["transferred"],
+        },
+        issue("transferred", "30", date, "recipient"),
+      ];
+      const result = accepted(balances(records, date));
+      const unresolved = {
+        kind: "unresolved",
+        reason: "unsupported_acceleration_basis",
+        sourceId: acceleration.id,
+      };
+      expect(result.current).toMatchObject([
+        {
+          position: { securityId: "transferred", quantity: 30n },
+          originAllocation: { kind: "resolved", originSecurityIds: ["rsa"] },
+          vesting: unresolved,
+        },
+      ]);
+      expect(result.originals).toHaveLength(1);
+      expect(result.originals[0]).toMatchObject({
+        issuance,
+        origin: { kind: "direct_stock", trigger: issuance },
+        beforeMovements: unresolved,
+        schedule: undefined,
+      });
+      const { atTrigger } = result.originals[0];
+      expect(quantities(atTrigger)).toEqual(["0.00", "10.00"]);
+    },
+  );
 
   it("leaves an acceleration on a retired certificate unresolved", () => {
     const disposedOn = "2024-02-01";

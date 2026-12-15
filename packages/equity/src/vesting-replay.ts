@@ -221,6 +221,17 @@ function checkMaterialization(
   return "pending";
 }
 
+/** Legacy terms govern only when the issuance has no rows or template. */
+export function legacyVestingTerms(snapshot: Snapshot, issuance: OcfIssuance) {
+  const termsId = textField(issuance, "vesting_terms_id");
+  if (
+    termsId !== undefined &&
+    textField(issuance, "vesting_template_id") === undefined &&
+    recordList(issuance, "vestings").length === 0
+  )
+    return snapshot.objectById(termsId)!;
+}
+
 function resolveSchedule(
   snapshot: Snapshot,
   issued: OcfIssuance,
@@ -228,7 +239,6 @@ function resolveSchedule(
   grantQuantity: ExactValue,
   { reconcileRows = true } = {},
 ): { ok: true; value: VestingSchedule } | ScheduleFailure {
-  const v1Terms = textField(issued, "vesting_terms_id");
   const v2Terms = textField(issued, "vesting_template_id");
   const precision = 10n ** BigInt(shareScale);
   const rows =
@@ -284,11 +294,11 @@ function resolveSchedule(
     };
   }
 
-  if (rows.length === 0 && v1Terms !== undefined) {
+  const terms = legacyVestingTerms(snapshot, issued);
+  if (terms) {
     const resolved = resolveVestingConditions(snapshot, issued.security_id);
     if (!resolved.ok) return resolved;
     const { tranches, unresolved, unallocatedQuantity } = resolved.value;
-    const terms = snapshot.objectById(v1Terms)!;
     return {
       ok: true,
       value: {

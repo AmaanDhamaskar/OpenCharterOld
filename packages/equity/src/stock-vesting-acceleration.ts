@@ -2,15 +2,17 @@ import { ExactValue } from "./exact-value.ts";
 import { textField, textList } from "./ocf/relationship-types.ts";
 import type { OcfTransaction } from "./ocf/relationship-types.ts";
 import type { replayStock } from "./stock-replay.ts";
+import { legacyVestingTerms } from "./vesting-replay.ts";
 
 type Stock = Extract<ReturnType<typeof replayStock>, { ok: true }>["value"];
 
 const one = ExactValue.fromInteger(1n);
-// Expose split-normalized results within the ten-place T18 decimal boundary.
-const scheduleDenominator = 10n ** 10n;
+// Schedules with bounded precision retain the ten-place reporting limit.
+const decimalDenominator = 10n ** 10n;
 
 type Basis = {
   readonly classId: string;
+  readonly fractionalTerms: boolean;
   ratio: ExactValue;
 };
 
@@ -43,7 +45,13 @@ export function normalizeStockAccelerations(
       case "TX_STOCK_ISSUANCE": {
         if (!securityIds.has(id)) break;
         const classId = textField(transaction, "stock_class_id")!;
-        const basis = { classId, ratio: one };
+        const { issuance } = snapshot.securityById(id)!;
+        const terms = legacyVestingTerms(snapshot, issuance);
+        const basis = {
+          classId,
+          fractionalTerms: terms?.allocation_type === "FRACTIONAL",
+          ratio: one,
+        };
         active.set(id, basis);
         const positions = byClass.get(classId);
         if (positions) positions.add(basis);
@@ -81,7 +89,8 @@ export function normalizeStockAccelerations(
           textField(transaction, "quantity")!,
         ).divide(basis.ratio);
         if (
-          scheduleDenominator % quantity.denominator !== 0n &&
+          !basis.fractionalTerms &&
+          decimalDenominator % quantity.denominator !== 0n &&
           !unresolved.has(id)
         )
           unresolved.set(id, transaction);

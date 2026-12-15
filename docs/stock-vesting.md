@@ -31,13 +31,18 @@ Exact normalization preserves original tranche dates and rounding. The dated sna
 retains the original acceleration and its quantity. Later splits affect only the
 current balances.
 
-If an acceleration refers to a retired certificate or cannot be expressed exactly
-within ten decimal places in issuance units, `beforeMovements` and descendant vesting
-are unresolved with reason `unsupported_acceleration_basis` and the acceleration
-transaction ID. The cutoff schedule is unavailable. The original issuance and
-available trigger amounts are still reported. The replay checks schedule bounds and
-validates recorded accelerations. It uses every known exact split basis to check for
-insufficient donors, including bases the stock projection cannot report.
+Terms-only `FRACTIONAL` schedules retain exact ratios within the arithmetic bounds.
+For ten shares split three-for-one, a one-share acceleration vests 1/3 of an issuance
+share and leaves 29/3 unvested. The current balance is one vested share and 29
+unvested. Explicit rows take precedence over legacy terms and retain the ten-place
+reporting limit, as do the other bounded schedule policies.
+
+An acceleration on a retired certificate leaves `beforeMovements` and descendant
+vesting unresolved with reason `unsupported_acceleration_basis` and the acceleration
+transaction ID. The same result applies when normalization exceeds the schedule's
+precision limit. The original issuance and available trigger amounts remain available.
+The replay checks schedule bounds and recorded accelerations. It uses every known
+exact split basis to check donor capacity.
 
 The original remains in the result after all its stock is cancelled, repurchased or
 otherwise disposed. T21 can use the trigger ID, date and issuance to identify a potential
