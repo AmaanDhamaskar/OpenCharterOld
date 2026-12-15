@@ -147,7 +147,9 @@ async function lot(
   const holderSelect = group.locator(
     `select[name="stock.${slot}.stakeholder_id"]`,
   );
-  const classSelect = group.locator(`select[name="stock.${slot}.stock_class_id"]`);
+  const stockClass = group.locator(
+    `select[name="stock.${slot}.stock_class_id"]`,
+  );
   await holderSelect.selectOption(JSON.stringify(holder));
   await classSelect.selectOption(JSON.stringify("fictional-dashboard-common"));
 }
