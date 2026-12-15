@@ -78,12 +78,14 @@ export function FinancingFields({
   initialKind,
   instruments,
   onEdit,
+  compact,
 }: {
   financing: Financing | undefined;
   initialCurrency: string;
   initialKind: FinancingKind;
   instruments: OpeningChoices["instruments"];
   onEdit: () => void;
+  compact: boolean;
 }) {
   const [kind, setKind] = useState<FinancingKind>(initialKind);
   const [target, setTarget] = useState(financing?.pool.kind === "target");
@@ -226,6 +228,7 @@ export function FinancingFields({
             description='Use an array of identifiers, for example ["buyer"].'
             name="participants"
             value={round?.participation?.holderIds ?? []}
+            compact={compact}
           />
         </details>
       )}
@@ -283,6 +286,7 @@ export function FinancingFields({
           }
           description="Complete each instrument's terms. For SAFEs, use null for an absent cap or discount."
           value={conversionTerms}
+          compact={compact}
         />
       )}
     </fieldset>

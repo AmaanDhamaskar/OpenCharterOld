@@ -92,6 +92,7 @@ export function ScenarioForm({
             instruments={instruments}
             initialKind={kind}
             onEdit={() => setOutcome(null)}
+            compact={duplicate}
           />
           <details
             open={exit ? true : undefined}
@@ -114,6 +115,7 @@ export function ScenarioForm({
             />
             <StructuredField
               name="exitClasses"
+              compact={duplicate}
               label="Exit class elections (JSON)"
               value={
                 exit?.classes ??

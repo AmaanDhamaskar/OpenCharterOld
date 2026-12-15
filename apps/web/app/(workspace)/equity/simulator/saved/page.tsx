@@ -1,6 +1,6 @@
 import { PageHeader } from "@opencharter/ui";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { z } from "zod";
 import { SimulationResults } from "../../../../../components/equity/simulation-results";
@@ -22,6 +22,7 @@ import { SaveScenario } from "../save-actions";
 import { ScenarioForm } from "../scenario-form";
 import { confirmSimulation } from "../server";
 import { ScenarioComparison } from "./comparison";
+import { SavedLibraryUnavailable, SavedLibraryView } from "./library-view";
 
 const libraryQuery = z.union([
   z.strictObject({ id: scenarioId, edit: z.literal("duplicate").optional() }),
@@ -37,15 +38,6 @@ const libraryQuery = z.union([
 type Saved = Awaited<
   ReturnType<typeof replayPrivateScenarios>
 >["scenarios"][number];
-
-function Unavailable() {
-  return (
-    <p role="alert">
-      The requested private scenarios are unavailable. Check your access and
-      select copies with comparable openings.
-    </p>
-  );
-}
 
 function SavedDetails({
   scenario,
@@ -154,7 +146,7 @@ async function PrivateList({
   try {
     page = await listPrivateScenarios({ ...scope, afterId: cursor });
   } catch {
-    return <Unavailable />;
+    return null;
   }
 
   return (
@@ -259,7 +251,7 @@ async function Replay({
   try {
     replay = await replayPrivateScenarios({ ...scope, scenarioIds: ids });
   } catch {
-    return <Unavailable />;
+    return null;
   }
   const [first, second] = replay.scenarios;
   if (!second) {
@@ -271,7 +263,7 @@ async function Replay({
       />
     );
   }
-  if (!replay.comparison) return <Unavailable />;
+  if (!replay.comparison) return null;
 
   return (
     <>
@@ -290,30 +282,35 @@ async function Replay({
 export default async function SavedScenariosPage({
   searchParams,
 }: PageProps<"/equity/simulator/saved">) {
-  const scope = await getSavedScenariosScope();
-  if (!scope) notFound();
-  const query = libraryQuery.safeParse(await searchParams);
-
-  let body = <Unavailable />;
-  if (query.success) {
-    const { data } = query;
-    if ("id" in data) {
-      body = (
-        <Replay
-          key={data.id}
-          scope={scope}
-          ids={[data.id]}
-          edit={data.edit === "duplicate"}
-        />
-      );
-    } else if ("before" in data) {
-      body = <Replay scope={scope} ids={[data.before, data.after]} />;
-    } else {
-      body = (
-        <PrivateList scope={scope} cursor={data.cursor} first={data.first} />
-      );
-    }
+  const parsed = libraryQuery.safeParse(await searchParams);
+  const query = parsed.success ? parsed.data : null;
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query ?? {})) {
+    if (value !== undefined) params.set(name, value);
   }
+  params.sort();
+  const search = params.toString();
+
+  async function openLibrary() {
+    "use server";
+
+    if (!query || (await headers()).get("sec-fetch-site") !== "same-origin")
+      return null;
+    const scope = await getSavedScenariosScope();
+    if (!scope) return null;
+    if ("id" in query) {
+      return Replay({
+        scope,
+        ids: [query.id],
+        edit: query.edit === "duplicate",
+      });
+    }
+    if ("before" in query) {
+      return Replay({ scope, ids: [query.before, query.after] });
+    }
+    return PrivateList({ scope, cursor: query.cursor, first: query.first });
+  }
+
   return (
     <div className="grid min-w-0 gap-5">
       <PageHeader title="Private scenario library" />
@@ -325,7 +322,16 @@ export default async function SavedScenariosPage({
           View all private scenarios
         </Link>
       </nav>
-      {body}
+      {query ? (
+        <SavedLibraryView
+          key={search}
+          path={savedScenariosPath}
+          search={search}
+          openLibraryAction={openLibrary}
+        />
+      ) : (
+        <SavedLibraryUnavailable />
+      )}
     </div>
   );
 }

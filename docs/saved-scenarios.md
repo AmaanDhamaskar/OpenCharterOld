@@ -12,7 +12,9 @@ Choose **Edit a duplicate** to adjust the financing or exit terms while retainin
 the original opening. Simulate the edits, then name and confirm the duplicate.
 You can also name and confirm an exact duplicate from the opened copy. Both paths
 create a separate immutable private record. Simulations, saves and comparisons
-leave the equity ledger and original saved copy unchanged.
+leave the equity ledger and original saved copy unchanged. Saved duplicate
+editors use compact JSON defaults so indentation uses none of the form's
+64 KiB budget.
 
 A copy continues to open and compare against its exact saved ledger prefix after
 later postings. If its revision is historical, open and confirm a current starting
@@ -32,7 +34,9 @@ validated envelope, name, ledger revision and a fresh submission UUID to each
 confirmation. An encrypted Next.js Server Action carries the bound intent.
 The worker independently checks current authority, revision and the complete
 engine contract before saving. Reopen and compare use the audited
-[private reader](private-scenario-reader.md).
+[private reader](private-scenario-reader.md). The library loads its private
+content through a fresh audited request when opened or restored from browser
+history. It clears the displayed content when leaving the document.
 
 Enable saves using the existing [private worker configuration](scenario-save-transport.md),
 including `VAULT_WORKER_ORIGIN` on the web server and
