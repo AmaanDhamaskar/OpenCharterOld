@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T144-setup-recovery |
 | Base | milestone/M2 |
 | Depends on | T32, T138 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Review of T33 identified a recovery state that can block a tab indefinitely. T32 shares this behavior. Keep its existing confirmed receipt checks.
 
 - in_progress — Assigned setup-only changes to unblock new drafts after a lost request while retaining the earlier recovery reference. T33 fixes issuance independently.
+
+- in_review — PR #238 at 423ccd0. Hosted run 49598004653 passed. Independent review assigned. Verify the original UUID survives a separate proposal and scope changes, without resubmission or duplicate posting.
