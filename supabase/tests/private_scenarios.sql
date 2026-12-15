@@ -396,7 +396,7 @@ select pg_temp.scenario_assert(exists (
     and not guard.tgisinternal
 ), 'scenarios has an enabled unconditional append-only statement trigger');
 
-do $
+do $$
 declare
   fixture public.scenarios;
   new_submission uuid := pg_temp.scenario_id('rls-insert');
@@ -474,7 +474,7 @@ begin
 exception when sqlstate 'P0098' then
   null;
 end;
-$;
+$$;
 
 set constraints public.equity_postings_complete immediate;
 set constraints public.equity_postings_complete deferred;
