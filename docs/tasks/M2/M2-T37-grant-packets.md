@@ -49,3 +49,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #233 at cbc031e. Hosted run 49586069531 passed. Round 3 assigned after verifying award type, units and expiry. The 12-option fixture marks nine of the twelve options as scheduled after expiry.
 
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — I verified that the packet checks direct stock eligibility but discards the original lot’s schedule. Extend the task to display that schedule so a reviewer can check dates and quantities before confirming.
+
+- changes_requested — Revised task assigned at cbc031e on PR #233. Reuse the direct-stock schedule from T36 and verify the rendered restricted-stock packet.
