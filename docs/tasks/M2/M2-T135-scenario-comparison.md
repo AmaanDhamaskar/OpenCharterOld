@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T135-scenario-comparison |
 | Base | milestone/M2 |
 | Depends on | T40, T93, T104, T122 |
@@ -37,3 +37,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #225 at 6ed4cd0. Hosted run 49554085061 passed. Fresh review assigned to check ordered results, historical revisions, one session and the final T122 authorization.
 
 - in_review — APPROVE. Hosted run 49554085061 passed. Verified 17,946,273 and 18,843,587 closing shares, independent historical revisions and exact differences under one grant. T122 rechecks the default workspace immediately before release.
+
+- done — PR #225 squash-merged at 0782e7e. Verified 17,946,273 and 18,843,587 closing shares, independent historical revisions and exact differences under one grant. T122 rechecks the default workspace immediately before release.
