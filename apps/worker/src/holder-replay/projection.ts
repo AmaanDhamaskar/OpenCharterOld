@@ -110,7 +110,7 @@ export function createSupabaseHolderProjection(env: NodeJS.ProcessEnv) {
     return read(
       selection,
       accessToken,
-      ({ objects, stakeholderOcfId, signal }) => {
+      ({ mappingId, stakeholderId, objects, stakeholderOcfId, signal }) => {
         signal.throwIfAborted();
         const table = buildCapTable(
           objects,
@@ -119,7 +119,11 @@ export function createSupabaseHolderProjection(env: NodeJS.ProcessEnv) {
         );
         if (!table.ok) throw new HolderReplayError("unavailable");
         signal.throwIfAborted();
-        return projectHolder(table.value, stakeholderOcfId);
+        return {
+          mappingId,
+          stakeholderId,
+          ...projectHolder(table.value, stakeholderOcfId),
+        };
       },
       cancellation,
     );

@@ -29,6 +29,8 @@ type Activity = {
 };
 
 type ProjectionInput = Readonly<{
+  mappingId: string;
+  stakeholderId: string;
   stakeholderOcfId: string;
   objects: readonly OcfObject[];
   signal: AbortSignal;
@@ -246,6 +248,8 @@ export function createSupabaseHolderReplayReader(env: NodeJS.ProcessEnv) {
         let projection: Projection;
         try {
           projection = await project({
+            mappingId: holder.identity.p_mapping_id,
+            stakeholderId: holder.identity.p_stakeholder_id,
             objects: ledger.objects,
             stakeholderOcfId: ledger.stakeholderOcfId,
             signal,

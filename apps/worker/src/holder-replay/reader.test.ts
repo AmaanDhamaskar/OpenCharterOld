@@ -259,15 +259,19 @@ describe("trusted holder replay", () => {
       });
       if (!read) throw new Error("Invalid fixture configuration");
       type Input = Parameters<Parameters<typeof read>[2]>[0];
-      const project = vi.fn(({ objects, stakeholderOcfId }: Input) => {
-        expect(requestPaths()).toEqual([auth, mapping, page, page]);
-        expect(objects).toEqual([
-          ...firstRows.map(({ payload }) => payload),
-          holder,
-        ]);
-        expect(stakeholderOcfId).toBe(holder.id);
-        return { positions: 1 };
-      });
+      const project = vi.fn(
+        ({ mappingId, stakeholderId, objects, stakeholderOcfId }: Input) => {
+          expect(requestPaths()).toEqual([auth, mapping, page, page]);
+          expect(mappingId).toBe(binding.mapping_id);
+          expect(stakeholderId).toBe(binding.stakeholder_id);
+          expect(objects).toEqual([
+            ...firstRows.map(({ payload }) => payload),
+            holder,
+          ]);
+          expect(stakeholderOcfId).toBe(holder.id);
+          return { positions: 1 };
+        },
+      );
       await expect(read(selection, token, project)).resolves.toEqual({
         positions: 1,
       });
@@ -658,6 +662,8 @@ describe("holder-only projection", () => {
         scalar(true),
       );
       await expect(project()).resolves.toEqual({
+        mappingId: binding.mapping_id,
+        stakeholderId: binding.stakeholder_id,
         asOf,
         stakeholderOcfId: founder,
         stock: [
@@ -710,6 +716,8 @@ describe("holder-only projection", () => {
       scalar(true),
     );
     await expect(project(selection, cutoff)).resolves.toEqual({
+      mappingId: binding.mapping_id,
+      stakeholderId: binding.stakeholder_id,
       asOf: cutoff,
       stakeholderOcfId: founderA,
       stock: [
@@ -733,8 +741,12 @@ describe("holder-only projection", () => {
     });
 
     const otherResult = await projectAsOtherHolder(founder, cutoff);
-    expect(otherResult.stakeholderOcfId).toBe(founder);
-    expect(otherResult.warrants).toEqual([]);
+    expect(otherResult).toMatchObject({
+      mappingId: otherBinding.mapping_id,
+      stakeholderId: otherBinding.stakeholder_id,
+      stakeholderOcfId: founder,
+      warrants: [],
+    });
   });
 
   it("returns only the holder's own convertible principal", async () => {
@@ -746,6 +758,8 @@ describe("holder-only projection", () => {
       scalar(true),
     );
     await expect(project()).resolves.toEqual({
+      mappingId: binding.mapping_id,
+      stakeholderId: binding.stakeholder_id,
       asOf,
       stakeholderOcfId: "lumen-holder-safe-a",
       stock: [],
@@ -1001,6 +1015,8 @@ describe("holder-only projection", () => {
       expect(length).toBeLessThanOrEqual(1024 * 1024);
       const result = JSON.parse(body);
       expect(Object.keys(result)).toEqual([
+        "mappingId",
+        "stakeholderId",
         "asOf",
         "stakeholderOcfId",
         "stock",
@@ -1010,6 +1026,8 @@ describe("holder-only projection", () => {
         "convertibles",
       ]);
       expect(result).toMatchObject({
+        mappingId: binding.mapping_id,
+        stakeholderId: binding.stakeholder_id,
         asOf,
         stakeholderOcfId: founder,
         stock: [
