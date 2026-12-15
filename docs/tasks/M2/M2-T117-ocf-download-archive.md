@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T117-ocf-download-archive |
 | Base | milestone/M2 |
 | Depends on | T12, T13, T76, T82 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Separate portable OCF assembly from the T31 protected response, CSV export and browser tests.
 
 - in_progress — Assigned deterministic OCF download assembly and an independent ZIP round trip. Preserve the T76 final grant check and leave delivery to T31.
+
+- in_review — PR #192 at 78cc0cc. Hosted run 49498234046 passed. Fresh independent review assigned.
