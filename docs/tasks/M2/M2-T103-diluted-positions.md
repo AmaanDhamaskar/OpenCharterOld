@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T103-diluted-positions |
 | Base | milestone/M2 |
 | Depends on | T17, T19, T74, T75, T87 |
@@ -39,3 +39,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 requires reducing ownership percentages before enforcing the final 512-digit component limit.
 
 - changes_requested — Fix 1 assigned to cover representable percentages with oversized intermediate ratios. Keep the final numeric bounds.
+
+- in_review — PR #177 at d4e378c. Hosted run 49478448870 passed. Round 2 assigned to verify percentage reduction and final precision bounds. Workspace retry succeeded after Supabase startup failed.
