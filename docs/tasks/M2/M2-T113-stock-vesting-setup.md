@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T113-stock-vesting-setup |
 | Base | milestone/M2 |
 | Depends on | T15, T18, T64, T69, T89, T109, T111 |
@@ -44,3 +44,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 2 confirmed both prior fixes. Queued the contradictory fixed-date prerequisites regression for fix 2.
 
 - changes_requested — Fix 2 assigned on f351146. Reject contradictory fixed-date dependencies before proposal and verify both directions and indirect dependencies.
+
+- in_review — PR #200 at 4d99ac4. Hosted run 49514668897 passed. Independent review 3 assigned. Check fixed-date prerequisites, transitive ordering and both prior rounds.
