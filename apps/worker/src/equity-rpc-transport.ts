@@ -50,6 +50,18 @@ export function equityRpcRequestLimit(operation: EquityRpcOperation) {
   return operations[operation][1];
 }
 
+function hasUnconfirmedTransaction(response: IncomingMessage) {
+  return response.headersDistinct["preference-applied"]?.some((field) =>
+    field.split(",").some((entry) => {
+      const preference = entry.trim();
+      return (
+        /^tx(?:\s*[=;]|$)/i.test(preference) &&
+        !/^tx\s*=\s*(?:commit|"commit")$/i.test(preference)
+      );
+    }),
+  );
+}
+
 async function readBytes(
   response: IncomingMessage,
   limit: number,
@@ -133,6 +145,11 @@ export async function sendEquityRpc(
     });
     const status = response.statusCode ?? 0;
     if (![200, 400, 403, 409, 413, 500].includes(status)) throw new Error();
+    const writes =
+      operation === "recordProposal" || operation === "commitPosting";
+    if (status === 200 && writes && hasUnconfirmedTransaction(response)) {
+      throw new Error();
+    }
     const bytes = await readBytes(
       response,
       status === 200 ? responseLimit : 4096,
