@@ -46,9 +46,28 @@ Proposal retries use the original submission identity.
 
 The route returns wire receipt metadata only. Validation details, OCF objects,
 evidence links, upstream diagnostics and credentials stay out of logs and
-response bodies. [M2-T28](tasks/M2/M2-T28-equity-storage-adapter.md) owns
-runtime registration. This service reuses Node.js 24, Zod 4.6.7 (MIT),
-Ajv 8.20.0 (MIT), and the pinned OCF v1.2.1 schemas under their
+response bodies.
+
+## Deployment
+
+Set `WORKER_EQUITY_POSTING_ENABLED=1` on the private worker after applying
+the M2 migrations through [T116](tasks/M2/M2-T116-active-equity-decisions.md)
+(version `20261201003600`) and verifying the effective
+[PostgREST commit mode](equity-worker-rpc.md#postgrest-transaction-mode).
+The worker registers the two proposal handlers and the approved-posting
+handler only with a valid configured Supabase origin, anon or publishable
+key, and legacy HS256 service-role JWT. With the flag unset or with
+unusable configuration, those handlers are unavailable. Keep the service
+credential and enable flag out of the web process. The private listener
+also serves the existing holder and vault operations.
+
+Run `pnpm test:e2e:auth posting.equity.spec.ts` for the disposable production
+worker and gateway checks. Separate database connections verify that the
+proposal and posting survive their HTTP requests and that repeated execution
+commits one posting. Use the same separate verification against an isolated
+deployment configured like the target before activation.
+
+The service reuses Node.js 24, Zod 4.6.7 (MIT), Ajv 8.20.0 (MIT), and the
+pinned OCF v1.2.1 schemas under their
 [upstream licence](decisions/0013-equity-boundaries.md#distribution-and-validation).
-It adds no dependencies or configuration. Application code remains
-AGPL-3.0-or-later.
+Application code remains AGPL-3.0-or-later. There are no new dependencies.

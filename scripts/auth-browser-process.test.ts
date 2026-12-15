@@ -103,6 +103,8 @@ describe("authenticated browser process isolation", () => {
     });
     expect(web.VAULT_WORKER_ORIGIN).toBe("http://127.0.0.1:3401");
     expect(worker.WORKER_HEALTH_PORT).toBe("3401");
+    expect(worker.WORKER_EQUITY_POSTING_ENABLED).toBe("1");
+    expect(web).not.toHaveProperty("WORKER_EQUITY_POSTING_ENABLED");
     expect(worker.NEXT_PUBLIC_SUPABASE_URL).toBe(api);
     expect(web.NEXT_PUBLIC_SUPABASE_URL).toBe(api);
     expect(

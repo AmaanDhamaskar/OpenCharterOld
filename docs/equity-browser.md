@@ -24,8 +24,12 @@ disposable project's published loopback ports, email confirmation and gateway lo
 It gives the Supabase CLI a fresh JWT secret through `SUPABASE_AUTH_JWT_SECRET` for this project's
 lifetime and checks that project status reports the expected API origin and signing secret.
 The worker alone receives the matching `SUPABASE_SERVICE_ROLE_KEY` among the application and test
-processes. The web and worker share the disposable public API configuration. The web runtime
+processes. The launcher enables the posting handlers in that worker. The web and worker share the disposable public API configuration. The web runtime
 uses `VAULT_WORKER_ORIGIN=http://127.0.0.1:3401` for the private transport.
+
+Only the disposable test project enables anonymous Auth sign-in so the posting suite
+can verify that an anonymous account with an otherwise eligible grant receives no
+ledger access and cannot execute a posting.
 
 The smoke test checks that the private Equity listener responds with HTTP 401 for a POST without a
 bearer, rejects a malformed command when configured, and keeps both production processes healthy.
