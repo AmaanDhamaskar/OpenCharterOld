@@ -131,6 +131,8 @@ const rpcPaths = {
   mapping: "/rest/v1/rpc/read_holder_mapping",
   page: "/rest/v1/rpc/read_holder_replay_page",
   confirm: "/rest/v1/rpc/confirm_holder_replay",
+  listInstruments: "/rest/v1/rpc/list_holder_instruments",
+  confirmInstrument: "/rest/v1/rpc/confirm_holder_instrument",
 } as const;
 
 export function createHolderReplayTransport(env: NodeJS.ProcessEnv) {
@@ -161,6 +163,7 @@ export function createHolderReplayTransport(env: NodeJS.ProcessEnv) {
     token: string,
     activity: Activity,
     body?: string,
+    requireCommit = false,
   ) {
     activity.check();
     const url = new URL(path, endpoint);
@@ -183,7 +186,7 @@ export function createHolderReplayTransport(env: NodeJS.ProcessEnv) {
               "Content-Type": "application/json",
               "Content-Length": Buffer.byteLength(body),
             }),
-        ...(path === rpcPaths.confirm ? { Prefer: "tx=commit" } : {}),
+        ...(requireCommit ? { Prefer: "tx=commit" } : {}),
       },
     });
     return new Promise<IncomingMessage>((resolve, reject) => {
@@ -204,12 +207,15 @@ export function createHolderReplayTransport(env: NodeJS.ProcessEnv) {
     activity: Activity,
     remainingBytes = metadataLimit,
   ) {
+    const audited =
+      operation === "listInstruments" || operation === "confirmInstrument";
     const response = await request(
       rpcPaths[operation],
       operation === "mapping" ? credentials.key : credentials.service,
       token,
       activity,
       JSON.stringify(args),
+      audited || operation === "confirm",
     );
     try {
       activity.check();
@@ -231,6 +237,7 @@ export function createHolderReplayTransport(env: NodeJS.ProcessEnv) {
         Math.min(PROPOSAL_JSON_MAX_BYTES, remainingBytes),
         activity,
       );
+      if (audited && response.rawTrailers.length > 0) throw unavailable();
       const decoded = decodeProposalJsonBytes(bytes);
       if (!decoded.ok) throw unavailable();
       activity.check();
@@ -267,5 +274,21 @@ export function createHolderReplayTransport(env: NodeJS.ProcessEnv) {
     confirm(args: object, activity: Activity) {
       return rpc("confirm", service, args, activity);
     },
+    listInstruments(args: object, activity: Activity) {
+      return rpc(
+        "listInstruments",
+        service,
+        args,
+        activity,
+        PROPOSAL_JSON_MAX_BYTES,
+      );
+    },
+    confirmInstrument(args: object, activity: Activity, limit: number) {
+      return rpc("confirmInstrument", service, args, activity, limit);
+    },
   };
 }
+
+export type HolderReplayTransport = NonNullable<
+  ReturnType<typeof createHolderReplayTransport>
+>;

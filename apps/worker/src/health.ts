@@ -2,7 +2,7 @@ import { createServer, type RequestListener } from "node:http";
 import { createEquityRoute, type EquityRouteOptions } from "./equity.ts";
 import {
   createHolderRoute,
-  holderPath,
+  isHolderPath,
   type HolderRouteOptions,
 } from "./holder.ts";
 import { privateRequestDeadlineMs } from "./private-http.ts";
@@ -19,8 +19,8 @@ export function createHealthServer(
   const serve: RequestListener = (request, response) => {
     const path = request.url?.split("?", 1)[0];
 
-    if (path === holderPath) {
-      void holder(request, response);
+    if (isHolderPath(path)) {
+      void holder(request, response, path);
       return;
     }
     if (path === "/equity") {
@@ -57,13 +57,13 @@ export function createHealthServer(
   server.timeout = 30_000;
   server.on("checkContinue", (request, response) => {
     const path = request.url?.split("?", 1)[0];
-    if (path !== "/vault" && path !== "/equity" && path !== holderPath)
+    if (path !== "/vault" && path !== "/equity" && !isHolderPath(path))
       response.writeContinue();
     serve(request, response);
   });
   server.on("checkExpectation", (request, response) => {
     const path = request.url?.split("?", 1)[0];
-    if (path === "/equity" || path === holderPath) serve(request, response);
+    if (path === "/equity" || isHolderPath(path)) serve(request, response);
     else response.writeHead(417).end();
   });
   return server;
