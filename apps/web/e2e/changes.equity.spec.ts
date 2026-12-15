@@ -134,11 +134,12 @@ async function lot(
   quantity: string,
 ) {
   const group = page.getByRole("group", { name: role, exact: true });
-  await group.getByLabel("Issuance object ID").fill("fictional-object-" + suffix);
-  await group.getByLabel("Security ID").fill("fictional-security-" + suffix);
-  await group
-    .getByLabel("Certificate ID")
-    .fill("Fictional certificate " + suffix);
+  const issuance = group.getByLabel("Issuance object ID");
+  await issuance.fill("fictional-object-" + suffix);
+  const security = group.getByLabel("Security ID");
+  await security.fill("fictional-security-" + suffix);
+  const certificate = group.getByLabel("Certificate ID");
+  await certificate.fill("Fictional certificate " + suffix);
   await group.getByLabel("Share quantity").fill(quantity);
   await group.getByLabel("Price per share").fill("1.2500000000");
   await group.getByLabel("Currency (three-letter code)").fill("USD");

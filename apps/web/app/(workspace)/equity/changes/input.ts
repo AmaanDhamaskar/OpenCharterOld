@@ -162,7 +162,7 @@ export function readChangeInput(
       choices: choices.stock,
     });
     if (!stock.ok)
-      throw new ChangeInputError("Check the resulting or retained stock fields.");
+      throw new ChangeInputError("Check the stock result and balance fields.");
     if (stock.result) event.results = [stock.result];
     if (stock.balance) event.balance = stock.balance;
   }

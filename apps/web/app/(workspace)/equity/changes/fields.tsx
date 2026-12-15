@@ -107,7 +107,9 @@ export function EventFields({
           <TextField
             name="amount"
             label={
-              fields.principal ? "Principal amount" : "Repurchase price per share"
+              fields.principal
+                ? "Principal amount"
+                : "Repurchase price per share"
             }
           />
           <TextField name="currency" label="Currency" maxLength={3} />
@@ -196,7 +198,8 @@ export function EventFields({
             )}
             {fields.capitalization && (
               <>
-                <code>capitalization_definition</code> for an explicit closing definition, when applicable.{" "}
+                <code>capitalization_definition</code> for an explicit closing
+                definition, when applicable.{" "}
               </>
             )}
             Use the effective date and new IDs for every issuance. Enter exact
