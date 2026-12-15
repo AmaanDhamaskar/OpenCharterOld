@@ -187,127 +187,128 @@ historyTest(
   },
 );
 
-historyTest("Holdings rechecks access across documents", async ({
-  page,
-  browser,
-  baseURL,
-  company,
-  createUser,
-}) => {
-  test.setTimeout(120_000);
-  const first = await createUser({
-    companyId: company.id,
-    role: "member",
-    workspaceScopes: [],
-  });
-  const second = await createUser({
-    companyId: company.id,
-    role: "member",
-    workspaceScopes: [],
-  });
-  await signIn(page, second);
-  const secondCookies = await page.context().cookies();
-  const admin = await browser.newPage({ baseURL });
-  try {
-    await signIn(admin, company.admin);
+historyTest(
+  "My holdings rechecks the current account and mapping on document Back and Forward",
+  async ({ page, browser, baseURL, company, createUser }) => {
+    test.setTimeout(120_000);
+    const first = await createUser({
+      companyId: company.id,
+      role: "member",
+      workspaceScopes: [],
+    });
+    const second = await createUser({
+      companyId: company.id,
+      role: "member",
+      workspaceScopes: [],
+    });
+    await signIn(page, second);
+    const secondCookies = await page.context().cookies();
+    const admin = await browser.newPage({ baseURL });
+    try {
+      await signIn(admin, company.admin);
 
-    async function decide(
-      email: string,
-      holder?: typeof dashboardFixture.holderA,
-    ) {
-      await admin.goto("/equity/holder-access");
-      await admin.getByLabel("Recipient membership ID or email").fill(email);
-      await admin.getByRole("button", { name: "Look up recipient" }).click();
-      if (holder) {
-        await admin
-          .getByRole("combobox", { name: "Posted stakeholder" })
-          .selectOption({
-            label: `${holder.name.legal_name} (${holder.id})`,
-          });
-        await admin.getByRole("button", { name: "Review assignment" }).click();
-      }
-      await admin.getByRole("checkbox", { name: /I approve/ }).check();
-      await admin
-        .getByRole("button", {
-          name: holder ? "Assign holder access" : "Revoke holder access",
-        })
-        .click();
-      await expect(admin.getByRole("main").getByRole("status")).toHaveText(
-        holder ? "Holder access assigned." : "Holder access revoked.",
-      );
-    }
-
-    await decide(first.email, dashboardFixture.holderA);
-    await decide(second.email, dashboardFixture.holderB);
-
-    await page.context().clearCookies();
-    await signIn(page, first);
-    await page.goto(holdings);
-    const positions = page.locator(stock);
-    await expect(
-      positions.getByRole("cell", { name: "60", exact: true }),
-    ).toBeVisible();
-    await page.evaluate((selector) => {
-      window.addEventListener("pagehide", () => {
-        sessionStorage.setItem(
-          "holdings-on-hide",
-          document.querySelector(selector) ? "present" : "absent",
-        );
-      });
-      window.addEventListener("pageshow", (event) => {
-        if (event.persisted && document.querySelector(selector)) {
-          sessionStorage.setItem("holdings-on-restore", "present");
+      async function decide(
+        email: string,
+        holder?: typeof dashboardFixture.holderA,
+      ) {
+        await admin.goto("/equity/holder-access");
+        await admin.getByLabel("Recipient membership ID or email").fill(email);
+        await admin.getByRole("button", { name: "Look up recipient" }).click();
+        if (holder) {
+          await admin
+            .getByRole("combobox", { name: "Posted stakeholder" })
+            .selectOption({
+              label: `${holder.name.legal_name} (${holder.id})`,
+            });
+          await admin
+            .getByRole("button", { name: "Review assignment" })
+            .click();
         }
-      });
-    }, stock);
-    await page.goto("/inbox");
-    expect(
-      await page.evaluate(() => sessionStorage.getItem("holdings-on-hide")),
-    ).toBe("absent");
+        await admin.getByRole("checkbox", { name: /I approve/ }).check();
+        await admin
+          .getByRole("button", {
+            name: holder ? "Assign holder access" : "Revoke holder access",
+          })
+          .click();
+        await expect(admin.getByRole("main").getByRole("status")).toHaveText(
+          holder ? "Holder access assigned." : "Holder access revoked.",
+        );
+      }
 
-    const backRead = page.waitForRequest((request) =>
-      isOpen(request, holdings),
-    );
-    await page.goBack();
-    await backRead;
-    await expect(
-      positions.getByRole("cell", { name: "60", exact: true }),
-    ).toBeVisible();
-    await page.goBack();
-    await expect(page).toHaveURL(/\/inbox$/u);
+      await decide(first.email, dashboardFixture.holderA);
+      await decide(second.email, dashboardFixture.holderB);
 
-    await page.context().clearCookies();
-    await page.context().addCookies(secondCookies);
-    const forwardRead = page.waitForRequest((request) =>
-      isOpen(request, holdings),
-    );
-    await page.goForward();
-    await forwardRead;
-    await expect(
-      positions.getByRole("cell", { name: "20", exact: true }),
-    ).toBeVisible();
-    await expect(
-      positions.getByRole("cell", { name: "60", exact: true }),
-    ).toHaveCount(0);
-    expect(
-      await page.evaluate(() => sessionStorage.getItem("holdings-on-restore")),
-    ).toBeNull();
-    await page.goForward();
-    await expect(page).toHaveURL(/\/inbox$/u);
+      await page.context().clearCookies();
+      await signIn(page, first);
+      await page.goto(holdings);
+      const positions = page.locator(stock);
+      await expect(
+        positions.getByRole("cell", { name: "60", exact: true }),
+      ).toBeVisible();
+      await page.evaluate((selector) => {
+        window.addEventListener("pagehide", () => {
+          sessionStorage.setItem(
+            "holdings-on-hide",
+            document.querySelector(selector) ? "present" : "absent",
+          );
+        });
+        window.addEventListener("pageshow", (event) => {
+          if (event.persisted && document.querySelector(selector)) {
+            sessionStorage.setItem("holdings-on-restore", "present");
+          }
+        });
+      }, stock);
+      await page.goto("/inbox");
+      expect(
+        await page.evaluate(() => sessionStorage.getItem("holdings-on-hide")),
+      ).toBe("absent");
 
-    await decide(second.email);
-    const deniedRead = page.waitForRequest((request) =>
-      isOpen(request, holdings),
-    );
-    await page.goBack();
-    await deniedRead;
-    await expect(
-      page.getByText(
-        "Holder access is unavailable for your account in the current company.",
-      ),
-    ).toBeVisible();
-    await expect(positions).toHaveCount(0);
-  } finally {
-    await admin.close();
-  }
-});
+      const backRead = page.waitForRequest((request) =>
+        isOpen(request, holdings),
+      );
+      await page.goBack();
+      await backRead;
+      await expect(
+        positions.getByRole("cell", { name: "60", exact: true }),
+      ).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(/\/inbox$/u);
+
+      await page.context().clearCookies();
+      await page.context().addCookies(secondCookies);
+      const forwardRead = page.waitForRequest((request) =>
+        isOpen(request, holdings),
+      );
+      await page.goForward();
+      await forwardRead;
+      await expect(
+        positions.getByRole("cell", { name: "20", exact: true }),
+      ).toBeVisible();
+      await expect(
+        positions.getByRole("cell", { name: "60", exact: true }),
+      ).toHaveCount(0);
+      expect(
+        await page.evaluate(() =>
+          sessionStorage.getItem("holdings-on-restore"),
+        ),
+      ).toBeNull();
+      await page.goForward();
+      await expect(page).toHaveURL(/\/inbox$/u);
+
+      await decide(second.email);
+      const deniedRead = page.waitForRequest((request) =>
+        isOpen(request, holdings),
+      );
+      await page.goBack();
+      await deniedRead;
+      await expect(
+        page.getByText(
+          "Holder access is unavailable for your account in the current company.",
+        ),
+      ).toBeVisible();
+      await expect(positions).toHaveCount(0);
+    } finally {
+      await admin.close();
+    }
+  },
+);
