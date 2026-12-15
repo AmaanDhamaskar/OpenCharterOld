@@ -80,7 +80,7 @@ async function authorizedSave(save: Save, activity: ScenarioActivity) {
   const { recheckSession } = session;
   if (!recheckSession) throw new EquityLedgerReadError("unavailable");
 
-  async function readGrant() {
+  const readGrant = async () => {
     const grant = await readScenarioWorkspaceGrant(session, actor, activity);
     const { role, workspace_scopes } = grant;
     if (
@@ -92,7 +92,7 @@ async function authorizedSave(save: Save, activity: ScenarioActivity) {
     await recheckSession();
     activity.checkActive();
     return grant;
-  }
+  };
 
   const grant = await readGrant();
   return {
