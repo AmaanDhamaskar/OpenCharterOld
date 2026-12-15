@@ -1,0 +1,42 @@
+# M3-T58 Connect encrypted history and spend controls to fenced jobs
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T58-job-adapters |
+| Base | milestone/M3 |
+| Depends on | T17, T18, T27, T55, T56 |
+| Requirements | AG-3, AG-5, AG-7, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Support background graph checkpoints, audit and sweep metering using the job-specific authority path.
+
+## Scope
+
+Worker agent journal, checkpoints, budget and job adapters with tests and docs/agent-job-adapters.md. No polling loop, worker startup, web changes or new grants.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Validate job bindings from the exact committed lease receipt. Use T55 and T56 contracts, preserve T17 and T18 protections and isolate user-session paths. Never substitute a sweep job for interactive authority or use approval continuation for model I/O. Enforce hard timeouts and cancellation.
+- [ ] Exercise a mock sweep from encrypted checkpoint through a metered explanation and a separate restricted decision resume. Cover cancellation, crash recovery, stale grants and lease, forged receipts, cross-tenant data, rollback and ambiguous outcomes. Prove no second provider attempt on duplicate reservation.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Reuse interactive safety checks and avoid saving user sessions for background jobs.

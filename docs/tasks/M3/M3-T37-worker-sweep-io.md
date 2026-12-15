@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T37-worker-sweep-io |
 | Base | milestone/M3 |
-| Depends on | T32, T33, T34, T36 |
+| Depends on | T32, T33, T34, T36, T56, T57, T58 |
 | Requirements | AG-3, AG-4, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,9 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Wire trusted scheduled reads independently of the web session.
+
+- todo — Also depends on M3-T56. Explanation calls by scheduled workers must share T10 accounting without an interactive session.
+
+- todo — Also depends on M3-T57. T37 needs bounded service reads for sweeps with no user bearer.
+
+- todo — Also depends on M3-T58. Reuse interactive safety checks and avoid saving user sessions for background jobs.

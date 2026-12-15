@@ -1,0 +1,42 @@
+# M3-T57 Restrict sweep reads to current eligible evidence
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T57-sweep-facts |
+| Base | milestone/M3 |
+| Depends on | T31, T32, T56 |
+| Requirements | AG-3, AG-4, ROLE-4 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give the two deterministic detectors narrow verified inputs while protecting privileged and out-of-scope records.
+
+## Scope
+
+Migration 05100, rollback tests and docs/sweep-facts.md. Expose only necessary sweep facts or existing secure references through worker-only operations. Preserve existing source access rules.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Validate company, exact grant, account, workspace, active enrollment and current lease against the requested run before access. Bound and paginate reads with explicit completeness and revision checks. Keep noneligible, privileged and sealed records inaccessible, including through counts and errors. Never expose generic table reads or reusable access tokens.
+- [ ] Test both detectors’ data needs, every role, unauthorized workspaces and tenants, inactive enrollment, changes during paging, stale lease, protected sources, malformed requests and missing facts. Verify RLS on any new storage. Use synthetic records.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — T37 needs bounded service reads for sweeps with no user bearer.

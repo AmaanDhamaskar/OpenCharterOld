@@ -1,0 +1,42 @@
+# M3-T56 Meter optional sweep explanations under a live lease
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T56-sweep-budget |
+| Base | milestone/M3 |
+| Depends on | T10, T31, T55 |
+| Requirements | AG-3, AG-7, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Apply the same atomic run and monthly limits to agent explanations for scheduled and event sweeps.
+
+## Scope
+
+Migration 05000, database tests and docs/sweep-metering.md. Reuse the existing accounting tables, worker entry points where appropriate and exact arithmetic. No client grants or model calls.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Only an authorized worker with the exact active sweep job, tenant, grant and enrollment can initiate a call. Serialize against the same company budget as T10. Preserve at-most-once charging, authoritative reconciliation and conservative accounting on crash, expiry and ambiguous responses. No stored user token or caller-selected authority.
+- [ ] Cover every role, tenant and binding mismatch, stale lease, changed enrollment, duplicate attempts, competing sweep and interactive calls, month rollover and over-budget failures. Test RLS for any new storage.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Explanation calls by scheduled workers must share T10 accounting without an interactive session.

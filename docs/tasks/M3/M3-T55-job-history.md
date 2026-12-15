@@ -1,0 +1,42 @@
+# M3-T55 Authorize encrypted history for leased jobs
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T55-job-history |
+| Base | milestone/M3 |
+| Depends on | T08, T30, T31, T32 |
+| Requirements | AG-3, AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Allow the worker to restore and journal a sweep or a decided action after restart without a stored user session.
+
+## Scope
+
+Migration 04900, rollback tests and docs/agent-job-history.md. Use existing job, schedule, decision and encrypted history records. No new user-facing grants or effect execution.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Expose narrow worker operations with company, run, job and current lease fencing. Authorize only the exact enrolled sweep with active grant and account, or the matching recorded decision and restricted approval continuation. Keep interactive session requirements intact. A job must never confer a general user read capability.
+- [ ] Reuse T08 envelope, retention, sequence, paging, binding and retry invariants. Verify permissions for each role, cross-company attempts, forged or expired leases, pause, changed grants, wrong task, decision substitution, terminal runs and duplicate appends. Cover every operation with RLS tests for any new storage.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Interactive history requires a live user session. Background work needs independently checked lease authority.

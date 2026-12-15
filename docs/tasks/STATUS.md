@@ -351,6 +351,10 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T52](M3/M3-T52-graph-privacy.md) | Prevent implicit tracing in the agent runtime | in_review | `task/M3-T52-graph-privacy` | 2 | PR #252 at b922c57. Hosted run 49669382237 passed. Independent review assigned. Round 3 covers chat and graph option checks, callback removal and source links. |
 | [M3-T53](M3/M3-T53-provider-json.md) | Preserve exact provider usage values before validation | in_review | `task/M3-T53-provider-json` | 0 | PR #256 at 39f0915. Hosted run 49669248485 passed. Independent review assigned. Verify exact integer decoding, duplicate-key denial and conservative settlement. |
 | [M3-T54](M3/M3-T54-route-bounds.md) | Bind verified billing ceilings to each configured model route | in_progress | `task/M3-T54-route-bounds` | 0 | Bind worst-case billing evidence to the selected provider, model and credential configuration. Exercise the reservation helper with verified bounds. |
+| [M3-T55](M3/M3-T55-job-history.md) | Authorize encrypted history for leased jobs | todo | `task/M3-T55-job-history` | 0 | Interactive history requires a live user session. Background work needs independently checked lease authority. |
+| [M3-T56](M3/M3-T56-sweep-budget.md) | Meter optional sweep explanations under a live lease | todo | `task/M3-T56-sweep-budget` | 0 | Explanation calls by scheduled workers must share T10 accounting without an interactive session. |
+| [M3-T57](M3/M3-T57-sweep-facts.md) | Restrict sweep reads to current eligible evidence | todo | `task/M3-T57-sweep-facts` | 0 | T37 needs bounded service reads for sweeps with no user bearer. |
+| [M3-T58](M3/M3-T58-job-adapters.md) | Connect encrypted history and spend controls to fenced jobs | todo | `task/M3-T58-job-adapters` | 0 | Reuse interactive safety checks and avoid saving user sessions for background jobs. |
 
 ## Local verification environment
 
