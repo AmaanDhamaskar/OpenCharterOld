@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T93-scenario-ownership |
 | Base | milestone/M2 |
 | Depends on | T02, T03, T50 |
@@ -31,3 +31,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Separate ownership reconciliation from T40 instrument composition and T44 storage.
+
+- in_progress — Executor assigned deterministic ownership comparison, conservation checks and T50 integration using T03 examples. No public exports or persistence.
