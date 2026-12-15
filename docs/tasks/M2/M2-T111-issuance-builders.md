@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #187 at 82fc650. Hosted run 49490568224 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 needs explicit exemptions and representable termination windows under the pinned OCF and replay rules. Fix queued for the next executor slot.
+
+- changes_requested — Fix 1 assigned. Preserve documented exemptions and validate representable exercise windows. Use existing exports only.
