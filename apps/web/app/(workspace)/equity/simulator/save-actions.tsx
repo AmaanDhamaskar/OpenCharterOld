@@ -66,7 +66,6 @@ function readCandidates(intent: Intent, afterId?: string) {
         afterId,
       );
       return {
-        complete: true,
         content: (
           <>
             {candidates.length > 0 ? (

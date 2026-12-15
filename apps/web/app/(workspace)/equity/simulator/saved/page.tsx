@@ -300,6 +300,7 @@ export default async function SavedScenariosPage({
     if ("id" in data) {
       body = (
         <Replay
+          key={data.id}
           scope={scope}
           ids={[data.id]}
           edit={data.edit === "duplicate"}

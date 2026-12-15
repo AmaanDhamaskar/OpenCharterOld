@@ -114,6 +114,13 @@ it("denies a duplicate when its original is inaccessible or revision mismatches"
 
 it("checks audited recovery candidates without sending a second save", async () => {
   const intent = namedIntent();
+  mocks.replay.mockResolvedValue({
+    scenarios: [{ metadata: { ledger_revision: draft.selection.revision } }],
+  });
+  mocks.save.mockResolvedValue({ status: "ambiguous" });
+  await expect(commitSavedScenario(intent, ["yes"])).resolves.toEqual({
+    status: "ambiguous",
+  });
   const match = {
     id: candidateId,
     name: intent.save.name,
@@ -141,5 +148,5 @@ it("checks audited recovery candidates without sending a second save", async () 
     intent.save,
     candidateId,
   );
-  expect(mocks.save).not.toHaveBeenCalled();
+  expect(mocks.save).toHaveBeenCalledExactlyOnceWith(intent.save);
 });
