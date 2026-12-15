@@ -154,6 +154,23 @@ test("separate sessions request, approve, open and revoke an exact snapshot", as
     await expect(ref).toHaveValue(/"membershipUpdatedAt":/u);
     const reference = await ref.inputValue();
 
+    // Drop one server action response after the real browser request completes.
+    await ownerPage.addInitScript((path) => {
+      const browserFetch = window.fetch.bind(window);
+      window.fetch = async (...args) => {
+        const response = await browserFetch(...args);
+        if (
+          window.location.pathname === path &&
+          args[1]?.method === "POST" &&
+          document.documentElement.dataset.loseShareReceipt === "yes"
+        ) {
+          delete document.documentElement.dataset.loseShareReceipt;
+          await response.arrayBuffer();
+          throw new Error("Fictional browser lost the share response.");
+        }
+        return response;
+      };
+    }, library);
     await prepareRequest(snapshot, reference);
     expect(
       query(`
@@ -162,16 +179,17 @@ test("separate sessions request, approve, open and revoke an exact snapshot", as
       `),
     ).toBe("0");
 
-    // The real mutation commits, but the browser loses the acknowledgement.
-    const savedRequest = /\/equity\/simulator\/saved\?id=/u;
-    await ownerPage.route(savedRequest, async (route) => {
-      if (route.request().method() !== "POST") return route.continue();
-      await route.fetch();
-      await route.abort();
+    await ownerPage.evaluate(() => {
+      document.documentElement.dataset.loseShareReceipt = "yes";
     });
     await confirm(ownerPage, "Confirm share request");
     await expect(ownerPage.getByText(/The outcome is unknown/u)).toBeVisible();
-    await ownerPage.unroute(savedRequest);
+    expect(
+      query(`
+        select count(*) from opencharter_private.scenario_share_requests
+        where company_id = '${companyId}' and scenario_id = '${snapshot}';
+      `),
+    ).toBe("1");
     await ownerPage.getByRole("button", { name: "Check receipt" }).click();
     await expect(
       ownerPage.getByText("The matching receipt was verified."),
