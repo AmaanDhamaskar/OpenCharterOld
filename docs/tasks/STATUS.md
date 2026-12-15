@@ -238,7 +238,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T91](M2/M2-T91-trace-fixture.md) | Isolate the development trace fixture from concurrent cache changes | done | `task/M2-T91-trace-fixture` | 1 | PR #163 squash-merged at fb4e0e4. The fixture excludes the live cache while preserving dependency links, missing-input failures and both callback privacy tests. |
 | [M2-T92](M2/M2-T92-worker-write-receipts.md) | Reject rolled-back worker write receipts | in_progress | `task/M2-T92-worker-write-receipts` | 0 | PR #165 at 18483dd. Hosted verification running for scalar responses and transaction outcomes. |
 | [M2-T93](M2/M2-T93-scenario-ownership.md) | Reconcile scenario ownership snapshots and differences | in_progress | `task/M2-T93-scenario-ownership` | 0 | Executor assigned deterministic ownership comparison, conservation checks and T50 integration using T03 examples. No public exports or persistence. |
-| [M2-T94](M2/M2-T94-holder-mapping-client.md) | Verify holder assignments and revocations on the web server | todo | `task/M2-T94-holder-mapping-client` | 0 | Separate T81 web calls from T39 UI and T38 projection authorization. |
+| [M2-T94](M2/M2-T94-holder-mapping-client.md) | Verify holder assignments and revocations on the web server | in_progress | `task/M2-T94-holder-mapping-client` | 0 | Executor assigned T81 caller-scoped reads and explicit admin decisions. Require separate confirmation and a fresh authority check. No ledger or document delivery. |
 
 ## Local verification environment
 

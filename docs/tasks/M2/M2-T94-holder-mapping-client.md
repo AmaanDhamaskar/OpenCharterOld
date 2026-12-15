@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T94-holder-mapping-client |
 | Base | milestone/M2 |
 | Depends on | T81, T84, T88 |
@@ -31,3 +31,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Separate T81 web calls from T39 UI and T38 projection authorization.
+
+- in_progress — Executor assigned T81 caller-scoped reads and explicit admin decisions. Require separate confirmation and a fresh authority check. No ledger or document delivery.
