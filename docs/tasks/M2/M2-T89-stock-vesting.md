@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T89-stock-vesting |
 | Base | milestone/M2 |
 | Depends on | T16, T18, T75 |
@@ -51,3 +51,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — Revise the legacy schedule boundary. A whole-share T18 schedule can reject the fractional equivalent of a valid later acceleration, which currently removes the whole position from review.
 
 - changes_requested — Revised task assigned at 43c1efb. Keep the legacy precision fix internal to stock vesting.
+
+- in_review — PR #170 at 1a08750. Hosted run 49473642245 passed. Round 4 assigned to verify legacy tranche rounding, acceleration quantities and precision limits across stock splits.
