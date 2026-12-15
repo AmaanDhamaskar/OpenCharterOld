@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T137-equity-architecture |
 | Base | milestone/M2 |
 | Depends on | T06, T23, T24, T28, T31, T40, T43, T115, T116, T125 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — The reviewed ledger stores transactions in ocf_objects. Align the storage, journal, engine and authority descriptions with the actual implementation.
+
+- in_progress — Assigned reconciliation of the architecture guide and decision 0013 with reviewed code and migrations. Verify referenced paths, roles, exact arithmetic and posting boundaries.
