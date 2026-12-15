@@ -10,6 +10,8 @@ replay_migration=supabase/migrations/20261201002900_holder_replay_authority.sql
 [[ -f "$replay_migration" ]] || fail 'The holder replay migration is missing.'
 share_migration=supabase/migrations/20261201003100_scenario_shares.sql
 [[ -f "$share_migration" ]] || fail 'The scenario share migration is missing.'
+instrument_migration=supabase/migrations/20261201003300_holder_instruments.sql
+[[ -f "$instrument_migration" ]] || fail 'The holder instrument migration is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail "The local Docker image $image is required."
@@ -76,7 +78,7 @@ SQL
   for migration in supabase/migrations/*.sql; do
     cat "$migration"
     printf '\n'
-    if [[ "$migration" == "$share_migration" ]]; then break; fi
+    if [[ "$migration" == "$instrument_migration" ]]; then break; fi
   done
   cat <<'SQL'
 create schema holder_race;
@@ -391,3 +393,137 @@ end;
 $$;
 SQL
 echo 'Scenario share races passed for approval, Auth verification, current grants and revocation.'
+
+# Reuse the synthetic share company's verified recipient and exact Equity grant.
+sql setup >/dev/null 2>&1 <<'SQL' || fail 'Could not seed the disposable holder instrument fixtures.'
+do $$
+declare
+  tenant uuid := md5('share-home')::uuid;
+  actor uuid := md5('share-admin')::uuid;
+  grant_id uuid := md5('share-admin-grant')::uuid;
+  grant_version timestamptz := '2026-02-03T04:05:06.123456Z';
+  doc uuid := md5('race-instrument')::uuid;
+  ver uuid := md5('race-instrument-version')::uuid;
+  request_id uuid := md5('race-instrument-request')::uuid;
+  approval_id uuid := md5('race-instrument-approval')::uuid;
+  posting_id uuid := md5('race-instrument-posting')::uuid;
+  objects jsonb := '[
+    {"id":"race-holder","object_type":"STAKEHOLDER"},
+    {"id":"race-issuance","object_type":"TX_STOCK_ISSUANCE","stakeholder_id":"race-holder","security_id":"race-security"}
+  ]';
+  links jsonb := jsonb_build_array(jsonb_build_object('transaction_id', 'race-issuance', 'kind', 'instrument',
+    'document_id', doc, 'document_version_id', ver));
+  batch_hash bytea := opencharter_private.equity_batch_sha256(tenant, 'post_native', 0, objects);
+  review_hash bytea := opencharter_private.equity_review_sha256(
+    request_id, request_id, actor, grant_id, grant_version, '2026-01-01', batch_hash, links, null);
+  envelope jsonb := jsonb_build_object(
+    'formatVersion', 1, 'nonce', repeat('A', 16), 'tag', repeat('A', 22), 'ciphertext', '');
+begin
+  insert into public.company_keys (company_id, wrapped_key)
+  values (tenant, envelope || jsonb_build_object('ciphertext', repeat('A', 43), 'masterKeyVersion', 1));
+  insert into public.documents (company_id, id, title, folder, workspace_scope, created_by)
+  values (tenant, doc, 'Fictional Race Instrument', 'equity', 'equity', actor);
+  insert into public.document_versions (company_id, document_id, id, version_number, media_type,
+    size_bytes, content_sha256, encrypted_payload, created_by)
+  values (tenant, doc, ver, 1, 'application/pdf', 0, repeat('0', 64), envelope, actor);
+
+  insert into public.equity_proposals (company_id, id, submission_id, proposed_by, proposer_membership_id,
+    proposer_membership_updated_at, proposed_at, intent, expected_revision, objects, evidence, batch_sha256, review_sha256)
+  values (tenant, request_id, request_id, actor, grant_id, grant_version, '2026-01-01', 'post_native',
+    0, objects, links, batch_hash, review_hash);
+  insert into public.equity_decisions (company_id, id, request_id, review_sha256, decided_by, decider_membership_id,
+    decider_membership_updated_at, decision, decided_at)
+  values (tenant, approval_id, request_id, review_hash, actor, grant_id, grant_version, 'approve', '2026-01-02');
+  insert into public.equity_postings (company_id, id, ledger_revision, request_id, approval_id, proposed_by, approved_by,
+    proposed_at, approved_at, posted_at, intent, batch_size, batch_sha256)
+  values (tenant, posting_id, 1, request_id, approval_id, actor, actor, '2026-01-01', '2026-01-02',
+    '2026-01-03', 'post_native', 2, batch_hash);
+  insert into public.ocf_objects (company_id, id, posting_id, ledger_revision, source, batch_size, position,
+    object_type, ocf_id, payload)
+  select tenant, md5(obj ->> 'id')::uuid, posting_id, 1, 'native', 2, ordinality, obj ->> 'object_type', obj ->> 'id', obj
+  from jsonb_array_elements(objects) with ordinality as rows(obj, ordinality);
+end;
+$$;
+
+create function holder_race.instrument_decision(p_action text, p_revision bigint, p_assignment uuid default null)
+returns uuid language plpgsql as $$
+declare
+  actor uuid := md5('share-admin')::uuid;
+  version timestamptz := '2026-02-03T04:05:06.123456Z';
+  result jsonb;
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', actor, 'is_anonymous', false)::text, true);
+  set local role authenticated;
+  result := public.record_holder_mapping_decision(md5('share-home')::uuid, actor, md5('share-admin-grant')::uuid,
+    version, md5('share-recipient')::uuid, md5('share-recipient-grant')::uuid, version,
+    md5('race-holder')::uuid, p_revision, p_action, p_assignment, true);
+  reset role;
+  return (result ->> 'mapping_id')::uuid;
+end;
+$$;
+
+create function holder_race.instrument(p_mapping uuid, p_confirm boolean)
+returns void language plpgsql as $$
+declare
+  tenant uuid := md5('share-home')::uuid;
+  actor uuid := md5('share-recipient')::uuid;
+  grant_id uuid := md5('share-recipient-grant')::uuid;
+  version timestamptz := '2026-02-03T04:05:06.123456Z';
+  claims jsonb := jsonb_build_object('sub', actor);
+  result jsonb;
+begin
+  set local role service_role;
+  if p_confirm then
+    result := public.confirm_holder_instrument(tenant, actor, grant_id, version, p_mapping, md5('race-holder')::uuid,
+      claims, md5('race-issuance')::uuid, 'race-security', md5('race-instrument')::uuid, md5('race-instrument-version')::uuid);
+  else
+    result := public.list_holder_instruments(tenant, actor, grant_id, version, p_mapping, md5('race-holder')::uuid, claims);
+  end if;
+  reset role;
+  if result #>> '{references,0,document_version_id}' is distinct from md5('race-instrument-version')::uuid::text then
+    raise exception 'Expected the exact holder instrument';
+  end if;
+end;
+$$;
+SQL
+
+instrument_mapping=$(sql setup -c "select holder_race.instrument_decision('assign', 0)" 2>/dev/null)
+[[ "$instrument_mapping" =~ ^[[:xdigit:]-]{36}$ ]] || fail 'Could not assign the synthetic instrument holder.'
+list_instruments="select holder_race.instrument('$instrument_mapping', false)"
+confirm_instrument="select holder_race.instrument('$instrument_mapping', true)"
+revoke_instrument_mapping="select holder_race.instrument_decision('revoke', 1, '$instrument_mapping')"
+
+race 'instrument discovery waits for an Auth edit' \
+  "update auth.users set email_confirmed_at = null where id = md5('share-recipient')::uuid;" \
+  "select holder_race.expect_denial(\$q\$$list_instruments\$q\$, '42501', 'Holder instrument authority unavailable');"
+sql setup -c "update auth.users set email_confirmed_at = now() where id = md5('share-recipient')::uuid" >/dev/null 2>&1 ||
+  fail 'Could not restore the synthetic instrument verification.'
+
+race 'instrument confirmation waits for a catalog edit' \
+  "update public.documents set title = 'Renamed Fictional Instrument' where id = md5('race-instrument')::uuid;" \
+  "$confirm_instrument;"
+race 'instrument confirmation waits for a grant edit' \
+  "update public.memberships set workspace_scopes = array['legal'] where id = md5('share-recipient-grant')::uuid;" \
+  "$confirm_instrument;" rollback
+race 'instrument confirmation denies a committed mapping revocation' "$revoke_instrument_mapping;" \
+  "select holder_race.expect_denial(\$q\$$confirm_instrument\$q\$, '42501', 'Holder replay authority unavailable');"
+
+if ! sql contender -v "list_instruments=$list_instruments" >/dev/null 2>&1 <<'SQL'
+begin isolation level repeatable read;
+select holder_race.expect_denial(:'list_instruments', '25000', 'Holder replay requires read committed isolation');
+rollback;
+do $$
+begin
+  if (select count(*) from public.audit_log where company_id = md5('share-home')::uuid
+    and action = 'equity.holder_instrument.confirmed') <> 2
+    or exists (select 1 from public.audit_log where company_id = md5('share-home')::uuid
+      and action = 'equity.holder_instrument.listed') then
+    raise exception 'Unexpected instrument race audit results';
+  end if;
+end;
+$$;
+SQL
+then
+  fail 'Unexpected instrument race isolation or audits.'
+fi
+echo 'Holder instrument races passed for Auth verification, catalog edits, grants and mapping revocation.'
