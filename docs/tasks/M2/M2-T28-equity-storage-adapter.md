@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T28-equity-storage-adapter |
 | Base | milestone/M2 |
 | Depends on | T27, T68, T83, T84, T88, T92, T112, T115, T116, T114 |
@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #205 at e357bcb. Hosted run 49512921854 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49512921854 passed. Verified durable native and imported proposals and a single audited posting per approval across concurrent production worker calls. Require explicit worker activation after commit mode verification.
+
+- done — PR #205 squash-merged at cabd0d0. Verified durable native and imported proposals and a single audited posting per approval across concurrent production worker calls. Require explicit worker activation after commit mode verification.
