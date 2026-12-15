@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T45-scenario-sharing |
 | Base | milestone/M2 |
 | Depends on | T43, T44, T106, T110, T118, T130, T136 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Recompute with T40 on the authorized T118 prefix. T130 can render a result after verifying recipient access. Keep the view read-only and links private.
 
 - todo — Use T136 for the approved recipient route. T45 owns the owner, administrator and recipient-reference UI, approval, recovery, revocation and integrated three-session browser test.
+
+- in_progress — Assigned T110 owner, approver and recipient workflows with T136 read-only view. Exercise three distinct sessions, fresh exact approval, revocation, receipt recovery and forwarding denial. Preserve T44 history handling.
