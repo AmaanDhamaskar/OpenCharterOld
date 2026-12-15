@@ -32,6 +32,14 @@ export {
 } from "./ocf/proposal-identity.ts";
 export { buildOcfIndex } from "./ocf/reference-index.ts";
 export {
+  previewEquityPosting,
+  type PostingPreviewDates,
+  type PostingPreviewDraft,
+  type PostingPreviewInput,
+  type PostingPreviewResult,
+  type PostingPreviewSnapshot,
+} from "./posting-preview.ts";
+export {
   equityReviewMetadataLimits,
   parseEquityDecisionReceipt,
   parsePendingEquityPage,

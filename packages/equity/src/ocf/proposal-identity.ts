@@ -172,6 +172,30 @@ function serializeObjects(
   return `[${parts.join(", ")}]`;
 }
 
+/** Apply the storage section limits before proposal metadata exists. */
+export function serializeProposalContents(
+  objects: readonly OcfJsonObject[],
+  evidence: readonly OcfJsonObject[],
+  importContext: OcfJsonObject | null,
+) {
+  if (types.isProxy(evidence) || !Array.isArray(evidence))
+    return failure("unsafe_input");
+  if (objects.length > maxObjects || evidence.length > maxEvidence)
+    return failure("input_limit");
+
+  const reviewIssue = inspectOcfJson(evidence) ?? inspectOcfJson(importContext);
+  if (reviewIssue) return failure(reviewIssue);
+  if (!evidence.every(isOcfJsonObject)) return failure("unsafe_input");
+  const evidenceText = jsonbText(evidence, maxEvidenceBytes);
+  const importText = jsonbText(importContext, maxImportBytes);
+  if (evidenceText === undefined || importText === undefined)
+    return failure("input_limit");
+  const objectText = serializeObjects(objects);
+  if (typeof objectText !== "string") return objectText;
+
+  return { ok: true, objectText, evidenceText, importText } as const;
+}
+
 // Parse only the whole calendar second with Date. The fraction is never rounded.
 function epochText(timestamp: unknown): string | undefined {
   if (typeof timestamp !== "string") return;
@@ -247,21 +271,13 @@ export function computeProposalIdentity(
     return failure("unsafe_input");
   }
 
-  if (objects.length > maxObjects || evidence.length > maxEvidence)
-    return failure("input_limit");
   const membershipEpoch = epochText(membershipUpdatedAt);
   const proposalEpoch = epochText(proposedAt);
   if (!membershipEpoch || !proposalEpoch) return failure("unsafe_input");
 
-  const reviewIssue = inspectOcfJson(evidence) ?? inspectOcfJson(importContext);
-  if (reviewIssue) return failure(reviewIssue);
-  if (!evidence.every(isOcfJsonObject)) return failure("unsafe_input");
-  const evidenceText = jsonbText(evidence, maxEvidenceBytes);
-  const importText = jsonbText(importContext, maxImportBytes);
-  if (evidenceText === undefined || importText === undefined)
-    return failure("input_limit");
-  const objectText = serializeObjects(objects);
-  if (typeof objectText !== "string") return objectText;
+  const contents = serializeProposalContents(objects, evidence, importContext);
+  if (!contents.ok) return contents;
+  const { objectText, evidenceText, importText } = contents;
 
   const batchPrefix = ["opencharter.equity.batch.v1", companyId, intent]
     .map((value) => JSON.stringify(value))

@@ -1,4 +1,8 @@
-import { isUnsafeOcfText, OCF_VALIDATION_LIMITS } from "./ocf/json-input.ts";
+import {
+  isUnsafeOcfText,
+  OCF_VALIDATION_LIMITS,
+  type OcfJsonObject,
+} from "./ocf/json-input.ts";
 import { OCF_PACKAGE_LIMITS } from "./ocf/package-input.ts";
 import { objectSchemaPaths } from "./ocf/schema-entrypoints.ts";
 import { equityReviewUuidSchema } from "./review-metadata.ts";
@@ -42,7 +46,7 @@ type Proposal = Readonly<
     | "batch_size"
     | "evidence_count"
   > & {
-    objects: readonly Readonly<PendingEquityProposal["objects"][number]>[];
+    objects: readonly Readonly<OcfJsonObject>[];
     evidence: readonly Readonly<PendingEquityProposal["evidence"][number]>[];
   }
 >;

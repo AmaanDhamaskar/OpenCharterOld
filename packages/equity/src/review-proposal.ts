@@ -17,7 +17,7 @@ import {
 import { validateOcfObject, type OcfObject } from "./validation.ts";
 
 const maxEvidenceLinks = 8192;
-const evidenceLinkSchema = z.strictObject({
+export const evidenceLinkSchema = z.strictObject({
   transaction_id: z.string(),
   kind: z.enum(["instrument", "consent"]),
   document_id: equityReviewUuidSchema,
@@ -127,8 +127,31 @@ function verifyContents(
     linked[kind].add(id);
   }
 
-  // T59 bounds the PostgreSQL JSONB byte size of each section independently.
-  const verified = verifyProposalIdentity(
+  if (verifyReviewProposalIdentity({ ...proposal, objects }, expected).ok)
+    return objects;
+}
+
+type ReviewProposalIdentity = Pick<
+  PendingEquityProposal,
+  | "company_id"
+  | "request_id"
+  | "submission_id"
+  | "proposed_by"
+  | "proposer_membership_id"
+  | "proposer_membership_updated_at"
+  | "proposed_at"
+  | "intent"
+  | "expected_revision"
+  | "objects"
+  | "evidence"
+  | "import_context"
+>;
+
+export function verifyReviewProposalIdentity(
+  proposal: ReviewProposalIdentity,
+  expected: ProposalDigests,
+) {
+  return verifyProposalIdentity(
     {
       companyId: proposal.company_id,
       requestId: proposal.request_id,
@@ -139,7 +162,7 @@ function verifyContents(
       proposedAt: proposal.proposed_at,
       intent: proposal.intent,
       expectedRevision: proposal.expected_revision,
-      objects,
+      objects: proposal.objects,
       evidence: proposal.evidence,
       importContext: proposal.import_context,
     },
@@ -148,7 +171,6 @@ function verifyContents(
       reviewSha256: expected.review_sha256,
     },
   );
-  if (verified.ok) return objects;
 }
 
 /** Bind one T48 detail to the selected summary and the verified reviewer grant. */

@@ -59,7 +59,7 @@ function valuationFindings(snapshot: Stock["history"]["snapshot"]) {
 function evidenceFindings(
   snapshot: Stock["history"]["snapshot"],
   evidence: Evidence,
-  pendingRequestId: string | undefined,
+  pending: { readonly requestId?: string } | undefined,
 ) {
   return evidence.flatMap((item) => {
     const transaction = snapshot.objectById(item.transaction_id);
@@ -93,15 +93,15 @@ function evidenceFindings(
           nextStep: "Ask counsel to verify and link the consent record.",
         } as const),
       );
-    if (item.transaction_row_id === null && pendingRequestId !== undefined)
+    if (item.transaction_row_id === null && pending)
       findings.push(
         Object.freeze({
           ...base,
           code: "posting_approval_missing",
-          sourceIds: checkSourceIds(transaction.id, pendingRequestId),
+          sourceIds: checkSourceIds(transaction.id, pending.requestId),
           calculation: Object.freeze({
             ...calculation,
-            requestId: pendingRequestId,
+            ...pending,
           }),
           nextStep:
             "Route the exact posting proposal to a current administrator for a decision.",
@@ -190,15 +190,46 @@ export function checkLedger(
   const checked = replayStock(records, asOf);
   if (!checked.ok) return checked;
   const stock = checked.value;
+  const pending =
+    proposal && !("approval" in proposal)
+      ? { requestId: proposal.request_id }
+      : undefined;
+  return {
+    ok: true,
+    value: checkLedgerFromReplay(
+      stock,
+      evidence.value,
+      pending,
+      replayLedgerReview(stock),
+    ),
+  } as const;
+}
+
+export function replayLedgerReview(stock: Stock) {
+  const instruments = replayInstrumentsFromStock(stock);
+  if (!instruments.ok) return { ok: false, instruments } as const;
+  return {
+    ok: true,
+    instruments,
+    plans: replayPlans(instruments.value),
+    vesting: reconcileStockVesting(instruments.value),
+  } as const;
+}
+
+export function checkLedgerFromReplay(
+  stock: Stock,
+  evidence: Evidence,
+  pending: { readonly requestId?: string } | undefined,
+  replay: ReturnType<typeof replayLedgerReview>,
+) {
   const dated = stock.history.snapshot;
-  const pendingRequestId =
-    proposal && !("approval" in proposal) ? proposal.request_id : undefined;
+  const { asOf } = dated;
   const history = reconcileAuthorizationHistory(stock);
   const authorization = checkAuthorizations(history);
   const findings: LedgerCheckFinding[] = [
     ...authorization.findings,
     ...valuationFindings(dated),
-    ...evidenceFindings(dated, evidence.value, pendingRequestId),
+    ...evidenceFindings(dated, evidence, pending),
   ];
   const historical: (
     | ReturnType<typeof checkAuthorizations>["historical"][number]
@@ -206,11 +237,10 @@ export function checkLedger(
   )[] = [...authorization.historical];
   const diagnostics: Diagnostic[] = [];
 
-  const instruments = replayInstrumentsFromStock(stock);
-  if (!instruments.ok) {
-    diagnostics.push(diagnostic("instruments", instruments));
+  if (!replay.ok) {
+    diagnostics.push(diagnostic("instruments", replay.instruments));
   } else {
-    const plans = replayPlans(instruments.value);
+    const { plans, vesting } = replay;
     if (plans.ok) {
       const pools = checkPools(plans.value, asOf);
       findings.push(...pools.findings);
@@ -219,24 +249,20 @@ export function checkLedger(
       diagnostics.push(diagnostic("plans", plans));
     }
 
-    const vesting = reconcileStockVesting(instruments.value);
     if (vesting.ok) findings.push(...restrictionFindings(vesting.value));
     else diagnostics.push(diagnostic("stock_vesting", vesting));
   }
 
-  return {
-    ok: true,
-    value: Object.freeze({
-      asOf,
-      findings: Object.freeze(findings.sort(compareFindings)),
-      historicalFindings: Object.freeze(
-        historical.sort((left, right) =>
-          compareFindings(left.finding, right.finding),
-        ),
+  return Object.freeze({
+    asOf,
+    findings: Object.freeze(findings.sort(compareFindings)),
+    historicalFindings: Object.freeze(
+      historical.sort((left, right) =>
+        compareFindings(left.finding, right.finding),
       ),
-      diagnostics: Object.freeze(diagnostics),
-    }),
-  } as const;
+    ),
+    diagnostics: Object.freeze(diagnostics),
+  });
 }
 
 export type LedgerChecksResult = ReturnType<typeof checkLedger>;
