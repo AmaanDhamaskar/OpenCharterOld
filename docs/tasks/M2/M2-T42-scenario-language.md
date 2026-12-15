@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — First fix assigned at f2cd296. Keep the question, editable confirmation, adapter contract and engine semantics aligned. Verify zero additions when the minimum is already met.
 
 - in_review — PR #224 at 67c14fe. Hosted run 49559488289 passed. Round 2 assigned. Verify the minimum wording, exact percentage and reduction denials and zero additional pool shares for an 8.3333% existing reserve against a 5% minimum.
+
+- in_review — APPROVE. Hosted run 49559488289 passed. Round 2 verified that a 5% minimum adds zero shares at an existing 8.3333% reserve. Checked edited terms, denied instructions, revoked access and no file overlap on the current base.
