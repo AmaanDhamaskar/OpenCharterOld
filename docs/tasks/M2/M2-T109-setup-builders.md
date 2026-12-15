@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T109-setup-builders |
 | Base | milestone/M2 |
 | Depends on | T05, T15, T77, T80 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Separate deterministic setup construction from the T32 UI and browser workflow.
+
+- in_progress — Assigned T32 setup construction and strict schema tests. Use only existing APIs. Keep staging and authority in the caller.

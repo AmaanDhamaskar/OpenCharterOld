@@ -253,7 +253,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T106](M2/M2-T106-share-receipts.md) | Verify scenario share requests and decisions after commit | in_progress | `task/M2-T106-share-receipts` | 0 | Sole migration executor assigned audited share decision recovery without access to scenario contents. |
 | [M2-T107](M2/M2-T107-holder-transport.md) | Serve the restricted holder projection on the private worker | todo | `task/M2-T107-holder-transport` | 0 | T38 is deliberately internal. Separate private worker routing from the holder UI. |
 | [M2-T108](M2/M2-T108-holder-instruments.md) | Check exact holder instrument references against independent vault authority | todo | `task/M2-T108-holder-instruments` | 0 | T38 keeps the full ledger private and returns no document links. T39 needs a separate current check for its holder-specific links. |
-| [M2-T109](M2/M2-T109-setup-builders.md) | Build validated native OCF setup objects for web proposals | todo | `task/M2-T109-setup-builders` | 0 | Separate deterministic setup construction from the T32 UI and browser workflow. |
+| [M2-T109](M2/M2-T109-setup-builders.md) | Build validated native OCF setup objects for web proposals | in_progress | `task/M2-T109-setup-builders` | 0 | Assigned T32 setup construction and strict schema tests. Use only existing APIs. Keep staging and authority in the caller. |
 
 ## Local verification environment
 
