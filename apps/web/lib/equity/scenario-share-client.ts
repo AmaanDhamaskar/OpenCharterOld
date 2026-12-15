@@ -2,7 +2,6 @@ import "server-only";
 
 import { getEquityPermissions } from "@opencharter/core";
 import type { z } from "zod";
-import { getEquityWorkerSession } from "../auth/session";
 import { EquityLedgerReadError, openEquityLedgerSession } from "./ledger-read";
 import {
   readScenarioJson,
@@ -24,6 +23,10 @@ import {
   type ShareReceipt,
   type StoredShareRequest,
 } from "./scenario-share-input";
+import {
+  readScenarioWorkspaceGrant,
+  requireScenarioGrant,
+} from "./scenario-workspace-grant";
 
 const rpcBytes = 4096;
 const unknownOutcome = { status: "unknown" } as const;
@@ -101,18 +104,8 @@ async function openAuthority(
     },
   };
 
-  function validateGrant(grant: z.infer<typeof shareGrant> | undefined) {
-    if (
-      !grant ||
-      grant.company_id !== actor.companyId ||
-      grant.user_id !== actor.userId ||
-      grant.id !== actor.membershipId ||
-      comparableTimestamp(grant.updated_at) !==
-        comparableTimestamp(actor.membershipUpdatedAt)
-    ) {
-      throw new EquityLedgerReadError("forbidden");
-    }
-
+  function validateGrant(candidate: z.infer<typeof shareGrant> | undefined) {
+    const grant = requireScenarioGrant(actor, candidate);
     const permissions = getEquityPermissions({
       role: grant.role,
       workspace_scopes: grant.workspace_scopes,
@@ -160,43 +153,10 @@ async function openAuthority(
       recheckGrant(await readGrant());
       await session.verifyBearer();
 
-      // Recheck the current session before verifying the workspace and grant together.
-      const current = await getEquityWorkerSession(
-        signal,
-        activity.checkActive,
-      );
-      activity.checkActive();
-      if (current.status !== "authorized")
-        throw new EquityLedgerReadError(current.status);
-      if (
-        current.companyId !== actor.companyId ||
-        current.verified.user.id !== actor.userId
-      ) {
-        throw new EquityLedgerReadError("forbidden");
-      }
-      if (
-        current.bearer !== session.bearer ||
-        current.expiry !== session.expiry
-      ) {
-        throw new EquityLedgerReadError("unauthenticated");
-      }
-      const workspaceGrant = parse(
-        shareGrant,
-        await readScenarioJson(
-          session,
-          {
-            kind: "read_equity_workspace_grant",
-            byteLimit: rpcBytes,
-            body: JSON.stringify({
-              p_company_id: actor.companyId,
-              p_actor_id: actor.userId,
-              p_membership_id: actor.membershipId,
-              p_membership_updated_at: actor.membershipUpdatedAt,
-            }),
-          },
-          activity,
-        ),
-        "unavailable",
+      const workspaceGrant = await readScenarioWorkspaceGrant(
+        session,
+        actor,
+        activity,
       );
       recheckGrant(validateGrant(workspaceGrant));
       activity.checkActive();

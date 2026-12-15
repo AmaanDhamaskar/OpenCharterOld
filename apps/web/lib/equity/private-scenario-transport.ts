@@ -10,7 +10,7 @@ export type ScenarioActivity = {
 
 const deadlineMs = 10_000;
 
-type ScenarioConnection = {
+export type ScenarioConnection = {
   url: string;
   key: string;
   bearer: string;
@@ -26,6 +26,7 @@ type ScenarioRequest =
       kind:
         | "list_private_scenarios"
         | "open_private_scenario"
+        | "open_shared_scenario"
         | "request_scenario_share"
         | "review_scenario_share"
         | "approve_scenario_share"

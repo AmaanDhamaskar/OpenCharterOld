@@ -13,34 +13,20 @@ import {
   type ScenarioActivity,
   withScenarioDeadline,
 } from "./private-scenario-transport";
+import {
+  readScenarioOpenReceipt,
+  scenarioMetadata,
+  selectScenarioLedgerPrefix,
+} from "./scenario-replay";
 
 const pageSize = 100;
 const pageBytes = 64 * 1024;
-const envelopeBytes = 64 * 1024;
 
 const uuid = z.guid().refine((value) => value === value.toLowerCase());
 const utcTimestamp = z.iso
   .datetime({ offset: true })
   .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/u)
   .refine((value) => !value.startsWith("0000-"));
-const revision = z
-  .string()
-  .regex(/^(?:0|[1-9]\d{0,18})$/u)
-  .refine((value) => value.length < 19 || value <= "9223372036854775807");
-const name = z.string().refine((value) => {
-  const characters = Array.from(value);
-  return (
-    characters.length >= 1 &&
-    characters.length <= 120 &&
-    !value.startsWith(" ") &&
-    !value.endsWith(" ") &&
-    characters.every((character) => {
-      const code = character.charCodeAt(0);
-      return code >= 32 && code !== 127;
-    })
-  );
-});
-
 const scope = z.strictObject({ companyId: uuid, userId: uuid });
 const listInput = scope.extend({ afterId: uuid.optional() });
 const openInput = scope.extend({ scenarioId: uuid });
@@ -56,20 +42,7 @@ const grantRows = z
     }),
   )
   .max(1);
-const metadata = z.strictObject({
-  id: uuid,
-  name,
-  ledger_revision: revision,
-  created_at: utcTimestamp,
-});
-const openReceipt = metadata.extend({
-  envelope: z.strictObject({
-    version: z.literal(1),
-    engine_version: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u),
-    inputs: z.record(z.string(), z.unknown()),
-  }),
-});
-const page = z.array(metadata).max(pageSize);
+const page = z.array(scenarioMetadata).max(pageSize);
 
 type Scope = z.infer<typeof scope>;
 type Session = Awaited<ReturnType<typeof openEquityLedgerSession>>;
@@ -209,47 +182,28 @@ export async function openPrivateScenario(
     },
     async ({ snapshot, selection }, activity) => {
       requireManagement(selection.role, selection.workspaceScopes);
-      const scenario = parse(
-        openReceipt,
-        await readScenarioJson(
-          session,
-          {
-            kind: "open_private_scenario",
-            byteLimit: envelopeBytes + 1024,
-            body: JSON.stringify({
-              p_company_id: selection.companyId,
-              p_membership_id: selection.membershipId,
-              p_membership_updated_at: selection.membershipUpdatedAt,
-              p_scenario_id: scenarioId,
-            }),
-          },
-          activity,
-        ),
-        "unavailable",
+      const scenario = await readScenarioOpenReceipt(
+        session,
+        {
+          kind: "open_private_scenario",
+          body: JSON.stringify({
+            p_company_id: selection.companyId,
+            p_membership_id: selection.membershipId,
+            p_membership_updated_at: selection.membershipUpdatedAt,
+            p_scenario_id: scenarioId,
+          }),
+        },
+        activity,
       );
-      if (
-        scenario.id !== scenarioId ||
-        Buffer.byteLength(JSON.stringify(scenario.envelope)) > envelopeBytes
-      ) {
+      if (scenario.id !== scenarioId)
         throw new EquityLedgerReadError("unavailable");
-      }
 
-      const savedRevision = BigInt(scenario.ledger_revision);
-      const end = snapshot.objects.findIndex(
-        (row) => BigInt(row.ledger_revision) > savedRevision,
+      const ledger = selectScenarioLedgerPrefix(
+        snapshot,
+        scenario.ledger_revision,
       );
-      const objects = snapshot.objects.slice(
-        0,
-        end === -1 ? snapshot.objects.length : end,
-      );
-      if ((objects.at(-1)?.ledger_revision ?? "0") !== scenario.ledger_revision)
-        throw new EquityLedgerReadError("changed");
-
       await activity.recheckAuthority();
-      return {
-        scenario,
-        ledger: { companyId, revision: scenario.ledger_revision, objects },
-      };
+      return { scenario, ledger };
     },
     signal,
   );
