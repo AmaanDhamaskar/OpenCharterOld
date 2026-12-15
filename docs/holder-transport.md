@@ -45,6 +45,8 @@ uncompressed UTF-8 bytes. The top-level fields and position shapes are:
 
 | Field | Shape |
 | --- | --- |
+| `mappingId` | Confirmed T81 assignment UUID |
+| `stakeholderId` | Confirmed posted stakeholder row UUID |
 | `asOf` | Inclusive cutoff string echoed from `as_of` |
 | `stakeholderOcfId` | The bound holder's OCF ID string |
 | `stock` | Array of `securityId`, `stockClassId`, `shares`, and `vesting` |
@@ -60,7 +62,11 @@ null. Stock vesting is null for an untracked lot, an object with
 `unvestedQuantity`. Award kind is `"option"` or `"rsu"`. Dates use
 `YYYY-MM-DD`. Apply context-appropriate encoding to OCF IDs. Position arrays
 may be empty. Company totals, other holders, raw ledger data and document
-references stay outside the response.
+references stay outside the response. The web adapter checks both UUIDs against
+the same current self-mapping before and after the worker request. The worker
+resolves the stakeholder OCF ID from that confirmed row. Keep all three
+binding identifiers on the server.
+[Web holder projection client](holder-projection-client.md)
 
 Responses are uncached. Failures have empty bodies and the connection closes.
 Discard partial or interrupted responses. The worker sends these fixed route

@@ -8,7 +8,7 @@ import { connect as connectTls } from "node:tls";
 import { PrivateWorkerResponseError } from "../private-worker";
 
 const HEADER_LIMIT = 16 * 1024;
-const BODY_LIMIT = equityWireLimits.responseBytes;
+const holderResponseBytes = 1024 * 1024;
 const headerEnd = "\r\n\r\n";
 const forbiddenHeaders = new Set([
   "content-range",
@@ -24,7 +24,7 @@ const responseHeaders = new Set([
   "content-type",
 ]);
 
-function receiptLength(block: string): number {
+function responseLength(block: string, bodyLimit: number): number {
   const [status, ...lines] = block.split("\r\n");
   if (!/^HTTP\/1\.1 200 [\t\x20-\x7e\x80-\xff]*$/u.test(status ?? ""))
     throw new PrivateWorkerResponseError("invalid_response");
@@ -54,13 +54,13 @@ function receiptLength(block: string): number {
     (encoding !== undefined && encoding !== "identity") ||
     (connection !== undefined && connection !== "close") ||
     !/^[0-9]+$/u.test(length) ||
-    Number(length) > BODY_LIMIT
+    Number(length) > bodyLimit
   )
     throw new PrivateWorkerResponseError("invalid_response");
   return Number(length);
 }
 
-function connectEquityTls(host: string, port: number) {
+function connectWorkerTls(host: string, port: number) {
   const tcp = connectTcp({ host, port, allowHalfOpen: true });
   const wire = new Duplex({
     read() {
@@ -132,11 +132,45 @@ export function postEquityWorker(
   bearer: string,
   body: Uint8Array,
   signal: AbortSignal,
+) {
+  return postWorker(
+    "/equity",
+    equityWireLimits.responseBytes,
+    endpoint,
+    bearer,
+    body,
+    signal,
+  );
+}
+
+export function postHolderWorker(
+  endpoint: URL,
+  bearer: string,
+  body: Uint8Array,
+  signal: AbortSignal,
+) {
+  return postWorker(
+    "/holder",
+    holderResponseBytes,
+    endpoint,
+    bearer,
+    body,
+    signal,
+  );
+}
+
+function postWorker(
+  path: "/equity" | "/holder",
+  bodyLimit: number,
+  endpoint: URL,
+  bearer: string,
+  body: Uint8Array,
+  signal: AbortSignal,
 ): Promise<Uint8Array<ArrayBuffer>> {
   signal.throwIfAborted();
   validateHeaderValue("Authorization", bearer);
   const request = [
-    "POST /equity HTTP/1.1",
+    `POST ${path} HTTP/1.1`,
     `Host: ${endpoint.host}`,
     `Authorization: ${bearer}`,
     "Content-Type: application/json",
@@ -155,9 +189,9 @@ export function postEquityWorker(
     const host = endpoint.hostname.replace(/^\[|\]$/gu, "");
     const port = endpoint.port ? Number(endpoint.port) : useTls ? 443 : 80;
     const socket = useTls
-      ? connectEquityTls(host, port)
+      ? connectWorkerTls(host, port)
       : connectTcp({ host, port });
-    const bytes = Buffer.alloc(HEADER_LIMIT + BODY_LIMIT);
+    const bytes = Buffer.alloc(HEADER_LIMIT + bodyLimit);
     let size = 0;
     let bodyStart = 0;
     let expectedSize = 0;
@@ -205,7 +239,8 @@ export function postEquityWorker(
         bodyStart = separator + headerEnd.length;
         try {
           expectedSize =
-            bodyStart + receiptLength(bytes.toString("latin1", 0, separator));
+            bodyStart +
+            responseLength(bytes.toString("latin1", 0, separator), bodyLimit);
         } catch {
           fail();
           return;
