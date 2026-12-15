@@ -95,6 +95,55 @@ function resolveBasis(history: ClassHistory, source: StockClass): BasisTerms {
   };
 }
 
+const sumDenominatorLimit = 10n ** 4096n;
+
+function greatestCommonDivisor(left: bigint, right: bigint): bigint {
+  while (right !== 0n) {
+    const remainder = left % right;
+    left = right;
+    right = remainder;
+  }
+  return left < 0n ? -left : left;
+}
+
+function sumKnownEquivalents(quantities: readonly ReportingQuantity[]) {
+  const numeratorsByDenominator = new Map<bigint, bigint>();
+  for (const quantity of quantities) {
+    if (quantity.kind !== "known") continue;
+    const { numerator, denominator } = quantity.equivalent;
+    numeratorsByDenominator.set(
+      denominator,
+      (numeratorsByDenominator.get(denominator) ?? 0n) + numerator,
+    );
+  }
+
+  let sumNumerator = 0n;
+  let sumDenominator = 1n;
+  for (const [denominator, numerator] of numeratorsByDenominator) {
+    const groupDivisor = greatestCommonDivisor(denominator, numerator);
+    const groupNumerator = numerator / groupDivisor;
+    const groupDenominator = denominator / groupDivisor;
+
+    // Keep the least common denominator of the reduced groups. It can only
+    // grow, so crossing the work limit is independent of group order.
+    const divisor = greatestCommonDivisor(sumDenominator, groupDenominator);
+    const scale = groupDenominator / divisor;
+    const nextDenominator = sumDenominator * scale;
+    if (nextDenominator >= sumDenominatorLimit) {
+      throw new RangeError("Conversion basis sum exceeds the work bound");
+    }
+
+    sumNumerator =
+      sumNumerator * scale +
+      groupNumerator * (nextDenominator / groupDenominator);
+    sumDenominator = nextDenominator;
+  }
+
+  // The ExactValue factory checks component sizes before reduction.
+  const divisor = greatestCommonDivisor(sumDenominator, sumNumerator);
+  return ExactValue.fromRatio(sumNumerator / divisor, sumDenominator / divisor);
+}
+
 /** Combine normalized quantities only when they all have the same unit. */
 export function summarizeConversionBasis(
   quantities: readonly ReportingQuantity[],
@@ -111,16 +160,11 @@ export function summarizeConversionBasis(
   if (unresolvedQuantityCount) problems.push("unresolved-quantities");
   if (classes.size > 1) problems.push("incompatible-bases");
   if (!problems.length) {
-    let equivalent = ExactValue.fromInteger(0n);
     try {
-      for (const quantity of quantities) {
-        if (quantity.kind === "known")
-          equivalent = equivalent.add(quantity.equivalent);
-      }
       return Object.freeze({
         kind: "complete",
         basisClassId: classes.values().next().value!,
-        equivalent,
+        equivalent: sumKnownEquivalents(quantities),
       });
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;

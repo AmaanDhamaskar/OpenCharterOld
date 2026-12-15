@@ -53,7 +53,12 @@ remain unresolved and withholds the complete percentage when any required amount
 The lookup caches successful and unresolved term decisions per visible source class. Each decision
 examines only that class's rights and uses T62's indexed dated lookups. Unknown class IDs do not
 enlarge the cache. Normalization visits each position once, and summarization scans the resulting
-quantities with no class-pair enumeration. The existing OCF v1.2.1 collection limits and exact
-arithmetic bounds apply. Arithmetic outside those bounds yields an unavailable quantity or total.
+quantities with no class-pair enumeration. The total groups exact equivalents by denominator and
+reduces each group before computing their least common denominator, with a 4,096-digit work bound.
+It reduces the final fraction before enforcing the 512-digit component limit. Both limits give the
+same result for every order of the same quantities. Exceeding either limit makes the total
+unavailable with `numeric-limit`. The existing OCF v1.2.1 collection and individual quantity limits
+also apply.
+
 The module loads under native Node 24, adds no dependencies, configuration or public package
 exports, and uses the project's AGPL-3.0-or-later licence.

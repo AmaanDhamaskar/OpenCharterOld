@@ -306,6 +306,72 @@ describe("as-converted reporting basis", () => {
     expect(fraction(fullyDiluted.equivalent)).toBe("9/2");
   });
 
+  it.each([1n, 2n])(
+    "sums complementary entitlements across security and quantity orders with denominator factor %s",
+    (factor) => {
+      const denominators = [
+        3n ** 250n,
+        5n ** 170n,
+        7n ** 140n,
+        11n ** 115n,
+        13n ** 107n,
+      ];
+      const pairs = denominators.map((denominator, index) => [
+        {
+          stockClassId: `reciprocal-${index}`,
+          denominator,
+          shares: 1n,
+        },
+        {
+          stockClassId: `complement-${index}`,
+          denominator: denominator * factor,
+          shares: denominator - factor,
+        },
+      ]);
+      const classes = pairs.flat().map(({ stockClassId, denominator }) => ({
+        ...preferred,
+        id: stockClassId,
+        conversion_rights: [right("common", denominator.toString())],
+      }));
+      const paired = pairs.flat();
+      const separated = [
+        ...pairs.map(([first]) => first),
+        ...pairs.map(([, second]) => second),
+      ];
+
+      // The five reciprocals alone have a denominator wider than 512 digits.
+      // Each whole pair sums to 1/factor, even across different denominators.
+      for (const order of [paired, separated, [...separated].reverse()]) {
+        const stock = replay([
+          issuer,
+          common,
+          holder,
+          ...classes,
+          ...order.map(({ stockClassId, shares }, index) =>
+            issuance(
+              `security-${String(index).padStart(2, "0")}`,
+              stockClassId,
+              shares.toString(),
+            ),
+          ),
+        ]);
+        const basis = buildConversionBasis(stock);
+        expect(
+          basis.positions.map(({ position }) => position.stockClassId),
+        ).toEqual(order.map(({ stockClassId }) => stockClassId));
+        const quantities = order.map(({ stockClassId, shares }) =>
+          basis.quantityForClass(stockClassId, shares),
+        );
+        const totals = [basis.total, summarizeConversionBasis(quantities)];
+        for (const total of totals) {
+          if (total.kind !== "complete") throw new Error(total.kind);
+          expect(total.basisClassId).toBe("common");
+          expect(fraction(total.equivalent)).toBe(`5/${factor}`);
+        }
+      }
+    },
+  );
+
   it("reports arithmetic limits on both individual quantities and otherwise compatible totals", () => {
     const powers = [
       2n ** 400n,
@@ -324,6 +390,14 @@ describe("as-converted reporting basis", () => {
       kind: "unavailable",
       reason: "numeric-limit",
     });
+    const large = basis.quantityForClass("common", 10n ** 512n - 1n);
+    expect(large.kind).toBe("known");
+    expect(summarizeConversionBasis([large, large])).toEqual({
+      kind: "unavailable",
+      problems: ["numeric-limit"],
+      basisClassIds: ["common"],
+      unresolvedQuantityCount: 0,
+    });
     // Five pairwise coprime prime powers sum to a reduced denominator with over 512 digits.
     const quantities = classes.map(({ id }) => basis.quantityForClass(id, 1n));
     expect(quantities.every(({ kind }) => kind === "known")).toBe(true);
@@ -333,6 +407,45 @@ describe("as-converted reporting basis", () => {
       basisClassIds: ["common"],
       unresolvedQuantityCount: 0,
     });
+  });
+
+  it("bounds the common denominator before final reduction", () => {
+    const lowPrimes = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
+    const middlePrimes = [53, 59, 61, 67, 71, 73, 79, 83, 89, 97];
+    const highPrimes = [101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151];
+    const primes = [...lowPrimes, ...middlePrimes, ...highPrimes];
+    const fractions = primes.flatMap((prime, index) => {
+      const base = BigInt(prime);
+      let denominator = base;
+      while (denominator < 10n ** 119n) denominator *= base;
+      return [
+        { id: `fraction-${index}`, denominator, shares: 1n },
+        {
+          id: `complement-${index}`,
+          denominator: 2n * denominator,
+          shares: denominator - 2n,
+        },
+      ];
+    });
+    const classes = fractions.map(({ id, denominator }) => ({
+      ...preferred,
+      id,
+      conversion_rights: [right("common", denominator.toString())],
+    }));
+    const basis = buildConversionBasis(replay([issuer, common, ...classes]));
+    const quantities = fractions.map(({ id, shares }) =>
+      basis.quantityForClass(id, shares),
+    );
+    expect(quantities.every(({ kind }) => kind === "known")).toBe(true);
+    // Each pair sums to 1/2, but the common denominator exceeds 4,096 digits.
+    for (const order of [quantities, [...quantities].reverse()]) {
+      expect(summarizeConversionBasis(order)).toEqual({
+        kind: "unavailable",
+        problems: ["numeric-limit"],
+        basisClassIds: ["common"],
+        unresolvedQuantityCount: 0,
+      });
+    }
   });
 
   it("keeps missing named OCF targets behind the validated replay boundary", () => {
