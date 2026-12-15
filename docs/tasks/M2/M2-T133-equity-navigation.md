@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T133-equity-navigation |
 | Base | milestone/M2 |
-| Depends on | T29, T30, T31, T32, T33, T34, T35, T36, T39, T41, T131 |
+| Depends on | T29, T30, T31, T32, T33, T34, T35, T36, T39, T41, T131, T42 |
 | Requirements | EQ-1, EQ-4, EQ-6, EQ-9, EQ-10, EQ-13, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — T35 starts before several routes have landed. Integrate their links once those routes are reviewed. T41 retains its simulator link.
+
+- todo — Add authorized navigation to the T42 question flow and /holdings, alongside T41 and other routes. Preserve vault and timeline links for authorized users on invalid dashboard dates.
