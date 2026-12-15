@@ -38,20 +38,16 @@ function Confirmation({
   preview: Confirmable;
   edit: () => void;
 }) {
-  const [outcome, submit, pending] = useActionState<
-    SetupOutcome | null,
-    FormData
-  >(
-    async (current) => {
-      if (current) return current;
-      try {
-        return await preview.confirmAction();
-      } catch {
-        return { status: "uncertain", submissionId: preview.submissionId };
-      }
-    },
-    null,
-  );
+  async function confirm(current: SetupOutcome | null): Promise<SetupOutcome> {
+    if (current) return current;
+    try {
+      return await preview.confirmAction();
+    } catch {
+      return { status: "uncertain", submissionId: preview.submissionId };
+    }
+  }
+
+  const [outcome, submit, pending] = useActionState(confirm, null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -107,9 +103,11 @@ function Confirmation({
       )}
       {outcome?.status === "error" && <p role="alert">{outcome.message}</p>}
       {outcome && (
-        <a href="/equity/setup" className="oc-button w-fit">
-          Reload setup
-        </a>
+        <form action="/equity/setup">
+          <Button type="submit" variant="quiet">
+            Reload setup
+          </Button>
+        </form>
       )}
     </section>
   );
@@ -130,24 +128,24 @@ function Editor({
   directoryAction: DirectoryAction;
   children: ReactNode;
 }) {
-  const [preview, prepare, pending] = useActionState<
-    SetupPreview | null,
-    FormData
-  >(
-    async (_, data) => {
-      try {
-        const result = await previewAction(kind, data);
-        setShowPreview("confirmAction" in result);
-        return result;
-      } catch {
-        return {
-          message: "Equity setup is unavailable. Reload setup and try again.",
-        };
-      }
-    },
-    null,
-  );
   const [showPreview, setShowPreview] = useState(false);
+
+  async function preparePreview(
+    _: SetupPreview | null,
+    data: FormData,
+  ): Promise<SetupPreview> {
+    try {
+      const result = await previewAction(kind, data);
+      setShowPreview("confirmAction" in result);
+      return result;
+    } catch {
+      return {
+        message: "Equity setup is unavailable. Reload setup and try again.",
+      };
+    }
+  }
+
+  const [preview, prepare, pending] = useActionState(preparePreview, null);
   const editButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {

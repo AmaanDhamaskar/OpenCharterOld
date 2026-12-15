@@ -25,7 +25,11 @@ import {
   type DirectoryKind,
 } from "../../../../lib/record/directory";
 import { getWorkspace } from "../../../../lib/workspace/routes";
-import { readSetupInput, type ProfileLookup, type SetupKind } from "./setup-input";
+import {
+  readSetupInput,
+  type ProfileLookup,
+  type SetupKind,
+} from "./setup-input";
 
 type Ledger = Awaited<ReturnType<typeof readBoundEquityLedger>>;
 type Selection = Ledger["selection"];

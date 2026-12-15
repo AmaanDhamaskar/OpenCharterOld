@@ -18,7 +18,10 @@ export type SetupKind =
 
 const text = z.string().max(512);
 const required = text.refine((value) => value.trim() !== "");
-const integer = z.string().regex(/^[0-9]{1,4}$/u).transform(Number);
+const integer = z
+  .string()
+  .regex(/^[0-9]{1,4}$/u)
+  .transform(Number);
 const profileKind = z.enum(["person", "organization"]);
 const stockKind = z.enum(["COMMON", "PREFERRED"]);
 const holderKind = z.enum(["INDIVIDUAL", "INSTITUTION"]);

@@ -94,9 +94,9 @@ test("a member proposes an issuer and dependent records", async ({
     page.getByRole("link", { name: "Review posting requests" }),
   ).toHaveCount(0);
 
-  const adminContext = await page.context().browser()!.newContext({
-    baseURL: new URL(page.url()).origin,
-  });
+  const browser = page.context().browser();
+  if (!browser) throw new Error("The test browser is unavailable.");
+  const adminContext = await browser.newContext({ baseURL: url.origin });
   try {
     const adminPage = await adminContext.newPage();
     await signIn(adminPage, admin);
@@ -205,9 +205,14 @@ test("directory selections are scoped and versioned", async ({
   });
   const { query } = authEnvironment;
   query(`
-    insert into public.people (company_id, name, created_by) values
-      ('${companyId}', 'Fictional Local Person', '${admin.id}'),
-      ('${foreignCompany}', 'Fictional Foreign Person', '${admin.id}');
+    begin;
+    set local request.jwt.claim.sub = '${admin.id}';
+    insert into public.people
+      (company_id, name, created_by, created_at, updated_at)
+    values
+      ('${companyId}', 'Fictional Local Person', '${admin.id}', now(), now()),
+      ('${foreignCompany}', 'Fictional Foreign Person', '${admin.id}', now(), now());
+    commit;
   `);
 
   await signIn(page, admin);
@@ -230,14 +235,17 @@ test("directory selections are scoped and versioned", async ({
   await profile.selectOption({ label: "Fictional Local Person" });
   await preview(page);
   query(`
-    update public.people set name = 'Fictional Renamed Person'
+    begin;
+    set local request.jwt.claim.sub = '${admin.id}';
+    update public.people set name = 'Fictional Renamed Person', updated_at = now()
     where company_id = '${companyId}';
+    commit;
   `);
   await page.getByRole("button", { name: "Submit for review" }).press("Enter");
   await expect(page.getByRole("alert")).toContainText(
     "profile changed or is unavailable",
   );
-  await page.getByRole("link", { name: "Reload setup" }).click();
+  await page.getByRole("button", { name: "Reload setup" }).click();
   await page.getByLabel("Name source").selectOption("person");
   await page.getByRole("button", { name: "Load directory profiles" }).click();
   await profile.selectOption({ label: "Fictional Renamed Person" });
