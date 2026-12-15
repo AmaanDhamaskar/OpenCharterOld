@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T121-lifecycle-builders |
 | Base | milestone/M2 |
 | Depends on | T15, T16, T17, T69, T74, T75, T77, T89, T111 |
@@ -24,6 +24,7 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 
 - [ ] Validate strict bounded event inputs tied to the exact company and revision. Build T77 native bytes for exercise, transfer, cancellation, repurchase, conversion, vesting start and acceleration, and plan reserve adjustments. Capture all required resulting issuances and balance references with explicit contractual choices. Preserve exact decimals and IDs. Resolve source and successor identities and resulting positions through T69 and the existing engines. Never trust user totals or infer legal terms. Distinguish missing instrument and consent findings from validation errors.
 - [ ] Prove a complete valid example for each event family with the pinned schemas and real preparation replay. Verify exact movement and balance effects, rejection of excess shares, mismatched successor, unsupported partial operations, stale and foreign revisions, contradictory event order, invalid dates and malformed inputs. Document the T34 evidence, confirmation and T77 handoff. No unapproved writes.
+- [ ] Reject a proposed vesting start or acceleration when the same security has an already approved retirement on that date, regardless of lexical IDs, including multi-source retirements. Test the approved transfer and cancellation of ten unvested shares with a proposed four-share acceleration, both orderings and a valid independent control. Preserve the existing event-by-event checks for retirements inside a draft.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. No live model calls, real data or credential output.
 - [ ] Document changed behavior, configuration and dependencies including licensing.
 
@@ -46,3 +47,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 2 assigned at cc31f8d. Check vesting after proposed actions and stock-producing exercises even when final positions disappear.
 
 - in_review — PR #198 at 5c0e2c5. Hosted run 49513139390 passed. Independent review 3 assigned. Check prior fixes and whether an existing same-day retirement can hide an unsupported backdated vesting action.
+
+- changes_requested — Review 3. Orchestrator decision after reading the full diff — The checkpoint includes every approved event at the cutoff, so a retired lot can disappear before its vesting result is checked. Reject ambiguous proposals when an approved retirement consumes that lot on the same date. Preserve valid earlier dates and independent lots.
