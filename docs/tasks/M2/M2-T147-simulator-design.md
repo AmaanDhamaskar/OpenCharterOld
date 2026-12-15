@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned a documentation-only design reconciliation. Verify observed first-paint behavior, absence of stale comparisons and existing motion checks against the source before recording the decision.
 
 - in_review — PR #244 at c188a9b. Hosted run 49630631126 passed. Independent review assigned to check the documented motion decision, result lifetime and links against the integrated simulator and exit tests.
+
+- in_review — PR #244 at c188a9b. The review rerun passed but no verdict survived the workspace restart. A fresh reviewer is repeating the independent check before merge.
