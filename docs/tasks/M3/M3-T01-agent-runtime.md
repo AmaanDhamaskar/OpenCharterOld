@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T01-agent-runtime |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #246 at bcb5218. Hosted run 49650402614 passed. Independent review assigned. Verify offline execution, frozen graph, licences and tracing defaults.
 
 - in_review — APPROVE. Hosted run 49650402614 passed. Round 1 approved. Verified frozen LangGraph 1.8.1 and LangChain Core 1.5.5, MIT dependency terms and offline graph tests.
+
+- done — PR #246 squash-merged at 8e7a2fa. Round 1 approved. Verified frozen LangGraph 1.8.1 and LangChain Core 1.5.5, MIT dependency terms and offline graph tests.
