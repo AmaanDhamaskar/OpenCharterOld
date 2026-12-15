@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T99-holder-replay-reader |
 | Base | milestone/M2 |
 | Depends on | T66, T81, T83, T88, T96 |
@@ -45,3 +45,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 2 verified proxy isolation. The proxy test imports an API added in Node 24.14 and must still allow the suite to load on earlier supported releases.
 
 - changes_requested — Fix 2 assigned at a3f1d49. Feature-detect the test API, retain the proxy check on CI and leave runtime code unchanged.
+
+- in_review — PR #173 at 8825380. Hosted run 49477734401 passed. Round 3 assigned. Verify runtime detection and continued proxy coverage on CI Node 24.23.0.
