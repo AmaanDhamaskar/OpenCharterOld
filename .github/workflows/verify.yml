@@ -38,6 +38,11 @@ jobs:
           pnpm licenses list --recursive --include-workspace-root --json |
             python3 .github/ci/check_licenses.py npm
       - run: pnpm lint
+        id: lint
+      - name: Locate formatting failures
+        if: ${{ failure() && steps.lint.conclusion == 'failure' }}
+        timeout-minutes: 1
+        run: node .github/ci/format-diagnostics.mjs 2>/dev/null
       - run: pnpm typecheck
       - run: pnpm test
       - name: Verify local Supabase runner failure handling

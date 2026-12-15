@@ -1,0 +1,144 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+const script = fileURLToPath(
+  new URL("../.github/ci/format-diagnostics.mjs", import.meta.url),
+);
+const fixtureText = "PRIVATE_FIXTURE_TEXT";
+let root: string;
+
+function track(...paths: string[]) {
+  execFileSync("git", ["add", "--force", "--", ...paths], {
+    cwd: root,
+    stdio: "ignore",
+  });
+}
+
+function write(path: string, source: string) {
+  writeFileSync(join(root, path), source);
+}
+
+function formatDiagnostics() {
+  const result = spawnSync(process.execPath, [script], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 15000,
+  });
+  expect(result.error).toBeUndefined();
+  expect(result.status).toBe(0);
+  expect(result.stderr).toBe("");
+  return result.stdout;
+}
+
+describe("format diagnostics", () => {
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "opencharter-format-diagnostics-"));
+    execFileSync("git", ["init"], { cwd: root, stdio: "ignore" });
+    write(".gitignore", "git-ignored.ts\n");
+    write(".prettierignore", "prettier-ignored.ts\n");
+    write(".prettierrc.json", '{"printWidth": 45}\n');
+    write(".editorconfig", "root = true\n");
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("reports wrapping and indentation at the first changed source line", () => {
+    const wrapping = `const values = ["${fixtureText}", "second", "third"];\n`;
+    const indentation = `function example() {\nreturn "${fixtureText}";\n}\n`;
+    write("wrapping.ts", wrapping);
+    write("indentation.ts", indentation);
+    write("unchanged.ts", `const value = "${fixtureText}";\n`);
+    track("wrapping.ts", "indentation.ts", "unchanged.ts");
+    expect(formatDiagnostics()).toBe(
+      "indentation.ts:2 Check indentation, trailing whitespace, or line endings.\n" +
+        "wrapping.ts:1 Check spacing, punctuation, or line wrapping.\n",
+    );
+    expect(readFileSync(join(root, "wrapping.ts"), "utf8")).toBe(wrapping);
+    expect(readFileSync(join(root, "indentation.ts"), "utf8")).toBe(indentation);
+  });
+
+  it("omits unsafe, untracked, ignored, oversized, linked and malformed sources", () => {
+    const unformatted = `const value="${fixtureText}";\n`;
+    const ignoredPaths = [
+      "git-ignored.ts",
+      "prettier-ignored.ts",
+      "unsafe\n::error::filename.ts",
+      "filename\x1b.ts",
+    ];
+    for (const path of [...ignoredPaths, "untracked.ts"]) write(path, unformatted);
+    write("malformed.ts", `const  = "${fixtureText}";\n`);
+    write("large.ts", unformatted.repeat(8192));
+    symlinkSync("untracked.ts", join(root, "tracked-link.ts"));
+    write("replacement.ts", unformatted);
+    mkdirSync(join(root, "tracked"));
+    write("tracked/nested.ts", unformatted);
+    track(
+      ...ignoredPaths,
+      "malformed.ts",
+      "large.ts",
+      "tracked-link.ts",
+      "replacement.ts",
+      "tracked/nested.ts",
+    );
+    rmSync(join(root, "replacement.ts"));
+    symlinkSync("untracked.ts", join(root, "replacement.ts"));
+    rmSync(join(root, "tracked"), { recursive: true });
+    mkdirSync(join(root, "untracked-directory"));
+    write("untracked-directory/nested.ts", unformatted);
+    symlinkSync("untracked-directory", join(root, "tracked"), "dir");
+
+    expect(formatDiagnostics()).toBe(
+      "No formatting locations found within diagnostic limits.\n",
+    );
+  });
+
+  it("caps the number of reported files", () => {
+    const paths = Array.from(
+      { length: 21 },
+      (_, index) => `case-${String(index).padStart(2, "0")}.ts`,
+    );
+    for (const path of paths) write(path, "const value=1;\n");
+    track(...paths);
+
+    const lines = formatDiagnostics().trimEnd().split("\n");
+    expect(lines).toHaveLength(20);
+    expect(lines[0]).toBe(
+      "case-00.ts:1 Check spacing, punctuation, or line wrapping.",
+    );
+    expect(lines[19]).toBe(
+      "case-19.ts:1 Check spacing, punctuation, or line wrapping.",
+    );
+  });
+
+  it("runs only after lint fails and keeps the original failing step", () => {
+    const workflow = readFileSync(
+      new URL("../.github/workflows/verify.yml", import.meta.url),
+      "utf8",
+    );
+    const lintStep = "      - run: pnpm lint\n        id: lint\n";
+    const failureCondition =
+      "$" + "{{ failure() && steps.lint.conclusion == 'failure' }}";
+    expect(workflow).toContain(
+      lintStep +
+        "      - name: Locate formatting failures\n" +
+        `        if: ${failureCondition}\n` +
+        "        timeout-minutes: 1\n" +
+        "        run: node .github/ci/format-diagnostics.mjs 2>/dev/null\n" +
+        "      - run: pnpm typecheck\n",
+    );
+  });
+});

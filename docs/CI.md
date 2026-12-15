@@ -45,6 +45,30 @@ are suppressed because the CLI can display local credentials. `pnpm test:db` app
 versioned migrations and runs the RLS suite against the local database. The Playwright suite
 starts the web and worker servers from its committed configuration.
 
+## Formatting diagnostics
+
+After `pnpm lint` fails, the workspace job uses the installed, lockfile-pinned Prettier
+(MIT) to compare eligible files in memory. It reports the first changed line of up to 20
+files and a short formatting hint. The lint step retains its failing result.
+
+From the repository root, use the same formatter and settings that CI uses.
+
+```bash
+pnpm install --frozen-lockfile
+node .github/ci/format-diagnostics.mjs
+pnpm exec prettier --check -- path/to/file.ts
+pnpm exec prettier --write -- path/to/file.ts
+pnpm lint
+```
+
+The diagnostic uses the root `.prettierrc.json`, EditorConfig settings and the root
+`.gitignore` and `.prettierignore`. It reads supported tracked text paths with safe
+repository-relative names and skips links, plugins and files Prettier cannot parse.
+It examines at most 2,000 candidates and formats up to 16 MiB total, with a 256 KiB
+limit per file and a one-minute CI timeout. The diagnostic logs locations and fixed
+hints, with no source excerpts or parser errors. The diagnostic makes no file changes
+or uploads, and adds no dependencies.
+
 ## Investor data and licences
 
 `verify` calls the existing `investor-db` workflow with Python 3.12.16. On Linux x86-64,
