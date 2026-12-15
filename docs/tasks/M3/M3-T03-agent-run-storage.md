@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #248 at f732977. Hosted run 49655689587 passed. Independent review assigned. Round 2 checks catalog assertions and safe statement-level retention coverage.
 
 - in_review — PR #248 at f732977. Independent round 2 reassigned after workspace restart. Verify statement guard coverage without issuing TRUNCATE.
+
+- in_review — APPROVE. Hosted run 49655689587 passed. Round 2 approved. Verified private registry RLS, immutable grant snapshots and the live history trigger with a harmless statement probe.
