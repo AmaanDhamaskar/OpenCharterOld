@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T44-saved-scenarios |
 | Base | milestone/M2 |
 | Depends on | T41, T43, T93, T102, T104, T124, T125, T135 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T125 for confirmed private saves. Show uncertain outcomes distinctly and keep the original copy immutable.
 
 - todo — Use T135 for audited private replay and paired differences. Keep saving and explicit duplicate confirmation separate from opening the original.
+
+- in_progress — Assigned named saves and explicit duplication with T125, private T104 reads, T135 paired replay and T41 controls. Do not silently replace historical inputs or replay uncertain saves. No shell or question edits.
