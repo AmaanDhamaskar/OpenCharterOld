@@ -37,7 +37,7 @@ create function pg_temp.agent_authority_sql(
   p_rpc text, p_grant public.memberships, p_workspace text, p_task text, p_key uuid,
   p_metadata boolean default false
 )
-returns text language sql as $
+returns text language sql as $$
   select format('select %s from public.%I(%L, %L, %L, %L, %L, %L, %L)',
     case when p_metadata then '*' else 'run_id' end,
     p_rpc, p_grant.company_id, p_grant.user_id, p_grant.id, p_grant.updated_at,
@@ -168,7 +168,7 @@ begin
 exception when sqlstate 'P0098' then
   null;
 end;
-$;
+$$;
 
 do $$
 declare

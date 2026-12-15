@@ -173,7 +173,7 @@ returns table (run_id uuid, workspace_scope text, task text, status text, create
 language plpgsql
 security definer
 set search_path = pg_catalog, pg_temp
-as $
+as $$
 declare
   actor uuid;
 begin
