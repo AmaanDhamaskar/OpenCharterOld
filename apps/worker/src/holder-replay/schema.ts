@@ -5,15 +5,16 @@ const rowLimit = 5_000;
 export const ledgerByteLimit = 16 * 1024 * 1024;
 
 const id = z.guid().refine((value) => value === value.toLowerCase());
-const timestampFormat =
-  /^(?!0000-)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{0,5}[1-9])?\+00:00$/u;
 const dateTime = z.iso.datetime({ offset: true });
-const timestamp = dateTime.regex(timestampFormat);
+const timestamp = dateTime.refine((value) => {
+  const utcWithSeconds = /:\d\d(?:\.\d{0,5}[1-9])?\+00:00$/u;
+  return !value.startsWith("0000-") && utcWithSeconds.test(value);
+});
 const decimal = z.string().regex(/^(0|[1-9]\d{0,18})(?![\s\S])/u);
 const maxRevision = "9223372036854775807";
-const revision = decimal.refine(
-  (value) => value.length < 19 || value <= maxRevision,
-);
+const revision = decimal.refine((value) => {
+  return value.length < 19 || value <= maxRevision;
+});
 
 export const holderSelection = z.strictObject({
   company_id: id,
