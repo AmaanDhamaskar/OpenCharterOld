@@ -1,5 +1,6 @@
 import "server-only";
 
+import { getEquityPermissions } from "@opencharter/core";
 import { Button, PageHeader } from "@opencharter/ui";
 import Link from "next/link";
 import { CapTableViews } from "../../../components/equity/cap-table";
@@ -8,10 +9,18 @@ import {
   readEquityDashboard,
 } from "../../../lib/equity/dashboard";
 import { vaultPath } from "../../../lib/vault/paths";
+import { requireWorkspaceMembership } from "../../../lib/workspace/membership";
 import { LedgerChecks, TransactionEvidence } from "./dashboard-evidence";
 import { CompletedFinancings } from "./dashboard-financings";
 
-function EquityNavigation({ canReview }: { canReview: boolean }) {
+async function EquityNavigation({
+  asOf,
+  canReview,
+}: {
+  asOf: string;
+  canReview: boolean;
+}) {
+  const { membership } = await requireWorkspaceMembership();
   return (
     <nav aria-label="Equity sections" className="flex flex-wrap gap-2">
       <Link href="/equity/timeline" prefetch={false} className="oc-button">
@@ -23,6 +32,15 @@ function EquityNavigation({ canReview }: { canReview: boolean }) {
       {canReview && (
         <Link href="/equity/review" prefetch={false} className="oc-button">
           Review postings
+        </Link>
+      )}
+      {getEquityPermissions(membership).canSimulate && (
+        <Link
+          href={`/equity/simulator?asOf=${asOf}`}
+          prefetch={false}
+          className="oc-button"
+        >
+          Open simulator
         </Link>
       )}
       <Link href="/equity/download" prefetch={false} className="oc-button">
@@ -45,7 +63,7 @@ export async function EquityDashboard({
     <div className="grid min-w-0 gap-5">
       <PageHeader title="Equity" />
       {data && data.status !== "unavailable" && (
-        <EquityNavigation canReview={data.canReview} />
+        <EquityNavigation asOf={asOf} canReview={data.canReview} />
       )}
       <form
         action="/equity"
