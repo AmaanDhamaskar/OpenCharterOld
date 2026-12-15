@@ -147,12 +147,12 @@ describe("private agent runtime", () => {
     await expect(invokeChat(model, { callbacks })).rejects.toMatchObject(
       diagnostic,
     );
-    await expect(invokeChat(boundModel, { callbacks: [] })).rejects.toMatchObject(
-      diagnostic,
-    );
+    await expect(
+      invokeChat(boundModel, { callbacks: [] }),
+    ).rejects.toMatchObject(diagnostic);
   });
 
-  it("denies callbacks in an otherwise disabled ambient runnable config", async () => {
+  it("denies inherited callbacks in a disabled context", async () => {
     const model = new FakeChatModel({});
     const graph = buildGraph(model);
     const context = {
@@ -188,12 +188,13 @@ describe("private agent runtime", () => {
     const graph = buildGraph(model);
     const diagnostic = { code: "AGENT_RUNTIME_UNSAFE_DIAGNOSTICS" };
     await expect(invokeChat(model)).rejects.toMatchObject(diagnostic);
+    const options = { debug: true };
     expect(() =>
-      runWithAgentPrivacy(graph, { debug: true }, () => graph.invoke({ prompt })),
+      runWithAgentPrivacy(graph, options, () => graph.invoke({ prompt })),
     ).toThrow("AGENT_RUNTIME_UNSAFE_DIAGNOSTICS");
   });
 
-  it("rechecks the real process before a later model call in an active graph", async () => {
+  it("rechecks the process before a nested model call", async () => {
     const model = new FakeChatModel({});
     const modelInvoke = vi.spyOn(model, "invoke");
     const graph = buildGraph(model, async () => {
@@ -210,7 +211,7 @@ describe("private agent runtime", () => {
     });
   });
 
-  it("allows concurrent clean runs while denying graph and chat under an active trace", async () => {
+  it("denies active traces during concurrent clean runs", async () => {
     const model = new FakeChatModel({});
     const graph = buildGraph(model);
     const context = { tracingEnabled: true };
