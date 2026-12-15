@@ -36,10 +36,14 @@ tax details are outside the setup form contract.
 
 The builder checks schema validity with the pinned OCF v1.2.1 validators. It rejects
 unknown fields, reused object and security IDs, incorrect reference types, duplicate
-class selections and authorization or reserve changes before their target's effective
-date. Duplicate issuer, class or reserve adjustments for the same target and date
-within one batch fail explicitly. Setup errors contain a fixed `EquitySetupError.code`
-and message. For corrections, keep the form values in its authorized server context.
+class selections, and dated changes before their target's effective date. Each stock
+class can supply one ratio right per explicit target class. Issuer authorizations, class
+authorizations, plan reserve adjustments and stakeholder status changes must have a
+unique target and date within their type across the proposed batch and verified snapshot.
+V2 vesting statements must allocate exactly 100 percent and pass the equity engine's
+schedule, cliff and calendar checks. Grant replay checks the actual commencement date.
+Setup errors contain a fixed `EquitySetupError.code` and message. For corrections, keep
+the form values in its authorized server context.
 The worker validates the full proposed ledger and applies the existing replay and posting checks.
 
 ## Confirm and stage the exact source

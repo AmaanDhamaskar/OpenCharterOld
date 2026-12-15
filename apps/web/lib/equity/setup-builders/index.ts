@@ -1,7 +1,10 @@
 import "server-only";
 
 import { decodeOcfJsonBytes } from "@opencharter/equity/server";
-import { validateOcfObject } from "@opencharter/equity/validation";
+import {
+  validateOcfObject,
+  validateVestingStatementTemplate,
+} from "@opencharter/equity/validation";
 import { types } from "node:util";
 import type { readBoundEquityLedger } from "../ledger-read";
 import {
@@ -64,9 +67,29 @@ function parseBatch(input: unknown): EquitySetupRecord[] {
     if (!ocf.ok) throw new EquitySetupError("invalid_input");
     const result = setupRecord.safeParse(ocf.value);
     if (!result.success) throw new EquitySetupError("invalid_input");
+    if (
+      result.data.object_type === "VESTING_TERMS" &&
+      !validateVestingStatementTemplate(ocf.value).ok
+    ) {
+      throw new EquitySetupError("conflicting_input");
+    }
     records.push(result.data);
   }
   return records;
+}
+
+function adjustmentKey(record: EquitySetupRecord | LedgerPayload) {
+  const { object_type: type } = record;
+  switch (type) {
+    case "TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT":
+      return JSON.stringify([type, record.issuer_id, record.date]);
+    case "TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT":
+      return JSON.stringify([type, record.stock_class_id, record.date]);
+    case "TX_STOCK_PLAN_POOL_ADJUSTMENT":
+      return JSON.stringify([type, record.stock_plan_id, record.date]);
+    case "CE_STAKEHOLDER_STATUS":
+      return JSON.stringify([type, record.stakeholder_id, record.date]);
+  }
 }
 
 function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
@@ -81,6 +104,7 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
 
   const objects = new Map<string, EquitySetupRecord | LedgerPayload>();
   const securities = new Set<string>();
+  const adjustments = new Set<string>();
   let issuerCount = 0;
   for (const row of snapshot.objects) {
     if (
@@ -92,6 +116,8 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
       throw new EquitySetupError("invalid_selection");
     }
     objects.set(row.ocf_id, row.payload);
+    const key = adjustmentKey(row.payload);
+    if (key !== undefined) adjustments.add(key);
     if (row.object_type === "ISSUER") issuerCount++;
     if (
       issuanceTypes.has(row.object_type) &&
@@ -129,18 +155,6 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
     }
   }
 
-  const adjustments = new Set<string>();
-  function checkAdjustment(
-    record: { object_type: string; date: string },
-    target: string,
-    type: SetupTarget,
-  ) {
-    requireTarget(target, type, record.date);
-    const key = JSON.stringify([record.object_type, target, record.date]);
-    if (adjustments.has(key)) throw new EquitySetupError("conflicting_input");
-    adjustments.add(key);
-  }
-
   for (const record of records) {
     switch (record.object_type) {
       case "STAKEHOLDER":
@@ -152,18 +166,24 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
           throw new EquitySetupError("conflicting_input");
         }
         break;
-      case "STOCK_CLASS":
+      case "STOCK_CLASS": {
+        const targets = new Set<string>();
         for (const right of record.conversion_rights ?? []) {
           const target = right.converts_to_stock_class_id;
           if (
             target === record.id ||
-            (!target && !right.converts_to_future_round)
+            (!target && !right.converts_to_future_round) ||
+            (target && targets.has(target))
           ) {
             throw new EquitySetupError("conflicting_input");
           }
-          if (target) requireTarget(target, "STOCK_CLASS");
+          if (target) {
+            requireTarget(target, "STOCK_CLASS");
+            targets.add(target);
+          }
         }
         break;
+      }
       case "STOCK_PLAN":
         if (
           new Set(record.stock_class_ids).size !== record.stock_class_ids.length
@@ -174,30 +194,20 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
           requireTarget(id, "STOCK_CLASS");
         }
         break;
-      case "VESTING_TERMS": {
-        const orders = new Set(record.statements.map(({ order }) => order));
-        if (
-          orders.size !== record.statements.length ||
-          record.statements.some(({ order }) => order > orders.size)
-        ) {
-          throw new EquitySetupError("conflicting_input");
-        }
-        break;
-      }
       case "VALUATION":
         requireTarget(record.stock_class_id, "STOCK_CLASS");
         break;
       case "TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT":
-        checkAdjustment(record, record.issuer_id, "ISSUER");
+        requireTarget(record.issuer_id, "ISSUER", record.date);
         break;
       case "TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT":
-        checkAdjustment(record, record.stock_class_id, "STOCK_CLASS");
+        requireTarget(record.stock_class_id, "STOCK_CLASS", record.date);
         break;
       case "TX_STOCK_PLAN_POOL_ADJUSTMENT":
-        checkAdjustment(record, record.stock_plan_id, "STOCK_PLAN");
+        requireTarget(record.stock_plan_id, "STOCK_PLAN", record.date);
         break;
       case "CE_STAKEHOLDER_STATUS":
-        checkAdjustment(record, record.stakeholder_id, "STAKEHOLDER");
+        requireTarget(record.stakeholder_id, "STAKEHOLDER", record.date);
         break;
       case "CE_STAKEHOLDER_RELATIONSHIP":
         if (record.relationship_started === record.relationship_ended) {
@@ -205,6 +215,11 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
         }
         requireTarget(record.stakeholder_id, "STAKEHOLDER");
         break;
+    }
+    const key = adjustmentKey(record);
+    if (key !== undefined) {
+      if (adjustments.has(key)) throw new EquitySetupError("conflicting_input");
+      adjustments.add(key);
     }
   }
 }

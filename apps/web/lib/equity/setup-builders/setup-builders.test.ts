@@ -371,6 +371,75 @@ describe("buildEquitySetupProposal", () => {
     );
   });
 
+  it("rejects a v2 template that allocates less than the full grant", () => {
+    const milestone = {
+      order: 1,
+      percentage: "0.75",
+      event_condition: { event_id: "fictional-milestone" },
+    };
+    reject(
+      empty,
+      [issuer, { ...terms, statements: [milestone] }],
+      "conflicting_input",
+    );
+  });
+
+  it("rejects a daily schedule with a month-end vesting policy", () => {
+    const statement = {
+      order: 1,
+      percentage: "1",
+      schedule: {
+        occurrences: 10,
+        period: 1,
+        period_type: "DAYS",
+        vesting_day_of_month: "LAST_DAY_OF_MONTH",
+      },
+    };
+    reject(
+      empty,
+      [issuer, { ...terms, statements: [statement] }],
+      "conflicting_input",
+    );
+  });
+
+  it("rejects different conversion ratios for the same explicit target", () => {
+    const right = preferred.conversion_rights[0];
+    const competing = {
+      ...right,
+      conversion_mechanism: {
+        ...right.conversion_mechanism,
+        ratio: { numerator: "2", denominator: "1" },
+      },
+    };
+    const ledger = ledgerAt("1", [issuer, common]);
+    reject(
+      ledger,
+      [{ ...preferred, conversion_rights: [right, competing] }],
+      "conflicting_input",
+    );
+  });
+
+  it("rejects a plan reserve replacement on a date already posted", () => {
+    const ledger = ledgerAt("1", [
+      issuer,
+      common,
+      preferred,
+      plan,
+      { ...planAdjustment, id: "z-existing" },
+    ]);
+    const replacement = {
+      ...planAdjustment,
+      id: "a-proposed",
+      shares_reserved: "4000000",
+    };
+    reject(ledger, [replacement], "conflicting_input");
+
+    const later = { ...replacement, date: "2024-03-02" };
+    expect(decode(buildEquitySetupProposal(ledger, [later]).bytes)).toEqual([
+      later,
+    ]);
+  });
+
   it.each([
     ["empty batch", []],
     ["non-array", issuer],

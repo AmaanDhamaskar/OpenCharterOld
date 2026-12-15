@@ -7,6 +7,7 @@ import {
 import { getOcfSchema, OCF_SCHEMA_BASE } from "./ocf/schema-registry.ts";
 
 export { OCF_VALIDATION_LIMITS } from "./ocf/json-input.ts";
+export { validateVestingStatementTemplate } from "./vesting-statements.ts";
 export type { OcfJson, OcfJsonObject } from "./ocf/json-input.ts";
 
 export type OcfFileType = keyof typeof fileSchemaPaths;
