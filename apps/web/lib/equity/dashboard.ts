@@ -98,7 +98,8 @@ export async function readCompanyAuthorizations(
   asOf: string,
 ) {
   try {
-    const { snapshot } = await readBoundEquityLedger(await ledgerInput(companyId));
+    const input = await ledgerInput(companyId);
+    const { snapshot } = await readBoundEquityLedger(input);
     if (snapshot.objects.length === 0) return [];
     const table = buildCapTable(
       snapshot.objects.map(({ payload }) => payload),

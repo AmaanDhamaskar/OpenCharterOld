@@ -135,8 +135,10 @@ test("reads the dated cap table and exact evidence at compact width", async ({
     ).toContainText("Fictional investor");
   }
   const diluted = page.getByRole("table", { name: "Fully diluted by holder" });
-  for (const name of ["75%", "25%"])
-    await expect(diluted.getByRole("cell", { name, exact: true })).toBeVisible();
+  for (const name of ["75%", "25%"]) {
+    const percent = diluted.getByRole("cell", { name, exact: true });
+    await expect(percent).toBeVisible();
+  }
   await expect(
     page.getByRole("heading", { name: new RegExp(financing.name) }),
   ).toBeVisible();

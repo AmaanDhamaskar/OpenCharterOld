@@ -21,7 +21,11 @@ const {
 vi.mock("../auth/session", () => ({ getSessionUser }));
 vi.mock("./ledger-read", async (importOriginal) => {
   const original = await importOriginal<typeof import("./ledger-read")>();
-  return { ...original, readBoundEquityLedger, readBoundEquityLedgerWithEvidence };
+  return {
+    ...original,
+    readBoundEquityLedger,
+    readBoundEquityLedgerWithEvidence,
+  };
 });
 
 const companyId = "a0000000-0000-4000-8000-000000000001";
@@ -49,7 +53,11 @@ const postedEvidence = objects
     consent: null,
   }));
 const snapshot = { companyId, revision: "1", objects, postedEvidence };
-const selection = { role: "finance", workspaceScopes: ["equity"], revision: "1" };
+const selection = {
+  role: "finance",
+  workspaceScopes: ["equity"],
+  revision: "1",
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -65,7 +73,8 @@ describe("Equity dashboard", () => {
       asOf: "2024-03-01",
       invalid: false,
     });
-    expect(equityDashboardDate({ asOf: "2024-02-29" }, now).invalid).toBe(false);
+    const leapDay = equityDashboardDate({ asOf: "2024-02-29" }, now);
+    expect(leapDay.invalid).toBe(false);
     const invalidDates = [
       "2023-02-29",
       ["2024-02-29", "2024-02-28"],
@@ -120,7 +129,7 @@ describe("Equity dashboard", () => {
     });
   });
 
-  it("returns live admin permission for an authorized empty ledger", async () => {
+  it("returns live admin permission for an empty ledger", async () => {
     readBoundEquityLedgerWithEvidence.mockResolvedValueOnce({
       selection: { role: "admin", workspaceScopes: [], revision: "0" },
       snapshot: { companyId, revision: "0", objects: [], postedEvidence: [] },

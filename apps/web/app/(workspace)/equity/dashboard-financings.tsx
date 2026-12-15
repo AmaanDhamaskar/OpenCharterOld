@@ -32,8 +32,8 @@ function IssuanceDetails({
   issuance: Issuance;
   anchors: ReturnType<typeof evidenceAnchors>;
 }) {
-  const { date, investor, instrument, quantity, sharePriceTimesQuantity } =
-    issuance;
+  const { date, investor, instrument, quantity } = issuance;
+  const recordedValue = issuance.sharePriceTimesQuantity;
   return (
     <li className="grid gap-1 border-t border-outline-subtle pt-2">
       <h4 className="font-semibold">
@@ -70,11 +70,11 @@ function IssuanceDetails({
             </dd>
           </div>
         ))}
-        {sharePriceTimesQuantity && (
+        {recordedValue && (
           <>
             <dt>Value at recorded share price</dt>
             <dd className="tabular-nums">
-              {sharePriceTimesQuantity.currency} {sharePriceTimesQuantity.amount}
+              {recordedValue.currency} {recordedValue.amount}
             </dd>
           </>
         )}
