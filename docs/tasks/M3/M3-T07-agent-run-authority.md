@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T07-agent-run-authority |
 | Base | milestone/M3 |
 | Depends on | T02, T03 |
@@ -51,3 +51,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #253. Run creation locks membership before company, reversing the existing grant change order and risking a deadlock.
 
 - changes_requested — Fix 1 assigned at 922909a. Take the company lock before the membership lock, keep exact authority checks and add a synchronized two-session regression. Scope includes the isolated scripts/db test and required CI registration.
+
+- in_review — PR #253 at fe352de. Hosted run 49666647237 passed. Independent review assigned. Round 2 checks company-first lock order, live grant enforcement and the concurrency test.
