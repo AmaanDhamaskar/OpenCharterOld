@@ -233,8 +233,7 @@ race 'replay waits for a concurrent Auth edit' \
   "update auth.users set email_confirmed_at = null where id = md5('member')::uuid;" \
   "$read_replay; $confirm_replay" rollback
 
-sql contender -v "read_replay=$read_replay" -v "confirm_replay=$confirm_replay" >/dev/null 2>&1 <<'SQL' ||
-  fail 'Holder replay did not reject stronger snapshot isolation.'
+if ! sql contender -v "read_replay=$read_replay" -v "confirm_replay=$confirm_replay" >/dev/null 2>&1 <<'SQL'
 begin isolation level repeatable read;
 select holder_race.expect_denial(:'read_replay', '25000', 'Holder replay requires read committed isolation');
 rollback;
@@ -242,6 +241,9 @@ begin isolation level serializable;
 select holder_race.expect_denial(:'confirm_replay', '25000', 'Holder replay requires read committed isolation');
 rollback;
 SQL
+then
+  fail 'Holder replay did not reject stronger snapshot isolation.'
+fi
 
 revoke="select holder_race.decide(1, 'member', 'revoke', '$mapping_id')"
 race 'duplicate revocation' "$revoke;" \
