@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T146-posting-identities |
 | Base | milestone/M2 |
 | Depends on | T29, T128 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #241 at 50fa0c7. Hosted run 49616591884 passed. Fresh review assigned to verify exact administrator-facing identifiers, including distinct whitespace, literal escapes and Unicode. T128 and T146 use the same formatter.
 
 - in_review — APPROVE. Hosted run 49616591884 passed. Round 1 approved. The administrator review shows reversible IDs for evidence associations, object summaries, changes and findings. The reviewer verified all UTF-16 code units and keyboard rejection.
+
+- done — PR #241 squash-merged at e5ca1b2. Round 1 approved. The administrator review shows reversible IDs for evidence associations, object summaries, changes and findings. The reviewer verified all UTF-16 code units and keyboard rejection.
