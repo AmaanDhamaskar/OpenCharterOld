@@ -43,3 +43,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #167 at f9bf2ea. Hosted run 49465031438 passed. Round 2 assigned for durable audit and concurrent revocation.
 
 - changes_requested — The audit read can serialize the same instant in a different timezone from T81.
+
+- changes_requested — Fix 2 assigned for the UTC preference and exact microsecond confirmation with non-UTC defaults. Preserve the committed audit and mapping checks.
