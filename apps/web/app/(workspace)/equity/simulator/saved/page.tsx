@@ -299,7 +299,11 @@ export default async function SavedScenariosPage({
     const { data } = query;
     if ("id" in data) {
       body = (
-        <Replay scope={scope} ids={[data.id]} edit={data.edit === "duplicate"} />
+        <Replay
+          scope={scope}
+          ids={[data.id]}
+          edit={data.edit === "duplicate"}
+        />
       );
     } else if ("before" in data) {
       body = <Replay scope={scope} ids={[data.before, data.after]} />;
