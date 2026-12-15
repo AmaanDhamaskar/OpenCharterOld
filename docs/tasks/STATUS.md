@@ -175,7 +175,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T28](M2/M2-T28-equity-storage-adapter.md) | Connect the worker to restricted Equity storage operations | todo | `task/M2-T28-equity-storage-adapter` | 0 | Require T116 before activation to ensure decisions and posting recheck active accounts after waiting for the company lock. |
 | [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Use the verified T80 grant and revision for T67 and the T73 review snapshot. |
 | [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Use T77 for authenticated proposal submission. The browser must preserve exact package bytes. |
-| [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Honor T82 export bounds. Use whole-second UTC generated_at for native additions after an import to keep retained metadata within its verified limit. |
+| [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Use T117 inside the T76 callback for OCF and T13 encodeEquityCsv for CSV. Coordinate exposing the existing CSV function from the equity server entry before dispatch. |
 | [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Include T113 native v1 terms for restricted stock and T109 v2 templates for options. Keep the two OCF formats distinct. |
 | [M2-T33](M2/M2-T33-native-issuance.md) | Enter stock, award and financing issuance proposals | todo | `task/M2-T33-native-issuance` | 0 | Select T113 v1 conditions for native restricted stock. Select the correct terms version and start for options. |
 | [M2-T34](M2/M2-T34-native-changes.md) | Enter security lifecycle, plan and vesting changes | todo | `task/M2-T34-native-changes` | 0 | Wait for T33. |
@@ -261,6 +261,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T114](M2/M2-T114-holder-document-transport.md) | List and confirm holder instrument references through the private worker | todo | `task/M2-T114-holder-document-transport` | 0 | T108 RPCs are service-only. Keep that credential on the private worker and separate the checks from T39 web delivery. |
 | [M2-T115](M2/M2-T115-active-equity-sessions.md) | Deny inactive Auth accounts on Equity reads and holder checks | todo | `task/M2-T115-active-equity-sessions` | 0 | T108 review exposed that T83 checks the token flag alone and T96 checks confirmation and anonymous status. A still-valid token can outlive an account status change. |
 | [M2-T116](M2/M2-T116-active-equity-decisions.md) | Recheck active accounts under the Equity write locks | todo | `task/M2-T116-active-equity-decisions` | 0 | Checking only before a company lock cannot catch account changes during the wait. T115 covers read access. |
+| [M2-T117](M2/M2-T117-ocf-download-archive.md) | Assemble a validated OCF download for one authorized ledger revision | todo | `task/M2-T117-ocf-download-archive` | 0 | Separate portable OCF assembly from the T31 protected response, CSV export and browser tests. |
 
 ## Local verification environment
 
