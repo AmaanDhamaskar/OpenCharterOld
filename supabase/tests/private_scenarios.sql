@@ -254,6 +254,14 @@ begin
   end loop;
 
   perform pg_temp.scenario_post(1);
+  perform pg_temp.scenario_denied(
+    $sql$insert into public.scenarios (
+      company_id, owner_id, owner_membership_id, owner_membership_updated_at, submission_id,
+      name, ledger_revision, envelope
+    )
+    select company_id, user_id, id, updated_at, pg_temp.scenario_id('foreign-source'),
+      'Fictional Plan', 1, '{"version":1,"engine_version":"fixture-v1","inputs":{}}'
+    from scenario_grants where label = 'away-admin'$sql$, '23503', 'positive source must exist in the same company');
   perform pg_temp.scenario_denied('select pg_temp.scenario_call(''save'', ''admin'')', 'P0002', 'stale exact retry');
   perform pg_temp.scenario_denied(format('select pg_temp.scenario_call(%L, %L, %L)', 'save', 'member',
     jsonb_build_object('submission', pg_temp.scenario_id('stale-new'))), 'P0002', 'stale new save');

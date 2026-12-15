@@ -29,13 +29,10 @@ create table public.scenarios (
       and name collate "C" !~ '[[:cntrl:]]'
   ),
   ledger_revision bigint not null check (ledger_revision >= 0),
-  -- Revision zero denotes the empty prefix and has no posting row.
-  posting_revision bigint generated always as (nullif(ledger_revision, 0)) stored,
   envelope jsonb not null check (opencharter_private.valid_scenario_envelope(envelope)),
   created_at timestamptz not null default clock_timestamp(),
   primary key (company_id, id),
-  unique (company_id, owner_membership_id, submission_id),
-  foreign key (company_id, posting_revision) references public.equity_postings (company_id, ledger_revision)
+  unique (company_id, owner_membership_id, submission_id)
 );
 
 create index scenarios_owner_list_idx on public.scenarios (company_id, owner_membership_id, id);
@@ -47,6 +44,27 @@ create policy scenarios_read on public.scenarios for select using (false);
 create policy scenarios_create on public.scenarios for insert with check (false);
 create policy scenarios_change on public.scenarios for update using (false) with check (false);
 create policy scenarios_remove on public.scenarios for delete using (false);
+
+-- Positive revisions resolve to the immutable journal in the same company.
+-- Keep the journal's own append-only guards responsible for rejecting mutations.
+create function opencharter_private.check_scenario_source()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.ledger_revision > 0 and not exists (
+    select 1 from public.equity_postings as p
+    where p.company_id = new.company_id and p.ledger_revision = new.ledger_revision
+  ) then
+    raise exception 'Private scenario source revision unavailable' using errcode = '23503';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger scenarios_source_exists before insert on public.scenarios
+  for each row execute function opencharter_private.check_scenario_source();
 
 create trigger scenarios_append_only before update or delete or truncate on public.scenarios
   for each statement execute function opencharter_private.reject_history_mutation();
@@ -237,6 +255,7 @@ $$;
 
 revoke all on function
   opencharter_private.valid_scenario_envelope(jsonb),
+  opencharter_private.check_scenario_source(),
   opencharter_private.require_scenario_session(uuid, jsonb),
   opencharter_private.lock_scenario_grant(uuid, uuid, uuid, timestamptz),
   opencharter_private.audit_scenario_access(uuid, uuid, text, text, uuid),
