@@ -119,7 +119,7 @@ export function CompletedFinancings({
 }) {
   const anchors = evidenceAnchors(evidence);
   const completed = financings.ok ? financings.value : null;
-  const byId = new Map(
+  const byId = new Map<string, Issuance>(
     completed?.issuances.map((issuance) => [issuance.issuanceId, issuance]),
   );
   return (
