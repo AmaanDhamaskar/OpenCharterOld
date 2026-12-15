@@ -6,8 +6,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 fail() { echo "$*" >&2; exit 1; }
 [[ $# -eq 0 ]] || fail 'Usage: bash scripts/db/holder_mapping_races.sh'
 
-session_migration=supabase/migrations/20261201002800_equity_rpc_session.sql
-[[ -f "$session_migration" ]] || fail 'The Equity RPC session migration is missing.'
+replay_migration=supabase/migrations/20261201002900_holder_replay_authority.sql
+[[ -f "$replay_migration" ]] || fail 'The holder replay migration is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail "The local Docker image $image is required."
@@ -74,7 +74,7 @@ SQL
   for migration in supabase/migrations/*.sql; do
     cat "$migration"
     printf '\n'
-    if [[ "$migration" == "$session_migration" ]]; then break; fi
+    if [[ "$migration" == "$replay_migration" ]]; then break; fi
   done
   cat <<'SQL'
 create schema holder_race;
@@ -122,6 +122,29 @@ begin
 end;
 $$;
 
+
+create function holder_race.replay(p_mapping uuid, p_confirm boolean)
+returns void language plpgsql as $
+begin
+  set local role service_role;
+  if p_confirm then
+    if public.confirm_holder_replay(md5('home')::uuid, md5('member')::uuid, md5('member-grant')::uuid,
+      '2026-02-03T04:05:06.123456Z', p_mapping, md5('stakeholder')::uuid,
+      jsonb_build_object('sub', md5('member')::uuid), 1, 1) is distinct from true then
+      raise exception 'Expected exact replay confirmation';
+    end if;
+  else
+    if public.read_holder_replay_page(md5('home')::uuid, md5('member')::uuid, md5('member-grant')::uuid,
+      '2026-02-03T04:05:06.123456Z', p_mapping, md5('stakeholder')::uuid,
+      jsonb_build_object('sub', md5('member')::uuid), 0, 1, 1) #>> '{objects,0,payload,id}'
+      is distinct from 'stakeholder' then
+      raise exception 'Expected one snapshot across an uncommitted change';
+    end if;
+  end if;
+  reset role;
+end;
+$;
+
 create function holder_race.expect_denial(p_query text, p_state text, p_message text)
 returns void language plpgsql as $$
 begin
@@ -151,15 +174,16 @@ start_writer() {
 }
 
 finish_writer() {
-  printf '%s\n' 'commit;' '\q' >&3
+  local end_transaction=${1:-commit}
+  printf '%s\n' "$end_transaction;" '\q' >&3
   exec 3>&-
-  wait "$writer_pid" || fail 'The holder mapping writer could not commit.'
+  wait "$writer_pid" || fail 'The holder mapping writer could not finish.'
   writer_pid=''
   rm -- "$work/writer.in" "$work/writer.out"
 }
 
 race() {
-  local label=$1 setup=$2 check=$3 blocked=false attempt
+  local label=$1 setup=$2 check=$3 end_transaction=${4:-commit} blocked=false attempt
   start_writer "$setup"
   sql contender -c "$check" 3>&- >/dev/null 2> "$work/contender.err" &
   contender_pid=$!
@@ -180,7 +204,7 @@ SQL
     sqlstate=$(sed -nE 's/^ERROR:  ([0-9A-Z]{5})$/\1/p' "$work/contender.err")
     fail "The contender did not wait for the writer during $label${sqlstate:+ ($sqlstate)}."
   fi
-  finish_writer
+  finish_writer "$end_transaction"
   wait "$contender_pid" || fail "The waiting contender failed during $label."
   contender_pid=''
 }
@@ -199,9 +223,30 @@ race 'two assignments for one stakeholder' 'select holder_race.decide(0);' \
 
 mapping_id=$(sql observer 2>/dev/null -c 'select id from public.holder_mapping_decisions where revision = 1')
 [[ "$mapping_id" =~ ^[[:xdigit:]-]{36}$ ]] || fail 'Could not resolve the synthetic holder mapping.'
+
+read_replay="select holder_race.replay('$mapping_id', false)"
+confirm_replay="select holder_race.replay('$mapping_id', true)"
+race 'replay waits for a concurrent grant edit' \
+  "update public.memberships set workspace_scopes = array['record'] where id = md5('member-grant')::uuid;" \
+  "$read_replay; $confirm_replay" rollback
+race 'replay waits for a concurrent Auth edit' \
+  "update auth.users set email_confirmed_at = null where id = md5('member')::uuid;" \
+  "$read_replay; $confirm_replay" rollback
+
+sql contender >/dev/null 2>&1 <<SQL || fail 'Holder replay did not reject stronger snapshot isolation.'
+begin isolation level repeatable read;
+select holder_race.expect_denial(\$q\$read_replay\$q\$, '25000', 'Holder replay requires read committed isolation');
+rollback;
+begin isolation level serializable;
+select holder_race.expect_denial(\$q\$confirm_replay\$q\$, '25000', 'Holder replay requires read committed isolation');
+rollback;
+SQL
+
 revoke="select holder_race.decide(1, 'member', 'revoke', '$mapping_id')"
 race 'duplicate revocation' "$revoke;" \
-  "select holder_race.expect_denial(\$q\$$revoke\$q\$, 'P0002', 'Holder mapping revision changed');"
+  "$read_replay;
+    select holder_race.expect_denial(\$q\$confirm_replay\$q\$, '42501', 'Holder replay authority unavailable');
+    select holder_race.expect_denial(\$q\$revoke\$q\$, 'P0002', 'Holder mapping revision changed');"
 
 race 'recipient membership edited while assignment waits' \
   "update public.memberships set workspace_scopes = array['record'] where id = md5('member-grant')::uuid;" \
@@ -234,4 +279,4 @@ select holder_race.expect_denial('select public.read_holder_mapping(null,null,nu
   'Holder mapping requires read committed isolation');
 rollback;
 SQL
-echo 'Holder mapping races passed for concurrent decisions, grant edits, verification changes and demotion.'
+echo 'Holder mapping and replay races passed for concurrent decisions, grants, Auth verification and transaction isolation.'
