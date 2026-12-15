@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T78-decision-client |
 | Base | milestone/M2 |
 | Depends on | T22, T57, T60, T67 |
@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #160 at 3d8e2bf. Hosted run 49458021149 passed. R2 assigned after Supabase startup retry passed. Verify decision readback and no posting from an uncertain or historical receipt.
 
 - in_review — APPROVE. Hosted run 49458021149 passed. PostgREST scalar and durable decision checks passed in attempt 4 after Supabase startup failures. Only a verified committed approval permits handoff.
+
+- done — PR #160 squash-merged at 526ccfa. PostgREST scalar and durable decision checks passed in attempt 4 after Supabase startup failures. Only a verified committed approval permits handoff.
