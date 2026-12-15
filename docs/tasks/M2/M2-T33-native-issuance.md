@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #237 at 71d9e0c. Hosted run 49592780642 passed. Fresh review assigned on all seven issuance families, exact evidence, financing, authority changes and recovery after a lost acknowledgment.
 
 - changes_requested — Review 1 requests an explicit separate draft after a lost request, imported plan support, complete stock terms, repeat financing references and reliable evidence loading.
+
+- changes_requested — Fix 1 assigned at 71d9e0c on PR #237. Verify all five cases, including a mounted catalog failure and a request lost before reaching the server. Keep unresolved references available.
