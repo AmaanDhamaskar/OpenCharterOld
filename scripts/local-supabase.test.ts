@@ -13,6 +13,7 @@ import {
 const moduleUrl = new URL("./local-supabase.mjs", import.meta.url).href;
 const project = "opencharter-auth-0123456789abcdef0123";
 const network = "f".repeat(64);
+const authJwtSecret = "fictional disposable signing secret";
 const stalledListener = `
   const { createServer } = require('node:net');
   const { writeFileSync, renameSync } = require('node:fs');
@@ -45,7 +46,7 @@ function stall(phase) {
   setInterval(() => {}, 60_000);
 }
 
-if (basename(process.argv[1]) === 'docker') {
+if (basename(process.argv[1]) === 'docker' && !process.env.SUPABASE_AUTH_JWT_SECRET) {
   if (command === 'network' && action === 'create' &&
       args.includes('--label=' + owner) && args.at(-1) === project) {
     record('create network');
@@ -64,8 +65,9 @@ if (basename(process.argv[1]) === 'docker') {
   } else {
     process.exitCode = 9;
   }
-} else if (command === 'exec' && action === 'supabase' &&
-    args.includes(TMPDIR)) {
+} else if (command === 'exec' && action === 'supabase' && args.includes(TMPDIR) &&
+    process.env.SUPABASE_AUTH_JWT_SECRET === '${authJwtSecret}' &&
+    !args.includes('${authJwtSecret}')) {
   if (args[0] === 'start' && args.includes(network)) {
     record('start stack');
     stall('start');
@@ -126,9 +128,12 @@ it.each(["network", "start", "stop"])(
           const cancellation = new AbortController();
           process.once('SIGTERM', () => cancellation.abort());
           try {
-            await withBrowserSupabase(process.env.TMPDIR, '${project}', cancellation.signal, () => {
-              throw new Error('Setup unexpectedly completed');
-            });
+            await withBrowserSupabase(
+              process.env.TMPDIR,
+              '${project}',
+              { signal: cancellation.signal, authJwtSecret: '${authJwtSecret}' },
+              () => { throw new Error('Setup unexpectedly completed'); },
+            );
           } catch {
             process.exitCode = cancellation.signal.aborted ? 1 : 2;
           }
