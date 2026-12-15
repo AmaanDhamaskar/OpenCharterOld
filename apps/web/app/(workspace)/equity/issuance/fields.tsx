@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ComponentProps } from "react";
+import { useId, useState, type ComponentProps } from "react";
 import { ConvertibleFields } from "../../../../components/equity/convertible-fields";
 import {
   availableClasses,
@@ -34,10 +34,11 @@ function ChoiceField({
   label: string;
   choices: readonly Pick<Choice, "value" | "label">[];
 }) {
+  const id = useId();
   return (
-    <label className="grid gap-1">
-      {label}
-      <select className={fieldClass} {...props}>
+    <div className="grid gap-1">
+      <label htmlFor={id}>{label}</label>
+      <select className={fieldClass} {...props} id={id}>
         {!props.multiple && <option value="">Select</option>}
         {choices.map(({ value, label }) => (
           <option key={value} value={value}>
@@ -45,7 +46,7 @@ function ChoiceField({
           </option>
         ))}
       </select>
-    </label>
+    </div>
   );
 }
 
