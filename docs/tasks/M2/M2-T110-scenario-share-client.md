@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T110-scenario-share-client |
 | Base | milestone/M2 |
 | Depends on | T04, T43, T80, T88, T104, T106 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned the server-only T43 management and T106 verification adapter. Keep recipient opening and UI separate.
 
 - in_review — PR #191 at 61e0cc6. Hosted run 49493694719 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 requires a final workspace and bearer check after the grant read and broader recovery tests.
