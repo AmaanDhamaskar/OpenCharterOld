@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T52-graph-privacy |
 | Base | milestone/M3 |
 | Depends on | T01 |
@@ -68,3 +68,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #252 at 2cf2af2. Hosted run 49673193090 passed. Independent review assigned. Round 4 covers fresh context isolation across asynchronous and nested dispatch, original caller restoration and prior regressions.
 
 - in_review — APPROVE. Hosted run 49673193090 passed. Round 4 approved. Verified fresh tracing isolation and callback denials for both runtimes. A disabled upstream client can still read its local profile. Use a dedicated worker account.
+
+- done — PR #252 squash-merged at 2926f38. Round 4 approved. Verified fresh tracing isolation and callback denials for both runtimes. A disabled upstream client can still read its local profile. Use a dedicated worker account.
