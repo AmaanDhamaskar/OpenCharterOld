@@ -94,7 +94,8 @@ test("reviews dated grants with a keyboard and current evidence", async ({
     .filter({ has: page.getByText(grant.security_id, { exact: true }) })
     .first();
   await expect(option.getByText("Vested to date")).toBeVisible();
-  await expect(option.getByText("40", { exact: true }).last()).toBeVisible();
+  const unvested = option.getByText("Unvested shares").locator("..");
+  await expect(unvested).toContainText("40");
   await expect(option.getByText("Vesting acceleration")).toHaveCount(0);
   await expect(main.getByText("35", { exact: true }).first()).toBeVisible();
 
@@ -127,7 +128,7 @@ test("reviews dated grants with a keyboard and current evidence", async ({
     option.getByText("2 installments at 6-month intervals", { exact: true }),
   ).toBeVisible();
   await expect(option.getByText(/Vesting acceleration/)).toBeVisible();
-  await expect(option.getByText("30", { exact: true })).toBeVisible();
+  await expect(unvested).toContainText("30");
   await expect(option.getByText("Grant valuation needs review")).toBeVisible();
   await expect(main.getByText("Restricted stock follow-up")).toBeVisible();
   await expect(
