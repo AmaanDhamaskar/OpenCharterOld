@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T40-simulation-engine |
 | Base | milestone/M2 |
 | Depends on | T07, T08, T09, T10, T11, T20, T49, T50, T93, T97, T100, T101, T105, T120 |
@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — PR #201 round 1 requires ledger cutoff and class-kind enforcement and full holder, class and price trace assertions. Queued for the next executor slot.
 
 - changes_requested — Assigned fix 1 on 0ce5a59. Correct ledger cutoff and class checks and test both note traces.
+
+- in_review — PR #201 at 722ad68. Hosted run 49510747113 passed. Independent review 2 assigned. Check ledger cutoff, recorded exit class kinds and full note allocation traces.
