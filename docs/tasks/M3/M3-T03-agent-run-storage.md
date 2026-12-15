@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T03-agent-run-storage |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Assigned migration 03900 exclusively. Verify tenant constraints, storage integrity and every role and operation with rollback.
 
 - in_review — PR #248 at 031b5e4. Hosted run 49651534755 passed. Independent review assigned. Review migration 03900, private registry grants, snapshot integrity and every role and operation.
+
+- changes_requested — Round 1 on PR #248. The registry retention trigger for statement operations lacks a regression test.
