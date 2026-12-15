@@ -13,15 +13,19 @@ const revision = z
   .string()
   .regex(/^(?:0|[1-9]\d{0,18})(?![\s\S])/u)
   .refine((value) => value.length < 19 || value <= "9223372036854775807");
-const name = z
-  .string()
-  .refine(
-    (value) =>
-      Array.from(value).length >= 1 &&
-      Array.from(value).length <= 120 &&
-      value === value.replace(/^ +| +$/gu, "") &&
-      !/[\x00-\x1f\x7f]/u.test(value),
+const name = z.string().refine((value) => {
+  const characters = Array.from(value);
+  return (
+    characters.length >= 1 &&
+    characters.length <= 120 &&
+    !value.startsWith(" ") &&
+    !value.endsWith(" ") &&
+    characters.every((character) => {
+      const code = character.charCodeAt(0);
+      return code >= 32 && code !== 127;
+    })
   );
+});
 export const scenarioUuid = z
   .uuidv4()
   .refine((value) => value === value.toLowerCase());

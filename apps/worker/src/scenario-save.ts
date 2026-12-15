@@ -11,18 +11,18 @@ import { createScenarioSaveSupabase } from "./scenario-save-supabase.ts";
 
 const maxDeadlineMs = 10_000;
 
-type SaveFailure =
-  | "invalid"
-  | "unauthenticated"
-  | "forbidden"
-  | "stale_revision"
-  | "conflict"
-  | "unavailable"
-  | "ambiguous";
+type Failure = {
+  status:
+    | "invalid"
+    | "unauthenticated"
+    | "forbidden"
+    | "stale_revision"
+    | "conflict"
+    | "unavailable"
+    | "ambiguous";
+};
 
-export type ScenarioSaveResult =
-  | { status: "saved"; id: string }
-  | { status: SaveFailure };
+export type ScenarioSaveResult = { status: "saved"; id: string } | Failure;
 
 export function createScenarioSaveHandler(
   env: NodeJS.ProcessEnv,

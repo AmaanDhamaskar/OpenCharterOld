@@ -204,10 +204,14 @@ function json(response: ServerResponse, data: unknown, status = 200) {
 }
 
 function databaseError(code: string) {
-  return { code, message: "Fictional database error", details: null, hint: null };
+  return { code, message: "Rejected", details: null, hint: null };
 }
 
-function records(response: ServerResponse, data: object[], total = data.length) {
+function records(
+  response: ServerResponse,
+  data: object[],
+  total = data.length,
+) {
   const preferences = "handling=strict, count=exact, timezone=UTC";
   const range = data.length ? "0-" + (data.length - 1) + "/" + total : "*/0";
   response.setHeader("Preference-Applied", preferences);
@@ -436,7 +440,7 @@ it("checks for a changed grant before save and release", async () => {
   }
 });
 
-it("checks the full current ledger even for hypothetical openings", async () => {
+it("requires the complete current ledger for a hypothetical", async () => {
   rows = ledgerObjects;
   await expect(save(command())).resolves.toEqual({ status: "stale_revision" });
   intercept = ({ request, response }) => {
@@ -488,31 +492,28 @@ it.each([
   "invalid UUID",
   "redirect",
   "oversized",
-])(
-  "withholds unverified writes after %s",
-  async (mode) => {
-    intercept = ({ request, response }) => {
-      if (!request.url?.endsWith("save_private_scenario")) return;
-      if (mode === "reported rollback")
-        response.setHeader("Preference-Applied", "tx=rollback");
-      if (mode === "redirect")
-        response.setHeader("Location", "/rest/v1/rpc/open_private_scenario");
-      const variants = { "invalid UUID": [saved], oversized: "x".repeat(129) };
-      const value =
-        mode === "invalid UUID" || mode === "oversized"
-          ? variants[mode]
-          : saved;
-      json(response, value, mode === "redirect" ? 307 : 200);
-      return true;
-    };
-    await expect(save(command())).resolves.toEqual({ status: "ambiguous" });
-    expect(writes()).toHaveLength(1);
-    const opens = rpcCalls.filter(
-      ({ name }) => name === "open_private_scenario",
-    );
-    expect(opens).toHaveLength(mode === "invisible save" ? 1 : 0);
-  },
-);
+])("withholds unverified writes after %s", async (mode) => {
+  intercept = ({ request, response }) => {
+    if (!request.url?.endsWith("save_private_scenario")) return;
+    if (mode === "reported rollback")
+      response.setHeader("Preference-Applied", "tx=rollback");
+    if (mode === "redirect")
+      response.setHeader("Location", "/rest/v1/rpc/open_private_scenario");
+    const variants = { "invalid UUID": [saved], oversized: "x".repeat(129) };
+    const value =
+      mode === "invalid UUID" || mode === "oversized"
+        ? variants[mode]
+        : saved;
+    json(response, value, mode === "redirect" ? 307 : 200);
+    return true;
+  };
+  await expect(save(command())).resolves.toEqual({ status: "ambiguous" });
+  expect(writes()).toHaveLength(1);
+  const opens = rpcCalls.filter(
+    ({ name }) => name === "open_private_scenario",
+  );
+  expect(opens).toHaveLength(mode === "invisible save" ? 1 : 0);
+});
 
 it("distinguishes a database write denial", async () => {
   intercept = ({ request, response }) => {
