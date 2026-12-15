@@ -23,6 +23,7 @@ export {
   type OcfPackageFileInput,
   type OcfPackageResult,
 } from "./ocf/package-input.ts";
+export { encodeEquityCsv } from "./ocf/csv-output.ts";
 export { encodeOcfPackage } from "./ocf/package-output.ts";
 export {
   computeProposalIdentity,
