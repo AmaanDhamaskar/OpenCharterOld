@@ -28,11 +28,20 @@ certificate carries its inheritance without creating a new original issuance tri
 ## Current positions
 
 `current` contains the T16 positions carrying restriction evidence, in security ID
-order. Join by security ID. Each row includes the original security IDs and the exact T16
-outstanding position. If independently recorded successor terms have no traceable
-restricted original, its unresolved row identifies that evidence. The position and T15
-snapshot retain the movement, holder, class, split and issuance sources. A resolved row's
-vested and unvested quantities sum to the position's exact outstanding shares.
+order. Join by security ID. Each row contains the exact T16 outstanding position, vesting
+amounts and a separate `originAllocation`. A resolved vesting result sums to the
+position's exact outstanding shares. Independently recorded successor terms can leave
+vesting unresolved even when origin allocation is known. The position and T15 snapshot
+retain the movement, holder, class, split and issuance sources.
+
+A resolved `originAllocation` lists the original security IDs represented in the lot.
+`includesUntrackedStock` indicates that some shares lack original restriction evidence,
+as when a consolidation includes ordinary stock. A partial movement from a mixed-origin
+lot leaves each descendant's allocation unresolved, even if its vesting quantities are
+exact. The unresolved allocation gives `possibleSecurityIds`,
+`mayIncludeUntrackedStock` and `unresolvedMovementIds` identifying where the allocation
+became uncertain. Later movements, splits, consolidations and cutoffs preserve that
+uncertainty.
 
 A whole transfer or single replacement carries the full balance. A class split multiplies
 the balances by its exact ratio while the lot is outstanding. A split-related reissue
@@ -40,18 +49,20 @@ carries the already adjusted balance. A consolidation adds supported balances an
 the distinct original security IDs. A partial disposition or a movement to multiple lots
 can carry a known uniform balance. A mixed balance requires allocation evidence to
 identify which quantities moved. Successor terms that compete with inherited terms and a
-conversion carrying unvested shares require explicit allocation as well. An unresolved row
-gives a reason and source ID. It stays unresolved through later movements in that replay.
+conversion carrying unvested shares require explicit allocation as well. An unresolved
+vesting result gives a reason and source ID and stays unresolved through later movements
+in that replay.
 Future cutoffs reevaluate the dated original evidence. Where every share of a known
 original is vested at the new cutoff, the original schedule can establish the full vested
 balance despite earlier uncertainty over which shares moved. This calculation tracks
 recorded vesting evidence. It grants no release or change of rights.
 
 T20 uses `stock.positions` to count outstanding shares once and overlays `current` for
-the stock vesting breakdown. Empty or unresolved evidence should remain distinguishable
-in its presentation. Use `awards` to report unconsumed rights and pending settlements.
+the stock vesting breakdown. Show vesting quantities whenever resolved and label any
+unresolved origin allocation separately. Describe candidate sources as possible and
+apply holder access controls before presenting any evidence. Use `awards` to report
+unconsumed rights and pending settlements.
 `originals` is historical evidence and adds no shares to any ownership or dilution total.
-Keep holder access scoped to the authorized position and authorized evidence.
 
 ## Work and validation
 
@@ -59,7 +70,8 @@ The T75 schedule helper charges direct stock against the same limits per reconci
 as awards, including all dated precision attempts. Each projection allows 150,000
 estimated expansion slots and 12,000,000 weighted work units. Stock lineage allows
 100,000 units for origin links, traced issuances, movement results, consolidation
-sources and split updates. A limit returns a fixed error with no partial result.
+sources, unresolved movement links and split updates. A limit returns a fixed error
+with no partial result.
 The engine reads only validated OCF objects. All quantities use exact arithmetic.
 The module is internal and adds no configuration, public export or dependency. It
 uses the existing [OCF v1.2.1 schema validation and licensing](decisions/0016-ocf-validation.md)

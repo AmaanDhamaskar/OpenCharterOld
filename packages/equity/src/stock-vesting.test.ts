@@ -180,7 +180,11 @@ describe("restricted stock vesting", () => {
       expect(result.originals).toHaveLength(1);
       expect(lot.position.securityId).toBe(expected.id);
       expect(lot.position.quantity).toBe(BigInt(expected.quantity));
-      expect(lot.originSecurityIds).toEqual(["rsa"]);
+      expect(lot.originAllocation).toEqual({
+        kind: "resolved",
+        originSecurityIds: ["rsa"],
+        includesUntrackedStock: false,
+      });
       const { vested, unvested } = expected;
       expect(quantities(lot.vesting)).toEqual([vested, unvested]);
       expect(original.issuance).toMatchObject(rsa);
@@ -209,7 +213,7 @@ describe("restricted stock vesting", () => {
           stakeholderId: "recipient",
           quantity: 6n,
         },
-        originSecurityIds: ["rsa"],
+        originAllocation: { kind: "resolved", originSecurityIds: ["rsa"] },
         vesting: {
           kind: "unresolved",
           reason: "unallocated_movement",
@@ -258,13 +262,155 @@ describe("restricted stock vesting", () => {
       ),
     );
     expect(competing.current[1]).toMatchObject({
-      originSecurityIds: ["rsa"],
+      originAllocation: { kind: "resolved", originSecurityIds: ["rsa"] },
       vesting: {
         kind: "unresolved",
         reason: "competing_schedule",
         sourceId: recipient.id,
       },
     });
+  });
+
+  it("keeps exact vesting when both RSA successors have unknown origins", () => {
+    const consolidatedOn = "2024-02-10";
+    const movedOn = "2024-02-11";
+    const records = [
+      ...base,
+      ...["rsa-a", "rsa-b"].map((id) => ({
+        ...issue(id, "1"),
+        issuance_type: "RSA",
+        vestings: [{ date: cliff, amount: "1" }],
+      })),
+      {
+        id: "combine-rsas",
+        object_type: "TX_STOCK_CONSOLIDATION",
+        date: consolidatedOn,
+        security_ids: ["rsa-a", "rsa-b"],
+        resulting_security_id: "combined",
+      },
+      issue("combined", "2", consolidatedOn),
+      {
+        id: "transfer-one",
+        object_type: "TX_STOCK_TRANSFER",
+        date: movedOn,
+        security_id: "combined",
+        quantity: "1",
+        resulting_security_ids: ["transferred"],
+        balance_security_id: "retained",
+      },
+      issue("retained", "1", movedOn),
+      issue("transferred", "1", movedOn, "recipient"),
+      issue("ordinary", "1"),
+      {
+        id: "combine-with-ordinary",
+        object_type: "TX_STOCK_CONSOLIDATION",
+        date: "2024-02-12",
+        security_ids: ["retained", "ordinary"],
+        resulting_security_id: "mixed",
+      },
+      issue("mixed", "2", "2024-02-12"),
+      split("split-mixed", "2024-02-13", "2", "1"),
+      {
+        id: "replace-mixed",
+        object_type: "TX_STOCK_REISSUANCE",
+        date: "2024-02-13",
+        security_id: "mixed",
+        resulting_security_ids: ["replacement"],
+        split_transaction_id: "split-mixed",
+      },
+      issue("replacement", "4", "2024-02-13"),
+      repurchase("replacement", "2", "2024-02-14", "final-balance"),
+      issue("final-balance", "2", "2024-02-14"),
+    ];
+
+    const [combined] = accepted(balances(records, consolidatedOn)).current;
+    expect(combined.originAllocation).toEqual({
+      kind: "resolved",
+      originSecurityIds: ["rsa-a", "rsa-b"],
+      includesUntrackedStock: false,
+    });
+    expect(quantities(combined.vesting)).toEqual(["0.00", "2.00"]);
+
+    const { current } = accepted(balances(records, movedOn));
+    const unresolved = {
+      kind: "unresolved",
+      possibleSecurityIds: ["rsa-a", "rsa-b"],
+      mayIncludeUntrackedStock: false,
+      unresolvedMovementIds: ["transfer-one"],
+    };
+    expect(current.map(({ position }) => position.securityId)).toEqual([
+      "retained",
+      "transferred",
+    ]);
+    for (const lot of current) {
+      expect(lot.originAllocation).toEqual(unresolved);
+      expect(quantities(lot.vesting)).toEqual(["0.00", "1.00"]);
+    }
+
+    const [replacement, transferred] = accepted(
+      balances(records, "2024-02-13"),
+    ).current;
+    expect(replacement.position.securityId).toBe("replacement");
+    expect(replacement.originAllocation).toEqual({
+      ...unresolved,
+      mayIncludeUntrackedStock: true,
+    });
+    expect(quantities(replacement.vesting)).toEqual(["2.00", "2.00"]);
+    expect(transferred.originAllocation).toEqual(unresolved);
+    expect(quantities(transferred.vesting)).toEqual(["0.00", "2.00"]);
+
+    const [partial] = accepted(balances(records, "2024-02-14")).current;
+    const finalAllocation = {
+      ...unresolved,
+      mayIncludeUntrackedStock: true,
+      unresolvedMovementIds: ["transfer-one", "repurchase-replacement"],
+    };
+    expect(partial.position.securityId).toBe("final-balance");
+    expect(partial.originAllocation).toEqual(finalAllocation);
+    expect(partial.vesting).toEqual({
+      kind: "unresolved",
+      reason: "unallocated_movement",
+      sourceId: "repurchase-replacement",
+    });
+
+    const [vested] = accepted(balances(records, cliff)).current;
+    expect(vested.originAllocation).toEqual(finalAllocation);
+    expect(quantities(vested.vesting)).toEqual(["2.00", "0.00"]);
+  });
+
+  it("keeps ordinary stock possible after a partial RSA repurchase", () => {
+    const consolidatedOn = "2024-04-01";
+    const repurchasedOn = "2024-04-02";
+    const records = [
+      ...base,
+      { ...issue("rsa", "1"), issuance_type: "RSA" },
+      issue("ordinary", "1"),
+      {
+        id: "combine-stock",
+        object_type: "TX_STOCK_CONSOLIDATION",
+        date: consolidatedOn,
+        security_ids: ["rsa", "ordinary"],
+        resulting_security_id: "combined",
+      },
+      issue("combined", "2", consolidatedOn),
+      repurchase("combined", "1", repurchasedOn, "retained"),
+      issue("retained", "1", repurchasedOn),
+    ];
+
+    const [combined] = accepted(balances(records, consolidatedOn)).current;
+    expect(combined.originAllocation).toEqual({
+      kind: "resolved",
+      originSecurityIds: ["rsa"],
+      includesUntrackedStock: true,
+    });
+    const [retained] = accepted(balances(records, repurchasedOn)).current;
+    expect(retained.originAllocation).toEqual({
+      kind: "unresolved",
+      possibleSecurityIds: ["rsa"],
+      mayIncludeUntrackedStock: true,
+      unresolvedMovementIds: ["repurchase-combined"],
+    });
+    expect(quantities(retained.vesting)).toEqual(["1.00", "0.00"]);
   });
 
   it("tracks unresolved conversion restrictions", () => {
@@ -304,12 +450,12 @@ describe("restricted stock vesting", () => {
     expect(result.current).toMatchObject([
       {
         position: { securityId: "converted", quantity: 3n },
-        originSecurityIds: ["rsa"],
+        originAllocation: { kind: "resolved", originSecurityIds: ["rsa"] },
         vesting: { kind: "unresolved", reason: "unallocated_conversion" },
       },
       {
         position: { securityId: "preferred-balance", quantity: 2n },
-        originSecurityIds: ["rsa"],
+        originAllocation: { kind: "resolved", originSecurityIds: ["rsa"] },
         vesting: { kind: "unresolved", reason: "unallocated_movement" },
       },
     ]);
@@ -382,7 +528,10 @@ describe("restricted stock vesting", () => {
     const partial = accepted(balances(records, repurchasedOn));
     expect(partial.current[0]).toMatchObject({
       position: { securityId: "exercise-balance", quantity: 3n },
-      originSecurityIds: ["exercise-stock"],
+      originAllocation: {
+        kind: "resolved",
+        originSecurityIds: ["exercise-stock"],
+      },
       vesting: { kind: "unresolved", reason: "unallocated_movement" },
     });
     const after = accepted(balances(records, cliff));
@@ -462,7 +611,11 @@ describe("restricted stock vesting", () => {
       ...results,
     ];
     const [combined] = accepted(balances(records, "2024-02-10")).current;
-    expect(combined.originSecurityIds).toHaveLength(320);
+    const { originAllocation } = combined;
+    expect(originAllocation.kind).toBe("resolved");
+    if (originAllocation.kind !== "resolved")
+      throw new Error("Expected origins");
+    expect(originAllocation.originSecurityIds).toHaveLength(320);
     expect(quantities(combined.vesting)).toEqual(["0.00", "320.00"]);
     expect(balances(records, "2024-02-11")).toMatchObject({
       ok: false,

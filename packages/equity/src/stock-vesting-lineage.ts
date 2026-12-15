@@ -29,9 +29,23 @@ export type StockVestingAmounts = ResolvedStockVesting | UnresolvedStockVesting;
 
 type Restriction = ExactValue | UnresolvedStockVesting;
 
+type OriginSources = {
+  readonly possibleSecurityIds: readonly string[];
+  readonly mayIncludeUntrackedStock: boolean;
+  readonly unresolvedMovementIds: readonly string[];
+};
+
+type StockOriginAllocation =
+  | {
+      readonly kind: "resolved";
+      readonly originSecurityIds: readonly string[];
+      readonly includesUntrackedStock: boolean;
+    }
+  | ({ readonly kind: "unresolved" } & OriginSources);
+
 type Lot = {
   readonly quantity: ExactValue;
-  readonly originSecurityIds: readonly string[];
+  readonly origins: OriginSources;
   readonly restriction: Restriction;
 };
 
@@ -140,11 +154,19 @@ export function traceStockVesting(
     if (local?.reason === "competing_schedule") restriction = local;
     if (restriction === undefined) return;
 
-    const origin = original === undefined ? [] : [id];
-    const originSecurityIds = inherited?.originSecurityIds ?? origin;
-    charge(1 + originSecurityIds.length, transaction.id);
+    const origins = inherited?.origins ?? {
+      possibleSecurityIds: original === undefined ? [] : [id],
+      mayIncludeUntrackedStock: original === undefined,
+      unresolvedMovementIds: [],
+    };
+    charge(
+      1 +
+        origins.possibleSecurityIds.length +
+        origins.unresolvedMovementIds.length,
+      transaction.id,
+    );
     const quantity = quantityOf(id);
-    active.set(id, { quantity, originSecurityIds, restriction });
+    active.set(id, { quantity, origins, restriction });
     const classId = textField(transaction, "stock_class_id")!;
     const ids = activeByClass.get(classId);
     if (ids) ids.add(id);
@@ -173,11 +195,29 @@ export function traceStockVesting(
     const results = textList(transaction, "resulting_security_ids");
     const balanceId = textField(transaction, "balance_security_id");
     charge(1 + results.length, transaction.id);
+    const { origins } = source;
+    const includesMultipleOrigins =
+      origins.possibleSecurityIds.length > 1 ||
+      (origins.possibleSecurityIds.length === 1 &&
+        origins.mayIncludeUntrackedStock);
+    // Stock replay validates that a movement without a balance consumes the
+    // entire source, even when a conversion changes the share count.
+    const wholeLot = balanceId === undefined && results.length === 1;
+    const allocation =
+      !wholeLot && includesMultipleOrigins
+        ? {
+            ...origins,
+            unresolvedMovementIds: [
+              ...origins.unresolvedMovementIds,
+              transaction.id,
+            ],
+          }
+        : origins;
     const receive = (id: string, converted: boolean) => {
       const quantity = quantityOf(id);
       incoming.set(id, {
         quantity,
-        originSecurityIds: source.originSecurityIds,
+        origins: allocation,
         restriction: allocate(source, quantity, transaction, converted),
       });
     };
@@ -190,13 +230,29 @@ export function traceStockVesting(
   function consolidate(transaction: OcfTransaction) {
     const ids = textList(transaction, "security_ids");
     charge(ids.length, transaction.id);
-    const origins = new Set<string>();
+    const possibleSecurityIds = new Set<string>();
+    const unresolvedMovementIds = new Set<string>();
+    let mayIncludeUntrackedStock = false;
     let restriction: Restriction | undefined;
     for (const id of ids) {
       const lot = remove(id);
-      if (!lot) continue;
-      charge(lot.originSecurityIds.length, transaction.id);
-      for (const origin of lot.originSecurityIds) origins.add(origin);
+      if (!lot) {
+        mayIncludeUntrackedStock = true;
+        continue;
+      }
+      const { origins } = lot;
+      charge(
+        origins.possibleSecurityIds.length +
+          origins.unresolvedMovementIds.length,
+        transaction.id,
+      );
+      for (const origin of origins.possibleSecurityIds) {
+        possibleSecurityIds.add(origin);
+      }
+      for (const movement of origins.unresolvedMovementIds) {
+        unresolvedMovementIds.add(movement);
+      }
+      mayIncludeUntrackedStock ||= origins.mayIncludeUntrackedStock;
       const next = lot.restriction;
       if (!(restriction instanceof ExactValue)) {
         restriction ??= next;
@@ -209,7 +265,11 @@ export function traceStockVesting(
     const id = textField(transaction, "resulting_security_id")!;
     incoming.set(id, {
       quantity: quantityOf(id),
-      originSecurityIds: [...origins].sort(compareText),
+      origins: {
+        possibleSecurityIds: [...possibleSecurityIds].sort(compareText),
+        mayIncludeUntrackedStock,
+        unresolvedMovementIds: [...unresolvedMovementIds].sort(compareText),
+      },
       restriction,
     });
   }
@@ -237,14 +297,14 @@ export function traceStockVesting(
 
   const current: {
     readonly position: Stock["positions"][number];
-    readonly originSecurityIds: readonly string[];
+    readonly originAllocation: StockOriginAllocation;
     readonly vesting: StockVestingAmounts;
   }[] = [];
   for (const position of stock.positions) {
     const lot = active.get(position.securityId);
     if (!lot) continue;
     const quantity = ExactValue.fromInteger(position.quantity);
-    const { restriction } = lot;
+    const { origins, restriction } = lot;
     const invalidRestriction =
       restriction instanceof ExactValue && restriction.compare(quantity) > 0;
     if (quantity.compare(lot.quantity) !== 0 || invalidRestriction) {
@@ -255,7 +315,14 @@ export function traceStockVesting(
     }
     current.push({
       position,
-      originSecurityIds: lot.originSecurityIds,
+      originAllocation:
+        origins.unresolvedMovementIds.length === 0
+          ? {
+              kind: "resolved",
+              originSecurityIds: origins.possibleSecurityIds,
+              includesUntrackedStock: origins.mayIncludeUntrackedStock,
+            }
+          : { kind: "unresolved", ...origins },
       vesting: vestingAmounts(quantity, restriction),
     });
   }
