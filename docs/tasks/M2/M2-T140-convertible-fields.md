@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T140-convertible-fields |
 | Base | milestone/M2 |
 | Depends on | T111 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned SAFE and note form controls with T111 builder coverage. T33 will mount the components and verify the real authenticated browser flow.
 
 - in_review — PR #231 at 92c6f58. Hosted run 49571253745 passed. Review 1 assigned for exact SAFE and note inputs, class identities and T111 builder output.
+
+- changes_requested — Review 1 requires preservation of multiline contract clauses in trigger and capitalization controls.
