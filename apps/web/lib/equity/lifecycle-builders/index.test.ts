@@ -553,6 +553,93 @@ it("rejects an intermediate unresolved stock allocation even when both successor
   ]);
 });
 
+it("rejects acceleration of inherited vesting even when the successor retires", () => {
+  const restricted = {
+    ...stock("source", "10"),
+    issuance_type: "RSA",
+    vestings: [{ date: "2025-02-28", amount: "10" }],
+  };
+  const wholeLotTransfer = {
+    id: "transfer",
+    object_type: "TX_STOCK_TRANSFER",
+    date: second,
+    security_id: "source",
+    quantity: "10",
+    results: [stock("recipient", "10", second, "holder-b")],
+  } satisfies Event;
+  const accelerate = {
+    id: "accelerate",
+    object_type: "TX_VESTING_ACCELERATION",
+    date: second,
+    security_id: "recipient",
+    quantity: "4",
+    reason_text: "Recorded acceleration election.",
+  } satisfies Event;
+  const cancel = {
+    id: "cancel",
+    object_type: "TX_STOCK_CANCELLATION",
+    date: second,
+    security_id: "recipient",
+    quantity: "10",
+    reason_text: "Recorded cancellation of the entire lot.",
+  } satisfies Event;
+  const ledger = snapshot(restricted);
+
+  accepted(prepare(ledger, [wholeLotTransfer, cancel]));
+  expect(prepare(ledger, [wholeLotTransfer, accelerate, cancel])).toEqual({
+    ok: false,
+    code: "unsupported_vesting",
+    sourceId: accelerate.id,
+  });
+});
+
+it("rejects a competing early exercise stock schedule even when the stock retires", () => {
+  const ledger = snapshot({
+    ...option,
+    early_exercisable: true,
+    vestings: [{ date: "2025-02-28", amount: "20" }],
+  });
+  const delivered = stock("exercised", "3", second);
+  const exercise = {
+    id: "exercise",
+    object_type: "TX_EQUITY_COMPENSATION_EXERCISE",
+    date: second,
+    security_id: "option",
+    quantity: "3",
+    results: [delivered],
+  } satisfies Event;
+  const cancel = {
+    id: "cancel",
+    object_type: "TX_STOCK_CANCELLATION",
+    date: second,
+    security_id: delivered.security_id,
+    quantity: "3",
+    reason_text: "Recorded cancellation of the entire lot.",
+  } satisfies Event;
+  const competing = {
+    ...delivered,
+    vestings: [{ date: "2025-02-28", amount: "3" }],
+  };
+
+  const result = accepted(prepare(ledger, [exercise]));
+  expect(result.preview.effects.securities).toMatchObject([
+    {
+      id: delivered.security_id,
+      after: { vesting: { vestedShares: "0", unvestedShares: "3" } },
+    },
+    { id: "option", after: { shares: "17" } },
+  ]);
+  accepted(prepare(ledger, [exercise, cancel]));
+
+  expect(
+    prepare(ledger, [{ ...exercise, results: [competing] }, cancel]),
+  ).toEqual({
+    ok: false,
+    code: "unsupported_vesting",
+    sourceId: competing.id,
+  });
+});
+
 const adjust = {
   id: "amend-plan",
   object_type: "TX_STOCK_PLAN_POOL_ADJUSTMENT",

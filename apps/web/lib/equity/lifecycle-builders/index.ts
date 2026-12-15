@@ -75,6 +75,11 @@ const stockMovements = new Set([
   "TX_STOCK_CONVERSION",
 ]);
 
+const vestingActions = new Set([
+  "TX_VESTING_START",
+  "TX_VESTING_ACCELERATION",
+]);
+
 const retirements = new Set([
   ...stockMovements,
   ...awardRetirements,
@@ -132,17 +137,29 @@ function conversionOutsideTrigger(
   }
 }
 
-function validateStockMovements(
+function validateStockVesting(
   prior: readonly Readonly<OcfJsonObject>[],
   batches: readonly ReturnType<typeof objectsFor>[],
+  ledger: IndexedLedger,
 ) {
   const prefix = [...prior];
   for (const [transaction, ...successors] of batches) {
     prefix.push(transaction, ...successors);
-    if (!stockMovements.has(transaction.object_type) || successors.length === 0)
-      continue;
 
-    // Later events can consume a successor or hide an earlier allocation issue.
+    const affectedIds = new Set(
+      successors
+        .filter(({ object_type }) => object_type === "TX_STOCK_ISSUANCE")
+        .map(({ security_id }) => security_id),
+    );
+    if (
+      vestingActions.has(transaction.object_type) &&
+      typeof transaction.security_id === "string" &&
+      ledger.securityById(transaction.security_id)?.kind === "stock"
+    )
+      affectedIds.add(transaction.security_id);
+    if (affectedIds.size === 0) continue;
+
+    // Check newly issued or changed stock before a later event can retire it.
     const checkpoint = buildCapTable(
       prefix,
       transaction.date,
@@ -157,12 +174,9 @@ function validateStockMovements(
         failure: checkpoint.value.vesting,
       } as const;
 
-    const successorIds = new Set(
-      successors.map(({ security_id }) => security_id),
-    );
     const unresolved = checkpoint.value.vesting.value.current.find(
       ({ position, vesting }) =>
-        successorIds.has(position.securityId) && vesting.kind === "unresolved",
+        affectedIds.has(position.securityId) && vesting.kind === "unresolved",
     );
     if (unresolved?.vesting.kind === "unresolved")
       return {
@@ -190,11 +204,7 @@ function validateVestingSources(
         }
       }
     }
-    if (
-      object_type !== "TX_VESTING_START" &&
-      object_type !== "TX_VESTING_ACCELERATION"
-    )
-      continue;
+    if (!vestingActions.has(object_type)) continue;
     if (typeof security_id !== "string") continue;
     if (proposedIds.has(id)) {
       const kind = ledger.securityById(security_id)?.kind;
@@ -318,11 +328,12 @@ export function prepareNativeLifecycle(
       sourceId: eventId,
     } as const;
 
-  const movementFailure = validateStockMovements(
+  const vestingFailure = validateStockVesting(
     preview.objects.slice(0, ledger.objects.length),
     batches,
+    indexed.value,
   );
-  if (movementFailure) return movementFailure;
+  if (vestingFailure) return vestingFailure;
 
   for (const { after } of preview.effects.securities) {
     if (after?.kind === "stock" && after.vesting?.kind === "unresolved")

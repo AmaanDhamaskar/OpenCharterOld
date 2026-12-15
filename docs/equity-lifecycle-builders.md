@@ -38,8 +38,10 @@ can apply those operations in a different order from the displayed ledger order.
 The builder rejects unsupported operations, including a partial warrant
 exercise, partial convertible conversion and a replacement balance for an
 option exercise. Replay checks successor identity, amounts and supported
-continuity. Stock movements must resolve the vesting allocation of every
-successor at the movement date, even if a later event retires that successor.
+continuity. Replay checks vesting for every resulting stock lot and every stock
+lot with a proposed vesting start or acceleration at that event's effective
+date. A later retirement cannot hide an unresolved allocation or a competing
+schedule on stock that inherits vesting, including stock from an early exercise.
 Convertible replay verifies principal and stock links. A conversion using an
 elective date range must fall between its recorded dates, including both
 endpoints. A conversion using a dated automatic trigger must occur on the
