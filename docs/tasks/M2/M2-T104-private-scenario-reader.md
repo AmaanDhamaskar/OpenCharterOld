@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T104-private-scenario-reader |
 | Base | milestone/M2 |
 | Depends on | T04, T66, T80, T88, T102 |
@@ -33,3 +33,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — T102 stores the exact source revision. Separate authorized historical replay reads from the T44 UI and version-specific simulation checks.
 
 - in_progress — Assigned server-only audited list and reopen reads with T80 historical prefix verification. No sharing or save operations.
+
+- in_review — PR #180 at 32e006c. Hosted run 49482886872 passed. Fresh independent review assigned.
