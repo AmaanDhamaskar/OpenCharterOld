@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T06-model-settings |
 | Base | milestone/M3 |
 | Depends on | T01 |
@@ -43,3 +43,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Establish configuration without depending on external provider SDKs.
 
 - todo — T01 supplies the package manifest, Zod and the local TypeScript project.
+
+- in_progress — Assigned disabled-by-default model settings, explicit per-task routing and exact limits with mocked environment tests.
