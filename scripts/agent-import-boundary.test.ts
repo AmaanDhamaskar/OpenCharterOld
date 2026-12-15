@@ -81,9 +81,10 @@ const packageSpecifier =
   /^(?:(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*|node:[\w-]+)(?:\/[\w-][\w.-]*)*$/;
 
 function supportedModuleSpecifier(specifier: string) {
+  const parts = specifier.split("/");
   return (
     (relativeSpecifier.test(specifier) || packageSpecifier.test(specifier)) &&
-    !specifier.split("/").some(
+    !parts.some(
       (part) =>
         part.toLowerCase() === "node_modules" ||
         (part !== "." && part !== ".." && part.endsWith(".")),
@@ -225,9 +226,12 @@ test("rejects a provider re-export through a package-local imports map", () => {
   const dependencies = declaredDependencies(path, manifest);
   expect(manifestViolations(path, dependencies)).toEqual([]);
   const source = `export * from "${specifier}";`;
-  expect(sourceViolations(agent + "/src/run.ts", source, dependencies)).toEqual([
-    "unsupported module specifier",
-  ]);
+  const violations = sourceViolations(
+    agent + "/src/run.ts",
+    source,
+    dependencies,
+  );
+  expect(violations).toEqual(["unsupported module specifier"]);
 });
 
 test("rejects a relative import through the worker's installed agent link", () => {
