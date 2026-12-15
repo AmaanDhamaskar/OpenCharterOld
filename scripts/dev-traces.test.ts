@@ -10,6 +10,7 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -22,6 +23,7 @@ import { expect, test } from "vitest";
 
 const repository = fileURLToPath(new URL("..", import.meta.url));
 const scratch = join(repository, ".next");
+const unusedStore = ".dev-traces-unused-pnpm-store";
 
 function copyDevelopmentDependencies(source: string, destination: string) {
   const required = [".bin", ".pnpm"];
@@ -64,6 +66,13 @@ function copyDevelopmentWorkspace(destination: string) {
       },
     });
   }
+  // The fixture starts from the frozen install. Keep pnpm's pre-run installer
+  // disabled even for package scripts started by Turbo with a filtered environment.
+  const pnpmWorkspace = join(destination, "pnpm-workspace.yaml");
+  writeFileSync(
+    pnpmWorkspace,
+    `${readFileSync(pnpmWorkspace, "utf8").trimEnd()}\nverifyDepsBeforeRun: false\nstoreDir: ./${unusedStore}\n`,
+  );
   // Keep pnpm's relative dependency links inside the clean workspace without reinstalling.
   copyDevelopmentDependencies(
     join(repository, "node_modules"),
@@ -153,6 +162,8 @@ test.each([
     const workspace = mkdtempSync(join(scratch, "dev-traces-"));
     try {
       copyDevelopmentWorkspace(workspace);
+      const modules = join(workspace, "node_modules");
+      const modulesInode = statSync(modules).ino;
       const server = spawn("pnpm", args, {
         cwd: workspace,
         detached: true,
@@ -188,7 +199,10 @@ test.each([
           if (address) break;
           await setTimeout(200);
         }
-        expect(address, output).toBeDefined();
+        expect(
+          address,
+          "development server did not report a loopback address",
+        ).toBeDefined();
         const health = await fetch(`${address}/api/health`, {
           signal: AbortSignal.timeout(40_000),
         });
@@ -222,6 +236,20 @@ test.each([
         );
       }
       expectNoCallbackMarker(workspace, output, marker);
+      expect(
+        statSync(modules).ino,
+        "pnpm replaced the copied node_modules directory",
+      ).toBe(modulesInode);
+      expect(
+        existsSync(join(workspace, unusedStore)),
+        "pnpm created a store in the disposable workspace",
+      ).toBe(false);
+      expect(
+        /Unexpected store location|The install that runs before scripts failed/u.test(
+          output,
+        ),
+        "pnpm attempted a dependency install",
+      ).toBe(false);
     } finally {
       rmSync(workspace, { recursive: true, force: true });
     }
