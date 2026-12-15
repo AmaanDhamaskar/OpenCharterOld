@@ -8,7 +8,13 @@ import history from "../../../packages/equity/test/golden/class-history.json";
 import { authBrowserSettings } from "./auth-environment";
 import { expect, signIn, test, type AuthFixtureUser } from "./auth.fixture";
 
+// Exercise document history with Chromium's back/forward cache enabled.
+test.use({
+  launchOptions: { ignoreDefaultArgs: ["--disable-back-forward-cache"] },
+});
+
 const name = "Fictional Gateway Scenario";
+const resultsSelector = '[aria-label="Hypothetical simulation results"]';
 const asOf = "2024-03-01";
 const envelope: SimulationEnvelope = {
   version: 1,
@@ -108,6 +114,12 @@ test("approved scenario opens are audited", async ({
   });
   const recipient = await createUser({
     id: recipientGrant,
+    companyId,
+    role: "finance",
+    workspaceScopes: ["equity"],
+  });
+
+  const unrelated = await createUser({
     companyId,
     role: "finance",
     workspaceScopes: ["equity"],
@@ -282,6 +294,11 @@ test("approved scenario opens are audited", async ({
   expect((await speculative.text()).includes(name)).toBe(false);
   expect(openAuditsMatch(2), "prerender did not open the share").toBe(true);
 
+  const openResponse = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/equity/shared",
+  );
   const response = await page.goto(href);
   expect(response?.headers()["cache-control"]).toContain("no-store");
   const shared = page.getByRole("region", {
@@ -301,6 +318,12 @@ test("approved scenario opens are audited", async ({
   );
   await expect(editingControls).toHaveCount(0);
   const html = (await response?.text()) ?? "";
+  const opened = await openResponse;
+  expect(opened.headers()["cache-control"]).toContain("no-store");
+  const resultPayload = await opened.text();
+  expect(html.includes(name), "the document contains only the shell").toBe(
+    false,
+  );
   for (const value of [
     privateComment,
     "security-initial",
@@ -310,7 +333,7 @@ test("approved scenario opens are audited", async ({
     scenarioId,
   ]) {
     expect(
-      html.includes(value),
+      html.includes(value) || resultPayload.includes(value),
       "raw authorization or source data stayed server-side",
     ).toBe(false);
   }
@@ -327,14 +350,23 @@ test("approved scenario opens are audited", async ({
     await expect(shared.getByText(name)).toHaveCount(0);
   }
 
-  const unrelatedPage = await browser.newPage({ baseURL: page.url() });
-  try {
-    await signIn(unrelatedPage, owner);
-    await unrelatedPage.goto(href);
-    await expect(unrelatedPage.getByText(unavailable)).toBeVisible();
-    await expect(unrelatedPage.getByText(name)).toHaveCount(0);
-  } finally {
-    await unrelatedPage.close();
+  for (const otherUser of [owner, unrelated]) {
+    const otherPage = await browser.newPage({ baseURL: page.url() });
+    try {
+      await signIn(otherPage, otherUser);
+      const equity = otherPage
+        .getByRole("navigation", { name: "Workspace navigation" })
+        .getByRole("link", { exact: true, name: "Equity" });
+      await expect(equity).toBeVisible();
+      await otherPage.goto(href);
+      await expect(otherPage.getByText(unavailable)).toBeVisible();
+      await expect(otherPage.getByText(name)).toHaveCount(0);
+      expect(openAuditsMatch(4), "a forwarded link created no open audit").toBe(
+        true,
+      );
+    } finally {
+      await otherPage.close();
+    }
   }
   expect(openAuditsMatch(4), "denials left no open audit").toBe(true);
 
@@ -386,11 +418,95 @@ test("approved scenario opens are audited", async ({
   authEnvironment.query(`
     alter table public.audit_log disable trigger ${auditFixture};
   `);
-  await rpc("revoke_scenario_share", adminToken, adminArgs);
-  await page.reload();
-  await expect(shared.getByText(unavailable)).toBeVisible();
-  await expect(shared.getByText(name)).toHaveCount(0);
-  expect(openAuditsMatch(4), "revocation prevented further opens").toBe(true);
+  await page.goto(href);
+  await expect(shared.getByText(name)).toBeVisible();
+  expect(openAuditsMatch(6), "opened before navigating away").toBe(true);
+
+  const documentPage = await browser.newPage({
+    baseURL: page.url(),
+    storageState: await page.context().storageState(),
+  });
+  try {
+    await documentPage.goto(href);
+    await expect(documentPage.getByText(name)).toBeVisible();
+    await documentPage.evaluate((selector) => {
+      window.addEventListener("pagehide", () => {
+        sessionStorage.setItem(
+          "shared-result-on-hide",
+          document.querySelector(selector) ? "present" : "absent",
+        );
+      });
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted && document.querySelector(selector)) {
+          sessionStorage.setItem("shared-result-on-restore", "present");
+        }
+      });
+    }, resultsSelector);
+    await documentPage.goto("/inbox");
+    expect(openAuditsMatch(8), "opened before leaving the document").toBe(true);
+    expect(
+      await documentPage.evaluate(() =>
+        sessionStorage.getItem("shared-result-on-hide"),
+      ),
+      "the outgoing document cleared the result before history could retain it",
+    ).toBe("absent");
+
+    // Use the workspace shell link to exercise Back in the same document.
+    await page.evaluate(() => {
+      document.documentElement.dataset.scenarioHistory = "same-document";
+    });
+    const inbox = page
+      .getByRole("navigation", { name: "Workspace navigation" })
+      .getByRole("link", { exact: true, name: "Inbox" });
+    await inbox.click();
+    await expect(page).toHaveURL(/\/inbox$/u);
+    await page.goBack();
+    await expect(shared.getByText(name)).toBeVisible();
+    expect(openAuditsMatch(10), "Back opened the share again").toBe(true);
+
+    await inbox.click();
+    await expect(page).toHaveURL(/\/inbox$/u);
+    await expect(shared).toHaveCount(0);
+    await page.evaluate((selector) => {
+      new MutationObserver(() => {
+        if (document.querySelector(selector)) {
+          document.documentElement.dataset.scenarioRestoredResult = "present";
+        }
+      }).observe(document.body, { subtree: true, childList: true });
+    }, resultsSelector);
+
+    await rpc("revoke_scenario_share", adminToken, adminArgs);
+    await page.goBack();
+    await expect(page).toHaveURL(href);
+    await expect(shared.getByText(unavailable)).toBeVisible();
+    await expect(shared.getByText(name)).toHaveCount(0);
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-scenario-history",
+      "same-document",
+    );
+    expect(
+      await page.locator("html").getAttribute("data-scenario-restored-result"),
+    ).toBeNull();
+
+    await documentPage.goBack();
+    await expect(documentPage).toHaveURL(href);
+    await expect(documentPage.getByText(unavailable)).toBeVisible();
+    await expect(documentPage.getByText(name)).toHaveCount(0);
+    expect(
+      await documentPage.evaluate(() =>
+        sessionStorage.getItem("shared-result-on-restore"),
+      ),
+    ).toBeNull();
+
+    await page.reload();
+    await expect(shared.getByText(unavailable)).toBeVisible();
+    await expect(shared.getByText(name)).toHaveCount(0);
+    expect(openAuditsMatch(10), "revocation prevented further opens").toBe(
+      true,
+    );
+  } finally {
+    await documentPage.close();
+  }
   expect(
     ledgerFingerprint() === originalLedger,
     "ledger and postings stayed unchanged",

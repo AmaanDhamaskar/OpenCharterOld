@@ -7,12 +7,11 @@ After recording approval, T45 can give the recipient this relative link.
 ```
 
 Use the canonical lowercase UUIDs from the recorded request. Use a regular HTML
-link or copy the URL for the recipient to open directly. The route requires a
-document navigation with the browser's `Sec-Fetch-Mode: navigate`. It declines
-router requests and prefetch or prerender requests before opening the share.
-It requires exactly one of each query parameter and checks the company against
-the signed-in user's current workspace. If prompted to sign in, open the same
-link again afterward.
+link or copy the URL for the recipient to open directly. The link requires
+exactly one of each query parameter. The page opens the share after client
+navigation commits or a prerendered document becomes active. The open requires
+a same-origin request and the signed-in user's current workspace. If prompted
+to sign in, open the same link again afterward.
 
 The route passes the verified workspace and the user's exact current grant,
 including its full UTC precision, to `openSharedScenario({ actor, requestId }, signal?)`
@@ -47,10 +46,13 @@ The route validates the stored envelope against T40 and recomputes the result on
 the server. Ledger-based inputs use only the exact saved prefix. An approved
 hypothetical opening uses its explicit assumptions after authorization of the
 saved snapshot. T130 renders the result under the saved scenario name. The
-page uses request-time rendering and uncached reads, with no results for failed
-reads or unsupported versions. The recipient can inspect results and exact
-figures. T45 owns the separate workflow for confirming, sharing and revoking
-access.
+document and Next.js router payload carry the page shell and link identifiers.
+A separate, uncached POST returns the server-rendered result for the current
+view. The view clears its result before browser history can retain the
+document. Returning through the router or browser history requires a fresh
+authorized and audited open. The recipient can inspect results and exact
+figures. Failed reads and unsupported versions show an unavailable message.
+T45 owns the workflow for confirming, sharing and revoking access.
 
 ## Deployment
 

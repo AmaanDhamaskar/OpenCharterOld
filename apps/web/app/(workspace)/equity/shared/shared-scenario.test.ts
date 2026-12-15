@@ -6,7 +6,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { openEquityLedgerSession } from "../../../../lib/equity/ledger-read";
 import { readScenarioJson } from "../../../../lib/equity/private-scenario-transport";
 import { openSharedScenario } from "../../../../lib/equity/shared-scenario-reader";
-import { readSharedResult, sharedScenarioLink } from "./shared-scenario";
+import {
+  allowsSharedScenarioOpen,
+  readSharedResult,
+  sharedScenarioLink,
+} from "./shared-scenario";
 
 vi.mock("server-only", () => ({}));
 vi.mock("../../../../lib/equity/ledger-read", async () => {
@@ -101,10 +105,8 @@ beforeEach(() => {
 });
 
 describe("shared scenario links", () => {
-  const navigation = new Headers({ "sec-fetch-mode": "navigate" });
-
   it("accepts only the two canonical UUIDs", () => {
-    expect(sharedScenarioLink(link, navigation)).toEqual(link);
+    expect(sharedScenarioLink(link)).toEqual(link);
     for (const query of [
       { companyId },
       { ...link, requestId: "bad-id" },
@@ -112,23 +114,25 @@ describe("shared scenario links", () => {
       { ...link, companyId: [companyId, companyId] },
       { ...link, scenarioId: grantId },
     ]) {
-      expect(sharedScenarioLink(query, navigation)).toBeNull();
+      expect(sharedScenarioLink(query)).toBeNull();
     }
   });
 
-  it("rejects requests that do not open the document", () => {
-    expect(sharedScenarioLink(link, new Headers())).toBeNull();
+  it("requires a same-origin open without speculative headers", () => {
+    const direct = new Headers({ "sec-fetch-site": "same-origin" });
+    expect(allowsSharedScenarioOpen(direct)).toBe(true);
+    expect(allowsSharedScenarioOpen(new Headers())).toBe(false);
     for (const [name, value] of [
-      ["sec-fetch-mode", "same-origin"],
+      ["sec-fetch-site", "cross-site"],
+      ["sec-fetch-site", "same-site"],
       ["next-router-prefetch", "1"],
       ["next-router-segment-prefetch", "/_tree"],
       ["purpose", "prefetch"],
       ["sec-purpose", "prefetch;prerender"],
-      ["rsc", "1"],
     ]) {
-      const headers = new Headers(navigation);
+      const headers = new Headers(direct);
       headers.set(name, value);
-      expect(sharedScenarioLink(link, headers)).toBeNull();
+      expect(allowsSharedScenarioOpen(headers)).toBe(false);
     }
   });
 });

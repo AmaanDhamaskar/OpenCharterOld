@@ -19,24 +19,21 @@ import { openSharedScenario } from "../../../../lib/equity/shared-scenario-reade
 const linkQuery = z.strictObject({ companyId: shareId, requestId: shareId });
 type SharedScenarioLink = z.infer<typeof linkQuery>;
 
-export function sharedScenarioLink(
-  query: unknown,
-  headers: Pick<Headers, "get" | "has">,
-) {
-  // Shares use full document navigation, never a router fetch or speculation.
-  if (
-    headers.get("sec-fetch-mode") !== "navigate" ||
-    headers.has("rsc") ||
-    headers.has("next-router-prefetch") ||
-    headers.has("next-router-segment-prefetch") ||
-    headers.has("purpose") ||
-    headers.has("sec-purpose")
-  ) {
-    return null;
-  }
-
+export function sharedScenarioLink(query: unknown) {
   const parsed = linkQuery.safeParse(query);
   return parsed.success ? parsed.data : null;
+}
+
+export function allowsSharedScenarioOpen(
+  headers: Pick<Headers, "get" | "has">,
+) {
+  return (
+    headers.get("sec-fetch-site") === "same-origin" &&
+    !headers.has("next-router-prefetch") &&
+    !headers.has("next-router-segment-prefetch") &&
+    !headers.has("purpose") &&
+    !headers.has("sec-purpose")
+  );
 }
 
 export async function readSharedResult(
