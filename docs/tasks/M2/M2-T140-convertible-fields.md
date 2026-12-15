@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #231 at 92c6f58. Hosted run 49571253745 passed. Review 1 assigned for exact SAFE and note inputs, class identities and T111 builder output.
 
 - changes_requested — Review 1 requires preservation of multiline contract clauses in trigger and capitalization controls.
+
+- changes_requested — Fix 1 assigned on PR #231 at 92c6f58. Verify multiline conditions, descriptions and capitalization definitions through T111.
