@@ -54,3 +54,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Assigned holder-only route and browser tests, using T119 positions and T123 authorized document choices. Use T131 for setup and revocation. T133 owns shared navigation.
 
 - in_review — PR #220 at f626597. Hosted run 49548200833 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49548200833 passed. Verified 41 units split into 17 vested and 24 unvested. Same opaque document choice delivered before revocation and denied afterward. Separate holder retained access. Hosted rerun 152560298697 passed.
