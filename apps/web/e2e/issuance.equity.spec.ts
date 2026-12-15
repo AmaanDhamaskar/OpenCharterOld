@@ -121,7 +121,12 @@ async function commonFields(page: Page) {
   await page.getByLabel("Stock class", { exact: true }).selectOption({
     label: 'Fictional class · "fictional-dashboard-common"',
   });
-  await page.getByLabel("Whole shares").fill("2.0000000000");
+  const shares = page.getByLabel("Whole shares");
+  await shares.fill("2.0000000000");
+  const valid = await shares.evaluate(
+    (input) => input instanceof HTMLInputElement && input.validity.valid,
+  );
+  expect(valid).toBe(true);
   await page.getByLabel("Share price", { exact: true }).fill("1.2300000000");
   await page.getByLabel("Share price currency").fill("USD");
 }

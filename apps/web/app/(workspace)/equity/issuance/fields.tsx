@@ -13,6 +13,7 @@ import {
 
 const fieldClass = "oc-field w-full min-w-0";
 const moneyPattern = "\\+?[0-9]+(\\.[0-9]{1,10})?";
+const wholeSharesPattern = "\\+?[0-9]+(\\.0{1,10})?";
 
 function Field({
   label,
@@ -324,7 +325,7 @@ export function IssuanceFields({
             name="quantity"
             inputMode="numeric"
             maxLength={128}
-            pattern="\\+?[0-9]+(\\.0{1,10})?"
+            pattern={wholeSharesPattern}
             required
           />
           {kind !== "warrant" && plans.length > 0 && (
