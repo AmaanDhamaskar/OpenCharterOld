@@ -107,7 +107,7 @@ exception
   when others then
     raise exception 'Private scenario audit unavailable' using errcode = 'P0001';
 end;
-$;
+$$;
 
 create function public.save_private_scenario(
   p_company_id uuid, p_actor_id uuid, p_membership_id uuid, p_membership_updated_at timestamptz,

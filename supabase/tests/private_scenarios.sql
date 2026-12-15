@@ -113,15 +113,15 @@ end;
 $$;
 
 create function pg_temp.scenario_direct(p_role text, p_sql text)
-returns void language plpgsql as $
+returns void language plpgsql as $$
 begin
   execute format('set local role %I', p_role);
   execute p_sql;
   reset role;
 end;
-$;
+$$;
 
-do $
+do $$
 declare
   actor text;
   op text;
