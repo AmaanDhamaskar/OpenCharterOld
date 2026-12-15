@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T146-posting-identities |
 | Base | milestone/M2 |
 | Depends on | T29, T128 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — During T34 review I confirmed that review-details.tsx displays raw IDs in ordinary HTML. Line breaks and repeated spaces can collapse, hiding which evidence matches a transaction.
+
+- in_progress — Assigned administrator review display and tests only. T34 separately owns the lifecycle evidence selector. Preserve existing confirmation, validation and authority checks.
