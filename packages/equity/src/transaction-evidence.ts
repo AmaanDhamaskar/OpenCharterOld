@@ -235,18 +235,19 @@ export function reconcileTransactionEvidence(
     }
 
     for (const item of proposal.evidence) {
+      const kind: unknown = item?.kind;
       if (
         !isOcfId(item?.transaction_id) ||
-        (item.kind !== "instrument" && item.kind !== "consent")
+        (kind !== "instrument" && kind !== "consent")
       ) {
         return fail("invalid_proposal");
       }
       const transaction = proposed.get(item.transaction_id);
-      if (!transaction || transaction[item.kind] !== null)
+      if (!transaction || transaction[kind] !== null)
         return fail("invalid_proposal");
       const link = copyLink(item, versionDocuments);
       if (!link) return fail("invalid_proposal");
-      transaction[item.kind] = link;
+      transaction[kind] = link;
     }
 
     for (const [id, links] of proposed) {
