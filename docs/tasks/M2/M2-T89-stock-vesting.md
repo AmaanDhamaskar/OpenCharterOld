@@ -49,3 +49,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #170 at 43c1efb. Hosted run 49470946970 passed. Round 3 assigned to verify dated split and acceleration amounts.
 
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — Revise the legacy schedule boundary. A whole-share T18 schedule can reject the fractional equivalent of a valid later acceleration, which currently removes the whole position from review.
+
+- changes_requested — Revised task assigned at 43c1efb. Keep the legacy precision fix internal to stock vesting.
