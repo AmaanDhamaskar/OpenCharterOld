@@ -396,26 +396,55 @@ echo 'Scenario share races passed for approval, Auth verification, current grant
 
 # Reuse the synthetic share company's verified recipient and exact Equity grant.
 sql setup >/dev/null 2>&1 <<'SQL' || fail 'Could not seed the disposable holder instrument fixtures.'
-do $$
+create function holder_race.post_instrument_fixture(p_revision bigint, p_objects jsonb, p_evidence jsonb)
+returns void language plpgsql as $$
 declare
   tenant uuid := md5('share-home')::uuid;
   actor uuid := md5('share-admin')::uuid;
   grant_id uuid := md5('share-admin-grant')::uuid;
   grant_version timestamptz := '2026-02-03T04:05:06.123456Z';
+  request_id uuid := gen_random_uuid();
+  approval_id uuid := gen_random_uuid();
+  posting_id uuid := gen_random_uuid();
+  batch_size integer := jsonb_array_length(p_objects);
+  batch_hash bytea := opencharter_private.equity_batch_sha256(tenant, 'post_native', p_revision - 1, p_objects);
+  review_hash bytea := opencharter_private.equity_review_sha256(
+    request_id, request_id, actor, grant_id, grant_version, '2026-01-01', batch_hash, p_evidence, null);
+begin
+  -- Use the posting RPC's company lock for both synthetic journal entries.
+  perform 1 from public.companies where id = tenant for no key update;
+
+  insert into public.equity_proposals (company_id, id, submission_id, proposed_by, proposer_membership_id,
+    proposer_membership_updated_at, proposed_at, intent, expected_revision, objects, evidence, batch_sha256, review_sha256)
+  values (tenant, request_id, request_id, actor, grant_id, grant_version, '2026-01-01', 'post_native',
+    p_revision - 1, p_objects, p_evidence, batch_hash, review_hash);
+  insert into public.equity_decisions (company_id, id, request_id, review_sha256, decided_by, decider_membership_id,
+    decider_membership_updated_at, decision, decided_at)
+  values (tenant, approval_id, request_id, review_hash, actor, grant_id, grant_version, 'approve', '2026-01-02');
+  insert into public.equity_postings (company_id, id, ledger_revision, request_id, approval_id, proposed_by, approved_by,
+    proposed_at, approved_at, posted_at, intent, batch_size, batch_sha256)
+  values (tenant, posting_id, p_revision, request_id, approval_id, actor, actor, '2026-01-01', '2026-01-02',
+    '2026-01-03', 'post_native', batch_size, batch_hash);
+  insert into public.ocf_objects (company_id, id, posting_id, ledger_revision, source, batch_size, position,
+    object_type, ocf_id, payload)
+  select tenant, md5(obj ->> 'id')::uuid, posting_id, p_revision, 'native', batch_size, ordinality,
+    obj ->> 'object_type', obj ->> 'id', obj
+  from jsonb_array_elements(p_objects) with ordinality as rows(obj, ordinality);
+end;
+$$;
+
+do $$
+declare
+  tenant uuid := md5('share-home')::uuid;
+  actor uuid := md5('share-admin')::uuid;
   doc uuid := md5('race-instrument')::uuid;
   ver uuid := md5('race-instrument-version')::uuid;
-  request_id uuid := md5('race-instrument-request')::uuid;
-  approval_id uuid := md5('race-instrument-approval')::uuid;
-  posting_id uuid := md5('race-instrument-posting')::uuid;
   objects jsonb := '[
     {"id":"race-holder","object_type":"STAKEHOLDER"},
     {"id":"race-issuance","object_type":"TX_STOCK_ISSUANCE","stakeholder_id":"race-holder","security_id":"race-security"}
   ]';
   links jsonb := jsonb_build_array(jsonb_build_object('transaction_id', 'race-issuance', 'kind', 'instrument',
     'document_id', doc, 'document_version_id', ver));
-  batch_hash bytea := opencharter_private.equity_batch_sha256(tenant, 'post_native', 0, objects);
-  review_hash bytea := opencharter_private.equity_review_sha256(
-    request_id, request_id, actor, grant_id, grant_version, '2026-01-01', batch_hash, links, null);
   envelope jsonb := jsonb_build_object(
     'formatVersion', 1, 'nonce', repeat('A', 16), 'tag', repeat('A', 22), 'ciphertext', '');
 begin
@@ -427,21 +456,7 @@ begin
     size_bytes, content_sha256, encrypted_payload, created_by)
   values (tenant, doc, ver, 1, 'application/pdf', 0, repeat('0', 64), envelope, actor);
 
-  insert into public.equity_proposals (company_id, id, submission_id, proposed_by, proposer_membership_id,
-    proposer_membership_updated_at, proposed_at, intent, expected_revision, objects, evidence, batch_sha256, review_sha256)
-  values (tenant, request_id, request_id, actor, grant_id, grant_version, '2026-01-01', 'post_native',
-    0, objects, links, batch_hash, review_hash);
-  insert into public.equity_decisions (company_id, id, request_id, review_sha256, decided_by, decider_membership_id,
-    decider_membership_updated_at, decision, decided_at)
-  values (tenant, approval_id, request_id, review_hash, actor, grant_id, grant_version, 'approve', '2026-01-02');
-  insert into public.equity_postings (company_id, id, ledger_revision, request_id, approval_id, proposed_by, approved_by,
-    proposed_at, approved_at, posted_at, intent, batch_size, batch_sha256)
-  values (tenant, posting_id, 1, request_id, approval_id, actor, actor, '2026-01-01', '2026-01-02',
-    '2026-01-03', 'post_native', 2, batch_hash);
-  insert into public.ocf_objects (company_id, id, posting_id, ledger_revision, source, batch_size, position,
-    object_type, ocf_id, payload)
-  select tenant, md5(obj ->> 'id')::uuid, posting_id, 1, 'native', 2, ordinality, obj ->> 'object_type', obj ->> 'id', obj
-  from jsonb_array_elements(objects) with ordinality as rows(obj, ordinality);
+  perform holder_race.post_instrument_fixture(1, objects, links);
 end;
 $$;
 
@@ -487,36 +502,12 @@ end;
 $$;
 
 create function holder_race.post_instrument_consent()
-returns void language plpgsql as $$
-declare
-  tenant uuid := md5('share-home')::uuid;
-  actor uuid := md5('share-admin')::uuid;
-  grant_id uuid := md5('share-admin-grant')::uuid;
-  grant_version timestamptz := '2026-02-03T04:05:06.123456Z';
-  objects jsonb := '[
-    {"id":"race-later-issuance","object_type":"TX_STOCK_ISSUANCE","stakeholder_id":"race-holder","security_id":"race-later-security"}
-  ]';
-  links jsonb := jsonb_build_array(jsonb_build_object('transaction_id', 'race-later-issuance', 'kind', 'consent',
-    'document_id', md5('race-instrument')::uuid, 'document_version_id', md5('race-instrument-version')::uuid));
-  proposal jsonb;
-  approval jsonb;
-begin
-  set local role service_role;
-  proposal := public.record_equity_proposal(tenant, actor, grant_id, grant_version,
-    md5('race-consent-submission')::uuid, 'post_native', 1, objects, links);
-  reset role;
-
-  perform set_config('request.jwt.claims', jsonb_build_object('sub', actor, 'is_anonymous', false)::text, true);
-  set local role authenticated;
-  approval := public.record_equity_decision(tenant, (proposal ->> 'request_id')::uuid,
-    proposal ->> 'review_sha256', 'approve', grant_id, grant_version);
-  reset role;
-
-  set local role service_role;
-  perform public.commit_equity_posting(tenant, actor, grant_id, grant_version, (proposal ->> 'request_id')::uuid,
-    (approval ->> 'decision_id')::uuid, 1, 'post_native', proposal ->> 'review_sha256', proposal ->> 'batch_sha256', objects);
-  reset role;
-end;
+returns void language sql as $$
+  select holder_race.post_instrument_fixture(2,
+    '[{"id":"race-later-issuance","object_type":"TX_STOCK_ISSUANCE","stakeholder_id":"race-holder","security_id":"race-later-security"}]',
+    jsonb_build_array(jsonb_build_object('transaction_id', 'race-later-issuance', 'kind', 'consent',
+      'document_id', md5('race-instrument')::uuid, 'document_version_id', md5('race-instrument-version')::uuid))
+  );
 $$;
 SQL
 
