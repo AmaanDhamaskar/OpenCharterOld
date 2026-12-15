@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T12-agent-worker-link |
 | Base | milestone/M3 |
 | Depends on | T01, T04 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Wire the workspace before runtime integration.
 
 - todo — Link the existing core package by workspace name. Its grant implementation in T02 changes no manifest or package name and is only needed when skills use the API.
+
+- in_progress — Assigned worker and agent workspace links, frozen lockfile and import boundary tests. T06 only changes internal settings.
