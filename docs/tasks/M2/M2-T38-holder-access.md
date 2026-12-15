@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Verify both active positions are excluded from the projection for a different authenticated holder.
 
 - in_review — PR #182 at ea63c19. Hosted run 49488438424 passed. Round 2 assigned to verify holder isolation and both new negative cases.
+
+- in_review — APPROVE. Hosted run 49488438424 passed. Round 2 confirmed both isolation fixes. Founder B has 3,925,000 shares and 50,000 vested and 250,000 unvested options. T108 handles document authorization separately.
