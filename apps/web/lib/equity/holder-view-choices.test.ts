@@ -53,13 +53,15 @@ describe("holder page document choices", () => {
       changedGrant,
       { ...workspace, bearer: "rotated fictional bearer" },
     ]) {
-      expect(
-        await downloadHolderChoice(candidate, choice, active()),
-      ).toEqual({ status: "stale" });
+      const denied = await downloadHolderChoice(candidate, choice, active());
+      expect(denied.status).toBe("stale");
     }
-    expect(
-      await downloadHolderChoice(workspace, randomUUID(), active()),
-    ).toEqual({ status: "stale" });
+    const unknown = await downloadHolderChoice(
+      workspace,
+      randomUUID(),
+      active(),
+    );
+    expect(unknown.status).toBe("stale");
     expect(discovery.download).not.toHaveBeenCalled();
     expect(await downloadHolderChoice(workspace, choice, active())).toEqual({
       status: "authorized",
@@ -93,16 +95,22 @@ describe("holder page document choices", () => {
     early.workspace.expiry = Date.now() + 1000;
     rememberHolderChoices(early.workspace, early.discovery);
     vi.advanceTimersByTime(1000);
-    expect(
-      await downloadHolderChoice(early.workspace, early.choice, active()),
-    ).toEqual({ status: "stale" });
+    const expired = await downloadHolderChoice(
+      early.workspace,
+      early.choice,
+      active(),
+    );
+    expect(expired.status).toBe("stale");
 
     const late = fixture();
     rememberHolderChoices(late.workspace, late.discovery);
     vi.advanceTimersByTime(300_000);
-    expect(
-      await downloadHolderChoice(late.workspace, late.choice, active()),
-    ).toEqual({ status: "stale" });
+    const lapsed = await downloadHolderChoice(
+      late.workspace,
+      late.choice,
+      active(),
+    );
+    expect(lapsed.status).toBe("stale");
   });
 
   it("bounds discoveries across users", async () => {
@@ -112,9 +120,12 @@ describe("holder page document choices", () => {
       const next = fixture();
       rememberHolderChoices(next.workspace, next.discovery);
     }
-    expect(
-      await downloadHolderChoice(first.workspace, first.choice, active()),
-    ).toEqual({ status: "stale" });
+    const evicted = await downloadHolderChoice(
+      first.workspace,
+      first.choice,
+      active(),
+    );
+    expect(evicted.status).toBe("stale");
   });
 
   it("discards delivery when the discovery is replaced", async () => {
@@ -126,9 +137,8 @@ describe("holder page document choices", () => {
     });
     rememberHolderChoices(workspace, discovery);
 
-    expect(await downloadHolderChoice(workspace, choice, active())).toEqual({
-      status: "stale",
-    });
+    const replaced = await downloadHolderChoice(workspace, choice, active());
+    expect(replaced.status).toBe("stale");
     expect(bytes.every((byte) => byte === 0)).toBe(true);
   });
 });

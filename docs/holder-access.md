@@ -83,7 +83,7 @@ an uncached attachment with a fixed filename and the original bytes. An
 expired choice or verified denial returns an unavailable document response
 (HTTP 404), including after revocation. A failure to verify authority or
 retrieve the document returns an unavailable download response (HTTP 503).
-Neither response delivers bytes or a download attachment.
+Both responses withhold the document bytes and attachment.
 
 Follow the [projection deployment](holder-transport.md#deployment),
 [instrument transport](holder-instrument-transport.md#limits-and-deployment)
