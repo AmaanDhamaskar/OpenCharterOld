@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T32-native-objects |
 | Base | milestone/M2 |
 | Depends on | T28, T29, T77, T109, T113 |
@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — PR #217 round 2 requires field validation for subdivision codes and navigation-safe recovery for potentially recorded submissions.
 
 - changes_requested — Fix 2 assigned at 10a16ca. Persist only scoped recovery metadata before submission. Test navigation and reload against the original request and correct an invalid subdivision.
+
+- in_review — PR #217 at 5a82022. Hosted run 49556003479 passed. Independent review round 3 assigned. Verify corrected subdivision input and recovery across delayed acknowledgements, navigation and account changes.
