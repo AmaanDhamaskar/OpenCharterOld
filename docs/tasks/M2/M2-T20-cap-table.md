@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T20-cap-table |
 | Base | milestone/M2 |
 | Depends on | T16, T17, T18, T19, T62, T74, T75, T85, T87, T89, T103 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #179 at b213f13. Hosted run 49482837571 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49482837571 passed. Lumen reconciles from both axes to 9,356,000 gross historical issues, 9,250,000 outstanding and 10,000,000 diluted equivalents. Verified mixed-class dated views.
+
+- done — PR #179 squash-merged at 9c1a624. Lumen reconciles from both axes to 9,356,000 gross historical issues, 9,250,000 outstanding and 10,000,000 diluted equivalents. Verified mixed-class dated views.
