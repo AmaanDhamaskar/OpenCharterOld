@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T07-agent-run-authority |
 | Base | milestone/M3 |
 | Depends on | T02, T03 |
@@ -47,3 +47,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Assigned migration 04000 exclusively. Bind each run to its exact task, workspace and live nonanonymous user grant and test denial and recovery.
 
 - in_review — PR #253 at 922909a. Hosted run 49662869017 passed. Independent review assigned. Review recorded task and membership binding, live Auth checks and retry behavior.
+
+- changes_requested — Round 1 on PR #253. Run creation locks membership before company, reversing the existing grant change order and risking a deadlock.
