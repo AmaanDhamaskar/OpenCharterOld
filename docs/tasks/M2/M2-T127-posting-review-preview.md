@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T127-posting-review-preview |
 | Base | milestone/M2 |
 | Depends on | T60, T67, T69, T73, T78, T80, T115, T122 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #207 at bed726a. Hosted run 49514476418 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49514476418 passed. Confirmed exact transfer of 9,007,199,254,740,993 shares, full T69 effects and T78 confirmation binding. Preview helpers recheck pending state and authority without writing.
+
+- done — PR #207 squash-merged at aca0d04. Confirmed exact transfer of 9,007,199,254,740,993 shares, full T69 effects and T78 confirmation binding. Preview helpers recheck pending state and authority without writing.

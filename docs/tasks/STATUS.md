@@ -271,7 +271,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T124](M2/M2-T124-scenario-save-handler.md) | Save validated private scenarios through the trusted worker | in_progress | `task/M2-T124-scenario-save-handler` | 0 | Assigned internal T40 and T102 private save checks, recomputation and durable verification. Keep routing disabled until T125. |
 | [M2-T125](M2/M2-T125-scenario-save-transport.md) | Connect private scenario saves to the signed-in web server | todo | `task/M2-T125-scenario-save-transport` | 0 | Reserve worker startup after T28. Cover real save and reopen before T44. |
 | [M2-T126](M2/M2-T126-posting-status.md) | Recover an exact historical posting without execution | changes_requested | `task/M2-T126-posting-status` | 1 | Fix 1 assigned at 2131ba0. Test old and new versions of an unchanged administrator membership UUID with rollback-only fixtures. |
-| [M2-T127](M2/M2-T127-posting-review-preview.md) | Bind pending proposals to their verified effects for administrator review | in_review | `task/M2-T127-posting-review-preview` | 1 | APPROVE. Hosted run 49514476418 passed. Confirmed exact transfer of 9,007,199,254,740,993 shares, full T69 effects and T78 confirmation binding. Preview helpers recheck pending state and authority without writing. |
+| [M2-T127](M2/M2-T127-posting-review-preview.md) | Bind pending proposals to their verified effects for administrator review | done | `task/M2-T127-posting-review-preview` | 1 | PR #207 squash-merged at aca0d04. Confirmed exact transfer of 9,007,199,254,740,993 shares, full T69 effects and T78 confirmation binding. Preview helpers recheck pending state and authority without writing. |
 
 ## Local verification environment
 
