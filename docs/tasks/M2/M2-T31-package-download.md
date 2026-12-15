@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T31-package-download |
 | Base | milestone/M2 |
 | Depends on | T13, T25, T28, T53, T76, T82, T117 |
@@ -58,3 +58,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #209 at ab3c96e. Hosted run 49527775437 passed. Fresh review 3 assigned for reversible identifiers and full export coverage.
 
 - in_review — APPROVE. Hosted run 49527775437 passed. Round 3 verified audited OCF and CSV, 512 exact ID round trips, 400 holding rows and maximum-length fields.
+
+- done — PR #209 squash-merged at 651b3f3. Round 3 verified audited OCF and CSV, 512 exact ID round trips, 400 holding rows and maximum-length fields.
