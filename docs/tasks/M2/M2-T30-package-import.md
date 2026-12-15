@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T30-package-import |
 | Base | milestone/M2 |
 | Depends on | T12, T28, T29, T77 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Assigned /equity/import OCF file set selection and exact authenticated submission through T77. Verify import via T29 /equity/review and the real worker. Keep the dashboard separate.
 
 - in_review — PR #216 at 114dafb. Hosted run 49535883236 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 requested changes to distinguish invalid packages from uncertain submissions and reconcile the exact submission after cancellation or acknowledgement loss. Fix queued pending transport and retry analysis.
