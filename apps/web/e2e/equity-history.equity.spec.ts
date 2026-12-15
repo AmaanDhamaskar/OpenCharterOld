@@ -225,10 +225,10 @@ historyTest(
         await expect(page.locator(capTable)).toHaveCount(0);
       } finally {
         release();
-        await page.unroute(dashboardUrl);
       }
       await expect(date).toHaveValue(forward ? earlier : today);
       await expect(laterEvidence).toHaveCount(forward ? 0 : 1);
+      await page.unroute(dashboardUrl);
     }
   },
 );
@@ -335,11 +335,11 @@ async function checkPersistedHoldings(page: Page) {
     expect(await html.getAttribute("data-holdings-reappeared")).toBeNull();
   } finally {
     release();
-    await page.unroute(holdingsUrl);
   }
   await expect(
     positions.getByRole("cell", { name: "60", exact: true }),
   ).toBeVisible();
+  await page.unroute(holdingsUrl);
 }
 
 historyTest(
