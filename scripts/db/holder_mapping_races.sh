@@ -280,14 +280,14 @@ race 'a banned admin cannot assign after waiting behind the company lock' \
   "select id from public.companies where id = md5('home')::uuid for no key update;
     update auth.users set banned_until = clock_timestamp() + interval '1 day' where id = md5('admin')::uuid;" \
   "select holder_race.expect_denial('select holder_race.decide(2)', '42501', 'Holder mapping approval unavailable');"
+sql setup -c "update auth.users set banned_until = null where id = md5('admin')::uuid" >/dev/null 2>&1 ||
+  fail 'Could not restore the synthetic holder admin.'
 race 'a soft-deleted recipient cannot be assigned after waiting for the Auth row' \
   "update auth.users set deleted_at = clock_timestamp() where id = md5('advisor')::uuid;" \
   "select holder_race.expect_denial(\$q\$select holder_race.decide(2, 'advisor')\$q\$,
     'P0002', 'Holder mapping recipient unavailable');"
-sql setup >/dev/null 2>&1 <<'SQL' || fail 'Could not restore the synthetic holder accounts.'
-update auth.users set banned_until = null where id = md5('admin')::uuid;
-update auth.users set deleted_at = null where id = md5('advisor')::uuid;
-SQL
+sql setup -c "update auth.users set deleted_at = null where id = md5('advisor')::uuid" >/dev/null 2>&1 ||
+  fail 'Could not restore the synthetic holder recipient.'
 
 race 'recipient membership edited while assignment waits' \
   "update public.memberships set workspace_scopes = array['record'] where id = md5('member-grant')::uuid;" \
