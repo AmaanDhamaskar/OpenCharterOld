@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T44-saved-scenarios |
 | Base | milestone/M2 |
-| Depends on | T41, T43, T93, T102, T104, T124, T125 |
+| Depends on | T41, T43, T93, T102, T104, T124, T125, T135 |
 | Requirements | EQ-13, EQ-15, EQ-16 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T124 with the trusted worker. Require explicit separate confirmation for each save or duplicate and recover uncertain saves by reading private copies.
 
 - todo — Use T125 for confirmed private saves. Show uncertain outcomes distinctly and keep the original copy immutable.
+
+- todo — Use T135 for audited private replay and paired differences. Keep saving and explicit duplicate confirmation separate from opening the original.
