@@ -278,7 +278,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T131](M2/M2-T131-holder-access-admin.md) | Review and decide holder access as an administrator | done | `task/M2-T131-holder-access-admin` | 2 | PR #215 squash-merged at 7190624. Round 2 verified paginated email lookup, explicit approval, grant versions, revocation and independent denial of wider ledger and document access. |
 | [M2-T132](M2/M2-T132-evidence-picker.md) | Select exact instrument and consent versions for native proposals | in_review | `task/M2-T132-evidence-picker` | 1 | PR #218 at 69970ed. Hosted run 49543789000 passed. Round 2 assigned for capped windows and mounted keyboard tests in the Vite harness. |
 | [M2-T133](M2/M2-T133-equity-navigation.md) | Connect Equity workflows through authorized navigation | todo | `task/M2-T133-equity-navigation` | 0 | T35 starts before several routes have landed. Integrate their links once those routes are reviewed. T41 retains its simulator link. |
-| [M2-T134](M2/M2-T134-simulator-session.md) | Bind interactive simulations to an authorized Equity opening | in_progress | `task/M2-T134-simulator-session` | 0 | Assigned the T80 server session, verified T40 envelope and editable T03 Series A inputs. T41 owns the interactive controls. |
+| [M2-T134](M2/M2-T134-simulator-session.md) | Bind interactive simulations to an authorized Equity opening | in_review | `task/M2-T134-simulator-session` | 0 | PR #221 at 7726073. Hosted run 49544808721 passed. Fresh independent review assigned. |
 
 ## Local verification environment
 
