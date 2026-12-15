@@ -29,9 +29,9 @@ function totals(html: string, caption: string) {
   return content.slice(content.indexOf("<tfoot>"));
 }
 
-function reportingRows(html: string, caption: string, label: string) {
+function rowsWithLabel(html: string, caption: string, label: string) {
   return table(html, caption)
-    .split("<tr>")
+    .split(/<tr(?:\s[^>]*)?>/)
     .filter((row) => row.split("</th>", 1)[0].includes(`<bdi>${label}</bdi>`));
 }
 
@@ -222,7 +222,7 @@ it("keeps holder amounts across incompatible reporting classes", () => {
   ]);
 
   for (const caption of ["As-converted by holder", "Fully diluted by holder"]) {
-    const [mixed] = reportingRows(html, caption, "mixed-holder");
+    const [mixed] = rowsWithLabel(html, caption, "mixed-holder");
     expect(mixed).toMatch(
       />9\/2<\/bdi><span[^>]*><bdi>Common A<\/bdi> equivalents/,
     );
@@ -232,7 +232,7 @@ it("keeps holder amounts across incompatible reporting classes", () => {
     expect(mixed).not.toMatch(/>[67]<\/bdi>/);
     expect(mixed).toContain(">Subtotal unavailable<");
 
-    const [other] = reportingRows(html, caption, "other-holder");
+    const [other] = rowsWithLabel(html, caption, "other-holder");
     expect(other).toMatch(
       />6<\/bdi><span[^>]*><bdi>Common A<\/bdi> equivalents/,
     );
@@ -265,7 +265,7 @@ it("distinguishes record names from the synthetic labels on each axis", () => {
     },
   ]);
 
-  const holders = reportingRows(
+  const holders = rowsWithLabel(
     html,
     "Fully diluted by holder",
     "Available plan reserve",
@@ -274,7 +274,7 @@ it("distinguishes record names from the synthetic labels on each axis", () => {
   expect(holders[0]).toContain(">reserve-named-holder</bdi>");
   expect(holders[1]).not.toContain("reserve-named-holder");
 
-  const classes = reportingRows(
+  const classes = rowsWithLabel(
     html,
     "Fully diluted by class",
     "Unresolved stock class",
@@ -313,24 +313,24 @@ it("distinguishes normalized names, blank names and whitespace in IDs", () => {
   ]);
 
   const holderCaption = "Fully diluted by holder";
-  const holders = reportingRows(html, holderCaption, "Available plan reserve");
+  const holders = rowsWithLabel(html, holderCaption, "Available plan reserve");
   expect(holders).toHaveLength(4);
   const holderRows = holders.join("");
   expect(holderRows).toContain(">reserve\\u0020holder</bdi>");
   expect(holderRows).toContain(">reserve\\u0020\\u0020holder</bdi>");
   expect(holderRows).toContain(">reserve\\\\u0020holder</bdi>");
   expect(holderRows).toContain(">Available plan reserve</bdi></th>");
-  const unnamed = reportingRows(html, holderCaption, "Unnamed holder");
+  const unnamed = rowsWithLabel(html, holderCaption, "Unnamed holder");
   expect(unnamed).toHaveLength(2);
   expect(unnamed.join("")).toContain(">blank-holder</bdi>");
   expect(unnamed.join("")).toContain(">named-holder</bdi>");
 
   const classCaption = "Outstanding by class";
-  const classes = reportingRows(html, classCaption, "Class A");
+  const classes = rowsWithLabel(html, classCaption, "Class A");
   expect(classes).toHaveLength(2);
   expect(classes.join("")).toContain(">common</bdi>");
   expect(classes.join("")).toContain(">preferred</bdi>");
-  const [blankClass] = reportingRows(html, classCaption, "Unnamed stock class");
+  const [blankClass] = rowsWithLabel(html, classCaption, "Unnamed stock class");
   expect(blankClass).toContain(">blank-class</bdi>");
 });
 
