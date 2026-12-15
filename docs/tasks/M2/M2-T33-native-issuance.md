@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T33-native-issuance |
 | Base | milestone/M2 |
 | Depends on | T32, T24, T111, T113, T132, T138, T140 |
@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #237 at cb5e8fb. Hosted run 49600566886 passed. Round 2 assigned. Verify retained, scoped references, both forms of stock plan, precise founder and vesting terms, subsequent financing references and the evidence catalog requirement.
 
 - in_review — APPROVE. Hosted run 49600566886 passed. Round 2 approved. All seven issuance families and completed financing references use exact terms and evidence. Verified scope denial, decisions, recovery after loss and safe separate drafts.
+
+- done — PR #237 squash-merged at 580aea6. Round 2 approved. All seven issuance families and completed financing references use exact terms and evidence. Verified scope denial, decisions, recovery after loss and safe separate drafts.
