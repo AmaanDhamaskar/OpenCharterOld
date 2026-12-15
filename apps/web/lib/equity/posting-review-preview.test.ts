@@ -115,7 +115,8 @@ const transfer = {
   resulting_security_ids: [recipient.security_id],
 };
 const original = [issuer, common, holder("founder"), stock];
-const appended = [holder("buyer"), transfer, recipient];
+const buyer = holder("buyer");
+const appended = [buyer, transfer, recipient];
 const originalRows = original.map((payload, index) => ({
   company_id: companyId,
   id: id(100 + index),
@@ -138,8 +139,8 @@ const advancedRows = [
     id: id(104),
     ledger_revision: "2",
     position: 1,
-    ocf_id: appended[0].id,
-    payload: appended[0],
+    ocf_id: buyer.id,
+    payload: buyer,
   },
 ];
 

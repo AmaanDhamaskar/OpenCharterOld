@@ -52,11 +52,9 @@ Use authorized read-only recovery for ambiguous outcomes.
 The helpers accept cancellation and share one 10-second deadline across reads
 and replay within each operation. Failures return fixed `EquityReviewError`
 codes and messages. A failed replay returns `unavailable`. A changed head or
-closed proposal requires a fresh queue and review. Neither helper records a
-decision or posts a ledger entry.
+closed proposal requires a fresh queue and review. Both helpers are read-only.
 
 The helpers use the existing Supabase origin and public API key, session
 cookies and Node.js server runtime. They reuse Zod 4.6.7 (MIT) and the
 `@opencharter/core` and `@opencharter/equity` workspaces at 0.0.0
-(AGPL-3.0-or-later). Configuration, dependency versions and licensing are
-unchanged.
+(AGPL-3.0-or-later).
