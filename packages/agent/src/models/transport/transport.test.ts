@@ -498,6 +498,7 @@ describe("provider JSON decoding", () => {
     '{"usageMetadata":{"promptTokensDetails":[{"tokenCount":1.0}]}}',
     '{"usageMetadata":{"promptTokensDetails":[{"tokenCount":2,"token\\u0043ount":1}]}}',
     '{"choices":[{"message":{"content":"first","content":"second"}}]}',
+    '{"metadata":{"usage":{"rate":0.25,"r\\u0061te":0.5}},"usage":{"output_tokens":4}}',
     '{"usage":{"prompt_tokens":01}}',
     '{"usage":{"prompt_tokens":1,}}',
     '{"metadata":{"string":"\\q"}}',
@@ -509,16 +510,16 @@ describe("provider JSON decoding", () => {
     });
   });
 
-  it("keeps harmless decimal and exponent metadata outside usage", async () => {
+  it("preserves decimal metadata under nested usage names", async () => {
     reply([
       Buffer.from(
-        '{"metadata":{"rate":1.0,"delta":2.5e-2},"usage":{"output_tokens":9007199254740991}}',
+        '{"metadata":{"usage":{"rate":1.25},"usageMetadata":{"delta":2.5e-2}},"usage":{"output_tokens":9007199254740991}}',
       ),
     ]);
     expect(await requestModelJson(settings(), "default", "{}")).toEqual({
       ok: true,
       value: {
-        metadata: { rate: 1, delta: 0.025 },
+        metadata: { usage: { rate: 1.25 }, usageMetadata: { delta: 0.025 } },
         usage: { output_tokens: Number.MAX_SAFE_INTEGER },
       },
     });

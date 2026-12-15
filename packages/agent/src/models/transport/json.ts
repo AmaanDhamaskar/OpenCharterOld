@@ -49,7 +49,9 @@ export function decodeProviderJson(text: string): unknown {
       if (keys.has(key)) invalidJson();
       keys.add(key);
       expect(":");
-      scanValue(depth, inUsage || key === "usage" || key === "usageMetadata");
+      const isTopLevelUsage =
+        depth === 1 && (key === "usage" || key === "usageMetadata");
+      scanValue(depth, inUsage || isTopLevelUsage);
     } while (consume(","));
     expect("}");
   }

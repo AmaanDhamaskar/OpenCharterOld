@@ -40,12 +40,13 @@ throughout the response, including names that are equal after decoding escapes. 
 arrays may nest up to 64 levels. The scanner and native decoder each make a bounded pass over
 the response bytes. The raw response and numeric tokens remain inside the transport.
 
-In `usage` (OpenAI, compatible chat and Anthropic) and `usageMetadata` (Google), every numeric
-value, including values in nested objects or arrays, must use unsigned integer JSON syntax
-and fit within JavaScript's safe integer range. Rejected forms include negative zero,
-fractions, scientific notation and integers above `Number.MAX_SAFE_INTEGER`. Decimals
-elsewhere in the response decode normally. Invalid JSON, duplicate keys, excessive nesting
-and invalid usage numbers all return `invalid_json`.
+In the top-level `usage` (OpenAI, compatible chat and Anthropic) and `usageMetadata` (Google)
+fields, every numeric value, including values in nested objects or arrays, must use unsigned
+integer JSON syntax and fit within JavaScript's safe integer range. Rejected forms include
+negative zero, fractions, scientific notation and integers above `Number.MAX_SAFE_INTEGER`.
+Decimals elsewhere decode normally, including in unrelated metadata with the same field
+names. Invalid JSON, duplicate keys, excessive nesting and invalid usage numbers all
+return `invalid_json`.
 
 Adapters should validate authoritative usage in the provider's documented container using
 strict numeric fields. The transport preserves valid integers but leaves strings, null and
