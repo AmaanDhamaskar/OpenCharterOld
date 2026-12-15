@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T113-stock-vesting-setup |
 | Base | milestone/M2 |
 | Depends on | T15, T18, T64, T69, T89, T109, T111 |
@@ -16,7 +16,7 @@ Support a native restricted stock grant starting with an empty company. OCF stoc
 
 ## Scope
 
-Extend apps/web/lib/equity/setup-builders and its docs, and add integration tests with T111 and T69. No new engine math, UI, package exports, SQL or network.
+Extend apps/web/lib/equity/setup-builders and its docs, and add integration tests with T111 and T69. Permit one narrowly exported helper in packages/equity and focused tests to reuse the existing grant-independent vesting graph and date validation. Coordinate the package API after T31. No new engine math, UI, SQL or network.
 
 Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer) and [product requirements](../../PRODUCT.md). Do not edit applied migrations, unrelated code, reviews or the build ledger.
 
@@ -24,6 +24,7 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 
 - [ ] Accept strict bounded native OCF v1 condition terms for a start and explicit time-based vesting with a cliff and subsequent installments. Use only the supported pinned conditions. Preserve supplied IDs, quantities, schedule choices, order and rounding. Reject ambiguous versions, missing or conflicting condition references and unsupported shapes. Retain T109 v2 support.
 - [ ] Build a fictional issuer, stakeholder, class and v1 terms using T109. Use the posted setup to build a T111 RSA and replay it through T69. Verify exact restriction evidence and dated vesting with a start event and cliff. Verify version mismatches fail, the v2 option path still works, and all inputs remain unchanged. Document the T32 and T33 handoff.
+- [ ] Use the existing packages/equity replay date constraints for all grant-independent dependencies before emitting v1 setup bytes, preserving unresolved grant-specific dates. A June 30 anchor followed by two 20-day installments must reject a July 31 successor and accept August 9. Cover monthly dependencies as well. Keep arithmetic and calendar calculations inside packages/equity and preserve earlier regressions.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. No live model calls, real data or credential output.
 - [ ] Document changed behavior, configuration and dependencies including licensing.
 
@@ -46,3 +47,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 2 assigned on f351146. Reject contradictory fixed-date dependencies before proposal and verify both directions and indirect dependencies.
 
 - in_review — PR #200 at 4d99ac4. Hosted run 49514668897 passed. Independent review 3 assigned. Check fixed-date prerequisites, transitive ordering and both prior rounds.
+
+- changes_requested — Review 3. Orchestrator decision after reading the full diff — The direct date comparison skips elapsed time through a relative schedule. Reuse the engine’s bounded vesting date validator so that setup and replay agree. An API change must wait for T31. Queue revision 4 until then.
