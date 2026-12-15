@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T142-equity-history |
 | Base | milestone/M2 |
 | Depends on | T35, T39, T136 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned focused browser history checks on the dashboard and holder view after scope, account or mapping changes. Keep T136 and the T44 library separate and preserve their existing tests.
 
 - in_review — PR #234 at b5bde6e. Hosted run 49578186588 passed. Independent review assigned to recheck scope, account changes, company selection and holder mapping on Back and Forward.
+
+- changes_requested — Round 1 requests committed query and UTC cutoff checks, keyboard fragment navigation and proof of a persisted document restore.
