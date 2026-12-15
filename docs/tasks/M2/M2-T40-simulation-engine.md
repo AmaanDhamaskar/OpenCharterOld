@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #201 at 0ce5a59. Hosted run 49507004664 passed. Confirmed the T102 versioned envelope shape. Assigned independent review of golden outputs, reconciliation and rejected terms.
 
 - changes_requested — PR #201 round 1 requires ledger cutoff and class-kind enforcement and full holder, class and price trace assertions. Queued for the next executor slot.
+
+- changes_requested — Assigned fix 1 on 0ce5a59. Correct ledger cutoff and class checks and test both note traces.
