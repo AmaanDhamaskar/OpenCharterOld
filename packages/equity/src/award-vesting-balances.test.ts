@@ -5,6 +5,7 @@ import { reconcileAwardVesting } from "./award-vesting-balances.ts";
 import { ExactValue } from "./exact-value.ts";
 import { replayInstruments } from "./instrument-replay.ts";
 import { decodeOcfPackage } from "./ocf/package-input.ts";
+import { replayVesting } from "./vesting-replay.ts";
 
 const start = "2024-01-31";
 const cliff = "2024-03-31";
@@ -374,6 +375,114 @@ describe("award vesting balances", () => {
     expectQuantity(position.vestedQuantity, "0.1");
     expectQuantity(position.unvestedQuantity, "0.9");
     expect(position.exercisableQuantity).toBe(0n);
+  });
+
+  describe("precision for dated acceleration donors", () => {
+    const donorDate = "2024-02-29";
+    const accelerationDate = "2024-02-01";
+    const terms = {
+      ...template,
+      statements: [
+        {
+          order: 1,
+          percentage: "0.05",
+          schedule: { occurrences: 1, period: 1, period_type: "MONTHS" },
+        },
+        {
+          order: 2,
+          percentage: "0.05",
+          event_condition: { event_id: "pending" },
+        },
+        {
+          order: 3,
+          percentage: "0.05",
+          schedule: { occurrences: 1, period: 0, period_type: "DAYS" },
+        },
+        {
+          order: 4,
+          percentage: "0.85",
+          event_condition: { event_id: "pending" },
+        },
+      ],
+    };
+    const dated = {
+      ...option,
+      quantity: "1",
+      vestings: [{ date: donorDate, amount: "0.10" }],
+    };
+    const acceleration = {
+      object_type: "TX_VESTING_ACCELERATION",
+      id: "template-acceleration",
+      reason_text: "Fictional recorded acceleration.",
+      date: accelerationDate,
+      security_id: option.security_id,
+      quantity: "0.10",
+    };
+
+    it.each([
+      { quantity: "0.10", firstValidScale: 2 },
+      { quantity: "0.20", firstValidScale: -1 },
+    ])(
+      "checks acceleration of $quantity against every supported scale",
+      ({ quantity, firstValidScale }) => {
+        const instruments = accepted(
+          replayInstruments(
+            [...base, terms, dated, { ...acceleration, quantity }],
+            accelerationDate,
+          ),
+        );
+        const { snapshot } = instruments.stock.history;
+        const attempts = Array.from({ length: 11 }, (_, shareScale) =>
+          replayVesting(snapshot, dated.security_id, { shareScale }),
+        );
+        const excess = {
+          ok: false,
+          code: "over_acceleration",
+          sourceId: acceleration.id,
+        };
+        expect(attempts[1]).toMatchObject(excess);
+        const matchedScale = attempts.findIndex(({ ok }) => ok);
+        expect(matchedScale).toBe(firstValidScale);
+
+        const result = reconcileAwardVesting(instruments);
+        if (firstValidScale === -1) {
+          for (const attempt of attempts.slice(1)) {
+            expect(attempt).toMatchObject(excess);
+          }
+          expect(result).toEqual(attempts[10]);
+          return;
+        }
+
+        const [position] = accepted(result).outstanding;
+        expectQuantity(position.vestedQuantity, "0.10");
+        expectQuantity(position.unvestedQuantity, "0.90");
+        expect(position.exercisableQuantity).toBe(0n);
+      },
+    );
+
+    it("keeps the original acceleration donors when a later milestone fires", () => {
+      const firing = {
+        object_type: "TX_VESTING_EVENT",
+        id: "later-firing",
+        date: "2024-02-15",
+        event_id: "pending",
+        security_id: option.security_id,
+      };
+      const issued = {
+        ...dated,
+        vestings: [...dated.vestings, { date: firing.date, amount: "0.90" }],
+      };
+      const records = [...base, terms, issued, acceleration, firing];
+      const [position] = accepted(balances(records, firing.date)).outstanding;
+      expectQuantity(position.vestedQuantity, "1");
+      expect(position.exercisableQuantity).toBe(1n);
+      expect(
+        balances(
+          [...records, ...exercise("before-firing", accelerationDate, "1")],
+          firing.date,
+        ),
+      ).toMatchObject({ ok: false, code: "insufficient_vested_award" });
+    });
   });
 
   it("rejects ambiguity at every scale without using later milestone evidence", () => {

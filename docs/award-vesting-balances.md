@@ -17,11 +17,20 @@ exercise can make unvested shares exercisable before termination. For schedules 
 fractional vesting, the whole shares available for exercise or release are rounded down.
 At each cutoff, replay starts with the smallest scale that represents explicit vesting rows
 and visible acceleration quantities. Whole-share rounding is the default for integral evidence.
-Replay uses the first scale that reconciles the template. A materialization mismatch or
-apparently ambiguous pending rows can result from rounding, so replay tries finer scales
-through T18's ten-place limit. Every attempt uses the same dated evidence without inferring
-event dates. If the limit is reached without a match, replay returns the final T18 error.
-Legacy condition schedules retain their stated OCF allocation policy.
+For a template with materialized rows, replay chooses the first scale at which T18
+reconciles both the rows and the dated accelerations. Rounding can change row coverage,
+the pending portions, and the quantities available at the original dates and sources of
+acceleration donors. Replay tries finer scales through T18's ten-place limit when one
+of those checks fails. Every attempt uses the same dated evidence. If all supported
+scales fail, replay returns the final T18 error, unless the aggregate work guard is
+reached first. Legacy condition schedules retain their stated OCF allocation policy.
+
+For example, take a one-share grant with ordered portions of 0.05, 0.05, 0.05 and 0.85.
+The first and third portions are scheduled for February 29, and the other two share a
+pending milestone. A February 29 row of 0.10 can look pending at scale one, with zero
+shares available to fund a February 1 acceleration. At scale two the two dated portions
+supply 0.05 each, so the acceleration vests 0.10 on February 1 and leaves 0.90 unvested.
+A 0.20 acceleration still exceeds the dated balance at every supported scale.
 
 Each exercise or release consumes rights on its transaction date. Use the [T18 schedule](equity-vesting.md)
 from the original grant with the starts, events and accelerations visible through that date.

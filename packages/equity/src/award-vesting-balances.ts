@@ -353,6 +353,9 @@ function makeSchedules(
     )
       ? Math.min(9, visible)
       : 1;
+    const hasMaterializedTemplate =
+      textField(grant, "vesting_template_id") !== undefined &&
+      recordList(grant, "vestings").length > 0;
     let shareScale: number | undefined;
     let result: ReturnType<typeof replayVesting>;
     for (;;) {
@@ -368,13 +371,19 @@ function makeSchedules(
         { shareScale, termination },
       );
       if (result.ok) break;
+      // The same rounded tranches determine row coverage and whether dated
+      // donors can fund and reconcile the recorded accelerations.
+      const roundingDependent =
+        result.code === "materialization_mismatch" ||
+        result.code === "unsupported_pending_materialization" ||
+        result.code === "over_acceleration" ||
+        result.code === "changed_acceleration_basis";
       if (
-        shareScale === MAX_SHARE_SCALE ||
-        (result.code !== "materialization_mismatch" &&
-          result.code !== "unsupported_pending_materialization")
+        !hasMaterializedTemplate ||
+        !roundingDependent ||
+        shareScale === MAX_SHARE_SCALE
       )
         throw new ReconciliationError(result);
-      // Finer precision can make dated tranches cover apparently pending rows.
       shareScale++;
     }
     let total = zero;
