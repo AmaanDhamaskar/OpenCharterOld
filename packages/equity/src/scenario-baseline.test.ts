@@ -63,7 +63,9 @@ it("reconciles the fictional Lumen opening and passes it to T93", () => {
     { id: "lumen-holder-founder-a", shares: 5_325_000n },
     { id: "lumen-holder-founder-b", shares: 4_225_000n },
   ]);
-  expect(opening.classes).toEqual([{ id: "lumen-common", shares: 10_000_000n }]);
+  expect(opening.classes).toEqual([
+    { id: "lumen-common", shares: 10_000_000n },
+  ]);
   expect(unpricedInstruments.map(({ securityId }) => securityId)).toEqual([
     "lumen-security-safe-a",
     "lumen-security-safe-b",
@@ -135,6 +137,58 @@ function stock(securityId: string, quantity: string, stockClassId = "common") {
     stock_legend_ids: [],
   };
 }
+
+it("counts pending deliveries in dilution through settlement", () => {
+  const plan = {
+    id: "plan",
+    object_type: "STOCK_PLAN",
+    plan_name: "Fictional reserve",
+    initial_shares_reserved: "12",
+    stock_class_ids: ["common"],
+  };
+  const award = {
+    id: "issue-rsu",
+    object_type: "TX_EQUITY_COMPENSATION_ISSUANCE",
+    date,
+    security_id: "rsu",
+    stakeholder_id: "holder",
+    custom_id: "rsu",
+    stock_plan_id: plan.id,
+    compensation_type: "RSU",
+    early_exercisable: false,
+    expiration_date: null,
+    security_law_exemptions: [],
+    termination_exercise_windows: [],
+    quantity: "5",
+    vestings: [{ date, amount: "5" }],
+  };
+  const deliveryDate = "2024-03-03";
+  const release = {
+    id: "release",
+    object_type: "TX_EQUITY_COMPENSATION_RELEASE",
+    date: "2024-03-02",
+    security_id: "rsu",
+    quantity: "5",
+    release_price: { amount: "1", currency: "USD" },
+    settlement_date: deliveryDate,
+    resulting_security_ids: ["delivery"],
+  };
+  const records = [
+    ...base,
+    plan,
+    award,
+    release,
+    { ...stock("delivery", "5"), date: deliveryDate },
+  ];
+  const pool = { ...existingPool, kind: "plan", planId: plan.id } as const;
+  const pending = accepted(records, release.date, pool);
+  const delivered = accepted(records, deliveryDate, pool);
+  expect(pending.opening).toEqual(delivered.opening);
+  expect(pending.opening.fullyDilutedShares).toBe(12n);
+  expect(pending.grantedShares).toBe(0n);
+  expect(pending.outstanding.totalShares).toBe(0n);
+  expect(delivered.outstanding.totalShares).toBe(5n);
+});
 
 it("keeps exact reporting equivalents and native stock quantities", () => {
   const baseline = accepted(
