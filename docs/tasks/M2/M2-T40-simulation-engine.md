@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T40-simulation-engine |
 | Base | milestone/M2 |
-| Depends on | T07, T08, T09, T10, T11, T20, T49, T50, T93 |
+| Depends on | T07, T08, T09, T10, T11, T20, T49, T50, T93, T97 |
 | Requirements | EQ-12, EQ-13, EQ-16, EQ-17 |
 | Security-sensitive | yes |
 
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T49 for exact note prices and T50 for the combined SAFE and priced financing path. Verify every ownership snapshot.
 
 - todo — Use T93 for reconciled ownership after each supported financing stage. Keep changes and assumptions visible for each calculator.
+
+- todo — Use T97 for exact preferred issue prices from the simulated financing. Derive eligible outstanding shares independently from diluted balances. Do not pay the available pool or silently round issue prices.
