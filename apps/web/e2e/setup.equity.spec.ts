@@ -474,9 +474,10 @@ test("setup enforces current proposal and directory access", async ({
     where company_id = '${companyId}' and user_id = '${proposer.id}';
   `);
   await page.getByRole("button", { name: "Submit for review" }).press("Enter");
-  await expect(page.getByRole("alert")).toContainText(
-    "The ledger or your Equity access changed",
-  );
+  const revoked = page.getByRole("alert").filter({
+    hasText: "The ledger or your Equity access changed",
+  });
+  await expect(revoked).toBeVisible();
   expect(
     query(`
       select count(*) from public.equity_proposals where company_id = '${companyId}';
