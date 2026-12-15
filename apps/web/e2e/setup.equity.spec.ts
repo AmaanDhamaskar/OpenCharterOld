@@ -518,6 +518,7 @@ test("setup recovers the original request after navigation and reload", async ({
   await expect(
     page.getByRole("button", { name: "Preview proposal" }),
   ).toHaveCount(0);
+  expect(attempt.submissions).toBe(1);
   expect(new URL(page.url()).search).toBe("");
 
   const { query } = authEnvironment;
@@ -553,7 +554,6 @@ test("setup recovers the original request after navigation and reload", async ({
     .click();
   await expect(page.getByLabel("Issuer legal name")).toBeVisible();
   await expect(recovered).toHaveCount(0);
-  expect(attempt.submissions).toBe(1);
   expect(
     query(`
       select count(*) from public.equity_proposals where company_id = '${companyId}';
