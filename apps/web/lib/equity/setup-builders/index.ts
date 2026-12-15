@@ -3,6 +3,7 @@ import "server-only";
 import { decodeOcfJsonBytes } from "@opencharter/equity/server";
 import {
   validateOcfObject,
+  validateVestingConditionTemplate,
   validateVestingStatementTemplate,
 } from "@opencharter/equity/validation";
 import { types } from "node:util";
@@ -67,11 +68,25 @@ function parseBatch(input: unknown): EquitySetupRecord[] {
     if (!ocf.ok) throw new EquitySetupError("invalid_input");
     const result = setupRecord.safeParse(ocf.value);
     if (!result.success) throw new EquitySetupError("invalid_input");
-    if (
-      result.data.object_type === "VESTING_TERMS" &&
-      !validateVestingStatementTemplate(ocf.value).ok
-    ) {
-      throw new EquitySetupError("conflicting_input");
+    if (result.data.object_type === "VESTING_TERMS") {
+      if ("statements" in result.data) {
+        if (!validateVestingStatementTemplate(ocf.value).ok)
+          throw new EquitySetupError("conflicting_input");
+      } else {
+        const starts = result.data.vesting_conditions.filter(
+          ({ trigger }) => trigger.type === "VESTING_START_DATE",
+        );
+        if (starts.length !== 1)
+          throw new EquitySetupError("conflicting_input");
+        const validated = validateVestingConditionTemplate(ocf.value);
+        if (!validated.ok) {
+          throw new EquitySetupError(
+            validated.code === "missing_reference"
+              ? "invalid_reference"
+              : "conflicting_input",
+          );
+        }
+      }
     }
     records.push(result.data);
   }
@@ -136,7 +151,9 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
     objects.set(record.id, record);
     if (record.object_type === "ISSUER") issuerCount++;
   }
-  if (issuerCount !== 1) throw new EquitySetupError("issuer_conflict");
+  if (issuerCount !== 1) {
+    throw new EquitySetupError("issuer_conflict");
+  }
 
   function requireTarget(id: string, type: SetupTarget, date?: string) {
     const target = objects.get(id);

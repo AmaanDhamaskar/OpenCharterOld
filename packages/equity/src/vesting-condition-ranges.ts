@@ -58,13 +58,14 @@ function restrictStartDay(range: DateRange, day: number) {
 }
 
 export function validateVestingDates(
-  issuanceDate: string,
+  issuanceDate: string | undefined,
   ordered: readonly JsonFields[],
   prerequisites: ReadonlyMap<JsonFields, ReadonlySet<JsonFields>>,
   triggers: ReadonlyMap<JsonFields, Trigger>,
   start: JsonFields | undefined,
 ): RelativeDateError | undefined {
-  const issued = civilDay(issuanceDate);
+  // Terms with no issuance can use the full supported civil date range.
+  const issued = civilDay(issuanceDate ?? "0000-01-01");
   const recordedStart = start && triggers.get(start)!.fixedDate;
   const usesStartDay = ordered.some(
     (fields) =>

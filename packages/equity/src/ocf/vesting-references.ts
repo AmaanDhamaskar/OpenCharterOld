@@ -11,7 +11,6 @@ import {
 import type {
   JsonFields,
   OcfIssuance,
-  OcfRecord,
   OcfTransaction,
 } from "./relationship-types.ts";
 
@@ -38,7 +37,7 @@ export interface RecordedVesting {
   events: Map<JsonFields, OcfTransaction[]>;
 }
 
-export function indexVestingReferences(terms: OcfRecord): VestingReferences {
+export function indexVestingReferences(terms: JsonFields): VestingReferences {
   if (terms.statements !== undefined) {
     const events = new Set<string>();
     for (const statement of recordList(terms, "statements")) {

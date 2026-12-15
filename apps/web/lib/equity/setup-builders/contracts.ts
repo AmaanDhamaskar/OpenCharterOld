@@ -82,9 +82,65 @@ const statement = z.strictObject({
   event_condition: z.strictObject({ event_id: id }).optional(),
 });
 
+const conditionPeriodFields = {
+  length: z.int().min(0).max(1_000),
+  occurrences: z.int().min(1).max(1_000),
+  cliff_installment: z.int().min(0).max(1_000).optional(),
+};
+const conditionPeriod = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("DAYS"), ...conditionPeriodFields }),
+  z.strictObject({
+    type: z.literal("MONTHS"),
+    ...conditionPeriodFields,
+    day_of_month: z.string().max(38),
+  }),
+]);
+const conditionTrigger = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("VESTING_START_DATE") }),
+  z.strictObject({ type: z.literal("VESTING_SCHEDULE_ABSOLUTE"), date }),
+  z.strictObject({
+    type: z.literal("VESTING_SCHEDULE_RELATIVE"),
+    relative_to_condition_id: id,
+    period: conditionPeriod,
+  }),
+]);
+const conditionFields = {
+  id,
+  description: text.optional(),
+  trigger: conditionTrigger,
+  next_condition_ids: z.array(id).max(listLimit),
+};
+const condition = z.union([
+  z.strictObject({ ...conditionFields, quantity: decimal }),
+  z.strictObject({
+    ...conditionFields,
+    portion: z.strictObject({
+      numerator: decimal,
+      denominator: positiveDecimal,
+      remainder: z.boolean().optional(),
+    }),
+  }),
+]);
+const conditionTerms = z.strictObject({
+  object_type: z.literal("VESTING_TERMS"),
+  ...identity,
+  name: text,
+  description: text,
+  allocation_type: z.enum([
+    "CUMULATIVE_ROUNDING",
+    "CUMULATIVE_ROUND_DOWN",
+    "FRONT_LOADED",
+    "BACK_LOADED",
+    "FRONT_LOADED_TO_SINGLE_TRANCHE",
+    "BACK_LOADED_TO_SINGLE_TRANCHE",
+    "FRACTIONAL",
+  ]),
+  vesting_conditions: z.array(condition).min(2).max(listLimit),
+});
+
 // The pinned OCF validator checks the official enumerations and civil dates.
 // These contracts bound the input and select the fields exposed for native setup.
-export const setupRecord = z.discriminatedUnion("object_type", [
+const standardSetupRecord = z.discriminatedUnion("object_type", [
   z.strictObject({
     object_type: z.literal("ISSUER"),
     ...identity,
@@ -184,5 +240,7 @@ export const setupRecord = z.discriminatedUnion("object_type", [
     relationship_ended: text.optional(),
   }),
 ]);
+
+export const setupRecord = z.union([standardSetupRecord, conditionTerms]);
 
 export type EquitySetupRecord = z.input<typeof setupRecord>;

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import allocationFixture from "../test/golden/vesting-allocations.json";
 import { buildOcfIndex } from "./ocf/reference-index.ts";
+import {
+  validateOcfObject,
+  validateVestingConditionTemplate,
+} from "./validation.ts";
 import { resolveVestingConditions } from "./vesting-conditions.ts";
 import type { VestingConditionResolution } from "./vesting-conditions.ts";
 
@@ -152,6 +156,61 @@ function dated(result: VestingConditionResolution) {
     quantity.denominator.toString(),
   ]);
 }
+
+describe("v1 vesting condition template validation", () => {
+  it("checks a monthly cliff against fixed dates with an unrecorded start", () => {
+    function template(successorDate: string) {
+      const result = validateOcfObject(
+        terms([
+          { ...absolute("anchor", "2024-01-31", ["start"]), quantity: "0" },
+          commencement(),
+          {
+            ...relative(
+              "cliff",
+              {
+                type: "MONTHS",
+                length: 1,
+                occurrences: 2,
+                cliff_installment: 2,
+                day_of_month: "VESTING_START_DAY_OR_LAST_DAY_OF_MONTH",
+              },
+              "start",
+              ["successor"],
+            ),
+            quantity: "8",
+          },
+          { ...absolute("successor", successorDate), quantity: "10" },
+        ]),
+      );
+      if (!result.ok) throw new Error(result.message);
+      return result.value;
+    }
+
+    const early = template("2024-03-30");
+    expect(validateVestingConditionTemplate(early)).toMatchObject({
+      ok: false,
+      code: "invalid_date_order",
+    });
+    const possible = template("2024-03-31");
+    expect(validateVestingConditionTemplate(possible)).toEqual({ ok: true });
+
+    const pending = resolved(
+      resolveVestingConditions(snapshot([stock(), possible]), "award"),
+    );
+    expect(pending.tranches.map(({ date }) => date)).toEqual(["2024-01-31"]);
+    expect(pending.unresolved.map(({ conditionId }) => conditionId)).toEqual([
+      "start",
+      "cliff",
+      "successor",
+    ]);
+    const lateStart = facts("start", "2024-02-01", "TX_VESTING_START");
+    const started = snapshot([stock(), possible, lateStart]);
+    expect(resolveVestingConditions(started, "award")).toMatchObject({
+      ok: false,
+      code: "invalid_date_order",
+    });
+  });
+});
 
 describe("v1 vesting conditions by security", () => {
   it("matches the Lumen Labs one-year cliff on separately started stock and option awards", () => {
