@@ -123,12 +123,11 @@ test("admin holder access decisions are exact and audited", async ({
       where company_id = '${company}' and resource_type = 'holder_mapping';`);
   }
 
+  const status = page.getByRole("main").getByRole("status");
   await signIn(page, admin);
   await page.goto(route);
   await lookup(page, foreignGrant);
-  await expect(page.getByRole("status")).toContainText(
-    "No unique current membership",
-  );
+  await expect(status).toContainText("No unique current membership");
 
   await lookup(page, recipient.email);
   await expect(
@@ -150,16 +149,14 @@ test("admin holder access decisions are exact and audited", async ({
   query(`update public.memberships set workspace_scopes = array['record']
     where company_id = '${company}' and id = '${grant}';`);
   await confirm(page, "Assign");
-  await expect(page.getByRole("status")).toContainText(
-    "record or access changed",
-  );
+  await expect(status).toContainText("record or access changed");
   expect(auditCount()).toBe("0");
 
   await page.getByRole("button", { name: "Look up a recipient" }).click();
   await lookup(page, grant);
   await reviewAssignment(page);
   await confirm(page, "Assign");
-  await expect(page.getByRole("status")).toHaveText("Holder access assigned.");
+  await expect(status).toHaveText("Holder access assigned.");
   expect(auditCount()).toBe("1");
   expect(await verifyRestrictedReads(recipient, company)).toBe(true);
 
@@ -185,7 +182,7 @@ test("admin holder access decisions are exact and audited", async ({
   ).toBeVisible();
   await expect(page.getByText(second, { exact: true })).toBeVisible();
   await confirm(page, "Revoke");
-  await expect(page.getByRole("status")).toHaveText("Holder access revoked.");
+  await expect(status).toHaveText("Holder access revoked.");
   expect(auditCount()).toBe("2");
 
   const exactAudits = query(`
@@ -205,9 +202,7 @@ test("admin holder access decisions are exact and audited", async ({
   await lookup(page, grant);
   await reviewAssignment(page);
   await confirm(page, "Assign");
-  await expect(page.getByRole("status")).toContainText(
-    "may have been recorded",
-  );
+  await expect(status).toContainText("may have been recorded");
   expect(auditCount()).toBe("2");
   await page.getByRole("button", { name: "Look up a recipient" }).click();
   await lookup(page, grant);

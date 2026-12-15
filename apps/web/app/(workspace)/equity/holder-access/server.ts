@@ -18,7 +18,8 @@ const recipientRow = z.strictObject({
   role: membershipRoleSchema,
   updated_at: lookupInput.shape.actor_membership_updated_at,
 });
-const recipientRows = z.array(recipientRow).max(2);
+const membershipPageSize = 100;
+const recipientRows = z.array(recipientRow).max(membershipPageSize);
 
 export type Recipient = z.infer<typeof recipientRow>;
 export type Stakeholder = { id: string; ocfId: string; name: string };
@@ -93,20 +94,44 @@ export async function openHolderAccess(binding?: ReviewBinding) {
     actor_membership_updated_at: selection.membershipUpdatedAt,
   };
 
-  async function findRecipient(field: "id" | "email", value: string) {
+  function membershipQuery() {
     check();
     if (expiry <= Date.now()) throw new HolderMappingError("unauthenticated");
-    const { data, error } = await verified.client
+    return verified.client
       .rpc("list_company_membership_access", { p_company_id: companyId })
       .select("id,user_id,email,role,updated_at")
       .setHeader("Authorization", bearer)
-      .setHeader("Prefer", "timezone=UTC")
-      .eq(field, value)
-      .limit(2);
-    const rows = recipientRows.safeParse(data);
-    if (error || !rows.success) throw new HolderMappingError("unavailable");
-    const [row] = rows.data;
-    return rows.data.length === 1 && row?.[field] === value ? row : null;
+      .setHeader("Prefer", "timezone=UTC");
+  }
+
+  async function findRecipient(field: "id" | "email", value: string) {
+    if (field === "id") {
+      const { data, error } = await membershipQuery().eq("id", value).limit(2);
+      const rows = recipientRows.safeParse(data);
+      if (error || !rows.success) throw new HolderMappingError("unavailable");
+      const [row] = rows.data;
+      return rows.data.length === 1 && row?.id === value ? row : null;
+    }
+
+    // Apply the email filter on the server so contact details stay out of query URLs.
+    let cursor: string | undefined;
+    let match: Recipient | null = null;
+    for (;;) {
+      const page = membershipQuery().order("id").limit(membershipPageSize);
+      const { data, error } = await (cursor ? page.gt("id", cursor) : page);
+      const rows = recipientRows.safeParse(data);
+      if (error || !rows.success) throw new HolderMappingError("unavailable");
+      for (const row of rows.data) {
+        if (cursor && row.id <= cursor)
+          throw new HolderMappingError("unavailable");
+        cursor = row.id;
+        if (row.email?.toLowerCase() === value) {
+          if (match) return null;
+          match = row;
+        }
+      }
+      if (rows.data.length < membershipPageSize) return match;
+    }
   }
 
   async function readMapping(recipient: Recipient) {
