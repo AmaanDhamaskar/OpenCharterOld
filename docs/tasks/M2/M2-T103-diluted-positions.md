@@ -37,3 +37,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #177 at f854686. Hosted run 49475987152 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 requires reducing ownership percentages before enforcing the final 512-digit component limit.
+
+- changes_requested — Fix 1 assigned to cover representable percentages with oversized intermediate ratios. Keep the final numeric bounds.
