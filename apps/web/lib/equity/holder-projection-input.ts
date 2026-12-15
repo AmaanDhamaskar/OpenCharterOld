@@ -65,7 +65,7 @@ export const holderProjectionResponse = z.strictObject({
       securityId: ocfId,
       principal: z.strictObject({
         amount: quantity,
-        currency: z.string().length(3).regex(/^[A-Z]{3}$/u),
+        currency: z.string().regex(/^[A-Z]{3}(?![\s\S])/u),
       }),
     }),
   ),
