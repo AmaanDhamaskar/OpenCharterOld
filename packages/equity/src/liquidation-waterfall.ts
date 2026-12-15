@@ -1,7 +1,7 @@
 import { ExactValue, MAX_DECIMAL_DIGITS, MAX_SCALE } from "./exact-value.ts";
 
 type Money = { amount: string; currency: string };
-type PreferredTerms<PriceTerms> = PriceTerms & {
+type PreferredTerms<Price> = Price & {
   seniority: string;
   preferenceMultiple: string;
   election: "retain" | "convert";
@@ -12,9 +12,9 @@ type PreferredTerms<PriceTerms> = PriceTerms & {
   | { participation: "participating"; participationCapMultiple?: string }
 );
 
-type StockClass<PriceTerms> = { classId: string; outstandingShares: bigint } & (
+type StockClass<Price> = { classId: string; outstandingShares: bigint } & (
   | { kind: "common"; preferred?: never }
-  | { kind: "preferred"; preferred: PreferredTerms<PriceTerms> }
+  | { kind: "preferred"; preferred: PreferredTerms<Price> }
 );
 
 export interface WaterfallInput {
