@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned on PR #240 at 4178fc5. Use lossless identity selection, bind the selected issuance to the verified successor list and test both nearly identical IDs through the browser.
 
 - in_review — PR #240 at 0a4d119. Hosted run 49616655525 passed. Round 2 assigned. Verify lossless issuer object selection and precise version links when IDs differ by embedded line breaks.
+
+- in_review — APPROVE. Hosted run 49616655525 passed. Round 2 approved. Verified all eight lifecycle families, distinct issuance IDs and evidence versions, exact retained stock, stale denial and administrator posting.
