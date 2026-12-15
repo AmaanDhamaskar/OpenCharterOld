@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T77-proposal-submission |
 | Base | milestone/M2 |
 | Depends on | T57, T60, T66, T80 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #162 at 0c191c7. Fresh reviewer assigned for the exact submission and session binding.
 
 - in_review — APPROVE. Hosted run 49370363800 passed. Both submission digests and exact session binding verified. The same commit passed after the T91 fixture failure. An absent pending entry cannot resolve an uncertain submission.
+
+- done — PR #162 squash-merged at 4ec4ed1. Both submission digests and exact session binding verified. The same commit passed after the T91 fixture failure. An absent pending entry cannot resolve an uncertain submission.
