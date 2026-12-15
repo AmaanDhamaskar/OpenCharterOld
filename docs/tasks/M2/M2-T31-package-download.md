@@ -16,7 +16,7 @@ Give an authorized user a complete export from a single checked ledger revision.
 
 ## Scope
 
-Protected Equity download actions, archive assembly if needed, tests and docs/ocf-export.md. No sending or guest sharing. Coordinate an audit RPC separately if required.
+Protected Equity download actions, tests and docs/ocf-export.md. Permit a narrow re-export of the existing T13 encodeEquityCsv function from packages/equity/src/server.ts and clarify collection order in docs/ocf-download-archive.md. No sending, guest sharing, new arithmetic or SQL.
 
 Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
 
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Honor T82 export bounds. Use whole-second UTC generated_at for native additions after an import to keep retained metadata within its verified limit.
 
 - todo — Use T117 inside the T76 callback for OCF and T13 encodeEquityCsv for CSV. Coordinate exposing the existing CSV function from the equity server entry before dispatch.
+
+- todo — Coordinate the T13 server export with T40. Use T117 inside T76. Document that the package uses a fixed collection order and preserves ledger order within each collection.
