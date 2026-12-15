@@ -41,7 +41,7 @@ const consent = {
   document_id: "c0000000-0000-4000-8000-000000000003",
   document_version_id: "c0000000-0000-4000-8000-000000000004",
 };
-const { fixedGrant, grant, holderA, stock } = grantsFixture;
+const { fixedGrant, fixedStock, grant, holderA, stock } = grantsFixture;
 const email = "fictional-grantee@example.test";
 
 function fixture({
@@ -55,7 +55,8 @@ function fixture({
   signer?: boolean;
   version?: typeof instrument | null;
 } = {}) {
-  const objects = grantsFixture.objects.map((record, index) => {
+  const records = [...grantsFixture.objects, fixedStock];
+  const objects = records.map((record, index) => {
     const payload =
       record.id === holderA.id && signer
         ? {
@@ -84,8 +85,9 @@ function fixture({
     .map(({ id, ocf_id }) => ({
       transaction_id: ocf_id,
       transaction_row_id: id,
-      instrument: ocf_id === grant.id ? version : null,
-      consent: ocf_id === grant.id ? consent : null,
+      instrument:
+        ocf_id === grant.id || ocf_id === fixedStock.id ? version : null,
+      consent: ocf_id === grant.id || ocf_id === fixedStock.id ? consent : null,
     }));
   return { companyId, revision: "1", objects, postedEvidence };
 }
@@ -95,6 +97,9 @@ const stockRowId = fixture().objects.find(
   ({ ocf_id }) => ocf_id === stock.id,
 )!.id;
 
+const fixedStockRowId = fixture().objects.find(
+  ({ ocf_id }) => ocf_id === fixedStock.id,
+)!.id;
 const fixedRowId = fixture().objects.find(
   ({ ocf_id }) => ocf_id === fixedGrant.id,
 )!.id;
@@ -136,7 +141,12 @@ it("binds the exact grant, parties, terms and source versions", async () => {
     grantsFixture.acceleration.id,
   );
   expect(await currentReview()).toEqual(first);
-  expect((await currentReview(stockRowId)).packet.restrictedStock).toBe(true);
+  const { packet: explicitStock } = await currentReview(stockRowId);
+  expect(explicitStock).toMatchObject({
+    restrictedStock: true,
+    issuance: { record: stock },
+  });
+  expect(explicitStock.stockInstallments).toBeUndefined();
 });
 
 it("keeps the original option schedule through and after expiry", async () => {
@@ -149,6 +159,28 @@ it("keeps the original option schedule through and after expiry", async () => {
       { date: "2025-08-01", quantity: "9" },
     ],
   });
+});
+
+it("carries the original stock schedule in the reviewed handoff", async () => {
+  const { packet, binding } = await currentReview(fixedStockRowId);
+  expect(packet).toMatchObject({
+    restrictedStock: true,
+    issuance: { record: fixedStock },
+    stockInstallments: [
+      { date: "2025-07-01", quantity: "1" },
+      { date: "2025-08-01", quantity: "3" },
+    ],
+  });
+  await expect(considerGrantPacket(binding, choose())).resolves.toBe(
+    "signing_unavailable",
+  );
+  expect(grantSignatureHandoff).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      packet,
+      review: binding,
+      idempotencyKey: binding.packetSha256,
+    }),
+  );
 });
 
 it("passes the exact request and reuses its idempotency key", async () => {

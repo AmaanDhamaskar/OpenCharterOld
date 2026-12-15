@@ -65,10 +65,12 @@ expiry, and individually checked instrument and consent versions. When award
 terms have no recorded installments, the packet uses the grants view's
 original award schedule with evidence through the current UTC day or the
 award expiry, whichever comes first. Installments scheduled after expiry are
-marked. Contingent commencement appears as pending. The recorded grant,
-vesting events and terms disclosures retain the exact OCF records. A
-successor position cannot create a new packet. For restricted stock, the
-recorded issuance is the source for a possible 83(b) review by counsel or a
+marked. For direct restricted stock with a calculated schedule and no recorded
+installments, the packet shows the original lot’s dated tranches in shares
+before subsequent stock movements. Contingent commencement appears as pending.
+The recorded grant, vesting events and terms disclosures retain the exact OCF
+records. A successor position cannot create a new packet. For restricted stock,
+the recorded issuance is the source for a possible 83(b) review by counsel or a
 tax adviser.
 
 The proposed recipient comes from the posted stakeholder's single named

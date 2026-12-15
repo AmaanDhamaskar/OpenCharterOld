@@ -80,12 +80,23 @@ export default async function GrantPacketPage({
   if (!data) notFound();
 
   const { packet, binding } = data;
-  const { issuance, recipient, terms, expiresOn, awardInstallments } = packet;
+  const {
+    issuance,
+    recipient,
+    terms,
+    expiresOn,
+    awardInstallments,
+    stockInstallments,
+    restrictedStock,
+  } = packet;
   const { record } = issuance;
   const award = awardDescription(packet);
   const quantity = String(record.quantity);
   const unit = /^0*1(?:\.0+)?$/u.test(quantity) ? award.unit : `${award.unit}s`;
   const installments = recordedVestingInstallments(record);
+  const calculatedInstallments = restrictedStock
+    ? stockInstallments
+    : awardInstallments;
   const commencementPending = isVestingCommencementPending(record);
   const disclosures = [
     ["Recorded vesting terms", terms],
@@ -154,8 +165,10 @@ export default async function GrantPacketPage({
             heading="h4"
           />
           <CalculatedVestingInstallments
-            installments={awardInstallments}
+            installments={calculatedInstallments}
             expiresOn={expiresOn}
+            stock={restrictedStock}
+            unit={restrictedStock ? award.unit : undefined}
             heading="h4"
           />
           {!terms &&

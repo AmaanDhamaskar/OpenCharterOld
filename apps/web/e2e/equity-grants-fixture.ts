@@ -147,6 +147,17 @@ const fixedTerms = {
     },
   ],
 };
+const fixedStock = {
+  ...issuanceA,
+  id: "fictional-grants-fixed-stock",
+  security_id: "fictional-grants-fixed-stock-security",
+  date: "2025-06-20",
+  custom_id: "C-5",
+  issuance_type: "RSA",
+  stock_plan_id: plan.id,
+  quantity: "4",
+  vesting_terms_id: fixedTerms.id,
+};
 const fixedGrant = {
   ...grant,
   id: "fictional-grants-fixed-option",
@@ -357,6 +368,7 @@ export const grantsFixture = {
   fixedDate,
   transferDate,
   fixedGrant,
+  fixedStock,
   awardSuccessor,
   awardTransfer,
   stockSuccessor,

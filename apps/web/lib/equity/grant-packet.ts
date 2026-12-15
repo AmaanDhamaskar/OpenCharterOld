@@ -87,17 +87,22 @@ function assemblePacket(snapshot: Snapshot, rowId: string, asOf: string) {
   )
     return null;
   const { issuance: grant, kind } = security;
+  let stockInstallments:
+    | readonly { date: string; quantity: string }[]
+    | undefined;
   if (kind === "stock") {
     const table = buildCapTable(records, asOf, "include-available-reserves");
-    if (
-      !table.ok ||
-      !table.value.vesting.ok ||
-      !table.value.vesting.value.originals.some(
-        ({ origin, issuance }) =>
-          origin.kind === "direct_stock" && issuance.id === grant.id,
-      )
-    )
-      return null;
+    if (!table.ok || !table.value.vesting.ok) return null;
+    const original = table.value.vesting.value.originals.find(
+      ({ origin, issuance }) =>
+        origin.kind === "direct_stock" && issuance.id === grant.id,
+    );
+    if (!original) return null;
+    if (!Array.isArray(grant.vestings) || grant.vestings.length === 0) {
+      stockInstallments = original.schedule?.tranches.map(
+        ({ date, quantity }) => ({ date, quantity }),
+      );
+    }
   }
 
   const holder = value.objectById(grant.stakeholder_id);
@@ -158,6 +163,7 @@ function assemblePacket(snapshot: Snapshot, rowId: string, asOf: string) {
     terms,
     expiresOn,
     awardInstallments,
+    stockInstallments,
     events: events.filter((event) => event !== null),
     restrictedStock: kind === "stock",
   } as const;

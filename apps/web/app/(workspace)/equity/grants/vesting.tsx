@@ -98,11 +98,13 @@ export function CalculatedVestingInstallments({
   installments,
   expiresOn,
   stock = false,
+  unit,
   heading: Heading = "h5",
 }: {
   installments: readonly DatedInstallment[] | null | undefined;
   expiresOn: string | undefined;
   stock?: boolean;
+  unit?: string;
   heading?: "h4" | "h5";
 }) {
   if (installments === null)
@@ -121,6 +123,7 @@ export function CalculatedVestingInstallments({
             <time dateTime={date}>{date}</time>
             {" · "}
             <bdi className="tabular-nums">{quantity}</bdi>
+            {unit && (quantity === "1" ? ` ${unit}` : ` ${unit}s`)}
             {expiresOn && date > expiresOn && (
               <span> · After award expiry</span>
             )}

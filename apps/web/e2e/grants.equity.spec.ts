@@ -28,6 +28,7 @@ test("reviews dated grants with a keyboard and current evidence", async ({
     objects,
     grant,
     fixedGrant,
+    fixedStock,
     awardSuccessor,
     awardTransfer,
     stock,
@@ -50,7 +51,7 @@ test("reviews dated grants with a keyboard and current evidence", async ({
     quantity: "1",
   };
   const signer = "fictional-grant-signer@example.test";
-  const packetObjects = [...objects, futureGrant].map((record) =>
+  const packetObjects = [...objects, fixedStock, futureGrant].map((record) =>
     record.id === grantsFixture.holderA.id
       ? {
           ...record,
@@ -422,6 +423,29 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await expect(installments).toHaveText([
     "2025-07-01 · 3",
     "2025-08-01 · 9 · After award expiry",
+  ]);
+
+  await page.goto("/equity/grants?asOf=2025-08-01");
+  const fixedStockCard = main
+    .getByRole("listitem")
+    .filter({ has: page.getByText(fixedStock.security_id, { exact: true }) })
+    .first();
+  await fixedStockCard
+    .getByRole("link", { name: "Review grant packet" })
+    .press("Enter");
+  await expect(
+    original.getByText("Award type Restricted stock", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    original.getByText("Issued 2025-06-20 · 4 shares", { exact: true }),
+  ).toBeVisible();
+  const stockSchedule = original
+    .getByRole("heading", { name: "Calculated stock vesting installments" })
+    .locator("..");
+  await expect(stockSchedule).toBeVisible();
+  await expect(stockSchedule.getByRole("listitem")).toHaveText([
+    "2025-07-01 · 1 share",
+    "2025-08-01 · 3 shares",
   ]);
 
   await page.goto("/equity/grants?asOf=2024-11-30");
