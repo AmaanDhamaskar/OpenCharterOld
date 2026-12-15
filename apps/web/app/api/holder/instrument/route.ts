@@ -2,7 +2,6 @@ import "server-only";
 
 import { z } from "zod";
 import { appOrigin } from "../../../../lib/auth/config";
-import { HolderInstrumentError } from "../../../../lib/equity/holder-instruments";
 import { HolderMappingError } from "../../../../lib/equity/holder-mapping-transport";
 import { openHolderWorkspace } from "../../../../lib/equity/holder-view";
 import { downloadHolderChoice } from "../../../../lib/equity/holder-view-choices";
@@ -102,7 +101,7 @@ export async function POST(request: Request) {
     return reject(400);
   }
 
-  let bytes: Awaited<ReturnType<typeof downloadHolderChoice>> = null;
+  let bytes: Uint8Array<ArrayBuffer> | undefined;
   try {
     const signal = AbortSignal.any([
       request.signal,
@@ -114,9 +113,12 @@ export async function POST(request: Request) {
     );
     if (!choice) return failure(400);
     const workspace = await openHolderWorkspace(signal);
-    bytes = await downloadHolderChoice(workspace, choice, signal);
+    const result = await downloadHolderChoice(workspace, choice, signal);
+    if (result.status === "unauthenticated") return failure(401);
+    if (result.status === "unavailable") return failure(503);
+    if (result.status !== "authorized") return failure(404);
+    bytes = result.bytes;
     signal.throwIfAborted();
-    if (!bytes) return failure(404);
 
     return new Response(bytes, {
       headers: {
@@ -128,10 +130,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     bytes?.fill(0);
-    if (
-      error instanceof HolderInstrumentError ||
-      error instanceof HolderMappingError
-    ) {
+    if (error instanceof HolderMappingError) {
       if (error.code === "unauthenticated") return failure(401);
       if (error.code === "forbidden") return failure(404);
     }

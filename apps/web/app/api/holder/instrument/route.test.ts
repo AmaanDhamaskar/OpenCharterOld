@@ -44,13 +44,16 @@ function request(body = `choice=${choice}`, headers = {}, search = "") {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(openHolderWorkspace).mockResolvedValue(workspace);
-  vi.mocked(downloadHolderChoice).mockResolvedValue(null);
+  vi.mocked(downloadHolderChoice).mockResolvedValue({ status: "stale" });
 });
 
 describe("holder document requests", () => {
   it("accepts an opaque choice and serves a private attachment", async () => {
     const bytes = Buffer.from("fictional document");
-    vi.mocked(downloadHolderChoice).mockResolvedValue(bytes);
+    vi.mocked(downloadHolderChoice).mockResolvedValue({
+      status: "authorized",
+      bytes,
+    });
 
     const response = await POST(request());
     expect(response.status).toBe(200);
@@ -83,11 +86,19 @@ describe("holder document requests", () => {
     expect(downloadHolderChoice).not.toHaveBeenCalled();
   });
 
-  it("withholds bytes for an expired or unknown choice", async () => {
-    const response = await POST(request());
-    expect(response.status).toBe(404);
-    expect(response.headers.get("Content-Disposition")).toBeNull();
-    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(await response.text()).not.toContain(choice);
-  });
+  it.each([
+    ["stale", 404],
+    ["forbidden", 404],
+    ["unavailable", 503],
+  ] as const)(
+    "withholds bytes when the choice is %s",
+    async (status, expected) => {
+      vi.mocked(downloadHolderChoice).mockResolvedValue({ status });
+      const response = await POST(request());
+      expect(response.status).toBe(expected);
+      expect(response.headers.get("Content-Disposition")).toBeNull();
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await response.text()).not.toContain(choice);
+    },
+  );
 });

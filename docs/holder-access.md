@@ -79,7 +79,11 @@ or sooner when the bearer expires or the entry is evicted. Reload My holdings
 after expiry, revocation, session renewal or service restart. Multi-process
 deployments should route both requests to the same web process. A request
 routed elsewhere fails closed and the holder can reload. The download uses
-an uncached attachment with a fixed filename and the original bytes.
+an uncached attachment with a fixed filename and the original bytes. An
+expired choice or verified denial returns an unavailable document response
+(HTTP 404), including after revocation. A failure to verify authority or
+retrieve the document returns an unavailable download response (HTTP 503).
+Neither response delivers bytes or a download attachment.
 
 Follow the [projection deployment](holder-transport.md#deployment),
 [instrument transport](holder-instrument-transport.md#limits-and-deployment)

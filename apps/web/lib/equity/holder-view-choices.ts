@@ -8,6 +8,10 @@ import {
 } from "./holder-instruments";
 
 type Discovery = Awaited<ReturnType<typeof listHolderInstrumentChoices>>;
+type DownloadArgs = Parameters<Discovery["download"]>;
+type DownloadResult =
+  | { status: "authorized"; bytes: Awaited<ReturnType<Discovery["download"]>> }
+  | { status: "unauthenticated" | "forbidden" | "unavailable" | "stale" };
 type Workspace = {
   selection: HolderSelection;
   bearer: string;
@@ -16,7 +20,7 @@ type Workspace = {
 type Entry = {
   expiresAt: number;
   choices: Set<string>;
-  download: Discovery["download"];
+  download: (...args: DownloadArgs) => Promise<DownloadResult>;
   timer: NodeJS.Timeout;
 };
 
@@ -71,7 +75,24 @@ export function rememberHolderChoices(
   discoveries.set(key, {
     expiresAt,
     choices: new Set(discovery.choices),
-    download: discovery.download,
+    // Classify errors in the bundle that owns the discovery. The route
+    // handler can load a separate copy of the instrument error class.
+    async download(...args) {
+      try {
+        return {
+          status: "authorized",
+          bytes: await discovery.download(...args),
+        };
+      } catch (error) {
+        if (
+          error instanceof HolderInstrumentError &&
+          (error.code === "unauthenticated" || error.code === "forbidden")
+        ) {
+          return { status: error.code };
+        }
+        return { status: "unavailable" };
+      }
+    },
     timer,
   });
   return discovery.choices;
@@ -81,23 +102,27 @@ export async function downloadHolderChoice(
   workspace: Workspace,
   choice: string,
   signal: AbortSignal,
-) {
+): Promise<DownloadResult> {
   const key = sessionKey(workspace);
   const entry = discoveries.get(key);
-  if (!entry || !entry.choices.has(choice)) return null;
+  if (!entry || !entry.choices.has(choice)) return { status: "stale" };
   const remaining = entry.expiresAt - Date.now();
-  if (remaining <= 0) return null;
+  if (remaining <= 0) return { status: "stale" };
 
   signal.throwIfAborted();
   const active = AbortSignal.any([signal, AbortSignal.timeout(remaining)]);
-  const bytes = await entry.download(workspace.selection, choice, active);
+  const result = await entry.download(workspace.selection, choice, active);
+  if (signal.aborted) {
+    if (result.status === "authorized") result.bytes.fill(0);
+    signal.throwIfAborted();
+  }
   if (
     active.aborted ||
     entry.expiresAt <= Date.now() ||
     discoveries.get(key) !== entry
   ) {
-    bytes.fill(0);
-    return null;
+    if (result.status === "authorized") result.bytes.fill(0);
+    return { status: "stale" };
   }
-  return bytes;
+  return result;
 }

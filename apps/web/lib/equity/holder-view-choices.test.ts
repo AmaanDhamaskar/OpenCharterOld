@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HolderInstrumentError } from "./holder-instruments";
 import {
   downloadHolderChoice,
   rememberHolderChoices,
@@ -54,18 +55,36 @@ describe("holder page document choices", () => {
     ]) {
       expect(
         await downloadHolderChoice(candidate, choice, active()),
-      ).toBeNull();
+      ).toEqual({ status: "stale" });
     }
     expect(
       await downloadHolderChoice(workspace, randomUUID(), active()),
-    ).toBeNull();
+    ).toEqual({ status: "stale" });
     expect(discovery.download).not.toHaveBeenCalled();
-    expect(await downloadHolderChoice(workspace, choice, active())).toBe(bytes);
+    expect(await downloadHolderChoice(workspace, choice, active())).toEqual({
+      status: "authorized",
+      bytes,
+    });
     expect(discovery.download).toHaveBeenCalledWith(
       workspace.selection,
       choice,
       expect.any(AbortSignal),
     );
+  });
+
+  it("distinguishes a verified denial from a transport failure", async () => {
+    const { workspace, discovery, choice } = fixture();
+    rememberHolderChoices(workspace, discovery);
+    discovery.download.mockRejectedValueOnce(
+      new HolderInstrumentError("forbidden"),
+    );
+    expect(await downloadHolderChoice(workspace, choice, active())).toEqual({
+      status: "forbidden",
+    });
+    discovery.download.mockRejectedValueOnce(new Error("fictional outage"));
+    expect(await downloadHolderChoice(workspace, choice, active())).toEqual({
+      status: "unavailable",
+    });
   });
 
   it("expires at the local limit or the earlier bearer expiry", async () => {
@@ -76,14 +95,14 @@ describe("holder page document choices", () => {
     vi.advanceTimersByTime(1000);
     expect(
       await downloadHolderChoice(early.workspace, early.choice, active()),
-    ).toBeNull();
+    ).toEqual({ status: "stale" });
 
     const late = fixture();
     rememberHolderChoices(late.workspace, late.discovery);
     vi.advanceTimersByTime(300_000);
     expect(
       await downloadHolderChoice(late.workspace, late.choice, active()),
-    ).toBeNull();
+    ).toEqual({ status: "stale" });
   });
 
   it("bounds discoveries across users", async () => {
@@ -95,7 +114,7 @@ describe("holder page document choices", () => {
     }
     expect(
       await downloadHolderChoice(first.workspace, first.choice, active()),
-    ).toBeNull();
+    ).toEqual({ status: "stale" });
   });
 
   it("discards delivery when the discovery is replaced", async () => {
@@ -107,7 +126,9 @@ describe("holder page document choices", () => {
     });
     rememberHolderChoices(workspace, discovery);
 
-    expect(await downloadHolderChoice(workspace, choice, active())).toBeNull();
+    expect(await downloadHolderChoice(workspace, choice, active())).toEqual({
+      status: "stale",
+    });
     expect(bytes.every((byte) => byte === 0)).toBe(true);
   });
 });

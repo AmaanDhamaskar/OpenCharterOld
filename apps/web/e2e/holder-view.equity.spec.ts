@@ -380,22 +380,39 @@ test("isolates holdings and audits authorized documents", async ({
       private: true,
     });
     expect(exactAudits()).toBe("1");
+    expect((await probe(holder, baseURL, currentChoice)).status).toBe(200);
+    expect(exactAudits()).toBe("2");
 
     await page.context().clearCookies();
     await signIn(page, admin);
     await decide(page, first.email);
-    const revoked = await probe(holder, baseURL, currentChoice);
-    expect([404, 503]).toContain(revoked.status);
-    expect(revoked.attachment).toBeUndefined();
-    expect(revoked.private).toBe(true);
+    const revocations = query(`select count(*)
+      from public.holder_mapping_decisions as decision
+      join public.audit_log as audit on audit.company_id = decision.company_id
+        and audit.resource_id = decision.audit_reference
+        and audit.created_at = decision.created_at
+      where decision.company_id = '${companyId}'
+        and decision.recipient_id = '${first.id}'
+        and decision.created_by = '${admin.id}'
+        and decision.revokes_mapping_id is not null
+        and audit.action = 'equity.holder_mapping.revoked';`);
+    expect(revocations).toBe("1");
+    expect(await probe(holder, baseURL, currentChoice)).toEqual({
+      status: 404,
+      attachment: undefined,
+      private: true,
+    });
     await holder.goto(holdings);
-    await expect(
-      holder.getByText(
-        /Holder access is unavailable|Holdings are temporarily unavailable/u,
-      ),
-    ).toBeVisible();
+    await expect(holder.getByText(unavailable)).toBeVisible();
     await expect(holder.getByRole("table")).toHaveCount(0);
-    expect(exactAudits()).toBe("1");
+    expect(exactAudits()).toBe("2");
+
+    await page.context().clearCookies();
+    await signIn(page, second);
+    await page.goto(holdings);
+    await expect(
+      page.getByRole("table", { name: "Stock", exact: true }),
+    ).toContainText("268");
   } finally {
     await otherContext.close();
   }
