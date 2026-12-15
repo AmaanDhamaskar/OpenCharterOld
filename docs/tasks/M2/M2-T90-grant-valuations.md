@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T90-grant-valuations |
 | Base | milestone/M2 |
 | Depends on | T15, T17, T62, T79 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #164 at e27eefc. Hosted run 49458758374 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49458758374 passed. Verified 298,039 calendar dates and 50,000 valuation selections independently. T21 consumes the original grant findings.
+
+- done — PR #164 squash-merged at 279474b. Verified 298,039 calendar dates and 50,000 valuation selections independently. T21 consumes the original grant findings.
