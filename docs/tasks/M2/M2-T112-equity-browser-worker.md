@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T112-equity-browser-worker |
 | Base | milestone/M2 |
 | Depends on | T26, T57, T68, T92 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #189 at f7093e8. Hosted run 49492591333 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49492591333 passed. Round 1 confirmed the live worker rejected unauthenticated and malformed requests and both health checks passed. 35 authenticated browser tests passed. Default tests require Linux Docker 28 or later. Optional vault binaries were outside this run.
+
+- done — PR #189 squash-merged at 2e1c042. Round 1 confirmed the live worker rejected unauthenticated and malformed requests and both health checks passed. 35 authenticated browser tests passed. Default tests require Linux Docker 28 or later. Optional vault binaries were outside this run.
