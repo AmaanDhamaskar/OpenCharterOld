@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T10-agent-budget |
 | Base | milestone/M3 |
 | Depends on | T07, T09 |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Make metering durable across workers, failures and replays.
+
+- in_progress — Migration 04200 assigned exclusively. Enforce shared monthly and run ceilings, exact retries and conservative settlement. Verify concurrently in isolated Postgres. T56 later extends authority to sweep jobs.
