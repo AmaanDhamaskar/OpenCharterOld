@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T43-scenario-storage |
 | Base | milestone/M2 |
 | Depends on | T04, T24, T88, T102 |
@@ -43,3 +43,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 needs evidence of durable audit writes under commit-only gateway configuration and successful finance access in the second tenant with overlapping identifiers.
 
 - changes_requested — Fix 1 assigned. Require commit-only mode and exercise authenticated PostgREST audit durability in the isolated local stack. Cover tenant-specific finance approval, reads and revocation.
+
+- in_review — PR #181 at 212f7fe. Hosted run 49484833456 passed. Round 2 assigned to verify second-tenant finance isolation and committed audit entries after normal and rollback-requested reads.
