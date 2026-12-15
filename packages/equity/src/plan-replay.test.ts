@@ -819,6 +819,142 @@ it.each([
   },
 );
 
+it.each([
+  { approvalDate: second, effectiveAtGrant: true },
+  { approvalDate: third, effectiveAtGrant: true },
+  { approvalDate: fourth, effectiveAtGrant: false },
+  { approvalDate: "2024-03-05", effectiveAtGrant: false },
+  { approvalDate: "2024-03-06", effectiveAtGrant: false },
+])(
+  "checks classless successor returns when preferred is approved on $approvalDate",
+  ({ approvalDate, effectiveAtGrant }) => {
+    const returnDate = "2024-03-05";
+    const grant = {
+      ...option("dated-grant", "10", third),
+      stock_plan_id: "plan-a",
+    };
+    const successor = {
+      ...option("dated-successor", "10", fourth),
+      stakeholder_id: "recipient",
+    };
+    const input = [
+      ...base.map((record) => {
+        if (record.id === "plan-a")
+          return {
+            ...record,
+            stock_class_ids: ["common", "preferred"],
+            board_approval_date: third,
+          };
+        if (record.id === "plan-b")
+          return {
+            ...record,
+            initial_shares_reserved: "200",
+            board_approval_date: third,
+          };
+        return record;
+      }),
+      { ...preferred, board_approval_date: approvalDate },
+      split("prior-dated-common-split", "2", "1"),
+      {
+        ...movement("transfer-dated-grant", fourth, grant.security_id, "10"),
+        object_type: "TX_EQUITY_COMPENSATION_TRANSFER",
+        resulting_security_ids: [successor.security_id],
+      },
+      {
+        ...movement(
+          "cancel-dated-successor",
+          returnDate,
+          successor.security_id,
+          "10",
+        ),
+        object_type: "TX_EQUITY_COMPENSATION_CANCELLATION",
+        reason_text: "Fictional cancellation.",
+      },
+      poolReturn(
+        "return-dated-successor",
+        returnDate,
+        successor.security_id,
+        "10",
+        "plan-b",
+      ),
+    ];
+    const credit = {
+      authorized: 200n,
+      charged: 0n,
+      returned: 10n,
+      committed: -10n,
+      available: 210n,
+    };
+    const commonInput = [
+      ...input,
+      { ...grant, stock_class_id: "common" },
+      { ...successor, stock_class_id: "common" },
+    ];
+    expect(valueOf(commonInput, returnDate)[1]).toMatchObject(credit);
+
+    const preferredInput = [
+      ...input,
+      { ...grant, stock_class_id: "preferred" },
+      { ...successor, stock_class_id: "preferred" },
+    ];
+    const classlessInput = [...input, grant, successor];
+    const incompatible = {
+      ok: false,
+      code: "unresolved_plan_split",
+      sourceId: "return-dated-successor",
+    };
+    if (effectiveAtGrant) {
+      expect(run(preferredInput, returnDate)).toMatchObject(incompatible);
+      expect(run(classlessInput, returnDate)).toMatchObject(incompatible);
+    } else {
+      expect(replayInstruments(preferredInput, returnDate)).toMatchObject({
+        ok: false,
+        code: "invalid_date_order",
+      });
+      const [, destination] = valueOf(classlessInput, returnDate);
+      expect(destination).toMatchObject(credit);
+      expect(destination.history[0]?.changes[0]).toMatchObject({
+        kind: "return",
+        issuance: { id: successor.id },
+        originalGrant: { id: grant.id, date: third },
+      });
+    }
+  },
+);
+
+it("reports uncertainty when every source class is future-dated at grant", () => {
+  const award = {
+    ...option("unresolved-class", "10", third),
+    stock_plan_id: "plan-a",
+  };
+  const returned = poolReturn(
+    "return-unresolved-class",
+    fourth,
+    award.security_id,
+    "10",
+    "plan-b",
+  );
+  const input = [
+    ...multiClassBase.map((record) =>
+      record.id === "common" || record.id === "preferred"
+        ? { ...record, board_approval_date: fourth }
+        : record,
+    ),
+    award,
+    {
+      ...movement("cancel-unresolved-class", fourth, award.security_id, "10"),
+      object_type: "TX_EQUITY_COMPENSATION_CANCELLATION",
+      reason_text: "Fictional cancellation.",
+    },
+    returned,
+  ];
+  expect(run(input, fourth)).toMatchObject({
+    ok: false,
+    code: "unresolved_plan_split",
+    sourceId: returned.id,
+  });
+});
+
 it.each([undefined, "common", "preferred"])(
   "preserves partial return capacity across plans and splits for class %s",
   (stockClassId) => {

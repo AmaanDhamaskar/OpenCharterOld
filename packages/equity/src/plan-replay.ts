@@ -418,11 +418,19 @@ function replay(instruments: Instruments) {
     const awardPlan =
       awardPlanId === undefined ? undefined : plans.get(awardPlanId);
     if (stockClassId === undefined && awardPlan !== undefined) {
+      const grantDate = disposal.originalGrant!.date;
+      let hasCandidate = false;
       for (const candidate of awardPlan.classIds) {
         countReturnClassCheck(transaction);
+        const stockClass = snapshot.objectById(candidate);
+        if (!stockClass || (effectiveDate(stockClass) ?? grantDate) > grantDate)
+          continue;
+        hasCandidate = true;
         if (!canCreditClass(plan, candidate, transaction))
           throw new PlanReplayError("unresolved_plan_split", transaction.id);
       }
+      if (!hasCandidate)
+        throw new PlanReplayError("unresolved_plan_split", transaction.id);
     } else if (!canCreditClass(plan, stockClassId, transaction)) {
       throw new PlanReplayError("unresolved_plan_split", transaction.id);
     }
