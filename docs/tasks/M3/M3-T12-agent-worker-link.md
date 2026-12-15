@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T12-agent-worker-link |
 | Base | milestone/M3 |
 | Depends on | T01, T04 |
@@ -68,3 +68,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I verified both gaps in the diff. Retain the working installation and require a bounded set of import forms that the source check understands. Reassign on PR #251 at 2bba056 and require fresh approval.
 
 - in_review — PR #251 at 83a0ceb. Hosted run 49669998247 passed. Independent review assigned. Round 4 covers the rewritten static import criteria and prior findings.
+
+- changes_requested — Round 4 on PR #251. The static guard misses literal bracket access to module.require and links in the source tree.
