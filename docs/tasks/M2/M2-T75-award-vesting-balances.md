@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 reassigned on PR #155 at e3dd32a. Recover fractional precision, movement expiry and aggregate traversal checks from the published review.
 
 - in_review — PR #155 at cd5e4dd. Hosted run 49456856452 passed. Third independent review assigned for fractional evidence, transfer expiry and graph budgets.
+
+- in_review — R3 reviewer interrupted before verdict. A fresh reviewer takes over the vesting calculations at cd5e4dd, including the in-progress independent verification.
