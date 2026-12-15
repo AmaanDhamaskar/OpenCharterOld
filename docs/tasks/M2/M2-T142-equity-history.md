@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T142-equity-history |
 | Base | milestone/M2 |
 | Depends on | T35, T39, T136 |
@@ -44,3 +44,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Review 2 found an authorization gap on history jumps between identical URLs and a missing fragment target after a delayed read.
 
 - changes_requested — Fix 2 assigned on PR #234 at 09d99a0. Verify separate visits with identical URLs after scope loss. Restore keyboard focus and scroll to evidence only after the new authorized result renders.
+
+- in_review — PR #234 at df641ce. Hosted run 49602376085 passed. Round 3 assigned. Check authorization on repeated URLs, late responses and restored evidence focus. Six history tests passed after reruns for a browser navigation context and the T145 startup issue.
