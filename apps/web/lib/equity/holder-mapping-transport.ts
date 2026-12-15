@@ -41,28 +41,62 @@ function hasUnconfirmedTransaction(applied: string) {
   });
 }
 
-export async function postHolderRpc(
-  { url, key, bearer }: Connection,
+export function postHolderRpc(
+  connection: Connection,
   operation: keyof typeof procedures,
   parameters: object,
   signal: AbortSignal,
   check: () => void,
 ) {
+  return requestHolderJson(
+    connection,
+    new URL(procedures[operation], connection.url),
+    signal,
+    check,
+    JSON.stringify(parameters),
+  );
+}
+
+export function getHolderAudit(
+  connection: Connection,
+  companyId: string,
+  auditId: string,
+  signal: AbortSignal,
+  check: () => void,
+) {
+  const endpoint = new URL("/rest/v1/audit_log", connection.url);
+  endpoint.searchParams.set(
+    "select",
+    "id,company_id,action,resource_type,created_by,created_at",
+  );
+  endpoint.searchParams.set("company_id", `eq.${companyId}`);
+  endpoint.searchParams.set("id", `eq.${auditId}`);
+  endpoint.searchParams.set("resource_type", "eq.holder_mapping");
+  return requestHolderJson(connection, endpoint, signal, check);
+}
+
+async function requestHolderJson(
+  { key, bearer }: Connection,
+  endpoint: URL,
+  signal: AbortSignal,
+  check: () => void,
+  payload?: string,
+) {
   check();
-  const response = await fetch(new URL(procedures[operation], url), {
-    method: "POST",
+  const response = await fetch(endpoint, {
+    method: payload === undefined ? "GET" : "POST",
     headers: {
       apikey: key,
       Authorization: bearer,
       Accept: "application/json",
       "Accept-Encoding": "identity",
       "Cache-Control": "no-store, no-cache",
-      "Content-Type": "application/json",
+      ...(payload === undefined ? {} : { "Content-Type": "application/json" }),
     },
     cache: "no-store",
     redirect: "error",
     signal,
-    body: JSON.stringify(parameters),
+    body: payload,
   });
 
   const body = response.body;

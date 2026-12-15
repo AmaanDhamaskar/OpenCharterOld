@@ -64,6 +64,22 @@ export const decisionReceipt = z.strictObject({
   audit_id: uuid,
 });
 
+export const holderAuditActions = {
+  assign: "equity.holder_mapping.assigned",
+  revoke: "equity.holder_mapping.revoked",
+} as const;
+
+export const holderDecisionAudit = z.tuple([
+  z.strictObject({
+    id: uuid,
+    company_id: uuid,
+    action: z.enum(holderAuditActions),
+    resource_type: z.literal("holder_mapping"),
+    created_by: uuid,
+    created_at: timestamp,
+  }),
+]);
+
 export type LookupInput = z.infer<typeof lookupInput>;
 export type DecisionInput = z.infer<typeof decisionInput>;
 export type Mapping = z.infer<typeof mapping>;

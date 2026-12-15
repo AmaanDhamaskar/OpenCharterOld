@@ -46,6 +46,19 @@ const receipt = {
   audit_id: uuid(8),
 };
 const revoked = { ...receipt, action: "revoke", decision_id: uuid(9) };
+const assignedAudit = {
+  id: receipt.audit_id,
+  company_id: receipt.company_id,
+  action: "equity.holder_mapping.assigned",
+  resource_type: "holder_mapping",
+  created_by: selection.actor_id,
+  created_at: receipt.decided_at,
+};
+const revokedAudit = {
+  ...assignedAudit,
+  id: revoked.audit_id,
+  action: "equity.holder_mapping.revoked",
+};
 const self = {
   ...binding,
   recipient_id: selection.actor_id,
@@ -74,6 +87,7 @@ let session: Session = {
 const fetchRpc = vi.fn<typeof fetch>();
 const readRpc = "/rest/v1/rpc/read_holder_mapping";
 const decisionRpc = "/rest/v1/rpc/record_holder_mapping_decision";
+const auditPath = "/rest/v1/audit_log";
 
 function scalar(value: unknown, range = "0-0/*", status = 200) {
   return Response.json(value, {
@@ -236,19 +250,40 @@ describe("holder mapping decisions", () => {
   it("posts the exact assignment and reads it back", async () => {
     const before = { mapping: null, revision };
     const after = { mapping: binding, revision: nextRevision };
-    queue(before, receipt, after);
+    queue(before, receipt);
+    fetchRpc.mockImplementationOnce(async () => {
+      expect(authorized).toHaveBeenCalledTimes(2);
+      return scalar([assignedAudit]);
+    });
+    queue(after);
     await expect(decideHolderMapping(assign)).resolves.toEqual(receipt);
-    expect(requestPaths()).toEqual([readRpc, decisionRpc, readRpc]);
+    expect(requestPaths()).toEqual([readRpc, decisionRpc, auditPath, readRpc]);
     expect(authorized).toHaveBeenCalledTimes(2);
     for (const [url, init] of fetchRpc.mock.calls) {
-      expect(new URL(String(url)).origin).toBe("https://synthetic.example");
-      expect(new URL(String(url)).search).toBe("");
+      const endpoint = new URL(String(url));
+      expect(endpoint.origin).toBe("https://synthetic.example");
       expect(init).toMatchObject({
-        method: "POST",
         redirect: "error",
         cache: "no-store",
-        headers: { Authorization: session.bearer },
+        headers: {
+          Authorization: session.bearer,
+          apikey: "synthetic-public-key",
+        },
       });
+      if (endpoint.pathname === auditPath) {
+        expect(init?.method).toBe("GET");
+        expect(init?.body).toBeUndefined();
+        expect(Object.fromEntries(endpoint.searchParams)).toEqual({
+          select: "id,company_id,action,resource_type,created_by,created_at",
+          company_id: `eq.${selection.company_id}`,
+          id: `eq.${receipt.audit_id}`,
+          resource_type: "eq.holder_mapping",
+        });
+        expect([...endpoint.searchParams.keys()]).toHaveLength(4);
+      } else {
+        expect(init?.method).toBe("POST");
+        expect(endpoint.search).toBe("");
+      }
     }
     const timestamp = binding.recipient_membership_updated_at;
     expect(requestBody(1)).toEqual({
@@ -265,7 +300,7 @@ describe("holder mapping decisions", () => {
       p_mapping_id: null,
       p_approved: true,
     });
-    expect(requestBody(0)).toEqual(requestBody(2));
+    expect(requestBody(0)).toEqual(requestBody(3));
   });
 
   it("revokes an unverified recipient's reservation", async () => {
@@ -274,9 +309,9 @@ describe("holder mapping decisions", () => {
       revision,
     };
     const after = { mapping: null, revision: nextRevision };
-    queue(before, revoked, after);
+    queue(before, revoked, [revokedAudit], after);
     await expect(decideHolderMapping(revoke)).resolves.toEqual(revoked);
-    expect(requestPaths()).toEqual([readRpc, decisionRpc, readRpc]);
+    expect(requestPaths()).toEqual([readRpc, decisionRpc, auditPath, readRpc]);
     const timestamp = binding.recipient_membership_updated_at;
     expect(requestBody(1)).toMatchObject({
       p_action: "revoke",
@@ -285,6 +320,61 @@ describe("holder mapping decisions", () => {
       p_recipient_membership_updated_at: timestamp,
       p_stakeholder_id: binding.stakeholder_id,
     });
+  });
+
+  it("rejects a rolled-back receipt after a concurrent revocation", async () => {
+    const before = { mapping: binding, revision };
+    const after = { mapping: null, revision: nextRevision };
+    const committedAudit = {
+      ...revokedAudit,
+      id: uuid(10),
+      created_by: uuid(11),
+    };
+
+    queue(before, revoked);
+    fetchRpc.mockImplementation(async (url) => {
+      const endpoint = new URL(String(url));
+      if (endpoint.pathname === readRpc) return scalar(after);
+      expect(endpoint.pathname).toBe(auditPath);
+      return endpoint.searchParams.get("id") === `eq.${committedAudit.id}`
+        ? scalar([committedAudit])
+        : scalar([], "*/*");
+    });
+
+    await expectCode(decideHolderMapping(revoke), "uncertain");
+    expect(requestPaths()).toEqual([readRpc, decisionRpc, auditPath]);
+  });
+
+  it.each([
+    [null],
+    [[]],
+    [[assignedAudit, assignedAudit]],
+    [[{ ...assignedAudit, id: uuid(12) }]],
+    [[{ ...assignedAudit, company_id: uuid(12) }]],
+    [[{ ...assignedAudit, created_by: uuid(12) }]],
+    [[{ ...assignedAudit, action: "equity.holder_mapping.revoked" }]],
+    [[{ ...assignedAudit, resource_type: "other" }]],
+    [[{ ...assignedAudit, created_at: "2026-12-01T08:31:01.123458+00:00" }]],
+    [[{ ...assignedAudit, unexpected: true }]],
+  ])("requires one matching audit row", async (audit) => {
+    queue({ mapping: null, revision }, receipt, audit);
+    await expectCode(decideHolderMapping(assign), "uncertain");
+    expect(requestPaths()).toEqual([readRpc, decisionRpc, auditPath]);
+  });
+
+  it("returns uncertain if the caller loses audit access", async () => {
+    queue({ mapping: null, revision }, receipt);
+    fetchRpc.mockResolvedValueOnce(
+      Response.json(
+        { message: "private synthetic diagnostic" },
+        { status: 403 },
+      ),
+    );
+    await expect(decideHolderMapping(assign)).rejects.toMatchObject({
+      code: "uncertain",
+      message: "The holder mapping decision remains unconfirmed.",
+    });
+    expect(requestPaths()).toEqual([readRpc, decisionRpc, auditPath]);
   });
 
   it.each([
@@ -362,9 +452,9 @@ describe("holder mapping decisions", () => {
     },
     { mapping: { ...binding, mapping_id: uuid(12) }, revision: nextRevision },
   ])("requires a matching confirmation read", async (after) => {
-    queue({ mapping: null, revision }, receipt, after);
+    queue({ mapping: null, revision }, receipt, [assignedAudit], after);
     await expectCode(decideHolderMapping(assign), "uncertain");
-    expect(requestPaths()).toEqual([readRpc, decisionRpc, readRpc]);
+    expect(requestPaths()).toEqual([readRpc, decisionRpc, auditPath, readRpc]);
   });
 
   it("returns uncertain if the session changes after the write", async () => {

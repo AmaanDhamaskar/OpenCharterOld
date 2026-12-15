@@ -31,12 +31,17 @@ A reload or revision change requires fresh confirmation.
 The adapter checks the admin snapshot and sends one caller-authenticated decision POST.
 T81 validates the recipient grant and eligibility, stakeholder row, prior mapping and
 expected revision again under its transaction locks. It records the decision and the
-restricted audit entry atomically. Before returning the receipt, the adapter re-verifies
-the session and issues a separate authorized read with the same actor grant. That read
-must return the receipt's revision, the exact verified mapping for assignment, or null
-for revocation. A change detected before dispatch invalidates the confirmation. A lost,
-malformed, rolled-back or unconfirmed receipt produces `uncertain`. Refresh the
-authorized state before presenting another decision. The adapter never retries a POST.
+restricted audit entry atomically. The adapter re-verifies the session and checks the
+durable T81 audit row under the same caller's RLS permissions. The query uses the
+company, opaque audit ID and fixed holder-mapping resource type. Exactly one row must
+match the receipt's audit ID, company, actor, action and decision timestamp. This binds
+the confirmation to the specific committed decision, including when another admin
+revokes the same mapping after a rollback. The adapter then reads the current state
+with the same actor grant. That read must return the receipt's revision and the exact
+verified mapping for assignment or null for revocation. A change detected before
+dispatch invalidates the confirmation. A missing or mismatched audit, lost or malformed
+receipt, or ambiguous confirmation produces `uncertain`. Refresh the authorized state
+before presenting another decision. The adapter never retries a POST.
 
 ## T38 authority at delivery
 
@@ -50,8 +55,10 @@ request. Follow the [T38 database authorization contract](holder-mapping.md#t38-
 ## Configuration and limits
 
 The client uses the existing runtime Supabase URL and public project key with the
-verified caller bearer. T81 calls use fixed RPC paths, JSON POST bodies,
-`no-store`, redirect denial, a ten-second overall deadline and a 4 KiB body limit
-per RPC response. PostgREST reports one row for scalar results, including SQL NULL serialized as JSON null. An optional abort signal cancels in-flight work. Errors contain
+verified caller bearer. The client uses fixed RPC paths with JSON POST bodies and a
+fixed audit table path for the scoped GET. All calls use `no-store`, redirect denial,
+a ten-second overall deadline and a 4 KiB body limit per response. PostgREST reports
+one row for scalar results, including SQL NULL serialized as JSON null. An optional
+abort signal cancels in-flight work. Errors contain
 fixed messages apart from their stable codes, and the adapter emits no logs.
 There are no new configuration settings, external dependencies or licensing changes.

@@ -7,13 +7,19 @@ import {
   adminSnapshot,
   decisionInput,
   decisionReceipt,
+  holderAuditActions,
+  holderDecisionAudit,
   lookupInput,
   mapping,
   type DecisionInput,
   type LookupInput,
   type Mapping,
 } from "./holder-mapping-input";
-import { HolderMappingError, postHolderRpc } from "./holder-mapping-transport";
+import {
+  getHolderAudit,
+  HolderMappingError,
+  postHolderRpc,
+} from "./holder-mapping-transport";
 
 export { HolderMappingError };
 
@@ -253,6 +259,27 @@ export function decideHolderMapping(
     }
 
     await recheck(connection, target, activity);
+    const audits = holderDecisionAudit.safeParse(
+      await getHolderAudit(
+        connection,
+        target.company_id,
+        receipt.audit_id,
+        activity.signal,
+        check,
+      ),
+    );
+    if (!audits.success) throw new HolderMappingError("uncertain");
+    const [audit] = audits.data;
+    if (
+      audit.id !== receipt.audit_id ||
+      audit.company_id !== target.company_id ||
+      audit.created_by !== target.actor_id ||
+      audit.action !== holderAuditActions[target.action] ||
+      audit.created_at !== receipt.decided_at
+    ) {
+      throw new HolderMappingError("uncertain");
+    }
+
     const after = await readCurrent(connection, target, activity);
     if (
       after.kind !== "admin" ||
