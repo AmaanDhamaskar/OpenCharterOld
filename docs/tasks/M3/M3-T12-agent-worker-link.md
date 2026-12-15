@@ -1,0 +1,42 @@
+# M3-T12 Link the agent package into the private worker
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T12-agent-worker-link |
+| Base | milestone/M3 |
+| Depends on | T01, T02, T04 |
+| Requirements | AG-1, AG-6, AG-7, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Make the Node agent runtime consumable by the worker and guard its server-only dependency boundary.
+
+## Scope
+
+apps/worker/package.json, packages/agent manifest and minimal Node entry point, pnpm-lock.yaml, boundary tests under scripts and docs/agent-packaging.md. No model adapters, tools or worker startup changes.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Wire workspace links for worker to agent and any missing links needed for core grants and equity server reads. Preserve the frozen lockfile and Node 24 resolution. Make the server-only boundary testable from source and package exports. Keep provider dependencies isolated under packages/agent/src/models and the web client free of the agent runtime and server credentials.
+- [ ] Exercise the installed package through the worker with offline Node and type checks. Test disallowed client and provider imports including alternative entry points and re-exports. Keep imports side-effect free with unconfigured and disabled deployments.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Wire the workspace before runtime integration.

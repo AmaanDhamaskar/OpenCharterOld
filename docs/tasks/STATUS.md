@@ -301,6 +301,14 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T02](M3/M3-T02-agent-grants.md) | Define the first agent tool permissions and run scope | in_progress | `task/M3-T02-agent-grants` | 0 | Assigned run grant matrix and scoped tool catalogue. Check every role against current application access. |
 | [M3-T03](M3/M3-T03-agent-run-storage.md) | Protect the company-scoped agent run registry | in_progress | `task/M3-T03-agent-run-storage` | 0 | Assigned migration 03900 exclusively. Verify tenant constraints, storage integrity and every role and operation with rollback. |
 | [M3-T04](M3/M3-T04-agent-encryption.md) | Bind encrypted agent payloads to an exact run and purpose | in_progress | `task/M3-T04-agent-encryption` | 0 | Assigned shared encryption for run payloads. Verify substitution resistance and document the cryptographic context. |
+| [M3-T05](M3/M3-T05-agent-input-boundary.md) | Separate untrusted data from instructions and tool authority | todo | `task/M3-T05-agent-input-boundary` | 0 | Enforce a structural boundary before model calls. |
+| [M3-T06](M3/M3-T06-model-settings.md) | Validate model routing and cost limits from configuration | todo | `task/M3-T06-model-settings` | 0 | Establish configuration without depending on external provider SDKs. |
+| [M3-T07](M3/M3-T07-agent-run-authority.md) | Bind run creation and lookup to live authority | todo | `task/M3-T07-agent-run-authority` | 0 | Follow registry storage with authenticated run ownership. |
+| [M3-T08](M3/M3-T08-agent-history.md) | Persist immutable encrypted run events and checkpoints | todo | `task/M3-T08-agent-history` | 0 | The audit trail and graph must survive restarts without plaintext storage. |
+| [M3-T09](M3/M3-T09-usage-math.md) | Compute conservative per-call model reservations | todo | `task/M3-T09-usage-math` | 0 | Define the arithmetic for the worker budget guard. |
+| [M3-T10](M3/M3-T10-agent-budget.md) | Reserve and reconcile model costs atomically | todo | `task/M3-T10-agent-budget` | 0 | Make metering durable across workers, failures and replays. |
+| [M3-T11](M3/M3-T11-model-transport.md) | Limit provider requests to configured HTTPS destinations | todo | `task/M3-T11-model-transport` | 0 | Keep model transport independent of provider dialects. |
+| [M3-T12](M3/M3-T12-agent-worker-link.md) | Link the agent package into the private worker | todo | `task/M3-T12-agent-worker-link` | 0 | Wire the workspace before runtime integration. |
 
 ## Local verification environment
 

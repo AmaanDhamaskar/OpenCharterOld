@@ -1,0 +1,42 @@
+# M3-T07 Bind run creation and lookup to live authority
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T07-agent-run-authority |
+| Base | milestone/M3 |
+| Depends on | T02, T03 |
+| Requirements | AG-1, AG-3, AG-6, AG-9, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Create or recover one exact interactive run only for the signed-in actor and one authorized workspace. Establish a reusable live authority check.
+
+## Scope
+
+Migration 04000, database tests, registration and docs/agent-run-authority.md. No service-side approval, action, payload or billing work.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use narrow RPCs, explicit company and actor binding, verified current nonanonymous session, active Auth account, role and exact membership identity and version. Match the core grant matrix. Resolve the actor from Auth. Serialize with grant changes, check again under locks and reject stale grants on every lookup. No run handle acts as a bearer credential.
+- [ ] Support bounded idempotent retries with mismatched parameters denied. Prevent fabricated sweep or provider state, malicious schema lookup paths, cross-tenant and cross-user access and direct writes. Test every role, rollback, revoke and restore, blocked accounts and wrong workspaces. Return minimal typed metadata only.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Follow registry storage with authenticated run ownership.

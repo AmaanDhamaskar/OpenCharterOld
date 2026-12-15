@@ -1,0 +1,42 @@
+# M3-T08 Persist immutable encrypted run events and checkpoints
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T08-agent-history |
+| Base | milestone/M3 |
+| Depends on | T04, T07 |
+| Requirements | AG-1, AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Store a replayable sequence of encrypted agent inputs, tool exchanges, outputs and resumable graph snapshots.
+
+## Scope
+
+Migration 04100, database tests, test registration and docs/agent-history.md. Use the T04 encryption context. Keep all content private to trusted routines. No model calls or checkpoint deserialization.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Require company and run binding, monotone sequence, unique payload ID, typed purpose, valid bounded envelope structure and immutable actor and timestamp. Enforce tenant-qualified references. Store no plaintext or bearer token. Authorize append and bounded reads with current run checks and restrict worker operations and retries to exact bindings.
+- [ ] Verify RLS and every role and operation, wrong tenant or run, invalid envelope, out-of-order, duplicate and conflicting append, terminal run and revoked authority. Protect events from overwrite and deletion. Document replay order, retry semantics, maximum size and private read boundary.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — The audit trail and graph must survive restarts without plaintext storage.
