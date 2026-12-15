@@ -301,7 +301,9 @@ beforeEach(() => {
           p_membership_updated_at: updatedAt,
         }),
       );
-      return Response.json(workspaceGrant);
+      return workspaceGrant === null
+        ? Response.json(null, { status: 403 })
+        : Response.json(workspaceGrant);
     }
     if (target.pathname.endsWith("/read_posted_equity_evidence")) {
       expect(request?.body).toBe(
@@ -538,9 +540,8 @@ describe("administrator posting review", () => {
   it("rechecks pending state after computing the preview", async () => {
     readRpc.mockResolvedValueOnce(bytes(initial.detail));
     readRpc.mockRejectedValueOnce(new EquityReviewError("changed"));
-    await expect(
-      readPostingReviewPreview(initial.input),
-    ).rejects.toMatchObject({ code: "changed" });
+    const preview = readPostingReviewPreview(initial.input);
+    await expect(preview).rejects.toMatchObject({ code: "changed" });
     expect(ledgerConnection.verifyBearer).toHaveBeenCalledOnce();
   });
 
@@ -556,7 +557,7 @@ describe("administrator posting review", () => {
   });
 
   it.each([
-    ["revoked grant", {}],
+    ["revoked grant", null],
     ["replacement grant", { ...grant, id: id(30) }],
     [
       "edited grant",
@@ -569,9 +570,8 @@ describe("administrator posting review", () => {
       workspaceGrant = replacement;
       return bytes(initial.detail);
     });
-    await expect(
-      readPostingReviewPreview(initial.input),
-    ).rejects.toBeInstanceOf(EquityReviewError);
+    const preview = readPostingReviewPreview(initial.input);
+    await expect(preview).rejects.toMatchObject({ code: "forbidden" });
     expect(readRpc).toHaveBeenCalledTimes(2);
   });
 
@@ -579,28 +579,23 @@ describe("administrator posting review", () => {
     ["workspace", { companyId: id(55) }, "forbidden"],
     ["caller", { verified: { user: { id: id(56) } } }, "forbidden"],
     ["bearer", { bearer: "Bearer other-fictional-token" }, "unauthenticated"],
-  ])(
-    "refuses release when the current %s changes",
-    async (_, changed, code) => {
-      readRpc.mockResolvedValueOnce(bytes(initial.detail));
-      readRpc.mockImplementationOnce(async () => {
-        verify.mockResolvedValue({ ...session, ...changed } as Authorized);
-        return bytes(initial.detail);
-      });
-      await expect(
-        readPostingReviewPreview(initial.input),
-      ).rejects.toMatchObject({ code });
-    },
-  );
+  ])("rejects a changed current %s", async (_, changed, code) => {
+    readRpc.mockResolvedValueOnce(bytes(initial.detail));
+    readRpc.mockImplementationOnce(async () => {
+      verify.mockResolvedValue({ ...session, ...changed } as Authorized);
+      return bytes(initial.detail);
+    });
+    const preview = readPostingReviewPreview(initial.input);
+    await expect(preview).rejects.toMatchObject({ code });
+  });
 
   it("does not substitute a newly opened ledger session", async () => {
     ledgerSession.mockResolvedValue({
       ...ledgerConnection,
       bearer: "Bearer other-fictional-token",
     });
-    await expect(
-      readPostingReviewPreview(initial.input),
-    ).rejects.toMatchObject({ code: "unauthenticated" });
+    const preview = readPostingReviewPreview(initial.input);
+    await expect(preview).rejects.toMatchObject({ code: "unauthenticated" });
     expect(readRpc).toHaveBeenCalledTimes(1);
   });
 
@@ -618,13 +613,8 @@ describe("administrator posting review", () => {
   });
 
   it("returns fixed diagnostics when a digest-valid proposal fails actual replay", async () => {
-    const bad = proposal(
-      [
-        ...original.slice(0, -1),
-        { ...stock, stakeholder_id: "missing-holder" },
-      ],
-      [],
-    );
+    const invalidIssuance = { ...stock, stakeholder_id: "missing-holder" };
+    const bad = proposal([...original.slice(0, -1), invalidIssuance], []);
     storedProposal = bad.detail;
     await expect(readPostingReviewPreview(bad.input)).rejects.toMatchObject({
       code: "unavailable",
