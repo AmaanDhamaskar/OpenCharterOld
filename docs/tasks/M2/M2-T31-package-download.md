@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #209 at 7644a67. Hosted run 49520372863 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 found a supported class with 400 holdings can exceed the CSV budget by repeating its name.
+
+- changes_requested — Fix 1 assigned on 7644a67. Keep every holding and stable identifiers, bound the display labels and preserve T13 safety. Test both repeated class and holder names. No package changes.
