@@ -12,8 +12,8 @@ share_migration=supabase/migrations/20261201003100_scenario_shares.sql
 [[ -f "$share_migration" ]] || fail 'The scenario share migration is missing.'
 instrument_migration=supabase/migrations/20261201003300_holder_instruments.sql
 [[ -f "$instrument_migration" ]] || fail 'The holder instrument migration is missing.'
-active_session_migration=supabase/migrations/20261201003400_active_equity_sessions.sql
-[[ -f "$active_session_migration" ]] || fail 'The active Equity session migration is missing.'
+active_decision_migration=supabase/migrations/20261201003600_active_equity_decisions.sql
+[[ -f "$active_decision_migration" ]] || fail 'The active Equity decision migration is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail "The local Docker image $image is required."
@@ -80,7 +80,7 @@ SQL
   for migration in supabase/migrations/*.sql; do
     cat "$migration"
     printf '\n'
-    if [[ "$migration" == "$active_session_migration" ]]; then break; fi
+    if [[ "$migration" == "$active_decision_migration" ]]; then break; fi
   done
   cat <<'SQL'
 create schema holder_race;
@@ -276,6 +276,19 @@ race 'duplicate revocation' "$revoke;" \
     select holder_race.expect_denial(\$q\$${confirm_replay}\$q\$, '42501', 'Holder replay authority unavailable');
     select holder_race.expect_denial(\$q\$${revoke}\$q\$, 'P0002', 'Holder mapping revision changed');"
 
+race 'a banned admin cannot assign after waiting behind the company lock' \
+  "select id from public.companies where id = md5('home')::uuid for no key update;
+    update auth.users set banned_until = clock_timestamp() + interval '1 day' where id = md5('admin')::uuid;" \
+  "select holder_race.expect_denial('select holder_race.decide(2)', '42501', 'Holder mapping approval unavailable');"
+race 'a soft-deleted recipient cannot be assigned after waiting for the Auth row' \
+  "update auth.users set deleted_at = clock_timestamp() where id = md5('advisor')::uuid;" \
+  "select holder_race.expect_denial(\$q\$select holder_race.decide(2, 'advisor')\$q\$,
+    'P0002', 'Holder mapping recipient unavailable');"
+sql setup >/dev/null 2>&1 <<'SQL' || fail 'Could not restore the synthetic holder accounts.'
+update auth.users set banned_until = null where id = md5('admin')::uuid;
+update auth.users set deleted_at = null where id = md5('advisor')::uuid;
+SQL
+
 race 'recipient membership edited while assignment waits' \
   "update public.memberships set workspace_scopes = array['record'] where id = md5('member-grant')::uuid;" \
   "select holder_race.expect_denial('select holder_race.decide(2)', 'P0002', 'Holder mapping recipient unavailable');"
@@ -308,6 +321,129 @@ select holder_race.expect_denial('select public.read_holder_mapping(null,null,nu
 rollback;
 SQL
 echo 'Holder mapping and replay races passed for concurrent decisions, grants, Auth verification, postings and transaction isolation.'
+
+# Exercise proposal, decision and posting with distinct actors and exact grants.
+sql setup >/dev/null 2>&1 <<'SQL' || fail 'Could not seed the disposable Equity write fixtures.'
+insert into auth.users (id, email_confirmed_at)
+select md5('write-' || who)::uuid, now() from unnest(array['admin', 'member']) as x(who);
+insert into public.companies (id, name) values (md5('write-home')::uuid, 'Fictional Equity Write Company');
+insert into public.memberships (company_id, user_id, id, role, workspace_scopes, updated_at)
+select md5('write-home')::uuid, md5('write-' || who)::uuid, md5('write-' || who || '-grant')::uuid,
+  who, case when who = 'admin' then '{}'::text[] else array['equity'] end, '2026-02-03T04:05:06.123456Z'
+from unnest(array['admin', 'member']) as x(who);
+
+create table holder_race.write_receipts (operation text primary key, receipt jsonb not null);
+
+create function holder_race.write_equity(p_operation text)
+returns jsonb language plpgsql as $$
+declare
+  tenant constant uuid := md5('write-home')::uuid;
+  admin constant uuid := md5('write-admin')::uuid;
+  admin_grant constant uuid := md5('write-admin-grant')::uuid;
+  grant_version constant timestamptz := '2026-02-03T04:05:06.123456Z';
+  batch constant jsonb := '[{"id":"write-stakeholder","object_type":"STAKEHOLDER",
+    "stakeholder_type":"INDIVIDUAL","name":{"legal_name":"Fictional Write Holder"}}]';
+  submitted jsonb;
+  approved jsonb;
+  result jsonb;
+begin
+  select receipt into submitted from holder_race.write_receipts where operation = 'submit';
+  select receipt into approved from holder_race.write_receipts where operation = 'approve';
+
+  case p_operation
+    when 'submit' then
+      set local role service_role;
+      result := public.record_equity_proposal(tenant, md5('write-member')::uuid, md5('write-member-grant')::uuid,
+        grant_version, md5('write-submission')::uuid, 'post_native', 0, batch, '[]', null);
+    when 'approve' then
+      perform set_config('request.jwt.claims', jsonb_build_object('sub', admin, 'is_anonymous', false)::text, true);
+      set local role authenticated;
+      result := public.record_equity_decision(tenant, (submitted ->> 'request_id')::uuid,
+        submitted ->> 'review_sha256', 'approve', admin_grant, grant_version);
+    when 'post', 'recover' then
+      set local role service_role;
+      result := public.commit_equity_posting(tenant, admin, admin_grant, grant_version,
+        (submitted ->> 'request_id')::uuid, (approved ->> 'decision_id')::uuid, 0, 'post_native',
+        submitted ->> 'review_sha256', submitted ->> 'batch_sha256',
+        case p_operation when 'post' then batch end);
+  end case;
+  reset role;
+  return result;
+end;
+$$;
+SQL
+
+lock_write_company="select id from public.companies where id = md5('write-home')::uuid for no key update"
+ban_proposer="update auth.users set banned_until = clock_timestamp() + interval '1 day' where id = md5('write-member')::uuid"
+delete_approver="update auth.users set deleted_at = clock_timestamp() where id = md5('write-admin')::uuid"
+expire_proposer_ban="update auth.users set banned_until = clock_timestamp() - interval '1 second' where id = md5('write-member')::uuid"
+restore_approver="update auth.users set deleted_at = null where id = md5('write-admin')::uuid"
+
+race 'a ban commits while proposal creation waits for the company lock' "$lock_write_company; $ban_proposer;" \
+  "select holder_race.expect_denial(\$q\$select holder_race.write_equity('submit')\$q\$,
+    '42501', 'Equity proposal authority unavailable');"
+sql setup -c "$expire_proposer_ban;
+  insert into holder_race.write_receipts values ('submit', holder_race.write_equity('submit'))" >/dev/null 2>&1 ||
+  fail 'The proposal did not accept the expired ban.'
+
+race 'a soft deletion commits while approval waits for the company lock' "$lock_write_company; $delete_approver;" \
+  "select holder_race.expect_denial(\$q\$select holder_race.write_equity('approve')\$q\$,
+    '42501', 'Equity decision authority unavailable');"
+sql setup -c "$restore_approver" >/dev/null 2>&1 || fail 'Could not restore the synthetic approver.'
+race 'a ban commits while approval waits for the proposer Auth row' "$ban_proposer;" \
+  "select holder_race.expect_denial(\$q\$select holder_race.write_equity('approve')\$q\$,
+    '42501', 'Equity decision authority unavailable');"
+sql setup -c "$expire_proposer_ban;
+  insert into holder_race.write_receipts values ('approve', holder_race.write_equity('approve'))" >/dev/null 2>&1 ||
+  fail 'The restored accounts could not approve the proposal.'
+
+race 'a soft deletion commits while posting waits for the approver Auth row' "$delete_approver;" \
+  "select holder_race.expect_denial(\$q\$select holder_race.write_equity('post')\$q\$,
+    '42501', 'Equity posting authority unavailable');"
+sql setup -c "$restore_approver" >/dev/null 2>&1 || fail 'Could not restore the synthetic approver.'
+race 'a ban commits while an approved posting waits for the company lock' "$lock_write_company; $ban_proposer;" \
+  "select holder_race.expect_denial(\$q\$select holder_race.write_equity('post')\$q\$,
+    '42501', 'Equity posting authority unavailable');"
+sql observer >/dev/null 2>&1 <<'SQL' || fail 'A denied Equity write left a posting, OCF object, event or audit.'
+do $$
+declare
+  tenant constant uuid := md5('write-home')::uuid;
+begin
+  if (select count(*) from public.equity_proposals where company_id = tenant) <> 1
+    or (select count(*) from public.equity_decisions where company_id = tenant) <> 1
+    or exists (select 1 from public.equity_postings where company_id = tenant)
+    or exists (select 1 from public.ocf_objects where company_id = tenant)
+    or (select array_agg(kind order by kind) from public.events where company_id = tenant and kind like 'equity.%')
+      is distinct from array['equity.proposal.approved', 'equity.proposal.submitted']
+    or (select array_agg(action order by action) from public.audit_log where company_id = tenant
+      and action like 'equity.%') is distinct from array['equity.proposal.approved', 'equity.proposal.submitted']
+  then
+    raise exception 'Unexpected state after concurrent Equity write denials';
+  end if;
+end;
+$$;
+SQL
+sql setup -c "$expire_proposer_ban;
+  insert into holder_race.write_receipts values ('post', holder_race.write_equity('post'))" >/dev/null 2>&1 ||
+  fail 'The previously approved proposal could not post after the ban expired.'
+sql observer >/dev/null 2>&1 <<'SQL' || fail 'The approved Equity write did not post exactly once.'
+do $$
+declare
+  tenant constant uuid := md5('write-home')::uuid;
+  original jsonb := (select receipt from holder_race.write_receipts where operation = 'post');
+begin
+  if holder_race.write_equity('recover') is distinct from original
+    or (select count(*) from public.equity_postings where company_id = tenant) <> 1
+    or (select count(*) from public.ocf_objects where company_id = tenant) <> 1
+    or (select count(*) from public.events where company_id = tenant and kind = 'equity.posting.committed') <> 1
+    or (select count(*) from public.audit_log where company_id = tenant and action = 'equity.posting.committed') <> 1
+  then
+    raise exception 'Unexpected committed Equity write or receipt';
+  end if;
+end;
+$$;
+SQL
+echo 'Equity write races passed for proposals, approvals, atomic posting and receipt recovery.'
 
 # Share races use separate synthetic grants in the same disposable database.
 sql setup >/dev/null 2>&1 <<'SQL' || fail 'Could not seed the disposable scenario share fixtures.'

@@ -225,6 +225,7 @@ declare
   rejected jsonb;
   actor text;
   choice text;
+  account_state record;
   journal text;
   bad_digest text;
   missing_field text;
@@ -279,6 +280,31 @@ begin
       decider_membership_updated_at, decision, decided_at) values (%L, %L, decode(%L, ''hex''), %L, %L, %L, ''approve'', now())',
     home, native_id, imported ->> 'review_sha256', admin, pg_temp.decision_fixture_id('admin-grant'), grant_version),
     '23503', 'database rejects a digest belonging to another request');
+
+  foreach actor in array array['admin', 'member'] loop
+    for account_state in select * from (values
+      ('active ban', clock_timestamp() + interval '1 day', null::timestamptz, false),
+      ('soft deletion', null, clock_timestamp(), false),
+      ('anonymous account', null, null, true)
+    ) as states(label, banned_until, deleted_at, is_anonymous) loop
+      update auth.users set banned_until = account_state.banned_until,
+        deleted_at = account_state.deleted_at, is_anonymous = account_state.is_anonymous
+      where id = pg_temp.decision_fixture_id(actor);
+      foreach choice in array array['approve', 'reject'] loop
+        perform pg_temp.decision_denied(format('select pg_temp.decide_fixture(%L, %L)', native, choice),
+          '42501', actor || ' with ' || account_state.label, 'Equity decision authority unavailable');
+      end loop;
+    end loop;
+    update auth.users set is_anonymous = false, banned_until = clock_timestamp() - interval '1 second'
+      where id = pg_temp.decision_fixture_id(actor);
+  end loop;
+  perform pg_temp.decision_assert(
+    not exists (select 1 from public.equity_decisions where company_id = home)
+    and not exists (select 1 from public.events where company_id = home
+      and kind in ('equity.proposal.approved', 'equity.proposal.rejected'))
+    and not exists (select 1 from public.audit_log where company_id = home
+      and action in ('equity.proposal.approved', 'equity.proposal.rejected')),
+    'inactive decision participants wrote no decision, event or audit');
 
   foreach journal in array array['events', 'audit_log'] loop
     perform set_config('opencharter.decision_failure', journal, true);
