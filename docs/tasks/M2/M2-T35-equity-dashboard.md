@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T35-equity-dashboard |
 | Base | milestone/M2 |
 | Depends on | T20, T21, T25, T29, T73, T128 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #219 at e8bb340. Hosted run 49541924736 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49541924736 passed. Round 1 verified the dated 60 and 80 share totals, 75% and 25% ownership, exact earlier document version, and scope withdrawal. T133 will integrate remaining navigation.
+
+- done — PR #219 squash-merged at fb76f41. Round 1 verified the dated 60 and 80 share totals, 75% and 25% ownership, exact earlier document version, and scope withdrawal. T133 will integrate remaining navigation.
