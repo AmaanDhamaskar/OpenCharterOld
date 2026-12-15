@@ -84,10 +84,12 @@ function prepareOutstandingCsv(
   if (!table.ok || revision === "0")
     throw new EquityLedgerReadError("unavailable");
   const { outstanding, stakeholders, stockClasses } = table.value;
-  const names = new Map(
+  const names = new Map<string, string>(
     stakeholders.map(({ id, legalName }) => [id, legalName]),
   );
-  const classes = new Map(stockClasses.map(({ id, name }) => [id, name]));
+  const classes = new Map<string, string>(
+    stockClasses.map(({ id, name }) => [id, name]),
+  );
   const rows = outstanding.byClass.flatMap(({ id, holdings }) => {
     checkActive();
     const name = classes.get(id);
