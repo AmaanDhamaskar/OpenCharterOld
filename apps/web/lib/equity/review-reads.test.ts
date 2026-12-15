@@ -1334,7 +1334,7 @@ describe("historical Equity posting status", () => {
     json(postgrestError("42501"), 403),
     json({ ...membership, id: id(201) }),
     json({ ...membership, role: "member" }),
-  ])("withholds the receipt when final authority changes", async (grantReply) => {
+  ])("withholds receipt when authority changes", async (grantReply) => {
     replies.push(json(membership), json(postingReceipt), grantReply);
     expect(await recoverEquityPosting(postingAttempt)).toEqual(notConfirmed);
     expect(requests.map(({ url }) => url)).toEqual([
