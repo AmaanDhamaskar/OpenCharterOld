@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T115-active-equity-sessions |
 | Base | milestone/M2 |
 | Depends on | T81, T83, T88, T96, T108 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #193 at f3abf2c. Hosted run 49499645713 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49499645713 passed. Verified active Auth records for ledger and holder reads, legacy sessions and disabled recipient revocation. T116 covers write locks.
+
+- done — PR #193 squash-merged at 9f550b7. Verified active Auth records for ledger and holder reads, legacy sessions and disabled recipient revocation. T116 covers write locks.
