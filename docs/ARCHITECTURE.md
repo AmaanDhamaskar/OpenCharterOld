@@ -61,7 +61,8 @@ Notes:
   Each object belongs to a private `equity_postings` journal entry in the same company. Revision zero
   is empty. Read the complete ledger in ascending `(ledger_revision, position)` order.
   `post_native` records `native` provenance. `import_ocf` starts an empty ledger with `external`
-  provenance and preserves the reviewed manifest. Subsequent native postings may extend that ledger.
+  provenance. The proposal preserves selected manifest metadata and a package digest. Subsequent
+  native postings may extend that ledger.
   M8's Carta mirror keeps Carta as the ledger of record.
   [Storage](equity-storage.md) · [Storage migration](../supabase/migrations/20261201001800_equity_posting_storage.sql) · [OCF import](ocf-import.md) · [M8](ROADMAP.md#m8-integrations)
 - **Append-only tables** reject UPDATE and DELETE through triggers.
