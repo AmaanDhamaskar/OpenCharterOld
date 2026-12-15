@@ -1,0 +1,284 @@
+[
+  {
+    "name": "Shared holders and classes with mixed cash and note issue prices",
+    "derivation": "Valuation 400 / 200 pricing shares = 2 USD and 10 USD buys 5 cash shares. A converts 3.30 USD into 1 share with 1.30 USD residual. B excludes 1.80 USD interest and converts 9 USD at the fixed cap price of 1 USD, lower than the discounted 1.50 USD. C and D convert at 1 USD, issuing 5 and 4 shares. E's 0.10 USD buys zero whole shares. The 19 note shares raise 200 shares to 219 with 20 reserved pool shares. Cash issuance would separately raise the total to 224.",
+    "round": {
+      "basis": "pre-money",
+      "valuation": "400",
+      "baseCash": "10",
+      "price": "2/1",
+      "cashShares": "5"
+    },
+    "opening": {
+      "founder": "150",
+      "shared": "30",
+      "pool": "20"
+    },
+    "notes": [
+      {
+        "noteId": "D",
+        "holderId": "new-holder",
+        "classId": "preferred",
+        "principal": "4",
+        "annualRate": "0",
+        "interestTreatment": "convert",
+        "cap": null,
+        "discountRate": "0.5",
+        "priceChoice": "discount",
+        "shareRounding": "floor"
+      },
+      {
+        "noteId": "B",
+        "holderId": "shared",
+        "classId": "note-preferred",
+        "principal": "9",
+        "annualRate": "0.2",
+        "interestTreatment": "exclude",
+        "cap": {
+          "valuation": {
+            "amount": "200",
+            "currency": "USD"
+          },
+          "capitalizationShares": "200"
+        },
+        "discountRate": "0.25",
+        "priceChoice": "lowest",
+        "shareRounding": "floor"
+      },
+      {
+        "noteId": "A",
+        "holderId": "shared",
+        "classId": "preferred",
+        "principal": "3",
+        "annualRate": "0.1",
+        "interestTreatment": "convert",
+        "cap": null,
+        "discountRate": null,
+        "priceChoice": "round",
+        "shareRounding": "floor"
+      },
+      {
+        "noteId": "E",
+        "holderId": "unissued-holder",
+        "classId": "unissued-class",
+        "principal": "0.1",
+        "annualRate": "0",
+        "interestTreatment": "convert",
+        "cap": null,
+        "discountRate": null,
+        "priceChoice": "round",
+        "shareRounding": "floor"
+      },
+      {
+        "noteId": "C",
+        "holderId": "new-holder",
+        "classId": "note-preferred",
+        "principal": "5",
+        "annualRate": "0",
+        "interestTreatment": "convert",
+        "cap": null,
+        "discountRate": "0.5",
+        "priceChoice": "discount",
+        "shareRounding": "floor"
+      }
+    ],
+    "expected": {
+      "conversions": [
+        {
+          "noteId": "A",
+          "accruedInterest": "3/10",
+          "unconvertedInterest": "0/1",
+          "conversionBasis": "33/10",
+          "conversionPrice": "2/1",
+          "priceSources": ["round"],
+          "exactShares": "33/20",
+          "shares": "1",
+          "shareResidual": "13/20",
+          "moneyResidual": "13/10"
+        },
+        {
+          "noteId": "B",
+          "accruedInterest": "9/5",
+          "unconvertedInterest": "9/5",
+          "conversionBasis": "9/1",
+          "conversionPrice": "1/1",
+          "priceSources": ["cap"],
+          "exactShares": "9/1",
+          "shares": "9",
+          "shareResidual": "0/1",
+          "moneyResidual": "0/1"
+        },
+        {
+          "noteId": "C",
+          "accruedInterest": "0/1",
+          "unconvertedInterest": "0/1",
+          "conversionBasis": "5/1",
+          "conversionPrice": "1/1",
+          "priceSources": ["discount"],
+          "exactShares": "5/1",
+          "shares": "5",
+          "shareResidual": "0/1",
+          "moneyResidual": "0/1"
+        },
+        {
+          "noteId": "D",
+          "accruedInterest": "0/1",
+          "unconvertedInterest": "0/1",
+          "conversionBasis": "4/1",
+          "conversionPrice": "1/1",
+          "priceSources": ["discount"],
+          "exactShares": "4/1",
+          "shares": "4",
+          "shareResidual": "0/1",
+          "moneyResidual": "0/1"
+        },
+        {
+          "noteId": "E",
+          "accruedInterest": "0/1",
+          "unconvertedInterest": "0/1",
+          "conversionBasis": "1/10",
+          "conversionPrice": "2/1",
+          "priceSources": ["round"],
+          "exactShares": "1/20",
+          "shares": "0",
+          "shareResidual": "1/20",
+          "moneyResidual": "1/10"
+        }
+      ],
+      "holders": {
+        "founder": "150",
+        "new-holder": "9",
+        "shared": "40"
+      },
+      "classes": {
+        "common": "180",
+        "note-preferred": "14",
+        "option": "20",
+        "preferred": "5"
+      },
+      "classPrices": [
+        {
+          "classId": "note-preferred",
+          "status": "uniform",
+          "amount": "1/1",
+          "sources": ["B 1/1", "C 1/1"]
+        },
+        {
+          "classId": "preferred",
+          "status": "mixed",
+          "amount": null,
+          "sources": ["A 2/1", "D 1/1", "cash 2/1"]
+        }
+      ],
+      "convertedShares": "19",
+      "closingShares": "219",
+      "afterCashShares": "224",
+      "founderPercent": "5000/73"
+    }
+  },
+  {
+    "name": "Recurring post-money price and exact cap and discount tie",
+    "derivation": "Post-money 4 USD less 2 USD of cash gives 2 USD pre-money. Three pricing shares give 2/3 USD per share, so 2 USD converts into 3 shares exactly. Rounding the price first to 0.67 USD would issue 2. A 25% discount and a 3 USD cap over 6 shares both yield 1/2 USD. A 1.10 USD note receives 3 shares under ceil with signed residuals of -4/5 share and -2/5 USD. At exit the three 2/3 USD notes and three 2/3 USD cash shares have a 4 USD preference and the three 1/2 USD shares have a 1.50 USD preference.",
+    "round": {
+      "basis": "post-money",
+      "valuation": "4",
+      "baseCash": "2",
+      "price": "2/3",
+      "cashShares": "3"
+    },
+    "opening": {
+      "founder": "3",
+      "shared": "0",
+      "pool": "0"
+    },
+    "notes": [
+      {
+        "noteId": "B",
+        "holderId": "new-holder",
+        "classId": "note-preferred",
+        "principal": "1.1",
+        "annualRate": "0",
+        "interestTreatment": "convert",
+        "cap": {
+          "valuation": {
+            "amount": "3",
+            "currency": "USD"
+          },
+          "capitalizationShares": "6"
+        },
+        "discountRate": "0.25",
+        "priceChoice": "lowest",
+        "shareRounding": "ceil"
+      },
+      {
+        "noteId": "A",
+        "holderId": "shared",
+        "classId": "preferred",
+        "principal": "2",
+        "annualRate": "0",
+        "interestTreatment": "convert",
+        "cap": null,
+        "discountRate": null,
+        "priceChoice": "round",
+        "shareRounding": "floor"
+      }
+    ],
+    "expected": {
+      "conversions": [
+        {
+          "noteId": "A",
+          "accruedInterest": "0/1",
+          "unconvertedInterest": "0/1",
+          "conversionBasis": "2/1",
+          "conversionPrice": "2/3",
+          "priceSources": ["round"],
+          "exactShares": "3/1",
+          "shares": "3",
+          "shareResidual": "0/1",
+          "moneyResidual": "0/1"
+        },
+        {
+          "noteId": "B",
+          "accruedInterest": "0/1",
+          "unconvertedInterest": "0/1",
+          "conversionBasis": "11/10",
+          "conversionPrice": "1/2",
+          "priceSources": ["cap", "discount"],
+          "exactShares": "11/5",
+          "shares": "3",
+          "shareResidual": "-4/5",
+          "moneyResidual": "-2/5"
+        }
+      ],
+      "holders": {
+        "founder": "3",
+        "new-holder": "3",
+        "shared": "3"
+      },
+      "classes": {
+        "common": "3",
+        "note-preferred": "3",
+        "option": "0",
+        "preferred": "3"
+      },
+      "classPrices": [
+        {
+          "classId": "note-preferred",
+          "status": "uniform",
+          "amount": "1/2",
+          "sources": ["B 1/2"]
+        },
+        {
+          "classId": "preferred",
+          "status": "uniform",
+          "amount": "2/3",
+          "sources": ["A 2/3", "cash 2/3"]
+        }
+      ],
+      "convertedShares": "6",
+      "closingShares": "9",
+      "afterCashShares": "12",
+      "founderPercent": "100/3"
+    }
+  }
+]
