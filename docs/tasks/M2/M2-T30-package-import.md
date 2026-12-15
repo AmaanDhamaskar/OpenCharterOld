@@ -16,7 +16,7 @@ Let authorized users propose a bounded official package and review the validated
 
 ## Scope
 
-Web Equity import flow, request adapter, fixtures, tests and docs/ocf-import.md. Only use the approved posting path. No generic attachment parser.
+Web Equity import flow, request adapter, fixtures, tests and docs/ocf-import.md. Include the T29 authorized queue’s submission ID display and tests for reconciliation. Only use the approved posting path. No generic attachment parser.
 
 Work only in these areas, their tests and directly related documentation. Follow [decision 0013](../../decisions/0013-equity-boundaries.md) and the [product requirements](../../PRODUCT.md). Do not edit applied migrations, other tasks’ code, review files or the build ledger.
 
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #216 at 114dafb. Hosted run 49535883236 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 requested changes to distinguish invalid packages from uncertain submissions and reconcile the exact submission after cancellation or acknowledgement loss. Fix queued pending transport and retry analysis.
+
+- changes_requested — Allow the current T29 administrator queue to display each exact submission ID alongside its request ID. Use T69 on the verified snapshot before dispatch to distinguish invalid history without trusting HTTP errors. Keep post-dispatch uncertainty, bind explicit retries to the same input and selection across reloads and cover live cancellation and acknowledgement loss.
