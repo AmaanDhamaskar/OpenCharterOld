@@ -285,7 +285,7 @@ it("fails stale, duplicate, unsupported, unresolved and overspent histories", ()
   ).toMatchObject({ code: "stock_overspend" });
 });
 
-function warrant(automatic: boolean) {
+function warrant(automatic: boolean, stockClassId = "common") {
   const price = { currency: "USD", amount: "1.25" };
   const trigger: OcfJsonObject = automatic
     ? {
@@ -312,7 +312,7 @@ function warrant(automatic: boolean) {
         ...trigger,
         conversion_right: {
           type: "WARRANT_CONVERSION_RIGHT",
-          converts_to_stock_class_id: "common",
+          converts_to_stock_class_id: stockClassId,
           conversion_mechanism: {
             type: "FIXED_AMOUNT_CONVERSION",
             converts_to_quantity: "5",
@@ -382,18 +382,70 @@ it("reports and resolves the previously open automatic warrant settlement", () =
   });
 });
 
-it("reports the golden ratio adjustment on the class and outstanding security", () => {
+it("reports a ratio-only proposal across all affected diluted positions", () => {
   const records = classHistory.records as unknown as readonly OcfJsonObject[];
   const preferred = records.find(({ id }) => id === "preferred")!;
   const adjustment = records.find(({ id }) => id === "adjust-ratio")!;
+  const settlementDate = "2024-03-03";
+  const plan = {
+    id: "preferred-plan",
+    object_type: "STOCK_PLAN",
+    plan_name: "Fictional preferred plan",
+    initial_shares_reserved: "12",
+    stock_class_ids: ["preferred"],
+  };
+  const price = { amount: "1.00", currency: "USD" };
   const head = snapshot([
     issuer,
     common,
     preferred,
     holder("founder"),
+    stock("common-lot", "3"),
     { ...stock("preferred-lot", "3"), stock_class_id: "preferred" },
+    {
+      ...warrant(false, "preferred"),
+      warrant_expiration_date: "2024-03-04",
+    },
+    plan,
+    {
+      ...plan,
+      id: "mixed-plan",
+      stock_class_ids: ["common", "preferred"],
+    },
+    {
+      id: "issue-rsu",
+      object_type: "TX_EQUITY_COMPENSATION_ISSUANCE",
+      security_id: "rsu",
+      stakeholder_id: "founder",
+      custom_id: "rsu",
+      date: dates.as_of,
+      stock_plan_id: plan.id,
+      compensation_type: "RSU",
+      early_exercisable: false,
+      expiration_date: null,
+      security_law_exemptions: [],
+      termination_exercise_windows: [],
+      quantity: "5",
+      vestings: [
+        { date: dates.as_of, amount: "3" },
+        { date: "2024-05-01", amount: "2" },
+      ],
+    },
+    {
+      id: "release",
+      object_type: "TX_EQUITY_COMPENSATION_RELEASE",
+      date: later,
+      security_id: "rsu",
+      quantity: "3",
+      release_price: price,
+      settlement_date: settlementDate,
+      resulting_security_ids: ["delivery"],
+    },
+    { ...stock("delivery", "3", settlementDate), stock_class_id: "preferred" },
   ]);
   const result = accepted(preview(native([adjustment], "1"), head));
+  expect(result.addedObjectIds).toEqual(["adjust-ratio"]);
+  expect(result.asOf).toBe(settlementDate);
   const before = {
     sourceId: "preferred",
     ratio: classHistory.expected.conversionBefore.ratio,
@@ -419,30 +471,70 @@ it("reports the golden ratio adjustment on the class and outstanding security", 
       },
     },
   ]);
+  const conversion = (
+    mechanism: typeof before,
+    equivalent: string,
+    roundedShares: string,
+  ) => ({
+    kind: "known",
+    basisClassId: "common",
+    equivalent,
+    roundedShares,
+    mechanism,
+  });
+  const stockEffect = {
+    before: {
+      shares: "3",
+      conversion: conversion(
+        before,
+        "9/2",
+        classHistory.expected.conversionBefore.shares,
+      ),
+    },
+    after: {
+      shares: "3",
+      conversion: conversion(
+        after,
+        "3/2",
+        classHistory.expected.conversionAfter.shares,
+      ),
+    },
+  };
   expect(result.effects.securities).toMatchObject([
+    { id: "delivery", ...stockEffect },
+    { id: "preferred-lot", ...stockEffect },
     {
-      id: "preferred-lot",
+      id: "rsu",
+      before: { shares: "2", conversion: conversion(before, "3", "3") },
+      after: { shares: "2", conversion: conversion(after, "1", "1") },
+    },
+    {
+      id: "warrant",
       before: {
-        shares: "3",
-        conversion: {
-          basisClassId: "common",
-          equivalent: "9/2",
-          roundedShares: classHistory.expected.conversionBefore.shares,
-          mechanism: before,
-        },
+        quantity: { kind: "exact", shares: "5" },
+        conversion: conversion(before, "15/2", "7"),
       },
       after: {
-        shares: "3",
-        conversion: {
-          basisClassId: "common",
-          equivalent: "3/2",
-          roundedShares: classHistory.expected.conversionAfter.shares,
-          mechanism: after,
-        },
+        quantity: { kind: "exact", shares: "5" },
+        conversion: conversion(after, "5/2", "3"),
       },
     },
   ]);
-  expect(result.effects.plans).toEqual([]);
+  expect(result.effects.plans).toMatchObject([
+    {
+      id: "preferred-plan",
+      before: {
+        availableShares: "7",
+        availableStockClassId: "preferred",
+        availableConversion: conversion(before, "21/2", "10"),
+      },
+      after: {
+        availableShares: "7",
+        availableStockClassId: "preferred",
+        availableConversion: conversion(after, "7/2", "4"),
+      },
+    },
+  ]);
   expect(result.effects.authorizations).toEqual([]);
 });
 

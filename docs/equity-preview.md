@@ -44,10 +44,19 @@ absent in that revision.
 `effects.stockClassConversions` shows each affected class's original and
 current conversion rights and latest ratio adjustment, with target class
 IDs, exact ratios, rounding, prices and source object IDs. The affected
-outstanding stock positions in `effects.securities` show the reporting
-basis class, exact common-share equivalent, rounded shares and mechanism
-when the terms establish one reporting basis. An unavailable reporting
-basis carries its reason.
+outstanding stock, awards and fixed-quantity warrants in `effects.securities`
+use the same reporting basis as the fully diluted cap table. Their
+`conversion` shows the basis class, exact common-share equivalent, rounded
+shares and conversion mechanism, or the reason that basis is unavailable.
+`effects.plans` uses `availableStockClassId` and `availableConversion` for
+available reserves with a single assigned class. The conversion is null for
+shares already in the reporting class and when there is no eligible known
+share quantity and class.
+
+The comparison date includes every recorded award settlement date. Award
+deliveries due on or before that date must have matching stock issuances.
+Their equivalents appear under the resulting stock security IDs, and the
+award reflects its remaining balance.
 
 A prior warrant with an automatic settlement due on or before the comparison
 date appears with status `settlement-unresolved` and its `settlementDate` when

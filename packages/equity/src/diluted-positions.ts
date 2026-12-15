@@ -187,8 +187,8 @@ export function percentageOfRatio(part: bigint, whole: bigint): ExactValue {
   return ExactValue.fromRatio(numerator / divisor, denominator / divisor);
 }
 
-/** Reconcile the checked replay results of one ledger revision and cutoff. */
-export function buildDilutedPositions(
+/** Collect the dilution entries at the checked replay cutoff. */
+export function collectDilutedPositions(
   instruments: Instruments,
   { awardVesting, plans, warrants }: Replays,
 ) {
@@ -314,6 +314,17 @@ export function buildDilutedPositions(
     });
   }
 
+  entries.sort((left, right) => compareText(left.id, right.id));
+  return { asOf, entries, replayProblems, conversionBasis: basis };
+}
+
+/** Reconcile the checked replay results of one ledger revision and cutoff. */
+export function buildDilutedPositions(
+  instruments: Instruments,
+  replays: Replays,
+) {
+  const { asOf, entries, replayProblems, conversionBasis } =
+    collectDilutedPositions(instruments, replays);
   const unpricedInstruments = instruments.convertibles.outstanding.map(
     ({ issuance, originalIssuance, principal }) =>
       Object.freeze({
@@ -325,7 +336,6 @@ export function buildDilutedPositions(
       }),
   );
 
-  entries.sort((left, right) => compareText(left.id, right.id));
   return Object.freeze({
     asOf,
     ...summarizePositionEntries(entries, replayProblems.length > 0),
@@ -333,7 +343,7 @@ export function buildDilutedPositions(
       replayProblems.map((item) => Object.freeze(item)),
     ),
     unpricedInstruments: Object.freeze(unpricedInstruments),
-    conversionBasis: basis,
+    conversionBasis,
   });
 }
 

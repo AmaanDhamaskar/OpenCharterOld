@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { buildConversionBasis } from "./conversion-basis.ts";
+import { collectDilutedPositions } from "./diluted-positions.ts";
 import { exactShareText } from "./ledger-check-capacity.ts";
 import { compareText } from "./ocf/replay-order.ts";
 import { recordField, textField } from "./ocf/relationship-types.ts";
@@ -72,11 +72,12 @@ function classConversions(replay: PostingReplay) {
   });
 }
 
-type ReportingQuantity = ReturnType<
-  ReturnType<typeof buildConversionBasis>["quantityForClass"]
->;
+type DilutedEntry = ReturnType<
+  typeof collectDilutedPositions
+>["entries"][number];
 
-function stockConversion(quantity: ReportingQuantity) {
+function reportingConversion(quantity?: DilutedEntry["reportingQuantity"]) {
+  if (!quantity) return null;
   if (quantity.kind === "unavailable") {
     return Object.freeze({
       kind: quantity.kind,
@@ -114,37 +115,45 @@ function warrantPosition({
 
 function positions({
   instruments,
+  plans,
   vesting,
   warrants,
   unresolvedWarrants,
 }: PostingReplay) {
+  const { entries, conversionBasis } = collectDilutedPositions(instruments, {
+    awardVesting: { ok: true, value: vesting.awards },
+    plans: { ok: true, value: plans },
+    warrants: { ok: true, value: warrants },
+  });
+  const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
   const stockVesting = new Map(
     vesting.current.map(({ position, vesting }) => [
       position.securityId,
       vesting,
     ]),
   );
-  const basis = buildConversionBasis(instruments.stock);
-  const stock = basis.positions.map(({ position, quantity: converted }) => {
-    const { issuance, stockClassId, quantity } = position;
-    const restriction = stockVesting.get(issuance.security_id);
-    return {
-      ...identity(issuance),
-      kind: "stock",
-      stockClassId,
-      shares: String(quantity),
-      conversion: stockConversion(converted),
-      vesting:
-        restriction?.kind === "resolved"
-          ? Object.freeze({
-              kind: "resolved",
-              vestedShares: exactShareText(restriction.vestedQuantity),
-              unvestedShares: exactShareText(restriction.unvestedQuantity),
-            } as const)
-          : restriction && Object.freeze({ ...restriction }),
-    } as const;
-  });
-  return [
+  const stock = conversionBasis.positions.map(
+    ({ position, quantity: converted }) => {
+      const { issuance, stockClassId, quantity } = position;
+      const restriction = stockVesting.get(issuance.security_id);
+      return {
+        ...identity(issuance),
+        kind: "stock",
+        stockClassId,
+        shares: String(quantity),
+        conversion: reportingConversion(converted),
+        vesting:
+          restriction?.kind === "resolved"
+            ? Object.freeze({
+                kind: "resolved",
+                vestedShares: exactShareText(restriction.vestedQuantity),
+                unvestedShares: exactShareText(restriction.unvestedQuantity),
+              } as const)
+            : restriction && Object.freeze({ ...restriction }),
+      } as const;
+    },
+  );
+  const securities = [
     ...stock,
     ...(["outstanding", "expired"] as const).flatMap((status) =>
       vesting.awards[status].map((position) => {
@@ -154,6 +163,9 @@ function positions({
           stockClassId: position.award.stockClassId,
           stockPlanId: position.award.stockPlanId,
           shares: String(position.award.quantity),
+          conversion: reportingConversion(
+            entriesById.get(position.award.issuance.id)?.reportingQuantity,
+          ),
           vestedShares: exactShareText(position.vestedQuantity),
           unvestedShares: exactShareText(position.unvestedQuantity),
           exercisableShares: String(position.exercisableQuantity),
@@ -173,25 +185,32 @@ function positions({
     ...(["outstanding", "expired"] as const).flatMap((status) =>
       warrants[status].map((position) => ({
         ...warrantPosition(position),
+        conversion: reportingConversion(
+          entriesById.get(position.issuance.id)?.reportingQuantity,
+        ),
         status,
       })),
     ),
     ...unresolvedWarrants.map(({ position, settlementDate }) => ({
       ...warrantPosition(position),
+      conversion: null,
       status: "settlement-unresolved" as const,
       settlementDate,
     })),
   ];
-}
-
-function plans(replay: PostingReplay) {
-  return replay.plans.map((item) => ({
-    id: item.plan.id,
-    authorizedShares: String(item.authorized),
-    committedShares: String(item.committed),
-    availableShares: String(item.available),
-    sourceId: item.authorizationSourceId,
-  }));
+  const planPositions = plans.map((item) => {
+    const entry = entriesById.get(item.plan.id);
+    return {
+      id: item.plan.id,
+      authorizedShares: String(item.authorized),
+      committedShares: String(item.committed),
+      availableShares: String(item.available),
+      availableStockClassId: entry?.stockClassId ?? null,
+      availableConversion: reportingConversion(entry?.reportingQuantity),
+      sourceId: item.authorizationSourceId,
+    };
+  });
+  return { securities, plans: planPositions };
 }
 
 type Terms = ReturnType<
@@ -247,9 +266,14 @@ export function postingEffects(
   before: PostingReplay | undefined,
   after: PostingReplay,
 ) {
+  const priorPositions = before && positions(before);
+  const nextPositions = positions(after);
   return Object.freeze({
-    securities: changes(before ? positions(before) : [], positions(after)),
-    plans: changes(before ? plans(before) : [], plans(after)),
+    securities: changes(
+      priorPositions?.securities ?? [],
+      nextPositions.securities,
+    ),
+    plans: changes(priorPositions?.plans ?? [], nextPositions.plans),
     stockClassConversions: changes(
       before ? classConversions(before) : [],
       classConversions(after),
