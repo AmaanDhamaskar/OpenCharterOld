@@ -263,8 +263,7 @@ function Confirmation({
         <div role="alert" className="grid gap-2 wrap-anywhere">
           <p>{`Submission unconfirmed. Submission ${outcome.submissionId}.`}</p>
           <p>
-            Retry the same submission from this preview. You can also check
-            its status after returning to setup in this tab.
+            Retry this submission or check its status when you return to setup.
           </p>
           {outcome.retryFailed && (
             <p>The retry could not confirm the original submission.</p>

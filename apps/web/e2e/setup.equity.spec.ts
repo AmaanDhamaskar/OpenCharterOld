@@ -44,9 +44,13 @@ async function submittedRequest(page: Page) {
   return request;
 }
 
-async function interceptFirstAcknowledgement(page: Page) {
+async function interceptFirstAcknowledgement(
+  page: Page,
+  replyAfterNavigation = false,
+) {
   const attempt = {
     recorded: false,
+    replied: false,
     submissions: 0,
     references: [] as { key: string; id: string | null }[],
   };
@@ -70,12 +74,18 @@ async function interceptFirstAcknowledgement(page: Page) {
       const response = await route.fetch({ timeout: 45_000 });
       try {
         attempt.recorded = response.ok();
-        await route.abort();
+        if (replyAfterNavigation) {
+          await page.waitForURL("**/equity");
+          await route.fulfill({ response });
+        } else {
+          await route.abort();
+        }
+        attempt.replied = true;
       } finally {
         await response.dispose();
       }
     } catch (error) {
-      await route.abort();
+      if (!attempt.replied) await route.abort();
       throw error;
     }
   });
@@ -448,6 +458,65 @@ test("setup retries a lost acknowledgement", async ({
     `),
   ).toBe("1");
   expect(new URL(page.url()).search).toBe("");
+});
+
+test("setup retains the reference when navigating during submission", async ({
+  page,
+  createCompany,
+  createUser,
+  authEnvironment,
+}) => {
+  test.setTimeout(100_000);
+  const companyId = await createCompany("Fictional Pending Setup Company");
+  const member = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["equity"],
+  });
+  await signIn(page, member);
+  await page.goto(setupPath);
+  await fillIssuer(page, "Fictional Delayed Issuer");
+  await preview(page);
+
+  const attempt = await interceptFirstAcknowledgement(page, true);
+  await page.getByRole("button", { name: "Submit for review" }).press("Enter");
+  await expect.poll(() => attempt.recorded, { timeout: 45_000 }).toBe(true);
+  await expect(
+    page.getByRole("status").filter({ hasText: "Submitting the proposal" }),
+  ).toBeVisible();
+  expect(attempt.replied).toBe(false);
+  const submissionId = attempt.references[0]?.id;
+  expect(submissionId).toMatch(/^[a-f0-9-]{36}$/u);
+
+  // A document navigation can interrupt the pending server action.
+  await page.goto("/equity");
+  await expect.poll(() => attempt.replied).toBe(true);
+  await page.goto(setupPath);
+  await page.reload();
+  const recovered = page.getByRole("region", {
+    name: "Recover setup submission",
+  });
+  await expect(
+    recovered.getByText(`Submission ${submissionId}.`, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Preview proposal" }),
+  ).toHaveCount(0);
+  expect(attempt.submissions).toBe(1);
+
+  const { query } = authEnvironment;
+  const requestId = query(`
+    select id from public.equity_proposals where company_id = '${companyId}';
+  `);
+  expect(requestId).toMatch(/^[a-f0-9-]{36}$/u);
+  await recovered
+    .getByRole("button", { name: "Check submission status" })
+    .press("Enter");
+  const receipt = recovered.getByRole("status");
+  await expect(receipt).toContainText(
+    "The proposal is recorded and awaiting an administrator decision.",
+  );
+  await expect(receipt).toContainText(`Request ${requestId}.`);
 });
 
 test("setup recovers a lost acknowledgement after posting", async ({
