@@ -35,7 +35,7 @@ a narrow public API from `src/index.ts`.
 
 ## 3. Data model (outline)
 
-Tenant tables use `company_id` and RLS. Mutable records generally carry `id`, `created_at`,
+Every table carries `company_id` and uses RLS. Mutable records generally carry `id`, `created_at`,
 `updated_at` and `created_by`. The immutable Equity journals use operation-specific identity and
 time fields.
 
@@ -182,9 +182,9 @@ saves through a restricted RPC. Reopening uses an audited owner read and the ver
 OCF prefix. Simulations, saves, comparisons and shares have no ledger write path.
 [Private scenario storage](private-scenarios.md) · [Owner replay](private-scenario-reader.md) · [Scenario migration](../supabase/migrations/20261201003000_private_scenarios.sql)
 
-An owner requests a share for one named, signed-in recipient with an existing Equity grant. An
-admin approves the exact scenario, recipient, grant versions and expiry. The link carries only the
-company and request IDs. The [server share reader](../apps/web/lib/equity/shared-scenario-reader.ts)
+The private schema holds the share request and decision journals. An owner requests a share for
+one named, signed-in recipient with an existing Equity grant. An admin approves the exact
+scenario, recipient, grant versions and expiry. The link carries only the company and request IDs. The [server share reader](../apps/web/lib/equity/shared-scenario-reader.ts)
 requires the recipient's session and rechecks the recorded owner, recipient and approver grants,
 expiry and revocation through audited reads. It supplies the saved envelope and verified historical
 prefix for server-side replay. A recipient view renders only the approved read-only result and

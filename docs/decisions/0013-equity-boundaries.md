@@ -33,7 +33,7 @@ approval boundary.
 
 The journal gives readers a complete immutable revision to verify and leaves the original OCF
 objects available for export and deterministic replay. Import provenance belongs to the posted
-revision and its approved manifest. M8's Carta mirror keeps its own external ledger of record.
+revision and its approved manifest. Carta remains the ledger of record in M8 mirror mode.
 Downloads require committed authorization for the exact verified head. Scenarios keep versioned
 inputs outside the posting path and replay the saved historical prefix. A share requires a
 recorded admin decision, current authority and an authenticated recipient. Deployers verify
