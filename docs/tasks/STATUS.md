@@ -177,7 +177,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Use T77 for authenticated proposal submission. The browser must preserve exact package bytes. |
 | [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Honor T82 export bounds. Use whole-second UTC generated_at for native additions after an import to keep retained metadata within its verified limit. |
 | [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Use T109 for server-side setup builders and T77 for submission. Recheck current directory and ledger selection before staging. |
-| [M2-T33](M2/M2-T33-native-issuance.md) | Enter stock, award and financing issuance proposals | todo | `task/M2-T33-native-issuance` | 0 | Wait for T32, T24. |
+| [M2-T33](M2/M2-T33-native-issuance.md) | Enter stock, award and financing issuance proposals | todo | `task/M2-T33-native-issuance` | 0 | Use T111 for OCF construction. T33 owns accessible forms, exact evidence version selection, live authority, T77 review submission and browser verification. |
 | [M2-T34](M2/M2-T34-native-changes.md) | Enter security lifecycle, plan and vesting changes | todo | `task/M2-T34-native-changes` | 0 | Wait for T33. |
 | [M2-T35](M2/M2-T35-equity-dashboard.md) | Show as-of cap tables, checks and completed financings | todo | `task/M2-T35-equity-dashboard` | 0 | Show T73 authorized exact evidence and individual missing-link findings. Keep the whole view unavailable on incomplete reads. |
 | [M2-T36](M2/M2-T36-plans-and-grants.md) | Present vesting, equity pools and grant review | todo | `task/M2-T36-plans-and-grants` | 0 | Wait for T18, T19, T21, T35. |
@@ -255,6 +255,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T108](M2/M2-T108-holder-instruments.md) | Check exact holder instrument references against independent vault authority | todo | `task/M2-T108-holder-instruments` | 0 | T38 keeps the full ledger private and returns no document links. T39 needs a separate current check for its holder-specific links. |
 | [M2-T109](M2/M2-T109-setup-builders.md) | Build validated native OCF setup objects for web proposals | in_progress | `task/M2-T109-setup-builders` | 0 | Assigned T32 setup construction and strict schema tests. Use only existing APIs. Keep staging and authority in the caller. |
 | [M2-T110](M2/M2-T110-scenario-share-client.md) | Bind scenario share requests and decisions to exact committed receipts | todo | `task/M2-T110-scenario-share-client` | 0 | Separate T45 human confirmation UI from T43 secure calls and T106 outcome verification. |
+| [M2-T111](M2/M2-T111-issuance-builders.md) | Build native OCF issuances and completed financing records | todo | `task/M2-T111-issuance-builders` | 0 | Keep T33 presentation and evidence selection separate from constructing issuance records. |
 
 ## Local verification environment
 
