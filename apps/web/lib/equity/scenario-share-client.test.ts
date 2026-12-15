@@ -76,8 +76,11 @@ const approved = {
   eligible_to_open: true,
 };
 
+const revoked = { ...pending, revocation: decision(owner) };
+
 const auth = vi.mocked(getEquityLedgerSession);
 const fetchMock = vi.fn<typeof fetch>();
+const beforeMembershipResponse = vi.fn<() => void>();
 let actor: typeof owner;
 let grant: {
   company_id: string;
@@ -90,7 +93,7 @@ let grant: {
 let rpc: (operation: string) => Response | Promise<Response>;
 let bearer: string;
 let companyId: string;
-let receipt: typeof pending | typeof approved;
+let receipt: typeof pending | typeof approved | typeof revoked;
 
 function sessionAs(current: typeof owner, role = "member") {
   actor = current;
@@ -164,10 +167,12 @@ beforeEach(() => {
     if (endpoint.pathname === "/rest/v1/memberships") {
       expect(endpoint.searchParams.get("user_id")).toBe("eq." + actor.userId);
       expect(endpoint.searchParams.get("company_id")).toBe("eq." + companyId);
-      return json([grant], {
+      const response = json([grant], {
         "Content-Range": "0-0/1",
         "Preference-Applied": "timezone=UTC, count=exact",
       });
+      beforeMembershipResponse();
+      return response;
     }
     return rpc(endpoint.pathname.split("/").at(-1) ?? "");
   });
@@ -347,6 +352,61 @@ describe("scenario share management", () => {
     },
   );
 
+  describe.each([
+    {
+      change: "workspace",
+      code: "forbidden",
+      updateSession: () => {
+        companyId = id(10);
+      },
+    },
+    {
+      change: "bearer",
+      code: "unauthenticated",
+      updateSession: () => {
+        bearer += "-rotated";
+      },
+    },
+  ])("final grant read with a new $change", ({ code, updateSession }) => {
+    it("blocks mutation dispatch", async () => {
+      beforeMembershipResponse
+        .mockImplementationOnce(() => {})
+        .mockImplementationOnce(updateSession);
+
+      await expect(recordScenarioShare(request)).rejects.toMatchObject({
+        code,
+      });
+      expect(operations()).toEqual([]);
+    });
+
+    it("blocks release of an admin review", async () => {
+      sessionAs(admin, "admin");
+      beforeMembershipResponse
+        .mockImplementationOnce(() => {})
+        .mockImplementationOnce(updateSession);
+
+      await expect(reviewScenarioShare(selection)).rejects.toMatchObject({
+        code,
+      });
+      expect(operations()).toEqual(["review_scenario_share"]);
+    });
+
+    it("blocks release of a verified outcome after dispatch", async () => {
+      beforeMembershipResponse
+        .mockImplementationOnce(() => {})
+        .mockImplementationOnce(() => {})
+        .mockImplementationOnce(updateSession);
+
+      await expect(recordScenarioShare(request)).resolves.toEqual({
+        status: "unknown",
+      });
+      expect(operations()).toEqual([
+        "request_scenario_share",
+        "read_scenario_share_receipt",
+      ]);
+    });
+  });
+
   it.each(["expired", "revoked", "approved"])(
     "does not dispatch approval for an %s request",
     async (state) => {
@@ -423,6 +483,87 @@ describe("scenario share management", () => {
         "request_scenario_share",
         "read_scenario_share_receipt",
       ]);
+    },
+  );
+
+  it.each([
+    {
+      action: "request",
+      attempt: request,
+      mutation: "request_scenario_share",
+      priorReads: [],
+      committed: {
+        ...pending,
+        request: { ...stored, expires_at: "2099-12-01T12:00:00.000001Z" },
+      },
+    },
+    {
+      action: "revocation",
+      attempt: revoke,
+      mutation: "revoke_scenario_share",
+      priorReads: ["read_scenario_share_receipt"],
+      committed: revoked,
+    },
+  ])(
+    "recovers a committed $action after losing the response",
+    async ({ attempt, mutation, priorReads, committed }) => {
+      rpc = (operation) => {
+        if (operation !== mutation) return defaultRpc(operation);
+        receipt = committed;
+        return Promise.reject(new Error("synthetic transport failure"));
+      };
+
+      await expect(recordScenarioShare(attempt)).resolves.toEqual({
+        status: "unknown",
+      });
+      expect(operations()).toEqual([...priorReads, mutation]);
+
+      fetchMock.mockClear();
+      await expect(
+        recoverScenarioShare({ actor: owner, attempt }),
+      ).resolves.toEqual({ status: "verified", receipt: committed });
+      expect(operations()).toEqual(["read_scenario_share_receipt"]);
+    },
+  );
+
+  it.each([
+    { description: "an absent request receipt", attempt: request, data: null },
+    {
+      description: "a substituted request receipt",
+      attempt: request,
+      data: {
+        ...pending,
+        request: {
+          ...stored,
+          recipient_membership_updated_at: "2020-12-01T12:00:00.654322Z",
+        },
+      },
+    },
+    { description: "an absent revocation receipt", attempt: revoke, data: null },
+    {
+      description: "a receipt with no revocation",
+      attempt: revoke,
+      data: pending,
+    },
+    {
+      description: "a substituted revocation",
+      attempt: revoke,
+      data: {
+        ...revoked,
+        revocation: {
+          ...revoked.revocation,
+          membership_updated_at: "2020-12-01T12:00:00.123457Z",
+        },
+      },
+    },
+  ])(
+    "leaves $description unknown during recovery",
+    async ({ attempt, data }) => {
+      rpc = () => json(data);
+      await expect(
+        recoverScenarioShare({ actor: owner, attempt }),
+      ).resolves.toEqual({ status: "unknown" });
+      expect(operations()).toEqual(["read_scenario_share_receipt"]);
     },
   );
 

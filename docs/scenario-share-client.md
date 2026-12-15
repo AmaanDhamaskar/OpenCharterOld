@@ -3,9 +3,11 @@
 T45 server handlers can import the share adapter from
 `apps/web/lib/equity/scenario-share-client.ts`. Supply the current verified user's
 `{ companyId, userId, membershipId, membershipUpdatedAt }` as `actor`. Each call
-verifies the current workspace, user and exact grant. Keep the actor and displayed
-scope in trusted server state across confirmation. Accept the human's explicit
-confirmation of that selection before calling the adapter to record it.
+verifies the current workspace, user and exact grant. Before dispatching a mutation
+or returning metadata, the adapter verifies the original bearer and active workspace
+again after reading the current grant. Keep the actor and displayed scope in trusted
+server state across confirmation. Accept the human's explicit confirmation of that
+selection before calling the adapter to record it.
 
 ## Prepare and confirm
 

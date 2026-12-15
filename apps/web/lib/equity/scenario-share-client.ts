@@ -149,6 +149,8 @@ async function openAuthority(
       ) {
         throw new EquityLedgerReadError("changed");
       }
+      await session.verifyBearer();
+      await recheckSession();
       activity.checkActive();
     },
     rpc(
