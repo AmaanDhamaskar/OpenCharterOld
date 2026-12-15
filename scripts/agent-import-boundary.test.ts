@@ -7,6 +7,7 @@ import { expect, test } from "vitest";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const agent = "packages/agent";
 const worker = "apps/worker";
+const signing = "packages/signing";
 const providerSdk =
   /^(?:openai|ai|@anthropic-ai\/[^/]+|@google\/(?:genai|generative-ai)|@google-cloud\/(?:aiplatform|vertexai)|@langchain\/(?:openai|anthropic|google[^/]*|community)|@ai-sdk\/[^/]+)(?:\/|$)/;
 const modelRuntime = /^@langchain\/(?:core|langgraph(?:-[^/]+)?)(?:\/|$)/;
@@ -29,7 +30,10 @@ function deniedImport(path: string, specifier: string) {
   if (within(path, agent)) return false;
   if (within(path, worker) && target === "@opencharter/agent") return false;
 
+  const signingImport =
+    within(target, signing) || within(target, "@opencharter/signing");
   return (
+    (signingImport && !within(path, worker) && !within(path, signing)) ||
     within(target, agent) ||
     within(target, "@opencharter/agent") ||
     (!within(path, worker) &&
@@ -74,6 +78,7 @@ function sourceViolations(path: string, source: string) {
     if (
       !within(path, worker) &&
       !within(path, agent) &&
+      !within(path, signing) &&
       (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
       workerCredential.test(node.text)
     ) {
@@ -91,6 +96,7 @@ test.each([
     'import { StateGraph } from "@opencharter/agent";',
   ],
   ["apps/web/app/panel.tsx", 'import("@opencharter/agent/server");'],
+  ["apps/web/app/panel.tsx", 'import "@opencharter/signing";'],
   ["apps/web/app/panel.tsx", 'import type { T } from "@opencharter/agent";'],
   [
     "apps/web/lib/proxy.ts",
@@ -157,6 +163,15 @@ test.each([
     "worker credential reference",
   ]);
   expect(sourceViolations(worker + "/src/run.ts", source)).toEqual([]);
+});
+
+test("the signing package can load the worker's encryption key", () => {
+  expect(
+    sourceViolations(
+      signing + "/src/company-keys.ts",
+      "process.env.APP_ENCRYPTION_KEY;",
+    ),
+  ).toEqual([]);
 });
 
 test("workspace source and manifests respect the agent import boundary", () => {
