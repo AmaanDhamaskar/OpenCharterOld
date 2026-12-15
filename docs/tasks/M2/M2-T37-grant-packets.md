@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T37-grant-packets |
 | Base | milestone/M2 |
 | Depends on | T36, T24 |
@@ -24,6 +24,7 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 - [ ] Generate a deterministic draft from exact grant, holder, terms and sources. Require current admin review and approval before any signature request. Bind recipients, evidence and document versions. Prepare a tested adapter for M4 with a safe unavailable state until configured. Include a restricted stock 83(b) review reminder with reviewer role and source, no unsourced legal claim.
 - [ ] Test changed grant or evidence, stale or revoked authority, missing signer, denial, disabled handoff and idempotency. No automatic effect, ledger mutation or false delivered status.
+- [ ] For direct restricted stock with fixed-date terms and no inline installments, show the original lot’s exact dated tranches as shares in the draft and bind them to the reviewed packet. Verify those dates and amounts in a browser, preserving the treatment of pending, contingent and explicit installments.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
@@ -46,3 +47,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 assigned on PR #233 at 8ec8ffc. Reuse the original grant interpretation and verify the 12-option fixture showing 3 and 9 around the July 15 expiry.
 
 - in_review — PR #233 at cbc031e. Hosted run 49586069531 passed. Round 3 assigned after verifying award type, units and expiry. The 12-option fixture marks nine of the twelve options as scheduled after expiry.
+
+- changes_requested — Review 3. Orchestrator decision after reading the full diff — I verified that the packet checks direct stock eligibility but discards the original lot’s schedule. Extend the task to display that schedule so a reviewer can check dates and quantities before confirming.
