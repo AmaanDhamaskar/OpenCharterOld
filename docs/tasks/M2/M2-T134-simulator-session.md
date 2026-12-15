@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T134-simulator-session |
 | Base | milestone/M2 |
 | Depends on | T03, T40, T80, T120, T130 |
@@ -31,3 +31,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Split live authorization, exact opening and preset verification from T41 so the UI task can focus on accessible interactive controls and browser evidence.
+
+- in_progress — Assigned the T80 server session, verified T40 envelope and editable T03 Series A inputs. T41 owns the interactive controls.
