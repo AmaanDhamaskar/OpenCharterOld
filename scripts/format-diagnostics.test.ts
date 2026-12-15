@@ -71,6 +71,46 @@ describe("format diagnostics", () => {
     expect(readFileSync(join(root, "indentation.ts"), "utf8")).toBe(indented);
   });
 
+  it("applies plugin-free overrides to matching files", () => {
+    write(
+      ".prettierrc.json",
+      JSON.stringify({
+        plugins: [],
+        overrides: [
+          { files: "override.ts", options: { tabWidth: 4, plugins: [] } },
+        ],
+      }),
+    );
+    const source = "function example() {\n  return 1;\n}\n";
+    write("default.ts", source);
+    write("override.ts", source);
+    track("default.ts", "override.ts");
+
+    expect(formatDiagnostics()).toBe(
+      "override.ts:2 Check indentation, trailing whitespace, or line endings.\n",
+    );
+  });
+
+  it.each([
+    ["an external config reference", '"./external-config.json"'],
+    ["malformed JSON", '{"printWidth":'],
+    ["a null config", "null"],
+    ["an array config", "[]"],
+    ["root plugins", '{"plugins":["./formatter-plugin.json"]}'],
+    ["an invalid plugins value", '{"plugins":"./formatter-plugin.json"}'],
+    [
+      "override plugins for an unmatched file",
+      '{"overrides":[{"files":"untracked.ts","options":{"plugins":["./formatter-plugin.json"]}}]}',
+    ],
+    ["invalid overrides", '{"overrides":{}}'],
+  ])("rejects %s with a fixed message", (_name, config) => {
+    write(".prettierrc.json", config);
+    write("example.ts", "const value=1;\n");
+    track("example.ts");
+
+    expect(formatDiagnostics()).toBe("Formatting diagnostics unavailable.\n");
+  });
+
   it("omits unsafe, untracked, ignored, oversized, linked and malformed sources", () => {
     const unformatted = `const value="${fixtureText}";\n`;
     const ignoredPaths = [

@@ -70,6 +70,29 @@ function readSource(path, size) {
   }
 }
 
+function isPluginFree(options) {
+  return (
+    options !== null &&
+    typeof options === "object" &&
+    !Array.isArray(options) &&
+    (options.plugins === undefined ||
+      (Array.isArray(options.plugins) && options.plugins.length === 0))
+  );
+}
+
+function validateRootConfig(size) {
+  // Prettier accepts external config references and plugins as config values.
+  const config = JSON.parse(readSource(configPath, size) ?? "");
+  if (!isPluginFree(config)) throw new Error();
+  if (
+    config.overrides !== undefined &&
+    (!Array.isArray(config.overrides) ||
+      !config.overrides.every((override) => isPluginFree(override?.options)))
+  ) {
+    throw new Error();
+  }
+}
+
 function reportDifference(path, original, formatted) {
   const originalLines = original.split("\n");
   const formattedLines = formatted.split("\n");
@@ -85,9 +108,12 @@ function reportDifference(path, original, formatted) {
 }
 
 async function diagnose() {
-  if (![configPath, ".editorconfig", ...ignorePaths].every(regularFile)) {
+  const configEntry = regularFile(configPath);
+  if (!configEntry || ![".editorconfig", ...ignorePaths].every(regularFile)) {
     throw new Error();
   }
+  validateRootConfig(configEntry.size);
+
   const paths = trackedSources();
   const prettier = await import("prettier");
   let totalBytes = 0;

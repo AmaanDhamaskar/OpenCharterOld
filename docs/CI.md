@@ -61,13 +61,15 @@ pnpm exec prettier --write -- path/to/file.ts
 pnpm lint
 ```
 
-The diagnostic uses the root `.prettierrc.json`, EditorConfig settings and the root
-`.gitignore` and `.prettierignore`. It reads supported tracked text paths with safe
-repository-relative names and skips links, plugins and files Prettier cannot parse.
-It examines at most 2,000 candidates and formats up to 16 MiB total, with a 256 KiB
-limit per file and a one-minute CI timeout. The diagnostic logs locations and fixed
-hints, with no source excerpts or parser errors. The diagnostic makes no file changes
-or uploads, and adds no dependencies.
+The diagnostic validates the root `.prettierrc.json` as a JSON object before asking
+Prettier to resolve settings. It reports that diagnostics are unavailable for invalid
+configuration, external config references or plugins declared at the root or in an
+override. It uses EditorConfig settings and the root `.gitignore` and `.prettierignore`.
+It reads supported tracked text paths with safe repository-relative names and skips
+links and files Prettier cannot parse. It examines at most 2,000 candidates and formats
+up to 16 MiB total, with a 256 KiB limit per file and a one-minute CI timeout. It logs
+locations and fixed hints, with no source excerpts or parser errors. It makes no file
+changes or uploads, and adds no dependencies.
 
 ## Investor data and licences
 
