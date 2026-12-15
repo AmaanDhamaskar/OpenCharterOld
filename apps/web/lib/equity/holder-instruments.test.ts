@@ -456,8 +456,9 @@ describe("holder instrument discovery and delivery", () => {
     async (code) => {
       const found = await discover();
       const controller = new AbortController();
-      const reached = Promise.withResolvers<void>();
-      replies.push(receipt(first), vaultBytes, () => reached.resolve());
+      const reached = new Promise<void>((resolve) => {
+        replies.push(receipt(first), vaultBytes, () => resolve());
+      });
       if (code === "timeout")
         vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const pending = found.download(
@@ -466,7 +467,7 @@ describe("holder instrument discovery and delivery", () => {
         controller.signal,
       );
       const assertion = expectFailure(pending, code);
-      await reached.promise;
+      await reached;
       if (code === "timeout") await vi.advanceTimersByTimeAsync(30_000);
       else controller.abort(new Error("fixture cancellation details"));
       await assertion;
