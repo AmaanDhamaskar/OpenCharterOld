@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Assigned worker command handlers and complete T69 verification. Keep startup disabled until T28. Use T73 for posted evidence and validate the same proposal at execution.
 
 - in_review — PR #196 at b61a821. Hosted run 49502039008 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49502039008 passed. Verified complete preparation and approval checks, exact posting and lost receipt recovery. T28 registers the service after T114 and T116.
