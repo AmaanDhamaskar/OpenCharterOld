@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #217 at 10a16ca. Hosted run 49548422630 passed. Fresh round 2 review assigned for class identities, accessible errors, lost acknowledgements and live permission checks. PR #216 now supplies submission IDs in the milestone administrator queue.
 
 - changes_requested — PR #217 round 2 requires field validation for subdivision codes and navigation-safe recovery for potentially recorded submissions.
+
+- changes_requested — Fix 2 assigned at 10a16ca. Persist only scoped recovery metadata before submission. Test navigation and reload against the original request and correct an invalid subdivision.
