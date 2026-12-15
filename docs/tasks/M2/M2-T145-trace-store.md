@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T145-trace-store |
 | Base | milestone/M2 |
 | Depends on | T91 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — PR #234 job 152755058327 failed before starting root dev. The copied workspace reported an unexpected pnpm store location. T91 fixed a separate race in the dependency copy.
 
 - in_progress — Assigned the isolated pnpm store mismatch in the callback privacy test on the hosted runner. Preserve full trace and header checks.
+
+- in_review — PR #239 at 7ad51be. Hosted run 49605552512 passed. Independent review assigned after both development launches preserved the copied modules and left the alternate store unused.
