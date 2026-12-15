@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T116-active-equity-decisions |
 | Base | milestone/M2 |
 | Depends on | T22, T23, T24, T81, T88, T115, T122 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Checking only before a company lock cannot catch account changes during the wait. T115 covers read access.
 
 - todo — Use migration 03600 after T122. Verify live accounts after acquiring the company lock and before each decision or posting, including blocked concurrent calls.
+
+- in_progress — Sole migration executor assigned 03600 after T122. Cover T22, T88, T23 and T81 with real role and concurrency tests. Preserve approved receipt recovery.
