@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Scope extended. T94 returns a database row UUID and T107 returned only the OCF ID. Require both confirmed mapping and stakeholder row UUIDs in the private response. Compare to T94 on the server. T96 remains authoritative for the OCF ID. Keep the binding out of the browser.
 
 - in_review — PR #194 at 9067b6f. Hosted run 49500649707 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49500649707 passed. Confirmed same holder binding on both sides of the private read, exact position quantities and removal of private IDs before release.
