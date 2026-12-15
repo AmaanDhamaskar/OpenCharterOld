@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Assigned the equity server checks API. Reconcile current and historical findings with T20 and T95. Preserve approval and evidence distinctions.
 
 - in_review — PR #183 at 5600aa2. Hosted run 49486450854 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49486450854 passed. Round 1 verified exact pool, share and vesting findings and separate posting and consent checks. The civil cutoff selects transactions and the verified proposal supplies the posting decision.
