@@ -72,115 +72,120 @@ function isOpen(request: Request, path: string) {
   );
 }
 
-historyTest("Equity rechecks scope on router Back and Forward", async ({
-  page,
-  browser,
-  baseURL,
-  authEnvironment,
-  company,
-  createCompany,
-  createUser,
-}) => {
-  test.setTimeout(90_000);
-  const member = await createUser({
-    companyId: company.id,
-    role: "member",
-    workspaceScopes: ["record", "equity"],
-  });
-  await signIn(page, member);
-  await workspaceLink(page, "Equity").press("Enter");
-  const table = page.locator(capTable);
-  await expect(table).toBeVisible();
-  await page.evaluate(() => {
-    document.documentElement.dataset.equityHistory = "same-document";
-  });
-  await workspaceLink(page, "Inbox").press("Enter");
-  await expect(page).toHaveURL(/\/inbox$/u);
-  await expect(table).toHaveCount(0);
-
-  await page.evaluate((selector) => {
-    new MutationObserver(() => {
-      if (document.querySelector(selector)) {
-        document.documentElement.dataset.restoredCapTable = "present";
-      }
-    }).observe(document.body, { childList: true, subtree: true });
-  }, capTable);
-
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const dashboardUrl = (url: URL) => url.pathname === equity;
-  await page.route(dashboardUrl, async (route) => {
-    if (isOpen(route.request(), equity)) await held;
-    await route.continue();
-  });
-  try {
-    const read = page.waitForRequest((request) => isOpen(request, equity));
-    await page.goBack();
-    await read;
-    await expect(page.getByText("Opening Equity…")).toBeVisible();
+historyTest(
+  "The Equity dashboard rechecks access when Next restores it from browser history",
+  async ({
+    page,
+    browser,
+    baseURL,
+    authEnvironment,
+    company,
+    createCompany,
+    createUser,
+  }) => {
+    test.setTimeout(90_000);
+    const member = await createUser({
+      companyId: company.id,
+      role: "member",
+      workspaceScopes: ["record", "equity"],
+    });
+    await signIn(page, member);
+    await workspaceLink(page, "Equity").press("Enter");
+    const table = page.locator(capTable);
+    await expect(table).toBeVisible();
+    await page.evaluate(() => {
+      document.documentElement.dataset.equityHistory = "same-document";
+    });
+    await workspaceLink(page, "Inbox").press("Enter");
+    await expect(page).toHaveURL(/\/inbox$/u);
     await expect(table).toHaveCount(0);
-    expect(
-      await page.locator("html").getAttribute("data-restored-cap-table"),
-    ).toBeNull();
-  } finally {
-    release();
-  }
-  await expect(table).toBeVisible();
-  await page.unroute(dashboardUrl);
-  await page.goBack();
-  await expect(page).toHaveURL(/\/inbox$/u);
-  await expect(table).toHaveCount(0);
 
-  authEnvironment.query(`
-    update public.memberships set workspace_scopes = '{record}'
-    where company_id = '${company.id}' and user_id = '${member.id}';
-  `);
-  await page.evaluate(() => {
-    delete document.documentElement.dataset.restoredCapTable;
-  });
-  await page.goForward();
-  await expect(page).toHaveURL(/\/equity$/u);
-  await expect(
-    page.getByText(/The Equity ledger is unavailable|Page unavailable/),
-  ).toBeVisible();
-  await expect(table).toHaveCount(0);
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-equity-history",
-    "same-document",
-  );
-  expect(
-    await page.locator("html").getAttribute("data-restored-cap-table"),
-  ).toBeNull();
-  const foreignCompany = await createCompany("Fictional Alternate History");
-  const alternate = await createUser({
-    companyId: foreignCompany,
-    role: "admin",
-    workspaceScopes: [],
-  });
-  const alternatePage = await browser.newPage({ baseURL });
-  try {
-    await signIn(alternatePage, alternate);
+    await page.evaluate((selector) => {
+      new MutationObserver(() => {
+        if (document.querySelector(selector)) {
+          document.documentElement.dataset.restoredCapTable = "present";
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    }, capTable);
+
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const dashboardUrl = (url: URL) => url.pathname === equity;
+    await page.route(dashboardUrl, async (route) => {
+      if (isOpen(route.request(), equity)) await held;
+      await route.continue();
+    });
+    try {
+      const read = page.waitForRequest((request) => isOpen(request, equity));
+      await page.goBack();
+      await read;
+      await expect(page.getByText("Opening Equity…")).toBeVisible();
+      await expect(table).toHaveCount(0);
+      expect(
+        await page.locator("html").getAttribute("data-restored-cap-table"),
+      ).toBeNull();
+    } finally {
+      release();
+    }
+    await expect(table).toBeVisible();
+    await page.unroute(dashboardUrl);
     await page.goBack();
     await expect(page).toHaveURL(/\/inbox$/u);
-    await page.context().clearCookies();
-    await page.context().addCookies(await alternatePage.context().cookies());
+    await expect(table).toHaveCount(0);
+
+    authEnvironment.query(`
+      update public.memberships set workspace_scopes = '{record}'
+      where company_id = '${company.id}' and user_id = '${member.id}';
+    `);
+    await page.evaluate(() => {
+      delete document.documentElement.dataset.restoredCapTable;
+    });
     await page.goForward();
     await expect(page).toHaveURL(/\/equity$/u);
     await expect(
-      page.getByText(/The Equity ledger is unavailable|No equity records/),
+      page.getByText(/The Equity ledger is unavailable|Page unavailable/),
     ).toBeVisible();
     await expect(table).toHaveCount(0);
-    if (await page.getByText("No equity records", { exact: true }).isVisible()) {
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-equity-history",
+      "same-document",
+    );
+    expect(
+      await page.locator("html").getAttribute("data-restored-cap-table"),
+    ).toBeNull();
+    const foreignCompany = await createCompany("Fictional Alternate History");
+    const alternate = await createUser({
+      companyId: foreignCompany,
+      role: "admin",
+      workspaceScopes: [],
+    });
+    const alternatePage = await browser.newPage({ baseURL });
+    try {
+      await signIn(alternatePage, alternate);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/inbox$/u);
+      await page.context().clearCookies();
+      await page.context().addCookies(await alternatePage.context().cookies());
+      await page.goForward();
+      await expect(page).toHaveURL(/\/equity$/u);
       await expect(
-        page.getByText("Fictional Alternate History", { exact: true }),
+        page.getByText(/The Equity ledger is unavailable|No equity records/),
       ).toBeVisible();
+      await expect(table).toHaveCount(0);
+      if (
+        await page.getByText("No equity records", { exact: true }).isVisible()
+      ) {
+        await expect(
+          page.getByText("Fictional Alternate History", { exact: true }),
+        ).toBeVisible();
+      }
+    } finally {
+      await alternatePage.close();
     }
-  } finally {
-    await alternatePage.close();
-  }
-});
+  },
+);
 
 historyTest("Holdings rechecks access across documents", async ({
   page,
