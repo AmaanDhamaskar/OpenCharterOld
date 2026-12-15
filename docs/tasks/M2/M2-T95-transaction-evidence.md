@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T95-transaction-evidence |
 | Base | milestone/M2 |
 | Depends on | T15, T24, T60, T73, T82 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Separate the evidence join from T69 preview and T21 findings.
 
 - in_progress — Assigned the internal evidence join to one executor. No public exports.
+
+- in_review — PR #168 at 60188cb. Hosted run 49463470258 passed. Fresh independent review assigned.

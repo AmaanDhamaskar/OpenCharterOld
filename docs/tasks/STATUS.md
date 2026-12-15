@@ -239,7 +239,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T92](M2/M2-T92-worker-write-receipts.md) | Reject rolled-back worker write receipts | done | `task/M2-T92-worker-write-receipts` | 1 | PR #165 squash-merged at b838514. Verified both writes reject explicit rollback and conflicting preferences without retry. T28 retains gateway verification and independent readback before activation. |
 | [M2-T93](M2/M2-T93-scenario-ownership.md) | Reconcile scenario ownership snapshots and differences | done | `task/M2-T93-scenario-ownership` | 1 | PR #166 squash-merged at 7734bae. Both published scenarios and the unallocated residual case reconciled. T40 and T44 use the internal ownership calculator. |
 | [M2-T94](M2/M2-T94-holder-mapping-client.md) | Verify holder assignments and revocations on the web server | in_review | `task/M2-T94-holder-mapping-client` | 0 | PR #167 at 7afbd35. Hosted run 49462968163 passed. Fresh independent review assigned. |
-| [M2-T95](M2/M2-T95-transaction-evidence.md) | Reconcile posted and proposed transaction evidence | in_progress | `task/M2-T95-transaction-evidence` | 0 | Assigned the internal evidence join to one executor. No public exports. |
+| [M2-T95](M2/M2-T95-transaction-evidence.md) | Reconcile posted and proposed transaction evidence | in_review | `task/M2-T95-transaction-evidence` | 0 | PR #168 at 60188cb. Hosted run 49463470258 passed. Fresh independent review assigned. |
 | [M2-T96](M2/M2-T96-holder-replay-authority.md) | Authorize private worker replay for one verified holder | in_progress | `task/M2-T96-holder-replay-authority` | 0 | Assigned the service-only SQL read boundary. No holder-facing ledger grant or document access. |
 
 ## Local verification environment
