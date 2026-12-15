@@ -195,12 +195,15 @@ function prepareQueue({
   }
 
   return {
-    rows: summaries.map(({ request_id, intent, proposed_at, batch_size }) => ({
-      requestId: request_id,
-      label: intent === "post_native" ? "Native posting" : "OCF import",
-      proposedAt: proposed_at,
-      objectCount: batch_size,
-    })),
+    rows: summaries.map(
+      ({ request_id, submission_id, intent, proposed_at, batch_size }) => ({
+        requestId: request_id,
+        submissionId: submission_id,
+        label: intent === "post_native" ? "Native posting" : "OCF import",
+        proposedAt: proposed_at,
+        objectCount: batch_size,
+      }),
+    ),
     revision: identity.expected_revision,
     selectAction,
     nextAction: nextCursor ? nextAction : undefined,
