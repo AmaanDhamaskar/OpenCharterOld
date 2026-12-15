@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T34-native-changes |
 | Base | milestone/M2 |
 | Depends on | T33, T121, T129, T132, T138, T141 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 1 found an ambiguous evidence override when separate advanced issuance IDs differ by an embedded line break.
 
 - changes_requested — Fix 1 assigned on PR #240 at 4178fc5. Use lossless identity selection, bind the selected issuance to the verified successor list and test both nearly identical IDs through the browser.
+
+- in_review — PR #240 at 0a4d119. Hosted run 49616655525 passed. Round 2 assigned. Verify lossless issuer object selection and precise version links when IDs differ by embedded line breaks.
