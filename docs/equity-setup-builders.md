@@ -59,9 +59,18 @@ Lengths and occurrence counts are bounded at 1,000. A zero length can occur once
 Monthly periods require a pinned day-of-month choice. A `cliff_installment` of two
 or later combines the first installments on the cliff date, then the later installments
 vest on their own dates. Use a number within the occurrence count. The builder rejects
-conditions with missing references, duplicate IDs or cycles, unsupported triggers and
-schedules that exceed the replay limit of 10,000 nominal installments. The OCF bytes
-retain the condition order and each priority list exactly as entered.
+conditions with missing references, duplicate IDs or cycles, and unsupported triggers.
+The relative length times its occurrence count can be at most 119,999 months for a
+monthly period. Each terms record can have at most 10,000 nominal installments,
+including one each for the vesting start and absolute conditions, and every occurrence
+of a relative condition before cliff consolidation.
+
+A monthly condition using `VESTING_START_DAY_OR_LAST_DAY_OF_MONTH` needs a
+dependency path from the start condition. A condition with a positive remainder
+portion needs a dependency path to or from every other condition with a positive
+quantity or portion. Both `next_condition_ids` and relative anchors form dependency
+edges. The OCF bytes retain the condition order and each priority list exactly as
+entered.
 
 For a reusable v2 option template, supply ordered `statements` with consecutive orders
 starting at one. Supported choices include scheduled, milestone and event-gated

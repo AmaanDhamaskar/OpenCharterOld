@@ -124,6 +124,64 @@ function checkConditionSchedule(terms: ConditionTerms) {
   }
 }
 
+function checkConditionDependencies(terms: ConditionTerms) {
+  const conditions = terms.vesting_conditions;
+  const parents = new Map(conditions.map(({ id }) => [id, new Set<string>()]));
+  // Both successor lists and relative anchors create replay dependencies.
+  for (const { id, trigger, next_condition_ids } of conditions) {
+    for (const next of next_condition_ids) parents.get(next)!.add(id);
+    if (trigger.type === "VESTING_SCHEDULE_RELATIVE") {
+      parents.get(id)!.add(trigger.relative_to_condition_id);
+    }
+  }
+
+  const start = conditions.find(
+    ({ trigger }) => trigger.type === "VESTING_START_DATE",
+  )!;
+  const ancestors = new Map<string, Set<string>>();
+  for (const { id, trigger } of conditions) {
+    const reachable = new Set<string>();
+    const pending = [...parents.get(id)!];
+    while (pending.length) {
+      const parent = pending.pop()!;
+      if (reachable.has(parent)) continue;
+      reachable.add(parent);
+      pending.push(...parents.get(parent)!);
+    }
+    ancestors.set(id, reachable);
+
+    if (
+      trigger.type === "VESTING_SCHEDULE_RELATIVE" &&
+      trigger.period.type === "MONTHS" &&
+      trigger.period.day_of_month === "VESTING_START_DAY_OR_LAST_DAY_OF_MONTH" &&
+      !reachable.has(start.id)
+    ) {
+      throw new EquitySetupError("conflicting_input");
+    }
+  }
+
+  const zero = ExactValue.fromInteger(0n);
+  const paying = conditions.filter((condition) => {
+    const amount =
+      "portion" in condition ? condition.portion.numerator : condition.quantity;
+    return ExactValue.fromDecimal(amount).compare(zero) > 0;
+  });
+  for (const condition of paying) {
+    if (
+      "portion" in condition &&
+      condition.portion.remainder &&
+      paying.some(
+        ({ id }) =>
+          id !== condition.id &&
+          !ancestors.get(condition.id)!.has(id) &&
+          !ancestors.get(id)!.has(condition.id),
+      )
+    ) {
+      throw new EquitySetupError("conflicting_input");
+    }
+  }
+}
+
 function adjustmentKey(record: EquitySetupRecord | LedgerPayload) {
   const { object_type: type } = record;
   switch (type) {
@@ -208,6 +266,7 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
           : "conflicting_input",
       );
     }
+    conditionTerms.forEach(checkConditionDependencies);
   }
 
   function requireTarget(id: string, type: SetupTarget, date?: string) {

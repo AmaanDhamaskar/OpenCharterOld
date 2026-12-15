@@ -659,6 +659,145 @@ describe("native stock vesting terms", () => {
     );
   });
 
+  it("requires the start to precede a start-day monthly condition", () => {
+    const absolute = {
+      id: "rsa-absolute",
+      quantity: "0",
+      next_condition_ids: [],
+      trigger: { type: "VESTING_SCHEDULE_ABSOLUTE", date: "2024-04-30" },
+    };
+    const monthly = {
+      ...installmentCondition,
+      trigger: {
+        ...installmentCondition.trigger,
+        relative_to_condition_id: absolute.id,
+      },
+    };
+    const start = { ...startCondition, next_condition_ids: [] };
+    const input = [
+      issuer,
+      { ...stockTerms, vesting_conditions: [monthly, start, absolute] },
+    ];
+    reject(empty, input, "conflicting_input");
+
+    const linked = [
+      issuer,
+      {
+        ...stockTerms,
+        vesting_conditions: [
+          monthly,
+          { ...start, next_condition_ids: [absolute.id] },
+          absolute,
+        ],
+      },
+    ];
+    const { bytes } = buildEquitySetupProposal(empty, linked);
+    expect(decode(bytes)).toEqual(linked);
+  });
+
+  it("requires a positive remainder to be ordered with other payments", () => {
+    const fixed = {
+      id: "rsa-fixed",
+      quantity: "1",
+      next_condition_ids: [],
+      trigger: { type: "VESTING_SCHEDULE_ABSOLUTE", date: "2024-04-30" },
+    };
+    const remainder = {
+      ...installmentCondition,
+      portion: { ...installmentCondition.portion, remainder: true },
+    };
+    const start = {
+      ...startCondition,
+      next_condition_ids: [fixed.id, remainder.id],
+    };
+    const input = [
+      issuer,
+      { ...stockTerms, vesting_conditions: [remainder, start, fixed] },
+    ];
+    reject(empty, input, "conflicting_input");
+
+    const ordered = [
+      issuer,
+      {
+        ...stockTerms,
+        vesting_conditions: [
+          remainder,
+          start,
+          { ...fixed, next_condition_ids: [remainder.id] },
+        ],
+      },
+    ];
+    const orderedSource = buildEquitySetupProposal(empty, ordered);
+    expect(decode(orderedSource.bytes)).toEqual(ordered);
+
+    const zeroRemainder = [
+      issuer,
+      {
+        ...stockTerms,
+        vesting_conditions: [
+          {
+            ...remainder,
+            portion: { ...remainder.portion, numerator: "+0.000" },
+          },
+          start,
+          fixed,
+        ],
+      },
+    ];
+    const zeroSource = buildEquitySetupProposal(empty, zeroRemainder);
+    expect(decode(zeroSource.bytes)).toEqual(zeroRemainder);
+  });
+
+  it.each([
+    [10_000, 999, true],
+    [10_001, 1_000, false],
+  ])("checks the aggregate limit at %i nominal installments", (_, last, ok) => {
+    const schedules = Array.from({ length: 10 }, (_, index) => ({
+      ...installmentCondition,
+      id: `rsa-installments-${index}`,
+      portion: { numerator: "1", denominator: "10" },
+      trigger: {
+        ...installmentCondition.trigger,
+        period: { ...monthlyPeriod, occurrences: index === 9 ? last : 1_000 },
+      },
+    }));
+    const start = { ...startCondition, next_condition_ids: [] };
+    const input = [
+      issuer,
+      { ...stockTerms, vesting_conditions: [start, ...schedules] },
+    ];
+    if (ok) {
+      const { bytes } = buildEquitySetupProposal(empty, input);
+      expect(decode(bytes)).toEqual(input);
+    } else {
+      reject(empty, input, "conflicting_input");
+    }
+  });
+
+  // These are the closest attainable products around 119,999 months.
+  it.each([
+    [119_997, 199, 603, true],
+    [120_000, 200, 600, false],
+  ])("bounds monthly duration at %i months", (_, length, occurrences, ok) => {
+    const monthly = {
+      ...installmentCondition,
+      trigger: {
+        ...installmentCondition.trigger,
+        period: { ...monthlyPeriod, length, occurrences },
+      },
+    };
+    const input = [
+      issuer,
+      { ...stockTerms, vesting_conditions: [startCondition, monthly] },
+    ];
+    if (ok) {
+      const { bytes } = buildEquitySetupProposal(empty, input);
+      expect(decode(bytes)).toEqual(input);
+    } else {
+      reject(empty, input, "conflicting_input");
+    }
+  });
+
   it("binds posted v1 terms to an RSA and replays dated restrictions", () => {
     const optionTerms = {
       ...terms,
