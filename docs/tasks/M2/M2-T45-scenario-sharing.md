@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T45-scenario-sharing |
 | Base | milestone/M2 |
-| Depends on | T43, T44, T106, T110, T118, T130 |
+| Depends on | T43, T44, T106, T110, T118, T130, T136 |
 | Requirements | EQ-15, EQ-16, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T118 for audited recipient reads and the exact saved ledger prefix. Validate the T40 contract and recompute on the server.
 
 - todo — Recompute with T40 on the authorized T118 prefix. T130 can render a result after verifying recipient access. Keep the view read-only and links private.
+
+- todo — Use T136 for the approved recipient route. T45 owns the owner, administrator and recipient-reference UI, approval, recovery, revocation and integrated three-session browser test.
