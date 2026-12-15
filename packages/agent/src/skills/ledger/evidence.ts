@@ -7,7 +7,11 @@ const maxLabelLength = 200;
 
 type Shares =
   | { unit: "shares"; shares: string }
-  | { unit: "common-equivalent shares"; shares: string; basisClassId: string };
+  | {
+      unit: "common-equivalent shares";
+      shares: string;
+      basisClassId: string | null;
+    };
 
 type Answer = {
   value: Shares;
@@ -23,7 +27,9 @@ export function selectShares(
     const { total, entries } = table.fullyDiluted;
     if (total.kind !== "complete") return undefined;
 
-    const sources = new Set([total.basisClassId]);
+    const { basisClassId } = total;
+    const sources = new Set<string>();
+    if (basisClassId !== null) sources.add(basisClassId);
     for (const entry of entries) {
       const { shares, sourceIds, stockClassId, reportingQuantity } = entry;
       if (shares === "0") continue;
@@ -37,7 +43,7 @@ export function selectShares(
       value: {
         unit: "common-equivalent shares",
         shares: total.equivalent,
-        basisClassId: total.basisClassId,
+        basisClassId,
       },
       sources,
     };
@@ -80,7 +86,7 @@ export function citeLedger(
 ) {
   const indexed = buildOcfIndex(records, asOf);
   if (!indexed.ok || !indexed.value.issuer) return undefined;
-  const visible = new Set(indexed.value.records.map(({ id }) => id));
+  const visible = new Set<string>(indexed.value.records.map(({ id }) => id));
   if (visible.size > maxLines || [...sources].some((id) => !visible.has(id))) {
     return undefined;
   }

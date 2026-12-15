@@ -396,11 +396,19 @@ describe("verified ledger answers", () => {
       expect(result).not.toHaveProperty("value");
       expect(result).not.toHaveProperty("evidence");
     }
-    const issuerOnly = reader(snapshot([manifest.issuer]));
-    const result = await answerLedger(grant, capTableCall, total, issuerOnly);
-    expect(result).toMatchObject({
+  });
+
+  it("preserves zero totals for an issuer-only revision", async () => {
+    const read = reader(snapshot([manifest.issuer]));
+    const outstanding = await answerLedger(grant, capTableCall, total, read);
+    expect(outstanding).toMatchObject({
       status: "answered",
       value: { shares: "0" },
+    });
+    const fullyDiluted = await answerLedger(grant, capTableCall, diluted, read);
+    expect(fullyDiluted).toMatchObject({
+      status: "answered",
+      value: { shares: "0", basisClassId: null },
     });
   });
 

@@ -17,9 +17,10 @@ read or failed verification withholds the result.
 
 The skill returns exact strings supplied by [the cap table engine](cap-table.md).
 Outstanding counts are native shares. Fully diluted counts use the engine's
-common-equivalent reporting basis and include available reserves. Unpriced
-convertibles contribute no assumed shares. An issuer-only ledger can prove zero
-outstanding shares. Missing holders, an empty revision, an unavailable dilution
+common-equivalent reporting basis when present and include available reserves.
+Unpriced convertibles contribute no assumed shares. An issuer-only ledger can
+prove zero outstanding and fully diluted shares. Missing holders, an empty
+revision, an unavailable dilution
 total and excess or unbound evidence produce an incomplete result with no amount.
 
 Each evidence bundle binds the company, snapshot revision and cutoff to ordered,
