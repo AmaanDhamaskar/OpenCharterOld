@@ -277,9 +277,8 @@ test("posts exact stock results and rejects a separate change", async ({
   await expect(posted).toBeVisible({ timeout: 40_000 });
   expect(counts()).toBe("2");
 
-  await stale
-    .getByRole("button", { name: "Submit for review" })
-    .press("Enter");
+  const staleSubmit = stale.getByRole("button", { name: "Submit for review" });
+  await staleSubmit.press("Enter");
   const staleFeedback = stale.getByRole("alert").filter({
     hasText: "The ledger or your Equity access changed",
   });
@@ -317,9 +316,8 @@ test("retries evidence reads and denies a withdrawn grant", async ({
   );
   await page.goto(changesPath);
   await change(page, "cancellation", dashboardFixture.issuanceB.id, "20");
-  await expect(
-    page.getByText("Evidence choices are unavailable."),
-  ).toBeVisible();
+  const unavailable = page.getByText("Evidence choices are unavailable.");
+  await expect(unavailable).toBeVisible();
   const button = page.getByRole("button", { name: "Preview proposal" });
   await expect(button).toBeDisabled();
   await page.unroute("**/equity/changes");
@@ -360,9 +358,8 @@ test("keeps an unconfirmed reference after a separate draft", async ({
     route.request().method() === "POST" ? route.abort() : route.continue(),
   );
   await page.getByRole("button", { name: "Submit for review" }).press("Enter");
-  await expect(
-    page.getByText(/Submission unconfirmed\. Submission/u),
-  ).toBeVisible({ timeout: 25_000 });
+  const uncertainty = page.getByText(/Submission unconfirmed\. Submission/u);
+  await expect(uncertainty).toBeVisible({ timeout: 25_000 });
   await page.unroute("**/equity/changes");
   await page.reload();
   const recovery = page.getByRole("region", {
