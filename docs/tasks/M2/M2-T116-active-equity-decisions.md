@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Sole migration executor assigned 03600 after T122. Cover T22, T88, T23 and T81 with real role and concurrency tests. Preserve approved receipt recovery.
 
 - in_review — PR #202 at 48ae16c. Hosted run 49507425932 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49507425932 passed. Migration 03600 verified active accounts under the company lock for proposals, decisions, posting and mapping. In-flight bans and soft deletions blocked writes without success audits.
