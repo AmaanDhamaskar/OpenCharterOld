@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T33-native-issuance |
 | Base | milestone/M2 |
-| Depends on | T32, T24, T111, T113 |
+| Depends on | T32, T24, T111, T113, T132 |
 | Requirements | EQ-1, EQ-2, EQ-3, EQ-4, EQ-5, EQ-7, EQ-11 |
 | Security-sensitive | yes |
 
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T111 for OCF construction. T33 owns accessible forms, exact evidence version selection, live authority, T77 review submission and browser verification.
 
 - todo — Select T113 v1 conditions for native restricted stock. Select the correct terms version and start for options.
+
+- todo — Use T132 for instrument and consent choices. T33 owns their browser integration, live T77 submission and the administrator review test. Use T111 and T113 for native issuance.

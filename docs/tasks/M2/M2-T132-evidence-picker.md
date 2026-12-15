@@ -1,0 +1,33 @@
+# M2-T132 Select exact instrument and consent versions for native proposals
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T132-evidence-picker |
+| Base | milestone/M2 |
+| Depends on | T24, T77, T80 |
+| Requirements | EQ-4, EQ-5, EQ-8, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Provide T33 and T34 with one reusable evidence picker and server-side verification path. Keep instrument and corporate consent evidence distinct from an administrator’s approval to post.
+
+## Scope
+
+Only server-side web helpers and route-independent components under apps/web/lib/equity and apps/web/components/equity for evidence selection, related tests and docs/equity-evidence-picker.md. No SQL, worker, shell, route or package changes. Leave browser integration with real submission to T33.
+
+Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer) and [product requirements](../../PRODUCT.md). Do not edit applied migrations, unrelated code, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the current T80 selection and authenticated session to offer bounded, paged choices of eligible nonprivileged Equity document versions in the current company. Include older accessible versions. Distinguish identical titles by stable identity and version. Support keyboard selection, independent absence and explicit removal for each kind. Keep all selections, document names and references out of URLs and logs. Never fetch document bytes.
+- [ ] Validate inputs, recheck authority and exact pairs on the server and produce T77 evidence for the server-provided transaction identity. Never silently drop an invalid selection, substitute a newer version or treat a read failure as a missing link. Leave final validation to the existing worker and database. Document use with one and multiple proposed transactions.
+- [ ] Test wrong actor, grant, revision, tenant, privilege, scope, denied reads, stale selections, duplicated titles, version mismatch, paging and a valid older version, each independent omission and the exact T77 output. Test the component without adding a test-only route.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. No live model calls, real data or credential output.
+- [ ] Document changed behavior, configuration and dependencies including licensing.
+
+## Log
+
+- todo — Split repeated evidence selection and authorization out of T33 and T34 so it can be reviewed separately.
