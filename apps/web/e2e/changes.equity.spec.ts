@@ -212,8 +212,9 @@ test("posts exact stock results and rejects a separate change", async ({
   await page.getByLabel(/Apply the evidence versions/u).check();
   await preview(page);
   await expect(page.getByText(older, { exact: false })).toHaveCount(3);
-  const exact = page.locator("details").filter({ hasText: "Exact OCF records" });
-  const records: unknown = JSON.parse(await exact.locator("pre").innerText());
+  const exact = page.getByText("Exact OCF records", { exact: true });
+  const source = exact.locator("..").locator("pre");
+  const records: unknown = JSON.parse(await source.innerText());
   expect(records).toMatchObject([
     {
       object_type: "TX_STOCK_TRANSFER",
@@ -257,7 +258,9 @@ test("posts exact stock results and rejects a separate change", async ({
   ).toBeVisible({ timeout: 40_000 });
   expect(counts()).toBe("2");
 
-  await stale.getByRole("button", { name: "Submit for review" }).press("Enter");
+  await stale
+    .getByRole("button", { name: "Submit for review" })
+    .press("Enter");
   await expect(stale.getByRole("alert")).toContainText(
     "The ledger or your Equity access changed",
     { timeout: 25_000 },

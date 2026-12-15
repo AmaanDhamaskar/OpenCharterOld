@@ -184,28 +184,33 @@ export function EventFields({
               required
             />
           </label>
-          <p id={help}>
-            Enter one JSON object with{" "}
-            {fields.results && (
-              <>
-                <code>results</code> for the complete resulting issuances.{" "}
-              </>
+          <div id={help} className="grid gap-2">
+            <p>
+              Enter complete OCF issuances in one JSON object. Use the event
+              date, new IDs and exact decimal strings.
+            </p>
+            <ul className="list-disc pl-5">
+              {fields.results && (
+                <li>
+                  <code>results</code> for the resulting issuances
+                </li>
+              )}
+              {fields.balance && (
+                <li>
+                  <code>balance</code> for a retained issuance, when applicable
+                </li>
+              )}
+              {fields.capitalization && (
+                <li>
+                  <code>capitalization_definition</code> for the recorded
+                  closing definition, when applicable
+                </li>
+              )}
+            </ul>
+            {!fields.results && (
+              <p>Use an empty object for a full retirement.</p>
             )}
-            {fields.balance && (
-              <>
-                <code>balance</code> for a retained issuance, when applicable.{" "}
-              </>
-            )}
-            {fields.capitalization && (
-              <>
-                <code>capitalization_definition</code> for an explicit closing
-                definition, when applicable.{" "}
-              </>
-            )}
-            Use the effective date and new IDs for every issuance. Enter exact
-            quantities and amounts as decimal strings. Enter an empty object if
-            there are no resulting or retained issuances.
-          </p>
+          </div>
         </>
       ) : (
         <SuccessorFields
