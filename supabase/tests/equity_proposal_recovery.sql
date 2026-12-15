@@ -216,6 +216,55 @@ exception when sqlstate 'Z0001' then null;
 end;
 $$;
 
+-- Confirm a separate member's receipt before withdrawing their Equity scope.
+do $$
+declare
+  scope_actor uuid := pg_temp.proposal_status_id('scope-proposer');
+  company uuid := pg_temp.proposal_status_id('home');
+  exact_request uuid := pg_temp.proposal_status_id('scope-exact-request');
+  exact_submission uuid := pg_temp.proposal_status_id('scope-exact');
+  scoped_proposal public.equity_proposals;
+  unscoped_grant public.memberships;
+begin
+  insert into auth.users (id, email, email_confirmed_at)
+  values (scope_actor, scope_actor::text || '@example.test', now());
+  insert into public.memberships (company_id, user_id, role, workspace_scopes)
+  values (company, scope_actor, 'member', array['equity']);
+
+  perform pg_temp.proposal_status_stage('scope-loss', 2, 'scope-proposer');
+  perform pg_temp.proposal_status_expect('scope-loss', 'recorded', 'scope-proposer');
+  select * into strict scoped_proposal from public.equity_proposals
+  where company_id = company and submission_id = pg_temp.proposal_status_id('scope-loss');
+
+  update public.memberships set workspace_scopes = '{}'
+  where company_id = company and id = scoped_proposal.proposer_membership_id
+  returning * into strict unscoped_grant;
+  perform pg_temp.proposal_status_assert(
+    pg_temp.proposal_status_lookup('scope-loss', 'scope-proposer') is null, 'lost proposal scope');
+
+  -- Scope edits advance the version. Seed a synthetic receipt with the exact
+  -- unscoped grant so the historical grant ID and version both match.
+  insert into public.equity_proposals (
+    company_id, id, submission_id, proposed_by, proposer_membership_id, proposer_membership_updated_at,
+    proposed_at, intent, expected_revision, objects, evidence, import_context, batch_sha256, review_sha256
+  ) values (
+    company, exact_request, exact_submission, scope_actor, unscoped_grant.id, unscoped_grant.updated_at,
+    scoped_proposal.proposed_at, scoped_proposal.intent, scoped_proposal.expected_revision,
+    scoped_proposal.objects, scoped_proposal.evidence, scoped_proposal.import_context,
+    scoped_proposal.batch_sha256, opencharter_private.equity_review_sha256(
+      exact_request, exact_submission, scope_actor, unscoped_grant.id, unscoped_grant.updated_at,
+      scoped_proposal.proposed_at, scoped_proposal.batch_sha256, scoped_proposal.evidence, scoped_proposal.import_context
+    )
+  );
+  perform pg_temp.proposal_status_assert(
+    pg_temp.proposal_status_lookup('scope-exact', 'scope-proposer',
+      grant_id => unscoped_grant.id, grant_version => unscoped_grant.updated_at) is null,
+    'lost proposal scope with matching historical grant ID and version');
+  raise sqlstate 'Z0001';
+exception when sqlstate 'Z0001' then null;
+end;
+$$;
+
 do $$
 declare
   original public.memberships;
@@ -226,9 +275,6 @@ begin
   update public.memberships set updated_at = original.updated_at + interval '1 microsecond' where id = original.id;
   perform pg_temp.proposal_status_denied(grant_version => original.updated_at);
   perform pg_temp.proposal_status_assert(pg_temp.proposal_status_lookup('first') is null, 'changed grant version');
-
-  update public.memberships set workspace_scopes = '{}' where id = original.id;
-  perform pg_temp.proposal_status_assert(pg_temp.proposal_status_lookup('first') is null, 'lost proposal scope');
 
   delete from public.memberships where id = original.id;
   insert into public.memberships (company_id, user_id, role, workspace_scopes, updated_at)
