@@ -147,7 +147,24 @@ test("separate sessions request, approve, open and revoke an exact snapshot", as
       signIn(adminPage, approver),
       signIn(recipientPage, recipient),
     ]);
-    await recipientPage.goto(sharing);
+    await recipientPage.goto("/equity");
+    const shareLink = recipientPage.getByRole("link", {
+      name: "Scenario sharing",
+    });
+    await expect(shareLink).toHaveAttribute("href", sharing);
+    await expect(
+      recipientPage
+        .getByRole("navigation", { name: "Equity sections" })
+        .getByRole("link"),
+    ).toHaveText([
+      "Plans and grants",
+      "Open timeline",
+      "Open vault",
+      "Equity downloads",
+      "Scenario sharing",
+    ]);
+    await shareLink.press("Enter");
+    await expect(recipientPage).toHaveURL(sharing);
     const ref = recipientPage.getByRole("textbox", {
       name: /Your recipient reference/u,
     });

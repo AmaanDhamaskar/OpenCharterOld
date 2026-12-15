@@ -308,8 +308,16 @@ test("isolates holdings and audits authorized documents", async ({
     const oldChoice = await download.getAttribute("value");
     if (!oldChoice) throw new Error("The holder choice is missing.");
     await page.context().clearCookies();
+    await page.setViewportSize({ width: 360, height: 740 });
     await signIn(page, second);
-    await page.goto(holdings);
+    await page.getByRole("button", { name: "Navigation", exact: true }).click();
+    const navigation = page.getByRole("navigation", {
+      name: "Workspace navigation",
+    });
+    const companyEquity = navigation.getByRole("link", { name: "Equity" });
+    await expect(companyEquity).toHaveCount(0);
+    await navigation.getByRole("link", { name: "My holdings" }).press("Enter");
+    await expect(page).toHaveURL(holdings);
     await expect(
       page.getByRole("table", { name: "Stock", exact: true }),
     ).toContainText("268");

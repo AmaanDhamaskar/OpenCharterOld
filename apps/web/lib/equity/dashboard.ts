@@ -64,10 +64,7 @@ export async function readEquityDashboard(companyId: string, asOf: string) {
       workspace_scopes: selection.workspaceScopes,
     });
     if (!permissions.canReadLedger) return { status: "unavailable" } as const;
-    const access = {
-      canReview: permissions.canApproveLedgerChange,
-      revision: selection.revision,
-    };
+    const access = { permissions, revision: selection.revision };
     if (snapshot.objects.length === 0 && snapshot.postedEvidence.length === 0)
       return { status: "empty", ...access } as const;
 

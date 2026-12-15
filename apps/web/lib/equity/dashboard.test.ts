@@ -146,7 +146,7 @@ describe("Equity dashboard", () => {
     );
     expect(result.status).toBe("ready");
     if (result.status !== "ready") return;
-    expect(result.canReview).toBe(false);
+    expect(result.permissions.canApproveLedgerChange).toBe(false);
     expect(result.table.issued.totalShares).toBe("60");
     expect(result.evidence).toEqual([
       { ...postedEvidence[0], date: "2020-01-02" },
@@ -187,9 +187,9 @@ describe("Equity dashboard", () => {
       selection: { role: "admin", workspaceScopes: [], revision: "0" },
       snapshot: { companyId, revision: "0", objects: [], postedEvidence: [] },
     });
-    expect(await readEquityDashboard(companyId, "2020-01-02")).toEqual({
+    expect(await readEquityDashboard(companyId, "2020-01-02")).toMatchObject({
       status: "empty",
-      canReview: true,
+      permissions: { canApproveLedgerChange: true },
       revision: "0",
     });
   });

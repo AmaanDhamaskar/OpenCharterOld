@@ -100,6 +100,26 @@ test("reads the dated cap table and exact evidence at compact width", async ({
   await expect(
     main.getByRole("link", { name: "Equity downloads" }),
   ).toHaveAttribute("href", "/equity/download");
+  const workflows = main.getByRole("navigation", { name: "Equity sections" });
+  await expect(workflows.getByRole("link")).toHaveText([
+    "Plans and grants",
+    "Open timeline",
+    "Open vault",
+    "Equity downloads",
+    "Equity setup",
+    "Import OCF",
+    "Issue securities",
+    "Propose equity changes",
+    "Open simulator",
+    "Ask a financing question",
+    "Scenario sharing",
+  ]);
+  await expect(
+    workflows.getByRole("link", { name: "Open simulator" }),
+  ).toHaveAttribute("href", "/equity/simulator?asOf=2020-01-02");
+  await expect(
+    workflows.getByRole("link", { name: "Plans and grants" }),
+  ).toHaveAttribute("href", "/equity/grants?asOf=2020-01-02");
 
   const issued = page.getByRole("table", { name: "Gross issued by holder" });
   const issuedTotal = issued.getByRole("row", { name: /Total Across classes/ });
@@ -147,7 +167,12 @@ test("reads the dated cap table and exact evidence at compact width", async ({
   await expect(consentFindings).toHaveCount(2);
   const evidencePath = `/equity/vault/${document}/versions/${version}`;
   expect(requests.includes(evidencePath)).toBe(false);
-  expect(requests.includes("/equity/download")).toBe(false);
+  const destinations = await workflows
+    .getByRole("link")
+    .evaluateAll((links) =>
+      links.map((link) => new URL((link as HTMLAnchorElement).href).pathname),
+    );
+  expect(requests.filter((path) => destinations.includes(path))).toEqual([]);
   const source = page.getByRole("link", { name: "Open instrument version" });
   await expect(source).toHaveAttribute("href", evidencePath);
   await source.press("Enter");
@@ -181,4 +206,60 @@ test("reads the dated cap table and exact evidence at compact width", async ({
         and action = 'equity.export.authorized';
     `),
   ).toBe("0");
+});
+
+test("admits admin workflows on an empty ledger and recovers from an invalid date", async ({
+  page,
+  createCompany,
+  createUser,
+}) => {
+  test.setTimeout(60_000);
+  const companyId = await createCompany("Fictional Navigation Company");
+  const admin = await createUser({
+    companyId,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signIn(page, admin);
+  await page.goto("/equity");
+  await expect(
+    page.getByText("No equity records", { exact: true }),
+  ).toBeVisible();
+  const workflows = page.getByRole("navigation", { name: "Equity sections" });
+  for (const [name, href] of [
+    ["Equity setup", "/equity/setup"],
+    ["Import OCF", "/equity/import"],
+    ["Issue securities", "/equity/issuance"],
+    ["Propose equity changes", "/equity/changes"],
+    ["Review postings", "/equity/review"],
+    ["Manage holder access", "/equity/holder-access"],
+  ]) {
+    await expect(workflows.getByRole("link", { name })).toHaveAttribute(
+      "href",
+      href,
+    );
+  }
+  await page.goto("/equity?asOf=invalid");
+  await expect(page.getByText("Choose a valid as-of date.")).toBeVisible();
+  await expect(
+    workflows.getByRole("link", { name: "Open timeline" }),
+  ).toHaveAttribute("href", "/equity/timeline");
+  await expect(
+    workflows.getByRole("link", { name: "Open vault" }),
+  ).toHaveAttribute("href", "/equity/vault");
+  expect(
+    await workflows.evaluate(
+      (nav) => nav.getBoundingClientRect().right <= window.innerWidth,
+    ),
+  ).toBe(true);
+
+  const question = workflows.getByRole("link", {
+    name: "Ask a financing question",
+  });
+  await question.press("Enter");
+  await expect(page).toHaveURL("/equity/simulator/question");
+  await expect(
+    page.getByRole("heading", { name: "Ask a financing question" }),
+  ).toBeVisible();
 });
