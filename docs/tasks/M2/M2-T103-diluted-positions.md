@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T103-diluted-positions |
 | Base | milestone/M2 |
 | Depends on | T17, T19, T74, T75, T87 |
@@ -43,3 +43,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #177 at d4e378c. Hosted run 49478448870 passed. Round 2 assigned to verify percentage reduction and final precision bounds. Workspace retry succeeded after Supabase startup failed.
 
 - in_review — APPROVE. Hosted run 49478448870 passed. Round 2 verified Lumen’s 10,000,000 shares, 41 mixed-class equivalents at three cutoffs, and both percentage precision boundaries.
+
+- done — PR #177 squash-merged at ff630cb. Round 2 verified Lumen’s 10,000,000 shares, 41 mixed-class equivalents at three cutoffs, and both percentage precision boundaries.
