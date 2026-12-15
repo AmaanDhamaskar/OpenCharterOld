@@ -289,7 +289,9 @@ test("approved scenario opens are audited", async ({
   });
   await expect(shared.getByText(name)).toBeVisible();
   await expect(shared.getByText(/Ledger revision 1/u)).toBeVisible();
-  const holderTable = shared.getByRole("table", { name: "Ownership by holder" });
+  const holderTable = shared.getByRole("table", {
+    name: "Ownership by holder",
+  });
   const totals = holderTable.getByRole("row", { name: /Fully diluted total/u });
   await expect(totals.getByRole("cell").nth(0)).toHaveText("100");
   await expect(totals.getByRole("cell").nth(1)).toHaveText("120");

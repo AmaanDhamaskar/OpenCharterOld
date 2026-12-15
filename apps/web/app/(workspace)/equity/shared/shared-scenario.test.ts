@@ -10,10 +10,11 @@ import { readSharedResult, sharedScenarioLink } from "./shared-scenario";
 
 vi.mock("server-only", () => ({}));
 vi.mock("../../../../lib/equity/ledger-read", async () => {
-  const { EquityLedgerReadError } = await import(
-    "@opencharter/core/server/equity-ledger"
-  );
-  return { EquityLedgerReadError, openEquityLedgerSession: vi.fn() };
+  const core = await import("@opencharter/core/server/equity-ledger");
+  return {
+    EquityLedgerReadError: core.EquityLedgerReadError,
+    openEquityLedgerSession: vi.fn(),
+  };
 });
 vi.mock(
   "../../../../lib/equity/private-scenario-transport",
