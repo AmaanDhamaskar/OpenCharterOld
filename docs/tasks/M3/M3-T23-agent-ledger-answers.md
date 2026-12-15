@@ -1,0 +1,42 @@
+# M3-T23 Answer capitalization questions from a verified ledger
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T23-agent-ledger-answers |
+| Base | milestone/M3 |
+| Depends on | T02, T12 |
+| Requirements | AG-1, AG-2, EQ-9, EQ-16 |
+| Security-sensitive | yes |
+
+## Goal
+
+Provide a deterministic read skill for dated capitalization with evidence sufficient to check each answer.
+
+## Scope
+
+Internal packages/agent/src/skills/ledger modules and docs/agent-ledger-answers.md. Read the existing Equity server APIs. No new equity arithmetic, model access, database or production transport.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Require a verified authorized complete revision, inclusive date and grant from the trusted reader. Support total outstanding, fully diluted and holder or class questions. Use existing engine values only. Bind citations to the company, revision, cutoff and exact OCF lines contributing to each answer. Select subjects using trusted context. Never resolve a model-supplied ID or infer missing facts.
+- [ ] Test the 10,000,000-share Lumen answer against independently known source lines. Cover multiple holders, empty, incomplete or invalid ledgers, hostile names, changed revision, unauthorized scopes and requested dates. Bound evidence, return an incomplete result when support cannot be proved and keep presentation text separate from trusted fields.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Ground the M3 cap table exit test in actual Equity records.

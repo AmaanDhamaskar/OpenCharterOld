@@ -1,0 +1,42 @@
+# M3-T30 Lease tenant-scoped agent jobs durably
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T30-agent-queue |
+| Base | milestone/M3 |
+| Depends on | T07, T15 |
+| Requirements | AG-1, AG-3, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Support durable, fenced work claims for interactive runs, approved resumptions and scheduled sweep jobs.
+
+## Scope
+
+Migration 04600, role and concurrency tests, docs/decisions/0021-agent-queue.md. No scheduler triggers, worker process or generic action payloads.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Evaluate pgmq against the mandatory company_id, RLS and role coverage rules. If generated tables cannot satisfy them, use a private PostgreSQL job table with explicit tenant isolation and record the decision as in M1. Require a real run and authorized job kind and support deduplicated enqueue, expiring lease, fenced completion, retry with bounded backoff and terminal handling. Keep credentials and content out of jobs.
+- [ ] Prevent direct unauthorized claims, cross-company access, old lease completion, duplicate effects and work after revocation. Enforce current grants at access and use fixed errors. Test every role and operation with RLS, two claimants and recovery after crash.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Prefer pgmq where it meets the mandatory tenant policy.

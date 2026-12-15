@@ -1,0 +1,42 @@
+# M3-T26 Gate worker effects on a committed approval receipt
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T26-action-worker |
+| Base | milestone/M3 |
+| Depends on | T12, T15 |
+| Requirements | AG-5, AG-6, AG-9, REC-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Provide a single private worker executor for the recorded obligation closure effect.
+
+## Scope
+
+apps/worker/src/agent/actions and docs/agent-executor.md. No web route, graph policy changes or direct obligation writes.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Take tenant and action identity only from a trusted execution job. Resolve the exact reviewed action, reject any model or browser supplied effect parameters, and use only the guarded T15 RPC. Validate the durable, tenant-bound result, account for retry ambiguity, record execution identity and handle terminal or unavailable actions distinctly. No generic RPC or pass-through callback.
+- [ ] Test direct invocation without a recorded decision, rejected or expired state, changed approvals or accounts, wrong tenant, replay, concurrent execution, invalid response, rollback and timeout. Integrate with the real receipt shape and do not claim completion without durable proof.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Enforce the effect boundary outside the interactive assistant.

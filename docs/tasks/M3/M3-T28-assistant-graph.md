@@ -1,0 +1,42 @@
+# M3-T28 Run an interactive LangGraph assistant with bounded tools
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T28-assistant-graph |
+| Base | milestone/M3 |
+| Depends on | T05, T22, T23, T24, T25, T27 |
+| Requirements | AG-1, AG-2, AG-6, AG-7, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Coordinate scoped reads and drafts in a compiled worker graph with evidence-first answers and durable step history.
+
+## Scope
+
+packages/agent/src/assistant, minimal exports, tests and docs/assistant-graph.md. No effect dispatch, database schema or UI changes.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use server-defined steps, finite turn and tool limits, deadline, cancellation and a fixed grant. Route validated intents only to approved read and draft contracts. Record encrypted inputs, tool calls, outputs and citations. Revalidate access before each call and final output. Stream bounded, typed progress and verified result events. Deny ungrounded answers, additional permissions, unauthorized tools or output containing unsupported legal conclusions.
+- [ ] Exercise the actual compiled graph using mocked models and trusted readers. Test correct Lumen citations, insufficient data, malformed output, indirect instructions, scope changes, loops, budget and cancellation. Keep a safe deterministic path for supported queries when providers are disabled.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Make trustworthy answers available independently of the panel.

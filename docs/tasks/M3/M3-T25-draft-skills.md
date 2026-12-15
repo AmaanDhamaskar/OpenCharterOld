@@ -1,0 +1,42 @@
+# M3-T25 Prepare evidence-bound drafts and simulation proposals
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T25-draft-skills |
+| Base | milestone/M3 |
+| Depends on | T02, T05, T12 |
+| Requirements | AG-2, AG-6, EQ-14, EQ-16 |
+| Security-sensitive | yes |
+
+## Goal
+
+Offer reversible drafts for an internal record summary and the financing-question handoff.
+
+## Scope
+
+Internal packages/agent/src/skills/drafts modules and docs/agent-drafts.md. Consume typed verified facts and the M2 proposal contract. No sending, persistence, simulation execution, new arithmetic or approval.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Construct a clearly labelled internal template draft with citations and explicit gaps. Provide a bounded financing proposal from confirmed user text using the M2 supported input semantics. Keep model output separate from calculated facts and never accept resource or company identifiers, executable requests, invented sources or legal directions.
+- [ ] Test missing and changed facts, hostile model results, malformed financing terms, ambiguous pool inputs, prompt injection, disabled models and lack of grant. Require user confirmation in the later simulator integration. Verify no effectful callback exists.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Add the first draft skills without expanding permissions.

@@ -1,0 +1,42 @@
+# M3-T29 Interrupt and resume only against the exact agent decision
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T29-approval-interrupt |
+| Base | milestone/M3 |
+| Depends on | T13, T14, T26, T27, T28 |
+| Requirements | AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Pause an interactive proposal at a durable human checkpoint and allow a separate authorized worker to resume it safely.
+
+## Scope
+
+packages/agent/src/assistant approval node, apps/worker/src/agent/resume and docs/agent-interrupt.md. No browser trust, alternate closure path or direct SQL.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Accept a proposal only from a deliberate trusted user selection on an authorized run. Persist the exact pending action and use the pinned LangGraph interrupt API. Reload the stored decision and exact bound state on resume. A model message, arbitrary resume value, new grant or replacement action cannot confer permission. Delegate only approved execution to T26 and record the terminal result.
+- [ ] Prove real graph restart, duplicate interrupts and resumes, edit, rejection, expiry, forged decision, grant change, stale obligation and recovery from lost worker responses. Verify encrypted audit order contains the initiating input, proposal, approver reference and outcome with no accessible credentials.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Keep human review durable across a worker restart.

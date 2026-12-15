@@ -1,0 +1,42 @@
+# M3-T27 Checkpoint LangGraph state in the private run journal
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T27-checkpoint-saver |
+| Base | milestone/M3 |
+| Depends on | T01, T17 |
+| Requirements | AG-1, AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Resume a graph across process restarts with authenticated, versioned PostgreSQL state.
+
+## Scope
+
+apps/worker/src/agent/checkpoints, required internal packages/agent graph adapter and docs/agent-checkpoints.md. No generated unscoped LangGraph tables, dynamic deserialization or new migration.
+
+## May touch
+
+Only the paths above, their tests and directly related documentation.
+
+## Must not touch
+
+Unrelated modules, applied migrations, other tasks, reviews and the build ledger.
+
+## Acceptance criteria
+
+- [ ] Implement the required pinned LangGraph checkpointer semantics against the encrypted journal, including parent order, interrupted tasks and pending writes needed by the chosen graph. Bind thread and checkpoint identifiers to trusted run context. Validate only a bounded known set of plain data structures, never deserialize user constructors or persisted capabilities. Restore current authority independently.
+- [ ] Exercise a compiled test graph paused, restarted and resumed from new instances. Cover simultaneous writes, partial failures, wrong runs, revoked membership, stale revisions, corrupted state, untrusted serialized types and duplicate resume. No implicit tracing or bearer persistence.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
+- [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
+
+## Notes for the executor
+
+See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md), [design guide](../../DESIGN.md) and [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md). Keep the change small and flag additional work for separate tasks.
+
+## Log
+
+- todo — Use tenant-bound storage that already has RLS and encrypted payloads.

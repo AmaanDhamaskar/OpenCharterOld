@@ -319,6 +319,16 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T20](M3/M3-T20-anthropic-adapter.md) | Implement Anthropic chat over guarded transport | todo | `task/M3-T20-anthropic-adapter` | 0 | Isolate provider-specific protocol validation. |
 | [M3-T21](M3/M3-T21-google-adapter.md) | Implement Google chat over guarded transport | todo | `task/M3-T21-google-adapter` | 0 | Cover Google without sharing credentials across providers. |
 | [M3-T22](M3/M3-T22-model-registry.md) | Resolve the configured chat model behind one guarded interface | todo | `task/M3-T22-model-registry` | 0 | Unify providers only after the billing guard and dialects are verified. |
+| [M3-T23](M3/M3-T23-agent-ledger-answers.md) | Answer capitalization questions from a verified ledger | todo | `task/M3-T23-agent-ledger-answers` | 0 | Ground the M3 cap table exit test in actual Equity records. |
+| [M3-T24](M3/M3-T24-agent-vault-answers.md) | Ground document answers in authorized page excerpts | todo | `task/M3-T24-agent-vault-answers` | 0 | Preserve the audited source chain from M1. |
+| [M3-T25](M3/M3-T25-draft-skills.md) | Prepare evidence-bound drafts and simulation proposals | todo | `task/M3-T25-draft-skills` | 0 | Add the first draft skills without expanding permissions. |
+| [M3-T26](M3/M3-T26-action-worker.md) | Gate worker effects on a committed approval receipt | todo | `task/M3-T26-action-worker` | 0 | Enforce the effect boundary outside the interactive assistant. |
+| [M3-T27](M3/M3-T27-checkpoint-saver.md) | Checkpoint LangGraph state in the private run journal | todo | `task/M3-T27-checkpoint-saver` | 0 | Use tenant-bound storage that already has RLS and encrypted payloads. |
+| [M3-T28](M3/M3-T28-assistant-graph.md) | Run an interactive LangGraph assistant with bounded tools | todo | `task/M3-T28-assistant-graph` | 0 | Make trustworthy answers available independently of the panel. |
+| [M3-T29](M3/M3-T29-approval-interrupt.md) | Interrupt and resume only against the exact agent decision | todo | `task/M3-T29-approval-interrupt` | 0 | Keep human review durable across a worker restart. |
+| [M3-T30](M3/M3-T30-agent-queue.md) | Lease tenant-scoped agent jobs durably | todo | `task/M3-T30-agent-queue` | 0 | Prefer pgmq where it meets the mandatory tenant policy. |
+| [M3-T31](M3/M3-T31-agent-schedules.md) | Schedule and target the first two workspace sweeps | todo | `task/M3-T31-agent-schedules` | 0 | Make both scheduled and relevant-event detection durable. |
+| [M3-T32](M3/M3-T32-agent-findings.md) | Deduplicate findings and preserve dismissals | todo | `task/M3-T32-agent-findings` | 0 | Give inboxes stable, source-backed rows. |
 
 ## Local verification environment
 
