@@ -314,7 +314,8 @@ test("isolates holdings and audits authorized documents", async ({
     const navigation = page.getByRole("navigation", {
       name: "Workspace navigation",
     });
-    await expect(navigation.getByRole("link", { name: "Equity" })).toHaveCount(0);
+    const companyEquity = navigation.getByRole("link", { name: "Equity" });
+    await expect(companyEquity).toHaveCount(0);
     await navigation.getByRole("link", { name: "My holdings" }).press("Enter");
     await expect(page).toHaveURL(holdings);
     await expect(
