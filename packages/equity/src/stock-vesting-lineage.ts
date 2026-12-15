@@ -97,9 +97,8 @@ export function traceStockVesting(
   originals: Seeds,
   localEvidence: LocalEvidence,
 ) {
-  const {
-    history: { snapshot },
-  } = stock;
+  const { history } = stock;
+  const { snapshot } = history;
   const active = new Map<string, Lot>();
   const activeByClass = new Map<string, Set<string>>();
   const incoming = new Map<string, Lot>();
@@ -187,8 +186,8 @@ export function traceStockVesting(
     };
 
     if (balanceId !== undefined) receive(balanceId, false);
-    for (const id of results)
-      receive(id, transaction.object_type === "TX_STOCK_CONVERSION");
+    const isConversion = transaction.object_type === "TX_STOCK_CONVERSION";
+    for (const id of results) receive(id, isConversion);
   }
 
   function consolidate(transaction: OcfTransaction) {
@@ -202,9 +201,11 @@ export function traceStockVesting(
       charge(lot.originSecurityIds.length, transaction.id);
       for (const origin of lot.originSecurityIds) origins.add(origin);
       const next = lot.restriction;
-      if (restriction === undefined) restriction = next;
-      else if (restriction instanceof ExactValue)
-        restriction = next instanceof ExactValue ? restriction.add(next) : next;
+      if (!(restriction instanceof ExactValue)) {
+        restriction ??= next;
+        continue;
+      }
+      restriction = next instanceof ExactValue ? restriction.add(next) : next;
     }
     if (restriction === undefined) return;
     const id = textField(transaction, "resulting_security_id")!;
