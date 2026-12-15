@@ -132,7 +132,7 @@ function originalGrants(
     const security = index.securityById(id);
     if (!security || security.issuance.id !== transaction.id) continue;
     const { issuance, kind } = security;
-    const stock = restricted.get(id);
+    const stock = restricted.get(issuance.security_id);
     const parent = index.resultParentBySecurityId(id);
     if (kind === "stock") {
       const isOriginal = vesting
