@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T113-stock-vesting-setup |
 | Base | milestone/M2 |
 | Depends on | T15, T18, T64, T69, T89, T109, T111 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned native v1 terms and restricted stock integration tests through T109, T111 and T69. Use existing package APIs while T40 owns exports.
 
 - in_review — PR #200 at 9a24203. Hosted run 49506155312 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 requires grant-independent vesting graph checks and aggregate installment and monthly duration boundary tests.
