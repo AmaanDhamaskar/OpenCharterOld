@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T99-holder-replay-reader |
 | Base | milestone/M2 |
 | Depends on | T66, T81, T83, T88, T96 |
@@ -35,3 +35,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned T96 bounded worker reads and final authorization. Preserve the exact actor, holder mapping, grant and ledger head.
 
 - in_review — PR #173 at 9e86ad9. Hosted run 49472978628 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 found proxy-sensitive service requests. Keep both privileged calls on a direct connection and test the process proxy configuration.
