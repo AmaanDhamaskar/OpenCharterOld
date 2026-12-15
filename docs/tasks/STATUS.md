@@ -28,9 +28,9 @@ M2 arithmetic belongs only in packages/equity. Validate each stored OCF payload 
 
 | Field | Value |
 | --- | --- |
-| Current milestone | M2 Equity (opened) |
+| Current milestone | M2 Equity (reviewed) |
 | Milestone branch | `milestone/M2` |
-| Last milestone review | [M1](../reviews/M1.md) · [PR #97](https://github.com/AmaanDhamaskar/OpenCharterOld/pull/97) |
+| Last milestone review | [M2](../reviews/M2.md) · Exit test passed · [CI](https://github.com/AmaanDhamaskar/OpenCharterOld/actions/runs/49645636448) |
 
 ## Tasks
 
