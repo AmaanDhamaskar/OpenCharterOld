@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T36-plans-and-grants |
 | Base | milestone/M2 |
 | Depends on | T18, T19, T21, T35 |
@@ -55,3 +55,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #222 at 42613fa. Hosted run 49569122665 passed. Fresh review round 4 assigned for pending v2 commencements, current restricted positions and unresolved origin and vesting allocations.
 
 - in_review — APPROVE. Hosted run 49569122665 passed. Verified pool balances of 25, 35 and 55 shares, two vested and three unvested after transfer, pending commencement, unresolved allocations and direct denial after scope withdrawal.
+
+- done — PR #222 squash-merged at b84ea52. Verified pool balances of 25, 35 and 55 shares, two vested and three unvested after transfer, pending commencement, unresolved allocations and direct denial after scope withdrawal.
