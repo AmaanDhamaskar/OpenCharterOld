@@ -87,9 +87,7 @@ function assemblePacket(snapshot: Snapshot, rowId: string, asOf: string) {
   )
     return null;
   const { issuance: grant, kind } = security;
-  let stockInstallments:
-    | readonly { date: string; quantity: string }[]
-    | undefined;
+  let stockInstallments: { date: string; quantity: string }[] | undefined;
   if (kind === "stock") {
     const table = buildCapTable(records, asOf, "include-available-reserves");
     if (!table.ok || !table.value.vesting.ok) return null;
