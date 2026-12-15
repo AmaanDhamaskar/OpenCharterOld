@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T08-agent-history |
 | Base | milestone/M3 |
 | Depends on | T04, T07 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — The audit trail and graph must survive restarts without plaintext storage.
 
 - in_progress — Migration 04100 assigned exclusively. Store immutable run history and checkpoints with current authority, tenant binding and exact retry checks.
+
+- in_review — PR #257 at b939853. Hosted run 49671163369 passed. Independent review assigned. Check append-only storage, tenant and actor binding, envelope validation and bounded authorized replay. T55 covers job authority.
