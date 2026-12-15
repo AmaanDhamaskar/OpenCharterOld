@@ -1,14 +1,61 @@
 import { randomUUID } from "node:crypto";
+import {
+  SCENARIO_ENGINE_VERSION,
+  type SimulationEnvelope,
+} from "@opencharter/equity/server";
 import { createClient } from "@supabase/supabase-js";
+import history from "../../../packages/equity/test/golden/class-history.json";
 import { authBrowserSettings } from "./auth-environment";
-import { expect, test, type AuthFixtureUser } from "./auth.fixture";
+import { expect, signIn, test, type AuthFixtureUser } from "./auth.fixture";
 
 const name = "Fictional Gateway Scenario";
-const envelope = {
+const asOf = "2024-03-01";
+const envelope: SimulationEnvelope = {
   version: 1,
-  engine_version: "gateway-fixture-v1",
-  inputs: { price: "4.25" },
+  engine_version: SCENARIO_ENGINE_VERSION,
+  inputs: {
+    currency: "USD",
+    baseline: {
+      kind: "ledger",
+      revision: "1",
+      asOf,
+      pool: { kind: "existing-class", holderId: "reserve", classId: "common" },
+    },
+    financing: {
+      kind: "priced",
+      pool: { kind: "fixed", timing: "pre-money", increaseShares: "0" },
+      round: {
+        classId: "fictional-preferred",
+        baseCash: "60",
+        valuation: { basis: "pre-money", amount: "300" },
+        checks: [],
+        remainderHolderId: "fictional-buyer",
+      },
+    },
+  },
 };
+const holder = {
+  id: "fictional-founder",
+  object_type: "STAKEHOLDER",
+  stakeholder_type: "INSTITUTION",
+  name: { legal_name: "Fictional Founder" },
+};
+const privateComment = "Fictional internal posting comment";
+function issuance(suffix: string) {
+  return {
+    id: "issue-" + suffix,
+    object_type: "TX_STOCK_ISSUANCE",
+    security_id: "security-" + suffix,
+    custom_id: "C-" + suffix,
+    stakeholder_id: holder.id,
+    stock_class_id: "common",
+    date: asOf,
+    quantity: "100",
+    share_price: { amount: "1", currency: "USD" },
+    security_law_exemptions: [],
+    comments: [privateComment],
+  };
+}
 
 async function authenticatedToken(
   api: string,
@@ -31,12 +78,14 @@ async function authenticatedToken(
   throw new Error("Could not sign in the disposable scenario user.");
 }
 
-test("scenario opens leave committed audits", async ({
+test("approved scenario opens are audited", async ({
   authEnvironment,
+  browser,
   createCompany,
   createUser,
+  page,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const { api, anonKey } = authBrowserSettings();
   const companyId = await createCompany("Fictional Scenario Gateway Company");
   const scenarioId = randomUUID();
@@ -63,13 +112,47 @@ test("scenario opens leave committed audits", async ({
     workspaceScopes: ["equity"],
   });
 
+
+  function postFixture(revision: number, objects: object[]) {
+    const postingId = randomUUID();
+    authEnvironment.query(`
+      begin;
+      insert into public.equity_postings (
+        company_id, id, ledger_revision, request_id, approval_id, proposed_by,
+        approved_by, proposed_at, approved_at, intent, batch_size, batch_sha256
+      ) values (
+        '${companyId}', '${postingId}', ${revision}, '${randomUUID()}', '${randomUUID()}',
+        '${owner.id}', '${admin.id}', now(), now(), 'post_native', ${objects.length},
+        opencharter_private.equity_batch_sha256(
+          '${companyId}', 'post_native', ${revision - 1}, '${JSON.stringify(objects)}'::jsonb
+        )
+      );
+      insert into public.ocf_objects (
+        company_id, posting_id, ledger_revision, source, batch_size, position,
+        object_type, ocf_id, payload
+      )
+      select '${companyId}', '${postingId}', ${revision}, 'native', ${objects.length},
+        position, item ->> 'object_type', item ->> 'id', item
+      from jsonb_array_elements('${JSON.stringify(objects)}'::jsonb)
+        with ordinality as fixture(item, position);
+      commit;
+    `);
+  }
+
+  // Store only fictional OCF before creating the approved snapshot.
+  postFixture(1, [
+    history.records[0],
+    history.records[1],
+    holder,
+    issuance("initial"),
+  ]);
   // Only synthetic scenario data and generated UUIDs enter this SQL.
   authEnvironment.query(`
     insert into public.scenarios (
       company_id, id, owner_id, owner_membership_id, owner_membership_updated_at,
       submission_id, name, ledger_revision, envelope
     )
-    select company_id, '${scenarioId}', user_id, id, updated_at, '${randomUUID()}', '${name}', 0,
+    select company_id, '${scenarioId}', user_id, id, updated_at, '${randomUUID()}', '${name}', 1,
       '${JSON.stringify(envelope)}'::jsonb
     from public.memberships where company_id = '${companyId}' and id = '${ownerGrant}';
   `);
@@ -107,7 +190,7 @@ test("scenario opens leave committed audits", async ({
       });
       if (response.ok) {
         return {
-          data: await response.json(),
+          data: response.status === 204 ? null : await response.json(),
           preferenceApplied: response.headers.has("preference-applied"),
         };
       }
@@ -141,7 +224,7 @@ test("scenario opens leave committed audits", async ({
     ...requestArgs(ownerGrant),
     p_scenario_id: scenarioId,
     p_engine_version: envelope.engine_version,
-    p_ledger_revision: "0",
+    p_ledger_revision: "1",
     p_recipient_id: recipient.id,
     p_recipient_membership_id: recipientGrant,
     p_recipient_membership_updated_at: recipientArgs.p_membership_updated_at,
@@ -167,9 +250,119 @@ test("scenario opens leave committed audits", async ({
       preference,
     );
     expect(opened.data?.id === scenarioId, "authorized snapshot").toBe(true);
-    const price = opened.data?.envelope?.inputs?.price;
-    expect(price === envelope.inputs.price, "authorized inputs").toBe(true);
+    const valuation =
+      opened.data?.envelope?.inputs?.financing?.round?.valuation;
+    expect(valuation?.amount === "300", "authorized inputs").toBe(true);
     expect(opened.preferenceApplied, "preference ignored").toBe(false);
     expect(openAuditsMatch(index + 1), "a committed open audit").toBe(true);
   }
+
+  // The later revision would double the opening even at the same cutoff date.
+  postFixture(2, [issuance("later")]);
+  function ledgerFingerprint() {
+    return authEnvironment.query(`
+      select sha256(convert_to(jsonb_build_array(
+        (select jsonb_agg(p order by p.ledger_revision) from public.equity_postings p
+          where p.company_id = '${companyId}'),
+        (select jsonb_agg(o order by o.ledger_revision, o.position) from public.ocf_objects o
+          where o.company_id = '${companyId}')
+      )::text, 'UTF8'));`);
+  }
+  const originalLedger = ledgerFingerprint();
+  const href = `/equity/shared?companyId=${companyId}&requestId=${requestId}`;
+  await page.goto(href);
+  await expect(page).toHaveURL(/\/sign-in$/u);
+  await signIn(page, recipient);
+  const speculative = await page.request.get(href, {
+    headers: {
+      "sec-fetch-mode": "navigate",
+      "sec-purpose": "prefetch;prerender",
+    },
+  });
+  expect((await speculative.text()).includes(name)).toBe(false);
+  expect(openAuditsMatch(2), "prerender did not open the share").toBe(true);
+
+  const response = await page.goto(href);
+  expect(response?.headers()["cache-control"]).toContain("no-store");
+  const shared = page.getByRole("region", {
+    name: "Shared scenario",
+    exact: true,
+  });
+  await expect(shared.getByText(name)).toBeVisible();
+  await expect(shared.getByText(/Ledger revision 1/u)).toBeVisible();
+  const holderTable = shared.getByRole("table", { name: "Ownership by holder" });
+  const totals = holderTable.getByRole("row", { name: /Fully diluted total/u });
+  await expect(totals.getByRole("cell").nth(0)).toHaveText("100");
+  await expect(totals.getByRole("cell").nth(1)).toHaveText("120");
+  await expect(shared.getByRole("button")).toHaveCount(0);
+  await expect(shared.locator("form, input, select, textarea")).toHaveCount(0);
+  const html = (await response?.text()) ?? "";
+  for (const value of [
+    privateComment,
+    "security-initial",
+    "engine_version",
+    "baseCash",
+    recipientGrant,
+    scenarioId,
+  ]) {
+    expect(
+      html.includes(value),
+      "raw authorization or source data stayed server-side",
+    ).toBe(false);
+  }
+  expect(openAuditsMatch(4), "browser open committed both T118 audits").toBe(
+    true,
+  );
+
+  const unavailable = "This shared scenario is unavailable.";
+  for (const invalid of [
+    href + "&requestId=" + randomUUID(),
+    href.replace(requestId, "malformed"),
+    href.replace(companyId, randomUUID()),
+  ]) {
+    await page.goto(invalid);
+    await expect(shared.getByText(unavailable)).toBeVisible();
+    await expect(shared.getByText(name)).toHaveCount(0);
+  }
+
+  const unrelatedPage = await browser.newPage({ baseURL: page.url() });
+  try {
+    await signIn(unrelatedPage, owner);
+    await unrelatedPage.goto(href);
+    await expect(unrelatedPage.getByText(unavailable)).toBeVisible();
+    await expect(unrelatedPage.getByText(name)).toHaveCount(0);
+  } finally {
+    await unrelatedPage.close();
+  }
+  expect(openAuditsMatch(4), "denials left no successful open audit").toBe(
+    true,
+  );
+
+  // Suppress only the target share's open audit in the disposable database.
+  const auditFixture = "scenario_audit_" + requestId.replaceAll("-", "");
+  authEnvironment.query(`
+    create function opencharter_private.${auditFixture}()
+    returns trigger language plpgsql as $$ begin return null; end; $$;
+    create trigger ${auditFixture} before insert on public.audit_log for each row
+    when (new.company_id = '${companyId}' and new.resource_id = '${requestId}'
+      and new.action = 'equity.scenario.share.opened')
+    execute function opencharter_private.${auditFixture}();
+  `);
+  await page.goto(href);
+  await expect(shared.getByText(unavailable)).toBeVisible();
+  await expect(shared.getByText(name)).toHaveCount(0);
+  expect(openAuditsMatch(4), "failed audit prevented disclosure").toBe(true);
+
+  authEnvironment.query(`
+    alter table public.audit_log disable trigger ${auditFixture};
+  `);
+  await rpc("revoke_scenario_share", adminToken, adminArgs);
+  await page.reload();
+  await expect(shared.getByText(unavailable)).toBeVisible();
+  await expect(shared.getByText(name)).toHaveCount(0);
+  expect(openAuditsMatch(4), "revocation prevented further opens").toBe(true);
+  expect(
+    ledgerFingerprint() === originalLedger,
+    "ledger and postings stayed unchanged",
+  ).toBe(true);
 });
