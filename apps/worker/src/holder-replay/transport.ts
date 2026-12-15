@@ -24,9 +24,12 @@ const messages = {
 } as const;
 
 export class HolderReplayError extends Error {
-  constructor(readonly code: keyof typeof messages) {
+  readonly code: keyof typeof messages;
+
+  constructor(code: keyof typeof messages) {
     super(messages[code]);
     this.name = "HolderReplayError";
+    this.code = code;
   }
 }
 

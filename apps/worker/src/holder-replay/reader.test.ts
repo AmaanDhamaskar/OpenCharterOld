@@ -110,9 +110,13 @@ function requestBody(index: number): unknown {
   return JSON.parse(String(fetchMock.mock.calls[index]?.[1]?.body));
 }
 
+type Projection = { positions: number };
+
 function run(
   token = bearer(),
-  project = vi.fn(() => ({ positions: 1 })),
+  project: () => Projection | Promise<Projection> = vi.fn(() => ({
+    positions: 1,
+  })),
   signal?: AbortSignal,
 ) {
   const read = createSupabaseHolderReplayReader(config);
@@ -410,7 +414,7 @@ describe("holder replay delivery", () => {
     let finish: (() => void) | undefined;
     const project = vi.fn(
       () =>
-        new Promise<{ positions: number }>((resolve) => {
+        new Promise<Projection>((resolve) => {
           finish = () => resolve({ positions: 1 });
         }),
     );
