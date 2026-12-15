@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #233 at 8ec8ffc. Hosted run 49581210554 passed. Round 2 assigned to check the future cutoff, plain-language vesting terms and exact evidence, recipient and idempotency key on each handoff.
 
 - changes_requested — Review 2 requests accurate award units, expiry and human-readable fixed-date schedules in the grant packet.
+
+- changes_requested — Fix 2 assigned on PR #233 at 8ec8ffc. Reuse the original grant interpretation and verify the 12-option fixture showing 3 and 9 around the July 15 expiry.
