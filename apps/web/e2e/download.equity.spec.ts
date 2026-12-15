@@ -149,7 +149,8 @@ test("audits keyboard downloads and denies a revoked grant", async ({
   const csvButton = page.getByRole("button", {
     name: "Download Outstanding shares CSV",
   });
-  const downloadStatus = page.getByRole("status");
+  const workspace = page.getByRole("main");
+  const downloadStatus = workspace.getByRole("status");
   for (const { button, name } of [
     { button: ocfButton, name: "equity-ocf.zip" },
     { button: csvButton, name: "equity.csv" },
@@ -210,13 +211,13 @@ test("audits keyboard downloads and denies a revoked grant", async ({
   const rejected = await denied;
   expect(rejected.status()).toBe(403);
   expect(rejected.headers()["content-disposition"]).toBeUndefined();
-  await expect(page.getByRole("alert")).toHaveText(
+  await expect(workspace.getByRole("alert")).toHaveText(
     "Your current access does not allow Equity downloads.",
   );
   expect(auditCount()).toBe("2");
 
   await page.reload();
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(downloadStatus).toHaveText(
     "Your current access does not allow Equity downloads.",
   );
   await expect(csvButton).toHaveCount(0);
