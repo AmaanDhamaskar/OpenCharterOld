@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T95-transaction-evidence |
 | Base | milestone/M2 |
 | Depends on | T15, T24, T60, T73, T82 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #168 at 60188cb. Hosted run 49463470258 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49463470258 passed. Verified exact document versions and separate missing instrument and consent states for existing and proposed records.
+
+- done — PR #168 squash-merged at c616e11. Verified exact document versions and separate missing instrument and consent states for existing and proposed records.
