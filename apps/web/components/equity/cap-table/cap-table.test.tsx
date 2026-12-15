@@ -29,6 +29,12 @@ function totals(html: string, caption: string) {
   return content.slice(content.indexOf("<tfoot>"));
 }
 
+function reportingRows(html: string, caption: string, label: string) {
+  return table(html, caption)
+    .split("<tr>")
+    .filter((row) => row.split("</th>", 1)[0].includes(`<bdi>${label}</bdi>`));
+}
+
 function holder(id: string, name = id) {
   return {
     id,
@@ -199,6 +205,83 @@ it("withholds incomplete dilution totals while retaining known quantities and re
   expect(details).toContain(">Available plan reserve<");
   expect(details).toContain(">5<");
   expect(details).toContain("Missing share quantity");
+});
+
+it("keeps holder amounts across incompatible reporting classes", () => {
+  const html = render([
+    issuer,
+    { ...common, name: "Common A" },
+    { ...common, id: "common-b", name: "Common B", default_id_prefix: "B-" },
+    preferred,
+    holder("mixed-holder"),
+    holder("other-holder"),
+    stock("mixed-preferred", "mixed-holder", "preferred", "3"),
+    stock("mixed-common", "mixed-holder", "common-b", "2"),
+    stock("other-preferred", "other-holder", "preferred", "4"),
+    stock("other-common", "other-holder", "common-b", "7"),
+  ]);
+
+  for (const caption of ["As-converted by holder", "Fully diluted by holder"]) {
+    const [mixed] = reportingRows(html, caption, "mixed-holder");
+    expect(mixed).toMatch(
+      />9\/2<\/bdi><span[^>]*><bdi>Common A<\/bdi> equivalents/,
+    );
+    expect(mixed).toMatch(
+      />2<\/bdi><span[^>]*><bdi>Common B<\/bdi> equivalents/,
+    );
+    expect(mixed).not.toMatch(/>[67]<\/bdi>/);
+    expect(mixed).toContain(">Subtotal unavailable<");
+
+    const [other] = reportingRows(html, caption, "other-holder");
+    expect(other).toMatch(
+      />6<\/bdi><span[^>]*><bdi>Common A<\/bdi> equivalents/,
+    );
+    expect(other).toMatch(
+      />7<\/bdi><span[^>]*><bdi>Common B<\/bdi> equivalents/,
+    );
+    expect(other).toContain(">Subtotal unavailable<");
+
+    for (const row of [mixed, other]) {
+      expect(row).toMatch(/>Unavailable<\/span><\/td><\/tr>/);
+    }
+    expect(totals(html, caption)).toContain(">Unavailable<");
+    expect(table(html, caption)).not.toMatch(/>\d+(?:\/\d+)?%</);
+  }
+});
+
+it("distinguishes record names from the synthetic labels on each axis", () => {
+  const html = render([
+    issuer,
+    { ...common, name: "Unresolved stock class" },
+    preferred,
+    holder("reserve-named-holder", "Available plan reserve"),
+    stock("holder-lot", "reserve-named-holder", "common", "3"),
+    {
+      id: "unallocated",
+      object_type: "STOCK_PLAN",
+      plan_name: "Fictional unallocated reserve",
+      stock_class_ids: ["preferred", "common"],
+      initial_shares_reserved: "5",
+    },
+  ]);
+
+  const holders = reportingRows(
+    html,
+    "Fully diluted by holder",
+    "Available plan reserve",
+  );
+  expect(holders).toHaveLength(2);
+  expect(holders[0]).toContain(">reserve-named-holder</bdi>");
+  expect(holders[1]).not.toContain("reserve-named-holder");
+
+  const classes = reportingRows(
+    html,
+    "Fully diluted by class",
+    "Unresolved stock class",
+  );
+  expect(classes).toHaveLength(2);
+  expect(classes[0]).toContain(">common</bdi>");
+  expect(classes[1]).not.toContain(">common</bdi>");
 });
 
 it("distinguishes a valid empty cutoff from an unavailable table", () => {

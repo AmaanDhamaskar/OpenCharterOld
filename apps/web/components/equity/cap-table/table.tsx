@@ -59,8 +59,16 @@ export function Identity({ label }: { label: Label }) {
   );
 }
 
-function labelsFor(records: readonly { id: string; name: string }[]) {
-  const names = new Set<string>();
+const reserveLabel = "Available plan reserve";
+const unknownHolderLabel = "Unknown holder";
+const unresolvedClassLabel = "Unresolved stock class";
+const unknownClassLabel = "Unknown stock class";
+
+function labelsFor(
+  records: readonly { id: string; name: string }[],
+  reservedNames: readonly string[],
+) {
+  const names = new Set(reservedNames);
   const duplicates = new Set<string>();
   for (const { name } of records) {
     if (names.has(name)) duplicates.add(name);
@@ -78,16 +86,19 @@ export function makeLabels(
   holders: readonly { id: string; name: string }[],
   classes: readonly { id: string; name: string }[],
 ) {
-  const holderLabels = labelsFor(holders);
-  const classLabels = labelsFor(classes);
+  const holderLabels = labelsFor(holders, [reserveLabel, unknownHolderLabel]);
+  const classLabels = labelsFor(classes, [
+    unresolvedClassLabel,
+    unknownClassLabel,
+  ]);
   return {
     holder(id: string | null): Label {
-      if (id === null) return { name: "Available plan reserve" };
-      return holderLabels.get(id) ?? { name: "Unknown holder", id };
+      if (id === null) return { name: reserveLabel };
+      return holderLabels.get(id) ?? { name: unknownHolderLabel, id };
     },
     stockClass(id: string | null): Label {
-      if (id === null) return { name: "Unresolved stock class" };
-      return classLabels.get(id) ?? { name: "Unknown stock class", id };
+      if (id === null) return { name: unresolvedClassLabel };
+      return classLabels.get(id) ?? { name: unknownClassLabel, id };
     },
   };
 }

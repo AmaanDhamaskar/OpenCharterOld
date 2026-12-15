@@ -81,7 +81,20 @@ export function ReportingStock({
               ) : group.knownTotal.kind === "empty" ? (
                 "None"
               ) : (
-                "Unavailable"
+                <>
+                  <div className={styles.note}>Subtotal unavailable</div>
+                  {group.entries.map(({ id, reportingQuantity }) =>
+                    reportingQuantity?.kind === "known" ? (
+                      <div key={id}>
+                        <Equivalents
+                          value={reportingQuantity.equivalent}
+                          basisClassId={reportingQuantity.basisClassId}
+                          labels={labels}
+                        />
+                      </div>
+                    ) : null,
+                  )}
+                </>
               )}
             </td>
             <td className={styles.number}>

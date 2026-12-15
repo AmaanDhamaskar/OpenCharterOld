@@ -21,11 +21,15 @@ stay on the server. See [the cap table API](cap-table.md) and the
 - As-converted and fully diluted rows show exact share equivalents with their
   reporting class. Each percentage uses the whole view’s equivalent total.
   An incomplete view shows its known amounts, unavailable total and withheld
-  percentages. An empty result can show zero without a reporting class.
+  percentages. If a holder or class subtotal is unavailable, the row shows
+  each known position’s exact amount and reporting class. An empty result
+  can show zero without a reporting class.
 - Available plan reserves have no holder. Unresolved positions show known
   native shares when present. Unpriced convertibles show outstanding principal
   in its recorded currency and contribute no assumed shares.
-- Duplicate names keep their stable identifiers. React escapes dynamic text.
+- Record names show their stable identifiers when they match another record
+  name or a generated label such as “Available plan reserve” or “Unresolved
+  stock class.” React escapes dynamic text.
   The HTML includes the labels, quantities, instrument references and status
   text required by the tables. The full result, OCF records, financing
   details and raw diagnostics stay in the Server Component. Numeric text
