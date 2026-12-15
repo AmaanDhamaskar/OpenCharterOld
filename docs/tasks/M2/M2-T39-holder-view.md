@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T39-holder-view |
 | Base | milestone/M2 |
-| Depends on | T38, T36, T81, T94, T107, T108, T114, T115, T119, T123 |
+| Depends on | T38, T36, T81, T94, T107, T108, T114, T115, T119, T123, T131 |
 | Requirements | EQ-7, EQ-10, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T119 for holder-only positions. Keep T114 document checks independent of the projection.
 
 - todo — Use T123 for server-only instrument choices and delivery. Check T114 deployment prerequisites and cover the actual authorized and denied paths in the browser.
+
+- todo — T131 supplies the explicit administrator controls at /equity/holder-access. T39 owns the holder route and verification of T119 positions, T123 instrument choices, delivery and revocation. No company-wide ledger reads for the holder.
