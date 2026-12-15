@@ -399,9 +399,8 @@ it("renders normalized names with reversible holder and stock class IDs", () => 
 
       for (const { visibleName, visibleSuffix } of rows) {
         const id = axis + "-" + visibleSuffix;
-        const matches = groupedRows(visibleName).filter(
-          (row) =>
-            row.split("</th>", 1)[0].includes('dir="ltr">' + id + "</bdi>"),
+        const matches = groupedRows(visibleName).filter((row) =>
+          row.split("</th>", 1)[0].includes('dir="ltr">' + id + "</bdi>"),
         );
         expect(matches).toHaveLength(1);
       }
