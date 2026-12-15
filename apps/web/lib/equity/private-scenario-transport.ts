@@ -8,6 +8,8 @@ export type ScenarioActivity = {
   checkActive: () => void;
 };
 
+const deadlineMs = 10_000;
+
 type ScenarioConnection = {
   url: string;
   key: string;
@@ -21,13 +23,61 @@ type ScenarioRequest =
       userId: string;
     }
   | {
-      kind: "list_private_scenarios" | "open_private_scenario";
+      kind:
+        | "list_private_scenarios"
+        | "open_private_scenario"
+        | "request_scenario_share"
+        | "review_scenario_share"
+        | "approve_scenario_share"
+        | "revoke_scenario_share"
+        | "read_scenario_share_receipt"
+        | "read_equity_workspace_grant";
       body: string;
       byteLimit: number;
+      onDispatch?: () => void;
     };
 
 function unavailable() {
   return new EquityLedgerReadError("unavailable");
+}
+
+export async function withScenarioDeadline<T>(
+  cancellation: AbortSignal | undefined,
+  operation: (activity: ScenarioActivity) => Promise<T>,
+) {
+  const deadline = performance.now() + deadlineMs;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), deadlineMs);
+  const signal = cancellation
+    ? AbortSignal.any([cancellation, controller.signal])
+    : controller.signal;
+  const checkActive = () => {
+    if (performance.now() >= deadline) controller.abort();
+    signal.throwIfAborted();
+  };
+  let onAbort: (() => void) | undefined;
+  try {
+    checkActive();
+    const interrupted = new Promise<never>((_, reject) => {
+      onAbort = () => reject(new EquityLedgerReadError("unavailable"));
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    const result = await Promise.race([
+      interrupted,
+      operation({ signal, checkActive }),
+    ]);
+    checkActive();
+    return result;
+  } catch (error) {
+    if (controller.signal.aborted || performance.now() >= deadline)
+      throw new EquityLedgerReadError("timeout");
+    if (cancellation?.aborted || !(error instanceof EquityLedgerReadError))
+      throw new EquityLedgerReadError("unavailable");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
 }
 
 function normalCommitResponse(headers: Headers) {
@@ -119,6 +169,7 @@ export async function readScenarioJson(
   }
 
   activity.checkActive();
+  if (!membership) request.onDispatch?.();
   const response = await fetch(endpoint, {
     method: membership ? "GET" : "POST",
     cache: "no-store",
@@ -144,6 +195,21 @@ export async function readScenarioJson(
     if (response.status === 403) throw new EquityLedgerReadError("forbidden");
     if (!membership && !normalCommitResponse(response.headers))
       throw unavailable();
+    if (request.kind === "revoke_scenario_share") {
+      const length = response.headers.get("content-length");
+      if (
+        response.status !== 204 ||
+        response.redirected ||
+        response.body !== null ||
+        (length !== null && length !== "0") ||
+        response.headers.has("transfer-encoding") ||
+        response.headers.has("trailer") ||
+        response.headers.has("content-encoding")
+      ) {
+        throw unavailable();
+      }
+      return null;
+    }
     const value = await readJson(
       response,
       membership ? 8 * 1024 : request.byteLimit,
