@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T41-simulator-controls |
 | Base | milestone/M2 |
 | Depends on | T03, T35, T40, T130, T134 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T134 for exact authorized simulation and the published input-only preset. Render through T130. T41 owns the controls, simulator route, dashboard link and production browser verification.
 
 - in_progress — Assigned simulator controls and confirmation with T134 and T130. Own the dashboard link and simulator route. Verify the production SAFE result and changed input while keeping the ledger read-only.
+
+- in_review — PR #223 at 799cc60. Hosted run 49550941564 passed. Independent review assigned. Verify both T03 production browser totals before and after the changed round.
