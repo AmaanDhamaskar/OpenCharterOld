@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T31-package-download |
 | Base | milestone/M2 |
 | Depends on | T13, T25, T28, T53, T76, T82, T117 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T117 inside the T76 callback for OCF and T13 encodeEquityCsv for CSV. Coordinate exposing the existing CSV function from the equity server entry before dispatch.
 
 - todo — Coordinate the T13 server export with T40. Use T117 inside T76. Document that the package uses a fixed collection order and preserves ledger order within each collection.
+
+- in_progress — Assigned protected downloads on an independent Equity route. Reserve the T13 CSV server export. T35 owns the shared dashboard link.
