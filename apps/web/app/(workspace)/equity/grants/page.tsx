@@ -14,7 +14,10 @@ export default async function EquityGrantsPage({
 }: PageProps<"/equity/grants">) {
   const { membership, view } = await requireWorkspaceMembership();
   if (!getWorkspace(view, "equity")) notFound();
-  const { asOf, invalid } = equityDashboardDate(await searchParams);
+  const now = new Date();
+  const { asOf, invalid } = equityDashboardDate(await searchParams, now);
+  const packetThrough =
+    view.role === "admin" ? equityDashboardDate({}, now).asOf : undefined;
   const data = invalid
     ? null
     : await readGrantReview(membership.company_id, asOf);
@@ -92,7 +95,7 @@ export default async function EquityGrantsPage({
                       grants={data.byPlan.get(plan.plan.id) ?? []}
                       evidence={data.evidence}
                       vestingAvailable={data.vestingAvailable}
-                      canReviewPacket={view.role === "admin"}
+                      packetThrough={packetThrough}
                     />
                   </section>
                 ))}
@@ -103,7 +106,7 @@ export default async function EquityGrantsPage({
                     grants={data.otherGrants}
                     evidence={data.evidence}
                     vestingAvailable={data.vestingAvailable}
-                    canReviewPacket={view.role === "admin"}
+                    packetThrough={packetThrough}
                   />
                 </section>
               )}

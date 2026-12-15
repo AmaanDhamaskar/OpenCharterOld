@@ -3,15 +3,19 @@ import { grantsFixture } from "../../e2e/equity-grants-fixture";
 import { considerGrantPacket, readGrantPacket } from "./grant-packet";
 import { EquityLedgerReadError } from "./ledger-read";
 
-const { getSessionUser, readBoundEquityLedgerWithEvidence } = vi.hoisted(
-  () => ({
-    getSessionUser: vi.fn(),
-    readBoundEquityLedgerWithEvidence: vi.fn(),
-  }),
-);
+const {
+  getSessionUser,
+  readBoundEquityLedgerWithEvidence,
+  grantSignatureHandoff,
+} = vi.hoisted(() => ({
+  getSessionUser: vi.fn(),
+  readBoundEquityLedgerWithEvidence: vi.fn(),
+  grantSignatureHandoff: vi.fn(),
+}));
 
 vi.mock("server-only", () => ({}));
 vi.mock("../auth/session", () => ({ getSessionUser }));
+vi.mock("./grant-signature-handoff", () => ({ grantSignatureHandoff }));
 vi.mock("./ledger-read", async () => {
   const { EquityLedgerReadError } =
     await import("@opencharter/core/server/equity-ledger");
@@ -105,6 +109,7 @@ async function currentReview(id = rowId) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  grantSignatureHandoff.mockReturnValue("signing_unavailable");
   getSessionUser.mockResolvedValue({ id: userId, is_anonymous: false });
   readBoundEquityLedgerWithEvidence.mockResolvedValue({
     selection,
@@ -128,9 +133,26 @@ it("binds the exact grant, parties, terms and source versions", async () => {
   );
   expect(await currentReview()).toEqual(first);
   expect((await currentReview(stockRowId)).packet.restrictedStock).toBe(true);
+});
+
+it("passes the exact request and reuses its idempotency key", async () => {
+  const { packet, binding } = await currentReview();
+  const request = {
+    action: "request_grant_signature",
+    idempotencyKey: binding.packetSha256,
+    review: binding,
+    packet,
+    recipient: {
+      stakeholderId: holderA.id,
+      legalName: holderA.name.legal_name,
+      email,
+    },
+    document: instrument,
+    corporateConsent: consent,
+  };
 
   async function retryReview() {
-    await expect(considerGrantPacket(first.binding, choose())).resolves.toBe(
+    await expect(considerGrantPacket(binding, choose())).resolves.toBe(
       "signing_unavailable",
     );
     expect(readBoundEquityLedgerWithEvidence).toHaveBeenLastCalledWith(
@@ -141,6 +163,7 @@ it("binds the exact grant, parties, terms and source versions", async () => {
 
   await retryReview();
   await retryReview();
+  expect(grantSignatureHandoff.mock.calls).toEqual([[request], [request]]);
 });
 
 it.each([
@@ -162,6 +185,7 @@ it.each([
   const changed = await currentReview();
   expect(changed.binding.packetSha256).not.toBe(binding.packetSha256);
   await expect(considerGrantPacket(binding, choose())).resolves.toBe("changed");
+  expect(grantSignatureHandoff).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -174,6 +198,7 @@ it.each([
     new EquityLedgerReadError(code),
   );
   await expect(considerGrantPacket(binding, choose())).resolves.toBe(status);
+  expect(grantSignatureHandoff).not.toHaveBeenCalled();
 });
 
 it("denies nonadmins and rejects unconfirmed submissions", async () => {
@@ -192,6 +217,7 @@ it("denies nonadmins and rejects unconfirmed submissions", async () => {
   });
   await expect(readGrantPacket(companyId, rowId)).resolves.toBeNull();
   await expect(considerGrantPacket(binding, choose())).resolves.toBe("denied");
+  expect(grantSignatureHandoff).not.toHaveBeenCalled();
 });
 
 it.each([{ signer: false }, { version: null }])(
@@ -205,5 +231,6 @@ it.each([{ signer: false }, { version: null }])(
     await expect(considerGrantPacket(binding, choose())).resolves.toBe(
       "incomplete",
     );
+    expect(grantSignatureHandoff).not.toHaveBeenCalled();
   },
 );

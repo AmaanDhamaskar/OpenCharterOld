@@ -39,8 +39,18 @@ test("reviews dated grants with a keyboard and current evidence", async ({
     rsu,
     rsuRelease,
   } = grantsFixture;
+  const future = new Date();
+  future.setUTCDate(future.getUTCDate() + 2);
+  const futureGrant = {
+    ...rsu,
+    id: "fictional-grants-future-rsu",
+    date: future.toISOString().slice(0, 10),
+    security_id: "fictional-grants-future-rsu-security",
+    custom_id: "R-004",
+    quantity: "1",
+  };
   const signer = "fictional-grant-signer@example.test";
-  const packetObjects = objects.map((record) =>
+  const packetObjects = [...objects, futureGrant].map((record) =>
     record.id === grantsFixture.holderA.id
       ? {
           ...record,
@@ -341,6 +351,49 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await expect(page.getByRole("heading", { name: title })).toHaveCount(0);
   await page.context().clearCookies();
   await signIn(page, admin);
+  await page.goto(`/equity/grants?asOf=${futureGrant.date}`);
+  const futureId = page.getByText(futureGrant.security_id, { exact: true });
+  const futureCard = main
+    .getByRole("listitem")
+    .filter({ has: futureId })
+    .first();
+  await expect(futureCard).toBeVisible();
+  await expect(
+    futureCard.getByRole("link", { name: "Review grant packet" }),
+  ).toHaveCount(0);
+  await expect(
+    option.getByRole("link", { name: "Review grant packet" }),
+  ).toBeVisible();
+
+  const postedFuture = authEnvironment.query(`
+    select id from public.ocf_objects
+    where company_id = '${companyId}' and ocf_id = '${futureGrant.id}';
+  `);
+  const [futureRowId] = postedFuture.match(/[0-9a-f-]{36}/u) ?? [];
+  expect(futureRowId).toBeDefined();
+  await page.goto(`/equity/grants/packet/${futureRowId}`);
+  await expect(
+    main.getByRole("heading", { name: "Draft grant packet" }),
+  ).toHaveCount(0);
+
+  await page.goto("/equity/grants?asOf=2025-06-14");
+  await contingent
+    .getByRole("link", { name: "Review grant packet" })
+    .press("Enter");
+  await expect(
+    main.getByRole("heading", { name: "Draft grant packet" }),
+  ).toBeVisible();
+  await expect(
+    main.getByText("Vesting commencement date pending.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByText("2 installments at 1-month intervals", { exact: true }),
+  ).toBeVisible();
+  const rawGrant = main.getByText('"vesting_start_date": "9999-12-31"');
+  await expect(rawGrant).toBeHidden();
+  await main.getByText("Recorded grant terms", { exact: true }).press("Enter");
+  await expect(rawGrant).toBeVisible();
+
   await page.goto("/equity/grants?asOf=2024-11-30");
   await option
     .getByRole("link", { name: "Review grant packet" })

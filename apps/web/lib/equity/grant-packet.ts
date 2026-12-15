@@ -8,6 +8,8 @@ import {
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { getSessionUser } from "../auth/session";
+import { equityDashboardDate } from "./dashboard";
+import { grantSignatureHandoff } from "./grant-signature-handoff";
 import {
   EquityLedgerReadError,
   readBoundEquityLedgerWithEvidence,
@@ -181,14 +183,6 @@ function packetDigest(packet: GrantPacket) {
   return createHash("sha256").update(json, "utf8").digest("hex");
 }
 
-export function grantSignatureHandoff(
-  request: GrantSignatureHandoff,
-): "signing_unavailable" {
-  void request;
-  // M4 supplies durable signature approval and an atomic authority check.
-  return "signing_unavailable";
-}
-
 export async function readGrantPacket(companyId: string, rowId: string) {
   if (!z.guid().safeParse(rowId).success) return null;
   const user = await getSessionUser();
@@ -203,16 +197,12 @@ export async function readGrantPacket(companyId: string, rowId: string) {
 
   if (!read || read.selection.role !== "admin") return null;
   const { snapshot, selection } = read;
-  const packet = assemblePacket(snapshot, rowId, today());
+  const packet = assemblePacket(snapshot, rowId, equityDashboardDate({}).asOf);
   if (!packet) return null;
   return {
     packet,
     binding: { rowId, selection, packetSha256: packetDigest(packet) },
   };
-}
-
-function today() {
-  return new Date().toISOString().slice(0, 10);
 }
 
 export async function considerGrantPacket(
@@ -228,7 +218,8 @@ export async function considerGrantPacket(
       decodeProposalJsonBytes,
     );
     if (selection.role !== "admin") return "denied";
-    const packet = assemblePacket(snapshot, binding.rowId, today());
+    const { asOf } = equityDashboardDate({});
+    const packet = assemblePacket(snapshot, binding.rowId, asOf);
     if (!packet || packetDigest(packet) !== binding.packetSha256) {
       return "changed";
     }

@@ -6,8 +6,14 @@ import {
   readGrantPacket,
   type GrantPacket,
 } from "../../../../../../lib/equity/grant-packet";
+import { isVestingCommencementPending } from "../../../../../../lib/equity/grants";
 import { requireWorkspaceMembership } from "../../../../../../lib/workspace/membership";
 import { Sources } from "../../sources";
+import {
+  RecordedVestingInstallments,
+  recordedVestingInstallments,
+  VestingTerms,
+} from "../../vesting";
 import { PacketReviewForm } from "./review-form";
 
 function PostedSource({
@@ -45,9 +51,16 @@ export default async function GrantPacketPage({
   if (!data) notFound();
 
   const { packet, binding } = data;
-  const { issuance, recipient } = packet;
+  const { issuance, recipient, terms } = packet;
+  const { record } = issuance;
+  const expiresOn =
+    typeof record.expiration_date === "string"
+      ? record.expiration_date
+      : undefined;
+  const installments = recordedVestingInstallments(record);
+  const commencementPending = isVestingCommencementPending(record);
   const disclosures = [
-    ["Vesting terms", packet.terms],
+    ["Recorded vesting terms", terms],
     ["Stock plan", packet.plan],
     ["Stock class", packet.stockClass],
   ] as const;
@@ -94,6 +107,23 @@ export default async function GrantPacketPage({
           {" · Through "}
           <time dateTime={packet.asOf}>{packet.asOf}</time> (UTC)
         </p>
+        <div className="grid gap-2">
+          <h3 className="font-semibold">Vesting terms</h3>
+          <VestingTerms
+            source={record}
+            terms={terms}
+            commencementPending={commencementPending}
+          />
+          <RecordedVestingInstallments
+            installments={installments}
+            expiresOn={expiresOn}
+            heading="h4"
+          />
+          {!terms &&
+            !commencementPending &&
+            typeof record.vesting_start_date !== "string" &&
+            installments.length === 0 && <p>No vesting terms are recorded.</p>}
+        </div>
         <PostedSource source={issuance} label="Recorded grant terms" />
         {disclosures.map(([label, record]) =>
           record ? (

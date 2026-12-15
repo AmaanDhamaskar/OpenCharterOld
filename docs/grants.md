@@ -58,9 +58,12 @@ original award or direct restricted-stock grant at
 `/equity/grants/packet/[rowId]`. The row ID identifies the posted issuance.
 The server uses the caller's scoped session and a fresh bound ledger read.
 The packet uses the current verified revision through the current UTC day.
-It shows the issuer, original grantee, exact issuance and referenced terms,
-dated vesting events, and individually checked instrument and consent
-versions. A successor position cannot create a new packet. For restricted
+The date picker can show a later posted grant, and its packet becomes
+available on its issuance date in UTC. The packet shows the issuer, original
+grantee, plain-language vesting terms and dated vesting events, and
+individually checked instrument and consent versions. Contingent commencement
+appears as pending. The recorded grant and terms disclosures retain the exact
+OCF records. A successor position cannot create a new packet. For restricted
 stock, the recorded issuance is the source for a possible 83(b) review by
 counsel or a tax adviser.
 

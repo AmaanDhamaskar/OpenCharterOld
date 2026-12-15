@@ -73,6 +73,15 @@ const vestingEvents = new Set([
   "TX_VESTING_ACCELERATION",
 ]);
 
+export function isVestingCommencementPending(
+  source: Readonly<Record<string, unknown>>,
+) {
+  return (
+    typeof source.vesting_template_id === "string" &&
+    source.vesting_start_date === "9999-12-31"
+  );
+}
+
 function originalGrants(
   index: Snapshot,
   table: CapTable,
@@ -179,9 +188,7 @@ function originalGrants(
       originalGranteeName: holderName(issuance.stakeholder_id),
       scheduleSource: source,
       terms,
-      commencementPending:
-        typeof source.vesting_template_id === "string" &&
-        source.vesting_start_date === "9999-12-31",
+      commencementPending: isVestingCommencementPending(source),
       awardInstallments:
         kind === "compensation" &&
         terms &&
