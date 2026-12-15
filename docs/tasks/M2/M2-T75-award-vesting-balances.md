@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T75-award-vesting-balances |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 assigned. Reconcile required precision with visible evidence without lookahead or unbounded retries. Respect expiry on transfers and allow cancellation. Include all graph visits and set loops in the work budget.
 
 - changes_requested — Fix 2 reassigned on PR #155 at e3dd32a. Recover fractional precision, movement expiry and aggregate traversal checks from the published review.
+
+- in_review — PR #155 at cd5e4dd. Hosted run 49456856452 passed. Third independent review assigned for fractional evidence, transfer expiry and graph budgets.
