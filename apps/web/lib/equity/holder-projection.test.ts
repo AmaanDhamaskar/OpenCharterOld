@@ -292,12 +292,11 @@ describe("holder web projection", () => {
   });
 
   it("rejects session rotation after a valid worker read", async () => {
-    verifySession
-      .mockResolvedValueOnce(session)
-      .mockResolvedValueOnce({
-        ...session,
-        bearer: "Bearer synthetic-replacement",
-      });
+    verifySession.mockResolvedValueOnce(session);
+    verifySession.mockResolvedValueOnce({
+      ...session,
+      bearer: "Bearer synthetic-replacement",
+    });
     await serve(frame(JSON.stringify(reply)));
     await expectCode(readHolderProjection(input), "unauthenticated");
     expect(lookup).toHaveBeenCalledOnce();

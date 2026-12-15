@@ -10,9 +10,8 @@ const ocfId = z.string().min(1);
 // The cap table emits exact nonnegative integers and ratios with components
 // of up to 512 digits. Keep the original strings throughout this read.
 const whole = z.string().regex(/^(?:0|[1-9][0-9]{0,511})(?![\s\S])/u);
-const quantity = z.string().regex(
-  /^(?:0|[1-9][0-9]{0,511}(?:\/(?:[2-9]|[1-9][0-9]{1,511}))?)(?![\s\S])/u,
-);
+const ratio = /^[1-9]\d{0,511}\/(?:[2-9]|[1-9]\d{1,511})(?![\s\S])/u;
+const quantity = whole.or(z.string().regex(ratio));
 const vestingAmounts = {
   vestedQuantity: quantity,
   unvestedQuantity: quantity,
