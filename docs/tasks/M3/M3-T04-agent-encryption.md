@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T04-agent-encryption |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Protect stored transcripts and checkpoints without expanding the database trust boundary.
 
 - in_progress — Assigned shared encryption for run payloads. Verify substitution resistance and document the cryptographic context.
+
+- in_review — PR #247 at 50991fe. Hosted run 49650452652 passed. Independent review assigned. Check authenticated identities, byte limits, malformation denials and document compatibility.
