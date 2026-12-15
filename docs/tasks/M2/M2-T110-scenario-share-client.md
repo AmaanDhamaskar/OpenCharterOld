@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T110-scenario-share-client |
 | Base | milestone/M2 |
 | Depends on | T04, T43, T80, T88, T104, T106 |
@@ -44,3 +44,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 2 requires an exact grant and permission check at the final session boundary, including admin demotion during bearer verification.
 
 - changes_requested — Fix 2 assigned. Enforce the terminal grant check without losing the round 1 session and recovery guarantees. Cover both race directions with tests.
+
+- in_review — PR #191 at 23bd2ed. Hosted run 49499365330 passed. Round 3 assigned to verify the final session and grant checks and recovery without replay.
