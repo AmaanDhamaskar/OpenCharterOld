@@ -53,3 +53,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #154 at 5adb8ba. Hosted run 49456785293 passed. Third independent review assigned for return units across split dates, original classes and multi-class plans.
 
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — Rewrite return eligibility around the result for each possible source class. The common historical factor check in 5adb8ba rejects a valid 10-share credit to a second plan accepting both classes after one split. Keep the PR open until the invariant holds.
+
+- changes_requested — Revised task assigned at 5adb8ba. Keep all earlier regressions. Verify candidate equivalence with independent expected credits.
