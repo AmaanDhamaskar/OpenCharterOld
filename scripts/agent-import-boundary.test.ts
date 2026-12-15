@@ -149,7 +149,8 @@ test("rejects worker credential references in web and shared source", () => {
 test("workspace source and manifests respect the agent import boundary", () => {
   const violations: string[] = [];
   for (const parent of ["apps", "packages"]) {
-    for (const entry of readdirSync(join(root, parent), { withFileTypes: true })) {
+    const entries = readdirSync(join(root, parent), { withFileTypes: true });
+    for (const entry of entries) {
       if (!entry.isDirectory()) continue;
 
       const directory = join(root, parent, entry.name);

@@ -98,8 +98,11 @@ test("the worker typechecks against the installed Node export", () => {
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
   };
-  expect(
-    ts.resolveModuleName("@opencharter/agent", fixturePath, browserOptions, ts.sys)
-      .resolvedModule,
-  ).toBeUndefined();
+  const browserResolution = ts.resolveModuleName(
+    "@opencharter/agent",
+    fixturePath,
+    browserOptions,
+    ts.sys,
+  );
+  expect(browserResolution.resolvedModule).toBeUndefined();
 });
