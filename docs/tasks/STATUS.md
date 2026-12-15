@@ -274,7 +274,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T127](M2/M2-T127-posting-review-preview.md) | Bind pending proposals to their verified effects for administrator review | done | `task/M2-T127-posting-review-preview` | 1 | PR #207 squash-merged at aca0d04. Confirmed exact transfer of 9,007,199,254,740,993 shares, full T69 effects and T78 confirmation binding. Preview helpers recheck pending state and authority without writing. |
 | [M2-T128](M2/M2-T128-cap-table-views.md) | Render exact cap tables by holder and class | in_review | `task/M2-T128-cap-table-views` | 0 | PR #211 at ba0a1c6. Hosted run 49523564205 passed. Fresh independent review assigned. |
 | [M2-T129](M2/M2-T129-fixed-conversion-lineage.md) | Prevent duplicated fixed shares after a convertible transfer | in_progress | `task/M2-T129-fixed-conversion-lineage` | 0 | Assigned T63 and T121 transfer lineage regression and bounded resolution of ambiguous fixed rights. Preserve single-successor full transfers and existing variable conversions. |
-| [M2-T130](M2/M2-T130-simulation-results.md) | Render simulated ownership, conversion and exit results | todo | `task/M2-T130-simulation-results` | 0 | Split read-only result tables from T41 entry controls and T44 comparison for separate verification. |
+| [M2-T130](M2/M2-T130-simulation-results.md) | Render simulated ownership, conversion and exit results | in_progress | `task/M2-T130-simulation-results` | 0 | Assigned the reusable T40 results view and independent T03 render checks. T41 retains the live controls and route. |
 
 ## Local verification environment
 
