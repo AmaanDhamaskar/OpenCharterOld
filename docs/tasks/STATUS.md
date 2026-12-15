@@ -272,7 +272,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T125](M2/M2-T125-scenario-save-transport.md) | Connect private scenario saves to the signed-in web server | todo | `task/M2-T125-scenario-save-transport` | 0 | Reserve worker startup after T28. Cover real save and reopen before T44. |
 | [M2-T126](M2/M2-T126-posting-status.md) | Recover an exact historical posting without execution | done | `task/M2-T126-posting-status` | 2 | PR #206 squash-merged at 3d929b7. Round 2 verified 03700 read-only posting status. Old and changed versions of the same administrator grant cannot recover the original receipt. Unconsumed approvals remain untouched. |
 | [M2-T127](M2/M2-T127-posting-review-preview.md) | Bind pending proposals to their verified effects for administrator review | done | `task/M2-T127-posting-review-preview` | 1 | PR #207 squash-merged at aca0d04. Confirmed exact transfer of 9,007,199,254,740,993 shares, full T69 effects and T78 confirmation binding. Preview helpers recheck pending state and authority without writing. |
-| [M2-T128](M2/M2-T128-cap-table-views.md) | Render exact cap tables by holder and class | todo | `task/M2-T128-cap-table-views` | 0 | Split the grouped table and rendering tests from the dashboard to keep the security review of T35 focused. |
+| [M2-T128](M2/M2-T128-cap-table-views.md) | Render exact cap tables by holder and class | in_progress | `task/M2-T128-cap-table-views` | 0 | Assigned the T20 cap table views and independent render tests. Keep server data out of client props. T35 owns the protected route and shell. |
 
 ## Local verification environment
 

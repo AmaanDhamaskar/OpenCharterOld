@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T128-cap-table-views |
 | Base | milestone/M2 |
 | Depends on | T20 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Split the grouped table and rendering tests from the dashboard to keep the security review of T35 focused.
+
+- in_progress — Assigned the T20 cap table views and independent render tests. Keep server data out of client props. T35 owns the protected route and shell.
