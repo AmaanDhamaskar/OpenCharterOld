@@ -182,7 +182,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T35](M2/M2-T35-equity-dashboard.md) | Show as-of cap tables, checks and completed financings | todo | `task/M2-T35-equity-dashboard` | 0 | Show T73 authorized exact evidence and individual missing-link findings. Keep the whole view unavailable on incomplete reads. |
 | [M2-T36](M2/M2-T36-plans-and-grants.md) | Present vesting, equity pools and grant review | todo | `task/M2-T36-plans-and-grants` | 0 | Wait for T18, T19, T21, T35. |
 | [M2-T37](M2/M2-T37-grant-packets.md) | Prepare grant packets and an approval-bound signature handoff | todo | `task/M2-T37-grant-packets` | 0 | Wait for T36, T24. |
-| [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | todo | `task/M2-T38-holder-access` | 0 | Use T96 for SQL and final binding checks. T38 now owns only the restricted worker-side projection with T20 and its tests. Do not create another migration. Keep raw replay inputs and other holders private. |
+| [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | todo | `task/M2-T38-holder-access` | 0 | Use T99 for private bounded replay. Output only the exact authorized holder’s balances and vesting using T20. No unrelated labels, links, source IDs or quantities. |
 | [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Use T94 for lookup and explicit admin mapping decisions. Show exact verified identities and the effect before confirmation. T38 rechecks access independently. |
 | [M2-T40](M2/M2-T40-simulation-engine.md) | Compose deterministic dilution and exit scenarios | todo | `task/M2-T40-simulation-engine` | 0 | Use T97 for exact preferred issue prices from the simulated financing. Derive eligible outstanding shares independently from diluted balances. Do not pay the available pool or silently round issue prices. |
 | [M2-T41](M2/M2-T41-simulator-controls.md) | Build the interactive Equity simulator | todo | `task/M2-T41-simulator-controls` | 0 | Wait for T03, T35, T40. |
@@ -243,6 +243,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T96](M2/M2-T96-holder-replay-authority.md) | Authorize private worker replay for one verified holder | in_review | `task/M2-T96-holder-replay-authority` | 0 | PR #169 at 88c8e5c. Hosted run 49466528091 passed. Fresh independent review assigned. |
 | [M2-T97](M2/M2-T97-waterfall-issue-prices.md) | Preserve exact financing prices in liquidation preferences | done | `task/M2-T97-waterfall-issue-prices` | 1 | PR #171 squash-merged at e925bd2. Included exact round and SAFE issue prices. Four new cases and all fifteen T11 cases passed. |
 | [M2-T98](M2/M2-T98-format-diagnostics.md) | Locate formatting failures without logging source text | in_review | `task/M2-T98-format-diagnostics` | 0 | PR #172 at f25337d. Hosted run 49466761681 passed. Fresh independent review assigned. |
+| [M2-T99](M2/M2-T99-holder-replay-reader.md) | Read a bound holder snapshot inside the worker | todo | `task/M2-T99-holder-replay-reader` | 0 | Separate the T96 worker calls and authority checks from T38 projection and T39 presentation. |
 
 ## Local verification environment
 
