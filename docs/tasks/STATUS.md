@@ -264,7 +264,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T117](M2/M2-T117-ocf-download-archive.md) | Assemble a validated OCF download for one authorized ledger revision | in_review | `task/M2-T117-ocf-download-archive` | 0 | PR #192 at 78cc0cc. Hosted run 49498234046 passed. Fresh independent review assigned. |
 | [M2-T118](M2/M2-T118-shared-scenario-reader.md) | Open a shared scenario against its exact saved ledger revision | todo | `task/M2-T118-shared-scenario-reader` | 0 | Separate T45 recipient authorization and historical reads from the approval and recipient pages. Reuse the T110 transport after it lands. |
 | [M2-T119](M2/M2-T119-holder-projection-client.md) | Bind web holder reads to the current self-mapping | in_progress | `task/M2-T119-holder-projection-client` | 0 | Scope extended. T94 returns a database row UUID and T107 returned only the OCF ID. Require both confirmed mapping and stakeholder row UUIDs in the private response. Compare to T94 on the server. T96 remains authoritative for the OCF ID. Keep the binding out of the browser. |
-| [M2-T120](M2/M2-T120-scenario-baseline.md) | Derive the simulator opening balances from an approved cap table | todo | `task/M2-T120-scenario-baseline` | 0 | T40 combines several independent calculators. Isolate reconciliation of the approved OCF baseline from hypothetical financing and input validation. |
+| [M2-T120](M2/M2-T120-scenario-baseline.md) | Derive the simulator opening balances from an approved cap table | in_progress | `task/M2-T120-scenario-baseline` | 0 | Assigned the internal T20 to T93 baseline and Lumen reconciliation. Keep all package exports unchanged. |
 
 ## Local verification environment
 
