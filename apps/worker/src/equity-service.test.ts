@@ -3,15 +3,11 @@ import { createServer, type ServerResponse } from "node:http";
 import { equitySubmissionSha256, type EquityCommand } from "@opencharter/core";
 import {
   computeProposalIdentity,
-  decodeProposalJsonBytes,
   type ProposalIdentityInput,
 } from "@opencharter/equity/server";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { createSupabaseEquityAuthorizer } from "./equity-auth.ts";
-import { createSupabaseEquityLedgerReaderWithEvidence } from "./equity-ledger.ts";
-import { createSupabaseEquityRpc } from "./equity-rpc.ts";
-import { createEquityPostingHandlers } from "./equity-service.ts";
 import { createEquityRoute } from "./equity.ts";
+import { createWorkerEquityOptions } from "./worker-equity.ts";
 
 const uuid = (value: number) =>
   "20000000-0000-4000-8000-" + String(value).padStart(12, "0");
@@ -225,6 +221,8 @@ let badRead: boolean;
 let loseAcknowledgement: boolean;
 let badReceipt: boolean;
 let revokeAt: number;
+let env: NodeJS.ProcessEnv;
+let route: ReturnType<typeof createEquityRoute>;
 
 beforeEach(async () => {
   ledger = prior.map((payload, index) => row(payload, "1", index + 1));
@@ -352,23 +350,13 @@ beforeEach(async () => {
   if (!address || typeof address === "string")
     throw new Error("No test address");
   origin = "http://127.0.0.1:" + address.port;
-  const env = {
+  env = {
+    WORKER_EQUITY_POSTING_ENABLED: "1",
     NEXT_PUBLIC_SUPABASE_URL: origin,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: token("anon", 3),
     SUPABASE_SERVICE_ROLE_KEY: token("service_role", 4),
   };
-  const authorize = createSupabaseEquityAuthorizer(env);
-  const rpc = createSupabaseEquityRpc(env);
-  const readLedger = createSupabaseEquityLedgerReaderWithEvidence(
-    env,
-    decodeProposalJsonBytes,
-  );
-  if (!authorize || !rpc || !readLedger)
-    throw new Error("Invalid test configuration");
-  const route = createEquityRoute({
-    authorize,
-    handlers: createEquityPostingHandlers({ rpc, readLedger }),
-  });
+  route = createEquityRoute(createWorkerEquityOptions(env));
 });
 
 afterEach(async () => {
@@ -606,4 +594,20 @@ it("recovers a lost acknowledgement and rejects a malformed recovery receipt", a
   expect(malformed.status).toBe(503);
   expect(await malformed.text()).toBe("");
   expect(writes).toEqual([[next]]);
+});
+
+it.each([
+  { WORKER_EQUITY_POSTING_ENABLED: undefined },
+  { WORKER_EQUITY_POSTING_ENABLED: "true" },
+  { SUPABASE_SERVICE_ROLE_KEY: undefined },
+  { SUPABASE_SERVICE_ROLE_KEY: "malformed" },
+  { NEXT_PUBLIC_SUPABASE_ANON_KEY: undefined },
+])("keeps posting handlers disabled with %j", async (overrides) => {
+  route = createEquityRoute(createWorkerEquityOptions({ ...env, ...overrides }));
+  const reply = await send(await native());
+  expect(reply.status).toBe(503);
+  expect(await reply.text()).toBe("");
+  expect(calls.every((call) => call === "user" || call === "memberships")).toBe(
+    true,
+  );
 });

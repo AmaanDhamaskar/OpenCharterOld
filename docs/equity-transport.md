@@ -33,10 +33,10 @@ retries at the proxy. Allow at most 24 MiB of request body bytes, including chun
 The worker reuses `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` for Auth and
 the membership lookup. These requests also disallow redirects, compression and caching. The
 Supabase origin follows the same HTTPS or literal IPv4 loopback rule. Invalid or missing worker
-authorization configuration disables Equity. The route uses no additional credentials or
-configuration variables. Its production startup registers the authorization check. Apply the [T58 membership migration](tasks/M2/M2-T58-grant-version.md)
-before enabling handlers. It prevents a revoked or changed grant from regaining an earlier
-identity and version. All three commands remain unavailable pending [T28 handler registration](tasks/M2/M2-T28-equity-storage-adapter.md).
+authorization configuration disables Equity. Enable the three commands using the
+[posting service deployment settings](equity-service.md#deployment). Apply the
+[T58 membership migration](tasks/M2/M2-T58-grant-version.md) before enabling handlers.
+It prevents a revoked or changed grant from regaining an earlier identity and version.
 
 ## HTTP boundary
 
@@ -80,8 +80,8 @@ uses the already committed posting's prior revision. The route matches the prepa
 verified grant and exact command before invoking the continuation.
 
 The continuation receives cancellation through the same signal and returns the compact T56
-receipt bytes. The future write path must still recheck current authority and revision under
-the storage lock and validate the complete proposal or approved batch. Treat a missing, invalid
+receipt bytes. The write path rechecks current authority and revision under
+the storage lock. The handler validates the complete proposal or approved batch. Treat a missing, invalid
 or mismatched receipt as an uncertain outcome and resolve it from authoritative state before
 attempting another execution. [Proposal retry rules](equity-proposals.md#identity-and-retries)
 [Posting boundary](equity-storage.md#approval-and-batch-identity)

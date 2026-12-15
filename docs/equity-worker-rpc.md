@@ -1,8 +1,7 @@
 # Worker Equity storage calls
 
 `createSupabaseEquityRpc` in `apps/worker/src/equity-rpc.ts` provides the internal storage boundary
-for [M2-T27](tasks/M2/M2-T27-posting-service.md). [M2-T28](tasks/M2/M2-T28-equity-storage-adapter.md)
-owns runtime registration. Pass the T26 command, its verified worker grant and the request abort
+for [the posting service](equity-service.md). Pass the T26 command, its verified worker grant and the request abort
 signal. Keep full ledger snapshots and posted evidence on their caller-authorized read paths.
 
 | Adapter method | Storage operation |

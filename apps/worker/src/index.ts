@@ -1,10 +1,10 @@
 import { loadMasterKey, type CompanyKeyWrapper } from "@opencharter/signing";
 import { createExtractionRpc } from "./documents/extraction-rpc.ts";
 import { runDocumentExtraction } from "./documents/extraction-worker.ts";
-import { createSupabaseEquityAuthorizer } from "./equity-auth.ts";
 import { createHealthServer } from "./health.ts";
 import { createSupabaseHolderInstruments } from "./holder-replay/instruments.ts";
 import { createSupabaseHolderProjection } from "./holder-replay/projection.ts";
+import { createWorkerEquityOptions } from "./worker-equity.ts";
 import { createWorkerVaultOptions } from "./worker-vault.ts";
 
 const host = "127.0.0.1";
@@ -36,7 +36,7 @@ if (rpc) {
 
 const server = createHealthServer(
   createWorkerVaultOptions(companyKeys),
-  { authorize: createSupabaseEquityAuthorizer(process.env) },
+  createWorkerEquityOptions(process.env),
   {
     project: createSupabaseHolderProjection(process.env),
     instruments: createSupabaseHolderInstruments(process.env),

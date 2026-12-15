@@ -109,6 +109,7 @@ enabled = false
 enabled = false
 
 [auth]
+enable_anonymous_sign_ins = true
 site_url = "${webUrl}"
 additional_redirect_urls = ["${webUrl}/auth/confirm"]
 
