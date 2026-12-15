@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T41-simulator-controls |
 | Base | milestone/M2 |
 | Depends on | T03, T35, T40, T130, T134 |
@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #223 at a9317c1. Hosted run 49556717623 passed. Round 2 assigned. Verify both fractional principal inputs, preserved pool timing and independent browser evidence for the target and explicit allocation.
 
 - in_review — APPROVE. Hosted run 49556717623 passed. Round 2 verified 17,946,273 shares and 18,394,930 after the edit. Both USD 100.50 instruments converted, the 12.5% target added 10 shares and the explicit buyer received 4. Ledger unchanged.
+
+- done — PR #223 squash-merged at ebc03f9. Round 2 verified 17,946,273 shares and 18,394,930 after the edit. Both USD 100.50 instruments converted, the 12.5% target added 10 shares and the explicit buyer received 4. Ledger unchanged.
