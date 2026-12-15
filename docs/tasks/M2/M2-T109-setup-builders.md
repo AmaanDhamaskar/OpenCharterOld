@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T109-setup-builders |
 | Base | milestone/M2 |
 | Depends on | T05, T15, T77, T80 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Separate deterministic setup construction from the T32 UI and browser workflow.
 
 - in_progress — Assigned T32 setup construction and strict schema tests. Use only existing APIs. Keep staging and authority in the caller.
+
+- in_review — PR #185 at 2f6dce1. Hosted run 49489369619 passed. Fresh independent review assigned after the same head passed a rerun of the vault browser check.
