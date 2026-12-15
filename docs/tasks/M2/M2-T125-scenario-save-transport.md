@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T125-scenario-save-transport |
 | Base | milestone/M2 |
 | Depends on | T28, T57, T104, T112, T124 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #212 at e09b6ec. Hosted run 49525265460 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49525265460 passed. Verified opt-in private POST with durable saves, audited recovery and independent contents and grant checks. T44 will connect the UI.
+
+- done — PR #212 squash-merged at 3520e7b. Verified opt-in private POST with durable saves, audited recovery and independent contents and grant checks. T44 will connect the UI.
