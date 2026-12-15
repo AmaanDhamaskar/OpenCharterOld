@@ -37,3 +37,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #176 at 85d55fa. Hosted run 49476423310 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 needs independent RLS and append-only test coverage. Table privilege denials alone mask missing controls.
+
+- changes_requested — Fix 1 assigned. Prove RLS independently with temporary privileges and policy checks. Exercise owner update and delete denials. Verify the enabled BEFORE TRUNCATE binding to the same unconditional 55000 trigger via catalog assertions without issuing TRUNCATE, per the autonomous instructions.
