@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const pageSize = 250;
 const rowLimit = 5_000;
+const maxOffset = rowLimit - 1;
 export const ledgerByteLimit = 16 * 1024 * 1024;
 
 const id = z.guid().refine((value) => value === value.toLowerCase());
@@ -58,6 +59,6 @@ export const replayPage = z.strictObject({
   stakeholder_ocf_id: z.string().min(1),
   ledger_revision: payload.shape.ledger_revision,
   row_count: z.int().positive().max(rowLimit),
-  offset: z.int().nonnegative().max(rowLimit - 1),
+  offset: z.int().nonnegative().max(maxOffset),
   objects: z.array(payload).min(1).max(pageSize),
 });
