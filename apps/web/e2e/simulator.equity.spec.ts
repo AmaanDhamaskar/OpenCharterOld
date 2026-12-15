@@ -366,3 +366,211 @@ for (const instrument of ["SAFE", "NOTE"] as const) {
     ).toBeVisible();
   });
 }
+
+test("saves, reopens, edits and compares private copies", async ({
+  page,
+  browser,
+  authEnvironment,
+  createCompany,
+  createUser,
+}) => {
+  test.setTimeout(120_000);
+  const companyId = await createCompany("Fictional Private Library");
+  const member = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["equity"],
+  });
+  const colleague = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["equity"],
+  });
+  const admin = await createUser({
+    companyId,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  const simulator = "/equity/simulator";
+  const library = simulator + "/saved";
+  const readCopies = () =>
+    authEnvironment.query(`
+      select name || ':' || md5(to_jsonb(s)::text)
+      from public.scenarios s where company_id = '${companyId}' order by name;
+    `);
+  const readLedger = () =>
+    authEnvironment.query(`
+      select (select count(*) from public.ocf_objects where company_id = '${companyId}'),
+             (select count(*) from public.equity_postings where company_id = '${companyId}');
+    `);
+  const initialLedger = readLedger();
+
+  async function save(name: string, duplicate = false) {
+    await page.getByLabel("Scenario name").fill(name);
+    await page
+      .getByRole("button", {
+        name: duplicate ? "Review private duplicate" : "Review private save",
+      })
+      .press("Enter");
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+    const confirmation = page.getByRole("button", {
+      name: duplicate ? "Confirm private duplicate" : "Confirm private save",
+    });
+    const before = readCopies();
+    await confirmation.press("Enter");
+    expect(readCopies()).toBe(before);
+    await page
+      .getByRole("checkbox", { name: /Create this private copy/ })
+      .check();
+    await confirmation.press("Enter");
+    await page
+      .getByRole("link", { name: "Open saved scenario" })
+      .press("Enter");
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+  }
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signIn(page, member);
+  await page.goto(simulator + "?source=fictional");
+  await page
+    .getByRole("link", { name: "Private scenario library" })
+    .press("Enter");
+  await expect(
+    page.getByText("You have no saved private scenarios."),
+  ).toBeVisible();
+  await page.goto(simulator + "?source=fictional");
+  const simulate = page.getByRole("button", {
+    name: "Confirm inputs and simulate",
+  });
+  await simulate.press("Enter");
+  await page.getByLabel("Scenario name").fill(" Leading space");
+  await page
+    .getByRole("button", { name: "Review private save" })
+    .press("Enter");
+  await expect(page.getByText(/Enter a scenario name/)).toBeVisible();
+  expect(readCopies()).toBe("");
+  await save("Private original");
+  const originalUrl = page.url();
+  const originalReceipt = readCopies();
+  await expect(
+    page.getByText("17946273", { exact: true }).first(),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Edit a duplicate" }).press("Enter");
+  const round = page.getByLabel("Round size", { exact: true });
+  await expect(round).toHaveValue("5000000");
+  await round.fill("invalid");
+  await simulate.press("Enter");
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: /Enter complete scenario inputs/ }),
+  ).toBeVisible();
+  expect(readCopies()).toBe(originalReceipt);
+
+  await round.fill("5500000");
+  await page
+    .getByLabel("Remainder buyer holder ID (optional)")
+    .fill("alternate-buyer");
+  await simulate.press("Enter");
+  await save("Private alternative", true);
+  expect(readCopies().split("\n")).toContain(originalReceipt);
+  expect(readLedger()).toBe(initialLedger);
+
+  await page
+    .getByRole("link", { name: "View all private scenarios" })
+    .press("Enter");
+  await page
+    .getByRole("link", { name: "Compare starting with Private original" })
+    .press("Enter");
+  await page
+    .getByRole("link", { name: "Compare with Private alternative" })
+    .press("Enter");
+  const differences = page.getByRole("table", {
+    name: "Closing differences by holder",
+  });
+  const added = differences.getByRole("row", { name: /alternate-buyer/ });
+  const removed = differences.getByRole("row", { name: /other-new/ });
+  await expect(added).toContainText("Added");
+  await expect(removed).toContainText("Removed");
+  await expect(removed).toContainText("Absent");
+  const tableScroll = page.getByRole("region", {
+    name: "Closing differences by holder",
+  });
+  await tableScroll.focus();
+  await expect(tableScroll).toBeFocused();
+  await tableScroll.press("ArrowRight");
+  await expect
+    .poll(() => tableScroll.evaluate((node) => node.scrollLeft))
+    .toBeGreaterThan(0);
+  const first = page.getByRole("article", { name: "First scenario" });
+  const second = page.getByRole("article", { name: "Second scenario" });
+  await expect(
+    first.getByText("17946273", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    second.getByText("18394930", { exact: true }).first(),
+  ).toBeVisible();
+
+  const other = await browser.newPage();
+  await signIn(other, colleague);
+  await other.goto(library);
+  await expect(
+    other.getByText("You have no saved private scenarios."),
+  ).toBeVisible();
+  await other.goto(originalUrl);
+  await expect(
+    other.getByText(/requested private scenarios are unavailable/),
+  ).toBeVisible();
+  await other.goto(page.url());
+  await expect(
+    other.getByRole("table", { name: "Closing differences by holder" }),
+  ).toHaveCount(0);
+  await other.close();
+
+  await page.goto(originalUrl);
+  await page.getByLabel("Scenario name").fill("Denied after confirmation");
+  await page
+    .getByRole("button", { name: "Review private duplicate" })
+    .press("Enter");
+  await page
+    .getByRole("checkbox", { name: /Create this private copy/ })
+    .check();
+  const confirmedCopies = readCopies();
+  authEnvironment.query(`
+    update public.memberships set workspace_scopes = '{record}'
+    where company_id = '${companyId}' and user_id = '${member.id}';
+  `);
+  await page
+    .getByRole("button", { name: "Confirm private duplicate" })
+    .press("Enter");
+  await expect(
+    page.getByText("Your current access does not allow this save."),
+  ).toBeVisible();
+  expect(readCopies()).toBe(confirmedCopies);
+  expect(readLedger()).toBe(initialLedger);
+  await page.goto(originalUrl);
+  await expect(
+    page.getByRole("heading", { name: "Private original" }),
+  ).toHaveCount(0);
+
+  authEnvironment.query(`
+    update public.memberships set workspace_scopes = '{equity}'
+    where company_id = '${companyId}' and user_id = '${member.id}';
+  `);
+  postOpening(authEnvironment, companyId, admin.id, dashboardFixture.objects);
+  const laterLedger = readLedger();
+  expect(laterLedger).not.toBe(initialLedger);
+  await page.goto(originalUrl);
+  await expect(page.getByText(/The saved opening is historical/)).toBeVisible();
+  await expect(
+    page.getByText("17946273", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Edit a duplicate" })).toHaveCount(
+    0,
+  );
+  expect(readCopies()).toBe(confirmedCopies);
+  expect(readLedger()).toBe(laterLedger);
+});

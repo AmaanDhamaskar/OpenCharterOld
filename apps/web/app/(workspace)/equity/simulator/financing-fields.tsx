@@ -86,19 +86,22 @@ export function FinancingFields({
   onEdit: () => void;
 }) {
   const [kind, setKind] = useState<FinancingKind>(initialKind);
-  const [target, setTarget] = useState(false);
+  const [target, setTarget] = useState(financing?.pool.kind === "target");
   const initialPool = financing?.pool;
   const [poolTiming, setPoolTiming] = useState<Financing["pool"]["timing"]>(
     initialPool?.timing ?? "pre-money",
   );
   const round: Round | undefined = financing?.round;
   const safe = financing?.kind === "safes" ? financing : null;
+  const notes = financing?.kind === "notes" ? financing : null;
   const fixedIncrease =
     initialPool?.kind === "fixed" ? initialPool.increaseShares : "0";
+  const initialTarget =
+    initialPool?.kind === "target" ? initialPool.targetAvailableFraction : "";
   const conversionTerms =
     kind === "safes"
       ? (safe?.instruments ?? safeTerms(instruments, initialCurrency))
-      : noteTerms(instruments, initialCurrency);
+      : (notes?.notes ?? noteTerms(instruments, initialCurrency));
   return (
     <fieldset className="grid min-w-0 gap-3">
       <legend className="font-semibold">Round and pool</legend>
@@ -199,7 +202,7 @@ export function FinancingFields({
             : "Fixed pool increase (shares)"
         }
         inputMode={target ? "decimal" : "numeric"}
-        defaultValue={target ? "" : fixedIncrease}
+        defaultValue={target ? initialTarget : fixedIncrease}
         required
       />
       <InvestorFields round={round} onEdit={onEdit} />
@@ -265,6 +268,7 @@ export function FinancingFields({
           name="conversionDate"
           label="Note conversion date"
           type="date"
+          defaultValue={notes?.conversionDate}
           required
         />
       )}

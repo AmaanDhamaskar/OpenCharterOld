@@ -1,15 +1,26 @@
 import "server-only";
 
-import { SCENARIO_ENGINE_VERSION } from "@opencharter/equity/server";
+import { getEquityPermissions } from "@opencharter/core";
+import {
+  SCENARIO_ENGINE_VERSION,
+  type SimulationInputs,
+} from "@opencharter/equity/server";
 import { SimulationResults } from "../../../../components/equity/simulation-results";
+import { replayPrivateScenarios } from "../../../../lib/equity/private-scenario-reader";
 import {
   runSimulatorSession,
   type SimulatorBinding,
 } from "../../../../lib/equity/simulator-session";
 
+import { SaveScenario } from "./save-actions";
+
 const maxInputBytes = 64 * 1024;
 
-function readInput(form: FormData, binding: SimulatorBinding) {
+function readInput(
+  form: FormData,
+  binding: SimulatorBinding,
+  savedBaseline?: SimulationInputs["baseline"],
+) {
   let bytes = 0;
   for (const [name, value] of form) {
     if (typeof value !== "string") return null;
@@ -27,7 +38,8 @@ function readInput(form: FormData, binding: SimulatorBinding) {
     classId: read("poolClass"),
   };
   const baseline =
-    binding.asOf === null
+    savedBaseline ??
+    (binding.asOf === null
       ? json("opening")
       : {
           kind: "ledger",
@@ -37,7 +49,7 @@ function readInput(form: FormData, binding: SimulatorBinding) {
             destination.kind === "plan"
               ? { ...destination, planId: read("poolPlan") }
               : destination,
-        };
+        });
   const holderIds = form.getAll("investor");
   const investments = form.getAll("investment");
   if (holderIds.length !== investments.length) return null;
@@ -104,24 +116,55 @@ function readInput(form: FormData, binding: SimulatorBinding) {
 const invalidInput =
   "Enter complete scenario inputs. Check identifiers, whole shares, decimal amounts and structured terms.";
 
-export function confirmSimulation(binding: SimulatorBinding) {
+export function confirmSimulation(
+  binding: SimulatorBinding,
+  originalId?: string,
+) {
   return async function simulateAction(form: FormData) {
     "use server";
 
     if (!(form instanceof FormData)) return { error: invalidInput };
+    const signal = AbortSignal.timeout(10_000);
+    let savedBaseline: SimulationInputs["baseline"] | undefined;
+    if (originalId) {
+      const { companyId, userId, revision } = binding.selection;
+      try {
+        const { scenarios } = await replayPrivateScenarios(
+          { companyId, userId, scenarioIds: [originalId] },
+          signal,
+        );
+        const original = scenarios[0];
+        if (original.metadata.ledger_revision !== revision)
+          return { error: "The saved opening changed. Reopen the private copy." };
+        savedBaseline = original.envelope.inputs.baseline;
+      } catch {
+        return { error: "This private copy is unavailable." };
+      }
+    }
     let input: unknown;
     try {
-      input = readInput(form, binding);
+      input = readInput(form, binding, savedBaseline);
     } catch {
       return { error: invalidInput };
     }
-    const outcome = await runSimulatorSession(
-      binding,
-      input,
-      AbortSignal.timeout(10_000),
-    );
+    const outcome = await runSimulatorSession(binding, input, signal);
     if (outcome.ok) {
-      return { results: <SimulationResults result={outcome.result} /> };
+      const { selection, envelope, result } = outcome;
+      const { role, workspaceScopes } = selection;
+      const permissions = getEquityPermissions({
+        role,
+        workspace_scopes: workspaceScopes,
+      });
+      return {
+        results: (
+          <>
+            <SimulationResults result={result} />
+            {permissions.canManagePrivateScenarios && (
+              <SaveScenario draft={{ selection, envelope, originalId }} />
+            )}
+          </>
+        ),
+      };
     }
     switch (outcome.code) {
       case "invalid_scenario_input":

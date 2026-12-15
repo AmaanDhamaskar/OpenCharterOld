@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getSessionUser } from "../../../../lib/auth/session";
+import { savedScenariosPath } from "../../../../lib/equity/saved-scenarios";
 import { createSeriesAPreset } from "../../../../lib/equity/simulator-preset";
 import { openSimulatorSession } from "../../../../lib/equity/simulator-session";
 import { requireWorkspaceMembership } from "../../../../lib/workspace/membership";
@@ -23,7 +24,10 @@ export default async function SimulatorPage({
 }: PageProps<"/equity/simulator">) {
   const { membership } = await requireWorkspaceMembership();
   const { role, workspace_scopes } = membership;
-  const { canSimulate } = getEquityPermissions({ role, workspace_scopes });
+  const { canSimulate, canManagePrivateScenarios } = getEquityPermissions({
+    role,
+    workspace_scopes,
+  });
   if (!canSimulate) notFound();
   const user = await getSessionUser();
   if (user?.is_anonymous !== false) notFound();
@@ -46,6 +50,11 @@ export default async function SimulatorPage({
         <Link href="/equity" prefetch={false} className="oc-button">
           Back to Equity
         </Link>
+        {canManagePrivateScenarios && (
+          <Link href={savedScenariosPath} prefetch={false} className="oc-button">
+            Private scenario library
+          </Link>
+        )}
         <Link
           href="/equity/simulator?source=fictional"
           prefetch={false}
