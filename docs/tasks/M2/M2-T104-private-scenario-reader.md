@@ -37,3 +37,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #180 at 32e006c. Hosted run 49482886872 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 needs independent list tests for a rotated bearer and workspace switch during the metadata RPC.
+
+- changes_requested — Fix 1 assigned. Assert that neither change releases private metadata even with a valid list response.
