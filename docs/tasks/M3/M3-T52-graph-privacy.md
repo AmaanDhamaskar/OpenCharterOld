@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T52-graph-privacy |
 | Base | milestone/M3 |
 | Depends on | T01 |
@@ -64,3 +64,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 3 on PR #252. LangChain and LangGraph can reread changing inherited callbacks after validation.
 
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I confirmed nested calls reuse the ambient context after inspection. Require isolation through dispatch and asynchronous execution. Reassign on PR #252 at b922c57 for fresh review.
+
+- in_review — PR #252 at 2cf2af2. Hosted run 49673193090 passed. Independent review assigned. Round 4 covers fresh context isolation across asynchronous and nested dispatch, original caller restoration and prior regressions.
