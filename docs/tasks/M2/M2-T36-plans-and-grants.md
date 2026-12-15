@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T36-plans-and-grants |
 | Base | milestone/M2 |
 | Depends on | T18, T19, T21, T35 |
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Assigned the separate /equity/grants route with access-checked plan, vesting and evidence details. Use T35 as the dashboard reference and link back. T133 owns the dashboard link to grants. No shared shell changes.
 
 - in_review — PR #222 at 206bf21. Hosted run 49551173270 passed. Independent review assigned for pool and grant balances, vesting, evidence links and denial after losing access.
+
+- changes_requested — Round 1 requested fixed-date vesting, dated successor holders and original-only restricted stock cards. First fix queued.
