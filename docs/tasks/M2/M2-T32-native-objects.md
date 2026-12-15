@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T32-native-objects |
 | Base | milestone/M2 |
-| Depends on | T28, T29, T77 |
+| Depends on | T28, T29, T77, T109 |
 | Requirements | EQ-1, EQ-2, EQ-6, EQ-11, REC-1, REC-2 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T28, T29.
 
 - todo — Use T77 for validated native submission. Keep authority and evidence out of URLs.
+
+- todo — Use T109 for server-side setup builders and T77 for submission. Recheck current directory and ledger selection before staging.

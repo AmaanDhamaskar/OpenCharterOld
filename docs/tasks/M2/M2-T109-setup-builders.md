@@ -1,0 +1,32 @@
+# M2-T109 Build validated native OCF setup objects for web proposals
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T109-setup-builders |
+| Base | milestone/M2 |
+| Depends on | T05, T15, T77, T80 |
+| Requirements | EQ-1, EQ-2, EQ-6, EQ-11 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give the T32 forms a small server-only way to construct validated native OCF setup records. Preserve the user’s explicit values and never compute ownership in web code.
+
+## Scope
+
+New apps/web/lib/equity/setup-builders modules, unit tests and docs/equity-setup-builders.md. Use existing public validators. No routes, UI, SQL, shared package changes, network, authority decisions or persistence.
+
+Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer) and [product requirements](../../PRODUCT.md). Do not edit applied migrations, unrelated code, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Define strict bounded input contracts and build the T77 native UTF-8 object array for issuer, stakeholder, common and preferred class with authorizations, stock plan, vesting terms and valuation. Support required setup transactions and references for each. Use exact string values and explicit choices. Bind references to the supplied verified ledger and batch, allow the initial empty issuer case, and reject missing, conflicting or unsupported inputs. Validate against the pinned schemas. Leave review, directory authorization, full ledger checks and submission to their existing boundaries.
+- [ ] Exercise a fictional company from empty through dependent setup with production validators. Check exact bytes, field identity, dates, precision, reference and ID errors, malformed and extra fields, immutable inputs, explicit failure and safe diagnostics. Document required server-derived inputs and the T32 confirmation handoff.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. No live model calls, real data or credential output.
+- [ ] Document changed behavior, configuration and dependencies including licensing.
+
+## Log
+
+- todo — Separate deterministic setup construction from the T32 UI and browser workflow.

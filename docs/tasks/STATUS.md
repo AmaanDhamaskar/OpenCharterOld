@@ -176,7 +176,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Use the verified T80 grant and revision for T67 and the T73 review snapshot. |
 | [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Use T77 for authenticated proposal submission. The browser must preserve exact package bytes. |
 | [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Honor T82 export bounds. Use whole-second UTC generated_at for native additions after an import to keep retained metadata within its verified limit. |
-| [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Use T77 for validated native submission. Keep authority and evidence out of URLs. |
+| [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Use T109 for server-side setup builders and T77 for submission. Recheck current directory and ledger selection before staging. |
 | [M2-T33](M2/M2-T33-native-issuance.md) | Enter stock, award and financing issuance proposals | todo | `task/M2-T33-native-issuance` | 0 | Wait for T32, T24. |
 | [M2-T34](M2/M2-T34-native-changes.md) | Enter security lifecycle, plan and vesting changes | todo | `task/M2-T34-native-changes` | 0 | Wait for T33. |
 | [M2-T35](M2/M2-T35-equity-dashboard.md) | Show as-of cap tables, checks and completed financings | todo | `task/M2-T35-equity-dashboard` | 0 | Show T73 authorized exact evidence and individual missing-link findings. Keep the whole view unavailable on incomplete reads. |
@@ -253,6 +253,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T106](M2/M2-T106-share-receipts.md) | Verify scenario share requests and decisions after commit | in_progress | `task/M2-T106-share-receipts` | 0 | Sole migration executor assigned audited share decision recovery without access to scenario contents. |
 | [M2-T107](M2/M2-T107-holder-transport.md) | Serve the restricted holder projection on the private worker | todo | `task/M2-T107-holder-transport` | 0 | T38 is deliberately internal. Separate private worker routing from the holder UI. |
 | [M2-T108](M2/M2-T108-holder-instruments.md) | Check exact holder instrument references against independent vault authority | todo | `task/M2-T108-holder-instruments` | 0 | T38 keeps the full ledger private and returns no document links. T39 needs a separate current check for its holder-specific links. |
+| [M2-T109](M2/M2-T109-setup-builders.md) | Build validated native OCF setup objects for web proposals | todo | `task/M2-T109-setup-builders` | 0 | Separate deterministic setup construction from the T32 UI and browser workflow. |
 
 ## Local verification environment
 
