@@ -41,3 +41,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 1 assigned. Assert that neither change releases private metadata even with a valid list response.
 
 - in_review — PR #180 at a8a05e0. Hosted run 49485001227 passed. Round 2 assigned to verify list session changes, historical prefixes and audit checks.
+
+- in_review — APPROVE. Hosted run 49485001227 passed. Round 2 verified exact historical prefixes, audited list and reopen, and metadata denial after a changed session or workspace.
