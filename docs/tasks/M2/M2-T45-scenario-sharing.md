@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T45-scenario-sharing |
 | Base | milestone/M2 |
 | Depends on | T43, T44, T106, T110, T118, T130, T136 |
@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #235 at a33962b. Hosted run 49584182250 passed. Round 2 assigned after unified expiry checks and browser denial for an expired approval with the recipient grant still active.
 
 - in_review — APPROVE. Hosted run 49584182250 passed. Verified read-only access for the correct same-title snapshot with 110 shares versus 170, expiry, revocation, denied forwarding and receipt recovery.
+
+- done — PR #235 squash-merged at 9f0db6c. Verified read-only access for the correct same-title snapshot with 110 shares versus 170, expiry, revocation, denied forwarding and receipt recovery.
