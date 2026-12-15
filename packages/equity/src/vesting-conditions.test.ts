@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import allocationFixture from "../test/golden/vesting-allocations.json";
 import { buildOcfIndex } from "./ocf/reference-index.ts";
+import {
+  validateOcfObject,
+  validateVestingConditionTemplate,
+} from "./validation.ts";
 import { resolveVestingConditions } from "./vesting-conditions.ts";
 import type { VestingConditionResolution } from "./vesting-conditions.ts";
 
