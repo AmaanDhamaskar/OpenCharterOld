@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T45-scenario-sharing |
 | Base | milestone/M2 |
 | Depends on | T43, T44, T106, T110, T118, T130, T136 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 1 requires a single expiry check for approval, copy and status and a fresh check before returning a link.
 
 - changes_requested — Fix 1 assigned at c04f9bd on PR #235 with browser regressions for expired pending and approved shares.
+
+- in_review — PR #235 at a33962b. Hosted run 49584182250 passed. Round 2 assigned after unified expiry checks and browser denial for an expired approval with the recipient grant still active.
