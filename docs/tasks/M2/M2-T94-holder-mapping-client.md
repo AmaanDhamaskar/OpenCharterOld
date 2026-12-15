@@ -1,0 +1,33 @@
+# M2-T94 Verify holder assignments and revocations on the web server
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T94-holder-mapping-client |
+| Base | milestone/M2 |
+| Depends on | T81, T84, T88 |
+| Requirements | EQ-10, ROLE-3, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give T39 a dedicated server-only adapter for T81 holder lookup and explicit admin decisions. T38 authorizes the actual holdings separately.
+
+## Scope
+
+New apps/web/lib/equity/holder-mapping modules, tests and docs/holder-mapping-client.md only. Reuse verified session and caller-scoped helpers. No UI, route, direct ledger or document read, new privileges, shared API changes or SQL.
+
+Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer) and [product requirements](../../PRODUCT.md). Do not edit applied migrations, unrelated code, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the current verified non-anonymous session, workspace and exact grant for T81 reads and commands. Holders can read only their own assignment without needing general Equity access. Require an authenticated administrator for another recipient, and explicit human confirmation of the exact action, recipient, both grants, stakeholder row, prior mapping and revision for any decision. Preserve timestamps and revision exactly. Bind a single authenticated POST to those inputs. Confirm the resulting state in a separate authorized read. Return uncertain on ambiguous outcomes without automatic retries.
+- [ ] Validate inputs and complete responses, including realistic scalar and null cases. Bound time and bytes, support cancellation, forbid redirects and caching, and keep credentials and personal information out of URLs, errors and logs. Never use a mapping as a bearer credential or as permission to deliver holdings or documents.
+- [ ] Exercise assignment and revocation, holder and admin self-lookup, cross-company denial, anonymous and stale sessions, replaced grants and mappings, unverified recipient revocation, mismatched or rolled-back receipts, malformed data and uncertain confirmation. Document T39's confirmation and T38's final authority checks.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. No live model calls, real data or credential output.
+- [ ] Document changed behavior, configuration and dependencies including licensing.
+
+## Log
+
+- todo — Separate T81 web calls from T39 UI and T38 projection authorization.

@@ -183,7 +183,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T36](M2/M2-T36-plans-and-grants.md) | Present vesting, equity pools and grant review | todo | `task/M2-T36-plans-and-grants` | 0 | Wait for T18, T19, T21, T35. |
 | [M2-T37](M2/M2-T37-grant-packets.md) | Prepare grant packets and an approval-bound signature handoff | todo | `task/M2-T37-grant-packets` | 0 | Wait for T36, T24. |
 | [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | todo | `task/M2-T38-holder-access` | 0 | Reuse T88 strict session authority in all holder checks, including projection and delivery. |
-| [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Use T81 for explicit admin decisions and current mapping checks. Recheck the exact grant at delivery. |
+| [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Use T94 for lookup and explicit admin mapping decisions. Show exact verified identities and the effect before confirmation. T38 rechecks access independently. |
 | [M2-T40](M2/M2-T40-simulation-engine.md) | Compose deterministic dilution and exit scenarios | todo | `task/M2-T40-simulation-engine` | 0 | Use T93 for reconciled ownership after each supported financing stage. Keep changes and assumptions visible for each calculator. |
 | [M2-T41](M2/M2-T41-simulator-controls.md) | Build the interactive Equity simulator | todo | `task/M2-T41-simulator-controls` | 0 | Wait for T03, T35, T40. |
 | [M2-T42](M2/M2-T42-scenario-language.md) | Translate financing questions to confirmed simulator inputs | todo | `task/M2-T42-scenario-language` | 0 | Wait for T40, T41. |
@@ -238,6 +238,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T91](M2/M2-T91-trace-fixture.md) | Isolate the development trace fixture from concurrent cache changes | done | `task/M2-T91-trace-fixture` | 1 | PR #163 squash-merged at fb4e0e4. The fixture excludes the live cache while preserving dependency links, missing-input failures and both callback privacy tests. |
 | [M2-T92](M2/M2-T92-worker-write-receipts.md) | Reject rolled-back worker write receipts | in_progress | `task/M2-T92-worker-write-receipts` | 0 | PR #165 at 18483dd. Hosted verification running for scalar responses and transaction outcomes. |
 | [M2-T93](M2/M2-T93-scenario-ownership.md) | Reconcile scenario ownership snapshots and differences | in_progress | `task/M2-T93-scenario-ownership` | 0 | Executor assigned deterministic ownership comparison, conservation checks and T50 integration using T03 examples. No public exports or persistence. |
+| [M2-T94](M2/M2-T94-holder-mapping-client.md) | Verify holder assignments and revocations on the web server | todo | `task/M2-T94-holder-mapping-client` | 0 | Separate T81 web calls from T39 UI and T38 projection authorization. |
 
 ## Local verification environment
 
