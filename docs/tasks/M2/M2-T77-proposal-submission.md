@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T77-proposal-submission |
 | Base | milestone/M2 |
 | Depends on | T57, T60, T66, T80 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Executor assigned authenticated submission of native and import proposals using T80, T84 and T57. Keep the original selection and submission identity. T78 and T76 own separate decision and export clients.
 
 - in_progress — Permit small internal T80 and T57 extensions in web lib/equity to bind the same session at dispatch. Do not pass bearer material to caller-provided callbacks, return credentials or change other callers.
+
+- in_review — PR #162 at 0c191c7. Hosted run 49370363800 passed. Awaiting independent review.

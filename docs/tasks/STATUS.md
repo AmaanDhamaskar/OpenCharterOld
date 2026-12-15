@@ -1,5 +1,9 @@
 # Build status
 
+**Local execution blocked on 2026-12-15.** The cloud workspace failed to start and reported a missing GitHub connection. The GitHub plugin still reads the repository. The prior session hit an automatic approval review usage limit after opening PR #162. No executor or reviewer survived the interruption. Check the published task branches before resuming. Do not assume local changes survived.
+
+M2 has 59 approved tasks and 31 unfinished tasks. The current heads of PRs #154, #155, #159, #160, #161 and #162 passed hosted CI. T19 and T75 still need fix 2 and T87 needs fix 1. Resume independent review for T78, T76 and T77. T90 is ready. T89 requires T75.
+
 Updated by the orchestrator at every state change. A new session reads this first.
 
 Follow [the owner's autonomous build instructions](../agents/AUTONOMOUS.md) on every resume.
@@ -219,7 +223,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T74](M2/M2-T74-warrant-replay.md) | Reconcile warrant exercises and outstanding rights | done | `task/M2-T74-warrant-replay` | 4 | PR #141 squash-merged. Rewritten exercise windows and stock reconciliation approved in round 4. Seven outstanding rights through expiration in the exact golden. |
 | [M2-T75](M2/M2-T75-award-vesting-balances.md) | Reconcile award movements with vesting and exercise windows | changes_requested | `task/M2-T75-award-vesting-balances` | 2 | Fix 2 assigned. Reconcile required precision with visible evidence without lookahead or unbounded retries. Respect expiry on transfers and allow cancellation. Include all graph visits and set loops in the work budget. |
 | [M2-T76](M2/M2-T76-export-receipt.md) | Verify an authorized export receipt and manifest context | in_review | `task/M2-T76-export-receipt` | 0 | PR #161 at c2d7fe1. Fresh independent review assigned. |
-| [M2-T77](M2/M2-T77-proposal-submission.md) | Stage native and import proposals from the web server | in_progress | `task/M2-T77-proposal-submission` | 0 | Permit small internal T80 and T57 extensions in web lib/equity to bind the same session at dispatch. Do not pass bearer material to caller-provided callbacks, return credentials or change other callers. |
+| [M2-T77](M2/M2-T77-proposal-submission.md) | Stage native and import proposals from the web server | in_review | `task/M2-T77-proposal-submission` | 0 | PR #162 at 0c191c7. Hosted run 49370363800 passed. Awaiting independent review. |
 | [M2-T78](M2/M2-T78-decision-client.md) | Bind an explicit admin decision to an exact reviewed proposal | in_review | `task/M2-T78-decision-client` | 0 | PR #160 at 8b1e203. Fresh independent review assigned. |
 | [M2-T79](M2/M2-T79-award-class-continuity.md) | Resolve effective classes on award successors | done | `task/M2-T79-award-class-continuity` | 1 | PR #149 squash-merged. Both directions of sole-class substitution now preserve effective class and original terms. |
 | [M2-T80](M2/M2-T80-bound-ledger-read.md) | Bind web ledger reads to an exact grant and revision | done | `task/M2-T80-bound-ledger-read` | 1 | PR #150 squash-merged. Bound reads support continuation and trusted authorization. T76 validates receipts and T84 applies shared Auth safeguards. |
