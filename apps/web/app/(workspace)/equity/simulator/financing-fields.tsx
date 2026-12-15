@@ -88,6 +88,9 @@ export function FinancingFields({
   const [kind, setKind] = useState<FinancingKind>(initialKind);
   const [target, setTarget] = useState(false);
   const initialPool = financing?.pool;
+  const [poolTiming, setPoolTiming] = useState<Financing["pool"]["timing"]>(
+    initialPool?.timing ?? "pre-money",
+  );
   const round: Round | undefined = financing?.round;
   const safe = financing?.kind === "safes" ? financing : null;
   const fixedIncrease =
@@ -173,7 +176,16 @@ export function FinancingFields({
       </label>
       <label className="grid gap-1">
         Pool timing
-        <select key={kind} name="poolTiming" className="oc-input">
+        <select
+          name="poolTiming"
+          value={kind === "safes" ? "pre-money" : poolTiming}
+          className="oc-input"
+          onChange={(event) =>
+            setPoolTiming(
+              event.target.value === "post-money" ? "post-money" : "pre-money",
+            )
+          }
+        >
           <option value="pre-money">Pre-money</option>
           {kind !== "safes" && <option value="post-money">Post-money</option>}
         </select>

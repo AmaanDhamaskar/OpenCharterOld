@@ -1,6 +1,17 @@
+import { ExactValue, MAX_SCALE } from "@opencharter/equity";
 import type { OpeningChoices } from "./opening-fields";
 
 type Instruments = OpeningChoices["instruments"];
+
+function principalDecimal(amount: string) {
+  const [numerator, denominator] = amount.split("/");
+  if (denominator === undefined) return amount;
+
+  // The ledger principal started as a bounded decimal.
+  return ExactValue.fromRatio(BigInt(numerator), BigInt(denominator))
+    .format(MAX_SCALE, "exact")
+    .replace(/\.?0+$/u, "");
+}
 
 export function safeTerms(instruments: Instruments, currency: string) {
   const safes = instruments.filter(
@@ -12,7 +23,7 @@ export function safeTerms(instruments: Instruments, currency: string) {
     capClassId: "",
     safe: {
       id: safe?.securityId ?? "",
-      purchaseAmount: safe?.principal.amount ?? "",
+      purchaseAmount: safe ? principalDecimal(safe.principal.amount) : "",
       terms: {
         cap: {
           valuation: "",
@@ -35,7 +46,10 @@ export function noteTerms(instruments: Instruments, currency: string) {
     holderId: note?.holderId ?? "",
     classId: "",
     terms: {
-      principal: note?.principal ?? { currency, amount: "" },
+      principal: {
+        currency: note?.principal.currency ?? currency,
+        amount: note ? principalDecimal(note.principal.amount) : "",
+      },
       annualRate: "",
       accrualStart: "",
       dayCount: { convention: "ACTUAL_365" },

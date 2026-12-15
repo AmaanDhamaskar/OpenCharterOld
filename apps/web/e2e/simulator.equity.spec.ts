@@ -2,6 +2,46 @@ import { randomUUID } from "node:crypto";
 import { expect, signIn, test } from "./auth.fixture";
 import { dashboardFixture } from "./equity-dashboard-fixture";
 
+function postOpening(
+  authEnvironment: { query: (sql: string) => string },
+  companyId: string,
+  adminId: string,
+  objects: readonly object[],
+) {
+  authEnvironment.query(`
+    do $$
+    declare
+      grant_row public.memberships;
+      proposal jsonb;
+      decision jsonb;
+      batch jsonb := '${JSON.stringify(objects)}'::jsonb;
+    begin
+      select * into strict grant_row from public.memberships
+      where company_id = '${companyId}' and user_id = '${adminId}';
+      perform set_config('request.jwt.claims',
+        jsonb_build_object('sub', grant_row.user_id, 'role', 'authenticated', 'is_anonymous', false)::text, true);
+      set local role service_role;
+      proposal := public.record_equity_proposal(
+        grant_row.company_id, grant_row.user_id, grant_row.id, grant_row.updated_at,
+        '${randomUUID()}', 'post_native', 0, batch, '[]'::jsonb, null
+      );
+      set local role authenticated;
+      decision := public.record_equity_decision(
+        grant_row.company_id, (proposal ->> 'request_id')::uuid,
+        proposal ->> 'review_sha256', 'approve', grant_row.id, grant_row.updated_at
+      );
+      set local role service_role;
+      perform public.commit_equity_posting(
+        grant_row.company_id, grant_row.user_id, grant_row.id, grant_row.updated_at,
+        (proposal ->> 'request_id')::uuid, (decision ->> 'decision_id')::uuid,
+        0, 'post_native', proposal ->> 'review_sha256', proposal ->> 'batch_sha256', batch
+      );
+      reset role;
+    end;
+    $$;
+  `);
+}
+
 test("edits the published SAFE scenario at compact width", async ({
   page,
   createCompany,
@@ -106,38 +146,7 @@ test("keeps the dated ledger immutable and rechecks access", async ({
     role: "finance",
     workspaceScopes: ["equity"],
   });
-  authEnvironment.query(`
-    do $$
-    declare
-      grant_row public.memberships;
-      proposal jsonb;
-      decision jsonb;
-      batch jsonb := '${JSON.stringify(dashboardFixture.objects)}'::jsonb;
-    begin
-      select * into strict grant_row from public.memberships
-      where company_id = '${companyId}' and user_id = '${admin.id}';
-      perform set_config('request.jwt.claims',
-        jsonb_build_object('sub', grant_row.user_id, 'role', 'authenticated', 'is_anonymous', false)::text, true);
-      set local role service_role;
-      proposal := public.record_equity_proposal(
-        grant_row.company_id, grant_row.user_id, grant_row.id, grant_row.updated_at,
-        '${randomUUID()}', 'post_native', 0, batch, '[]'::jsonb, null
-      );
-      set local role authenticated;
-      decision := public.record_equity_decision(
-        grant_row.company_id, (proposal ->> 'request_id')::uuid,
-        proposal ->> 'review_sha256', 'approve', grant_row.id, grant_row.updated_at
-      );
-      set local role service_role;
-      perform public.commit_equity_posting(
-        grant_row.company_id, grant_row.user_id, grant_row.id, grant_row.updated_at,
-        (proposal ->> 'request_id')::uuid, (decision ->> 'decision_id')::uuid,
-        0, 'post_native', proposal ->> 'review_sha256', proposal ->> 'batch_sha256', batch
-      );
-      reset role;
-    end;
-    $$;
-  `);
+  postOpening(authEnvironment, companyId, admin.id, dashboardFixture.objects);
   const ledger = () =>
     authEnvironment.query(`
       select concat(
@@ -187,6 +196,42 @@ test("keeps the dated ledger immutable and rechecks access", async ({
   ).toBeVisible();
   expect(ledger()).toBe(initial);
 
+  await page.getByLabel("Pool method").selectOption("target");
+  await page.getByLabel("Pool timing").selectOption("post-money");
+  await page.getByLabel(/Pool target/).fill("0.125");
+  await page.getByRole("button", { name: "Add investor" }).click();
+  await page.getByLabel("Investor 1 holder ID").fill("explicit-buyer");
+  await page.getByLabel("Investor 1 cash amount").fill("4");
+  await confirm.click();
+  await expect(
+    totals.getByRole("cell", { name: "80", exact: true }),
+  ).toBeVisible();
+  const holders = result.getByRole("table", { name: "Ownership by holder" });
+  await expect(
+    holders
+      .getByRole("row", { name: /Available option pool/ })
+      .getByRole("cell")
+      .nth(1)
+      .getByText("10", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    holders
+      .getByRole("row", { name: /explicit-buyer/ })
+      .getByRole("cell")
+      .nth(1)
+      .getByText("5.0000%", { exact: true }),
+  ).toBeVisible();
+  await result.getByText("Inspect cash allocations", { exact: true }).click();
+  const allocations = result.getByRole("table", {
+    name: "Cash allocations by holder",
+  });
+  await expect(
+    allocations
+      .getByRole("row", { name: /explicit-buyer/ })
+      .getByRole("cell"),
+  ).toHaveText(["Cash check", "4", "4", "4 USD", "0 USD"]);
+  expect(ledger()).toBe(initial);
+
   await page.getByLabel("Valuation basis").selectOption("post-money");
   await page.getByLabel("Valuation", { exact: true }).fill("5");
   await confirm.click();
@@ -211,3 +256,117 @@ test("keeps the dated ledger immutable and rechecks access", async ({
   await expect(result).toHaveCount(0);
   expect(ledger()).toBe(initial);
 });
+
+for (const instrument of ["SAFE", "NOTE"] as const) {
+  test(`uses the approved fractional ${instrument} principal`, async ({
+    page,
+    authEnvironment,
+    createCompany,
+    createUser,
+  }) => {
+    test.setTimeout(90_000);
+    const companyId = await createCompany(`Fictional Simulator ${instrument}`);
+    const admin = await createUser({
+      companyId,
+      role: "admin",
+      workspaceScopes: [],
+    });
+    const openingDate = "2020-01-02";
+    postOpening(authEnvironment, companyId, admin.id, [
+      ...dashboardFixture.objects,
+      {
+        object_type: "TX_CONVERTIBLE_ISSUANCE",
+        id: "fictional-convertible-issuance",
+        date: openingDate,
+        security_id: "fictional-convertible",
+        stakeholder_id: dashboardFixture.holderB.id,
+        custom_id: "CONV-1",
+        security_law_exemptions: [],
+        convertible_type: instrument,
+        investment_amount: { currency: "USD", amount: "100.50" },
+        seniority: 1,
+        conversion_triggers: [
+          {
+            type: "UNSPECIFIED",
+            trigger_id: "fictional-financing",
+            conversion_right: {
+              type: "CONVERTIBLE_CONVERSION_RIGHT",
+              converts_to_future_round: true,
+              conversion_mechanism: {
+                type: "CUSTOM_CONVERSION",
+                custom_conversion_description: "Fictional terms for review.",
+              },
+            },
+          },
+        ],
+      },
+    ]);
+    await signIn(page, admin);
+    await page.goto(`/equity/simulator?asOf=${openingDate}`);
+    const route = page.getByLabel("Financing route");
+    const timing = page.getByLabel("Pool timing");
+    const isSafe = instrument === "SAFE";
+    await expect(route).toHaveValue(isSafe ? "safes" : "notes");
+    await page
+      .getByLabel("Round size", { exact: true })
+      .fill(isSafe ? "2000" : "10");
+    await page
+      .getByLabel("Valuation", { exact: true })
+      .fill(isSafe ? "12000" : "60");
+    await page
+      .getByLabel("Remainder buyer holder ID (optional)")
+      .fill("new-buyer");
+    if (!isSafe) {
+      await route.selectOption("priced");
+      await timing.selectOption("post-money");
+      await route.selectOption("notes");
+      await expect(timing).toHaveValue("post-money");
+      await page.getByLabel("Fixed pool increase (shares)").fill("10");
+      await page.getByLabel("Note conversion date").fill(openingDate);
+    }
+
+    const editor = page.getByLabel(
+      isSafe ? /^SAFE conversion terms/ : /^Note conversion terms/,
+    );
+    await expect(editor).toHaveValue(
+      isSafe ? /"purchaseAmount": "100\.5"/u : /"amount": "100\.5"/u,
+    );
+    const draft = await editor.inputValue();
+    await editor.fill(
+      isSafe
+        ? draft
+            .replace('"capClassId": ""', '"capClassId": "scenario-conversion"')
+            .replace('"valuation": ""', '"valuation": "6100.5"')
+        : draft
+            .replace('"classId": ""', '"classId": "scenario-conversion"')
+            .replace('"annualRate": ""', '"annualRate": "0"')
+            .replace('"accrualStart": ""', `"accrualStart": "${openingDate}"`),
+    );
+    await page
+      .getByRole("button", { name: "Confirm inputs and simulate" })
+      .click();
+    const result = page.getByRole("region", {
+      name: "Hypothetical simulation results",
+    });
+    const conversion = result.getByRole("table", {
+      name: isSafe ? "SAFE conversions" : "Note conversions",
+    });
+    await expect(
+      conversion.getByRole("rowheader", { name: "fictional-convertible" }),
+    ).toBeVisible();
+    if (!isSafe) {
+      await expect(
+        result.getByText("Pool shares added post-money", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        conversion.getByText("201/2 USD", { exact: true }),
+      ).toBeVisible();
+    }
+    const total = result
+      .getByRole("table", { name: "Ownership by holder" })
+      .getByRole("row", { name: /Fully diluted total/ });
+    await expect(
+      total.getByRole("cell", { name: isSafe ? "71" : "180", exact: true }),
+    ).toBeVisible();
+  });
+}
