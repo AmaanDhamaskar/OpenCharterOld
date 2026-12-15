@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T133-equity-navigation |
 | Base | milestone/M2 |
 | Depends on | T29, T30, T31, T32, T33, T34, T35, T36, T39, T41, T131, T42, T142 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Add authorized navigation to the T42 question flow and /holdings, alongside T41 and other routes. Preserve vault and timeline links for authorized users on invalid dashboard dates.
 
 - todo — Preserve the T142 history checks on Equity and My holdings, plus T42 question access and vault and timeline links for eligible users on invalid dates.
+
+- in_progress — Assigned final authorized navigation, including /equity/changes, T42 questions and T45 sharing access for eligible recipients. Preserve history checks, vault and timeline links and all role boundaries.
