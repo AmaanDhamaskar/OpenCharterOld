@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #235 at c04f9bd. Hosted run 49580115177 passed. Independent review assigned for three-session approval, forwarding denial, lost receipt recovery and permanent revocation.
 
 - changes_requested — Review 1 requires a single expiry check for approval, copy and status and a fresh check before returning a link.
+
+- changes_requested — Fix 1 assigned at c04f9bd on PR #235 with browser regressions for expired pending and approved shares.
