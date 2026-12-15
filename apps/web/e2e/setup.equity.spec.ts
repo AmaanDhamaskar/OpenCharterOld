@@ -44,9 +44,13 @@ async function submittedRequest(page: Page) {
   return request;
 }
 
-async function loseFirstAcknowledgement(page: Page) {
+async function interceptFirstAcknowledgement(
+  page: Page,
+  replyAfterNavigation = false,
+) {
   const attempt = {
-    delivered: false,
+    recorded: false,
+    replied: false,
     submissions: 0,
     references: [] as { key: string; id: string | null }[],
   };
@@ -68,10 +72,21 @@ async function loseFirstAcknowledgement(page: Page) {
           .map((key) => ({ key, id: sessionStorage.getItem(key) })),
       );
       const response = await route.fetch({ timeout: 45_000 });
-      attempt.delivered = response.ok();
-      await response.dispose();
-    } finally {
-      await route.abort();
+      try {
+        attempt.recorded = response.ok();
+        if (replyAfterNavigation) {
+          await page.waitForURL("**/equity");
+          await route.fulfill({ response });
+        } else {
+          await route.abort();
+        }
+        attempt.replied = true;
+      } finally {
+        await response.dispose();
+      }
+    } catch (error) {
+      if (!attempt.replied) await route.abort();
+      throw error;
     }
   });
   return attempt;
@@ -415,10 +430,10 @@ test("setup retries a lost acknowledgement", async ({
   const exactSource = page.locator("pre");
   const originalSource = await exactSource.innerText();
 
-  const attempt = await loseFirstAcknowledgement(page);
+  const attempt = await interceptFirstAcknowledgement(page);
   await page.getByRole("button", { name: "Submit for review" }).press("Enter");
   const submissionId = await unconfirmedSubmission(page);
-  expect(attempt.delivered).toBe(true);
+  expect(attempt.recorded).toBe(true);
   expect(attempt.submissions).toBe(1);
   await expect(
     page.getByText(/Proposal submitted for administrator review/u),
@@ -468,10 +483,14 @@ test("setup recovers the original request after navigation and reload", async ({
   await fillIssuer(page, "Fictional Recovery Issuer");
   await preview(page);
 
-  const attempt = await loseFirstAcknowledgement(page);
+  const attempt = await interceptFirstAcknowledgement(page, true);
   await page.getByRole("button", { name: "Submit for review" }).press("Enter");
-  const submissionId = await unconfirmedSubmission(page);
-  expect(attempt.delivered).toBe(true);
+  await expect.poll(() => attempt.recorded, { timeout: 45_000 }).toBe(true);
+  await expect(
+    page.getByRole("status").filter({ hasText: "Submitting the proposal" }),
+  ).toBeVisible();
+  const submissionId = attempt.references[0]?.id;
+  expect(submissionId).toMatch(/^[a-f0-9-]{36}$/u);
   expect(attempt.references).toEqual([
     {
       key: expect.stringMatching(/^opencharter\.equity\.setup:[a-f0-9]{64}$/u),
@@ -481,6 +500,7 @@ test("setup recovers the original request after navigation and reload", async ({
 
   await page.getByRole("link", { name: "Back to Equity" }).click();
   await page.waitForURL("**/equity");
+  await expect.poll(() => attempt.replied).toBe(true);
   await page.goto(setupPath);
   const recovered = page.getByRole("region", {
     name: "Setup submission unconfirmed",

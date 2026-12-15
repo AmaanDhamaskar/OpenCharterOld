@@ -76,8 +76,8 @@ function SetupRecovery({
       </h2>
       <p className="wrap-anywhere">{`Submission ${submissionId}.`}</p>
       <p>
-        Ask an administrator to match this submission ID to the original
-        request in the posting review queue before starting a new proposal.
+        Ask an administrator to match this submission ID to the original request
+        in the posting review queue before starting a new proposal.
       </p>
       <Button
         variant="quiet"
@@ -139,8 +139,6 @@ function Confirmation({
       const result = await preview.confirmAction();
       if (current?.status === "uncertain" && result.status === "error")
         return { ...current, retryFailed: true };
-      if (result.status !== "uncertain")
-        clearRecovery(storageKey, preview.submissionId);
       return result;
     } catch {
       return { status: "uncertain", submissionId: preview.submissionId };
@@ -148,6 +146,13 @@ function Confirmation({
   }
 
   const [outcome, submit, pending] = useActionState(confirm, null);
+  useEffect(() => {
+    // Keep recovery if navigation discarded the confirmation before it rendered.
+    if (outcome && outcome.status !== "uncertain") {
+      clearRecovery(storageKey, preview.submissionId);
+    }
+  }, [outcome, preview.submissionId, storageKey]);
+
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
