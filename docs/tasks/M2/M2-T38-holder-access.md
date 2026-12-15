@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T38-holder-access |
 | Base | milestone/M2 |
 | Depends on | T23, T24, T20, T81, T88, T96, T99 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T99 for private bounded replay. Output only the exact authorized holder’s balances and vesting using T20. No unrelated labels, links, source IDs or quantities.
 
 - in_progress — Assigned the internal holder-only projection over T99 and T20. Keep broad replay and original source material private. No public exports or transport changes.
+
+- in_review — PR #182 at 72cce4b. Hosted run 49486200726 passed. Fresh review assigned. T107 owns transport and T108 checks separate vault authority for T39.
