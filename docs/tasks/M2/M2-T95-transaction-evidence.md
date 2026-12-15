@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T95-transaction-evidence |
 | Base | milestone/M2 |
 | Depends on | T15, T24, T60, T73, T82 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Separate the evidence join from T69 preview and T21 findings.
+
+- in_progress — Assigned the internal evidence join to one executor. No public exports.

@@ -239,7 +239,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T92](M2/M2-T92-worker-write-receipts.md) | Reject rolled-back worker write receipts | done | `task/M2-T92-worker-write-receipts` | 1 | PR #165 squash-merged at b838514. Verified both writes reject explicit rollback and conflicting preferences without retry. T28 retains gateway verification and independent readback before activation. |
 | [M2-T93](M2/M2-T93-scenario-ownership.md) | Reconcile scenario ownership snapshots and differences | in_review | `task/M2-T93-scenario-ownership` | 0 | PR #166 at 2615ad2. Hosted run 49460962412 passed. Fresh independent review assigned. |
 | [M2-T94](M2/M2-T94-holder-mapping-client.md) | Verify holder assignments and revocations on the web server | in_progress | `task/M2-T94-holder-mapping-client` | 0 | Executor assigned T81 caller-scoped reads and explicit admin decisions. Require separate confirmation and a fresh authority check. No ledger or document delivery. |
-| [M2-T95](M2/M2-T95-transaction-evidence.md) | Reconcile posted and proposed transaction evidence | todo | `task/M2-T95-transaction-evidence` | 0 | Separate the evidence join from T69 preview and T21 findings. |
+| [M2-T95](M2/M2-T95-transaction-evidence.md) | Reconcile posted and proposed transaction evidence | in_progress | `task/M2-T95-transaction-evidence` | 0 | Assigned the internal evidence join to one executor. No public exports. |
 
 ## Local verification environment
 
