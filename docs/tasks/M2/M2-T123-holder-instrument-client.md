@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T123-holder-instrument-client |
 | Base | milestone/M2 |
 | Depends on | T94, T108, T114, T115, T119 |
@@ -42,3 +42,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #203 at 488b1eb. Hosted run 49514823031 passed. Independent review 2 assigned. Recheck terminal session and default workspace for discovery and delivery.
 
 - in_review — APPROVE. Hosted run 49514823031 passed. Round 2 confirmed the original bearer and workspace after the last mapping lookup. T114 confirmations bracket the audited M1 vault retrieval.
+
+- done — PR #203 squash-merged at f964324. Round 2 confirmed the original bearer and workspace after the last mapping lookup. T114 confirmations bracket the audited M1 vault retrieval.
