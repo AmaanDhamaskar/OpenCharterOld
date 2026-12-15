@@ -293,6 +293,7 @@ test("Legal and Compliance entries show only the scope and privilege allowed by 
     page.getByRole("heading", { name: privilegedTitle }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL("/sign-in");
 
   await signIn(page, member);
   const listing = await page.goto("/legal/vault");
@@ -312,6 +313,7 @@ test("Legal and Compliance entries show only the scope and privilege allowed by 
     await expect(page.getByText(privilegedTitle)).toHaveCount(0);
   }
   await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL("/sign-in");
 
   await signIn(page, finance);
   await page.goto("/compliance");
