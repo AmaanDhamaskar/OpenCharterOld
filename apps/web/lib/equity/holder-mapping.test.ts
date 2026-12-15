@@ -121,7 +121,7 @@ describe("holder mapping lookups", () => {
     );
   });
 
-  it("keeps the admin envelope for self and exact recipient lookups", async () => {
+  it("reads admin snapshots for self and recipients", async () => {
     queue(
       { mapping: self, revision },
       { mapping: binding, revision },
@@ -145,7 +145,7 @@ describe("holder mapping lookups", () => {
     });
   });
 
-  it("denies other tenants, other actors, anonymous and expired sessions", async () => {
+  it("denies foreign, anonymous and expired sessions", async () => {
     await expect(
       readHolderMapping({ ...selection, company_id: uuid(12) }),
     ).rejects.toMatchObject({ code: "forbidden" });
@@ -183,7 +183,7 @@ describe("holder mapping lookups", () => {
     });
   });
 
-  it("redacts T81 denials for another recipient and for a replaced grant", async () => {
+  it("redacts other-recipient and stale-grant denials", async () => {
     for (const input of [
       { ...selection, recipient_id: binding.recipient_id },
       { ...selection, actor_membership_id: uuid(12) },
@@ -227,7 +227,7 @@ describe("holder mapping lookups", () => {
 });
 
 describe("holder mapping decisions", () => {
-  it("sends one exact assignment POST and confirms it with a fresh read", async () => {
+  it("posts the exact assignment and reads it back", async () => {
     queue(
       { mapping: null, revision },
       receipt,
@@ -268,7 +268,7 @@ describe("holder mapping decisions", () => {
     );
   });
 
-  it("revokes the exact reservation even if the recipient is unverified", async () => {
+  it("revokes an unverified recipient's reservation", async () => {
     queue(
       { mapping: { ...binding, recipient_verified: false }, revision },
       revoked,
@@ -276,11 +276,13 @@ describe("holder mapping decisions", () => {
     );
     await expect(decideHolderMapping(revoke)).resolves.toEqual(revoked);
     expect(requestPaths()).toEqual([readRpc, decisionRpc, readRpc]);
-    expect(JSON.parse(String(fetchRpc.mock.calls[1]?.[1]?.body))).toMatchObject({
+    const sent = JSON.parse(String(fetchRpc.mock.calls[1]?.[1]?.body));
+    const timestamp = binding.recipient_membership_updated_at;
+    expect(sent).toMatchObject({
       p_action: "revoke",
       p_mapping_id: binding.mapping_id,
       p_recipient_membership_id: binding.recipient_membership_id,
-      p_recipient_membership_updated_at: binding.recipient_membership_updated_at,
+      p_recipient_membership_updated_at: timestamp,
       p_stakeholder_id: binding.stakeholder_id,
     });
   });
@@ -299,7 +301,7 @@ describe("holder mapping decisions", () => {
     expect(fetchRpc).not.toHaveBeenCalled();
   });
 
-  it("requires an admin result even for a decision concerning oneself", async () => {
+  it("requires an admin result for self assignment", async () => {
     queue(self);
     await expect(
       decideHolderMapping({
@@ -318,7 +320,7 @@ describe("holder mapping decisions", () => {
     { mapping: { ...binding, stakeholder_id: uuid(12) }, revision },
     { mapping: { ...binding, recipient_membership_id: uuid(12) }, revision },
     { mapping: null, revision },
-  ])("stops on changed grants, mappings or revisions before posting", async (before) => {
+  ])("stops before posting when state changes", async (before) => {
     queue(before);
     await expect(decideHolderMapping(revoke)).rejects.toMatchObject({
       code: "changed",
@@ -358,8 +360,14 @@ describe("holder mapping decisions", () => {
     { mapping: null, revision: nextRevision },
     { mapping: binding, revision },
     { mapping: binding, revision: "9007199254740995" },
-    { mapping: { ...binding, recipient_verified: false }, revision: nextRevision },
-    { mapping: { ...binding, stakeholder_id: uuid(12) }, revision: nextRevision },
+    {
+      mapping: { ...binding, recipient_verified: false },
+      revision: nextRevision,
+    },
+    {
+      mapping: { ...binding, stakeholder_id: uuid(12) },
+      revision: nextRevision,
+    },
     { mapping: { ...binding, mapping_id: uuid(12) }, revision: nextRevision },
   ])("returns uncertain on an inconclusive separate read", async (after) => {
     queue({ mapping: null, revision }, receipt, after);
@@ -391,14 +399,17 @@ describe("holder mapping transport bounds", () => {
       }),
     () =>
       new Response("null", {
-        headers: { "Content-Type": "application/json", "Content-Length": "4097" },
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": "4097",
+        },
       }),
     () => Response.json("x".repeat(4097)),
     () =>
       new Response('{"revision":"1","mapping":null,"mapping":null}', {
         headers: { "Content-Type": "application/json" },
       }),
-  ])("rejects unexpected response framing and malformed JSON", async (make) => {
+  ])("rejects malformed JSON and invalid framing", async (make) => {
     fetchRpc.mockResolvedValueOnce(make());
     await expect(readHolderMapping(selection)).rejects.toMatchObject({
       code: "unavailable",
@@ -406,12 +417,14 @@ describe("holder mapping transport bounds", () => {
     expect(requestPaths()).toEqual([readRpc]);
   });
 
-  it("cancels before dispatch and while reading a response stream", async () => {
+  it("cancels before dispatch and during a read", async () => {
     const stop = new AbortController();
     stop.abort("private synthetic cancellation");
-    await expect(readHolderMapping(selection, stop.signal)).rejects.toMatchObject(
-      { code: "cancelled", message: "The holder mapping request was cancelled." },
-    );
+    const stopped = readHolderMapping(selection, stop.signal);
+    await expect(stopped).rejects.toMatchObject({
+      code: "cancelled",
+      message: "The holder mapping request was cancelled.",
+    });
     expect(fetchRpc).not.toHaveBeenCalled();
 
     const pending = new AbortController();
@@ -428,7 +441,7 @@ describe("holder mapping transport bounds", () => {
     expect(cancel).toHaveBeenCalledOnce();
   });
 
-  it("bounds stalled requests and never resubmits a timed-out decision", async () => {
+  it("times out a stalled decision without retrying", async () => {
     vi.useFakeTimers();
     queue({ mapping: null, revision });
     fetchRpc.mockImplementationOnce(() => new Promise(() => {}));

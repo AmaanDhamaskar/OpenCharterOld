@@ -201,16 +201,16 @@ export function decideHolderMapping(
   input: unknown,
   cancellation?: AbortSignal,
 ) {
-  return run(decisionInput, input, cancellation, async (selection, activity) => {
-    const connection = await openConnection(selection, activity);
-    const before = await readCurrent(connection, selection, activity);
+  return run(decisionInput, input, cancellation, async (target, activity) => {
+    const connection = await openConnection(target, activity);
+    const before = await readCurrent(connection, target, activity);
     if (before.kind !== "admin") throw new HolderMappingError("forbidden");
     if (
-      before.revision !== selection.expected_revision ||
-      (selection.action === "assign"
+      before.revision !== target.expected_revision ||
+      (target.action === "assign"
         ? before.mapping !== null
-        : before.mapping?.mapping_id !== selection.mapping_id ||
-          !matchesTarget(before.mapping, selection))
+        : before.mapping?.mapping_id !== target.mapping_id ||
+          !matchesTarget(before.mapping, target))
     ) {
       throw new HolderMappingError("changed");
     }
@@ -223,15 +223,15 @@ export function decideHolderMapping(
         connection,
         "decide",
         {
-          ...rpcIdentity(selection),
-          p_recipient_membership_id: selection.recipient_membership_id,
+          ...rpcIdentity(target),
+          p_recipient_membership_id: target.recipient_membership_id,
           p_recipient_membership_updated_at:
-            selection.recipient_membership_updated_at,
-          p_stakeholder_id: selection.stakeholder_id,
-          p_expected_revision: selection.expected_revision,
-          p_action: selection.action,
-          p_mapping_id: selection.mapping_id,
-          p_approved: selection.approved,
+            target.recipient_membership_updated_at,
+          p_stakeholder_id: target.stakeholder_id,
+          p_expected_revision: target.expected_revision,
+          p_action: target.action,
+          p_mapping_id: target.mapping_id,
+          p_approved: target.approved,
         },
         activity.signal,
         check,
@@ -239,28 +239,28 @@ export function decideHolderMapping(
     );
     if (!parsed.success) throw new HolderMappingError("uncertain");
     const receipt = parsed.data;
+    const nextRevision = (BigInt(target.expected_revision) + 1n).toString();
     if (
-      receipt.company_id !== selection.company_id ||
-      receipt.action !== selection.action ||
-      receipt.revision !==
-        (BigInt(selection.expected_revision) + 1n).toString() ||
-      (selection.action === "assign"
+      receipt.company_id !== target.company_id ||
+      receipt.action !== target.action ||
+      receipt.revision !== nextRevision ||
+      (target.action === "assign"
         ? receipt.mapping_id !== receipt.decision_id
-        : receipt.mapping_id !== selection.mapping_id ||
+        : receipt.mapping_id !== target.mapping_id ||
           receipt.decision_id === receipt.mapping_id)
     ) {
       throw new HolderMappingError("uncertain");
     }
 
-    await recheck(connection, selection, activity);
-    const after = await readCurrent(connection, selection, activity);
+    await recheck(connection, target, activity);
+    const after = await readCurrent(connection, target, activity);
     if (
       after.kind !== "admin" ||
       after.revision !== receipt.revision ||
-      (selection.action === "assign"
+      (target.action === "assign"
         ? after.mapping?.mapping_id !== receipt.mapping_id ||
           !after.mapping?.recipient_verified ||
-          !matchesTarget(after.mapping, selection)
+          !matchesTarget(after.mapping, target)
         : after.mapping !== null)
     ) {
       throw new HolderMappingError("uncertain");
