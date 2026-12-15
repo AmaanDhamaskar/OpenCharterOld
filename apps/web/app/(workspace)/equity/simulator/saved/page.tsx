@@ -18,6 +18,8 @@ import {
   openSimulatorSession,
   type SimulatorBinding,
 } from "../../../../../lib/equity/simulator-session";
+import { scenarioSharingPath } from "../../../../../lib/equity/scenario-sharing";
+import { RequestScenarioShare } from "../../sharing/manage";
 import { SaveScenario } from "../save-actions";
 import { ScenarioForm } from "../scenario-form";
 import { confirmSimulation } from "../server";
@@ -77,10 +79,12 @@ function SavedDetails({
 }
 
 function OpenSaved({
+  scope,
   scenario,
   selection,
   edit,
 }: {
+  scope: SavedScenariosScope;
   scenario: Saved;
   selection: SimulatorBinding["selection"] | null;
   edit: boolean;
@@ -92,6 +96,7 @@ function OpenSaved({
 
   return (
     <SavedDetails scenario={scenario}>
+      {!edit && <RequestScenarioShare scope={scope} scenarioId={metadata.id} />}
       {selection && atSavedRevision ? (
         edit ? (
           <ScenarioForm
@@ -257,6 +262,7 @@ async function Replay({
   if (!second) {
     return (
       <OpenSaved
+        scope={scope}
         scenario={first}
         selection={opening?.ok ? opening.binding.selection : null}
         edit={edit === true}
@@ -320,6 +326,9 @@ export default async function SavedScenariosPage({
         </Link>
         <Link href={savedScenariosPath} prefetch={false} className="oc-button">
           View all private scenarios
+        </Link>
+        <Link href={scenarioSharingPath} prefetch={false} className="oc-button">
+          Manage scenario shares
         </Link>
       </nav>
       {query ? (
