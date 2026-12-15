@@ -505,7 +505,7 @@ historyTest(
         await harness.close();
       }
 
-      await page.goBack();
+      await page.evaluate(() => window.history.back());
       await expect(page).toHaveURL(/\/inbox$/u);
 
       await page.context().clearCookies();
@@ -513,7 +513,7 @@ historyTest(
       const forwardRead = page.waitForRequest((request) =>
         isOpen(request, holdings),
       );
-      await page.goForward();
+      await page.evaluate(() => window.history.forward());
       await forwardRead;
       await expect(
         positions.getByRole("cell", { name: "20", exact: true }),
@@ -521,14 +521,14 @@ historyTest(
       await expect(
         positions.getByRole("cell", { name: "60", exact: true }),
       ).toHaveCount(0);
-      await page.goForward();
+      await page.evaluate(() => window.history.forward());
       await expect(page).toHaveURL(/\/inbox$/u);
 
       await decide(second.email);
       const deniedRead = page.waitForRequest((request) =>
         isOpen(request, holdings),
       );
-      await page.goBack();
+      await page.evaluate(() => window.history.back());
       await deniedRead;
       await expect(
         page.getByText(
