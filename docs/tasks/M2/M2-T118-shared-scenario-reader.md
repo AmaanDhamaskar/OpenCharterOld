@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T118-shared-scenario-reader |
 | Base | milestone/M2 |
 | Depends on | T43, T80, T104, T110 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #204 at b051330. Hosted run 49510851805 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49510851805 passed. Verified two audited opens under the same original caller, workspace and recipient grant around preparation of the exact historical revision. Rechecked expiry and revocation.
+
+- done — PR #204 squash-merged at 7e40f3b. Verified two audited opens under the same original caller, workspace and recipient grant around preparation of the exact historical revision. Rechecked expiry and revocation.
