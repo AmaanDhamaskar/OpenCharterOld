@@ -272,15 +272,9 @@ it("fails stale, duplicate, unsupported, unresolved and overspent histories", ()
     code: "stock_overspend",
     sourceId: "cancel",
   });
+  const malformed = { ...issue, quantity: 3 };
   expect(
-    preview(
-      native([
-        issuer,
-        common,
-        holder("founder"),
-        { ...issue, quantity: 3 },
-      ]),
-    ),
+    preview(native([issuer, common, holder("founder"), malformed])),
   ).toMatchObject({ code: "invalid_export" });
   expect(
     preview(
