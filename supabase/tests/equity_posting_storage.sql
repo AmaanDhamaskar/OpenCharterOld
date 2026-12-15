@@ -273,6 +273,60 @@ begin
 end;
 $$;
 
+-- Mutate only the Auth row while reusing the same JWT and Equity membership.
+do $$
+declare
+  actor_id uuid := pg_temp.equity_id('member');
+  home uuid := pg_temp.equity_id('home');
+  away uuid := pg_temp.equity_id('foreign');
+  account_state record;
+  claims jsonb;
+  expected_count integer;
+begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  for account_state in select * from (values
+    ('active ban', statement_timestamp() + interval '1 day', null::timestamptz, false, false),
+    ('expired ban', statement_timestamp() - interval '1 day', null::timestamptz, false, true),
+    ('soft deletion', null, statement_timestamp(), false, false),
+    ('restored account', null, null, false, true),
+    ('anonymous Auth user', null, null, true, false)
+  ) as states(label, banned_until, deleted_at, is_anonymous, allowed) loop
+    update auth.users set banned_until = account_state.banned_until, deleted_at = account_state.deleted_at,
+      is_anonymous = account_state.is_anonymous where id = actor_id;
+    expected_count := case when account_state.allowed then 4 else 0 end;
+
+    foreach claims in array array[
+      jsonb_build_object('sub', actor_id, 'is_anonymous', false), jsonb_build_object('sub', actor_id)
+    ] loop
+      perform set_config('request.jwt.claims', claims::text, true);
+      set local role authenticated;
+      perform pg_temp.equity_assert(
+        (select count(id) from public.ocf_objects where company_id = home) = expected_count
+        and not exists (select id from public.ocf_objects where company_id = away),
+        'direct Equity RLS with unchanged grant and ' || account_state.label);
+      reset role;
+    end loop;
+  end loop;
+  update auth.users set is_anonymous = false where id = actor_id;
+
+  -- The membership foreign key prevents an orphaned grant. Check the session gate itself.
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', gen_random_uuid())::text, true);
+  set local role authenticated;
+  perform pg_temp.equity_assert(not opencharter_private.has_equity_ledger_session(),
+    'legacy session with missing Auth user is denied');
+  perform pg_temp.equity_reject('select id from auth.users', '42501', 'session helper grants no Auth table read');
+  reset role;
+
+  perform set_config('request.jwt.claim.sub', actor_id::text, true);
+  perform set_config('request.jwt.claims', '[]', true);
+  set local role authenticated;
+  perform pg_temp.equity_assert(not exists (select id from public.ocf_objects), 'malformed claims object is denied');
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims', '{}', true);
+end;
+$$;
+
 create function pg_temp.equity_bad_batch(p_case text)
 returns void language plpgsql as $$
 declare

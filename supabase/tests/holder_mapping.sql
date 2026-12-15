@@ -170,6 +170,7 @@ declare
   second_mapping uuid;
   fourth_mapping uuid;
   invalid_flag jsonb;
+  admin_state record;
   invalid_flags constant jsonb[] := array['true', '"false"', '"true"', '0', '[]', '{}', 'null']::jsonb[];
   original_version constant timestamptz := '2026-02-03T04:05:06.123456Z';
 begin
@@ -352,6 +353,25 @@ begin
   reset role;
   update auth.users set email_confirmed_at = '2026-01-01' where id = pg_temp.holder_id('second-admin');
 
+  perform pg_temp.holder_login('second-admin', null);
+  for admin_state in select * from (values
+    ('active ban', statement_timestamp() + interval '1 day', null::timestamptz, false),
+    ('expired ban', statement_timestamp() - interval '1 day', null::timestamptz, true),
+    ('soft deletion', null, statement_timestamp(), false),
+    ('restored account', null, null, true)
+  ) as states(label, banned_until, deleted_at, allowed) loop
+    update auth.users set banned_until = admin_state.banned_until, deleted_at = admin_state.deleted_at
+      where id = pg_temp.holder_id('second-admin');
+    set local role authenticated;
+    perform pg_temp.holder_assert((select count(*) from public.audit_log
+      where company_id = pg_temp.holder_id('home') and resource_type = 'holder_mapping')
+      = case when admin_state.allowed then 2 else 0 end, 'legacy holder audit with ' || admin_state.label);
+    perform pg_temp.holder_assert(exists (select 1 from public.audit_log
+      where company_id = pg_temp.holder_id('home') and resource_id = pg_temp.holder_id('ordinary-audit')),
+      'ordinary audit policy is preserved during ' || admin_state.label);
+    reset role;
+  end loop;
+
   perform pg_temp.holder_reject(format(
     'select pg_temp.holder_call(p_revision => 1, p_action => %L, p_mapping => %L)', 'revoke', first_mapping),
     'P0002', 'Holder mapping revision changed');
@@ -504,6 +524,8 @@ declare
   audit_count bigint;
   revision bigint := 7;
   role_binding jsonb;
+  account_state record;
+  legacy_binding jsonb;
 begin
   binding := binding || jsonb_build_object('claims',
     jsonb_build_object('sub', pg_temp.holder_id('finance'), 'is_anonymous', false));
@@ -612,8 +634,40 @@ begin
   reset role;
   update auth.users set is_anonymous = false where id = pg_temp.holder_id('finance');
 
-  perform pg_temp.holder_call('finance', 'stakeholder-b', revision, 'second-admin', 'revoke',
-    (binding ->> 'mapping_id')::uuid);
+  legacy_binding := jsonb_set(binding, '{claims}', (binding -> 'claims') - 'is_anonymous');
+  for account_state in select * from (values
+    ('active ban', statement_timestamp() + interval '1 day', null::timestamptz, false),
+    ('expired ban', statement_timestamp() - interval '1 day', null::timestamptz, true),
+    ('soft deletion', null, statement_timestamp(), false),
+    ('restored account', null, null, true)
+  ) as states(label, banned_until, deleted_at, allowed) loop
+    update auth.users set banned_until = account_state.banned_until, deleted_at = account_state.deleted_at
+      where id = pg_temp.holder_id('finance');
+    role_binding := pg_temp.holder_read('second-admin', 'finance') -> 'mapping';
+    perform pg_temp.holder_assert(role_binding -> 'recipient_verified' = to_jsonb(account_state.allowed)
+      and role_binding -> 'mapping_id' = binding -> 'mapping_id', 'admin mapping lookup during ' || account_state.label);
+    if account_state.allowed then
+      perform pg_temp.holder_assert(pg_temp.holder_read('finance', 'finance', p_is_anonymous => null)
+        = binding - 'claims', 'holder can read its old mapping after ' || account_state.label);
+      set local role service_role;
+      perform pg_temp.holder_assert(pg_temp.holder_replay(legacy_binding) = first_page
+        and pg_temp.holder_replay(legacy_binding, 0, 2, 253, true) = 'true',
+        'holder can replay and confirm the same revision after ' || account_state.label);
+      reset role;
+    else
+      perform pg_temp.holder_reject(
+        $q$select pg_temp.holder_read('finance', 'finance', p_is_anonymous => null)$q$,
+        '42501', 'Holder mapping authority unavailable');
+      set local role service_role;
+      perform pg_temp.holder_replay_denied(legacy_binding);
+      reset role;
+    end if;
+  end loop;
+
+  update auth.users set banned_until = statement_timestamp() + interval '1 day' where id = pg_temp.holder_id('finance');
+  perform pg_temp.holder_assert(pg_temp.holder_call('finance', 'stakeholder-b', revision, 'second-admin', 'revoke',
+    (binding ->> 'mapping_id')::uuid) ->> 'action' = 'revoke', 'verified admin can revoke a banned recipient');
+  update auth.users set banned_until = null where id = pg_temp.holder_id('finance');
   set local role service_role;
   perform pg_temp.holder_replay_denied(binding);
   reset role;

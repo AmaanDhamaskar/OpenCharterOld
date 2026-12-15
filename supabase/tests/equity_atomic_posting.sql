@@ -598,6 +598,13 @@ begin
       format('select pg_temp.post_evidence_items(%L, %L, p_is_anonymous => %L)', 'counsel', request, invalid_flag),
       '42501', 'transaction evidence denies flag ' || invalid_flag::text);
   end loop;
+  update auth.users set deleted_at = statement_timestamp() where id = pg_temp.post_id('counsel');
+  perform pg_temp.post_denied(format(
+    'select pg_temp.post_evidence_items(%L, %L, p_is_anonymous => null)', 'counsel', request),
+    '42501', 'soft-deleted counsel with the same legacy session and Equity scope');
+  update auth.users set deleted_at = null where id = pg_temp.post_id('counsel');
+  perform pg_temp.post_assert(pg_temp.post_evidence_items('counsel', request, p_is_anonymous => null) = expected,
+    'restoring the Auth account also restores eligible transaction evidence reads');
   perform pg_temp.post_denied(format('select pg_temp.post_evidence_items(%L, %L, p_grant_actor => %L)',
     'counsel', request, 'finance'), '42501', 'eligible reader cannot use another eligible reader''s current grant');
 
