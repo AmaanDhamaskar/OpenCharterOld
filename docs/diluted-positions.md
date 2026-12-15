@@ -75,9 +75,10 @@ The calculation traverses each dated position and settlement collection once
 and never replays transaction history. Group construction and aggregation visit
 each entry a fixed number of times. Sorting provides deterministic order. The
 checked OCF input limits bound the entry and reference counts. The T87 limits
-bound rational summation, and the existing exact arithmetic limits bound
-percentage calculations. If any row subtotal or percentage exceeds those
-limits, all percentages are withheld.
+bound rational summation. The engine computes each percentage as one exact
+ratio and reduces it before checking the 512-digit limit on each component.
+If any row subtotal or reduced percentage exceeds its limit, all percentages
+are withheld.
 
 The [diluted golden case](../packages/equity/test/golden/diluted-positions.json)
 derives holder and class totals across dated exercises, a pending delivery and

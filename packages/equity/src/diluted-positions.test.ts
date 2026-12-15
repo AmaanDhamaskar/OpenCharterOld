@@ -184,6 +184,43 @@ function run(records: readonly unknown[], asOf = first) {
   });
 }
 
+function percentageBoundaryRecords(ratioDenominator: bigint) {
+  const [right] = preferred.conversion_rights ?? [];
+  return [
+    issuer,
+    common,
+    {
+      ...preferred,
+      conversion_rights: [
+        {
+          ...right,
+          conversion_mechanism: {
+            ...right.conversion_mechanism,
+            ratio: { numerator: "1", denominator: String(ratioDenominator) },
+          },
+        },
+      ],
+    },
+    ...base.slice(3),
+    stock("founder-common", "6"),
+    stock("operator-common", "6", "common", "operator"),
+    stock("founder-preferred", "1", "preferred"),
+    stock(
+      "operator-preferred",
+      String(ratioDenominator - 1n),
+      "preferred",
+      "operator",
+    ),
+    ...Array.from({ length: 4 }, (_, index) => ({
+      id: `split-common-${index}`,
+      object_type: "TX_STOCK_CLASS_SPLIT",
+      date: second,
+      stock_class_id: "common",
+      split_ratio: { numerator: `1${"0".repeat(127)}`, denominator: "1" },
+    })),
+  ];
+}
+
 type View = ReturnType<typeof run>;
 
 function fraction(value: ExactValue) {
@@ -535,6 +572,48 @@ describe("fully diluted positions", () => {
     expect(
       view.entries.every((entry) => entry.reportingQuantity?.kind === "known"),
     ).toBe(true);
+  });
+
+  it("reduces scaled percentages before enforcing the component limit", () => {
+    const view = run(percentageBoundaryRecords(1000n), second);
+    const commonPerHolder = 6n * 10n ** 508n;
+    const commonTotal = 2n * commonPerHolder;
+    const whole = commonTotal + 1n;
+    const founderNumerator = 1000n * commonPerHolder + 1n;
+    const operatorNumerator = 1000n * commonPerHolder + 999n;
+
+    // Each holder's 513-digit ownership denominator loses a factor of 100
+    // when scaled to a percentage. Both row groupings remain complete.
+    expect(total(view)).toBe(`${whole}/1`);
+    expect(rows(view.byHolder)).toEqual([
+      [
+        "founder",
+        `${founderNumerator}/1000`,
+        `${founderNumerator}/${10n * whole}`,
+      ],
+      [
+        "operator",
+        `${operatorNumerator}/1000`,
+        `${operatorNumerator}/${10n * whole}`,
+      ],
+    ]);
+    expect(rows(view.byClass)).toEqual([
+      ["common", `${commonTotal}/1`, `${100n * commonTotal}/${whole}`],
+      ["preferred", "1/1", `100/${whole}`],
+    ]);
+  });
+
+  it("withholds all percentages when a reduced percentage exceeds the limit", () => {
+    // The same 1-share preferred equivalent uses a denominator coprime to
+    // 100. The founder's reduced percentage still has a 513-digit denominator.
+    const view = run(percentageBoundaryRecords(1001n), second);
+    expectUnavailable(view, ["numeric-limit"]);
+    expect(view.knownTotal.kind).toBe("complete");
+    expect(
+      [...view.byHolder, ...view.byClass].map(
+        ({ knownTotal }) => knownTotal.kind,
+      ),
+    ).toEqual(["complete", "complete", "complete", "complete"]);
   });
 
   it("handles zero denominators and very large counts", () => {

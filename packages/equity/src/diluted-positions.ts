@@ -78,7 +78,6 @@ type Entry = EntrySource &
 type TotalProblem = EntryProblem | "incompatible-bases" | "unavailable-replay";
 
 const zero = ExactValue.fromInteger(0n);
-const hundred = ExactValue.fromInteger(100n);
 
 function sourceIds(...ids: (string | undefined)[]): readonly string[] {
   return Object.freeze([...new Set(ids.filter((id) => id !== undefined))]);
@@ -165,7 +164,19 @@ function percentage(part: KnownTotal, whole: KnownTotal): ExactValue | null {
     return null;
   if (part.kind === "empty") return zero;
   if (part.kind !== "complete") return null;
-  return part.equivalent.divide(whole.equivalent).multiply(hundred);
+  const numerator =
+    100n * part.equivalent.numerator * whole.equivalent.denominator;
+  const denominator = part.equivalent.denominator * whole.equivalent.numerator;
+
+  // Reduce the scaled ratio before enforcing the ExactValue component limit.
+  let divisor = numerator;
+  let remainder = denominator;
+  while (remainder !== 0n) {
+    const nextRemainder = divisor % remainder;
+    divisor = remainder;
+    remainder = nextRemainder;
+  }
+  return ExactValue.fromRatio(numerator / divisor, denominator / divisor);
 }
 
 /** Reconcile the checked replay results of one ledger revision and cutoff. */
