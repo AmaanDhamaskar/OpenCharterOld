@@ -89,9 +89,14 @@ interface AccelerationTranche {
   };
 }
 
+type AccelerationAmounts = ReadonlyMap<string, ExactValue | null>;
+
 interface Options {
   readonly shareScale?: number;
   readonly termination?: VestingTermination;
+  // T89 supplies exact issuance units by transaction ID for direct stock.
+  // A null entry means the acceleration's certificate was already retired.
+  readonly stockAccelerationAmounts?: AccelerationAmounts;
 }
 
 type Materialization = "absent" | "authoritative" | "matched" | "pending";
@@ -327,16 +332,20 @@ function applyAccelerations(
   adjustments: readonly OcfTransaction[],
   precision: bigint | undefined,
   accelerated: AccelerationTranche[],
+  stockAmounts: AccelerationAmounts | undefined,
 ) {
   let next = 0;
   for (const transaction of adjustments) {
     const { date, id } = transaction;
-    const quantity = ExactValue.fromDecimal(
+    const recorded = ExactValue.fromDecimal(
       textField(transaction, "quantity")!,
     );
-    if (quantity.compare(zero) <= 0)
+    if (recorded.compare(zero) <= 0)
       throw new ReplayError("invalid_acceleration", id);
-    positiveQuantity(quantity, precision, id);
+    positiveQuantity(recorded, precision, id);
+    const stockAmount = stockAmounts?.get(id);
+    if (stockAmount === null) continue;
+    const quantity = stockAmount ?? recorded;
     while (next < scheduled.length && scheduled[next].date <= date) next++;
 
     const allocations: DatedTranche[] = [];
@@ -428,6 +437,7 @@ function replayAccelerations(
   transactions: readonly OcfTransaction[],
   finalSchedule: VestingSchedule,
   resolveBefore: (asOf: string) => ReturnType<typeof resolveSchedule>,
+  stockAmounts: AccelerationAmounts | undefined,
 ) {
   const adjustments = transactions.filter(
     ({ object_type }) => object_type === "TX_VESTING_ACCELERATION",
@@ -449,6 +459,7 @@ function replayAccelerations(
         adjustments.slice(start, end),
         result.value.precision,
         accelerated,
+        stockAmounts,
       );
       start = end;
     }
@@ -459,6 +470,7 @@ function replayAccelerations(
     adjustments.slice(start),
     finalSchedule.precision,
     accelerated,
+    stockAmounts,
   );
   return { ok: true as const, scheduled, accelerated };
 }
@@ -467,7 +479,11 @@ function replayAccelerations(
 export function replayVesting(
   snapshot: Snapshot,
   securityId: string,
-  { shareScale = 0, termination: evidence }: Options = {},
+  {
+    shareScale = 0,
+    termination: evidence,
+    stockAccelerationAmounts,
+  }: Options = {},
 ): { ok: true; value: VestingReplay } | ReplayFailure {
   try {
     const { asOf } = snapshot;
@@ -515,20 +531,24 @@ export function replayVesting(
     );
     if (!result.ok) return { ...result, sourceId: issuance.id };
     const { unresolved, unallocatedQuantity, materialization } = result.value;
-    const adjusted = replayAccelerations(transactions, result.value, (date) =>
-      resolveSchedule(
-        {
-          ...scopedSnapshot,
-          asOf: date,
-          transactions: transactions.filter(
-            (transaction) => transaction.date <= date,
-          ),
-        },
-        issuance,
-        shareScale,
-        grantQuantity,
-        { reconcileRows: false },
-      ),
+    const adjusted = replayAccelerations(
+      transactions,
+      result.value,
+      (date) =>
+        resolveSchedule(
+          {
+            ...scopedSnapshot,
+            asOf: date,
+            transactions: transactions.filter(
+              (transaction) => transaction.date <= date,
+            ),
+          },
+          issuance,
+          shareScale,
+          grantQuantity,
+          { reconcileRows: false },
+        ),
+      stockAccelerationAmounts,
     );
     if (!adjusted.ok) return { ...adjusted, sourceId: issuance.id };
     const tranches = [...adjusted.scheduled, ...adjusted.accelerated]

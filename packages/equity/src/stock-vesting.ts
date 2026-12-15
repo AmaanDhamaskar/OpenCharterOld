@@ -111,23 +111,16 @@ function stockVesting(instruments: Instruments, awards: AwardVestingBalances) {
       directAcceleratedIds.add(id);
     }
   }
-  const normalized = normalizeStockAccelerations(stock, directAcceleratedIds);
-  const { adjustments, unresolved } = normalized;
-  const scheduleEvidence = new Map(evidence);
-  for (const id of directAcceleratedIds) {
-    const transactions = evidence.get(id)!;
-    scheduleEvidence.set(
-      id,
-      transactions.map(
-        (transaction) => adjustments.get(transaction.id) ?? transaction,
-      ),
-    );
-  }
+  const { adjustments, unresolved } = normalizeStockAccelerations(
+    stock,
+    directAcceleratedIds,
+  );
   const scheduleAt = makeVestingSchedules(
     snapshot,
     new Map(),
-    scheduleEvidence,
+    evidence,
     fail,
+    adjustments,
   );
   const originals: OriginalStockVesting[] = [];
   const seeds = new Map<string, ExactValue | UnresolvedStockVesting>();
@@ -139,14 +132,13 @@ function stockVesting(instruments: Instruments, awards: AwardVestingBalances) {
     );
     const origin = { kind: "direct_stock", trigger: issuance } as const;
     const unsupported = unresolved.get(issuance.security_id);
-    const issueVesting = (): StockVestingAmounts => {
-      const onIssue = scheduleAt(issuance, issuance.date);
-      const vestedAtIssue = grossAt(onIssue, issuance.date);
-      return vestingAmounts(
-        issuedQuantity,
-        issuedQuantity.subtract(vestedAtIssue),
-      );
-    };
+    const onIssue = scheduleAt(issuance, issuance.date);
+    const vestedAtIssue = grossAt(onIssue, issuance.date);
+    const atTrigger = vestingAmounts(
+      issuedQuantity,
+      issuedQuantity.subtract(vestedAtIssue),
+    );
+    const projection = scheduleAt(issuance, asOf);
     if (unsupported) {
       const restriction = {
         kind: "unresolved",
@@ -159,14 +151,12 @@ function stockVesting(instruments: Instruments, awards: AwardVestingBalances) {
         origin,
         issuedQuantity,
         atTrigger:
-          unsupported.date <= issuance.date ? restriction : issueVesting(),
+          unsupported.date <= issuance.date ? restriction : atTrigger,
         beforeMovements: restriction,
         schedule: undefined,
       });
       return;
     }
-    const atTrigger = issueVesting();
-    const projection = scheduleAt(issuance, asOf);
     const vestedQuantity = grossAt(projection, asOf);
     const unvestedQuantity = issuedQuantity.subtract(vestedQuantity);
     seeds.set(issuance.security_id, unvestedQuantity);

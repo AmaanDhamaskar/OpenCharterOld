@@ -123,6 +123,25 @@ const rsa = {
   ],
 };
 
+function legacyTerms(allocation_type: string, numerators: readonly string[]) {
+  return {
+    id: "legacy-terms",
+    object_type: "VESTING_TERMS",
+    name: "Fictional vesting terms",
+    description: "Synthetic dated allocations.",
+    allocation_type,
+    vesting_conditions: numerators.map((numerator, index) => ({
+      id: `condition-${index}`,
+      trigger: {
+        type: "VESTING_SCHEDULE_ABSOLUTE",
+        date: index === 0 ? cliff : "2024-05-01",
+      },
+      next_condition_ids: [],
+      portion: { numerator, denominator: "20" },
+    })),
+  };
+}
+
 const acceleration = {
   id: "accelerate",
   object_type: "TX_VESTING_ACCELERATION",
@@ -261,6 +280,124 @@ describe("restricted stock vesting", () => {
       }
     },
   );
+
+  it("accelerates three post-split shares from one legacy tranche", () => {
+    const stock = { ...issue("rsa", "10"), issuance_type: "RSA" };
+    const { id, date } = acceleration;
+    const postSplit = { ...acceleration, quantity: "3" };
+    const schedule = legacyTerms("CUMULATIVE_ROUND_DOWN", ["20"]);
+    const issuance = { ...stock, vesting_terms_id: schedule.id };
+    const records = [
+      ...base,
+      schedule,
+      issuance,
+      split("split", "2024-01-31", "2", "1"),
+      postSplit,
+    ];
+    const { current, originals } = accepted(balances(records, date));
+    expect(current[0].position.quantity).toBe(20n);
+    expect(quantities(current[0].vesting)).toEqual(["3.00", "17.00"]);
+    const [original] = originals;
+    expect(original.issuance).toEqual(issuance);
+    expect(quantities(original.atTrigger)).toEqual(["0.00", "10.00"]);
+    expect(quantities(original.beforeMovements)).toEqual(["1.50", "8.50"]);
+    const tranches = original.schedule?.tranches ?? [];
+    const amounts = tranches.map(({ quantity }) =>
+      quantity.format(2, "exact"),
+    );
+    expect(amounts).toEqual(["1.50", "8.50"]);
+    expect(tranches).toMatchObject([
+      {
+        date,
+        source: {
+          kind: "acceleration",
+          transactionId: id,
+          allocations: [
+            {
+              date: cliff,
+              quantity: expect.any(ExactValue),
+              source: { kind: "condition", conditionId: "condition-0" },
+            },
+          ],
+        },
+      },
+      { date: cliff },
+    ]);
+    const instruments = accepted(replayInstruments(records, date));
+    const { snapshot } = instruments.stock.history;
+    expect(snapshot.objectById(id)).toEqual(postSplit);
+  });
+
+  it.each([
+    ["CUMULATIVE_ROUND_DOWN", false, "1.50", "7.00", "6.00", "14.00"],
+    ["FRACTIONAL", false, "2.00", "6.50", "7.00", "13.00"],
+    ["CUMULATIVE_ROUND_DOWN", true, "2.00", "6.50", "7.00", "13.00"],
+  ] as const)(
+    "preserves %s allocations with explicit rows %s",
+    (allocation, explicit, first, last, vested, unvested) => {
+      const { vestings, ...stock } = rsa;
+      const terms = legacyTerms(allocation, ["7", "13"]);
+      const result = accepted(
+        balances(
+          [
+            ...base,
+            terms,
+            {
+              ...stock,
+              vesting_terms_id: terms.id,
+              ...(explicit ? { vestings } : {}),
+            },
+            split("split", "2024-01-31", "2", "1"),
+            { ...acceleration, quantity: "3" },
+          ],
+          cliff,
+        ),
+      );
+      expect(quantities(result.current[0].vesting)).toEqual([vested, unvested]);
+      expect(
+        result.originals[0].schedule?.tranches.map(({ quantity }) =>
+          quantity.format(2, "exact"),
+        ),
+      ).toEqual(["1.50", first, last]);
+    },
+  );
+
+  it("rejects a fractional acceleration recorded for whole-share terms", () => {
+    const stock = { ...issue("rsa", "10"), issuance_type: "RSA" };
+    const terms = legacyTerms("CUMULATIVE_ROUND_DOWN", ["20"]);
+    const records = [
+      ...base,
+      terms,
+      { ...stock, vesting_terms_id: terms.id },
+      split("split", "2024-01-31", "2", "1"),
+      acceleration,
+    ];
+    expect(balances(records, acceleration.date)).toMatchObject({
+      ok: false,
+      code: "invalid_quantity",
+      sourceId: acceleration.id,
+    });
+  });
+
+  it("checks donor capacity for an unsupported split basis", () => {
+    const records = [
+      ...base,
+      rsa,
+      split("three-for-one", "2024-01-31", "3", "1"),
+      { ...acceleration, quantity: "1" },
+      {
+        ...acceleration,
+        id: "too-much",
+        date: "2024-02-02",
+        quantity: "30",
+      },
+    ];
+    expect(balances(records, "2024-02-02")).toMatchObject({
+      ok: false,
+      code: "over_acceleration",
+      sourceId: "too-much",
+    });
+  });
 
   it("keeps a new same-day issuance in its issued share units", () => {
     const records = [

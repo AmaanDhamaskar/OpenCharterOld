@@ -6,9 +6,8 @@ import type { replayStock } from "./stock-replay.ts";
 type Stock = Extract<ReturnType<typeof replayStock>, { ok: true }>["value"];
 
 const one = ExactValue.fromInteger(1n);
-// T18 schedule precision is at most ten decimal places.
-const scheduleScale = 10;
-const scheduleDenominator = 10n ** BigInt(scheduleScale);
+// Expose split-normalized results within the ten-place T18 decimal boundary.
+const scheduleDenominator = 10n ** 10n;
 
 type Basis = {
   readonly classId: string;
@@ -22,7 +21,7 @@ export function normalizeStockAccelerations(
 ) {
   const { history } = stock;
   const { snapshot } = history;
-  const adjustments = new Map<string, OcfTransaction>();
+  const adjustments = new Map<string, ExactValue | null>();
   const unresolved = new Map<string, OcfTransaction>();
   if (securityIds.size === 0) return { adjustments, unresolved };
 
@@ -70,28 +69,24 @@ export function normalizeStockAccelerations(
         retire(id);
         break;
       case "TX_VESTING_ACCELERATION": {
-        if (!securityIds.has(id) || unresolved.has(id)) break;
+        if (!securityIds.has(id)) break;
         const basis = active.get(id);
         if (!basis) {
-          unresolved.set(id, transaction);
+          if (!unresolved.has(id)) unresolved.set(id, transaction);
+          adjustments.set(transaction.id, null);
           break;
         }
         if (basis.ratio.compare(one) === 0) break;
         const quantity = ExactValue.fromDecimal(
           textField(transaction, "quantity")!,
         ).divide(basis.ratio);
-        if (scheduleDenominator % quantity.denominator !== 0n) {
+        if (
+          scheduleDenominator % quantity.denominator !== 0n &&
+          !unresolved.has(id)
+        )
           unresolved.set(id, transaction);
-          break;
-        }
-        // Supply the exact amount only to schedule replay. The checked stock
-        // snapshot retains the original transaction and recorded quantity.
-        adjustments.set(transaction.id, {
-          ...transaction,
-          quantity: quantity
-            .format(scheduleScale, "exact")
-            .replace(/\.?0+$/, ""),
-        });
+        // Use exact donor math even for a basis the stock report cannot expose.
+        adjustments.set(transaction.id, quantity);
         break;
       }
     }

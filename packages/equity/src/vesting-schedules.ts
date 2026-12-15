@@ -173,6 +173,7 @@ export function makeVestingSchedules(
   terminations: ReadonlyMap<string, VestingTermination>,
   byGrant: ReadonlyMap<string, readonly OcfTransaction[]>,
   rejectLimit: (sourceId: string) => never,
+  stockAccelerationAmounts?: ReadonlyMap<string, ExactValue | null>,
 ) {
   type Projection = { schedule: VestingReplay; through: readonly ExactValue[] };
   const lastByGrant = new Map<
@@ -223,7 +224,7 @@ export function makeVestingSchedules(
       result = replayVesting(
         { ...snapshot, asOf: date, transactions: evidence },
         id,
-        { shareScale, termination },
+        { shareScale, termination, stockAccelerationAmounts },
       );
       if (result.ok) break;
       // The same rounded tranches determine row coverage and whether dated
