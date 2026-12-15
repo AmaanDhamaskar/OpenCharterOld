@@ -118,8 +118,8 @@ export function detectManualDeadlines(
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) throw new Error(invalidInput);
 
-  const { companyId, targetObligationId, now, timeZone, leadDays, occurrences } =
-    parsed.data;
+  const { companyId, targetObligationId, occurrences } = parsed.data;
+  const { now, timeZone, leadDays } = parsed.data;
   const today = civilDay(localCivilDate(now, timeZone));
   const seen = new Map<string, string>();
   const findings: ComplianceDeadlineFinding[] = [];
@@ -165,12 +165,9 @@ export function detectManualDeadlines(
     const daysUntilDue = civilDay(dueOn) - today;
     if (daysUntilDue > leadDays) continue;
 
-    const state: DeadlineState =
-      daysUntilDue < 0
-        ? "overdue"
-        : daysUntilDue === 0
-          ? "due_today"
-          : "approaching";
+    let state: DeadlineState = "approaching";
+    if (daysUntilDue < 0) state = "overdue";
+    if (daysUntilDue === 0) state = "due_today";
     findings.push({
       kind: "manual_deadline",
       workspace: "compliance",
