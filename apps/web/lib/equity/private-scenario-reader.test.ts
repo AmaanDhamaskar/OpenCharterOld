@@ -314,14 +314,14 @@ describe("openPrivateScenario", () => {
   });
 
   it.each([
-    { "Content-Length": "1" },
-    { "Content-Range": "0-0/2" },
-    { "Content-Encoding": "gzip" },
-    { "Preference-Applied": "tx=rollback" },
-    { "Preference-Applied": "tx=commit, tx=rollback" },
-    { "Preference-Applied": "tx=commit, tx=commit" },
-  ])("rejects ambiguous or rollback response headers %j", async (headers) => {
-    rpc = () => receipt(scenario, headers as Record<string, string>);
+    ["Content-Length", "1"],
+    ["Content-Range", "0-0/2"],
+    ["Content-Encoding", "gzip"],
+    ["Preference-Applied", "tx=rollback"],
+    ["Preference-Applied", "tx=commit, tx=rollback"],
+    ["Preference-Applied", "tx=commit, tx=commit"],
+  ])("rejects invalid %s value %s", async (header, value) => {
+    rpc = () => receipt(scenario, { [header]: value });
     await expectOpenFailure("unavailable");
   });
 
