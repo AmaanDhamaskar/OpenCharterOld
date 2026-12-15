@@ -6,8 +6,11 @@ import { proposeSimulatorQuestion } from "./actions";
 import { QuestionForm } from "./question-form";
 
 export default async function SimulatorQuestionPage() {
-  const { view } = await requireWorkspaceMembership();
-  const { canSimulate } = getEquityPermissions(view);
+  const { membership } = await requireWorkspaceMembership();
+  const { canSimulate } = getEquityPermissions({
+    role: membership.role,
+    workspace_scopes: membership.workspace_scopes,
+  });
   const diluted = BigInt(questionOpening.fullyDilutedShares).toLocaleString(
     "en-US",
   );
