@@ -9,11 +9,12 @@ import { openSharedScenario } from "../../../../lib/equity/shared-scenario-reade
 import { readSharedResult, sharedScenarioLink } from "./shared-scenario";
 
 vi.mock("server-only", () => ({}));
-vi.mock("../../../../lib/equity/ledger-read", async () => ({
-  EquityLedgerReadError: (await import("@opencharter/core/server/equity-ledger"))
-    .EquityLedgerReadError,
-  openEquityLedgerSession: vi.fn(),
-}));
+vi.mock("../../../../lib/equity/ledger-read", async () => {
+  const { EquityLedgerReadError } = await import(
+    "@opencharter/core/server/equity-ledger"
+  );
+  return { EquityLedgerReadError, openEquityLedgerSession: vi.fn() };
+});
 vi.mock(
   "../../../../lib/equity/private-scenario-transport",
   async (importOriginal) => ({
@@ -54,7 +55,9 @@ const envelope: SimulationEnvelope = {
       classes: [{ id: "common", shares: "100" }],
       availablePool: { holderId: "reserve", classId: "common", shares: "0" },
       grantedShares: "0",
-      outstanding: [{ classId: "common", shares: "100", reportingShares: "100" }],
+      outstanding: [
+        { classId: "common", shares: "100", reportingShares: "100" },
+      ],
     },
     financing: {
       kind: "priced",
@@ -112,7 +115,7 @@ describe("shared scenario links", () => {
     }
   });
 
-  it("requires document navigation without speculative or router headers", () => {
+  it("rejects requests that do not open the document", () => {
     expect(sharedScenarioLink(link, new Headers())).toBeNull();
     for (const [name, value] of [
       ["sec-fetch-mode", "same-origin"],
@@ -166,7 +169,7 @@ describe("shared result", () => {
     },
   );
 
-  it("withholds unsupported envelopes and conflicting receipt revisions", async () => {
+  it("denies unsupported envelopes and mismatched revisions", async () => {
     for (const invalid of [
       { ...envelope, engine_version: "fictional-future" },
       { ...envelope, version: 2 },

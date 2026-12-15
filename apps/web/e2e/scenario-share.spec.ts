@@ -112,7 +112,6 @@ test("approved scenario opens are audited", async ({
     workspaceScopes: ["equity"],
   });
 
-
   function postFixture(revision: number, objects: object[]) {
     const postingId = randomUUID();
     authEnvironment.query(`
@@ -201,7 +200,7 @@ test("approved scenario opens are audited", async ({
     throw new Error(`The disposable scenario RPC ${operation} failed.`);
   }
 
-  function openAuditsMatch(expected: number) {
+  function openAuditsMatch(expected: number, shareId = requestId) {
     // Each query uses a fresh psql connection independent of the HTTP request.
     return (
       authEnvironment.query(`
@@ -210,7 +209,7 @@ test("approved scenario opens are audited", async ({
         ) = ${expected}
         from public.audit_log
         where company_id = '${companyId}' and resource_type = 'equity_scenario_share'
-          and resource_id = '${requestId}' and action = 'equity.scenario.share.opened';
+          and resource_id = '${shareId}' and action = 'equity.scenario.share.opened';
       `) === "t"
     );
   }
@@ -310,9 +309,7 @@ test("approved scenario opens are audited", async ({
       "raw authorization or source data stayed server-side",
     ).toBe(false);
   }
-  expect(openAuditsMatch(4), "browser open committed both T118 audits").toBe(
-    true,
-  );
+  expect(openAuditsMatch(4), "browser committed both opens").toBe(true);
 
   const unavailable = "This shared scenario is unavailable.";
   for (const invalid of [
@@ -334,9 +331,37 @@ test("approved scenario opens are audited", async ({
   } finally {
     await unrelatedPage.close();
   }
-  expect(openAuditsMatch(4), "denials left no successful open audit").toBe(
-    true,
-  );
+  expect(openAuditsMatch(4), "denials left no open audit").toBe(true);
+
+  // Age a second, equivalent approval using historical fixture timestamps.
+  const expiredId = randomUUID();
+  authEnvironment.query(`
+    begin;
+    insert into opencharter_private.scenario_share_requests (
+      company_id, id, scenario_id, owner_id, owner_membership_id,
+      owner_membership_updated_at, engine_version, ledger_revision, recipient_id,
+      recipient_membership_id, recipient_membership_updated_at, expires_at, created_at
+    )
+    select company_id, '${expiredId}', scenario_id, owner_id, owner_membership_id,
+      owner_membership_updated_at, engine_version, ledger_revision, recipient_id,
+      recipient_membership_id, recipient_membership_updated_at,
+      now() - interval '1 hour', now() - interval '3 hours'
+    from opencharter_private.scenario_share_requests
+    where company_id = '${companyId}' and id = '${requestId}';
+    insert into opencharter_private.scenario_share_decisions (
+      company_id, request_id, decision, actor_id, membership_id,
+      membership_updated_at, decided_at
+    )
+    select company_id, '${expiredId}', decision, actor_id, membership_id,
+      membership_updated_at, now() - interval '2 hours'
+    from opencharter_private.scenario_share_decisions
+    where company_id = '${companyId}' and request_id = '${requestId}' and decision = 'approve';
+    commit;
+  `);
+  await page.goto(href.replace(requestId, expiredId));
+  await expect(shared.getByText(unavailable)).toBeVisible();
+  await expect(shared.getByText(name)).toHaveCount(0);
+  expect(openAuditsMatch(0, expiredId), "expiry prevented an open").toBe(true);
 
   // Suppress only the target share's open audit in the disposable database.
   const auditFixture = "scenario_audit_" + requestId.replaceAll("-", "");
