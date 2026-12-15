@@ -2,6 +2,7 @@ import "server-only";
 
 import { getEquityPermissions } from "@opencharter/core";
 import type { z } from "zod";
+import { getEquityWorkerSession } from "../auth/session";
 import { EquityLedgerReadError, openEquityLedgerSession } from "./ledger-read";
 import {
   readScenarioJson,
@@ -136,21 +137,47 @@ async function openAuthority(
   }
 
   const grant = await readGrant();
+
+  async function recheckGrant() {
+    const current = await readGrant();
+    if (
+      current.updated_at !== grant.updated_at ||
+      current.role !== grant.role ||
+      current.workspace_scopes.join() !== grant.workspace_scopes.join()
+    ) {
+      throw new EquityLedgerReadError("changed");
+    }
+  }
+
   return {
     isAdmin: grant.role === "admin",
     async recheck() {
       await recheckSession();
       await session.verifyBearer();
-      const current = await readGrant();
-      if (
-        current.updated_at !== grant.updated_at ||
-        current.role !== grant.role ||
-        current.workspace_scopes.join() !== grant.workspace_scopes.join()
-      ) {
-        throw new EquityLedgerReadError("changed");
-      }
+      await recheckGrant();
       await session.verifyBearer();
-      await recheckSession();
+
+      // Finish this session check with the exact grant and share permission.
+      const current = await getEquityWorkerSession(
+        signal,
+        activity.checkActive,
+      );
+      activity.checkActive();
+      if (current.status !== "authorized")
+        throw new EquityLedgerReadError(current.status);
+      if (
+        current.companyId !== actor.companyId ||
+        current.verified.user.id !== actor.userId
+      ) {
+        throw new EquityLedgerReadError("forbidden");
+      }
+      if (
+        current.bearer !== session.bearer ||
+        current.expiry !== session.expiry
+      ) {
+        throw new EquityLedgerReadError("unauthenticated");
+      }
+      await recheckGrant();
       activity.checkActive();
     },
     rpc(

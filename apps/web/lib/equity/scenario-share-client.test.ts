@@ -7,12 +7,18 @@ import {
   reviewScenarioShare,
 } from "./scenario-share-client";
 
-const { getUser } = vi.hoisted(() => ({ getUser: vi.fn() }));
+const { getUser, getEquityWorkerSession } = vi.hoisted(() => ({
+  getUser: vi.fn(),
+  getEquityWorkerSession: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("../auth/config", () => ({
   supabaseConfig: () => ({ url: "https://synthetic.example", key: "fake-key" }),
 }));
-vi.mock("../auth/session", () => ({ getEquityLedgerSession: vi.fn() }));
+vi.mock("../auth/session", () => ({
+  getEquityLedgerSession: vi.fn(),
+  getEquityWorkerSession,
+}));
 vi.mock("../auth/supabase", () => ({
   createSessionClient: async () => ({ auth: { getUser } }),
 }));
@@ -81,6 +87,8 @@ const revoked = { ...pending, revocation: decision(owner) };
 const auth = vi.mocked(getEquityLedgerSession);
 const fetchMock = vi.fn<typeof fetch>();
 const beforeMembershipResponse = vi.fn<() => void>();
+const beforeBearerVerification = vi.fn<() => void>();
+const beforeWorkspaceVerification = vi.fn<() => void>();
 let actor: typeof owner;
 let grant: {
   company_id: string;
@@ -158,10 +166,23 @@ beforeEach(() => {
     bearer,
     expiry,
   }));
-  getUser.mockImplementation(async () => ({
-    data: { user: { id: actor.userId, is_anonymous: false } },
-    error: null,
-  }));
+  getUser.mockImplementation(async () => {
+    beforeBearerVerification();
+    return {
+      data: { user: { id: actor.userId, is_anonymous: false } },
+      error: null,
+    };
+  });
+  getEquityWorkerSession.mockImplementation(async () => {
+    beforeWorkspaceVerification();
+    return {
+      status: "authorized",
+      companyId,
+      verified: { user: { id: actor.userId } },
+      bearer,
+      expiry,
+    };
+  });
   fetchMock.mockImplementation(async (url) => {
     const endpoint = new URL(String(url));
     if (endpoint.pathname === "/rest/v1/memberships") {
@@ -367,7 +388,7 @@ describe("scenario share management", () => {
         bearer += "-rotated";
       },
     },
-  ])("final grant read with a new $change", ({ code, updateSession }) => {
+  ])("grant read followed by a new $change", ({ code, updateSession }) => {
     it("blocks mutation dispatch", async () => {
       beforeMembershipResponse
         .mockImplementationOnce(() => {})
@@ -392,10 +413,11 @@ describe("scenario share management", () => {
     });
 
     it("blocks release of a verified outcome after dispatch", async () => {
-      beforeMembershipResponse
-        .mockImplementationOnce(() => {})
-        .mockImplementationOnce(() => {})
-        .mockImplementationOnce(updateSession);
+      rpc = (operation) => {
+        if (operation === "read_scenario_share_receipt")
+          beforeMembershipResponse.mockImplementationOnce(updateSession);
+        return defaultRpc(operation);
+      };
 
       await expect(recordScenarioShare(request)).resolves.toEqual({
         status: "unknown",
@@ -405,6 +427,49 @@ describe("scenario share management", () => {
         "read_scenario_share_receipt",
       ]);
     });
+  });
+
+  it("withholds admin review after a late demotion", async () => {
+    sessionAs(admin, "admin");
+    beforeBearerVerification
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => {
+        grant.role = "member";
+        grant.workspace_scopes = ["equity"];
+      });
+
+    await expect(reviewScenarioShare(selection)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    expect(operations()).toEqual(["review_scenario_share"]);
+  });
+
+  it("blocks approval after a late grant replacement", async () => {
+    sessionAs(admin, "admin");
+    beforeWorkspaceVerification.mockImplementationOnce(() => {
+      grant.id = id(10);
+    });
+
+    await expect(recordScenarioShare(approve)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    expect(operations()).toEqual([
+      "read_scenario_share_receipt",
+      "review_scenario_share",
+    ]);
+  });
+
+  it("withholds another owner's receipt after a late demotion", async () => {
+    sessionAs(admin, "admin");
+    beforeWorkspaceVerification.mockImplementationOnce(() => {
+      grant.role = "member";
+      grant.workspace_scopes = ["equity"];
+    });
+
+    await expect(readScenarioShare(selection)).rejects.toMatchObject({
+      code: "changed",
+    });
+    expect(operations()).toEqual(["read_scenario_share_receipt"]);
   });
 
   it.each(["expired", "revoked", "approved"])(
