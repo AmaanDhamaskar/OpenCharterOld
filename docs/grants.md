@@ -50,3 +50,55 @@ database changes or public package exports. It uses the existing Next.js
 16.4.6, React 19.3.1 and Zod 4.6.7 dependencies (MIT) and the pinned
 [OCF schemas and licensing](decisions/0016-ocf-validation.md). Application
 code remains AGPL-3.0-or-later.
+
+## Draft grant packets
+
+Current company administrators can open **Review grant packet** from an
+original award or direct restricted-stock grant at
+`/equity/grants/packet/[rowId]`. The row ID identifies the posted issuance.
+The server uses the caller's scoped session and a fresh bound ledger read.
+The packet uses the current verified revision through the current UTC day.
+The date picker can show a later posted grant, and its packet becomes
+available on its issuance date in UTC. The packet shows the issuer, original
+grantee, award type and quantity in the award's units, any recorded award
+expiry, and individually checked instrument and consent versions. When award
+terms have no recorded installments, the packet uses the grants view's
+original award schedule with evidence through the current UTC day or the
+award expiry, whichever comes first. Installments scheduled after expiry are
+marked. For direct restricted stock with a calculated schedule and no recorded
+installments, the packet shows the original lot’s dated tranches in shares
+before subsequent stock movements. Contingent commencement appears as pending.
+The recorded grant, vesting events and terms disclosures retain the exact OCF
+records. A successor position cannot create a new packet. For restricted stock,
+the recorded issuance is the source for a possible 83(b) review by counsel or a
+tax adviser.
+
+The proposed recipient comes from the posted stakeholder's single named
+contact. For an individual, the recipient is the original holder. For an
+institution, the recipient is its recorded named primary contact. Missing
+or ambiguous contact information, an unavailable instrument or an
+unavailable corporate consent leaves the packet as an incomplete draft.
+The signature document is the exact instrument version. Other linked
+versions supply evidence. Review any additional signer or document
+requirements when creating the M4 envelope.
+
+Confirming the draft review checks the same active administrator grant,
+including its exact version, against the current ledger revision. The
+server reassembles the packet and compares the versioned digest before
+preparing the typed handoff. A changed party, exact decimal, document
+version or evidence set requires another review. Declining is available
+on a complete draft and does not change the record.
+
+The handoff has an unavailable result in M2. A confirmation neither
+records a signature approval nor creates, sends or signs an envelope.
+The server contract carries the exact packet, action, recipient,
+instrument version, consent and verified review binding. Exact retries
+share the packet digest as their idempotency key. M4 must persist a
+separate signature approval for the final envelope content and all
+signers, recheck current authority and evidence, and enforce idempotency
+before dispatch. A posting approval remains evidence of ledger entry.
+
+This route and internal adapter add no database changes, package exports,
+dependencies or configuration. They use the dependencies listed above
+and Node.js 24's platform SHA-256 implementation. Application code
+remains AGPL-3.0-or-later.

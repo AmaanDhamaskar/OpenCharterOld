@@ -8,7 +8,7 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   createCompany,
   createUser,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const companyId = await createCompany("Fictional Grant Review Company");
   const admin = await createUser({
     companyId,
@@ -28,6 +28,7 @@ test("reviews dated grants with a keyboard and current evidence", async ({
     objects,
     grant,
     fixedGrant,
+    fixedStock,
     awardSuccessor,
     awardTransfer,
     stock,
@@ -39,12 +40,40 @@ test("reviews dated grants with a keyboard and current evidence", async ({
     rsu,
     rsuRelease,
   } = grantsFixture;
+  const future = new Date();
+  future.setUTCDate(future.getUTCDate() + 2);
+  const futureGrant = {
+    ...rsu,
+    id: "fictional-grants-future-rsu",
+    date: future.toISOString().slice(0, 10),
+    security_id: "fictional-grants-future-rsu-security",
+    custom_id: "R-004",
+    quantity: "1",
+  };
+  const signer = "fictional-grant-signer@example.test";
+  const packetObjects = [...objects, fixedStock, futureGrant].map((record) =>
+    record.id === grantsFixture.holderA.id
+      ? {
+          ...record,
+          stakeholder_type: "INDIVIDUAL",
+          contact_info: {
+            emails: [{ email_type: "BUSINESS", email_address: signer }],
+          },
+        }
+      : record,
+  );
   const evidence = [
     {
       transaction_id: grant.id,
       document_id: document,
       document_version_id: version,
       kind: "instrument",
+    },
+    {
+      transaction_id: grant.id,
+      document_id: document,
+      document_version_id: latest,
+      kind: "consent",
     },
     {
       transaction_id: awardTransfer.id,
@@ -80,7 +109,7 @@ test("reviews dated grants with a keyboard and current evidence", async ({
       grant_row public.memberships;
       proposal jsonb;
       decision jsonb;
-      batch jsonb := '${JSON.stringify(objects)}'::jsonb;
+      batch jsonb := '${JSON.stringify(packetObjects)}'::jsonb;
     begin
       select * into strict grant_row from public.memberships
       where company_id = '${companyId}' and user_id = '${admin.id}';
@@ -164,8 +193,11 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   const source = option.getByRole("link", { name: "Open instrument version" });
   await expect(source).toHaveAttribute("href", sourcePath);
   await expect(
-    option.getByText("No accessible consent version").first(),
-  ).toBeVisible();
+    option.getByRole("link", { name: "Open consent version" }),
+  ).toHaveAttribute("href", `/equity/vault/${document}/versions/${latest}`);
+  await expect(
+    main.getByRole("link", { name: "Review grant packet" }),
+  ).toHaveCount(0);
   await source.press("Enter");
   await expect(page).toHaveURL(new RegExp(`${sourcePath}$`));
   await expect(page.getByRole("heading", { name: "Version 1" })).toBeVisible();
@@ -318,4 +350,143 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   ).toHaveCount(0);
   await page.goto(sourcePath);
   await expect(page.getByRole("heading", { name: title })).toHaveCount(0);
+  await page.context().clearCookies();
+  await signIn(page, admin);
+  await page.goto(`/equity/grants?asOf=${futureGrant.date}`);
+  const futureId = page.getByText(futureGrant.security_id, { exact: true });
+  const futureCard = main
+    .getByRole("listitem")
+    .filter({ has: futureId })
+    .first();
+  await expect(futureCard).toBeVisible();
+  await expect(
+    futureCard.getByRole("link", { name: "Review grant packet" }),
+  ).toHaveCount(0);
+  await expect(
+    option.getByRole("link", { name: "Review grant packet" }),
+  ).toBeVisible();
+
+  const postedFuture = authEnvironment.query(`
+    select id from public.ocf_objects
+    where company_id = '${companyId}' and ocf_id = '${futureGrant.id}';
+  `);
+  const [futureRowId] = postedFuture.match(/[0-9a-f-]{36}/u) ?? [];
+  expect(futureRowId).toBeDefined();
+  await page.goto(`/equity/grants/packet/${futureRowId}`);
+  await expect(
+    main.getByRole("heading", { name: "Draft grant packet" }),
+  ).toHaveCount(0);
+
+  await page.goto("/equity/grants?asOf=2025-06-14");
+  await contingent
+    .getByRole("link", { name: "Review grant packet" })
+    .press("Enter");
+  await expect(
+    main.getByRole("heading", { name: "Draft grant packet" }),
+  ).toBeVisible();
+  await expect(
+    main.getByText("Vesting commencement date pending.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByText("2 installments at 1-month intervals", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByText("Issued 2025-06-10 · 8 restricted stock units", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  const rawGrant = main.getByText('"vesting_start_date": "9999-12-31"');
+  await expect(rawGrant).toBeHidden();
+  await main.getByText("Recorded grant terms", { exact: true }).press("Enter");
+  await expect(rawGrant).toBeVisible();
+
+  await page.goto("/equity/grants?asOf=2025-08-01");
+  await fixedOption
+    .getByRole("link", { name: "Review grant packet" })
+    .press("Enter");
+  const original = main.getByRole("region", { name: "Original grant" });
+  await expect(
+    original.getByText("Award type Nonqualified stock options", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    original.getByText("Issued 2025-06-02 · 12 options", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    original.getByText("Award expiry 2025-07-15", { exact: true }),
+  ).toBeVisible();
+  const schedule = original
+    .getByRole("heading", { name: "Original award vesting schedule" })
+    .locator("..");
+  const installments = schedule.getByRole("listitem");
+  await expect(installments).toHaveText([
+    "2025-07-01 · 3",
+    "2025-08-01 · 9 · After award expiry",
+  ]);
+
+  await page.goto("/equity/grants?asOf=2025-08-01");
+  const fixedStockCard = main
+    .getByRole("listitem")
+    .filter({ has: page.getByText(fixedStock.security_id, { exact: true }) })
+    .first();
+  await fixedStockCard
+    .getByRole("link", { name: "Review grant packet" })
+    .press("Enter");
+  await expect(
+    original.getByText("Award type Restricted stock", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    original.getByText("Issued 2025-06-20 · 4 shares", { exact: true }),
+  ).toBeVisible();
+  const stockSchedule = original
+    .getByRole("heading", { name: "Calculated stock vesting installments" })
+    .locator("..");
+  await expect(stockSchedule).toBeVisible();
+  await expect(stockSchedule.getByRole("listitem")).toHaveText([
+    "2025-07-01 · 1 share",
+    "2025-08-01 · 3 shares",
+  ]);
+
+  await page.goto("/equity/grants?asOf=2024-11-30");
+  await option
+    .getByRole("link", { name: "Review grant packet" })
+    .press("Enter");
+  await expect(
+    main.getByRole("heading", { name: "Draft grant packet" }),
+  ).toBeVisible();
+  const packetUrl = page.url();
+  await expect(main.getByText(signer, { exact: true })).toBeVisible();
+  await expect(
+    main.getByRole("link", { name: "Open instrument version" }),
+  ).toHaveAttribute("href", sourcePath);
+  await expect(
+    main.getByRole("link", { name: "Open consent version" }),
+  ).toHaveAttribute("href", `/equity/vault/${document}/versions/${latest}`);
+  const review = main.getByRole("form", { name: "Review signature request" });
+  await review.getByRole("button", { name: "Decline" }).press("Enter");
+  await expect(review.getByRole("status")).toContainText("You declined");
+  const confirm = review.getByRole("button", { name: "Confirm draft review" });
+  await confirm.press("Enter");
+  await expect(review.getByRole("status")).toContainText(
+    "Your confirmation did not record a signature approval",
+  );
+  await confirm.press("Enter");
+  await expect(review.getByRole("status")).toContainText(
+    "Your confirmation did not record a signature approval",
+  );
+
+  authEnvironment.query(`
+    update public.memberships set role = 'member', workspace_scopes = '{equity}'
+    where company_id = '${companyId}' and user_id = '${admin.id}';
+  `);
+  await confirm.press("Enter");
+  await expect(review.getByRole("status")).toContainText(
+    /access changed|requires current administrator access/u,
+  );
+  await page.goto(packetUrl);
+  await expect(
+    main.getByRole("heading", { name: "Draft grant packet" }),
+  ).toHaveCount(0);
+  await expect(main.getByText(signer, { exact: true })).toHaveCount(0);
 });

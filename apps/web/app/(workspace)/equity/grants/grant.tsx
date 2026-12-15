@@ -1,5 +1,6 @@
 import "server-only";
 
+import Link from "next/link";
 import { Identity } from "../../../../components/equity/cap-table/table";
 import type {
   Grant,
@@ -8,58 +9,12 @@ import type {
   GrantStock,
 } from "../../../../lib/equity/grants";
 import { Shares, Sources } from "./sources";
-
-function object(value: unknown): Readonly<Record<string, unknown>> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Readonly<Record<string, unknown>>)
-    : undefined;
-}
-
-function rows(value: unknown) {
-  if (!Array.isArray(value)) return [];
-  return (value as readonly unknown[]).flatMap((item) => {
-    const row = object(item);
-    return row ? [row] : [];
-  });
-}
-
-function cadence(unit: unknown, length: unknown, count: unknown) {
-  if (
-    typeof unit !== "string" ||
-    typeof length !== "number" ||
-    typeof count !== "number"
-  )
-    return undefined;
-  const period = unit.toLowerCase();
-  const installment = count === 1 ? "installment" : "installments";
-  return `${count} ${installment} at ${length}-${period.replace(/s$/u, "")} intervals`;
-}
-
-function scheduleDescriptions(terms: Grant["terms"]) {
-  const conditions = rows(terms?.vesting_conditions).flatMap((condition) => {
-    const period = object(object(condition.trigger)?.period);
-    const installment = period?.cliff_installment;
-    return [
-      cadence(period?.type, period?.length, period?.occurrences),
-      typeof installment === "number" && installment >= 2
-        ? `Cliff at installment ${installment}`
-        : undefined,
-    ];
-  });
-  const statements = rows(terms?.statements).flatMap((statement) => {
-    const schedule = object(statement.schedule);
-    const cliff = object(schedule?.cliff);
-    return [
-      cadence(schedule?.period_type, schedule?.period, schedule?.occurrences),
-      typeof cliff?.length === "number" && typeof cliff.period_type === "string"
-        ? `Cliff after ${cliff.length} ${cliff.period_type.toLowerCase()}`
-        : undefined,
-    ];
-  });
-  return [...conditions, ...statements].filter(
-    (description) => description !== undefined,
-  );
-}
+import {
+  CalculatedVestingInstallments,
+  RecordedVestingInstallments,
+  recordedVestingInstallments,
+  VestingTerms,
+} from "./vesting";
 
 const eventNames = {
   TX_VESTING_ACCELERATION: "Vesting acceleration",
@@ -76,87 +31,33 @@ function Schedule({
 }) {
   const { scheduleSource, terms, events, stock, awardInstallments, expiresOn } =
     grant;
-  const materialized = rows(scheduleSource.vestings);
+  const materialized = recordedVestingInstallments(scheduleSource);
   const installments =
     awardInstallments ??
     (stock?.origin.kind === "direct_stock"
       ? stock.schedule?.tranches
       : undefined);
-  const descriptions = scheduleDescriptions(terms);
-  const start = scheduleSource.vesting_start_date;
   return (
     <details>
       <summary className="w-fit cursor-pointer font-semibold">
         Vesting terms and events
       </summary>
       <div className="mt-2 grid gap-2">
-        {grant.commencementPending ? (
-          <p>Vesting commencement date pending.</p>
-        ) : (
-          typeof start === "string" && (
-            <p>
-              Vesting commencement <time dateTime={start}>{start}</time>
-            </p>
-          )
-        )}
-        {descriptions.length > 0 && (
-          <ul>
-            {descriptions.map((description, index) => (
-              <li key={index}>{description}</li>
-            ))}
-          </ul>
-        )}
-        {terms && (
-          <>
-            {typeof terms.name === "string" && (
-              <p>
-                <bdi>{terms.name}</bdi>
-              </p>
-            )}
-            <Sources id={terms.id} evidence={evidence} />
-          </>
-        )}
-        {materialized.length > 0 && (
-          <div>
-            <h5 className="font-semibold">Recorded vesting installments</h5>
-            <ul>
-              {materialized.map(({ date, amount }, index) => (
-                <li key={index}>
-                  <time dateTime={String(date)}>{String(date)}</time>
-                  {" · "}
-                  <bdi className="tabular-nums">{String(amount)}</bdi>
-                  {expiresOn && String(date) > expiresOn && (
-                    <span> · After award expiry</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {awardInstallments === null && (
-          <p>Calculated award vesting installments are unavailable.</p>
-        )}
-        {installments && installments.length > 0 && (
-          <div>
-            <h5 className="font-semibold">
-              {awardInstallments
-                ? "Original award vesting schedule"
-                : "Calculated stock vesting installments"}
-            </h5>
-            <ul>
-              {installments.map(({ date, quantity }, index) => (
-                <li key={index}>
-                  <time dateTime={date}>{date}</time>
-                  {" · "}
-                  <bdi className="tabular-nums">{quantity}</bdi>
-                  {expiresOn && date > expiresOn && (
-                    <span> · After award expiry</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <VestingTerms
+          source={scheduleSource}
+          terms={terms}
+          commencementPending={grant.commencementPending}
+        />
+        {terms && <Sources id={terms.id} evidence={evidence} />}
+        <RecordedVestingInstallments
+          installments={materialized}
+          expiresOn={expiresOn}
+        />
+        <CalculatedVestingInstallments
+          installments={awardInstallments === null ? null : installments}
+          expiresOn={expiresOn}
+          stock={!awardInstallments}
+        />
         {events.map((event) => (
           <div key={event.id}>
             <p>
@@ -274,16 +175,19 @@ export function GrantList({
   grants,
   evidence,
   vestingAvailable,
+  packetThrough,
 }: {
   grants: readonly Grant[];
   evidence: GrantEvidence;
   vestingAvailable: boolean;
+  packetThrough: string | undefined;
 }) {
   if (grants.length === 0) return <p>No grants through this date.</p>;
   return (
     <ul className="grid gap-4">
       {grants.map((grant) => {
         const { issuance, stock } = grant;
+        const rowId = evidence.get(issuance.id)?.transaction_row_id;
         const kind = issuance.compensation_type ?? issuance.option_grant_type;
         const hasPosition =
           grant.expired.length > 0 || grant.outstanding.length > 0;
@@ -317,6 +221,19 @@ export function GrantList({
               {" shares"}
             </p>
             <Sources id={issuance.id} evidence={evidence} />
+            {packetThrough &&
+              issuance.date <= packetThrough &&
+              rowId &&
+              (grant.kind === "compensation" ||
+                stock?.origin.kind === "direct_stock") && (
+                <Link
+                  href={`/equity/grants/packet/${rowId}`}
+                  prefetch={false}
+                  className="w-fit text-accent underline underline-offset-2"
+                >
+                  Review grant packet
+                </Link>
+              )}
             {stock && stock.origin.trigger.id !== issuance.id && (
               <Sources id={stock.origin.trigger.id} evidence={evidence} />
             )}
