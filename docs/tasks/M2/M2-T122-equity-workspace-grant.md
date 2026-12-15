@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T122-equity-workspace-grant |
 | Base | milestone/M2 |
 | Depends on | T43, T88, T115 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #197 at ab70441. Hosted run 49502871204 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49502871204 passed. The current default company and exact caller grant share one database snapshot. Verified all five roles, lower and higher company membership, active accounts and microsecond versions.
+
+- done — PR #197 squash-merged at 1024dc6. The current default company and exact caller grant share one database snapshot. Verified all five roles, lower and higher company membership, active accounts and microsecond versions.
