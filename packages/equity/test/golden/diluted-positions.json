@@ -1,0 +1,44 @@
+{
+  "derivation": "Five native common shares and one preferred share start as 13/2 common equivalents at 3/2 preferred-to-common. The operator holds four options, six RSUs and a three-share warrant, all in preferred units. The twenty-share preferred plan has ten shares available after charging the two grants. This gives 5 + (1 + 4 + 6 + 3 + 10) × 3/2 = 41 common equivalents. Two option shares and three warrant shares become issued on March 2, while three released RSUs await delivery on March 4. These movements only change the buckets. The founder keeps 13/2 of 41, the operator keeps 39/2 of 41 and the available reserve contributes 15 of 41.",
+  "checkpoints": [
+    {
+      "asOf": "2024-03-01",
+      "stock": "13/2",
+      "award": "15/1",
+      "pending-delivery": "0/1",
+      "warrant": "9/2",
+      "available-reserve": "15/1"
+    },
+    {
+      "asOf": "2024-03-02",
+      "stock": "14/1",
+      "award": "15/2",
+      "pending-delivery": "9/2",
+      "warrant": "0/1",
+      "available-reserve": "15/1"
+    },
+    {
+      "asOf": "2024-03-04",
+      "stock": "37/2",
+      "award": "15/2",
+      "pending-delivery": "0/1",
+      "warrant": "0/1",
+      "available-reserve": "15/1"
+    }
+  ],
+  "total": "41/1",
+  "byHolder": [
+    ["founder", "13/2", "650/41"],
+    ["operator", "39/2", "1950/41"],
+    [null, "15/1", "1500/41"]
+  ],
+  "byClass": [
+    ["common", "5/1", "500/41"],
+    ["preferred", "36/1", "3600/41"]
+  ],
+  "large": {
+    "stock": "9007199254740993",
+    "reserve": "9007199254740995",
+    "total": "18014398509481988/1"
+  }
+}
