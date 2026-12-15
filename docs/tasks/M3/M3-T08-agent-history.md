@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T08-agent-history |
 | Base | milestone/M3 |
 | Depends on | T04, T07 |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — The audit trail and graph must survive restarts without plaintext storage.
+
+- in_progress — Migration 04100 assigned exclusively. Store immutable run history and checkpoints with current authority, tenant binding and exact retry checks.
