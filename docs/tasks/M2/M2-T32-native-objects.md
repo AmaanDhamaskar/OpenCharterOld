@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T32-native-objects |
 | Base | milestone/M2 |
 | Depends on | T28, T29, T77, T109, T113 |
@@ -57,3 +57,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — The saved UUID survives navigation, but T29 lists only current undecided proposals. T126 needs an approving administrator and decision details. Neither can resolve the proposer’s historical submission ID. Keep PR #217 open while T138 supplies the missing read, then integrate it before another review.
 
 - changes_requested — Revised task assigned at daa8c4a on PR #217 after integrating T138. Recover the exact submission after a lost response, decision and navigation.
+
+- in_review — PR #217 at 1dacad1. Hosted run 49572126199 passed. Fresh review round 4 assigned to verify recovery during navigation and after a lost acknowledgement, administrator decision and posting through T138.
