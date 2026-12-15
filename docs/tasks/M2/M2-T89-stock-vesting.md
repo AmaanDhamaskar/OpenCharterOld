@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T89-stock-vesting |
 | Base | milestone/M2 |
 | Depends on | T16, T18, T75 |
@@ -62,3 +62,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #170 at 85da9c0. Hosted run 49475815997 passed. Round 5 assigned. Verify the exact FRACTIONAL case, coexistence with materialized rows, and prior evidence and split cases.
 
 - in_review — APPROVE. Hosted run 49475815997 passed. Round 5 verified 1 vested and 29 unvested after the three-for-one split, legacy rounding, historical and uncertain origins and Lumen’s 25,000 vested RSA shares.
+
+- done — PR #170 squash-merged at c299003. Round 5 verified 1 vested and 29 unvested after the three-for-one split, legacy rounding, historical and uncertain origins and Lumen’s 25,000 vested RSA shares.
