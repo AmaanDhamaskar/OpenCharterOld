@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T44-saved-scenarios |
 | Base | milestone/M2 |
-| Depends on | T41, T43, T93, T102, T104 |
+| Depends on | T41, T43, T93, T102, T104, T124 |
 | Requirements | EQ-13, EQ-15, EQ-16 |
 | Security-sensitive | yes |
 
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T102 for private snapshots. Validate and recompute through T40 before saving and on reopening with the recorded source revision.
 
 - todo — Use T104 for audited private reads and the exact immutable ledger prefix. Verify the complete T40 contract and engine version before recomputation or display.
+
+- todo — Use T124 with the trusted worker. Require explicit separate confirmation for each save or duplicate and recover uncertain saves by reading private copies.
