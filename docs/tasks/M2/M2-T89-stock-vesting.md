@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T89-stock-vesting |
 | Base | milestone/M2 |
 | Depends on | T16, T18, T75 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T16, T18, T75.
 
 - in_progress — Executor assigned stock restrictions, inherited evidence and bounded reconciliation against T16, T18 and T75.
+
+- in_review — PR #170 at 62d1ba2. Hosted run 49465571239 passed. Fresh independent review assigned.
