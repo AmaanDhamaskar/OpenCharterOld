@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T104-private-scenario-reader |
 | Base | milestone/M2 |
 | Depends on | T04, T66, T80, T88, T102 |
@@ -39,3 +39,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 needs independent list tests for a rotated bearer and workspace switch during the metadata RPC.
 
 - changes_requested — Fix 1 assigned. Assert that neither change releases private metadata even with a valid list response.
+
+- in_review — PR #180 at a8a05e0. Hosted run 49485001227 passed. Round 2 assigned to verify list session changes, historical prefixes and audit checks.
