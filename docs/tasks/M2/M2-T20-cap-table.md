@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Assigned the public cap table API and composition over the reviewed T89 and T103 histories. Preserve all unknowns and dated evidence. Keep arithmetic in equity.
 
 - in_review — PR #179 at b213f13. Hosted run 49482837571 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49482837571 passed. Lumen reconciles from both axes to 9,356,000 gross historical issues, 9,250,000 outstanding and 10,000,000 diluted equivalents. Verified mixed-class dated views.
