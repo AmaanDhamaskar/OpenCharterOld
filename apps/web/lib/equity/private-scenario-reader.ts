@@ -227,7 +227,8 @@ async function readPrivateScenarioReceipt(
     },
     activity,
   );
-  if (scenario.id !== scenarioId) throw new EquityLedgerReadError("unavailable");
+  if (scenario.id !== scenarioId)
+    throw new EquityLedgerReadError("unavailable");
   return scenario;
 }
 
