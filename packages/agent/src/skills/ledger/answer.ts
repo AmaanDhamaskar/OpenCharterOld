@@ -73,7 +73,9 @@ export async function answerLedger(
   signal?: AbortSignal,
 ) {
   const requested = parseAgentToolCall(grant, call);
-  if (requested?.tool !== "read_cap_table") return { status: "denied" } as const;
+  if (requested?.tool !== "read_cap_table") {
+    return { status: "denied" } as const;
+  }
 
   const selected = trustedSelection.safeParse(selection);
   if (!selected.success) {
@@ -119,7 +121,8 @@ export async function answerLedger(
       complete !== true ||
       cutoff !== asOf ||
       snapshot.objects.length === 0 ||
-      snapshot.objects.length > 5000
+      snapshot.objects.length > 5_000 ||
+      snapshot.objects.at(-1)?.ledger_revision !== revision
     ) {
       return { status: "incomplete", reason: "unverified_read" } as const;
     }

@@ -61,7 +61,8 @@ export function selectShares(
   if (group) sources.add(group.id);
   for (const entry of outstanding.entries) {
     if (question.kind === "holder" && entry.holderId !== question.id) continue;
-    if (question.kind === "class" && entry.stockClassId !== question.id) continue;
+    if (question.kind === "class" && entry.stockClassId !== question.id)
+      continue;
     for (const id of entry.sourceIds) sources.add(id);
   }
   return {
@@ -93,14 +94,19 @@ export function citeLedger(
     if (
       rowIds.has(id) ||
       ocf_id !== payload.id ||
-      object_type !== payload.object_type
+      object_type !== payload.object_type ||
+      !Number.isInteger(position) ||
+      position < 1 ||
+      !/^[1-9][0-9]{0,18}$/u.test(ledger_revision) ||
+      BigInt(ledger_revision) > BigInt(snapshot.revision)
     ) {
       return undefined;
     }
     rowIds.add(id);
     if (!visible.delete(ocf_id)) continue;
-    if (id.length > maxIdLength || ocf_id.length > maxIdLength)
+    if (id.length > maxIdLength || ocf_id.length > maxIdLength) {
       return undefined;
+    }
     lines.push({
       rowId: id,
       ocfId: ocf_id,
