@@ -263,10 +263,12 @@ it.each([
   ]);
 });
 
-it.each([
+const planClasses = [
   { stock_class_id: common.id },
   { stock_class_ids: [common.id] },
-])("keeps the posted stock plan link with %j", (classes) => {
+];
+
+it.each(planClasses)("keeps the posted stock plan link with %j", (classes) => {
   const plan = {
     object_type: "STOCK_PLAN",
     id: "fictional-imported-plan",

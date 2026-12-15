@@ -479,7 +479,9 @@ test("keeps a request lost before dispatch available after a separate submission
   await expect(page.getByLabel("Instrument reference")).toHaveValue("");
   await expect(recovery.getByText(submission, { exact: false })).toBeVisible();
   await commonFields(page);
-  await page.getByLabel("Instrument reference").fill("Fictional separate draft");
+  await page
+    .getByLabel("Instrument reference")
+    .fill("Fictional separate draft");
   await preview(page);
   await page.getByRole("button", { name: "Submit for review" }).press("Enter");
   await requestId(page, "Proposal submitted");

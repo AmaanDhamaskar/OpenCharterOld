@@ -47,10 +47,7 @@ function reference(choice: EquityEvidenceReference | null) {
   return { documentId, versionId, page };
 }
 
-function useEvidenceCatalog(
-  enabled: boolean,
-  evidenceAction: EvidenceAction,
-) {
+function useEvidenceCatalog(enabled: boolean, evidenceAction: EvidenceAction) {
   const [request, setRequest] = useState({ page: 0 });
   const [result, setResult] = useState<{
     request: typeof request;
@@ -243,6 +240,7 @@ export function IssuanceForm({ recoveryScope, ...props }: IssuanceFormProps) {
   if (saved === undefined) return null;
   return (
     <IssuanceEditor
+      key={storageKey}
       {...props}
       storageKey={storageKey}
       initialRecovery={parseRecovery(saved)}

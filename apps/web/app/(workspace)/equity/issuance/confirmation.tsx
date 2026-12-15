@@ -230,8 +230,8 @@ export function IssuanceConfirmation({
         <div role="alert" className="grid gap-2 wrap-anywhere">
           <p>{`Submission unconfirmed. Submission ${outcome.submissionId}.`}</p>
           <p>
-            You can retry this submission or start a separate draft and keep
-            the reference for a status check.
+            You can retry this submission or start a separate draft and keep the
+            reference for a status check.
           </p>
           {outcome.retryFailed && (
             <p>The retry could not confirm the original submission.</p>
