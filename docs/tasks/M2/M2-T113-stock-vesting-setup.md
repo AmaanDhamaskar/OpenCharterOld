@@ -49,3 +49,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #200 at 4d99ac4. Hosted run 49514668897 passed. Independent review 3 assigned. Check fixed-date prerequisites, transitive ordering and both prior rounds.
 
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — The direct date comparison skips elapsed time through a relative schedule. Reuse the engine’s bounded vesting date validator so that setup and replay agree. An API change must wait for T31. Queue revision 4 until then.
+
+- changes_requested — Revised task assigned at 4d99ac4 after T31. Reuse engine date range validation through the validation entry. No calendar arithmetic in web code.
