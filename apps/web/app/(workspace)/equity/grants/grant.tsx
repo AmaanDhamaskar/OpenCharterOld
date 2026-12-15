@@ -51,8 +51,7 @@ function scheduleDescriptions(terms: Grant["terms"]) {
     const cliff = object(schedule?.cliff);
     return [
       cadence(schedule?.period_type, schedule?.period, schedule?.occurrences),
-      typeof cliff?.length === "number" &&
-      typeof cliff.period_type === "string"
+      typeof cliff?.length === "number" && typeof cliff.period_type === "string"
         ? `Cliff after ${cliff.length} ${cliff.period_type.toLowerCase()}`
         : undefined,
     ];

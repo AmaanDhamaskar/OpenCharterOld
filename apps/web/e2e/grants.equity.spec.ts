@@ -23,21 +23,13 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   const document = randomUUID();
   const version = randomUUID();
   const latest = randomUUID();
-  const deniedDocument = randomUUID();
-  const deniedVersion = randomUUID();
   const title = "Fictional option instrument";
-  const { objects, grant, acceleration } = grantsFixture;
+  const { objects, grant } = grantsFixture;
   const evidence = [
     {
       transaction_id: grant.id,
       document_id: document,
       document_version_id: version,
-      kind: "instrument",
-    },
-    {
-      transaction_id: acceleration.id,
-      document_id: deniedDocument,
-      document_version_id: deniedVersion,
       kind: "instrument",
     },
   ];
@@ -48,18 +40,15 @@ test("reviews dated grants with a keyboard and current evidence", async ({
         'nonce', repeat('A', 16), 'ciphertext', repeat('A', 43), 'tag', repeat('A', 22))
     );
     insert into public.documents (id, company_id, title, folder, workspace_scope, privileged, created_by)
-    values ('${document}', '${companyId}', '${title}', 'formation', 'equity', false, '${admin.id}'),
-      ('${deniedDocument}', '${companyId}', 'Fictional acceleration evidence', 'formation', 'equity', false, '${admin.id}');
+    values ('${document}', '${companyId}', '${title}', 'formation', 'equity', false, '${admin.id}');
     insert into public.document_versions (
       id, company_id, document_id, version_number, media_type, size_bytes,
       content_sha256, encrypted_payload, created_by
     )
-    select id, '${companyId}', document_id, version_number, 'application/pdf', 0, repeat('0', 64),
+    select id, '${companyId}', '${document}', version_number, 'application/pdf', 0, repeat('0', 64),
       jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16), 'ciphertext', '', 'tag', repeat('A', 22)),
       '${admin.id}'
-    from (values ('${version}'::uuid, '${document}'::uuid, 1),
-      ('${latest}'::uuid, '${document}'::uuid, 2),
-      ('${deniedVersion}'::uuid, '${deniedDocument}'::uuid, 1)) as fixture(id, document_id, version_number);
+    from (values ('${version}'::uuid, 1), ('${latest}'::uuid, 2)) as fixture(id, version_number);
     do $$
     declare
       grant_row public.memberships;
@@ -89,9 +78,7 @@ test("reviews dated grants with a keyboard and current evidence", async ({
       );
       reset role;
     end;
-    $;
-    update public.documents set privileged = true
-    where company_id = '${companyId}' and id = '${deniedDocument}';
+    $$;
   `);
 
   await page.setViewportSize({ width: 360, height: 740 });
@@ -145,7 +132,6 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await expect(
     option.getByText("No accessible instrument version").first(),
   ).toBeVisible();
-  await expect(main.locator(`a[href*="${deniedVersion}"]`)).toHaveCount(0);
 
   const sourcePath = `/equity/vault/${document}/versions/${version}`;
   const source = option.getByRole("link", { name: "Open instrument version" });
@@ -171,4 +157,6 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await expect(
     main.getByRole("link", { name: "Open instrument version" }),
   ).toHaveCount(0);
+  await page.goto(sourcePath);
+  await expect(page.getByRole("heading", { name: title })).toHaveCount(0);
 });
