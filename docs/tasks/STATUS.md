@@ -178,7 +178,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Use T117 inside the T76 callback for OCF and T13 encodeEquityCsv for CSV. Coordinate exposing the existing CSV function from the equity server entry before dispatch. |
 | [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Include T113 native v1 terms for restricted stock and T109 v2 templates for options. Keep the two OCF formats distinct. |
 | [M2-T33](M2/M2-T33-native-issuance.md) | Enter stock, award and financing issuance proposals | todo | `task/M2-T33-native-issuance` | 0 | Select T113 v1 conditions for native restricted stock. Select the correct terms version and start for options. |
-| [M2-T34](M2/M2-T34-native-changes.md) | Enter security lifecycle, plan and vesting changes | todo | `task/M2-T34-native-changes` | 0 | Wait for T33. |
+| [M2-T34](M2/M2-T34-native-changes.md) | Enter security lifecycle, plan and vesting changes | todo | `task/M2-T34-native-changes` | 0 | Use T121 for native lifecycle construction and replay. T34 owns forms, authority, evidence, submission and the browser approval and rejection tests. |
 | [M2-T35](M2/M2-T35-equity-dashboard.md) | Show as-of cap tables, checks and completed financings | todo | `task/M2-T35-equity-dashboard` | 0 | Show T73 authorized exact evidence and individual missing-link findings. Keep the whole view unavailable on incomplete reads. |
 | [M2-T36](M2/M2-T36-plans-and-grants.md) | Present vesting, equity pools and grant review | todo | `task/M2-T36-plans-and-grants` | 0 | Wait for T18, T19, T21, T35. |
 | [M2-T37](M2/M2-T37-grant-packets.md) | Prepare grant packets and an approval-bound signature handoff | todo | `task/M2-T37-grant-packets` | 0 | Wait for T36, T24. |
@@ -265,6 +265,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T118](M2/M2-T118-shared-scenario-reader.md) | Open a shared scenario against its exact saved ledger revision | todo | `task/M2-T118-shared-scenario-reader` | 0 | Separate T45 recipient authorization and historical reads from the approval and recipient pages. Reuse the T110 transport after it lands. |
 | [M2-T119](M2/M2-T119-holder-projection-client.md) | Bind web holder reads to the current self-mapping | in_progress | `task/M2-T119-holder-projection-client` | 0 | Scope extended. T94 returns a database row UUID and T107 returned only the OCF ID. Require both confirmed mapping and stakeholder row UUIDs in the private response. Compare to T94 on the server. T96 remains authoritative for the OCF ID. Keep the binding out of the browser. |
 | [M2-T120](M2/M2-T120-scenario-baseline.md) | Derive the simulator opening balances from an approved cap table | in_progress | `task/M2-T120-scenario-baseline` | 0 | Assigned the internal T20 to T93 baseline and Lumen reconciliation. Keep all package exports unchanged. |
+| [M2-T121](M2/M2-T121-lifecycle-builders.md) | Build and replay native security and plan changes | todo | `task/M2-T121-lifecycle-builders` | 0 | Separate the T34 transaction construction and exact replay tests from the accessible forms and browser workflow. |
 
 ## Local verification environment
 

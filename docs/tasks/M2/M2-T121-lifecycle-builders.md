@@ -1,0 +1,32 @@
+# M2-T121 Build and replay native security and plan changes
+
+| Field | Value |
+| --- | --- |
+| Milestone | M2 |
+| State | todo |
+| Branch | task/M2-T121-lifecycle-builders |
+| Base | milestone/M2 |
+| Depends on | T15, T16, T17, T69, T74, T75, T77, T89, T111 |
+| Requirements | EQ-2, EQ-4, EQ-5, EQ-6, EQ-7, EQ-8 |
+| Security-sensitive | yes |
+
+## Goal
+
+Let T34 construct supported native changes from explicit transaction choices, verify the entire result against the approved ledger, and preserve each exact OCF object for review.
+
+## Scope
+
+New server-only apps/web/lib/equity/lifecycle-builders modules, focused tests and docs/equity-lifecycle-builders.md. Use existing package APIs without editing them. No UI, network, new privileges, approval, storage or equity arithmetic outside packages/equity.
+
+Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer) and [product requirements](../../PRODUCT.md). Do not edit applied migrations, unrelated code, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Validate strict bounded event inputs tied to the exact company and revision. Build T77 native bytes for exercise, transfer, cancellation, repurchase, conversion, vesting start and acceleration, and plan reserve adjustments. Capture all required resulting issuances and balance references with explicit contractual choices. Preserve exact decimals and IDs. Resolve source and successor identities and resulting positions through T69 and the existing engines. Never trust user totals or infer legal terms. Distinguish missing instrument and consent findings from validation errors.
+- [ ] Prove a complete valid example for each event family with the pinned schemas and real preparation replay. Verify exact movement and balance effects, rejection of excess shares, mismatched successor, unsupported partial operations, stale and foreign revisions, contradictory event order, invalid dates and malformed inputs. Document the T34 evidence, confirmation and T77 handoff. No unapproved writes.
+- [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. No live model calls, real data or credential output.
+- [ ] Document changed behavior, configuration and dependencies including licensing.
+
+## Log
+
+- todo — Separate the T34 transaction construction and exact replay tests from the accessible forms and browser workflow.
