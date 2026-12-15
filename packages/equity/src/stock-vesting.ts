@@ -150,8 +150,7 @@ function stockVesting(instruments: Instruments, awards: AwardVestingBalances) {
         issuance,
         origin,
         issuedQuantity,
-        atTrigger:
-          unsupported.date <= issuance.date ? restriction : atTrigger,
+        atTrigger: unsupported.date <= issuance.date ? restriction : atTrigger,
         beforeMovements: restriction,
         schedule: undefined,
       });

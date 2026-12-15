@@ -302,9 +302,7 @@ describe("restricted stock vesting", () => {
     expect(quantities(original.atTrigger)).toEqual(["0.00", "10.00"]);
     expect(quantities(original.beforeMovements)).toEqual(["1.50", "8.50"]);
     const tranches = original.schedule?.tranches ?? [];
-    const amounts = tranches.map(({ quantity }) =>
-      quantity.format(2, "exact"),
-    );
+    const amounts = tranches.map(({ quantity }) => quantity.format(2, "exact"));
     expect(amounts).toEqual(["1.50", "8.50"]);
     expect(tranches).toMatchObject([
       {
