@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T32-native-objects |
 | Base | milestone/M2 |
 | Depends on | T28, T29, T77, T109, T113 |
@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T109 for server-side setup builders and T77 for submission. Recheck current directory and ledger selection before staging.
 
 - todo — Include T113 native v1 terms for restricted stock and T109 v2 templates for options. Keep the two OCF formats distinct.
+
+- in_progress — Assigned /equity/setup forms using T109 and T113 with T77 submission and T29 administrator review. No import, dashboard or shell edits. T33 and T34 will reuse the native flow.
