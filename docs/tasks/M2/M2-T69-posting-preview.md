@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T69-posting-preview |
 | Base | milestone/M2 |
 | Depends on | T13, T21, T24, T60, T82, T95 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Assigned the equity server preview API. Cover preparation before a proposal has a request ID, pending review and approved execution. T40 waits for this export.
 
 - in_review — PR #186 at 5db51ca. Hosted run 49490561478 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 requires a stable comparison date for both ledgers, explicit handling of open settlements and exact class conversion effects. First in queue for the next executor.
