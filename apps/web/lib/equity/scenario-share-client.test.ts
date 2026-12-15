@@ -539,7 +539,11 @@ describe("scenario share management", () => {
         },
       },
     },
-    { description: "an absent revocation receipt", attempt: revoke, data: null },
+    {
+      description: "an absent revocation receipt",
+      attempt: revoke,
+      data: null,
+    },
     {
       description: "a receipt with no revocation",
       attempt: revoke,
