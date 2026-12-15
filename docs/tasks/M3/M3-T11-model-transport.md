@@ -20,6 +20,8 @@ Internal packages/agent/src/models/transport modules and docs/agent-model-transp
 
 ## May touch
 
+Scope clarification for Node 24. Add allowImportingTsExtensions in packages/agent/tsconfig.json so local production imports can include the required .ts suffix. Exercise native Node loading.
+
 Only the paths above, their tests and directly related documentation.
 
 ## Must not touch
@@ -42,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Keep model transport independent of provider dialects.
 
 - in_progress — Assigned configured HTTPS model transport. Pin DNS and TLS destinations and test deadlines and denial with mocked connections only.
+
+- in_progress — Scope clarification for Node 24. Add allowImportingTsExtensions in packages/agent/tsconfig.json so local production imports can include the required .ts suffix. Exercise native Node loading.
