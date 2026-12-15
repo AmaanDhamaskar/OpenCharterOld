@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #226 at 7afbe8b. Hosted run 49555617095 passed. Fresh review assigned for the historical display, denial of forwarded, expired and revoked approvals, speculative requests and audit failures.
 
 - changes_requested — Round 1 requires authorization before history restores and a forwarded-link denial for an unrelated same-company reader. Keep the recipient route unmerged.
+
+- changes_requested — First fix assigned at 7afbe8b. Exercise browser Back after revocation from a real shell navigation and verify the separate unrelated reader. Avoid reusing shared result data from the router cache.
