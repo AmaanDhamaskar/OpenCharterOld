@@ -309,6 +309,7 @@ test("recovers a SAFE after navigation and records rejection", async ({
     },
   ]);
 
+  let acknowledgements = 0;
   await page.route("**/equity/issuance", async (route) => {
     if (route.request().method() !== "POST") {
       await route.continue();
@@ -317,11 +318,16 @@ test("recovers a SAFE after navigation and records rejection", async ({
     const result = await route.fetch({ timeout: 40_000 });
     await result.dispose();
     await route.abort();
+    acknowledgements += 1;
   });
   await page.getByRole("button", { name: "Submit for review" }).press("Enter");
   await expect(page.getByText(/Submission unconfirmed/u)).toBeVisible({
     timeout: 45_000,
   });
+  const retry = page.getByRole("button", { name: "Retry same submission" });
+  await retry.press("Enter");
+  await expect.poll(() => acknowledgements, { timeout: 45_000 }).toBe(2);
+  await expect(retry).toBeEnabled();
   await page.unroute("**/equity/issuance");
   await page.goto("/equity");
   await page.goto(issuancePath);
@@ -347,6 +353,10 @@ test("recovers a SAFE after navigation and records rejection", async ({
     from public.equity_decisions where company_id = '${companyId}';
   `);
   expect(decision).toBe("t");
+  const proposals = authEnvironment.query(`
+    select count(*) from public.equity_proposals where company_id = '${companyId}';
+  `);
+  expect(proposals).toBe("2");
   await reviewer.context().close();
 });
 
@@ -355,6 +365,7 @@ test("denies out-of-scope proposers and unavailable evidence versions", async ({
   browser,
   createUser,
   issuanceCompany,
+  authEnvironment,
 }) => {
   const { companyId, member, first } = issuanceCompany;
   const outsider = await createUser({
@@ -394,5 +405,15 @@ test("denies out-of-scope proposers and unavailable evidence versions", async ({
   await expect(
     proposer.getByRole("button", { name: "Submit for review" }),
   ).toHaveCount(0);
+  authEnvironment.query(`
+    update public.memberships set workspace_scopes = array['record']::text[]
+    where company_id = '${companyId}' and user_id = '${member.id}';
+  `);
+  await action.press("Enter");
+  await expect(
+    proposer.getByRole("alert").filter({
+      hasText: "The ledger or your Equity access changed",
+    }),
+  ).toBeVisible({ timeout: 25_000 });
   await proposer.context().close();
 });
