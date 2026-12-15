@@ -400,7 +400,9 @@ historyTest(
       );
       const firstDocument = await page.goto(holdings);
       expect(firstDocument?.headers()["cache-control"]).toContain("no-store");
-      expect((await firstRead).headers()["cache-control"]).toContain("no-store");
+      expect((await firstRead).headers()["cache-control"]).toContain(
+        "no-store",
+      );
       const positions = page.locator(stock);
       await expect(
         positions.getByRole("cell", { name: "60", exact: true }),
