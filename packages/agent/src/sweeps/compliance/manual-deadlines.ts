@@ -178,7 +178,7 @@ export function detectManualDeadlines(
       reviewerRole,
       state,
       severity: state === "overdue" ? "high" : "medium",
-      proposedNextStep: "Review the recorded deadline with the designated reviewer.",
+      proposedNextStep: "Review the deadline with the designated reviewer.",
       factKey: `compliance:manual_deadline:${companyId}:${obligationId}`,
       factVersion: `${revision}:${dueOn}`,
       source: {
