@@ -28,9 +28,12 @@ type PrivacyFailure =
   | "AGENT_RUNTIME_UNSAFE_DIAGNOSTICS";
 
 class AgentRuntimePrivacyError extends Error {
-  constructor(readonly code: PrivacyFailure) {
+  readonly code: PrivacyFailure;
+
+  constructor(code: PrivacyFailure) {
     super(code);
     this.name = "AgentRuntimePrivacyError";
+    this.code = code;
   }
 }
 

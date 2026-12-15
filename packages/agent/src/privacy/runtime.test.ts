@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { CallbackManager } from "@langchain/core/callbacks/manager";
 import {
   registerConfigureHook,
@@ -77,6 +78,26 @@ describe("private agent runtime", () => {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
     }
+  });
+
+  it("loads under Node's native TypeScript execution", () => {
+    const moduleUrl = new URL("./runtime.ts", import.meta.url).href;
+    const script = `
+      globalThis.fetch = () => {
+        process.exitCode = 1;
+        throw new Error("Unexpected network request");
+      };
+      const { runWithAgentPrivacy } = await import(process.argv[1]);
+      if (runWithAgentPrivacy({}, undefined, () => "ready") !== "ready") {
+        process.exitCode = 1;
+      }
+    `;
+    const child = spawnSync(
+      process.execPath,
+      ["--input-type=module", "--eval", script, moduleUrl],
+      { env: {}, stdio: "ignore", timeout: 4_000 },
+    );
+    expect(child.status).toBe(0);
   });
 
   it("runs a compiled graph and fake chat with tracing disabled", async () => {
