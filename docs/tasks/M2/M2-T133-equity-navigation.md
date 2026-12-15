@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned final authorized navigation, including /equity/changes, T42 questions and T45 sharing access for eligible recipients. Preserve history checks, vault and timeline links and all role boundaries.
 
 - in_review — PR #242 at 103d884. Hosted run 49621630410 passed. Independent review assigned for role-specific navigation, invalid dates, keyboard and compact layout and protection against prefetch and stale history.
+
+- in_review — APPROVE. Hosted run 49621630410 passed. Round 1 approved. Verified compact and keyboard navigation, read-only scenario recipient access, invalid dashboard dates, history authorization and the separate My holdings path.
