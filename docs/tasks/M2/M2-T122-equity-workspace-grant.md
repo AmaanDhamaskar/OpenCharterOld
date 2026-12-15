@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Sole migration executor assigned 03500 to check the default company and exact caller grant in one snapshot. T116 follows this migration.
 
 - in_review — PR #197 at ab70441. Hosted run 49502871204 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49502871204 passed. The current default company and exact caller grant share one database snapshot. Verified all five roles, lower and higher company membership, active accounts and microsecond versions.
