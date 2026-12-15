@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T131-holder-access-admin |
 | Base | milestone/M2 |
 | Depends on | T80, T81, T94, T115, T116 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 found short pages can hide matching recipients. Validate submitted approval with Zod.
 
 - changes_requested — Fix 1 assigned at 9a80e7d. Require a confirmed end of the membership list, validate all confirmation values and test capped results and denials.
+
+- in_review — PR #215 at 466e395. Hosted run 49535593398 passed. Independent round 2 assigned for capped recipient lookup and Zod confirmation checks.

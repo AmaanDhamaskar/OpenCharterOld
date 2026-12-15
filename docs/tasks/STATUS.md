@@ -275,7 +275,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T128](M2/M2-T128-cap-table-views.md) | Render exact cap tables by holder and class | in_review | `task/M2-T128-cap-table-views` | 3 | PR #211 at 271f3ce. Hosted run 49535435194 passed. Fresh round 4 assigned for all holder and class IDs and Unicode regressions. |
 | [M2-T129](M2/M2-T129-fixed-conversion-lineage.md) | Prevent duplicated fixed shares after a convertible transfer | done | `task/M2-T129-fixed-conversion-lineage` | 1 | PR #213 squash-merged at cf3a9ba. Verified no conflicting paths. Ambiguous fixed settlement fails across split successors. Full single-recipient settlement and variable terms still work. |
 | [M2-T130](M2/M2-T130-simulation-results.md) | Render simulated ownership, conversion and exit results | done | `task/M2-T130-simulation-results` | 2 | PR #214 squash-merged at 806d5d8. Round 2 independently confirmed 11,764,705 fully diluted shares after SAFE conversion and 7,946,273 and 8,086,273 increases for two Series A inputs. |
-| [M2-T131](M2/M2-T131-holder-access-admin.md) | Review and decide holder access as an administrator | changes_requested | `task/M2-T131-holder-access-admin` | 1 | Fix 1 assigned at 9a80e7d. Require a confirmed end of the membership list, validate all confirmation values and test capped results and denials. |
+| [M2-T131](M2/M2-T131-holder-access-admin.md) | Review and decide holder access as an administrator | in_review | `task/M2-T131-holder-access-admin` | 1 | PR #215 at 466e395. Hosted run 49535593398 passed. Independent round 2 assigned for capped recipient lookup and Zod confirmation checks. |
 
 ## Local verification environment
 
