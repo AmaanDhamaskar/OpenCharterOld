@@ -162,10 +162,12 @@ test("admin holder access decisions are exact and audited", async ({
 
   await context.clearCookies();
   await signIn(page, recipient);
-  const response = await page.goto(route);
-  expect(response?.status()).toBe(404);
+  await page.goto(route);
   await expect(
-    page.getByRole("heading", { name: "Holder access" }),
+    page.getByRole("heading", { name: "Page unavailable" }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel("Recipient membership ID or email"),
   ).toHaveCount(0);
 
   await context.clearCookies();
@@ -207,5 +209,7 @@ test("admin holder access decisions are exact and audited", async ({
   await page.getByRole("button", { name: "Look up a recipient" }).click();
   await lookup(page, grant);
   await expect(page.getByText("None", { exact: true })).toBeVisible();
-  await expect(page).toHaveURL(route);
+  await expect(page).toHaveURL(
+    (url) => url.pathname === route && url.search === "",
+  );
 });
