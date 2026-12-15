@@ -184,6 +184,26 @@ begin
 
   perform pg_temp.agent_run_denied('delete from opencharter_private.agent_runs' || target,
     '55000', 'table owner cannot delete a run');
+  -- pg_trigger uses bit 1 for BEFORE and bit 5 for TRUNCATE. A statement trigger has no row bit.
+  perform pg_temp.agent_run_assert(exists (
+    select 1 from pg_catalog.pg_trigger as t
+    where t.tgrelid = 'opencharter_private.agent_runs'::regclass
+      and t.tgname = 'agent_runs_keep_history_on_truncate'
+      and t.tgtype = 34 and t.tgenabled = 'O' and not t.tgisinternal
+      and t.tgqual is null and t.tgnargs = 0
+      and t.tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure
+  ), 'registry has an enabled unconditional BEFORE TRUNCATE statement guard');
+
+  -- Exercise the same function at statement level on a temporary fixture.
+  create temporary table pg_temp.agent_run_history_probe (id integer primary key);
+  insert into pg_temp.agent_run_history_probe (id) values (1);
+  create trigger agent_run_history_probe_guard before update on pg_temp.agent_run_history_probe
+    for each statement execute function opencharter_private.reject_history_mutation();
+  perform pg_temp.agent_run_denied('update pg_temp.agent_run_history_probe set id = 2 where false',
+    '55000', 'statement guard rejects an update even when no rows match');
+  perform pg_temp.agent_run_assert((select array_agg(id) = array[1] from pg_temp.agent_run_history_probe),
+    'statement guard leaves the temporary fixture intact');
+
   perform pg_temp.agent_run_assert((select count(*) = 9 from opencharter_private.agent_runs
     where company_id in (home.company_id, away.company_id)), 'failed operations leave the fixtures intact');
 end;
