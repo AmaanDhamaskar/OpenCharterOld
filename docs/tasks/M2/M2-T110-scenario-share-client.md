@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T110-scenario-share-client |
 | Base | milestone/M2 |
 | Depends on | T04, T43, T80, T88, T104, T106, T122 |
@@ -55,3 +55,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #191 at 51560ee. Hosted run 49506197645 passed. Independent review 4 assigned to check T122 and all previous race cases.
 
 - in_review — APPROVE. Hosted run 49506197645 passed. Round 4 verified T122 default workspace and grant checks before dispatch and disclosure, exact committed receipts and read-only recovery.
+
+- done — PR #191 squash-merged at 47e2df1. Round 4 verified T122 default workspace and grant checks before dispatch and disclosure, exact committed receipts and read-only recovery.
