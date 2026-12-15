@@ -297,7 +297,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 
 | Task | Title | State | Branch | Review rounds | Notes |
 | --- | --- | --- | --- | --- | --- |
-| [M3-T01](M3/M3-T01-agent-runtime.md) | Pin LangGraph and the LangChain chat interface | in_review | `task/M3-T01-agent-runtime` | 0 | PR #246 at bcb5218. Hosted run 49650402614 passed. Independent review assigned. Verify offline execution, frozen graph, licences and tracing defaults. |
+| [M3-T01](M3/M3-T01-agent-runtime.md) | Pin LangGraph and the LangChain chat interface | in_review | `task/M3-T01-agent-runtime` | 1 | APPROVE. Hosted run 49650402614 passed. Round 1 approved. Verified frozen LangGraph 1.8.1 and LangChain Core 1.5.5, MIT dependency terms and offline graph tests. |
 | [M3-T02](M3/M3-T02-agent-grants.md) | Define the first agent tool permissions and run scope | in_review | `task/M3-T02-agent-grants` | 0 | PR #249 at 24a673b. Hosted run 49651145311 passed. Independent review assigned. Review the effective scopes of each role, immutable grant bindings and proposal-only authority. |
 | [M3-T03](M3/M3-T03-agent-run-storage.md) | Protect the company-scoped agent run registry | in_review | `task/M3-T03-agent-run-storage` | 0 | PR #248 at 031b5e4. Hosted run 49651534755 passed. Independent review assigned. Review migration 03900, private registry grants, snapshot integrity and every role and operation. |
 | [M3-T04](M3/M3-T04-agent-encryption.md) | Bind encrypted agent payloads to an exact run and purpose | done | `task/M3-T04-agent-encryption` | 1 | PR #247 squash-merged at 8a5bb8f. Round 1 approved. Verified domain separation, exact context binding, authenticated decryption and existing document format compatibility. |
