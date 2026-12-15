@@ -46,3 +46,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 2 assigned. Disable EditorConfig discovery in diagnostics and keep repository defaults for eligible paths. Cover nested links and oversized files. Leave pnpm lint unchanged.
 
 - in_review — PR #172 at 7c6f0b6. Hosted run 49470836177 passed. Round 3 assigned for disabled EditorConfig discovery.
+
+- in_review — APPROVE. Hosted run 49470836177 passed. Round 3 verified the diagnostic limits. The merged workflow preserves T96 holder races and read-only permissions.
