@@ -56,3 +56,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned on 3954ba0. Align denial navigation with the active workspace view and cover a user with no Equity scope.
 
 - in_review — PR #210 at 8d7bdc3. Hosted run 49528495364 passed. Fresh round 2 review assigned for the scoped and unscoped denial navigation and exact decision binding.
+
+- in_review — APPROVE. Hosted run 49528495364 passed. Round 2 verified authorized navigation, explicit decisions, exact proposal and revision binding and read-only receipt recovery after a lost response.
