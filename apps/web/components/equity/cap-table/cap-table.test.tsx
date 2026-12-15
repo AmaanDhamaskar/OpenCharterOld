@@ -229,6 +229,8 @@ it("keeps holder amounts across incompatible reporting classes", () => {
     expect(mixed).toMatch(
       />2<\/bdi><span[^>]*><bdi>Common B<\/bdi> equivalents/,
     );
+    expect(mixed).toContain(">common</bdi>");
+    expect(mixed).toContain(">common-b</bdi>");
     expect(mixed).not.toMatch(/>[67]<\/bdi>/);
     expect(mixed).toContain(">Subtotal unavailable<");
 
@@ -272,7 +274,7 @@ it("distinguishes record names from the synthetic labels on each axis", () => {
   );
   expect(holders).toHaveLength(2);
   expect(holders[0]).toContain(">reserve-named-holder</bdi>");
-  expect(holders[1]).not.toContain("reserve-named-holder");
+  expect(holders[1]).toContain(">Available plan reserve</bdi></th>");
 
   const classes = rowsWithLabel(
     html,
@@ -281,7 +283,7 @@ it("distinguishes record names from the synthetic labels on each axis", () => {
   );
   expect(classes).toHaveLength(2);
   expect(classes[0]).toContain(">common</bdi>");
-  expect(classes[1]).not.toContain(">common</bdi>");
+  expect(classes[1]).toContain(">Unresolved stock class</bdi></th>");
 });
 
 it("distinguishes normalized names, blank names and whitespace in IDs", () => {
@@ -332,6 +334,74 @@ it("distinguishes normalized names, blank names and whitespace in IDs", () => {
   expect(classes.join("")).toContain(">preferred</bdi>");
   const [blankClass] = rowsWithLabel(html, classCaption, "Unnamed stock class");
   expect(blankClass).toContain(">blank-class</bdi>");
+});
+
+it("renders normalized names with reversible holder and stock class IDs", () => {
+  const rows = [
+    {
+      name: "Caf\u00e9",
+      visibleName: "Café",
+      idSuffix: "Caf\u00e9",
+      visibleSuffix: "Caf\\u00e9",
+    },
+    {
+      name: "Cafe\u0301",
+      visibleName: "Café",
+      idSuffix: "Cafe\u0301",
+      visibleSuffix: "Cafe\\u0301",
+    },
+    {
+      name: "Literal escape",
+      visibleName: "Literal escape",
+      idSuffix: "Caf\\u00e9",
+      visibleSuffix: "Caf\\\\u00e9",
+    },
+    {
+      name: "Invisible code units",
+      visibleName: "Invisible code units",
+      idSuffix: "hidden\u200b\u202e\u0000\u00a0\u{1f680}",
+      visibleSuffix: "hidden\\u200b\\u202e\\u0000\\u00a0\\ud83d\\ude80",
+    },
+  ];
+  const html = render([
+    issuer,
+    ...rows.flatMap(({ name, idSuffix }, index) => {
+      const holderId = "holder-" + idSuffix;
+      const classId = "class-" + idSuffix;
+      return [
+        holder(holderId, name),
+        {
+          ...common,
+          id: classId,
+          name,
+          default_id_prefix: "C" + index + "-",
+        },
+        stock("unicode-" + index, holderId, classId, String(index + 1)),
+      ];
+    }),
+  ]);
+
+  for (const view of [
+    "Gross issued",
+    "Outstanding",
+    "As-converted",
+    "Fully diluted",
+  ]) {
+    for (const axis of ["holder", "class"]) {
+      const caption = view + " by " + axis;
+      expect(rowsWithLabel(html, caption, "Café")).toHaveLength(2);
+      expect(rowsWithLabel(html, caption, "Cafe\u0301")).toHaveLength(0);
+
+      for (const { visibleName, visibleSuffix } of rows) {
+        const id = axis + "-" + visibleSuffix;
+        const matches = rowsWithLabel(html, caption, visibleName).filter(
+          (row) =>
+            row.split("</th>", 1)[0].includes('dir="ltr">' + id + "</bdi>"),
+        );
+        expect(matches).toHaveLength(1);
+      }
+    }
+  }
 });
 
 it("distinguishes a valid empty cutoff from an unavailable table", () => {

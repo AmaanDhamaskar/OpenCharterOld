@@ -27,19 +27,23 @@ stay on the server. See [the cap table API](cap-table.md) and the
 - Available plan reserves have no holder. Unresolved positions show known
   native shares when present. Unpriced convertibles show outstanding principal
   in its recorded currency and contribute no assumed shares.
-- Displayed holder and stock class names trim leading and trailing whitespace
-  and collapse internal whitespace to single spaces. Names that match another
-  displayed name or a generated label such as “Available plan reserve” show
-  their stable identifiers. Blank names show “Unnamed holder” or “Unnamed stock
-  class” with the identifier. Identifiers display whitespace as Unicode escapes
-  (for example, `\u0020` for a space) and double literal backslashes so
-  different IDs stay distinguishable. React escapes dynamic text.
-  The HTML includes the labels, quantities, instrument references and status
-  text required by the tables. The full result, OCF records, financing
-  details and raw diagnostics stay in the Server Component. Numeric text
-  uses the engine’s supplied strings, including fractions. Decorative bars
-  use SVG coordinates and stylesheet colors so they work with the production
-  Content Security Policy. Long ratios remain available as text.
+- Each holder and stock class displays its name and stable identifier. Names
+  use Unicode NFC, with leading and trailing whitespace trimmed and internal
+  whitespace collapsed to single spaces. Blank names show “Unnamed holder”
+  or “Unnamed stock class.” Synthetic group labels such as “Available plan
+  reserve” have no record identifier.
+- Identifiers appear as left-to-right plain text. Literal backslashes display
+  as `\\`. Whitespace, non-ASCII characters and controls display as
+  lowercase `\uXXXX` escapes for each UTF-16 code unit. For example, a
+  space displays as `\u0020`. This preserves the original ID, including
+  differences in Unicode composition. React escapes dynamic text.
+
+The HTML includes the labels, quantities, instrument references and status
+text required by the tables. The full result, OCF records, financing
+details and raw diagnostics stay in the Server Component. Numeric text
+uses the engine’s supplied strings, including fractions. Decorative bars
+use SVG coordinates and stylesheet colors so they work with the production
+Content Security Policy. Long ratios remain available as text.
 
 Tables use native captions, column, row and row-group headers, and total
 footers. Each scroll region is keyboard-focusable and has a visible outline.

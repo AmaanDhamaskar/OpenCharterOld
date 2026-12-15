@@ -16,7 +16,10 @@ function Equivalents({
       <bdi>{value}</bdi>
       {basisClassId !== null && (
         <span className={styles.unit}>
-          <Identity label={labels.stockClass(basisClassId)} /> equivalents
+          <Identity
+            label={labels.stockClass(basisClassId)}
+            suffix=" equivalents"
+          />
         </span>
       )}
     </>
