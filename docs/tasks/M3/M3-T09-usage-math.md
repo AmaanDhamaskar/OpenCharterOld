@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T09-usage-math |
 | Base | milestone/M3 |
 | Depends on | T06 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Define the arithmetic for the worker budget guard.
 
 - in_progress — Assigned conservative token and cost bounds using T06 settings. Test exact arithmetic with partial responses and uncertain usage.
+
+- in_review — PR #254 at cc3c7c6. Hosted run 49662775479 passed. Independent review assigned. Verify exact spend bounds, incomplete metrics and multi-turn enforcement.
