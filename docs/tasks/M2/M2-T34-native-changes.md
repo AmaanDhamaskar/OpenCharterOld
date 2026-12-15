@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T34-native-changes |
 | Base | milestone/M2 |
 | Depends on | T33, T121, T129, T132, T138, T141 |
@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #240 at 0a4d119. Hosted run 49616655525 passed. Round 2 assigned. Verify lossless issuer object selection and precise version links when IDs differ by embedded line breaks.
 
 - in_review — APPROVE. Hosted run 49616655525 passed. Round 2 approved. Verified all eight lifecycle families, distinct issuance IDs and evidence versions, exact retained stock, stale denial and administrator posting.
+
+- done — PR #240 squash-merged at b3aee89. Round 2 approved. Verified all eight lifecycle families, distinct issuance IDs and evidence versions, exact retained stock, stale denial and administrator posting.
