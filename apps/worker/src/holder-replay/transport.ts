@@ -1,3 +1,5 @@
+import { request as requestHttp, type IncomingMessage } from "node:http";
+import { request as requestHttps } from "node:https";
 import {
   decodeProposalJsonBytes,
   PROPOSAL_JSON_MAX_BYTES,
@@ -85,50 +87,44 @@ function hasUnconfirmedTransaction(applied: string) {
 }
 
 async function readBytes(
-  response: Response,
+  response: IncomingMessage,
   limit: number,
-  { signal, check }: Activity,
+  { check }: Activity,
 ) {
-  const encoding = response.headers.get("content-encoding");
-  const length = response.headers.get("content-length");
+  const header = (name: string) => response.headersDistinct[name]?.join(",");
+  const encoding = header("content-encoding")?.toLowerCase();
+  const transfer = header("transfer-encoding")?.toLowerCase();
+  const length = header("content-length");
   if (
-    response.redirected ||
-    !response.body ||
-    !jsonType.test(response.headers.get("content-type") ?? "") ||
-    (encoding !== null && encoding.toLowerCase() !== "identity") ||
-    (length !== null && (!/^\d+$/u.test(length) || Number(length) > limit))
+    !jsonType.test(header("content-type") ?? "") ||
+    (encoding !== undefined && encoding !== "identity") ||
+    (transfer !== undefined && transfer !== "chunked") ||
+    (length !== undefined && (!/^\d+$/u.test(length) || Number(length) > limit))
   ) {
     throw unavailable();
   }
 
-  const reader = response.body.getReader();
-  const cancel = () => void reader.cancel().catch(() => {});
-  signal.addEventListener("abort", cancel, { once: true });
-  let bytes = new Uint8Array(Math.min(limit, Number(length ?? 8192)));
+  let bytes = Buffer.alloc(Math.min(limit, Number(length ?? 8192)));
   let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      check();
-      if (done) break;
-      const nextSize = size + value.byteLength;
-      if (nextSize > limit) throw unavailable();
-      if (nextSize > bytes.byteLength) {
-        const grown = new Uint8Array(
-          Math.min(limit, Math.max(nextSize, bytes.byteLength * 2)),
-        );
-        grown.set(bytes);
-        bytes = grown;
-      }
-      bytes.set(value, size);
-      size = nextSize;
+  for await (const chunk of response) {
+    check();
+    const data: Buffer = chunk;
+    const nextSize = size + data.byteLength;
+    if (nextSize > limit) throw unavailable();
+    if (nextSize > bytes.byteLength) {
+      const grown = Buffer.alloc(
+        Math.min(limit, Math.max(nextSize, bytes.byteLength * 2)),
+      );
+      bytes.copy(grown, 0, 0, size);
+      bytes = grown;
     }
-    if (length !== null && size !== Number(length)) throw unavailable();
-    return bytes.subarray(0, size);
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    reader.releaseLock();
+    data.copy(bytes, size);
+    size = nextSize;
   }
+  if (!response.complete || (length !== undefined && size !== Number(length))) {
+    throw unavailable();
+  }
+  return bytes.subarray(0, size);
 }
 
 const rpcPaths = {
@@ -167,21 +163,37 @@ export function createHolderReplayTransport(env: NodeJS.ProcessEnv) {
     body?: string,
   ) {
     activity.check();
-    return fetch(new URL(path, endpoint), {
+    const url = new URL(path, endpoint);
+    const send = url.protocol === "https:" ? requestHttps : requestHttp;
+    // A one-use agent connects directly even with a process-wide proxy.
+    const outgoing = send(url, {
       method: body === undefined ? "GET" : "POST",
+      agent: false,
+      rejectUnauthorized: true,
+      signal: activity.signal,
       headers: {
         Authorization: "Bearer " + token,
         apikey,
         Accept: "application/json",
         "Accept-Encoding": "identity",
         "Cache-Control": "no-store, no-cache",
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(body === undefined
+          ? {}
+          : {
+              "Content-Type": "application/json",
+              "Content-Length": Buffer.byteLength(body),
+            }),
         ...(path === rpcPaths.confirm ? { Prefer: "tx=commit" } : {}),
       },
-      redirect: "error",
-      cache: "no-store",
-      signal: activity.signal,
-      body,
+    });
+    return new Promise<IncomingMessage>((resolve, reject) => {
+      outgoing.once("response", resolve);
+      outgoing.once("error", reject);
+      outgoing.once("upgrade", (_response, socket) => {
+        socket.destroy();
+        reject(unavailable());
+      });
+      outgoing.end(body);
     });
   }
 
@@ -201,15 +213,15 @@ export function createHolderReplayTransport(env: NodeJS.ProcessEnv) {
     );
     try {
       activity.check();
-      if (response.status === 401)
-        throw new HolderReplayError("unauthenticated");
-      if (response.status === 403) throw new HolderReplayError("forbidden");
-      const range = response.headers.get("content-range");
+      const status = response.statusCode;
+      if (status === 401) throw new HolderReplayError("unauthenticated");
+      if (status === 403) throw new HolderReplayError("forbidden");
+      const range = response.headersDistinct["content-range"]?.join(",");
       if (
-        response.status !== 200 ||
-        (range !== null && range !== "0-0/*" && range !== "0-0/1") ||
+        status !== 200 ||
+        (range !== undefined && range !== "0-0/*" && range !== "0-0/1") ||
         hasUnconfirmedTransaction(
-          response.headers.get("preference-applied") ?? "",
+          response.headersDistinct["preference-applied"]?.join(",") ?? "",
         )
       ) {
         throw unavailable();
@@ -224,7 +236,7 @@ export function createHolderReplayTransport(env: NodeJS.ProcessEnv) {
       activity.check();
       return { value: decoded.value, bytes: bytes.byteLength };
     } finally {
-      void response.body?.cancel().catch(() => {});
+      response.destroy();
     }
   }
 
@@ -233,13 +245,14 @@ export function createHolderReplayTransport(env: NodeJS.ProcessEnv) {
       const response = await request("/auth/v1/user", key, token, activity);
       try {
         activity.check();
-        if (response.status !== 200) return { status: response.status };
+        const status = response.statusCode ?? 0;
+        if (status !== 200) return { status };
         const bytes = await readBytes(response, userLimit, activity);
         const data: unknown = JSON.parse(utf8.decode(bytes));
         if (!confirmedUser.safeParse(data).success) return { status: 401 };
         return { status: 200, data };
       } finally {
-        void response.body?.cancel().catch(() => {});
+        response.destroy();
       }
     },
     isDistinctBearer(token: string) {

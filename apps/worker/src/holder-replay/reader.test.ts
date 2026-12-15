@@ -1,3 +1,11 @@
+import { once } from "node:events";
+import {
+  createServer,
+  get,
+  setGlobalProxyFromEnv,
+  type IncomingHttpHeaders,
+  type Server,
+} from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseHolderReplayReader } from "./reader.ts";
 
@@ -86,7 +94,32 @@ const singlePage = {
   objects: [{ ...lastRow, ledger_revision: "1" }],
 };
 
-const fetchMock = vi.fn<typeof fetch>();
+const requests: {
+  path: string | undefined;
+  method: string | undefined;
+  headers: IncomingHttpHeaders;
+  body: string;
+}[] = [];
+const replies: (() => Response)[] = [];
+let server: Server;
+let origin: string;
+
+async function listen(server: Server) {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Invalid fixture server address");
+  }
+  return `http://127.0.0.1:${address.port}`;
+}
+
+async function close(server: Server) {
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()));
+    server.closeAllConnections();
+  });
+}
 
 function scalar(value: unknown, headers: HeadersInit = {}) {
   const result = new Headers(headers);
@@ -95,7 +128,7 @@ function scalar(value: unknown, headers: HeadersInit = {}) {
 }
 
 function reply(...responses: Response[]) {
-  responses.forEach((response) => fetchMock.mockResolvedValueOnce(response));
+  responses.forEach((response) => replies.push(() => response));
 }
 
 function start() {
@@ -103,11 +136,11 @@ function start() {
 }
 
 function requestPaths() {
-  return fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname);
+  return requests.map(({ path }) => path);
 }
 
 function requestBody(index: number): unknown {
-  return JSON.parse(String(fetchMock.mock.calls[index]?.[1]?.body));
+  return JSON.parse(requests[index].body);
 }
 
 type Projection = { positions: number };
@@ -119,22 +152,81 @@ function run(
   })),
   signal?: AbortSignal,
 ) {
-  const read = createSupabaseHolderReplayReader(config);
+  const read = createSupabaseHolderReplayReader({
+    ...config,
+    NEXT_PUBLIC_SUPABASE_URL: origin,
+  });
   if (!read) throw new Error("Invalid fixture configuration");
   return read(selection, token, project, signal);
 }
 
-beforeEach(() => {
-  fetchMock.mockReset();
-  vi.stubGlobal("fetch", fetchMock);
+beforeEach(async () => {
+  requests.length = 0;
+  replies.length = 0;
+  server = createServer(async (incoming, outgoing) => {
+    let body = "";
+    for await (const chunk of incoming.setEncoding("utf8")) body += chunk;
+    requests.push({
+      path: incoming.url,
+      method: incoming.method,
+      headers: incoming.headers,
+      body,
+    });
+    const response = replies.shift()?.();
+    if (!response) {
+      outgoing.writeHead(500).end();
+      return;
+    }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+    outgoing.end(bytes);
+  });
+  origin = await listen(server);
 });
 
-afterEach(() => {
-  vi.unstubAllGlobals();
+afterEach(async () => {
   vi.useRealTimers();
+  await close(server);
 });
 
 describe("trusted holder replay", () => {
+  it("keeps holder replay requests off the process-wide proxy", async () => {
+    let proxyRequests = 0;
+    const proxy = createServer((_incoming, outgoing) => {
+      proxyRequests++;
+      outgoing.writeHead(502).end();
+    });
+    const proxyOrigin = await listen(proxy);
+    const restore = setGlobalProxyFromEnv({
+      HTTP_PROXY: proxyOrigin,
+      HTTPS_PROXY: proxyOrigin,
+      NO_PROXY: "",
+    });
+    try {
+      const probe = await new Promise<number | undefined>((resolve, reject) => {
+        const outgoing = get(
+          new URL("/probe", origin),
+          { signal: AbortSignal.timeout(2000) },
+          (response) => {
+            response.resume();
+            resolve(response.statusCode);
+          },
+        );
+        outgoing.once("error", reject);
+      });
+      expect(probe).toBe(502);
+      expect(proxyRequests).toBe(1);
+      start();
+      reply(Response.json(authUser), scalar(true));
+      await expect(run()).resolves.toEqual({ positions: 1 });
+      expect(requestPaths()).toEqual([auth, mapping, page, auth, confirm]);
+      expect(proxyRequests).toBe(1);
+    } finally {
+      restore();
+      await close(proxy);
+    }
+  });
+
   it.each(["holder", "admin"])(
     "binds the complete ledger and rechecks a %s using the original bearer",
     async (role) => {
@@ -153,7 +245,10 @@ describe("trusted holder replay", () => {
           "Preference-Applied": "tx=commit",
         }),
       );
-      const read = createSupabaseHolderReplayReader(config);
+      const read = createSupabaseHolderReplayReader({
+        ...config,
+        NEXT_PUBLIC_SUPABASE_URL: origin,
+      });
       if (!read) throw new Error("Invalid fixture configuration");
       type Input = Parameters<Parameters<typeof read>[2]>[0];
       const project = vi.fn(({ objects, stakeholderOcfId }: Input) => {
@@ -204,18 +299,18 @@ describe("trusted holder replay", () => {
         p_ledger_revision: "2",
         p_row_count: 251,
       });
-      fetchMock.mock.calls.forEach(([url, options], index) => {
-        const headers = new Headers(options?.headers);
+      requests.forEach(({ path, method, headers }, index) => {
         const privileged = index === 2 || index === 3 || index === 5;
-        const endpoint = new URL(String(url));
-        expect(endpoint.origin).toBe(config.NEXT_PUBLIC_SUPABASE_URL);
-        expect(headers.get("authorization")).toBe(
-          "Bearer " + (privileged ? service : token),
-        );
-        expect(headers.get("apikey")).toBe(privileged ? service : publicKey);
-        expect(options?.cache).toBe("no-store");
-        expect(options?.redirect).toBe("error");
+        expect(headers.host).toBe(new URL(origin).host);
+        expect(
+          headers.authorization === "Bearer " + (privileged ? service : token),
+        ).toBe(true);
+        const expectedKey = privileged ? service : publicKey;
+        expect(headers.apikey === expectedKey).toBe(true);
+        expect(headers["cache-control"]).toBe("no-store, no-cache");
+        expect(method).toBe(path === auth ? "GET" : "POST");
       });
+      expect(requests[5].headers.prefer).toBe("tx=commit");
     },
   );
 
@@ -231,7 +326,7 @@ describe("trusted holder replay", () => {
   ])("rejects an ineligible bearer before Auth", async (token) => {
     const result = run(token);
     await expect(result).rejects.toMatchObject({ code: "unauthenticated" });
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(0);
   });
 
   it("requires seconds in the exact grant version", async () => {
@@ -245,14 +340,14 @@ describe("trusted holder replay", () => {
     await expect(read(input, bearer(), project)).rejects.toMatchObject({
       code: "invalid_request",
     });
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(0);
   });
 
   it("rejects a bearer claiming a different subject", async () => {
     await expect(run(bearer({ sub: id(10) }))).rejects.toMatchObject({
       code: "forbidden",
     });
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(0);
   });
 
   it.each([
@@ -360,7 +455,7 @@ describe("holder ledger integrity", () => {
     reply(
       Response.json(authUser),
       scalar([binding]),
-      Response.redirect("https://foreign.example/"),
+      Response.redirect(new URL("/unexpected", origin)),
     );
     await expect(run()).rejects.toMatchObject({ code: "unavailable" });
     await expect(run()).rejects.toMatchObject({ code: "unavailable" });
@@ -396,7 +491,7 @@ describe("holder replay delivery", () => {
     start();
     reply(Response.json(authUser));
     const cancellation = new AbortController();
-    fetchMock.mockImplementationOnce(async () => {
+    replies.push(() => {
       cancellation.abort(new Error("fictional sensitive reason"));
       return scalar(true);
     });
@@ -412,14 +507,17 @@ describe("holder replay delivery", () => {
     vi.useFakeTimers();
     start();
     let finish: (() => void) | undefined;
+    const entered = Promise.withResolvers<void>();
     const project = vi.fn(
       () =>
         new Promise<Projection>((resolve) => {
           finish = () => resolve({ positions: 1 });
+          entered.resolve();
         }),
     );
     const result = run(bearer(), project);
     const rejected = expect(result).rejects.toMatchObject({ code: "timeout" });
+    await entered.promise;
     await vi.advanceTimersByTimeAsync(10_000);
     await rejected;
     expect(project).toHaveBeenCalledOnce();
@@ -439,6 +537,6 @@ describe("holder replay delivery", () => {
   ])("rejects unsafe origins and confused credentials", (change) => {
     const reader = createSupabaseHolderReplayReader({ ...config, ...change });
     expect(reader).toBeNull();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(0);
   });
 });

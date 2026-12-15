@@ -33,8 +33,9 @@ The factory uses `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and
 `SUPABASE_SERVICE_ROLE_KEY` and returns null for invalid configuration. Use a bare HTTPS
 origin or explicit IPv4 loopback HTTP. The public key can be the existing anon JWT or
 a Supabase publishable key. The service credential uses the existing HS256 service-role JWT
-and is sent only to the two T96 operations. Requests are uncached and reject redirects.
-Use PostgREST's normal commit mode for confirmation.
+and is sent only to the two T96 operations. Auth, mapping and both replay operations connect
+directly to the configured origin even when process-wide HTTP proxying is enabled. Requests
+are uncached and reject redirects. Use PostgREST's normal commit mode for confirmation.
 
 The ten-second deadline covers Auth, paging, validation, projection and confirmation. The
 reader caps Auth responses at 64 KiB, mapping and confirmation responses at 4 KiB, and
