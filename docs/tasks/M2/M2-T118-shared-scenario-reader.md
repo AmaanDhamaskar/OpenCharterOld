@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T118-shared-scenario-reader |
 | Base | milestone/M2 |
 | Depends on | T43, T80, T104, T110 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Separate T45 recipient authorization and historical reads from the approval and recipient pages. Reuse the T110 transport after it lands.
 
 - in_progress — Assigned server-only recipient reads with T43 authorization before and after preparing the exact T80 historical prefix.
+
+- in_review — PR #204 at b051330. Hosted run 49510851805 passed. Fresh independent review assigned.
