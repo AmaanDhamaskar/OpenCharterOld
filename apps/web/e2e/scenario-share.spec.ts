@@ -53,6 +53,7 @@ function issuance(suffix: string) {
     quantity: "100",
     share_price: { amount: "1", currency: "USD" },
     security_law_exemptions: [],
+    stock_legend_ids: [],
     comments: [privateComment],
   };
 }
@@ -295,8 +296,10 @@ test("approved scenario opens are audited", async ({
   const totals = holderTable.getByRole("row", { name: /Fully diluted total/u });
   await expect(totals.getByRole("cell").nth(0)).toHaveText("100");
   await expect(totals.getByRole("cell").nth(1)).toHaveText("120");
-  await expect(shared.getByRole("button")).toHaveCount(0);
-  await expect(shared.locator("form, input, select, textarea")).toHaveCount(0);
+  const editingControls = shared.locator(
+    "button, form, input, select, textarea",
+  );
+  await expect(editingControls).toHaveCount(0);
   const html = (await response?.text()) ?? "";
   for (const value of [
     privateComment,
