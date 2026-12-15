@@ -283,7 +283,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T136](M2/M2-T136-shared-scenario-view.md) | Render a shared scenario for the approved recipient | in_review | `task/M2-T136-shared-scenario-view` | 1 | PR #226 at 1b2f485. Hosted run 49560049174 passed. Round 2 assigned. Verify fresh checks before restoring a shared result, including after revocation, and denial to a separate unrelated same-company reader. |
 | [M2-T137](M2/M2-T137-equity-architecture.md) | Reconcile the Equity architecture with the reviewed storage paths | in_review | `task/M2-T137-equity-architecture` | 0 | PR #227 at d63cbbe. Hosted run 49559253799 passed. Independent review assigned to check architectural claims, decisions and links against the implementation. |
 | [M2-T138](M2/M2-T138-proposal-recovery.md) | Recover a proposer’s historical submission by ID | in_progress | `task/M2-T138-proposal-recovery` | 0 | Assigned 03800 and server-only historical proposal lookup. Preserve the exact original actor and grant. T32 resumes after independent approval and integration. |
-| [M2-T139](M2/M2-T139-approval-focus.md) | Verify keyboard focus before navigating the approval dialog | todo | `task/M2-T139-approval-focus` | 0 | A documentation-only CI rerun failed when Tab immediately followed opening the confirmation. Verify the safe initial focus before Tab, including on repeated opens. |
+| [M2-T139](M2/M2-T139-approval-focus.md) | Verify keyboard focus before navigating the approval dialog | in_progress | `task/M2-T139-approval-focus` | 0 | Assigned the focused Playwright check. Preserve the default Cancel focus and deliberate confirmation checks, including the pending server response. |
 
 ## Local verification environment
 

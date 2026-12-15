@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T139-approval-focus |
 | Base | milestone/M2 |
 | Depends on | T29 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — A documentation-only CI rerun failed when Tab immediately followed opening the confirmation. Verify the safe initial focus before Tab, including on repeated opens.
+
+- in_progress — Assigned the focused Playwright check. Preserve the default Cancel focus and deliberate confirmation checks, including the pending server response.
