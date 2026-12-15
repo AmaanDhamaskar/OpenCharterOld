@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T120-scenario-baseline |
 | Base | milestone/M2 |
 | Depends on | T14, T20, T93, T100 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #195 at 4405b4b. Hosted run 49500817578 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49500817578 passed. Mergeability rechecked with no file overlap. Lumen reconciles 10,000,000 diluted shares on both axes, with USD 200,000 and USD 800,000 SAFEs separate.
+
+- done — PR #195 squash-merged at 83e9192. Mergeability rechecked with no file overlap. Lumen reconciles 10,000,000 diluted shares on both axes, with USD 200,000 and USD 800,000 SAFEs separate.
