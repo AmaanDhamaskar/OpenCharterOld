@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T12-agent-worker-link |
 | Base | milestone/M3 |
 | Depends on | T01, T04 |
@@ -72,3 +72,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 4 on PR #251. The static guard misses literal bracket access to module.require and links in the source tree.
 
 - changes_requested — Rewritten task fix 1 assigned at 83a0ceb. Cover both forms in the rewritten import guard with focused regression tests. Preserve the specific conventions and documented limits of static checks.
+
+- in_review — PR #251 at bc02054. Hosted run 49673854202 passed. Independent review assigned. Round 5 checks literal bracket imports, symlink resolution and the package integration.
