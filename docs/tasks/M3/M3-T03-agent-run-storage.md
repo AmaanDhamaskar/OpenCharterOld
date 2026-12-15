@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T03-agent-run-storage |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #248. The registry retention trigger for statement operations lacks a regression test.
 
 - changes_requested — Fix 1 assigned at 031b5e4. The owner prohibits executing TRUNCATE. Assert exact live catalog bindings for the enabled BEFORE STATEMENT trigger, and exercise the same unconditional rejection function safely at statement level. Verify SQLSTATE 55000 and retained fixtures.
+
+- in_review — PR #248 at f732977. Hosted run 49655689587 passed. Independent review assigned. Round 2 checks catalog assertions and safe statement-level retention coverage.
