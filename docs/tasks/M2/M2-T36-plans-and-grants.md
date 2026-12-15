@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T36-plans-and-grants |
 | Base | milestone/M2 |
 | Depends on | T18, T19, T21, T35 |
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T18, T19, T21, T35.
 
 - in_progress — Assigned the separate /equity/grants route with access-checked plan, vesting and evidence details. Use T35 as the dashboard reference and link back. T133 owns the dashboard link to grants. No shared shell changes.
+
+- in_review — PR #222 at 206bf21. Hosted run 49551173270 passed. Independent review assigned for pool and grant balances, vesting, evidence links and denial after losing access.
