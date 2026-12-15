@@ -235,10 +235,22 @@ declare
   selection jsonb;
   person text;
   mutation jsonb;
+  db_role text;
   statement text := 'select pg_temp.instrument_call(%L, %L, %L)';
   direct_list text := 'select public.list_holder_instruments(%L, %L, %L, %L, %L, %L, %L)';
   direct_confirm text := 'select public.confirm_holder_instrument(%L, %L, %L, %L, %L, %L, %L, %L, %L, %L, %L)';
 begin
+  foreach db_role in array array['anon', 'authenticated', 'service_role'] loop
+    perform pg_temp.instrument_require(
+      has_function_privilege(db_role,
+        'public.list_holder_instruments(uuid,uuid,uuid,timestamptz,uuid,uuid,jsonb)', 'execute') = (db_role = 'service_role')
+      and has_function_privilege(db_role,
+        'public.confirm_holder_instrument(uuid,uuid,uuid,timestamptz,uuid,uuid,jsonb,uuid,text,uuid,uuid)', 'execute'
+      ) = (db_role = 'service_role'),
+      'effective RPC privileges for ' || db_role
+    );
+  end loop;
+
   foreach person in array array['admin', 'member', 'counsel', 'finance', 'advisor', 'no-scope'] loop
     binding := pg_temp.instrument_binding(person);
     claims := jsonb_build_object('sub', binding ->> 'recipient_id', 'is_anonymous', false);
