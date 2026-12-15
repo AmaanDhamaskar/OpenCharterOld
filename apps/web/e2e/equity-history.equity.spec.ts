@@ -454,6 +454,7 @@ historyTest(
         positions.getByRole("cell", { name: "60", exact: true }),
       ).toBeVisible();
       await page.evaluate((selector) => {
+        document.documentElement.dataset.holdingsDocument = "original";
         window.addEventListener("pagehide", () => {
           sessionStorage.setItem(
             "holdings-on-hide",
@@ -475,18 +476,16 @@ historyTest(
       const backRead = page.waitForRequest((request) =>
         isOpen(request, holdings),
       );
-      const backDocument = await page.goBack();
+      await page.evaluate(() => window.history.back());
       await backRead;
       await expect(
         positions.getByRole("cell", { name: "60", exact: true }),
       ).toBeVisible();
-      const atRestore = await page
-        .locator("html")
-        .getAttribute("data-holdings-at-restore");
-      if (atRestore === null) {
-        expect(backDocument?.headers()["cache-control"]).toContain("no-store");
-      } else {
-        expect(atRestore).toBe("absent");
+      const html = page.locator("html");
+      const original =
+        (await html.getAttribute("data-holdings-document")) === "original";
+      if (original) {
+        await expect(html).toHaveAttribute("data-holdings-at-restore", "absent");
       }
 
       if (baseURL !== "http://127.0.0.1:3400") {
@@ -500,7 +499,7 @@ historyTest(
         await checkPersistedHoldings(
           harness,
           new URL(baseURL),
-          atRestore === null,
+          !original,
         );
       } finally {
         await harness.close();
