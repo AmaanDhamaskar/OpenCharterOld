@@ -242,3 +242,67 @@ golden case, SAFE A receives 588,235 shares and SAFE B receives 1,176,470 shares
 round issues 4,486,568 shares at an exact price of USD 3,000,000/2,691,941 per share. The
 closing fully diluted total is 17,946,273. See the full allocation and the guide's source
 and rounding details. [Published post-money SAFE examples](equity-safe-examples.md)
+
+### M2 exit walkthrough
+
+Use a clean checkout with the pinned Node 24 and pnpm versions, Linux Docker
+Engine 28 or later, and Playwright Chromium with its system libraries. Leave
+loopback ports 3400 and 3401 free and remove local dotenv configuration from
+`apps/web`. The Auth launcher starts a disposable Supabase project, the
+production web app, and the real worker. The tests create two fictional
+companies with empty ledgers and separate administrators. They use the
+checked-in Lumen fixture directly.
+
+From the repository root, run the focused walkthrough and Equity golden suite.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install --with-deps chromium
+pnpm test packages/equity
+pnpm test:e2e:auth walkthrough.equity.spec.ts simulator.equity.spec.ts --workers=1
+```
+
+1. Open **Import OCF** from **Equity sections**. Select the original Lumen
+   manifest and every sibling file and submit them for review. Verify that the
+   ledger remains empty while the request is pending.
+2. Open **Review postings** from Equity, inspect the matching request and confirm
+   **Approve and post**. At revision 1, open **Equity downloads** from Equity and
+   download the ZIP. The test reads the browser download and validates every
+   file and object against the pinned T01 OCF v1.2.1 schemas, including the
+   manifest checksums.
+3. Sign in as the second administrator and import the downloaded files through
+   the same screens. Confirm approval. The source, download and both posted
+   ledgers agree on the full set of OCF payloads keyed by ID, including
+   instrument, financing and transaction links, exact amounts and nested array
+   order. Replay at the original manifest cutoff to verify the outstanding
+   totals and the 10,000,000 fully diluted shares in both companies.
+4. Open **Open simulator** from Equity and choose the **Published Series A
+   SAFE example (fictional)**. Confirm the inputs and inspect the exact
+   conversion prices, shares and residuals, the priced-round allocations and
+   the closing total. Reverse the two SAFE entries and confirm the same
+   results. Change the round size to USD 5,500,000 and confirm 4,935,225 cash
+   shares and 18,394,930 fully diluted shares at the same exact round price.
+
+For the full verification, leave port 3416 free for the shared UI tests. Run
+`pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm test:e2e` after the frozen
+install. The hosted verify workflow also runs `pnpm test:db` against its
+disposable Supabase stack. The complete browser suite includes the rejected
+import and finance write denial, private scenario isolation, holder
+visibility, setup recovery, vault sign-out and administrator posting identity
+tests. The shared UI suite exercises keyboard approval focus. The unit suite
+exercises Auth callback privacy across both development startup paths.
+
+The Auth launcher uses synthetic credentials in memory, scans gateway logs
+and production traces for the existing callback privacy checks, and removes
+its project, volumes, network and listeners on exit. The walkthrough
+explicitly deletes the browser ZIP after reading it. The OCF round trip covers
+the posted OCF payloads and interchange metadata. Company memberships,
+approval history, vault evidence and private scenarios belong to the
+application and are outside the package. The published simulator case uses
+hypothetical inputs and leaves the posted ledger untouched.
+
+This walkthrough uses the existing Playwright 1.65.1 (Apache-2.0) and pinned
+OCF v1.2.1 schemas under the separate
+[Schema and Documentation License](decisions/0014-ocf-reference.md#distribution-terms).
+The tests and fixture are AGPL-3.0-or-later. There are no configuration,
+dependency or API changes.

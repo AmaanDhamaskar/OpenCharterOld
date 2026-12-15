@@ -220,3 +220,27 @@ it("uses exact Series A financing prices at exit", () => {
   ]);
   expect(outcome.value.waterfall.unspentProceeds).toBe("3/100");
 });
+
+it("reprices the allocations for a larger published Series A cash target", () => {
+  const request = published(seriesA);
+  const { financing } = request.inputs;
+  if (financing.kind !== "safes") throw new Error("Expected SAFE terms");
+  financing.round.baseCash = "5500000";
+  const result = simulateScenario(request);
+  if (!result.ok || result.value.financing.kind !== "safes")
+    throw new Error("Expected a Series A financing");
+  expect(result.value.financing.round).toMatchObject({
+    price: seriesA.expected.financing.roundPriceUsd,
+    classDelta: { shares: "4935225" },
+    unissuedFractionalBaseShares: "1/6",
+    unspentCash: "500000/2691941",
+    holderDeltas: [
+      { holderId: "lead", shares: seriesA.expected.financing.leadShares },
+      { holderId: "other-new", shares: "852449" },
+      { holderId: "safe-b", shares: "493522" },
+    ],
+  });
+  expect(result.value.ownership.after.fullyDilutedShares).toBe("18394930");
+  financing.instruments.reverse();
+  expect(simulateScenario(request)).toEqual(result);
+});

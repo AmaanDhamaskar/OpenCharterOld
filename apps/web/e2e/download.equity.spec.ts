@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { decodeOcfPackage } from "@opencharter/equity/server";
 import { expect, signIn, test } from "./auth.fixture";
+import { readStoredOcfArchive } from "./ocf-archive-fixture";
 
 const path = "/equity/download";
 const endpoint = "/api/equity/download";
@@ -45,17 +46,7 @@ const issuance = {
 const objects = [issuer, stockClass, holder, issuance];
 
 function verifyOcf(buffer: Buffer) {
-  const entries = [];
-  let offset = 0;
-  while (buffer.readUInt32LE(offset) === 0x04034b50) {
-    const size = buffer.readUInt32LE(offset + 18);
-    const nameSize = buffer.readUInt16LE(offset + 26);
-    const extraSize = buffer.readUInt16LE(offset + 28);
-    const name = buffer.toString("ascii", offset + 30, offset + 30 + nameSize);
-    const start = offset + 30 + nameSize + extraSize;
-    entries.push({ name, bytes: buffer.subarray(start, start + size) });
-    offset = start + size;
-  }
+  const entries = readStoredOcfArchive(buffer);
   expect(entries.map(({ name }) => name)).toEqual([
     "ocf-manifest.json",
     "stock-classes-1.json",
