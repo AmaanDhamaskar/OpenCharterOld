@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T114-holder-document-transport |
 | Base | milestone/M2 |
-| Depends on | T38, T96, T99, T107, T108 |
+| Depends on | T38, T96, T99, T107, T108, T119 |
 | Requirements | EQ-5, EQ-10, ROLE-3, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — T108 RPCs are service-only. Keep that credential on the private worker and separate the checks from T39 web delivery.
 
 - todo — Queue behind T119 because both tasks use the private holder replay reader. Preserve the confirmed binding on the position response.
+
+- todo — Reuse the T119 confirmed binding. Extend the worker only after the T119 reader changes merge.
