@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #217 at 4b13922. Hosted run 49541529708 passed. Independent review assigned. T133 will link setup from the T35 dashboard.
 
 - changes_requested — Round 1 requested exact class disambiguation and length checks, actionable form errors, safe submission recovery and post-preview authority tests.
+
+- changes_requested — First fix assigned on PR #217 at 4b13922. Retain exact preview for explicit retry. T30 owns the shared queue’s submission ID display. Test denials and distinguish inaccessible or unsupported choices.
