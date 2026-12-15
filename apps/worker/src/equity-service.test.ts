@@ -83,6 +83,11 @@ const evidence = [
 
 type Native = Extract<EquityCommand, { command: "propose_native" }>;
 type Execution = Extract<EquityCommand, { command: "execute_approved" }>;
+type PostingReceipt = Omit<Execution, "command"> & {
+  posting_id: string;
+  ledger_revision: string;
+  posted_at: string;
+};
 type ObjectPayload = ProposalIdentityInput["objects"][number] & {
   id: string;
   object_type: string;
@@ -96,13 +101,18 @@ type ProposalArgs = {
   p_import_context: ProposalIdentityInput["importContext"];
 };
 
-function row(payload: ObjectPayload, revision: string, position: number) {
+function row(
+  payload: ObjectPayload,
+  revision: string,
+  position: number,
+  source: "native" | "external" = "native",
+) {
   return {
     company_id,
     id: uuid(Number(revision) * 1000 + position),
     ledger_revision: revision,
     position,
-    source: "native",
+    source,
     object_type: payload.object_type,
     ocf_id: payload.id,
     payload,
@@ -126,6 +136,7 @@ function approved(args: ProposalArgs) {
     importContext: args.p_import_context,
   });
   if (!digests.ok) throw new Error("Invalid synthetic proposal");
+  const source = intent === "post_native" ? "native" : "external";
   return {
     receipt: {
       ...member,
@@ -149,7 +160,7 @@ function approved(args: ProposalArgs) {
       proposed_by: member.actor_id,
       proposer_membership_id: member.membership_id,
       proposer_membership_updated_at: member.membership_updated_at,
-      source: intent === "post_native" ? "native" : "external",
+      source,
       batch_size: args.p_objects.length,
       objects: args.p_objects,
       evidence_count: args.p_evidence.length,
@@ -206,11 +217,7 @@ let ledger: ReturnType<typeof row>[];
 let calls: string[];
 let writes: ObjectPayload[][];
 let proposal: ReturnType<typeof approved> | undefined;
-let posting: Omit<Execution, "command"> & {
-  posting_id: string;
-  ledger_revision: string;
-  posted_at: string;
-} | undefined;
+let posting: PostingReceipt | undefined;
 let allowExecution: boolean;
 let badEvidence: boolean;
 let badRead: boolean;
@@ -308,7 +315,7 @@ beforeEach(async () => {
       const objects: ObjectPayload[] | undefined = args.p_validated_objects;
       if (!objects) calls.push("recover");
       if (objects && !posting && proposal && allowExecution) {
-        const { approval, batch_sha256 } = proposal.detail;
+        const { approval, batch_sha256, source } = proposal.detail;
         writes.push(objects);
         const ledger_revision = String(BigInt(approval.expected_revision) + 1n);
         posting = {
@@ -325,7 +332,7 @@ beforeEach(async () => {
         };
         ledger.push(
           ...objects.map((payload, index) =>
-            row(payload, ledger_revision, index + 1),
+            row(payload, ledger_revision, index + 1, source),
           ),
         );
         if (loseAcknowledgement) return res.destroy();
@@ -372,15 +379,14 @@ async function native(
   objects: unknown = [next],
   changes: Partial<Omit<Native, "submission_sha256">> = {},
 ): Promise<Native> {
+  const frame = Buffer.from(JSON.stringify(objects)).toString("base64url");
   const command = {
     ...member,
     command: "propose_native" as const,
     intent: "post_native" as const,
     expected_revision: "1",
     submission_id,
-    objects_base64url: Buffer.from(JSON.stringify(objects)).toString(
-      "base64url",
-    ),
+    objects_base64url: frame,
     evidence,
     ...changes,
   };
@@ -399,15 +405,21 @@ function execute(args: Partial<ProposalArgs> = {}): Execution {
     p_import_context: null,
     ...args,
   });
+  return executionCommand(proposal.detail);
+}
+
+function executionCommand(
+  detail: ReturnType<typeof approved>["detail"],
+): Execution {
   return {
     ...admin,
     command: "execute_approved",
     request_id,
     decision_id,
-    expected_revision: proposal.detail.expected_revision,
-    intent: proposal.detail.intent,
-    batch_sha256: proposal.detail.batch_sha256,
-    review_sha256: proposal.detail.review_sha256,
+    expected_revision: detail.expected_revision,
+    intent: detail.intent,
+    batch_sha256: detail.batch_sha256,
+    review_sha256: detail.review_sha256,
   };
 }
 
@@ -446,7 +458,7 @@ it("records the same reviewed native proposal on duplicate delivery without post
   expect(calls).not.toContain("commit_equity_posting");
 });
 
-it("prepares an initial OCF import with the exact manifest and batch", async () => {
+it("prepares and posts an approved OCF import with the exact manifest and batch", async () => {
   ledger = [];
   const directory = new URL(
     "../../../packages/equity/test/fixtures/lumen-labs-ocf/",
@@ -482,6 +494,10 @@ it("prepares an initial OCF import with the exact manifest and batch", async () 
     },
   });
   expect(writes).toEqual([]);
+  if (!proposal) throw new Error("Expected a recorded import proposal");
+  const executed = await send(executionCommand(proposal.detail), adminToken);
+  expect(executed.status).toBe(200);
+  expect(writes).toEqual([proposal.detail.objects]);
 });
 
 it("rejects malformed bytes, invalid official objects, unresolved references and stale snapshots", async () => {
@@ -525,9 +541,8 @@ it("rejects execution without the exact grant, decision and approved input", asy
   badRead = true;
   expect((await send(command, adminToken)).status).toBe(503);
   expect(writes).toEqual([]);
-  expect(
-    calls.filter((call) => call === "commit_equity_posting"),
-  ).toEqual(["commit_equity_posting"]);
+  const commitCalls = calls.filter((call) => call === "commit_equity_posting");
+  expect(commitCalls).toEqual(["commit_equity_posting"]);
 });
 
 it("revalidates approved payloads and the history and evidence before any posting", async () => {
@@ -543,6 +558,14 @@ it("revalidates approved payloads and the history and evidence before any postin
   ledger.push(row({ ...holder, id: "new-holder" }, "2", 1));
   expect((await send(command, adminToken)).status).toBe(409);
   expect(writes).toEqual([]);
+});
+
+it("blocks posting if the approving grant changes after validation", async () => {
+  const command = execute();
+  revokeAt = 7;
+  expect((await send(command, adminToken)).status).toBe(403);
+  expect(writes).toEqual([]);
+  expect(calls).not.toContain("commit_equity_posting");
 });
 
 it("posts the same approved batch once across concurrent and later delivery", async () => {
