@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T32-native-objects |
 | Base | milestone/M2 |
 | Depends on | T28, T29, T77, T109, T113 |
@@ -24,6 +24,7 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 - [ ] Offer accessible input for a fictional issuer, stakeholders, stock classes including authorizations, plan, vesting terms and valuation. Reference directory records where authorized. Build valid official OCF and preserve exact string amounts. Verify all selections against the current company. Stage only through validated review.
 - [ ] Test initial empty state, creating dependent records, stale inputs, unsupported terms and roles. Document how to choose an existing profile without destroying private data or copying sensitive information into URLs.
+- [ ] Use the T138 read-only lookup to reconcile an exact saved submission for its original actor and company after navigation and a decision or a later posting. Show only verified receipt information. An unavailable lookup is inconclusive. Keep the reference and prevent automatic resubmission. Cover a lost response, subsequent decision, fresh load and receipt recovery in the real browser with no duplicate proposal.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
@@ -52,3 +53,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 assigned at 10a16ca. Persist only scoped recovery metadata before submission. Test navigation and reload against the original request and correct an invalid subdivision.
 
 - in_review — PR #217 at 5a82022. Hosted run 49556003479 passed. Independent review round 3 assigned. Verify corrected subdivision input and recovery across delayed acknowledgements, navigation and account changes.
+
+- changes_requested — Review 3. Orchestrator decision after reading the full diff — The saved UUID survives navigation, but T29 lists only current undecided proposals. T126 needs an approving administrator and decision details. Neither can resolve the proposer’s historical submission ID. Keep PR #217 open while T138 supplies the missing read, then integrate it before another review.
