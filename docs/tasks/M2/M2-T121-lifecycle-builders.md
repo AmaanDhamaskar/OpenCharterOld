@@ -42,3 +42,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #198 at cc31f8d. Hosted run 49508957330 passed. Independent review 2 assigned. Check proposed order, trigger date boundaries and intermediate vesting.
 
 - changes_requested — Round 2 verified all three initial fixes. Queued a second fix for hidden competing schedules on accelerated successors and early exercise stock retired within one draft.
+
+- changes_requested — Fix 2 assigned at cc31f8d. Check vesting after proposed actions and stock-producing exercises even when final positions disappear.
