@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T44-saved-scenarios |
 | Base | milestone/M2 |
 | Depends on | T41, T43, T93, T102, T104, T124, T125, T135 |
@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 1 requests fresh access and audit on history restoration plus compact duplicates at the form size limit.
 
 - changes_requested — Fix 1 assigned on PR #229 at dc8a4da with T136 available. Guard browser history and test large valid duplicates.
+
+- in_review — PR #229 at 89f99d7. Hosted run 49572312709 passed. Round 2 assigned to verify the history protection after revocation, audited reread and a 64-note duplicate that preserves the original.
