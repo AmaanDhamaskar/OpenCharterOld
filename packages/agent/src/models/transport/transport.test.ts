@@ -6,6 +6,7 @@ import { PassThrough, Readable } from "node:stream";
 import type { DetailedPeerCertificate } from "node:tls";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readModelSettings } from "../settings/index.ts";
+import { reserveModelUsage, settleModelUsage } from "../usage/index.ts";
 import { isPublicAddress, providerDestination } from "./destination.ts";
 import { requestModelJson } from "./index.ts";
 
@@ -414,4 +415,221 @@ describe("model transport", () => {
     expect(preAborted).toEqual({ ok: false, code: "aborted" });
     expect(wire.request).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("provider JSON decoding", () => {
+  it.each([
+    {
+      provider: "openai",
+      envelope: {
+        choices: [
+          {
+            index: 0,
+            message: {
+              role: "assistant",
+              content: 'Fictional é {"usage":{"tokens":1e0,"tokens":0}}',
+            },
+            logprobs: { content: [{ token: "é", logprob: -0.125 }] },
+            finish_reason: "stop",
+          },
+        ],
+        usage: {
+          prompt_tokens: 12,
+          completion_tokens: 4,
+          total_tokens: 16,
+          prompt_tokens_details: { cached_tokens: 0 },
+          completion_tokens_details: { reasoning_tokens: 1 },
+        },
+      },
+    },
+    {
+      provider: "anthropic",
+      envelope: {
+        type: "message",
+        role: "assistant",
+        content: [{ type: "text", text: 'Fictional "reply"' }],
+        stop_reason: "end_turn",
+        usage: {
+          input_tokens: 12,
+          output_tokens: 4,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+        },
+      },
+    },
+    {
+      provider: "google",
+      envelope: {
+        candidates: [
+          {
+            content: { role: "model", parts: [{ text: "Fictional reply" }] },
+            finishReason: "STOP",
+            avgLogprobs: -0.25,
+          },
+        ],
+        usageMetadata: {
+          promptTokenCount: 12,
+          candidatesTokenCount: 4,
+          totalTokenCount: 16,
+          promptTokensDetails: [{ modality: "TEXT", tokenCount: 12 }],
+        },
+      },
+    },
+  ])("preserves a valid $provider envelope", async ({ provider, envelope }) => {
+    const config = settings({ LLM_PROVIDER: provider, LLM_BASE_URL: "" });
+    const bytes = Buffer.from(JSON.stringify(envelope));
+    const multibyteStart = bytes.indexOf(0xc3);
+    const split =
+      multibyteStart >= 0 ? multibyteStart + 1 : Math.floor(bytes.length / 2);
+    reply([bytes.subarray(0, split), bytes.subarray(split)]);
+    expect(await requestModelJson(config, "default", "{}")).toEqual({
+      ok: true,
+      value: envelope,
+    });
+  });
+
+  it.each([
+    '{"usage":{"prompt_tokens":13,"prompt_tokens":1}}',
+    '{"usage":{"prompt_tokens":13,"prompt_\\u0074okens":1}}',
+    '{"usage":{"prompt_tokens":13},"us\\u0061ge":{"prompt_tokens":1}}',
+    '{"us\\u0061ge":{"prompt_tokens":1.0}}',
+    '{"usage":{"completion_tokens_details":{"reasoning_tokens":0e0}}}',
+    '{"usage":{"prompt_tokens":1e309}}',
+    '{"usageMetadata":{"promptTokensDetails":[{"tokenCount":1.0}]}}',
+    '{"usageMetadata":{"promptTokensDetails":[{"tokenCount":2,"token\\u0043ount":1}]}}',
+    '{"choices":[{"message":{"content":"first","content":"second"}}]}',
+    '{"metadata":{"usage":{"rate":0.25,"r\\u0061te":0.5}},"usage":{"output_tokens":4}}',
+    '{"usage":{"prompt_tokens":01}}',
+    '{"usage":{"prompt_tokens":1,}}',
+    '{"metadata":{"string":"\\q"}}',
+  ])("returns fixed invalid_json for %s", async (body) => {
+    reply([Buffer.from(body)]);
+    expect(await requestModelJson(settings(), "default", "{}")).toEqual({
+      ok: false,
+      code: "invalid_json",
+    });
+  });
+
+  it("preserves decimal metadata under nested usage names", async () => {
+    reply([
+      Buffer.from(
+        '{"metadata":{"usage":{"rate":1.25},"usageMetadata":{"delta":2.5e-2}},"usage":{"output_tokens":9007199254740991}}',
+      ),
+    ]);
+    expect(await requestModelJson(settings(), "default", "{}")).toEqual({
+      ok: true,
+      value: {
+        metadata: { usage: { rate: 1.25 }, usageMetadata: { delta: 0.025 } },
+        usage: { output_tokens: Number.MAX_SAFE_INTEGER },
+      },
+    });
+  });
+
+  it.each([
+    ["[", "]"],
+    ['{"nested":', "}"],
+  ])(
+    "allows 64 levels starting with %s and rejects deeper JSON",
+    async (open, close) => {
+      const config = settings();
+      reply([Buffer.from(open.repeat(64) + "null" + close.repeat(64))]);
+      expect((await requestModelJson(config, "default", "{}")).ok).toBe(true);
+
+      reply([Buffer.from(open.repeat(65) + "null" + close.repeat(65))]);
+      expect(await requestModelJson(config, "default", "{}")).toEqual({
+        ok: false,
+        code: "invalid_json",
+      });
+    },
+  );
+
+  it("rejects invalid UTF-8 with the same fixed diagnostic", async () => {
+    reply([Buffer.from([0x22, 0xc3, 0x22])]);
+    expect(await requestModelJson(settings(), "default", "{}")).toEqual({
+      ok: false,
+      code: "invalid_json",
+    });
+  });
+
+  it.each([
+    ["ordinary integers", "1", "3", "settled"],
+    ["a rounding fraction", "1.00000000000000001", "3", "retained"],
+    ["positive underflow", "1e-400", "2", "retained"],
+    ["negative underflow", "-1e-400", "2", "retained"],
+    ["exponent notation", "1E+0", "3", "retained"],
+    ["negative zero", "-0", "2", "retained"],
+    ["an unsafe integer", "9007199254740993", "9007199254740995", "retained"],
+    ["a duplicate count", '20,"prompt_\\u0074okens":1', "3", "retained"],
+    ["a quoted count", '"1"', "3", "halt"],
+  ])(
+    "settles only unambiguous numeric usage when given %s",
+    async (_label, input, total, expected) => {
+      const config = settings();
+      const reserved = reserveModelUsage(
+        config,
+        "default",
+        {
+          route: config.routes.default,
+          bounds: {
+            input: { source: "configured-worst-case", tokens: 50 },
+            output: { source: "provider-enforced", tokens: 50 },
+          },
+        },
+        {
+          runInputTokens: 100,
+          runOutputTokens: 100,
+          runUsdMicros: 1_000,
+          monthlyUsdMicros: 1_000,
+        },
+      );
+      if (reserved.kind !== "reserved") throw new Error("Expected reservation");
+
+      reply([
+        Buffer.from(
+          '{"usage":{"prompt_tokens":' +
+            input +
+            ',"completion_tokens":2,"total_tokens":' +
+            total +
+            "}}",
+        ),
+      ]);
+      const result = await requestModelJson(config, "default", "{}");
+      const usage = result.ok
+        ? (
+            result.value as {
+              usage: {
+                prompt_tokens: unknown;
+                completion_tokens: unknown;
+                total_tokens: unknown;
+              };
+            }
+          ).usage
+        : undefined;
+      const settlement = settleModelUsage(
+        reserved.reservation,
+        usage
+          ? {
+              kind: "complete",
+              usage: {
+                inputTokens: usage.prompt_tokens,
+                outputTokens: usage.completion_tokens,
+                totalTokens: usage.total_tokens,
+                cachedInputTokens: 0,
+                reasoningOutputTokens: 0,
+              },
+            }
+          : { kind: "ambiguous" },
+      );
+
+      expect(settlement.kind).toBe(expected);
+      expect(settlement.charge).toEqual(
+        expected === "settled"
+          ? { inputTokens: 1, outputTokens: 2, costUsdMicros: 3 }
+          : reserved.reservation.maximum,
+      );
+      if (expected === "retained") {
+        expect(result).toEqual({ ok: false, code: "invalid_json" });
+      }
+    },
+  );
 });
