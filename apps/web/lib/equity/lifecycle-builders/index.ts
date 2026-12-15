@@ -75,10 +75,7 @@ const stockMovements = new Set([
   "TX_STOCK_CONVERSION",
 ]);
 
-const vestingActions = new Set([
-  "TX_VESTING_START",
-  "TX_VESTING_ACCELERATION",
-]);
+const vestingActions = new Set(["TX_VESTING_START", "TX_VESTING_ACCELERATION"]);
 
 const retirements = new Set([
   ...stockMovements,
