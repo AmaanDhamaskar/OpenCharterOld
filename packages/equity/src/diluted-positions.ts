@@ -75,10 +75,7 @@ type Entry = EntrySource &
     problems: readonly EntryProblem[];
   }>;
 
-type TotalProblem =
-  | EntryProblem
-  | "incompatible-bases"
-  | "unavailable-replay";
+type TotalProblem = EntryProblem | "incompatible-bases" | "unavailable-replay";
 
 const zero = ExactValue.fromInteger(0n);
 const hundred = ExactValue.fromInteger(100n);
@@ -212,9 +209,8 @@ export function buildDilutedPositions(
     replayProblems.push({ stage: "awardVesting", code: "invalid_cutoff" });
   } else {
     awards = awardVesting.value.outstanding.map(({ award }) => award);
-    settlements = awardVesting.value.settlements.map(
-      ({ movement }) => movement,
-    );
+    const { settlements: checked } = awardVesting.value;
+    settlements = checked.map(({ movement }) => movement);
   }
   for (const award of awards) {
     entries.push(

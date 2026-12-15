@@ -366,9 +366,8 @@ describe("fully diluted positions", () => {
         source: "HUMAN_ESTIMATED",
       },
     });
-    expect(
-      view.entries.find(({ id }) => id === futureTarget.id),
-    ).toMatchObject({
+    const unknown = view.entries.find(({ id }) => id === futureTarget.id);
+    expect(unknown).toMatchObject({
       holderId: "operator",
       shares: 3n,
       stockClassId: null,
@@ -503,9 +502,10 @@ describe("fully diluted positions", () => {
       stock("unresolved", "10", "preferred"),
     ]);
     expectUnavailable(unresolved, ["no-explicit-right"]);
-    expect(
-      unresolved.entries.find(({ id }) => id === "issue-unresolved"),
-    ).toMatchObject({ shares: 10n, stockClassId: "preferred" });
+    const position = unresolved.entries.find(
+      ({ id }) => id === "issue-unresolved",
+    );
+    expect(position).toMatchObject({ shares: 10n, stockClassId: "preferred" });
   });
 
   it("preserves individual amounts when the sum exceeds precision", () => {
