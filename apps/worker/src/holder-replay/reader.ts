@@ -174,7 +174,10 @@ async function assembleLedger(
         currentPosition = 0;
       }
       currentPosition++;
-      if (nextRevision !== currentRevision || row.position !== currentPosition) {
+      if (
+        nextRevision !== currentRevision ||
+        row.position !== currentPosition
+      ) {
         throw unavailable();
       }
       const validated = validateOcfObject(row.payload);

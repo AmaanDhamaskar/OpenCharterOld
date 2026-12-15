@@ -6,7 +6,8 @@ export const ledgerByteLimit = 16 * 1024 * 1024;
 
 const id = z.guid().refine((value) => value === value.toLowerCase());
 const timestamp = z
-  .iso.datetime({ offset: true })
+  .iso
+  .datetime({ offset: true })
   .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{0,5}[1-9])?\+00:00$/u)
   .refine((value) => !value.startsWith("0000-"));
 const revision = z

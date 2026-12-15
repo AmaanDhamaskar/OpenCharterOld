@@ -165,7 +165,8 @@ describe("trusted holder replay", () => {
         positions: 1,
       });
       expect(project).toHaveBeenCalledOnce();
-      expect(requestPaths()).toEqual([auth, mapping, page, page, auth, confirm]);
+      const expectedPaths = [auth, mapping, page, page, auth, confirm];
+      expect(requestPaths()).toEqual(expectedPaths);
       expect(requestBody(1)).toEqual({
         p_company_id: selection.company_id,
         p_actor_id: selection.actor_id,
@@ -180,10 +181,7 @@ describe("trusted holder replay", () => {
         p_membership_updated_at: selection.membership_updated_at,
         p_mapping_id: binding.mapping_id,
         p_stakeholder_id: binding.stakeholder_id,
-        p_verified_claims:
-          role === "holder"
-            ? { sub: selection.actor_id }
-            : { sub: selection.actor_id, is_anonymous: false },
+        p_verified_claims: { sub: selection.actor_id, ...claims },
       };
       expect(requestBody(2)).toEqual({
         ...bound,
@@ -227,9 +225,8 @@ describe("trusted holder replay", () => {
     publicKey,
     service,
   ])("rejects an ineligible bearer before Auth", async (token) => {
-    await expect(run(token)).rejects.toMatchObject({
-      code: "unauthenticated",
-    });
+    const result = run(token);
+    await expect(result).rejects.toMatchObject({ code: "unauthenticated" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -310,9 +307,8 @@ describe("holder ledger integrity", () => {
       scalar({ ...finalPage, ...change }),
     );
     const project = vi.fn(() => ({ positions: 1 }));
-    await expect(run(bearer(), project)).rejects.toMatchObject({
-      code: "unavailable",
-    });
+    const result = run(bearer(), project);
+    await expect(result).rejects.toMatchObject({ code: "unavailable" });
     expect(requestPaths()).toEqual([auth, mapping, page, page]);
     expect(project).not.toHaveBeenCalled();
   });
@@ -324,9 +320,8 @@ describe("holder ledger integrity", () => {
       scalar({ ...singlePage, stakeholder_ocf_id: "fictional-missing" }),
     );
     const project = vi.fn(() => ({ positions: 1 }));
-    await expect(run(bearer(), project)).rejects.toMatchObject({
-      code: "unavailable",
-    });
+    const result = run(bearer(), project);
+    await expect(result).rejects.toMatchObject({ code: "unavailable" });
     expect(project).not.toHaveBeenCalled();
   });
 
@@ -360,9 +355,8 @@ describe("holder replay delivery", () => {
     start();
     reply(new Response(null, { status: 401 }));
     const project = vi.fn(() => ({ positions: 1 }));
-    await expect(run(bearer(), project)).rejects.toMatchObject({
-      code: "unauthenticated",
-    });
+    const result = run(bearer(), project);
+    await expect(result).rejects.toMatchObject({ code: "unauthenticated" });
     expect(project).toHaveBeenCalledOnce();
     expect(requestPaths()).toEqual([auth, mapping, page, auth]);
   });
