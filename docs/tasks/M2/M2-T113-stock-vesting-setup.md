@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T113-stock-vesting-setup |
 | Base | milestone/M2 |
 | Depends on | T15, T18, T64, T69, T89, T109, T111 |
@@ -51,3 +51,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — The direct date comparison skips elapsed time through a relative schedule. Reuse the engine’s bounded vesting date validator so that setup and replay agree. An API change must wait for T31. Queue revision 4 until then.
 
 - changes_requested — Revised task assigned at 4d99ac4 after T31. Reuse engine date range validation through the validation entry. No calendar arithmetic in web code.
+
+- in_review — PR #200 at 8dc91fa. Hosted run 49531803638 passed. Fresh review 4 assigned. Verify v1 terms and shared graph constraints on relative dates, including cliffs and monthly date boundaries.
