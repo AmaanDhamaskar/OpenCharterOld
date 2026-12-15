@@ -136,7 +136,8 @@ function approved(args: ProposalArgs) {
     importContext: args.p_import_context,
   });
   if (!digests.ok) throw new Error("Invalid synthetic proposal");
-  const source = intent === "post_native" ? "native" : "external";
+  const source: "native" | "external" =
+    intent === "post_native" ? "native" : "external";
   return {
     receipt: {
       ...member,
