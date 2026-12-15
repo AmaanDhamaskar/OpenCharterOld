@@ -98,7 +98,10 @@ export function CalculatedVestingInstallments({
   stock = false,
   heading: Heading = "h5",
 }: {
-  installments: readonly { date: string; quantity: string }[] | null | undefined;
+  installments:
+    | readonly { date: string; quantity: string }[]
+    | null
+    | undefined;
   expiresOn: string | undefined;
   stock?: boolean;
   heading?: "h4" | "h5";

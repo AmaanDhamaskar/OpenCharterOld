@@ -405,7 +405,9 @@ test("reviews dated grants with a keyboard and current evidence", async ({
     .press("Enter");
   const original = main.getByRole("region", { name: "Original grant" });
   await expect(
-    original.getByText("Award type Nonqualified stock options", { exact: true }),
+    original.getByText("Award type Nonqualified stock options", {
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     original.getByText("Issued 2025-06-02 · 12 options", { exact: true }),
