@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned at c04f9bd on PR #235 with browser regressions for expired pending and approved shares.
 
 - in_review — PR #235 at a33962b. Hosted run 49584182250 passed. Round 2 assigned after unified expiry checks and browser denial for an expired approval with the recipient grant still active.
+
+- in_review — APPROVE. Hosted run 49584182250 passed. Verified read-only access for the correct same-title snapshot with 110 shares versus 170, expiry, revocation, denied forwarding and receipt recovery.
