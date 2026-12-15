@@ -104,16 +104,14 @@ function runPublished(fixture: typeof seriesA) {
     },
   });
 
-  const conversionRows = round.conversions.map(
-    ({ holderId, classId, wholeShares }) => ({
-      holderId,
-      classId,
-      shares: wholeShares,
-    }),
-  );
+  const grants = round.conversions.map((grant) => ({
+    holderId: grant.holderId,
+    classId: grant.classId,
+    shares: grant.wholeShares,
+  }));
   const conversion = applyScenarioOwnershipStage(opening, {
-    holderDeltas: aggregate("holderId", conversionRows),
-    classDeltas: aggregate("classId", conversionRows),
+    holderDeltas: aggregate("holderId", grants),
+    classDeltas: aggregate("classId", grants),
     closingFullyDilutedShares: round.conversionCapitalizationShares,
   });
   const increase = round.poolIncrease!;
@@ -139,7 +137,8 @@ function expectDifferences(
 ) {
   const openingTotal = BigInt(Object.values(before)[0].split("/")[1]);
   const closingTotal = BigInt(Object.values(after)[0].split("/")[1]);
-  for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+  const ids = new Set([...Object.keys(before), ...Object.keys(after)]);
+  for (const id of ids) {
     const start = BigInt(before[id]?.split("/")[0] ?? "0");
     const end = BigInt(after[id]?.split("/")[0] ?? "0");
     const row = rows.find((candidate) => candidate.id === id);
@@ -174,7 +173,7 @@ function expectAxes(
 }
 
 describe.each([seriesA, seriesSeed])("$id", (fixture) => {
-  it("reconciles conversion, pool expansion and cash issuance independently and together", () => {
+  it("reconciles conversion, pool expansion and cash issuance", () => {
     const { round, conversion, topUp, cash, combined } = runPublished(fixture);
     const { ownership, safes, financing } = fixture.expected;
     const { before, afterConversion, afterFinancing } = ownership;
@@ -185,9 +184,8 @@ describe.each([seriesA, seriesSeed])("$id", (fixture) => {
     expect(topUp.availablePool.shareChange).toBe(increase);
     const options = topUp.classes.find(({ id }) => id === "option-plan");
     expect(options?.shareChange).toBe(increase);
-    expect(topUp.holders.map(({ shareChange }) => shareChange)).toEqual([
-      0n, 0n, 0n, 0n, 0n,
-    ]);
+    const holderChanges = topUp.holders.map(({ shareChange }) => shareChange);
+    expect(holderChanges).toEqual([0n, 0n, 0n, 0n, 0n]);
     expect(cash.availablePool.shareChange).toBe(0n);
     const safeB = cash.holders.find(({ id }) => id === "safe-b");
     const cashResults = round.financing;
@@ -208,7 +206,7 @@ describe.each([seriesA, seriesSeed])("$id", (fixture) => {
   });
 });
 
-it("compares both published closings with independently derived differences", () => {
+it("matches independent differences between published closings", () => {
   const left = runPublished(seriesA).combined.after;
   const right = runPublished(seriesSeed).combined.after;
   const result = compareScenarioOwnership(left, right);
@@ -246,7 +244,7 @@ function oneHolder(shares: bigint): ScenarioOwnershipBalances {
   };
 }
 
-it("excludes unallocated whole shares, fractional shares and unused cash from ownership", () => {
+it("excludes unallocated shares, fractions and cash residuals", () => {
   const expected = golden.unallocatedRound;
   const round = financeWithSafes({
     existingFullyDilutedShares: expected.openingShares,
@@ -291,7 +289,7 @@ it("excludes unallocated whole shares, fractional shares and unused cash from ow
   ).toThrow("fully diluted total");
 });
 
-it("keeps missing and explicit zero rows distinct and ratios undefined at a zero total", () => {
+it("distinguishes missing rows, zero shares and undefined ownership", () => {
   const zero = compareScenarioOwnership(empty, oneHolder(0n));
   expect(zero.holders[0].before.present).toBe(false);
   expect(zero.holders[0].after.present).toBe(true);
@@ -309,7 +307,7 @@ it("keeps missing and explicit zero rows distinct and ratios undefined at a zero
   expect(emptied.holders[0].display.percentagePointChange).toBeNull();
 });
 
-it("aligns repeated labels by identifier, with deterministic ordering and half-even formatting", () => {
+it("aligns stable IDs and formats ownership with half-even rounding", () => {
   const baseline = {
     ...oneHolder(32n),
     holders: [
@@ -328,20 +326,17 @@ it("aligns repeated labels by identifier, with deterministic ordering and half-e
   expect(ids).toEqual(["a", "existing", "m", "z"]);
   const labels = result.holders.map(({ before }) => before.label);
   expect(labels).toEqual(["Same name", null, null, "Same name"]);
-  const percentages = result.holders.map(
-    ({ before }) => before.display.percentage,
-  );
+  const rows = result.holders;
+  const percentages = rows.map((row) => row.before.display.percentage);
   expect(percentages).toEqual(["3.12%", "0.00%", "87.50%", "9.38%"]);
-  const points = result.holders.map(
-    ({ display }) => display.percentagePointChange,
-  );
+  const points = rows.map((row) => row.display.percentagePointChange);
   expect(points).toEqual(["-3.12 pp", "+100.00 pp", "-87.50 pp", "-9.38 pp"]);
   expect(baseline.holders.map(({ id }) => id)).toEqual(["z", "a", "m"]);
   expect(result.before.holders[0]).not.toBe(baseline.holders[1]);
   expect(Object.isFrozen(result.before.holders[0])).toBe(true);
 });
 
-it("keeps large exact changes even when the formatted result rounds to zero", () => {
+it("preserves exact changes beyond display precision", () => {
   const large = 10n ** 127n;
   const base = {
     ...oneHolder(large),
@@ -368,7 +363,7 @@ const unchanged: ScenarioOwnershipStage = {
   closingFullyDilutedShares: 10n,
 };
 
-it("checks independently supplied opening and closing totals on both axes", () => {
+it("checks independently supplied opening and closing totals", () => {
   const base = oneHolder(10n);
   for (const invalid of [
     { ...base, fullyDilutedShares: 11n },
@@ -390,7 +385,7 @@ it("checks independently supplied opening and closing totals on both axes", () =
   }
 });
 
-it("reconciles a pool increase separately from other changes in its class", () => {
+it("reconciles pool increases within a class with other balances", () => {
   const base = {
     fullyDilutedShares: 10n,
     holders: [{ id: "holder", shares: 8n }],
@@ -440,7 +435,7 @@ it("reconciles a pool increase separately from other changes in its class", () =
   ).toThrow("same available pool identifier");
 });
 
-it("rejects duplicate IDs, unsupported shares, excessive sizes and invalid precision", () => {
+it("rejects duplicates, invalid shares, size and precision", () => {
   const base = oneHolder(10n);
   for (const invalid of [
     { ...base, holders: [base.holders[0], base.holders[0]] },
@@ -472,22 +467,20 @@ it("rejects duplicate IDs, unsupported shares, excessive sizes and invalid preci
       holderDeltas: [{ holderId: "missing", shares: -1n }],
     }),
   ).toThrow(RangeError);
-  expect(() =>
-    compareScenarioOwnership(empty, { ...empty, classes: Array(10_001) }),
-  ).toThrow("size limit");
-  expect(() =>
-    applyScenarioOwnershipStage(base, {
-      ...unchanged,
-      holderDeltas: Array(10_001),
-    }),
-  ).toThrow("size limit");
+  const oversizedBalances = { ...empty, classes: Array(10_001) };
+  const oversizedStage = { ...unchanged, holderDeltas: Array(10_001) };
+  const compareOversized = () =>
+    compareScenarioOwnership(base, oversizedBalances);
+  const applyLarge = () => applyScenarioOwnershipStage(base, oversizedStage);
+  expect(compareOversized).toThrow("size limit");
+  expect(applyLarge).toThrow("size limit");
   for (const precision of [-1, 0.5, 65, Number.NaN]) {
     const comparePair = () => compareScenarioOwnership(empty, empty, precision);
     expect(comparePair).toThrow("precision");
   }
 });
 
-it("accepts signed reconciled movements without changing the input and rejects incomplete data", () => {
+it("applies signed movements without changing the input", () => {
   const base = oneHolder(10n);
   const transfer = Object.freeze([
     Object.freeze({ holderId: "existing", shares: -10n }),
@@ -500,6 +493,10 @@ it("accepts signed reconciled movements without changing the input and rejects i
   expect(result.after.holders[0].shares).toBe(0n);
   expect(base.holders[0].shares).toBe(10n);
   expect(transfer[0].shares).toBe(-10n);
+});
+
+it("rejects sparse arrays and accessor properties", () => {
+  const base = oneHolder(10n);
   const missing: ScenarioOwnershipBalances["holders"] = Array(1);
   const sparse = { ...base, holders: missing };
   expect(() => compareScenarioOwnership(base, sparse)).toThrow(TypeError);

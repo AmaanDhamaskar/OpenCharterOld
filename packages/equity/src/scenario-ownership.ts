@@ -2,7 +2,6 @@ import { ExactValue, MAX_DECIMAL_DIGITS, MAX_SCALE } from "./exact-value.ts";
 
 const maxRows = 10_000;
 const shareLimit = 10n ** BigInt(MAX_DECIMAL_DIGITS);
-const hundred = ExactValue.fromInteger(100n);
 const displayPrecision = 4;
 
 type Balance = {
@@ -98,12 +97,9 @@ function captureRows(
     }
     const shares = wholeShares(data(entry, "shares"), idKey !== "id");
     const label = idKey === "id" ? data(entry, "label", true) : undefined;
-    rows.set(
-      id,
-      label === undefined
-        ? { id, shares }
-        : { id, shares, label: text(label, 256) },
-    );
+    const row = { id, shares };
+    const name = label === undefined ? undefined : text(label, 256);
+    rows.set(id, name === undefined ? row : { ...row, label: name });
   }
   return rows;
 }
@@ -134,9 +130,7 @@ function verifyTotals(
   let classTotal = 0n;
   for (const { shares } of classes.values()) classTotal += shares;
   if (holderTotal !== fullyDilutedShares || classTotal !== fullyDilutedShares) {
-    throw new RangeError(
-      "Each ownership axis must match the fully diluted total",
-    );
+    throw new RangeError("Ownership axes must match the fully diluted total");
   }
 }
 
@@ -189,21 +183,17 @@ function signedDisplay(value: string) {
 
 function position(row: Balance | undefined, total: bigint, precision: number) {
   const shares = row?.shares ?? 0n;
-  const percentage =
-    total === 0n
-      ? null
-      : ExactValue.fromRatio(shares, total).multiply(hundred);
+  const scaled = 100n * shares;
+  const percent = total === 0n ? null : ExactValue.fromRatio(scaled, total);
+  const formatted = percent?.format(precision, "half-even");
   return {
     present: row !== undefined,
     label: row?.label ?? null,
     shares,
-    percentage,
+    percentage: percent,
     display: {
       shares: shares.toString(),
-      percentage:
-        percentage === null
-          ? null
-          : `${percentage.format(precision, "half-even")}%`,
+      percentage: formatted === undefined ? null : `${formatted}%`,
     },
   };
 }
@@ -219,7 +209,8 @@ function compareRow(
     before.percentage === null || after.percentage === null
       ? null
       : after.percentage.subtract(before.percentage);
-  const displayPoints = percentagePointChange?.format(precision, "half-even");
+  const formatted = percentagePointChange?.format(precision, "half-even");
+  const points = formatted === undefined ? null : signedDisplay(formatted);
   return {
     id,
     before,
@@ -228,10 +219,7 @@ function compareRow(
     percentagePointChange,
     display: {
       shareChange: signedDisplay(shareChange.toString()),
-      percentagePointChange:
-        displayPoints === undefined
-          ? null
-          : `${signedDisplay(displayPoints)} pp`,
+      percentagePointChange: points === null ? null : `${points} pp`,
     },
   };
 }
@@ -297,16 +285,15 @@ export function compareScenarioOwnership(
   );
 }
 
-/** Reconcile one financing stage against confirmed opening and closing totals. */
+/** Reconcile a stage against confirmed opening and closing totals. */
 export function applyScenarioOwnershipStage(
   balances: ScenarioOwnershipBalances,
   stage: ScenarioOwnershipStage,
   precision = displayPrecision,
 ) {
   const before = captureBalances(balances);
-  const fullyDilutedShares = wholeShares(
-    data(stage, "closingFullyDilutedShares"),
-  );
+  const closingTotal = data(stage, "closingFullyDilutedShares");
+  const fullyDilutedShares = wholeShares(closingTotal);
   const holderDeltas = captureRows(data(stage, "holderDeltas"), "holderId");
   const classDeltas = captureRows(data(stage, "classDeltas"), "classId");
   const suppliedPool = data(stage, "poolIncrease", true);
@@ -314,11 +301,15 @@ export function applyScenarioOwnershipStage(
     suppliedPool === undefined ? undefined : poolBalance(suppliedPool);
   const { holderId, classId, shares } = before.availablePool;
   const poolShares = poolIncrease?.shares ?? 0n;
+  const holderChange = holderDeltas.get(holderId)?.shares ?? 0n;
+  const classChange = classDeltas.get(classId)?.shares ?? 0n;
+  const matchingPool =
+    poolIncrease === undefined ||
+    (poolIncrease.holderId === holderId && poolIncrease.classId === classId);
   if (
-    (poolIncrease &&
-      (poolIncrease.holderId !== holderId || poolIncrease.classId !== classId)) ||
-    (holderDeltas.get(holderId)?.shares ?? 0n) !== poolShares ||
-    (poolShares > 0n && (classDeltas.get(classId)?.shares ?? 0n) < poolShares)
+    !matchingPool ||
+    holderChange !== poolShares ||
+    (poolShares > 0n && classChange < poolShares)
   ) {
     throw new RangeError("Available pool increase must reconcile on both axes");
   }
