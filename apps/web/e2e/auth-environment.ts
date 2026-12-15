@@ -61,6 +61,7 @@ export function authBrowserSettings() {
     anonKey,
     production,
     withVault,
+    holderFixture,
     extractionCompanyId,
     worker: `http://127.0.0.1:${workerPort}`,
   };

@@ -22,11 +22,18 @@ function PositionTable({
         role="region"
         tabIndex={0}
       >
-        <table aria-label={title} className="w-full text-left text-sm tabular-nums">
+        <table
+          aria-label={title}
+          className="w-full text-left text-sm tabular-nums"
+        >
           <thead className="bg-surface-sunken">
             <tr>
               {columns.map((column) => (
-                <th className="px-3 py-2 whitespace-nowrap" key={column} scope="col">
+                <th
+                  className="px-3 py-2 whitespace-nowrap"
+                  key={column}
+                  scope="col"
+                >
                   {column}
                 </th>
               ))}
@@ -36,7 +43,10 @@ function PositionTable({
             {rows.map((row, index) => (
               <tr className="border-t border-outline-subtle" key={index}>
                 {row.map((cell, column) => (
-                  <td className="px-3 py-2 [overflow-wrap:anywhere]" key={columns[column]}>
+                  <td
+                    className="px-3 py-2 [overflow-wrap:anywhere]"
+                    key={columns[column]}
+                  >
                     {cell}
                   </td>
                 ))}
@@ -50,10 +60,15 @@ function PositionTable({
 }
 
 export function HolderPositions({ positions }: { positions: Positions }) {
-  const { asOf, stock, awards, pendingDeliveries, warrants, convertibles } = positions;
-  const hasPositions = [stock, awards, pendingDeliveries, warrants, convertibles].some(
-    (group) => group.length > 0,
-  );
+  const { asOf, stock, awards, pendingDeliveries, warrants, convertibles } =
+    positions;
+  const hasPositions = [
+    stock,
+    awards,
+    pendingDeliveries,
+    warrants,
+    convertibles,
+  ].some((group) => group.length > 0);
 
   return (
     <section aria-labelledby="positions-heading" className="space-y-4">
@@ -65,7 +80,9 @@ export function HolderPositions({ positions }: { positions: Positions }) {
           As of <time dateTime={asOf}>{asOf}</time> (UTC)
         </p>
       </div>
-      {!hasPositions && <p>You have no outstanding positions as of this date.</p>}
+      {!hasPositions && (
+        <p>You have no outstanding positions as of this date.</p>
+      )}
       <PositionTable
         title="Stock"
         columns={["Stock class", "Shares", "Vested", "Unvested"]}

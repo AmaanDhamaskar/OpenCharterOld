@@ -51,8 +51,12 @@ export async function readHolderView() {
   const workspace = await openHolderWorkspace(signal);
   const { selection } = workspace;
   const original = await verifyHolderSession(selection, activity);
-  if (original.bearer !== workspace.bearer || original.expiry !== workspace.expiry)
+  if (
+    original.bearer !== workspace.bearer ||
+    original.expiry !== workspace.expiry
+  ) {
     throw new HolderMappingError("unauthenticated");
+  }
   const before = await readHolderBinding(selection, original, activity);
 
   const [positions, instruments] = await Promise.all([
@@ -78,6 +82,8 @@ export async function readHolderView() {
 
   return {
     positions,
-    choices: instruments ? rememberHolderChoices(workspace, instruments) : null,
+    choices: instruments
+      ? rememberHolderChoices(workspace, instruments)
+      : null,
   };
 }

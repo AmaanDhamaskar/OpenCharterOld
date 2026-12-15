@@ -28,7 +28,8 @@ const workspace = {
 };
 
 function request(body = `choice=${choice}`, headers = {}, search = "") {
-  return new Request(`https://fictional.example/api/holder/instrument${search}`, {
+  const endpoint = "https://fictional.example/api/holder/instrument";
+  return new Request(`${endpoint}${search}`, {
     method: "POST",
     headers: {
       Host: "fictional.example",
@@ -47,7 +48,7 @@ beforeEach(() => {
 });
 
 describe("holder document requests", () => {
-  it("accepts a single opaque choice and serves a private attachment", async () => {
+  it("accepts an opaque choice and serves a private attachment", async () => {
     const bytes = Buffer.from("fictional document");
     vi.mocked(downloadHolderChoice).mockResolvedValue(bytes);
 
@@ -65,7 +66,7 @@ describe("holder document requests", () => {
     );
   });
 
-  it("rejects prefetch, cross-origin, oversized and expanded selections before reading", async () => {
+  it("rejects requests outside the form and origin contract", async () => {
     expect(GET().status).toBe(405);
     const malformed = [
       request(""),
@@ -76,14 +77,13 @@ describe("holder document requests", () => {
       request(undefined, {}, "?choice=ignored"),
     ];
     for (const input of malformed) expect((await POST(input)).status).toBe(400);
-    expect(
-      (await POST(request(undefined, { Origin: "https://outside.example" }))).status,
-    ).toBe(403);
+    const foreign = request(undefined, { Origin: "https://outside.example" });
+    expect((await POST(foreign)).status).toBe(403);
     expect(openHolderWorkspace).not.toHaveBeenCalled();
     expect(downloadHolderChoice).not.toHaveBeenCalled();
   });
 
-  it("returns no bytes or attachment for an expired or unknown choice", async () => {
+  it("withholds bytes for an expired or unknown choice", async () => {
     const response = await POST(request());
     expect(response.status).toBe(404);
     expect(response.headers.get("Content-Disposition")).toBeNull();

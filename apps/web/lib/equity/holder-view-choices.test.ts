@@ -33,7 +33,7 @@ const active = () => new AbortController().signal;
 afterEach(() => vi.useRealTimers());
 
 describe("holder page document choices", () => {
-  it("only the original bearer and exact selection can use a choice", async () => {
+  it("binds each choice to its bearer and exact selection", async () => {
     const { workspace, discovery, choice, bytes } = fixture();
     expect(rememberHolderChoices(workspace, discovery)).toEqual([choice]);
     const foreign = {
@@ -52,7 +52,9 @@ describe("holder page document choices", () => {
       changedGrant,
       { ...workspace, bearer: "rotated fictional bearer" },
     ]) {
-      expect(await downloadHolderChoice(candidate, choice, active())).toBeNull();
+      expect(
+        await downloadHolderChoice(candidate, choice, active()),
+      ).toBeNull();
     }
     expect(
       await downloadHolderChoice(workspace, randomUUID(), active()),
@@ -96,7 +98,7 @@ describe("holder page document choices", () => {
     ).toBeNull();
   });
 
-  it("discards in-flight bytes if a reload replaces the discovery", async () => {
+  it("discards delivery when the discovery is replaced", async () => {
     const { workspace, discovery, choice, bytes } = fixture();
     const replacement = fixture().discovery;
     discovery.download.mockImplementation(async () => {

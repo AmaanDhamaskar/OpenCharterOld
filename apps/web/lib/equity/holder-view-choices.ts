@@ -91,7 +91,11 @@ export async function downloadHolderChoice(
   signal.throwIfAborted();
   const active = AbortSignal.any([signal, AbortSignal.timeout(remaining)]);
   const bytes = await entry.download(workspace.selection, choice, active);
-  if (active.aborted || entry.expiresAt <= Date.now() || discoveries.get(key) !== entry) {
+  if (
+    active.aborted ||
+    entry.expiresAt <= Date.now() ||
+    discoveries.get(key) !== entry
+  ) {
     bytes.fill(0);
     return null;
   }

@@ -11,8 +11,12 @@ export default async function HoldingsPage() {
   try {
     view = await readHolderView();
   } catch (error) {
-    if (error instanceof HolderMappingError && error.code === "unauthenticated")
+    if (
+      error instanceof HolderMappingError &&
+      error.code === "unauthenticated"
+    ) {
       redirect("/sign-in");
+    }
     message =
       error instanceof HolderMappingError && error.code === "forbidden"
         ? "Holder access is unavailable for your account in the current company."
@@ -30,7 +34,10 @@ export default async function HoldingsPage() {
               Documents
             </h2>
             {view.choices === null ? (
-              <p>Documents are temporarily unavailable. Reload the page to try again.</p>
+              <p>
+                Documents are temporarily unavailable. Reload the page to try
+                again.
+              </p>
             ) : view.choices.length === 0 ? (
               <p>No holder documents are available.</p>
             ) : (

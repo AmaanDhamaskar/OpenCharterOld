@@ -104,7 +104,10 @@ export async function POST(request: Request) {
 
   let bytes: Awaited<ReturnType<typeof downloadHolderChoice>> = null;
   try {
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(35_000)]);
+    const signal = AbortSignal.any([
+      request.signal,
+      AbortSignal.timeout(35_000),
+    ]);
     const choice = await readChoice(
       request,
       AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
@@ -125,7 +128,10 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     bytes?.fill(0);
-    if (error instanceof HolderInstrumentError || error instanceof HolderMappingError) {
+    if (
+      error instanceof HolderInstrumentError ||
+      error instanceof HolderMappingError
+    ) {
       if (error.code === "unauthenticated") return failure(401);
       if (error.code === "forbidden") return failure(404);
     }

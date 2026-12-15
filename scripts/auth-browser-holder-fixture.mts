@@ -21,7 +21,12 @@ export function holderBrowserFixture(masterKey: string) {
     const wrapped = loadMasterKey().wrapCompanyKey(companyId, key);
     const versions = [versionId, laterVersionId].map((id, index) => {
       const bytes = pdf([`Fictional holder instrument version ${index + 1}`]);
-      const context = { companyId, documentId, versionId: id, purpose: "original" } as const;
+      const context = {
+        companyId,
+        documentId,
+        versionId: id,
+        purpose: "original",
+      } as const;
       try {
         const digest = createHash("sha256").update(bytes).digest("hex");
         const envelope = sealDocumentPayload(key, context, bytes);

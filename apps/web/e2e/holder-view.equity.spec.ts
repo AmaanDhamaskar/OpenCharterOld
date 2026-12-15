@@ -6,6 +6,8 @@ import { expect, signIn, test } from "./auth.fixture";
 
 const holdings = "/holdings";
 const instrument = "/api/holder/instrument";
+const unavailable =
+  "Holder access is unavailable for your account in the current company.";
 
 function holderObjects() {
   const classId = "fictional-holder-common";
@@ -90,9 +92,11 @@ async function decide(page: Page, recipient: string, label?: "A" | "B") {
   await page.getByLabel("Recipient membership ID or email").fill(recipient);
   await page.getByRole("button", { name: "Look up recipient" }).click();
   if (label) {
-    await page.getByRole("combobox", { name: "Posted stakeholder", exact: true }).selectOption({
-      label: `Fictional Holder ${label} (fictional-stakeholder-${label.toLowerCase()})`,
-    });
+    await page
+      .getByRole("combobox", { name: "Posted stakeholder", exact: true })
+      .selectOption({
+        label: `Fictional Holder ${label} (fictional-stakeholder-${label.toLowerCase()})`,
+      });
     await page.getByRole("button", { name: "Review assignment" }).click();
   }
   await page.getByRole("checkbox", { name: /I approve/ }).check();
@@ -120,7 +124,7 @@ async function probe(page: Page, origin: string, choice: string) {
   return result;
 }
 
-test("shows only the verified holder and downloads only authorized exact versions", async ({
+test("isolates holdings and audits authorized documents", async ({
   page,
   browser,
   baseURL,
@@ -132,27 +136,42 @@ test("shows only the verified holder and downloads only authorized exact version
   if (!baseURL) throw new Error("The disposable web origin is unavailable.");
   const { companyId, documentId, versionId, laterVersionId } =
     authBrowserSettings().holderFixture;
-  const admin = await createUser({ companyId, role: "admin", workspaceScopes: [] });
-  const first = await createUser({ companyId, role: "member", workspaceScopes: ["equity"] });
-  const second = await createUser({ companyId, role: "member", workspaceScopes: [] });
-  const foreignCompany = await createCompany("Fictional Foreign Holder Company");
+  const admin = await createUser({
+    companyId,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  const first = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: ["equity"],
+  });
+  const second = await createUser({
+    companyId,
+    role: "member",
+    workspaceScopes: [],
+  });
+  const foreignCompany = await createCompany("Fictional Foreign Company");
   const outside = await createUser({
     companyId: foreignCompany,
     role: "admin",
     workspaceScopes: [],
   });
   const objects = holderObjects();
-  const evidence = [{
-    transaction_id: "fictional-issue-A",
-    kind: "instrument",
-    document_id: documentId,
-    document_version_id: versionId,
-  }, {
-    transaction_id: "fictional-issue-B",
-    kind: "instrument",
-    document_id: documentId,
-    document_version_id: laterVersionId,
-  }];
+  const evidence = [
+    {
+      transaction_id: "fictional-issue-A",
+      kind: "instrument",
+      document_id: documentId,
+      document_version_id: versionId,
+    },
+    {
+      transaction_id: "fictional-issue-B",
+      kind: "instrument",
+      document_id: documentId,
+      document_version_id: laterVersionId,
+    },
+  ];
   const query = authEnvironment.query;
   query(`
     do $$
@@ -187,7 +206,10 @@ test("shows only the verified holder and downloads only authorized exact version
     $$;
   `);
 
-  const otherContext = await browser.newContext({ baseURL, acceptDownloads: false });
+  const otherContext = await browser.newContext({
+    baseURL,
+    acceptDownloads: false,
+  });
   try {
     await page.goto(holdings);
     await expect(page).toHaveURL(/\/sign-in$/u);
@@ -203,7 +225,8 @@ test("shows only the verified holder and downloads only authorized exact version
     const serialized = await rsc.text();
     await rsc.dispose();
 
-    await holder.goto(`${holdings}?company=${foreignCompany}&holder=${second.id}`);
+    const selected = `?company=${foreignCompany}&holder=${second.id}`;
+    await holder.goto(`${holdings}${selected}`);
     await expect(
       holder.getByRole("table", { name: "Stock", exact: true }),
     ).toContainText("143");
@@ -212,10 +235,14 @@ test("shows only the verified holder and downloads only authorized exact version
     const html = await loaded.text();
     const awards = holder.getByRole("table", { name: "Outstanding grants" });
     for (const quantity of ["41", "17", "24"]) {
-      await expect(awards.getByRole("cell", { name: quantity, exact: true })).toBeVisible();
+      await expect(
+        awards.getByRole("cell", { name: quantity, exact: true }),
+      ).toBeVisible();
     }
     await expect(holder.getByText("268", { exact: true })).toHaveCount(0);
-    const download = holder.getByRole("button", { name: "Download document 1" });
+    const download = holder.getByRole("button", {
+      name: "Download document 1",
+    });
     await expect(download).toBeVisible();
 
     const rawIds = query(`select jsonb_build_array(
@@ -225,13 +252,25 @@ test("shows only the verified holder and downloads only authorized exact version
       (select id from public.holder_mapping_decisions where company_id = '${companyId}' and recipient_id = '${first.id}')
     );`);
     const privateValues = [
-      companyId, first.id, documentId, versionId, laterVersionId,
-      "fictional-stock-A", "fictional-stock-B", "fictional-stakeholder-a",
-      "fictional-stakeholder-b", "Fictional instrument title", "company_id",
-      "membership_updated_at", "stakeholderOcfId", ...JSON.parse(rawIds),
+      companyId,
+      first.id,
+      documentId,
+      versionId,
+      laterVersionId,
+      "fictional-stock-A",
+      "fictional-stock-B",
+      "fictional-stakeholder-a",
+      "fictional-stakeholder-b",
+      "Fictional instrument title",
+      "company_id",
+      "membership_updated_at",
+      "stakeholderOcfId",
+      ...JSON.parse(rawIds),
     ];
     expect(
-      privateValues.some((value: string) => html.includes(value) || serialized.includes(value)),
+      privateValues.some(
+        (value: string) => html.includes(value) || serialized.includes(value),
+      ),
       "the HTML and serialized payload exclude source and binding data",
     ).toBe(false);
 
@@ -240,32 +279,43 @@ test("shows only the verified holder and downloads only authorized exact version
     await page.context().clearCookies();
     await signIn(page, second);
     await page.goto(holdings);
-    await expect(page.getByRole("table", { name: "Stock", exact: true })).toContainText("268");
+    await expect(
+      page.getByRole("table", { name: "Stock", exact: true }),
+    ).toContainText("268");
     await expect(page.getByText("143", { exact: true })).toHaveCount(0);
-    await expect(page.getByText("No holder documents are available.")).toBeVisible();
+    await expect(
+      page.getByText("No holder documents are available."),
+    ).toBeVisible();
     expect(await probe(page, baseURL, oldChoice)).toEqual({
-      status: 404, attachment: undefined, private: true,
+      status: 404,
+      attachment: undefined,
+      private: true,
     });
 
     await page.context().clearCookies();
     await signIn(page, outside);
     await page.goto(`${holdings}?company=${companyId}`);
-    await expect(page.getByText("Holder access is unavailable for your account in the current company."))
-      .toBeVisible();
+    await expect(page.getByText(unavailable)).toBeVisible();
     expect((await probe(page, baseURL, oldChoice)).status).toBe(404);
 
     let exactBytes = false;
-    await holder.route(`**${instrument}`, async (route) => {
-      const response = await route.fetch({ maxRedirects: 0 });
-      try {
-        exactBytes = (await response.body()).equals(
-          pdf(["Fictional holder instrument version 1"]),
-        );
-        await route.fulfill({ response });
-      } finally {
-        await response.dispose();
-      }
-    }, { times: 1 });
+    await holder.route(
+      `**${instrument}`,
+      async (route) => {
+        const response = await route.fetch({ maxRedirects: 0 }).catch(() => {
+          throw new Error("Could not forward the fictional document request.");
+        });
+        try {
+          exactBytes = (await response.body()).equals(
+            pdf(["Fictional holder instrument version 1"]),
+          );
+          await route.fulfill({ response });
+        } finally {
+          await response.dispose();
+        }
+      },
+      { times: 1 },
+    );
 
     const sent = holder.waitForEvent("download");
     const matched = holder.waitForResponse(
@@ -304,8 +354,7 @@ test("shows only the verified holder and downloads only authorized exact version
     await decide(page, first.email);
     expect((await probe(holder, baseURL, oldChoice)).status).toBe(404);
     await holder.goto(holdings);
-    await expect(holder.getByText("Holder access is unavailable for your account in the current company."))
-      .toBeVisible();
+    await expect(holder.getByText(unavailable)).toBeVisible();
     await expect(holder.getByRole("table")).toHaveCount(0);
     expect(exactAudits()).toBe("1");
   } finally {

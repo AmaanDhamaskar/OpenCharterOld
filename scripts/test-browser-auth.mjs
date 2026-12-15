@@ -327,7 +327,10 @@ async function runBrowser(settings, ports, configureEnvs) {
         cwd: rootDir,
         env: {
           ...env,
-          OPENCHARTER_AUTH_BROWSER: JSON.stringify({ ...settings, holderFixture }),
+          OPENCHARTER_AUTH_BROWSER: JSON.stringify({
+            ...settings,
+            holderFixture,
+          }),
         },
         relay: true,
       },
