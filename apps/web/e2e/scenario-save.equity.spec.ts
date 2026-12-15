@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { SCENARIO_ENGINE_VERSION } from "@opencharter/equity/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -56,7 +57,16 @@ async function signIn(user: AuthFixtureUser) {
 
 const acknowledgement = z.object({
   request_sha256: z.string(),
-  status: z.string(),
+  status: z.enum([
+    "saved",
+    "invalid",
+    "unauthenticated",
+    "forbidden",
+    "stale_revision",
+    "conflict",
+    "unavailable",
+    "ambiguous",
+  ]),
   id: z.uuidv4().optional(),
 });
 
@@ -195,7 +205,7 @@ test("the worker saves one audited scenario without posting", async ({
         copy.data.ledger_revision === intent.confirmed_revision,
     ).toBe(true);
     if (!copy.success) throw new Error("The scenario could not reopen.");
-    expect(copy.data.envelope).toEqual(envelope);
+    expect(isDeepStrictEqual(copy.data.envelope, envelope)).toBe(true);
     expect(auditCount("opened")).toBe(preference ? "3" : "2");
   }
 
