@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T92-worker-write-receipts |
 | Base | milestone/M2 |
 | Depends on | T68, T88 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #165 at 18483dd. Hosted run 49459803615 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49459803615 passed. Verified both writes reject explicit rollback and conflicting preferences without retry. T28 retains gateway verification and independent readback before activation.
+
+- done — PR #165 squash-merged at b838514. Verified both writes reject explicit rollback and conflicting preferences without retry. T28 retains gateway verification and independent readback before activation.
