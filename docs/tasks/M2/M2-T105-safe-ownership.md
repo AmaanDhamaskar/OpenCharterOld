@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T105-safe-ownership |
 | Base | milestone/M2 |
 | Depends on | T03, T50, T93 |
@@ -37,3 +37,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #178 at 5af65f1. Hosted run 49477477054 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49477477054 passed. Verified both published cases through each stage. Series A closes at 17,946,273 shares and Series Seed at 16,724,582.
+
+- done — PR #178 squash-merged at 974c6e5. Verified both published cases through each stage. Series A closes at 17,946,273 shares and Series Seed at 16,724,582.
