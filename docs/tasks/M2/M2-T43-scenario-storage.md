@@ -45,3 +45,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 1 assigned. Require commit-only mode and exercise authenticated PostgREST audit durability in the isolated local stack. Cover tenant-specific finance approval, reads and revocation.
 
 - in_review — PR #181 at 212f7fe. Hosted run 49484833456 passed. Round 2 assigned to verify second-tenant finance isolation and committed audit entries after normal and rollback-requested reads.
+
+- in_review — APPROVE. Hosted run 49484833456 passed. Round 2 verified exact approval and recipient grants, two-tenant isolation, concurrent revocation and committed audits on the local gateway. Require commit-only mode on deployment.
