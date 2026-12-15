@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #234 at b5bde6e. Hosted run 49578186588 passed. Independent review assigned to recheck scope, account changes, company selection and holder mapping on Back and Forward.
 
 - changes_requested — Round 1 requests committed query and UTC cutoff checks, keyboard fragment navigation and proof of a persisted document restore.
+
+- changes_requested — Fix 1 assigned on PR #234 at b5bde6e. Keep security and cache directives intact. Cover date and fragment changes and exercise the actual persisted pageshow path.
