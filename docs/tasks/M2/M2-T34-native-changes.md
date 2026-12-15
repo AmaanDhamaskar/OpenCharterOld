@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T34-native-changes |
 | Base | milestone/M2 |
 | Depends on | T33, T121, T129, T132, T138, T141 |
@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T138 and the T33 recovery flow for T121 lifecycle proposals with exact evidence.
 
 - todo — Use T141 for stock results and balances, T121 for event validation, T132 for evidence and T138 for recovery. Exercise the mounted controls and approval flow.
+
+- in_progress — Assigned /equity/changes using T121, T129 and T141. Follow T33 for T132 evidence availability and T138 recovery, including a separate draft after an inconclusive submission. Verify live T77 and T29 approval and denial.
