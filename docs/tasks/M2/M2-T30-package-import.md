@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Second fix assigned at 5cfc5e8. Accept compact export filenames within the decoder contract. Verify an exact retry after rejection without claiming the request remains pending.
 
 - in_review — PR #216 at bfb05da. Hosted run 49545778012 passed. Round 3 assigned for compact filename acceptance and exact request receipt recovery after rejection.
+
+- in_review — APPROVE. Hosted run 49545778012 passed. Round 3 verified compact names and exact bytes, missing-reference rejection, active cancellation and recovery of the same request ID after administrator rejection. Submission IDs are visible to the authorized queue.
