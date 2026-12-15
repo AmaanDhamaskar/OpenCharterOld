@@ -255,7 +255,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T108](M2/M2-T108-holder-instruments.md) | Check exact holder instrument references against independent vault authority | todo | `task/M2-T108-holder-instruments` | 0 | T38 keeps the full ledger private and returns no document links. T39 needs a separate current check for its holder-specific links. |
 | [M2-T109](M2/M2-T109-setup-builders.md) | Build validated native OCF setup objects for web proposals | in_progress | `task/M2-T109-setup-builders` | 0 | Assigned T32 setup construction and strict schema tests. Use only existing APIs. Keep staging and authority in the caller. |
 | [M2-T110](M2/M2-T110-scenario-share-client.md) | Bind scenario share requests and decisions to exact committed receipts | todo | `task/M2-T110-scenario-share-client` | 0 | Separate T45 human confirmation UI from T43 secure calls and T106 outcome verification. |
-| [M2-T111](M2/M2-T111-issuance-builders.md) | Build native OCF issuances and completed financing records | todo | `task/M2-T111-issuance-builders` | 0 | Keep T33 presentation and evidence selection separate from constructing issuance records. |
+| [M2-T111](M2/M2-T111-issuance-builders.md) | Build native OCF issuances and completed financing records | in_progress | `task/M2-T111-issuance-builders` | 0 | Assigned server-only issuance and financing builders with production replay tests. Keep changes separate from T109 setup and T69 preview. |
 
 ## Local verification environment
 

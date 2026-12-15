@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T111-issuance-builders |
 | Base | milestone/M2 |
 | Depends on | T05, T15, T20, T63, T77, T85 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Keep T33 presentation and evidence selection separate from constructing issuance records.
+
+- in_progress — Assigned server-only issuance and financing builders with production replay tests. Keep changes separate from T109 setup and T69 preview.
