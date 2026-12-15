@@ -261,7 +261,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T114](M2/M2-T114-holder-document-transport.md) | List and confirm holder instrument references through the private worker | todo | `task/M2-T114-holder-document-transport` | 0 | T108 RPCs are service-only. Keep that credential on the private worker and separate the checks from T39 web delivery. |
 | [M2-T115](M2/M2-T115-active-equity-sessions.md) | Deny inactive Auth accounts on Equity reads and holder checks | todo | `task/M2-T115-active-equity-sessions` | 0 | T108 review exposed that T83 checks the token flag alone and T96 checks confirmation and anonymous status. A still-valid token can outlive an account status change. |
 | [M2-T116](M2/M2-T116-active-equity-decisions.md) | Recheck active accounts under the Equity write locks | todo | `task/M2-T116-active-equity-decisions` | 0 | Checking only before a company lock cannot catch account changes during the wait. T115 covers read access. |
-| [M2-T117](M2/M2-T117-ocf-download-archive.md) | Assemble a validated OCF download for one authorized ledger revision | todo | `task/M2-T117-ocf-download-archive` | 0 | Separate portable OCF assembly from the T31 protected response, CSV export and browser tests. |
+| [M2-T117](M2/M2-T117-ocf-download-archive.md) | Assemble a validated OCF download for one authorized ledger revision | in_progress | `task/M2-T117-ocf-download-archive` | 0 | Assigned deterministic OCF download assembly and an independent ZIP round trip. Preserve the T76 final grant check and leave delivery to T31. |
 
 ## Local verification environment
 
