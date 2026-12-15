@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T69-posting-preview |
 | Base | milestone/M2 |
 | Depends on | T13, T21, T24, T60, T82, T95 |
@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 confirmed the stable cutoff and stock conversion changes. Award and warrant equivalents are missing.
 
 - changes_requested — Fix 2 assigned. Reconcile affected IDs against the full diluted position basis, including outstanding awards and fixed warrants. Test ratio-only changes with exact results.
+
+- in_review — PR #186 at 11d6758. Hosted run 49497303917 passed. Round 3 assigned for exact effects on diluted positions and their security IDs.
