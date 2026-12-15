@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import seriesA from "../../../packages/equity/test/golden/safe-published-series-a.json";
 import { expect, signIn, test } from "./auth.fixture";
 import { dashboardFixture } from "./equity-dashboard-fixture";
 
@@ -71,24 +72,59 @@ test("edits the published SAFE scenario at compact width", async ({
   });
   await expect(result).toHaveCount(0);
   await confirm.press("Enter");
+  const { expected, inputs } = seriesA;
   const ownership = result.getByRole("table", { name: "Ownership by holder" });
   const closing = ownership.getByRole("row", { name: /Fully diluted total/ });
-  await expect(closing.getByRole("cell", { name: "17946273" })).toBeVisible();
-  await expect(
-    result.getByText("3000000/2691941 USD", { exact: true }),
-  ).toBeVisible();
+  await expect(closing.getByRole("cell").nth(1)).toHaveText(
+    expected.ownership.afterFinancing.byClass.common.split("/")[1],
+  );
+  const price = result.getByText(`${expected.financing.roundPriceUsd} USD`, {
+    exact: true,
+  });
+  await expect(price).toBeVisible();
   const conversions = result.getByRole("table", { name: "SAFE conversions" });
-  for (const [id, shares] of [
-    ["safe-a", "588235"],
-    ["safe-b", "1176470"],
-  ]) {
-    await expect(
-      conversions
-        .getByRole("row")
-        .filter({ has: page.getByRole("rowheader", { name: id, exact: true }) })
-        .getByRole("cell", { name: shares, exact: true }),
-    ).toBeVisible();
+  for (const [id, safe] of Object.entries(expected.safes)) {
+    const row = conversions.getByRole("row").filter({
+      has: page.getByRole("rowheader", { name: id, exact: true }),
+    });
+    await expect(row.getByRole("cell").nth(0)).toContainText(safe.stockClass);
+    await expect(row.getByRole("cell").nth(1)).toContainText(
+      `${safe.capPriceUsd} USD`,
+    );
+    await expect(row.getByRole("cell").nth(2)).toHaveText(safe.wholeShares);
+    await expect(row.getByRole("cell").nth(3)).toHaveText(
+      safe.unissuedFractionalShares,
+    );
   }
+  await result.getByText("Inspect cash allocations", { exact: true }).click();
+  const allocations = result.getByRole("table", {
+    name: "Cash allocations by holder",
+  });
+  for (const [id, shares] of [
+    ["lead", expected.financing.leadShares],
+    ["other-new", expected.financing.otherNewShares],
+    ["safe-b", expected.financing.proRataShares],
+  ]) {
+    const row = allocations.getByRole("row").filter({
+      has: page.getByRole("rowheader", { name: id, exact: true }),
+    });
+    await expect(row.getByRole("cell").nth(2)).toHaveText(shares);
+  }
+  await expect(
+    result.getByText(`${expected.financing.unacceptedCashUsd} USD`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  const originalResults = await result.textContent();
+  const safeTerms = page.getByLabel("SAFE conversion terms (JSON)");
+  const terms: unknown = JSON.parse(await safeTerms.inputValue());
+  if (!Array.isArray(terms) || terms.length !== 2)
+    throw new Error("Expected the two published SAFE terms.");
+  await safeTerms.fill(JSON.stringify(terms.reverse()));
+  await expect(result).toHaveCount(0);
+  await confirm.press("Enter");
+  await expect(result).toHaveText(originalResults ?? "");
   const scrollArea = result.getByRole("region", {
     name: "Ownership by holder",
   });
@@ -103,13 +139,18 @@ test("edits the published SAFE scenario at compact width", async ({
   );
   expect(animations).toBe(0);
 
-  await page.getByLabel("Round size", { exact: true }).fill("5500000");
+  const cash = page.getByLabel("Round size", { exact: true });
+  await expect(cash).toHaveValue(inputs.financing.newCashTargetUsd);
+  await cash.fill("5500000");
   await expect(result).toHaveCount(0);
   await confirm.press("Enter");
-  await expect(closing.getByRole("cell", { name: "18394930" })).toBeVisible();
-  await expect(page.getByLabel("Round size", { exact: true })).toHaveValue(
-    "5500000",
-  );
+  await expect(closing.getByRole("cell").nth(1)).toHaveText("18394930");
+  await expect(price).toBeVisible();
+  await expect(closing.getByText("4935225", { exact: true })).toBeVisible();
+  await expect(
+    result.getByText("500000/2691941 USD", { exact: true }),
+  ).toBeVisible();
+  await expect(cash).toHaveValue("5500000");
 
   await page.getByLabel("Round size", { exact: true }).fill("5000000");
   await page.getByText("Optional exit terms", { exact: true }).press("Enter");
