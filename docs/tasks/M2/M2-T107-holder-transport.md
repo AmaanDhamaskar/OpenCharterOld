@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T107-holder-transport |
 | Base | milestone/M2 |
 | Depends on | T26, T38, T81, T88, T96, T99 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #190 at 8032c34. Hosted run 49492639128 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49492639128 passed. Round 1 verified the bounded listener, self-mapping without broad Equity scope, cancellation and final authorization checks. T114 separately handles document references.
+
+- done — PR #190 squash-merged at 9b2054b. Round 1 verified the bounded listener, self-mapping without broad Equity scope, cancellation and final authorization checks. T114 separately handles document references.
