@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T54-route-bounds |
 | Base | milestone/M3 |
 | Depends on | T06, T09 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T06 configures run limits. T09 requires independent worst-case billing evidence for a single provider attempt.
 
 - in_progress — Bind worst-case billing evidence to the selected provider, model and credential configuration. Exercise the reservation helper with verified bounds.
+
+- in_review — PR #258 at b3372f8. Hosted run 49671478973 passed. Independent review assigned. Review paired deployment limits, verified route identity and denial of invalid or over-budget attempts.
