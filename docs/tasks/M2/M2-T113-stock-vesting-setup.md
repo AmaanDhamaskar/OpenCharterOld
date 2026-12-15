@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #200 at 9a24203. Hosted run 49506155312 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 requires grant-independent vesting graph checks and aggregate installment and monthly duration boundary tests.
+
+- changes_requested — Fix 1 assigned on 9a24203. Reject unsupported start anchors and ambiguous remainders. Keep arithmetic in packages/equity.
