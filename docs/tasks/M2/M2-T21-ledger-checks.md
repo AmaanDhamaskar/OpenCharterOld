@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T21-ledger-checks |
 | Base | milestone/M2 |
 | Depends on | T20, T86, T89, T90, T95 |
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #183 at 5600aa2. Hosted run 49486450854 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49486450854 passed. Round 1 verified exact pool, share and vesting findings and separate posting and consent checks. The civil cutoff selects transactions and the verified proposal supplies the posting decision.
+
+- done — PR #183 squash-merged at 431a3df. Round 1 verified exact pool, share and vesting findings and separate posting and consent checks. The civil cutoff selects transactions and the verified proposal supplies the posting decision.
