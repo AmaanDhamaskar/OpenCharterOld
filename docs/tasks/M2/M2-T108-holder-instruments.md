@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #188 at e76650b. Hosted run 49492667270 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 blocked on banned and soft-deleted audit readers and a concurrent posting that makes an instrument ambiguous.
+
+- changes_requested — Fix 1 assigned. Restrict audit reads to currently verified active admins and test the second posting race with no success audit. Keep changes in the unmerged T108 migration and its tests and docs.
