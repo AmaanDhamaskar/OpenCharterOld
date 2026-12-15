@@ -35,3 +35,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned the T80 server session, verified T40 envelope and editable T03 Series A inputs. T41 owns the interactive controls.
 
 - in_review — PR #221 at 7726073. Hosted run 49544808721 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49544808721 passed. Round 1 verified the exact Series A price of USD 3000000/2691941, 17,946,273 closing shares and 18,843,587 after edits. Both baseline types require a live grant and ledger revision.
