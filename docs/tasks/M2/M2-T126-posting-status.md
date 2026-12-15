@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T126-posting-status |
 | Base | milestone/M2 |
 | Depends on | T23, T56, T67, T78, T88, T115, T116, T122 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — T78 can confirm approval while the posting response is still missing. A status read must never execute an unconsumed approval.
 
 - in_progress — Assigned 03700 and the authenticated web status check after T116. Reserve the migration sequence and review transport. No operation may consume an approval.
+
+- in_review — PR #206 at 2131ba0. Hosted run 49513308090 passed. Fresh independent review assigned.
