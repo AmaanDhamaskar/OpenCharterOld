@@ -35,3 +35,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned note ownership reconciliation on a confirmed independent financing price. Keep the calculator internal.
 
 - in_review — PR #175 at 2c46a72. Hosted run 49474280555 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49474280555 passed. Verified 19 and 6 note shares in two scenarios, separate cash issuance, and exact recurring prices through the waterfall.
