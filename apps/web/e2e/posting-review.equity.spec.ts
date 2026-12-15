@@ -176,6 +176,7 @@ async function openRequest(page: Page, requestId: string) {
     name: `Review request ${requestId}`,
     exact: true,
   });
+  await expect(request).toBeVisible({ timeout: 15_000 });
   await request.focus();
   await page.keyboard.press("Enter");
   const review = page.getByRole("region", { name: "Posting review result" });

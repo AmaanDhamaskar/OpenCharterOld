@@ -11,7 +11,10 @@ export default async function EquityReviewPage() {
   const user = await getSessionUser();
   const canReview =
     user?.is_anonymous === false &&
-    getEquityPermissions(membership).canApproveLedgerChange;
+    getEquityPermissions({
+      role: membership.role,
+      workspace_scopes: membership.workspace_scopes,
+    }).canApproveLedgerChange;
   const queue = canReview
     ? await readInitialQueue(membership.company_id, user.id)
     : null;

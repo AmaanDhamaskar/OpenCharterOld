@@ -115,7 +115,7 @@ export function ReviewDetails({
         <h3 id="exact-review" className="text-lg font-semibold">
           Exact posting request
         </h3>
-        <p className="text-text-secondary">Pending administrator decision</p>
+        <p className="text-text-secondary">Pending when opened</p>
         <FieldValue
           value={{
             requestId,
