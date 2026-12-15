@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T130-simulation-results |
 | Base | milestone/M2 |
 | Depends on | T03, T40 |
@@ -42,3 +42,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #214 at 0758aee. Hosted run 49531080634 passed. Independent round 2 assigned for post-conversion capitalization and exact ownership change components.
 
 - in_review — APPROVE. Hosted run 49531080634 passed. Round 2 independently confirmed 11,764,705 fully diluted shares after SAFE conversion and 7,946,273 and 8,086,273 increases for two Series A inputs.
+
+- done — PR #214 squash-merged at 806d5d8. Round 2 independently confirmed 11,764,705 fully diluted shares after SAFE conversion and 7,946,273 and 8,086,273 increases for two Series A inputs.
