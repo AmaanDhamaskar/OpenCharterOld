@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T123-holder-instrument-client |
 | Base | milestone/M2 |
 | Depends on | T94, T108, T114, T115, T119 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 requires a final session and workspace check after the last self-mapping lookup during discovery. Queued for fix 1.
 
 - changes_requested — Fix 1 assigned on 6e2ebf0. Recheck original bearer and workspace at the end of discovery and test mid-lookup changes.
+
+- in_review — PR #203 at 488b1eb. Hosted run 49514823031 passed. Independent review 2 assigned. Recheck terminal session and default workspace for discovery and delivery.
