@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T53-provider-json |
 | Base | milestone/M3 |
 | Depends on | T09, T11 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T09 needs exact usage evidence. Default JSON number conversion can discard a fractional part before schema validation.
+
+- in_progress — Implement lossless usage decoding in the guarded transport and test ambiguous reports against exact settlement bounds.
