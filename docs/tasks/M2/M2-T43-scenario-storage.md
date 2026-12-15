@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T43-scenario-storage |
 | Base | milestone/M2 |
 | Depends on | T04, T24, T88, T102 |
@@ -37,3 +37,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — T102 owns the immutable input contract. T43 can bind approvals to it before T40 ships. T44 and T45 still require T40 for validation and replay.
 
 - in_progress — Sole migration executor assigned authenticated owner requests, exact admin approval and read-only scenario access bound to T102.
+
+- in_review — PR #181 at 0fcf0cb. Hosted run 49482399585 passed. Fresh independent review assigned.
