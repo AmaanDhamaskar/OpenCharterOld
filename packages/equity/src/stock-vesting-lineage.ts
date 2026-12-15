@@ -19,13 +19,13 @@ export type UnresolvedStockVesting = {
   readonly sourceId: string;
 };
 
-export type StockVestingAmounts =
-  | {
-      readonly kind: "resolved";
-      readonly vestedQuantity: ExactValue;
-      readonly unvestedQuantity: ExactValue;
-    }
-  | UnresolvedStockVesting;
+type ResolvedStockVesting = {
+  readonly kind: "resolved";
+  readonly vestedQuantity: ExactValue;
+  readonly unvestedQuantity: ExactValue;
+};
+
+export type StockVestingAmounts = ResolvedStockVesting | UnresolvedStockVesting;
 
 type Restriction = ExactValue | UnresolvedStockVesting;
 
@@ -59,13 +59,12 @@ export function vestingAmounts(
   quantity: ExactValue,
   restriction: Restriction,
 ): StockVestingAmounts {
-  return restriction instanceof ExactValue
-    ? {
-        kind: "resolved",
-        vestedQuantity: quantity.subtract(restriction),
-        unvestedQuantity: restriction,
-      }
-    : restriction;
+  if (!(restriction instanceof ExactValue)) return restriction;
+  return {
+    kind: "resolved",
+    vestedQuantity: quantity.subtract(restriction),
+    unvestedQuantity: restriction,
+  };
 }
 
 function allocate(
@@ -75,14 +74,15 @@ function allocate(
   converted: boolean,
 ): Restriction {
   const { restriction } = source;
-  if (!(restriction instanceof ExactValue) || restriction.compare(zero) === 0)
-    return restriction;
-  if (converted)
+  if (!(restriction instanceof ExactValue)) return restriction;
+  if (restriction.compare(zero) === 0) return restriction;
+  if (converted) {
     return {
       kind: "unresolved",
       reason: "unallocated_conversion",
       sourceId: transaction.id,
     };
+  }
   if (quantity.compare(source.quantity) === 0) return restriction;
   if (restriction.compare(source.quantity) === 0) return quantity;
   return {
@@ -106,11 +106,12 @@ export function traceStockVesting(
 
   function charge(amount: number, sourceId: string) {
     work += amount;
-    if (work > MAX_LINEAGE_WORK)
+    if (work > MAX_LINEAGE_WORK) {
       throw new StockVestingLineageError(
         "stock_vesting_lineage_limit",
         sourceId,
       );
+    }
   }
 
   function remove(id: string) {
@@ -118,7 +119,8 @@ export function traceStockVesting(
     if (lot) {
       active.delete(id);
       const issuance = snapshot.securityById(id)!.issuance;
-      activeByClass.get(textField(issuance, "stock_class_id")!)!.delete(id);
+      const classId = textField(issuance, "stock_class_id")!;
+      activeByClass.get(classId)!.delete(id);
     }
     return lot;
   }
@@ -134,14 +136,12 @@ export function traceStockVesting(
     incoming.delete(id);
     const original = originals.get(id);
     const local = localEvidence.get(id);
-    const restriction =
-      local?.reason === "competing_schedule"
-        ? local
-        : inherited?.restriction ?? original ?? local;
+    let restriction = inherited?.restriction ?? original ?? local;
+    if (local?.reason === "competing_schedule") restriction = local;
     if (restriction === undefined) return;
 
-    const originSecurityIds =
-      inherited?.originSecurityIds ?? (original === undefined ? [] : [id]);
+    const origin = original === undefined ? [] : [id];
+    const originSecurityIds = inherited?.originSecurityIds ?? origin;
     charge(1 + originSecurityIds.length, transaction.id);
     const quantity = quantityOf(id);
     active.set(id, { quantity, originSecurityIds, restriction });
@@ -158,15 +158,12 @@ export function traceStockVesting(
     charge(ids.size, transaction.id);
     for (const id of ids) {
       const lot = active.get(id)!;
-      const { restriction } = lot;
-      active.set(id, {
-        ...lot,
-        quantity: lot.quantity.multiply(ratio),
-        restriction:
-          restriction instanceof ExactValue
-            ? restriction.multiply(ratio)
-            : restriction,
-      });
+      let { restriction } = lot;
+      if (restriction instanceof ExactValue) {
+        restriction = restriction.multiply(ratio);
+      }
+      const quantity = lot.quantity.multiply(ratio);
+      active.set(id, { ...lot, quantity, restriction });
     }
   }
 
@@ -205,7 +202,8 @@ export function traceStockVesting(
         restriction ??= next;
         continue;
       }
-      restriction = next instanceof ExactValue ? restriction.add(next) : next;
+      if (next instanceof ExactValue) restriction = restriction.add(next);
+      else restriction = next;
     }
     if (restriction === undefined) return;
     const id = textField(transaction, "resulting_security_id")!;
@@ -237,28 +235,32 @@ export function traceStockVesting(
     }
   }
 
-  const current = stock.positions.flatMap((position) => {
+  const current: {
+    readonly position: Stock["positions"][number];
+    readonly originSecurityIds: readonly string[];
+    readonly vesting: StockVestingAmounts;
+  }[] = [];
+  for (const position of stock.positions) {
     const lot = active.get(position.securityId);
-    if (!lot) return [];
+    if (!lot) continue;
     const quantity = ExactValue.fromInteger(position.quantity);
-    if (
-      quantity.compare(lot.quantity) !== 0 ||
-      (lot.restriction instanceof ExactValue &&
-        lot.restriction.compare(quantity) > 0)
-    )
+    const { restriction } = lot;
+    const invalidRestriction =
+      restriction instanceof ExactValue && restriction.compare(quantity) > 0;
+    if (quantity.compare(lot.quantity) !== 0 || invalidRestriction) {
       throw new StockVestingLineageError(
         "stock_vesting_quantity_mismatch",
         position.issuance.id,
       );
-    return [
-      {
-        position,
-        originSecurityIds: lot.originSecurityIds,
-        vesting: vestingAmounts(quantity, lot.restriction),
-      },
-    ];
-  });
-  if (current.length !== active.size || incoming.size !== 0)
+    }
+    current.push({
+      position,
+      originSecurityIds: lot.originSecurityIds,
+      vesting: vestingAmounts(quantity, restriction),
+    });
+  }
+  if (current.length !== active.size || incoming.size !== 0) {
     throw new StockVestingLineageError("stock_vesting_quantity_mismatch");
+  }
   return current;
 }
