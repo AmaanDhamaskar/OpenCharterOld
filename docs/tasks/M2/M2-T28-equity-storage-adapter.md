@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T28-equity-storage-adapter |
 | Base | milestone/M2 |
-| Depends on | T27, T68, T83, T84, T88, T92, T112, T115 |
+| Depends on | T27, T68, T83, T84, T88, T92, T112, T115, T116 |
 | Requirements | EQ-1, EQ-2, EQ-4, EQ-11, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -42,3 +42,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T112 to exercise the real worker and disposable Supabase in the standard authenticated browser suite, including independent durable proposal and posting checks.
 
 - todo — Require active Auth account checks in T115 before enabling Equity operations.
+
+- todo — Require T116 before activation to ensure decisions and posting recheck active accounts after waiting for the company lock.
