@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T42-scenario-language |
 | Base | milestone/M2 |
-| Depends on | T40, T41 |
+| Depends on | T40, T130, T134 |
 | Requirements | EQ-14, EQ-16 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T40, T41.
+
+- todo — T134 supplies the verified simulator session and T130 renders its results. Build the independent question flow at /equity/simulator/question, including an editable confirmation step. No shared page, shell or T41 changes. T133 will link it.
