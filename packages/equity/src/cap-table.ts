@@ -7,6 +7,7 @@ import {
 import { ExactValue } from "./exact-value.ts";
 import { replayInstruments } from "./instrument-replay.ts";
 import { recordField, textField } from "./ocf/relationship-types.ts";
+import type { JsonFields } from "./ocf/relationship-types.ts";
 import { replayPlans } from "./plan-replay.ts";
 import { reconcileStockVesting } from "./stock-vesting.ts";
 import { replayWarrants } from "./warrant-replay.ts";
@@ -15,9 +16,11 @@ export type CapTableDilutionPolicy = "include-available-reserves";
 
 type Display<T> = T extends ExactValue | bigint
   ? string
-  : T extends object
-    ? { readonly [Key in keyof T]: Display<T[Key]> }
-    : T;
+  : T extends string | JsonFields
+    ? T
+    : T extends object
+      ? { readonly [Key in keyof T]: Display<T[Key]> }
+      : T;
 
 // The replays return plain data with shared references to checked OCF objects.
 function display<T>(input: T): Display<T> {

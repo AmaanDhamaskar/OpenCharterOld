@@ -1,4 +1,4 @@
-import type { reconcileAwardVesting } from "./award-vesting-balances.ts";
+import type { AwardVestingBalances } from "./award-vesting-balances.ts";
 import {
   buildConversionBasis,
   summarizeConversionBasis,
@@ -26,7 +26,9 @@ type KnownQuantity = Extract<ReportingQuantity, { kind: "known" }>;
 type KnownTotal = ReturnType<typeof summarizeConversionBasis>;
 
 type Replays = Readonly<{
-  awardVesting: ReturnType<typeof reconcileAwardVesting>;
+  awardVesting:
+    | { ok: true; value: AwardVestingBalances }
+    | { ok: false; code: string; sourceId?: string };
   plans: ReturnType<typeof replayPlans>;
   warrants: Warrants;
 }>;

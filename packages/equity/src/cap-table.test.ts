@@ -227,7 +227,7 @@ it("composes the Lumen vesting, financing and fully diluted golden totals", () =
     value: [{ authorized: "800000", available: "450000" }],
   });
   if (!table.vesting.ok) throw new Error(table.vesting.code);
-  expect(table.vesting.value.outstanding[0]).toMatchObject({
+  expect(table.vesting.value.awards.outstanding[0]).toMatchObject({
     vestedQuantity: "50000",
     unvestedQuantity: "250000",
   });
