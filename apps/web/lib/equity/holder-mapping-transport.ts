@@ -31,6 +31,16 @@ const procedures = {
 } as const;
 const responseLimit = 4096;
 
+function hasUnconfirmedTransaction(applied: string) {
+  return applied.split(",").some((entry) => {
+    const preference = entry.trim();
+    return (
+      /^tx(?:\s*[=;]|$)/iu.test(preference) &&
+      !/^tx\s*=\s*(?:commit|"commit")$/iu.test(preference)
+    );
+  });
+}
+
 export async function postHolderRpc(
   { url, key, bearer }: Connection,
   operation: keyof typeof procedures,
@@ -66,6 +76,7 @@ export async function postHolderRpc(
     const length = headers.get("content-length");
     const encoding = headers.get("content-encoding") ?? "identity";
     const applied = headers.get("preference-applied") ?? "";
+    const range = headers.get("content-range");
     if (
       response.status !== 200 ||
       response.redirected ||
@@ -74,8 +85,8 @@ export async function postHolderRpc(
         mime,
       ) ||
       encoding.toLowerCase() !== "identity" ||
-      headers.has("content-range") ||
-      /(?:^|,)\s*tx\s*=\s*"?rollback"?\s*(?:,|$)/iu.test(applied) ||
+      (range !== null && range !== "0-0/*" && range !== "0-0/1") ||
+      hasUnconfirmedTransaction(applied) ||
       (length !== null &&
         (!/^[0-9]+$/u.test(length) || Number(length) > responseLimit))
     ) {

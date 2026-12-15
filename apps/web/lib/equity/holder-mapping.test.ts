@@ -75,9 +75,16 @@ const fetchRpc = vi.fn<typeof fetch>();
 const readRpc = "/rest/v1/rpc/read_holder_mapping";
 const decisionRpc = "/rest/v1/rpc/record_holder_mapping_decision";
 
+function scalar(value: unknown, range = "0-0/*", status = 200) {
+  return Response.json(value, {
+    status,
+    headers: { "Content-Range": range },
+  });
+}
+
 function queue(...payloads: unknown[]) {
   for (const payload of payloads) {
-    fetchRpc.mockResolvedValueOnce(Response.json(payload));
+    fetchRpc.mockResolvedValueOnce(scalar(payload));
   }
 }
 
@@ -116,7 +123,8 @@ afterEach(() => {
 
 describe("holder mapping lookups", () => {
   it("uses the holder's exact grant without an Equity scope", async () => {
-    queue(self, null);
+    queue(self);
+    fetchRpc.mockResolvedValueOnce(scalar(null, "0-0/1"));
     await expect(readHolderMapping(selection)).resolves.toEqual({
       kind: "holder",
       mapping: self,
@@ -189,16 +197,12 @@ describe("holder mapping lookups", () => {
   });
 
   it("redacts other-recipient and stale-grant denials", async () => {
+    const denied = { code: "42501", message: "private synthetic diagnostic" };
     for (const input of [
       { ...selection, recipient_id: binding.recipient_id },
       { ...selection, actor_membership_id: uuid(12) },
     ]) {
-      fetchRpc.mockResolvedValueOnce(
-        Response.json(
-          { code: "42501", message: "private synthetic diagnostic" },
-          { status: 403 },
-        ),
-      );
+      fetchRpc.mockResolvedValueOnce(Response.json(denied, { status: 403 }));
       await expect(readHolderMapping(input)).rejects.toMatchObject({
         code: "forbidden",
         message: "Holder mapping access was denied.",
@@ -230,11 +234,9 @@ describe("holder mapping lookups", () => {
 
 describe("holder mapping decisions", () => {
   it("posts the exact assignment and reads it back", async () => {
-    queue(
-      { mapping: null, revision },
-      receipt,
-      { mapping: binding, revision: nextRevision },
-    );
+    const before = { mapping: null, revision };
+    const after = { mapping: binding, revision: nextRevision };
+    queue(before, receipt, after);
     await expect(decideHolderMapping(assign)).resolves.toEqual(receipt);
     expect(requestPaths()).toEqual([readRpc, decisionRpc, readRpc]);
     expect(authorized).toHaveBeenCalledTimes(2);
@@ -267,11 +269,12 @@ describe("holder mapping decisions", () => {
   });
 
   it("revokes an unverified recipient's reservation", async () => {
-    queue(
-      { mapping: { ...binding, recipient_verified: false }, revision },
-      revoked,
-      { mapping: null, revision: nextRevision },
-    );
+    const before = {
+      mapping: { ...binding, recipient_verified: false },
+      revision,
+    };
+    const after = { mapping: null, revision: nextRevision };
+    queue(before, revoked, after);
     await expect(decideHolderMapping(revoke)).resolves.toEqual(revoked);
     expect(requestPaths()).toEqual([readRpc, decisionRpc, readRpc]);
     const timestamp = binding.recipient_membership_updated_at;
@@ -334,16 +337,16 @@ describe("holder mapping decisions", () => {
     expect(requestPaths()).toEqual([readRpc, decisionRpc]);
   });
 
-  it("rejects a rollback receipt without resubmitting", async () => {
-    queue({ mapping: null, revision });
-    fetchRpc.mockResolvedValueOnce(
-      Response.json(receipt, {
-        headers: { "Preference-Applied": "handling=strict, tx=rollback" },
-      }),
-    );
-    await expectCode(decideHolderMapping(assign), "uncertain");
-    expect(requestPaths()).toEqual([readRpc, decisionRpc]);
-  });
+  it.each(["tx=rollback", "tx=commit, tx=rollback", "tx=unknown", "tx"])(
+    "returns uncertain for an ambiguous transaction preference (%s)",
+    async (preference) => {
+      queue({ mapping: null, revision });
+      const headers = { "Preference-Applied": preference };
+      fetchRpc.mockResolvedValueOnce(Response.json(receipt, { headers }));
+      await expectCode(decideHolderMapping(assign), "uncertain");
+      expect(requestPaths()).toEqual([readRpc, decisionRpc]);
+    },
+  );
 
   it.each([
     { mapping: null, revision: nextRevision },
@@ -379,6 +382,9 @@ describe("holder mapping transport bounds", () => {
     new Response(null, { status: 204 }),
     rawJson("null", "5"),
     rawJson("null", "4097"),
+    scalar(null, "0-0/2", 206),
+    scalar(null, "1-1/*"),
+    scalar(null, "0-0/*, 0-0/*"),
     Response.json("x".repeat(4097)),
     rawJson('{"revision":"1","mapping":null,"mapping":null}'),
   ])("rejects malformed JSON and invalid framing", async (reply) => {

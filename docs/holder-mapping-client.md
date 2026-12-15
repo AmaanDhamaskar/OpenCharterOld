@@ -52,6 +52,6 @@ request. Follow the [T38 database authorization contract](holder-mapping.md#t38-
 The client uses the existing runtime Supabase URL and public project key with the
 verified caller bearer. T81 calls use fixed RPC paths, JSON POST bodies,
 `no-store`, redirect denial, a ten-second overall deadline and a 4 KiB body limit
-per RPC response. An optional abort signal cancels in-flight work. Errors contain
+per RPC response. PostgREST reports one row for scalar results, including SQL NULL serialized as JSON null. An optional abort signal cancels in-flight work. Errors contain
 fixed messages apart from their stable codes, and the adapter emits no logs.
 There are no new configuration settings, external dependencies or licensing changes.
