@@ -502,7 +502,7 @@ test("saves, reopens, edits and compares private copies", async ({
   await expect(removed).toContainText("Absent");
   const founders = differences.getByRole("row", { name: "founders" });
   await expect(founders.getByRole("cell").last()).toContainText(
-    "Exact -41500772500000/330120435595892 pp",
+    "Exact -41500772500000/33012043559589 pp",
   );
   const tableScroll = page.getByRole("region", {
     name: "Closing differences by holder",

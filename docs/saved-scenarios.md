@@ -34,7 +34,9 @@ The worker independently checks current authority, revision and the complete
 engine contract before saving. Reopen and compare use the audited
 [private reader](private-scenario-reader.md).
 
-Enable saves using the existing [private worker configuration](scenario-save-transport.md).
-The library adds no public API, dependencies or environment variables. It uses
-the workspace’s existing Next.js Server Actions and Zod validation. The application
+Enable saves using the existing [private worker configuration](scenario-save-transport.md),
+including `VAULT_WORKER_ORIGIN` on the web server and
+`WORKER_EQUITY_SCENARIO_SAVE_ENABLED=1` on the worker. The library uses the
+workspace’s existing Next.js 16.4.6 Server Actions (MIT) and Zod 4.6.7 validation
+(MIT). It adds no public API, packages or configuration entries. The application
 code and tests are AGPL-3.0-or-later.

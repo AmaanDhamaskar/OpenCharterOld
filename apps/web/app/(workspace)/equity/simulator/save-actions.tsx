@@ -105,6 +105,16 @@ function readCandidates(intent: Intent, afterId?: string) {
   };
 }
 
+function SaveRecovery({ intent }: { intent: Intent }) {
+  return (
+    <SaveScenarioForm
+      label="Recover uncertain save"
+      action={readCandidates(intent)}
+      button="Check private library"
+    />
+  );
+}
+
 function confirmSave(intent: Intent) {
   return async function confirm(form: FormData): Promise<SaveFormOutcome> {
     "use server";
@@ -124,13 +134,7 @@ function confirmSave(intent: Intent) {
         return {
           message:
             "The save outcome is uncertain. Check the private library for a matching copy.",
-          content: (
-            <SaveScenarioForm
-              label="Recover uncertain save"
-              action={readCandidates(intent)}
-              button="Check private library"
-            />
-          ),
+          content: <SaveRecovery intent={intent} />,
           complete: true,
         };
       default:
@@ -166,6 +170,7 @@ function prepareSave(draft: Draft) {
           label={`Confirm private scenario ${action}`}
           action={confirmSave(intent)}
           button={`Confirm private ${action}`}
+          recovery={<SaveRecovery intent={intent} />}
         >
           <p className="break-words">
             <bdi>{name}</bdi> · Ledger revision <bdi>{revision}</bdi>

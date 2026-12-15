@@ -208,7 +208,10 @@ async function PrivateList({
       <nav aria-label="Private library pages" className="flex flex-wrap gap-2">
         {cursor && (
           <Link
-            href={{ pathname: savedScenariosPath, query: first ? { first } : {} }}
+            href={{
+              pathname: savedScenariosPath,
+              query: first ? { first } : {},
+            }}
             prefetch={false}
             className="oc-button"
           >

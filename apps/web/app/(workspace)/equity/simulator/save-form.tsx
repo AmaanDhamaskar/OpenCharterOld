@@ -12,11 +12,13 @@ export function SaveScenarioForm({
   action,
   label,
   button,
+  recovery,
   children,
 }: {
   action: (form: FormData) => Promise<SaveFormOutcome>;
   label: string;
   button: string;
+  recovery?: ReactNode;
   children?: ReactNode;
 }) {
   const [pending, startTransition] = useTransition();
@@ -30,11 +32,16 @@ export function SaveScenarioForm({
       try {
         setOutcome(await action(form));
       } catch {
-        setOutcome({
-          message:
-            "This request could not be verified. Check the private library before starting another save.",
-          complete: true,
-        });
+        setOutcome(
+          recovery
+            ? {
+                message:
+                  "The save outcome is uncertain. Check the private library for a matching copy.",
+                content: recovery,
+                complete: true,
+              }
+            : { message: "This request is unavailable. Try again." },
+        );
       }
     });
   }
