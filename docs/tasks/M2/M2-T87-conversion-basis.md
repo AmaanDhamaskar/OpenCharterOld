@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T87-conversion-basis |
 | Base | milestone/M2 |
 | Depends on | T16, T62 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #159 at 76ac6ca. Hosted run 49456827729 passed. Second independent review assigned for permutation independence and the numeric work limit.
 
 - in_review — APPROVE. Hosted run 49456827729 passed. Checked three goldens, 256 permutations, 256 additional exact sums and both numeric limits. No overlap with subsequent milestone edits.
+
+- done — PR #159 squash-merged at 47bbc37. Checked three goldens, 256 permutations, 256 additional exact sums and both numeric limits. No overlap with subsequent milestone edits.
