@@ -381,20 +381,25 @@ it("renders normalized names with reversible holder and stock class IDs", () => 
     }),
   ]);
 
-  for (const view of [
-    "Gross issued",
-    "Outstanding",
-    "As-converted",
-    "Fully diluted",
+  for (const [view, scope] of [
+    ["Gross issued", "rowgroup"],
+    ["Outstanding", "rowgroup"],
+    ["As-converted", "row"],
+    ["Fully diluted", "row"],
   ]) {
     for (const axis of ["holder", "class"]) {
       const caption = view + " by " + axis;
-      expect(rowsWithLabel(html, caption, "Café")).toHaveLength(2);
-      expect(rowsWithLabel(html, caption, "Cafe\u0301")).toHaveLength(0);
+      const groupedRows = (label: string) =>
+        rowsWithLabel(html, caption, label).filter((row) =>
+          row.startsWith(`<th scope="${scope}"`),
+        );
+
+      expect(groupedRows("Café")).toHaveLength(2);
+      expect(groupedRows("Cafe\u0301")).toHaveLength(0);
 
       for (const { visibleName, visibleSuffix } of rows) {
         const id = axis + "-" + visibleSuffix;
-        const matches = rowsWithLabel(html, caption, visibleName).filter(
+        const matches = groupedRows(visibleName).filter(
           (row) =>
             row.split("</th>", 1)[0].includes('dir="ltr">' + id + "</bdi>"),
         );
