@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T52-graph-privacy |
 | Base | milestone/M3 |
 | Depends on | T01 |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — T01 identified tracing-capable transitive dependencies. Protect all production graph and chat entry points before enabling them.
+
+- in_progress — Assigned guard for implicit graph and chat tracing. Exercise pinned libraries under hostile ambient settings with network mocked.
