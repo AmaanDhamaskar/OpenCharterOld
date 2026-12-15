@@ -1,0 +1,520 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import terms from "../test/golden/class-history.json";
+import golden from "../test/golden/stock-vesting.json";
+import { ExactValue } from "./exact-value.ts";
+import { replayInstruments } from "./instrument-replay.ts";
+import { decodeOcfPackage } from "./ocf/package-input.ts";
+import { reconcileStockVesting } from "./stock-vesting.ts";
+import type { StockVestingAmounts } from "./stock-vesting-lineage.ts";
+
+const [issuer, common, preferred] = terms.records;
+const price = { amount: "1", currency: "USD" };
+const issuedOn = "2024-01-01";
+const cliff = "2024-03-01";
+const base = [
+  { ...issuer, formation_date: "2020-01-01" },
+  { ...common, board_approval_date: "2020-01-01" },
+  ...["founder", "recipient"].map((id) => ({
+    id,
+    object_type: "STAKEHOLDER",
+    stakeholder_type: "INDIVIDUAL",
+    name: { legal_name: `Fictional ${id}` },
+  })),
+];
+
+function issue(
+  security_id: string,
+  quantity: string,
+  date = issuedOn,
+  stakeholder_id = "founder",
+) {
+  return {
+    id: `issue-${security_id}`,
+    object_type: "TX_STOCK_ISSUANCE",
+    security_id,
+    custom_id: security_id,
+    date,
+    stakeholder_id,
+    stock_class_id: "common",
+    quantity,
+    share_price: price,
+    security_law_exemptions: [],
+    stock_legend_ids: [],
+  };
+}
+
+function accepted<T>(
+  result: { ok: true; value: T } | { ok: false; code: string },
+) {
+  if (!result.ok) throw new Error(result.code);
+  return result.value;
+}
+
+function balances(records: readonly unknown[], date: string) {
+  const instruments = accepted(replayInstruments(records, date));
+  const result = reconcileStockVesting(instruments);
+  if (result.ok) {
+    const byId = new Map(
+      instruments.stock.positions.map((position) => [
+        position.securityId,
+        position,
+      ]),
+    );
+    for (const lot of result.value.current) {
+      expect(lot.position).toBe(byId.get(lot.position.securityId));
+      if (lot.vesting.kind !== "resolved") continue;
+      const total = lot.vesting.vestedQuantity.add(lot.vesting.unvestedQuantity);
+      expect(total.compare(ExactValue.fromInteger(lot.position.quantity))).toBe(
+        0,
+      );
+    }
+  }
+  return result;
+}
+
+function quantities(evidence: StockVestingAmounts) {
+  if (evidence.kind !== "resolved") throw new Error(evidence.reason);
+  return [
+    evidence.vestedQuantity.format(2, "exact"),
+    evidence.unvestedQuantity.format(2, "exact"),
+  ];
+}
+
+function split(
+  id: string,
+  date: string,
+  numerator: string,
+  denominator: string,
+) {
+  return {
+    id,
+    object_type: "TX_STOCK_CLASS_SPLIT",
+    date,
+    stock_class_id: "common",
+    split_ratio: { numerator, denominator },
+  };
+}
+
+function repurchase(
+  security_id: string,
+  quantity: string,
+  date: string,
+  balance_security_id?: string,
+) {
+  return {
+    id: `repurchase-${security_id}`,
+    object_type: "TX_STOCK_REPURCHASE",
+    date,
+    security_id,
+    quantity,
+    price,
+    consideration_text: "Synthetic repurchase",
+    ...(balance_security_id ? { balance_security_id } : {}),
+  };
+}
+
+const rsa = {
+  ...issue("rsa", "10"),
+  issuance_type: "RSA",
+  vestings: [
+    { date: cliff, amount: "3.50" },
+    { date: "2024-05-01", amount: "6.50" },
+  ],
+};
+
+const acceleration = {
+  id: "accelerate",
+  object_type: "TX_VESTING_ACCELERATION",
+  security_id: "rsa",
+  date: "2024-02-01",
+  quantity: "1.25",
+  reason_text: "Synthetic acceleration",
+};
+
+const chain = [
+  ...base,
+  rsa,
+  acceleration,
+  split("split", "2024-02-10", "2", "1"),
+  {
+    id: "reissue",
+    object_type: "TX_STOCK_REISSUANCE",
+    date: "2024-02-10",
+    security_id: "rsa",
+    resulting_security_ids: ["split-certificate"],
+    split_transaction_id: "split",
+  },
+  issue("split-certificate", "20", "2024-02-10"),
+  {
+    id: "transfer",
+    object_type: "TX_STOCK_TRANSFER",
+    date: "2024-02-11",
+    security_id: "split-certificate",
+    quantity: "20",
+    resulting_security_ids: ["transferred"],
+  },
+  issue("transferred", "20", "2024-02-11", "recipient"),
+  split("reverse", "2024-02-12", "1", "2"),
+  {
+    id: "cancel-part",
+    object_type: "TX_STOCK_CANCELLATION",
+    date: "2024-02-13",
+    security_id: "transferred",
+    quantity: "4",
+    balance_security_id: "balance",
+    reason_text: "Synthetic cancellation",
+  },
+  issue("balance", "6", "2024-02-13", "recipient"),
+  repurchase("balance", "6", "2024-02-15"),
+];
+
+describe("restricted stock vesting", () => {
+  it.each(golden.checkpoints)(
+    "reconciles original and adjusted balances at $date",
+    (expected) => {
+      const result = accepted(balances(chain, expected.date));
+      const [lot] = result.current;
+      const [original] = result.originals;
+      expect(result.current).toHaveLength(1);
+      expect(result.originals).toHaveLength(1);
+      expect(lot.position.securityId).toBe(expected.id);
+      expect(lot.position.quantity).toBe(BigInt(expected.quantity));
+      expect(lot.originSecurityIds).toEqual(["rsa"]);
+      expect(quantities(lot.vesting)).toEqual([
+        expected.vested,
+        expected.unvested,
+      ]);
+      expect(original.issuance).toMatchObject(rsa);
+      expect(original.issuedQuantity.numerator).toBe(10n);
+      expect(quantities(original.atTrigger)).toEqual(["0.00", "10.00"]);
+      if (expected.date >= acceleration.date) {
+        expect(quantities(original.beforeMovements)).toEqual(["1.25", "8.75"]);
+        expect(
+          original.schedule?.tranches.map(({ date, quantity }) => [
+            date,
+            quantity.format(2, "exact"),
+          ]),
+        ).toEqual([
+          ["2024-02-01", "1.25"],
+          [cliff, "2.25"],
+          ["2024-05-01", "6.50"],
+        ]);
+      }
+    },
+  );
+
+  it("retains issuance evidence after cancellation and repurchase", () => {
+    const partial = accepted(balances(chain, "2024-02-13"));
+    expect(partial.current).toMatchObject([
+      {
+        position: {
+          securityId: "balance",
+          stakeholderId: "recipient",
+          quantity: 6n,
+        },
+        originSecurityIds: ["rsa"],
+        vesting: {
+          kind: "unresolved",
+          reason: "unallocated_movement",
+          sourceId: "cancel-part",
+        },
+      },
+    ]);
+    const after = accepted(balances(chain, "2024-02-15"));
+    expect(after.current).toEqual([]);
+    expect(after.originals).toHaveLength(1);
+    expect(after.originals[0].origin).toMatchObject({
+      kind: "direct_stock",
+      trigger: { id: rsa.id, date: issuedOn },
+    });
+  });
+
+  it("carries uniform balances and flags competing successor terms", () => {
+    const transferDate = "2024-02-04";
+    const records = [
+      ...base,
+      { ...rsa, vestings: [{ date: cliff, amount: "10" }] },
+      {
+        id: "transfer-three",
+        object_type: "TX_STOCK_TRANSFER",
+        date: transferDate,
+        security_id: "rsa",
+        quantity: "3",
+        resulting_security_ids: ["recipient-stock"],
+        balance_security_id: "founder-stock",
+      },
+      issue("founder-stock", "7", transferDate),
+    ];
+    const recipient = issue("recipient-stock", "3", transferDate, "recipient");
+    const result = accepted(balances([...records, recipient], transferDate));
+    expect(result.current.map((lot) => quantities(lot.vesting))).toEqual([
+      ["0.00", "7.00"],
+      ["0.00", "3.00"],
+    ]);
+    const competing = accepted(
+      balances(
+        [
+          ...records,
+          { ...recipient, vestings: [{ date: transferDate, amount: "3" }] },
+        ],
+        cliff,
+      ),
+    );
+    expect(competing.current[1]).toMatchObject({
+      originSecurityIds: ["rsa"],
+      vesting: {
+        kind: "unresolved",
+        reason: "competing_schedule",
+        sourceId: recipient.id,
+      },
+    });
+  });
+
+  it("tracks conversion provenance without assigning converted restrictions", () => {
+    const date = "2024-04-01";
+    const result = accepted(
+      balances(
+        [
+          ...base,
+          preferred,
+          {
+            ...rsa,
+            quantity: "4",
+            stock_class_id: "preferred",
+            vestings: [
+              { date: cliff, amount: "2" },
+              { date: "2024-05-01", amount: "2" },
+            ],
+          },
+          {
+            id: "convert",
+            object_type: "TX_STOCK_CONVERSION",
+            date,
+            security_id: "rsa",
+            quantity_converted: "2",
+            balance_security_id: "preferred-balance",
+            resulting_security_ids: ["converted"],
+          },
+          issue("converted", "3", date),
+          {
+            ...issue("preferred-balance", "2", date),
+            stock_class_id: "preferred",
+          },
+        ],
+        date,
+      ),
+    );
+    expect(result.current).toMatchObject([
+      {
+        position: { securityId: "converted", quantity: 3n },
+        originSecurityIds: ["rsa"],
+        vesting: { kind: "unresolved", reason: "unallocated_conversion" },
+      },
+      {
+        position: { securityId: "preferred-balance", quantity: 2n },
+        originSecurityIds: ["rsa"],
+        vesting: { kind: "unresolved", reason: "unallocated_movement" },
+      },
+    ]);
+  });
+
+  it("does not treat an RSA without a schedule as a release", () => {
+    const result = accepted(
+      balances(
+        [...base, { ...issue("no-terms", "4"), issuance_type: "RSA" }],
+        cliff,
+      ),
+    );
+    const unresolved = {
+      kind: "unresolved",
+      reason: "missing_schedule",
+      sourceId: "issue-no-terms",
+    };
+    expect(result.originals[0].atTrigger).toEqual(unresolved);
+    expect(result.current[0].vesting).toEqual(unresolved);
+  });
+
+  it("reuses T75 early exercise evidence after the stock is repurchased", () => {
+    const exercisedOn = "2024-01-20";
+    const repurchasedOn = "2024-02-10";
+    const exercise = {
+      id: "exercise",
+      object_type: "TX_EQUITY_COMPENSATION_EXERCISE",
+      date: exercisedOn,
+      security_id: "option",
+      quantity: "7",
+      resulting_security_ids: ["exercise-stock"],
+    };
+    const records = [
+      ...base,
+      {
+        id: "plan",
+        object_type: "STOCK_PLAN",
+        plan_name: "Fictional plan",
+        stock_class_ids: ["common"],
+        initial_shares_reserved: "100",
+      },
+      {
+        id: "issue-option",
+        object_type: "TX_EQUITY_COMPENSATION_ISSUANCE",
+        date: issuedOn,
+        security_id: "option",
+        stakeholder_id: "founder",
+        stock_class_id: "common",
+        custom_id: "option",
+        security_law_exemptions: [],
+        quantity: "10",
+        stock_plan_id: "plan",
+        compensation_type: "OPTION_NSO",
+        exercise_price: price,
+        early_exercisable: true,
+        expiration_date: null,
+        termination_exercise_windows: [],
+        vestings: [
+          { date: "2024-01-15", amount: "4" },
+          { date: cliff, amount: "6" },
+        ],
+      },
+      exercise,
+      issue("exercise-stock", "7", exercisedOn),
+      repurchase("exercise-stock", "4", repurchasedOn, "exercise-balance"),
+      issue("exercise-balance", "3", repurchasedOn),
+      repurchase("exercise-balance", "3", "2024-02-11"),
+    ];
+    const initial = accepted(balances(records, exercisedOn));
+    expect(quantities(initial.current[0].vesting)).toEqual(["4.00", "3.00"]);
+    expect(initial.originals[0].origin).toMatchObject({
+      kind: "early_exercise",
+      trigger: exercise,
+    });
+    expect(initial.originals[0].schedule?.securityId).toBe("option");
+    const partial = accepted(balances(records, repurchasedOn));
+    expect(partial.current[0]).toMatchObject({
+      position: { securityId: "exercise-balance", quantity: 3n },
+      originSecurityIds: ["exercise-stock"],
+      vesting: { kind: "unresolved", reason: "unallocated_movement" },
+    });
+    const after = accepted(balances(records, cliff));
+    expect(after.current).toEqual([]);
+    expect(after.originals).toHaveLength(1);
+    expect(quantities(after.originals[0].atTrigger)).toEqual(["4.00", "3.00"]);
+    expect(quantities(after.originals[0].beforeMovements)).toEqual([
+      "7.00",
+      "0.00",
+    ]);
+    expect(after.awards.outstanding[0].award.quantity).toBe(3n);
+  });
+
+  it("rejects acceleration without enough dated donor shares", () => {
+    expect(
+      balances([...base, rsa, { ...acceleration, quantity: "11" }], cliff),
+    ).toMatchObject({
+      ok: false,
+      code: "over_acceleration",
+    });
+  });
+
+  it("bounds aggregate schedules", () => {
+    const conditions = 300;
+    const schedule = {
+      id: "legacy",
+      object_type: "VESTING_TERMS",
+      name: "Fictional schedule",
+      description: "A chain of dated remainder allocations.",
+      allocation_type: "CUMULATIVE_ROUND_DOWN",
+      vesting_conditions: Array.from({ length: conditions }, (_, index) => ({
+        id: `condition-${index}`,
+        trigger: { type: "VESTING_SCHEDULE_ABSOLUTE", date: issuedOn },
+        next_condition_ids:
+          index + 1 < conditions ? [`condition-${index + 1}`] : [],
+        portion: { numerator: "1", denominator: "1", remainder: true },
+      })),
+    };
+    const issuances = Array.from({ length: 56 }, (_, index) => ({
+      ...issue(`legacy-${index}`, "1"),
+      vesting_terms_id: schedule.id,
+    }));
+    expect(
+      accepted(balances([...base, schedule, issuances[0]], issuedOn)).current,
+    ).toHaveLength(1);
+    expect(balances([...base, schedule, ...issuances], issuedOn)).toMatchObject({
+      ok: false,
+      code: "calculation_limit",
+    });
+  });
+
+  it("bounds origin propagation through consolidation and reissuance", () => {
+    const sources = Array.from({ length: 320 }, (_, index) => ({
+      ...issue(`source-${index}`, "1"),
+      vestings: [{ date: cliff, amount: "1" }],
+    }));
+    const results = Array.from({ length: 320 }, (_, index) =>
+      issue(`result-${index}`, "1", "2024-02-11"),
+    );
+    const records = [
+      ...base,
+      ...sources,
+      {
+        id: "consolidate",
+        object_type: "TX_STOCK_CONSOLIDATION",
+        date: "2024-02-10",
+        security_ids: sources.map(({ security_id }) => security_id),
+        resulting_security_id: "consolidated",
+      },
+      issue("consolidated", "320", "2024-02-10"),
+      {
+        id: "reissue-many",
+        object_type: "TX_STOCK_REISSUANCE",
+        date: "2024-02-11",
+        security_id: "consolidated",
+        resulting_security_ids: results.map(({ security_id }) => security_id),
+      },
+      ...results,
+    ];
+    const [combined] = accepted(balances(records, "2024-02-10")).current;
+    expect(combined.originSecurityIds).toHaveLength(320);
+    expect(quantities(combined.vesting)).toEqual(["0.00", "320.00"]);
+    expect(balances(records, "2024-02-11")).toMatchObject({
+      ok: false,
+      code: "stock_vesting_lineage_limit",
+    });
+  });
+
+  it("reconciles the Lumen RSA within the T16 stock total", () => {
+    const directory = new URL(
+      "../test/fixtures/lumen-labs-ocf/",
+      import.meta.url,
+    );
+    const records = accepted(
+      decodeOcfPackage(
+        readdirSync(directory).map((name) => ({
+          name,
+          bytes: readFileSync(new URL(name, directory)),
+        })),
+      ),
+    ).objects;
+    const { lumen } = golden;
+    const instruments = accepted(replayInstruments(records, lumen.date));
+    const result = accepted(balances(records, lumen.date));
+    expect(result.originals).toHaveLength(1);
+    expect(result.current).toHaveLength(1);
+    const [lot] = result.current;
+    expect(lot.position).toMatchObject({
+      securityId: lumen.securityId,
+      quantity: BigInt(lumen.quantity),
+    });
+    const [original] = result.originals;
+    expect(original.issuance).toMatchObject({
+      id: lumen.issuanceId,
+      date: lumen.issuedOn,
+    });
+    expect(quantities(lot.vesting)).toEqual([lumen.vested, lumen.unvested]);
+    expect(
+      instruments.stock.positions.reduce(
+        (total, position) => total + position.quantity,
+        0n,
+      ),
+    ).toBe(BigInt(lumen.stockTotal));
+  });
+});
