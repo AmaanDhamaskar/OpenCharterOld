@@ -37,3 +37,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #228 at 71d9e3a. Hosted run 49562080937 passed. Independent review assigned for 03800, five historical states, isolation, authority changes and the absence of mutations.
 
 - changes_requested — Round 1 requests an independent SQL scope-loss fixture with an otherwise matching grant. Current version mismatch can mask scope denial.
+
+- changes_requested — Fix 1 assigned at 71d9e3a. Isolate scope denial under rollback, prove the positive control, and keep the existing historical version and replacement tests.
