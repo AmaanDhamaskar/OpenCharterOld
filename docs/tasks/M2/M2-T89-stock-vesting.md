@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #170 at 62d1ba2. Hosted run 49465571239 passed. Fresh independent review assigned.
 
 - changes_requested — A partial movement from a consolidation can prove the vesting totals without proving the source for each share.
+
+- changes_requested — Fix 1 assigned. Separate exact vesting from unresolved origin allocation and preserve uncertainty through successor chains including consolidations with ordinary stock.
