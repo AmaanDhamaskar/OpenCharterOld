@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned private scenario save transport, opt-in activation and T112 coverage with commit-only PostgREST. Keep existing posting and holder routes intact.
 
 - in_review — PR #212 at e09b6ec. Hosted run 49525265460 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49525265460 passed. Verified opt-in private POST with durable saves, audited recovery and independent contents and grant checks. T44 will connect the UI.
