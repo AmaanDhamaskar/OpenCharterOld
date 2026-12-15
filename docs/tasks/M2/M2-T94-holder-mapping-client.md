@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T94-holder-mapping-client |
 | Base | milestone/M2 |
 | Depends on | T81, T84, T88 |
@@ -39,3 +39,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — A simultaneous matching revocation can mask rollback of the exact decision. Require the committed T81 audit identity.
 
 - changes_requested — Fix 1 assigned. Check the exact durable T81 audit via the same caller and company before final state confirmation. Use only tenant and opaque audit selectors. Keep personal details out of URLs.
+
+- in_review — PR #167 at f9bf2ea. Hosted run 49465031438 passed. Round 2 assigned for durable audit and concurrent revocation.
