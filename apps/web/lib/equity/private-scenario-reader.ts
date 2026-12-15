@@ -186,7 +186,11 @@ export async function listPrivateScenarios(
 
 function withPrivateScenarioSnapshot<T>(
   { companyId, userId }: Scope,
-  use: (session: Session, read: BoundRead, activity: ReadActivity) => Promise<T>,
+  use: (
+    session: Session,
+    read: BoundRead,
+    activity: ReadActivity,
+  ) => Promise<T>,
   signal?: AbortSignal,
 ) {
   let session: Session;
@@ -308,8 +312,6 @@ export async function replayPrivateScenarios(
       const { selection } = read;
 
       async function recheckWorkspaceGrant() {
-        const { recheckSession } = session;
-        if (!recheckSession) throw new EquityLedgerReadError("unavailable");
         const grant = await readScenarioWorkspaceGrant(
           session,
           selection,
@@ -321,7 +323,6 @@ export async function replayPrivateScenarios(
         ) {
           throw new EquityLedgerReadError("changed");
         }
-        await recheckSession();
         activity.checkActive();
       }
 
@@ -345,8 +346,8 @@ export async function replayPrivateScenarios(
           throw new EquityLedgerReadError("invalid_request");
         }
       }
-      await recheckWorkspaceGrant();
       await activity.recheckAuthority();
+      await recheckWorkspaceGrant();
       return { scenarios, comparison };
     },
     signal,

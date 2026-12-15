@@ -669,15 +669,16 @@ describe("replayPrivateScenarios", () => {
     { scenarioIds: [scenarioId, scenarioId] },
     { scenarioIds: [scenarioId, copyId, id(6)] },
     { scenarioIds: ["bad"] },
-  ])("rejects an invalid selection %# before Auth and I/O", async ({
-    scenarioIds,
-  }) => {
-    await expect(
-      replayPrivateScenarios({ ...replay, scenarioIds }),
-    ).rejects.toMatchObject({ code: "invalid_request" });
-    expect(verify).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
+  ])(
+    "rejects an invalid selection %# before Auth and I/O",
+    async ({ scenarioIds }) => {
+      await expect(
+        replayPrivateScenarios({ ...replay, scenarioIds }),
+      ).rejects.toMatchObject({ code: "invalid_request" });
+      expect(verify).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     [
@@ -786,7 +787,11 @@ describe("replayPrivateScenarios", () => {
 
   it("binds the second read to the original bearer", async () => {
     const requested = audited(() => {
-      verify.mockResolvedValue({ ...session, bearer: "Bearer fake-rotated" });
+      verifyWorkspace.mockResolvedValue({
+        ...session,
+        bearer: "Bearer fake-rotated",
+        verified: { user: { id: userId, is_anonymous: false } },
+      });
       return receipt(original);
     });
     await expect(replayPrivateScenarios(replay)).rejects.toMatchObject({
@@ -795,13 +800,17 @@ describe("replayPrivateScenarios", () => {
     expect(requested).toEqual([scenarioId]);
   });
 
-  it("checks the live default workspace again after both reads", async () => {
-    const requested = audited((id) => {
-      if (id === copyId) {
-        // The original company still has the same membership and ledger.
+  it("checks the live default workspace after T80 verifies the bearer", async () => {
+    const requested = audited();
+    getUser.mockImplementation(async () => {
+      if (requested.length === 2) {
+        // A lower company becomes the default while the old grant remains live.
         readWorkspaceGrant.mockReturnValue(new Response(null, { status: 403 }));
       }
-      return receipt(id === copyId ? edited : original);
+      return {
+        data: { user: { id: userId, is_anonymous: false } },
+        error: null,
+      };
     });
     await expect(replayPrivateScenarios(replay)).rejects.toMatchObject({
       code: "forbidden",

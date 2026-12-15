@@ -49,8 +49,9 @@ Call `replayPrivateScenarios({ companyId, userId, scenarioIds }, signal?)` with 
 UUID or two distinct UUIDs in display order. Obtain the company and user from the authenticated
 workspace. One T80 snapshot binds the full operation to the original caller bearer, company,
 membership ID, microsecond version, role and scopes. T122 verifies the live default company and
-exact grant before each T102 audit and again before disclosure. T80 rechecks the original session,
-grant and head after the computations. One ten-second deadline and cancellation signal cover
+exact grant before each T102 audit. After the computations, T80 rechecks the original session,
+grant and head, then T122 checks the default company and grant again before disclosure.
+One ten-second deadline and cancellation signal cover
 the entire operation. The pair uses the same ledger row and byte limits as reopen and at most
 two bounded receipts and T40 simulations.
 
