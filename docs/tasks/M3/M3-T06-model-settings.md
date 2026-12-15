@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T06-model-settings |
 | Base | milestone/M3 |
 | Depends on | T01 |
@@ -45,3 +45,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — T01 supplies the package manifest, Zod and the local TypeScript project.
 
 - in_progress — Assigned disabled-by-default model settings, explicit per-task routing and exact limits with mocked environment tests.
+
+- in_review — PR #250 at b3f4d68. Hosted run 49655508167 passed. Independent review assigned. Check disabled defaults, key isolation, per-task provider resolution and exact spending limits.
