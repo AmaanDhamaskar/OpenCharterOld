@@ -60,12 +60,16 @@ The server uses the caller's scoped session and a fresh bound ledger read.
 The packet uses the current verified revision through the current UTC day.
 The date picker can show a later posted grant, and its packet becomes
 available on its issuance date in UTC. The packet shows the issuer, original
-grantee, plain-language vesting terms and dated vesting events, and
-individually checked instrument and consent versions. Contingent commencement
-appears as pending. The recorded grant and terms disclosures retain the exact
-OCF records. A successor position cannot create a new packet. For restricted
-stock, the recorded issuance is the source for a possible 83(b) review by
-counsel or a tax adviser.
+grantee, award type and quantity in the award's units, any recorded award
+expiry, and individually checked instrument and consent versions. When award
+terms have no recorded installments, the packet uses the grants view's
+original award schedule with evidence through the current UTC day or the
+award expiry, whichever comes first. Installments scheduled after expiry are
+marked. Contingent commencement appears as pending. The recorded grant,
+vesting events and terms disclosures retain the exact OCF records. A
+successor position cannot create a new packet. For restricted stock, the
+recorded issuance is the source for a possible 83(b) review by counsel or a
+tax adviser.
 
 The proposed recipient comes from the posted stakeholder's single named
 contact. For an individual, the recipient is the original holder. For an

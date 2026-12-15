@@ -10,6 +10,7 @@ import { isVestingCommencementPending } from "../../../../../../lib/equity/grant
 import { requireWorkspaceMembership } from "../../../../../../lib/workspace/membership";
 import { Sources } from "../../sources";
 import {
+  CalculatedVestingInstallments,
   RecordedVestingInstallments,
   recordedVestingInstallments,
   VestingTerms,
@@ -41,6 +42,34 @@ function PostedSource({
   );
 }
 
+function awardDescription({ issuance, restrictedStock }: GrantPacket) {
+  if (restrictedStock) return { type: "Restricted stock", unit: "share" };
+  const { compensation_type: type, option_grant_type: legacyType } =
+    issuance.record;
+  switch (type === "OPTION" ? (legacyType ?? type) : type) {
+    case "RSU":
+      return { type: "Restricted stock units", unit: "restricted stock unit" };
+    case "OPTION_ISO":
+    case "ISO":
+      return { type: "Incentive stock options", unit: "option" };
+    case "OPTION_NSO":
+    case "NSO":
+      return { type: "Nonqualified stock options", unit: "option" };
+    case "CSAR":
+      return {
+        type: "Cash-settled stock appreciation rights",
+        unit: "stock appreciation right",
+      };
+    case "SSAR":
+      return {
+        type: "Stock-settled stock appreciation rights",
+        unit: "stock appreciation right",
+      };
+    default:
+      return { type: "Stock options", unit: "option" };
+  }
+}
+
 export default async function GrantPacketPage({
   params,
 }: PageProps<"/equity/grants/packet/[rowId]">) {
@@ -51,12 +80,11 @@ export default async function GrantPacketPage({
   if (!data) notFound();
 
   const { packet, binding } = data;
-  const { issuance, recipient, terms } = packet;
+  const { issuance, recipient, terms, expiresOn, awardInstallments } = packet;
   const { record } = issuance;
-  const expiresOn =
-    typeof record.expiration_date === "string"
-      ? record.expiration_date
-      : undefined;
+  const award = awardDescription(packet);
+  const quantity = String(record.quantity);
+  const unit = /^0*1(?:\.0+)?$/u.test(quantity) ? award.unit : `${award.unit}s`;
   const installments = recordedVestingInstallments(record);
   const commencementPending = isVestingCommencementPending(record);
   const disclosures = [
@@ -95,13 +123,19 @@ export default async function GrantPacketPage({
           <bdi>{packet.holder.id}</bdi>
         </p>
         <p>
-          Issued{" "}
-          <time dateTime={String(issuance.record.date)}>
-            {String(issuance.record.date)}
-          </time>
-          {" · "}
-          <bdi>{String(issuance.record.quantity)}</bdi> shares
+          Award type <bdi>{award.type}</bdi>
         </p>
+        <p>
+          Issued{" "}
+          <time dateTime={String(record.date)}>{String(record.date)}</time>
+          {" · "}
+          <bdi>{quantity}</bdi> {unit}
+        </p>
+        {expiresOn && (
+          <p>
+            Award expiry <time dateTime={expiresOn}>{expiresOn}</time>
+          </p>
+        )}
         <p>
           Ledger revision <bdi>{packet.revision}</bdi>
           {" · Through "}
@@ -116,6 +150,11 @@ export default async function GrantPacketPage({
           />
           <RecordedVestingInstallments
             installments={installments}
+            expiresOn={expiresOn}
+            heading="h4"
+          />
+          <CalculatedVestingInstallments
+            installments={awardInstallments}
             expiresOn={expiresOn}
             heading="h4"
           />

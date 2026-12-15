@@ -11,6 +11,11 @@ import { getSessionUser } from "../auth/session";
 import { equityDashboardDate } from "./dashboard";
 import { grantSignatureHandoff } from "./grant-signature-handoff";
 import {
+  makeOriginalAwardSchedules,
+  originalAwardInstallments,
+  vestingEvents,
+} from "./grants";
+import {
   EquityLedgerReadError,
   readBoundEquityLedgerWithEvidence,
 } from "./ledger-read";
@@ -63,12 +68,6 @@ function transactionSource(
   return source ? { record, ...source } : null;
 }
 
-const vestingEvents = new Set([
-  "TX_VESTING_START",
-  "TX_VESTING_EVENT",
-  "TX_VESTING_ACCELERATION",
-]);
-
 function assemblePacket(snapshot: Snapshot, rowId: string, asOf: string) {
   const row = snapshot.objects.find(({ id }) => id === rowId);
   if (!row) return null;
@@ -114,18 +113,36 @@ function assemblePacket(snapshot: Snapshot, rowId: string, asOf: string) {
   const issuance = transactionSource(byTransaction, grant);
   if (!issuance || issuance.transaction_row_id !== rowId) return null;
 
-  const events = value.transactions
-    .filter(
-      (event) =>
-        event.security_id === securityId &&
-        vestingEvents.has(event.object_type),
-    )
-    .map((event) => transactionSource(byTransaction, event));
+  const vestingTransactions = value.transactions.filter(
+    (event) =>
+      event.security_id === securityId && vestingEvents.has(event.object_type),
+  );
+  const events = vestingTransactions.map((event) =>
+    transactionSource(byTransaction, event),
+  );
   if (events.some((event) => event === null)) return null;
 
   const referenced = (id: unknown) =>
     typeof id === "string" ? (value.objectById(id) ?? null) : null;
   const legalName = holderName.data.legal_name;
+  const terms = referenced(grant.vesting_template_id ?? grant.vesting_terms_id);
+  const expiresOn =
+    kind === "compensation" && typeof grant.expiration_date === "string"
+      ? grant.expiration_date
+      : undefined;
+  const awardInstallments =
+    kind === "compensation"
+      ? originalAwardInstallments(
+          makeOriginalAwardSchedules(
+            value,
+            new Map([[securityId, vestingTransactions]]),
+          ),
+          grant,
+          asOf,
+          expiresOn,
+          terms,
+        )
+      : undefined;
   return {
     schemaVersion: 1,
     action,
@@ -138,7 +155,9 @@ function assemblePacket(snapshot: Snapshot, rowId: string, asOf: string) {
     issuance,
     plan: referenced(grant.stock_plan_id),
     stockClass: referenced(grant.stock_class_id),
-    terms: referenced(grant.vesting_template_id ?? grant.vesting_terms_id),
+    terms,
+    expiresOn,
+    awardInstallments,
     events: events.filter((event) => event !== null),
     restrictedStock: kind === "stock",
   } as const;

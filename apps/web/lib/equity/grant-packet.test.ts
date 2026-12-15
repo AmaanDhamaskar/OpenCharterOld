@@ -41,7 +41,7 @@ const consent = {
   document_id: "c0000000-0000-4000-8000-000000000003",
   document_version_id: "c0000000-0000-4000-8000-000000000004",
 };
-const { grant, holderA, stock } = grantsFixture;
+const { fixedGrant, grant, holderA, stock } = grantsFixture;
 const email = "fictional-grantee@example.test";
 
 function fixture({
@@ -95,6 +95,10 @@ const stockRowId = fixture().objects.find(
   ({ ocf_id }) => ocf_id === stock.id,
 )!.id;
 
+const fixedRowId = fixture().objects.find(
+  ({ ocf_id }) => ocf_id === fixedGrant.id,
+)!.id;
+
 function choose(decision = "confirm") {
   const form = new FormData();
   form.set("decision", decision);
@@ -133,6 +137,18 @@ it("binds the exact grant, parties, terms and source versions", async () => {
   );
   expect(await currentReview()).toEqual(first);
   expect((await currentReview(stockRowId)).packet.restrictedStock).toBe(true);
+});
+
+it("keeps the original option schedule through and after expiry", async () => {
+  const { packet } = await currentReview(fixedRowId);
+  expect(packet).toMatchObject({
+    issuance: { record: fixedGrant },
+    expiresOn: "2025-07-15",
+    awardInstallments: [
+      { date: "2025-07-01", quantity: "3" },
+      { date: "2025-08-01", quantity: "9" },
+    ],
+  });
 });
 
 it("passes the exact request and reuses its idempotency key", async () => {

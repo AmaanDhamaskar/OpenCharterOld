@@ -10,6 +10,7 @@ import type {
 } from "../../../../lib/equity/grants";
 import { Shares, Sources } from "./sources";
 import {
+  CalculatedVestingInstallments,
   RecordedVestingInstallments,
   recordedVestingInstallments,
   VestingTerms,
@@ -52,30 +53,11 @@ function Schedule({
           installments={materialized}
           expiresOn={expiresOn}
         />
-        {awardInstallments === null && (
-          <p>Calculated award vesting installments are unavailable.</p>
-        )}
-        {installments && installments.length > 0 && (
-          <div>
-            <h5 className="font-semibold">
-              {awardInstallments
-                ? "Original award vesting schedule"
-                : "Calculated stock vesting installments"}
-            </h5>
-            <ul>
-              {installments.map(({ date, quantity }, index) => (
-                <li key={index}>
-                  <time dateTime={date}>{date}</time>
-                  {" · "}
-                  <bdi className="tabular-nums">{quantity}</bdi>
-                  {expiresOn && date > expiresOn && (
-                    <span> · After award expiry</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <CalculatedVestingInstallments
+          installments={awardInstallments === null ? null : installments}
+          expiresOn={expiresOn}
+          stock={!awardInstallments}
+        />
         {events.map((event) => (
           <div key={event.id}>
             <p>

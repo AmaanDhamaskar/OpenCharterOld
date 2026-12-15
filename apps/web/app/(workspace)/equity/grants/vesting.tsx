@@ -92,6 +92,43 @@ export function VestingTerms({
   );
 }
 
+export function CalculatedVestingInstallments({
+  installments,
+  expiresOn,
+  stock = false,
+  heading: Heading = "h5",
+}: {
+  installments: readonly { date: string; quantity: string }[] | null | undefined;
+  expiresOn: string | undefined;
+  stock?: boolean;
+  heading?: "h4" | "h5";
+}) {
+  if (installments === null)
+    return <p>Calculated award vesting installments are unavailable.</p>;
+  if (!installments?.length) return null;
+  return (
+    <div>
+      <Heading className="font-semibold">
+        {stock
+          ? "Calculated stock vesting installments"
+          : "Original award vesting schedule"}
+      </Heading>
+      <ul>
+        {installments.map(({ date, quantity }, index) => (
+          <li key={index}>
+            <time dateTime={date}>{date}</time>
+            {" · "}
+            <bdi className="tabular-nums">{quantity}</bdi>
+            {expiresOn && date > expiresOn && (
+              <span> · After award expiry</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function recordedVestingInstallments(
   source: Readonly<Record<string, unknown>>,
 ) {

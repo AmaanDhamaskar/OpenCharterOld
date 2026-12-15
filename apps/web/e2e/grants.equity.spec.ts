@@ -389,10 +389,38 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await expect(
     main.getByText("2 installments at 1-month intervals", { exact: true }),
   ).toBeVisible();
+  await expect(
+    main.getByText("Issued 2025-06-10 · 8 restricted stock units", {
+      exact: true,
+    }),
+  ).toBeVisible();
   const rawGrant = main.getByText('"vesting_start_date": "9999-12-31"');
   await expect(rawGrant).toBeHidden();
   await main.getByText("Recorded grant terms", { exact: true }).press("Enter");
   await expect(rawGrant).toBeVisible();
+
+  await page.goto("/equity/grants?asOf=2025-08-01");
+  await fixedOption
+    .getByRole("link", { name: "Review grant packet" })
+    .press("Enter");
+  const original = main.getByRole("region", { name: "Original grant" });
+  await expect(
+    original.getByText("Award type Nonqualified stock options", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    original.getByText("Issued 2025-06-02 · 12 options", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    original.getByText("Award expiry 2025-07-15", { exact: true }),
+  ).toBeVisible();
+  const schedule = original
+    .getByRole("heading", { name: "Original award vesting schedule" })
+    .locator("..");
+  const installments = schedule.getByRole("listitem");
+  await expect(installments).toHaveText([
+    "2025-07-01 · 3",
+    "2025-08-01 · 9 · After award expiry",
+  ]);
 
   await page.goto("/equity/grants?asOf=2024-11-30");
   await option

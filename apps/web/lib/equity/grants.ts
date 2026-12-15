@@ -43,12 +43,16 @@ function byKey<T, K>(items: readonly T[], key: (item: T) => K) {
   return groups;
 }
 
-function awardInstallments(
+export function originalAwardInstallments(
   scheduleAt: Schedules,
   issuance: Award["award"]["issuance"],
   asOf: string,
   expiresOn: string | undefined,
+  terms: ReturnType<Snapshot["objectById"]> | null,
 ) {
+  if (!terms || (Array.isArray(issuance.vestings) && issuance.vestings.length))
+    return undefined;
+
   const cutoff = expiresOn && expiresOn < asOf ? expiresOn : asOf;
   try {
     return scheduleAt(issuance, cutoff).schedule.tranches.map(
@@ -67,7 +71,21 @@ function awardInstallments(
   }
 }
 
-const vestingEvents = new Set([
+export function makeOriginalAwardSchedules(
+  index: Snapshot,
+  events: Parameters<typeof makeVestingSchedules>[2],
+) {
+  return makeVestingSchedules(index, new Map(), events, (sourceId) => {
+    throw new VestingScheduleError({
+      ok: false,
+      code: "calculation_limit",
+      message: "Vesting replay exceeds the supported calculation bounds.",
+      sourceId,
+    });
+  });
+}
+
+export const vestingEvents = new Set([
   "TX_VESTING_START",
   "TX_VESTING_EVENT",
   "TX_VESTING_ACCELERATION",
@@ -98,19 +116,7 @@ function originalGrants(
     ),
     ({ security_id }) => String(security_id),
   );
-  const scheduleAt = makeVestingSchedules(
-    index,
-    new Map(),
-    events,
-    (sourceId) => {
-      throw new VestingScheduleError({
-        ok: false,
-        code: "calculation_limit",
-        message: "Vesting replay exceeds the supported calculation bounds.",
-        sourceId,
-      });
-    },
-  );
+  const scheduleAt = makeOriginalAwardSchedules(index, events);
   const followUps = byKey(
     findings.filter(
       ({ code }) =>
@@ -190,10 +196,14 @@ function originalGrants(
       terms,
       commencementPending: isVestingCommencementPending(source),
       awardInstallments:
-        kind === "compensation" &&
-        terms &&
-        (!Array.isArray(issuance.vestings) || issuance.vestings.length === 0)
-          ? awardInstallments(scheduleAt, issuance, index.asOf, expiresOn)
+        kind === "compensation"
+          ? originalAwardInstallments(
+              scheduleAt,
+              issuance,
+              index.asOf,
+              expiresOn,
+              terms,
+            )
           : undefined,
       events: events.get(sourceSecurity) ?? [],
       outstanding: outstanding.get(issuance.security_id) ?? [],
