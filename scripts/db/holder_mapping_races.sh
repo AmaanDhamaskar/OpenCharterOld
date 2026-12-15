@@ -233,20 +233,21 @@ race 'replay waits for a concurrent Auth edit' \
   "update auth.users set email_confirmed_at = null where id = md5('member')::uuid;" \
   "$read_replay; $confirm_replay" rollback
 
-sql contender >/dev/null 2>&1 <<SQL || fail 'Holder replay did not reject stronger snapshot isolation.'
+sql contender -v "read_replay=$read_replay" -v "confirm_replay=$confirm_replay" >/dev/null 2>&1 <<'SQL' ||
+  fail 'Holder replay did not reject stronger snapshot isolation.'
 begin isolation level repeatable read;
-select holder_race.expect_denial(\$q\$read_replay\$q\$, '25000', 'Holder replay requires read committed isolation');
+select holder_race.expect_denial(:'read_replay', '25000', 'Holder replay requires read committed isolation');
 rollback;
 begin isolation level serializable;
-select holder_race.expect_denial(\$q\$confirm_replay\$q\$, '25000', 'Holder replay requires read committed isolation');
+select holder_race.expect_denial(:'confirm_replay', '25000', 'Holder replay requires read committed isolation');
 rollback;
 SQL
 
 revoke="select holder_race.decide(1, 'member', 'revoke', '$mapping_id')"
 race 'duplicate revocation' "$revoke;" \
   "$read_replay;
-    select holder_race.expect_denial(\$q\$confirm_replay\$q\$, '42501', 'Holder replay authority unavailable');
-    select holder_race.expect_denial(\$q\$revoke\$q\$, 'P0002', 'Holder mapping revision changed');"
+    select holder_race.expect_denial(\$q\$${confirm_replay}\$q\$, '42501', 'Holder replay authority unavailable');
+    select holder_race.expect_denial(\$q\$${revoke}\$q\$, 'P0002', 'Holder mapping revision changed');"
 
 race 'recipient membership edited while assignment waits' \
   "update public.memberships set workspace_scopes = array['record'] where id = md5('member-grant')::uuid;" \
