@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T140-convertible-fields |
 | Base | milestone/M2 |
 | Depends on | T111 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — T111 defines detailed conversion and accrual terms for two of the seven issuance families. Isolate their fields before integrating T33.
 
 - in_progress — Assigned SAFE and note form controls with T111 builder coverage. T33 will mount the components and verify the real authenticated browser flow.
+
+- in_review — PR #231 at 92c6f58. Hosted run 49571253745 passed. Review 1 assigned for exact SAFE and note inputs, class identities and T111 builder output.
