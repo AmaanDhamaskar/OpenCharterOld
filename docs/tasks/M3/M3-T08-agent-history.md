@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T08-agent-history |
 | Base | milestone/M3 |
 | Depends on | T04, T07 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #257. Concurrent exact retries need a synchronized two-session regression.
 
 - changes_requested — Fix 1 assigned at b939853. Prove a blocked overlapping append returns the original receipt and stores just one event. Extend the existing scripts/db/agent_run_authority_race.sh and its CI step to include migration 04100 and continue checking approved revocation against the shared authority helper.
+
+- in_review — PR #257 at b71c1d1. Hosted run 49674493722 passed. Independent review assigned. Round 2 checks the synchronized duplicate append and grant revocation races at migration 04100.
