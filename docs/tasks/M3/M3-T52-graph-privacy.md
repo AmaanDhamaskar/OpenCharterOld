@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T52-graph-privacy |
 | Base | milestone/M3 |
 | Depends on | T01 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Assigned guard for implicit graph and chat tracing. Exercise pinned libraries under hostile ambient settings with network mocked.
 
 - in_progress — Reassigned after workspace restart. No commits on the task branch beyond dispatch at 9d44085.
+
+- in_review — PR #252 at 4e42b7d. Hosted run 49661131189 passed. Independent review assigned. Verify tracing control, callbacks, async contexts and the native Node 24 smoke test.

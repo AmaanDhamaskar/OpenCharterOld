@@ -348,7 +348,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T49](M3/M3-T49-agent-live-evals.md) | Bound opt-in provider evaluations and record costs | todo | `task/M3-T49-agent-live-evals` | 0 | Keep the evaluation spend gate independent from product ceilings. |
 | [M3-T50](M3/M3-T50-agent-audit-view.md) | Inspect the authorized history of an agent run | todo | `task/M3-T50-agent-audit-view` | 0 | Make durable run provenance useful to authorized users. |
 | [M3-T51](M3/M3-T51-agent-exit.md) | Demonstrate the Agent core exit test and deployment boundaries | todo | `task/M3-T51-agent-exit` | 0 | Repeat the exit evidence on the integrated head during milestone review. |
-| [M3-T52](M3/M3-T52-graph-privacy.md) | Prevent implicit tracing in the agent runtime | in_progress | `task/M3-T52-graph-privacy` | 0 | Reassigned after workspace restart. No commits on the task branch beyond dispatch at 9d44085. |
+| [M3-T52](M3/M3-T52-graph-privacy.md) | Prevent implicit tracing in the agent runtime | in_review | `task/M3-T52-graph-privacy` | 0 | PR #252 at 4e42b7d. Hosted run 49661131189 passed. Independent review assigned. Verify tracing control, callbacks, async contexts and the native Node 24 smoke test. |
 
 ## Local verification environment
 
