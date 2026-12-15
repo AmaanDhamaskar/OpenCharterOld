@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T32-native-objects |
 | Base | milestone/M2 |
 | Depends on | T28, T29, T77, T109, T113 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Include T113 native v1 terms for restricted stock and T109 v2 templates for options. Keep the two OCF formats distinct.
 
 - in_progress — Assigned /equity/setup forms using T109 and T113 with T77 submission and T29 administrator review. No import, dashboard or shell edits. T33 and T34 will reuse the native flow.
+
+- in_review — PR #217 at 4b13922. Hosted run 49541529708 passed. Independent review assigned. T133 will link setup from the T35 dashboard.
