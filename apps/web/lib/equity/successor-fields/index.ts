@@ -16,6 +16,7 @@ import {
   maxLegends,
   stockChoiceKey,
   stockField,
+  stockLegendField,
   type StockChoice,
   type StockSlot,
   type SuccessorFieldsContext,
@@ -89,7 +90,7 @@ function parseIssuance(
 
   const legends = [];
   for (const { id } of choices.legends) {
-    const checked = read("legend." + stockChoiceKey(id));
+    const checked = take(fields, stockLegendField(slot, id));
     if (checked === undefined) continue;
     if (checked !== "on") return;
     legends.push(id);
@@ -155,7 +156,12 @@ export function parseSuccessorFields(
     (includeBalance && !balance) ||
     (result &&
       balance &&
-      (result.id === balance.id || result.security_id === balance.security_id))
+      !distinct([
+        result.id,
+        result.security_id,
+        balance.id,
+        balance.security_id,
+      ]))
   )
     return invalid;
   return { ok: true, result, balance } as const;

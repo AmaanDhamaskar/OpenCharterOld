@@ -9,6 +9,7 @@ import {
   includeBalanceField,
   stockChoiceKey,
   stockField,
+  stockLegendField,
   type StockSlot,
   type SuccessorFieldsContext,
 } from "./contract";
@@ -19,7 +20,8 @@ vi.mock("server-only", () => ({}));
 const eventDate = "2024-02-29";
 const holderId = "holder\r\nB\u202e";
 const classId = 'class  "< common';
-const legendId = "legend\r\nA";
+const legendId = 'legend "%22"\r\nA\u202e';
+const plainLegendId = "legend-a";
 const context: SuccessorFieldsContext = {
   eventDate,
   includeResult: true,
@@ -33,7 +35,10 @@ const context: SuccessorFieldsContext = {
       { id: 'class "< common', label: "Fictional Common" },
       { id: classId, label: "Fictional Common" },
     ],
-    legends: [{ id: legendId, label: "Fictional legend" }],
+    legends: [
+      { id: plainLegendId, label: "Fictional legend" },
+      { id: legendId, label: "Fictional legend" },
+    ],
     plans: [{ id: "plan", label: "Fictional plan" }],
     vestingTerms: [{ id: "terms", label: "Fictional vesting terms" }],
   },
@@ -65,19 +70,33 @@ function formWithResult() {
   return form;
 }
 
-it("preserves exact stocks, selected metadata and independent balances", () => {
+it("preserves stock fields and metadata through multipart", async () => {
   const form = formWithResult();
-  form.set(resultField("legend." + stockChoiceKey(legendId)), "on");
+  form.set(stockLegendField("result", plainLegendId), "on");
+  form.set(stockLegendField("result", legendId), "on");
   form.set(resultField("stock_plan_id"), stockChoiceKey("plan"));
   form.set(resultField("vesting_terms_id"), stockChoiceKey("terms"));
   form.set(resultField("issuance_type"), "RSA");
   form.set(resultField("exemption.0.jurisdiction"), "US");
   form.set(resultField("exemption.0.description"), " Fictional exemption ");
   form.set(resultField("exemption.1.jurisdiction"), "Fictional jurisdiction");
-  form.set(resultField("exemption.1.description"), "Second exemption");
+  form.set(
+    resultField("exemption.1.description"),
+    "Second exemption\nContinued on its own line",
+  );
   form.set(includeBalanceField, "on");
   setIssuance(form, "balance");
-  expect(parseSuccessorFields(form, context)).toEqual({
+  form.set(stockLegendField("balance", plainLegendId), "on");
+
+  const request = new Request("https://example.invalid/", {
+    method: "POST",
+    body: form,
+  });
+  expect(request.headers.get("content-type")).toMatch(
+    /^multipart\/form-data; boundary=/,
+  );
+  const submitted = await request.formData();
+  expect(parseSuccessorFields(submitted, context)).toEqual({
     ok: true,
     result: {
       object_type: "TX_STOCK_ISSUANCE",
@@ -92,12 +111,12 @@ it("preserves exact stocks, selected metadata and independent balances", () => {
       issuance_type: "RSA",
       quantity,
       share_price: { amount: price, currency: "USD" },
-      stock_legend_ids: [legendId],
+      stock_legend_ids: [plainLegendId, legendId],
       security_law_exemptions: [
         { jurisdiction: "US", description: " Fictional exemption " },
         {
           jurisdiction: "Fictional jurisdiction",
-          description: "Second exemption",
+          description: "Second exemption\r\nContinued on its own line",
         },
       ],
     },
@@ -111,7 +130,7 @@ it("preserves exact stocks, selected metadata and independent balances", () => {
       stock_class_id: classId,
       quantity: "7.00",
       share_price: { amount: price, currency: "USD" },
-      stock_legend_ids: [],
+      stock_legend_ids: [plainLegendId],
       security_law_exemptions: [],
     },
   });
@@ -171,11 +190,18 @@ it.each([
   ["__proto__", "{}"],
   ["exemption.0.description", "Incomplete"],
   ["exemption.32.description", "Out of range"],
-  ["legend." + stockChoiceKey("unknown-legend"), "on"],
-  ["legend." + stockChoiceKey(legendId), "yes"],
 ])("rejects malformed or unauthorized %s fields", (key, value) => {
   const form = formWithResult();
   form.set(resultField(key), value);
+  expect(parseSuccessorFields(form, context)).toEqual(fault);
+});
+
+it.each([
+  ["unknown-legend", "on"],
+  [legendId, "yes"],
+])("rejects an unauthorized legend field or invalid value", (id, value) => {
+  const form = formWithResult();
+  form.set(stockLegendField("result", id), value);
   expect(parseSuccessorFields(form, context)).toEqual(fault);
 });
 
@@ -205,15 +231,22 @@ it("rejects invalid event dates, duplicates, files and oversized forms", () => {
   expect(parseSuccessorFields(duplicate, context)).toEqual(fault);
 });
 
-it("rejects duplicate object and security identities across the two issuances", () => {
+it("requires the balance fields when a balance is enabled", () => {
   const form = formWithResult();
   form.set(includeBalanceField, "on");
   expect(parseSuccessorFields(form, context)).toEqual(fault);
+});
+
+it.each([
+  ["id", "result-issuance"],
+  ["security_id", "result-security"],
+  ["id", "result-security"],
+  ["security_id", "result-issuance"],
+])("rejects balance %s colliding with %s", (key, id) => {
+  const form = formWithResult();
+  form.set(includeBalanceField, "on");
   setIssuance(form, "balance");
-  form.set(stockField("balance", "id"), "result-issuance");
-  expect(parseSuccessorFields(form, context)).toEqual(fault);
-  setIssuance(form, "balance");
-  form.set(stockField("balance", "security_id"), "result-security");
+  form.set(stockField("balance", key), id);
   expect(parseSuccessorFields(form, context)).toEqual(fault);
 });
 

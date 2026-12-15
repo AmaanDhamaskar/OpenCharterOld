@@ -7,6 +7,7 @@ import {
   stockChoiceKey,
   stockChoiceLabel,
   stockField,
+  stockLegendField,
   type StockChoice,
   type StockChoices,
   type StockSlot,
@@ -76,9 +77,10 @@ function ExemptionFields({ slot }: { slot: StockSlot }) {
           </label>
           <label className="grid gap-1">
             Description
-            <input
+            <textarea
               className={fieldClass}
               name={stockField(slot, "exemption." + index + ".description")}
+              rows={3}
               maxLength={4096}
               required
             />
@@ -180,7 +182,7 @@ function IssuanceFields({
             <label className="flex items-start gap-2" key={item.id}>
               <input
                 type="checkbox"
-                name={name("legend." + stockChoiceKey(item.id))}
+                name={stockLegendField(slot, item.id)}
               />
               <span className="break-all">{stockChoiceLabel(item)}</span>
             </label>

@@ -1,7 +1,16 @@
+import { useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
-import type { StockChoices } from "../../../lib/equity/successor-fields/contract";
+import { expect, it, vi } from "vitest";
+import {
+  stockLegendField,
+  type StockChoices,
+} from "../../../lib/equity/successor-fields/contract";
 import { SuccessorFields } from "./index";
+
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>();
+  return { ...actual, useState: vi.fn(actual.useState) };
+});
 
 const choices: StockChoices = {
   holders: [
@@ -14,7 +23,10 @@ const choices: StockChoices = {
     { id: "class  A", label: "Fictional class" },
     { id: "class-a\r\n", label: "Fictional class" },
   ],
-  legends: [],
+  legends: [
+    { id: "legend-a", label: "Fictional legend" },
+    { id: 'legend "%22"\r\nA\u202e', label: "Fictional legend" },
+  ],
   plans: [],
   vestingTerms: [],
 };
@@ -63,6 +75,22 @@ it("renders native labelled controls, the date and escaped distinct identities",
   );
   expect(html).not.toContain('name="stock.result.date"');
   expect(html).not.toContain("Enter a retained stock balance");
+});
+
+it("labels multiline exemptions and renders multipart-safe legends", () => {
+  vi.mocked(useState)
+    .mockImplementationOnce(() => [false, vi.fn()])
+    .mockImplementationOnce(() => [1, vi.fn()]);
+
+  const html = render(true, false);
+  for (const { id } of choices.legends) {
+    expect(html).toContain(
+      'type="checkbox" name="' + stockLegendField("result", id) + '"',
+    );
+  }
+  expect(html).toMatch(
+    /<label[^>]*>Description<textarea[^>]*name="stock\.result\.exemption\.0\.description"[^>]*required[^>]*><\/textarea><\/label>/,
+  );
 });
 
 it("renders the optional balance independently of the result", () => {

@@ -17,15 +17,19 @@ price and a three-letter currency. Enter quantities and prices as text with up
 to ten decimal places. The parser preserves exact decimal strings, including
 trailing zeroes. A stock legend, plan, vesting terms, issuance type and each
 jurisdiction and description pair for a securities law exemption are explicit
-choices. The required OCF legend and exemption arrays can be empty. Unselected
-optional fields are omitted.
+choices. Use the multiline description field to enter exemption clauses with
+line breaks. The parser preserves the submitted text, including the browser's
+CRLF line endings in multipart submissions. The required OCF legend and
+exemption arrays can be empty. Unselected optional fields are omitted.
 
 Supply holder, class, legend, plan and vesting choices as arrays of unique
 `{ id, label }` items from the authorized ledger revision. Use empty arrays
 where no choices apply. The displayed identifiers escape whitespace and
 non-ASCII characters so identical names and unusual identifiers can be
-distinguished. The parser restores the exact authorized IDs. Keep every
-selected field available in the matching authorized choice set on submission.
+distinguished. Legend checkbox names use a shared encoding that survives
+multipart submission. The parser restores the exact authorized IDs. Keep
+every selected field available in the matching authorized choice set on
+submission.
 
 On the server, call `parseSuccessorFields(form, context)` from
 `apps/web/lib/equity/successor-fields`. Pass a `FormData` containing every entry
@@ -33,8 +37,9 @@ whose name starts with `stock.`, in its original multiplicity. T34 owns the
 remaining form entries. Derive the same mode and choice context server-side
 from the validated event and authorized ledger selection. Verify that the
 event date is the same date used to construct the draft. Unknown, duplicated,
-missing or unauthorized fields fail with `invalid_stock_fields`. The parser
-accepts at most 407 fields, 256 Ki UTF-16 code units of names and values, 32
+missing or unauthorized fields fail with `invalid_stock_fields`. Object IDs
+and security IDs must be distinct across both lots. The parser accepts at
+most 407 fields, 256 Ki UTF-16 code units of names and values, 32
 exemptions per lot and 128 legends per lot. In a successful result, use
 `results: [result]` for an event with resulting stock and `balance` for an event
 with a retained lot, omitting either field when absent. Pass that event to
