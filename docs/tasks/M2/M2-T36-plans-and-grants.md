@@ -53,3 +53,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Revised task assigned on PR #222 at a86ccb9. Use the confirmed stock replay and explicit pending commencement. Keep original grant cards, dated positions and evidence distinct.
 
 - in_review — PR #222 at 42613fa. Hosted run 49569122665 passed. Fresh review round 4 assigned for pending v2 commencements, current restricted positions and unresolved origin and vesting allocations.
+
+- in_review — APPROVE. Hosted run 49569122665 passed. Verified pool balances of 25, 35 and 55 shares, two vested and three unvested after transfer, pending commencement, unresolved allocations and direct denial after scope withdrawal.
