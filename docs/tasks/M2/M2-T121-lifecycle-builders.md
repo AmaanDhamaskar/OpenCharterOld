@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T121-lifecycle-builders |
 | Base | milestone/M2 |
 | Depends on | T15, T16, T17, T69, T74, T75, T77, T89, T111 |
@@ -58,3 +58,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Review 4. Orchestrator decision after reading the full diff — The full conversion path verifies principal and resolves issuance IDs but does not check the share total for a fixed-amount trigger. Perform this check in the internal convertible replay so T69 preparation, approval and execution share the same result.
 
 - changes_requested — Revised task assigned on 2bb0af1. Reconcile fixed conversion quantities inside the engine. T31 retains public API ownership.
+
+- in_review — PR #198 at bc057b1. Hosted run 49520530220 passed. Independent round 5 assigned. Exact aggregate fixed conversion quantity and ambiguous settlements covered in engine and proposal tests.
