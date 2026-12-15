@@ -263,7 +263,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T116](M2/M2-T116-active-equity-decisions.md) | Recheck active accounts under the Equity write locks | todo | `task/M2-T116-active-equity-decisions` | 0 | Checking only before a company lock cannot catch account changes during the wait. T115 covers read access. |
 | [M2-T117](M2/M2-T117-ocf-download-archive.md) | Assemble a validated OCF download for one authorized ledger revision | in_progress | `task/M2-T117-ocf-download-archive` | 0 | Assigned deterministic OCF download assembly and an independent ZIP round trip. Preserve the T76 final grant check and leave delivery to T31. |
 | [M2-T118](M2/M2-T118-shared-scenario-reader.md) | Open a shared scenario against its exact saved ledger revision | todo | `task/M2-T118-shared-scenario-reader` | 0 | Separate T45 recipient authorization and historical reads from the approval and recipient pages. Reuse the T110 transport after it lands. |
-| [M2-T119](M2/M2-T119-holder-projection-client.md) | Bind web holder reads to the current self-mapping | todo | `task/M2-T119-holder-projection-client` | 0 | Separate the T107 web client and validation from T39 mapping controls, document delivery and holder pages. |
+| [M2-T119](M2/M2-T119-holder-projection-client.md) | Bind web holder reads to the current self-mapping | in_progress | `task/M2-T119-holder-projection-client` | 0 | Assigned the web client for T107 positions. Bind both sides of the read to the same verified session, grant and T94 self-mapping. |
 
 ## Local verification environment
 

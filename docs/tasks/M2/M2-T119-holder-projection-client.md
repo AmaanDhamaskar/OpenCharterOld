@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T119-holder-projection-client |
 | Base | milestone/M2 |
 | Depends on | T38, T57, T94, T107 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Separate the T107 web client and validation from T39 mapping controls, document delivery and holder pages.
+
+- in_progress — Assigned the web client for T107 positions. Bind both sides of the read to the same verified session, grant and T94 self-mapping.
