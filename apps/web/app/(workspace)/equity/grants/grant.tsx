@@ -2,7 +2,6 @@ import "server-only";
 
 import Link from "next/link";
 import { Identity } from "../../../../components/equity/cap-table/table";
-import { isOriginalGrantType } from "../../../../lib/equity/grant-packet";
 import type {
   Grant,
   GrantAward,
@@ -324,8 +323,8 @@ export function GrantList({
             <Sources id={issuance.id} evidence={evidence} />
             {canReviewPacket &&
               rowId &&
-              isOriginalGrantType(issuance) &&
-              (!stock || stock.origin.kind === "direct_stock") && (
+              (grant.kind === "compensation" ||
+                stock?.origin.kind === "direct_stock") && (
                 <Link
                   href={`/equity/grants/packet/${rowId}`}
                   prefetch={false}

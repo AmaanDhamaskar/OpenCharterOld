@@ -184,9 +184,9 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await expect(
     option.getByRole("link", { name: "Open consent version" }),
   ).toHaveAttribute("href", `/equity/vault/${document}/versions/${latest}`);
-  await expect(main.getByRole("link", { name: "Review grant packet" })).toHaveCount(
-    0,
-  );
+  await expect(
+    main.getByRole("link", { name: "Review grant packet" }),
+  ).toHaveCount(0);
   await source.press("Enter");
   await expect(page).toHaveURL(new RegExp(`${sourcePath}$`));
   await expect(page.getByRole("heading", { name: "Version 1" })).toBeVisible();
@@ -342,7 +342,9 @@ test("reviews dated grants with a keyboard and current evidence", async ({
   await page.context().clearCookies();
   await signIn(page, admin);
   await page.goto("/equity/grants?asOf=2024-11-30");
-  await option.getByRole("link", { name: "Review grant packet" }).press("Enter");
+  await option
+    .getByRole("link", { name: "Review grant packet" })
+    .press("Enter");
   await expect(
     main.getByRole("heading", { name: "Draft grant packet" }),
   ).toBeVisible();

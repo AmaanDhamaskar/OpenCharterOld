@@ -87,7 +87,9 @@ function fixture({
 }
 
 const rowId = fixture().objects.find(({ ocf_id }) => ocf_id === grant.id)!.id;
-const stockRowId = fixture().objects.find(({ ocf_id }) => ocf_id === stock.id)!.id;
+const stockRowId = fixture().objects.find(
+  ({ ocf_id }) => ocf_id === stock.id,
+)!.id;
 
 function choose(decision = "confirm") {
   const form = new FormData();
@@ -143,7 +145,12 @@ it("binds the exact grant, parties, terms and source versions", async () => {
 
 it.each([
   { quantity: "41" },
-  { version: { ...instrument, document_version_id: consent.document_version_id } },
+  {
+    version: {
+      ...instrument,
+      document_version_id: consent.document_version_id,
+    },
+  },
   { version: null },
   { address: "fictional-other-grantee@example.test" },
 ])("requires another review after changed draft input %#", async (delta) => {

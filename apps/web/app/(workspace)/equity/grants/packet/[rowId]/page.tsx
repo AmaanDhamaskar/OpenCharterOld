@@ -24,7 +24,9 @@ function PostedSource({
         evidence={new Map([[source.transaction_id, source]])}
       />
       <details>
-        <summary className="w-fit cursor-pointer font-semibold">{label}</summary>
+        <summary className="w-fit cursor-pointer font-semibold">
+          {label}
+        </summary>
         <pre className="whitespace-pre-wrap wrap-anywhere">
           {JSON.stringify(source.record, null, 2)}
         </pre>
@@ -44,6 +46,11 @@ export default async function GrantPacketPage({
 
   const { packet, binding } = data;
   const { issuance, recipient } = packet;
+  const disclosures = [
+    ["Vesting terms", packet.terms],
+    ["Stock plan", packet.plan],
+    ["Stock class", packet.stockClass],
+  ] as const;
   async function reviewAction(form: FormData) {
     "use server";
     return considerGrantPacket(binding, form);
@@ -75,7 +82,8 @@ export default async function GrantPacketPage({
           <bdi>{packet.holder.id}</bdi>
         </p>
         <p>
-          Issued <time dateTime={String(issuance.record.date)}>
+          Issued{" "}
+          <time dateTime={String(issuance.record.date)}>
             {String(issuance.record.date)}
           </time>
           {" · "}
@@ -87,11 +95,7 @@ export default async function GrantPacketPage({
           <time dateTime={packet.asOf}>{packet.asOf}</time> (UTC)
         </p>
         <PostedSource source={issuance} label="Recorded grant terms" />
-        {([
-          ["Vesting terms", packet.terms],
-          ["Stock plan", packet.plan],
-          ["Stock class", packet.stockClass],
-        ] as const).map(([label, record]) =>
+        {disclosures.map(([label, record]) =>
           record ? (
             <details key={label}>
               <summary className="w-fit cursor-pointer font-semibold">
@@ -131,10 +135,24 @@ export default async function GrantPacketPage({
         ) : (
           <p>A single named recipient with an email address is required.</p>
         )}
-        <p>
-          The exact instrument version is the proposed signature document. The
-          consent version supports the grant record.
-        </p>
+        <dl className="grid gap-2">
+          <div>
+            <dt>Proposed signature document version</dt>
+            <dd>
+              <bdi>
+                {issuance.instrument?.document_version_id ?? "Unavailable"}
+              </bdi>
+            </dd>
+          </div>
+          <div>
+            <dt>Corporate consent evidence version</dt>
+            <dd>
+              <bdi>
+                {issuance.consent?.document_version_id ?? "Unavailable"}
+              </bdi>
+            </dd>
+          </div>
+        </dl>
         <p>Signature requests are unavailable until signing is enabled.</p>
         {recipient && issuance.instrument && issuance.consent && (
           <PacketReviewForm reviewAction={reviewAction} />

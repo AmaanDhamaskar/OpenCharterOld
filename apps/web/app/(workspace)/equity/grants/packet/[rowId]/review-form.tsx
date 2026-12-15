@@ -7,7 +7,8 @@ import type { GrantPacketDecision } from "../../../../../../lib/equity/grant-pac
 const messages: Record<GrantPacketDecision, string> = {
   declined: "You declined this request. The draft remains available.",
   denied: "This review requires current administrator access.",
-  changed: "The packet or your access changed. Reload to review the current draft.",
+  changed:
+    "The packet or your access changed. Reload to review the current draft.",
   incomplete: "A recipient and both evidence versions are required.",
   signing_unavailable:
     "Signing is unavailable. Your confirmation did not record a signature approval or create a request.",
@@ -36,7 +37,12 @@ export function PacketReviewForm({
         intended signature request.
       </p>
       <div className="my-2 flex flex-wrap gap-2">
-        <Button type="submit" name="decision" value="confirm" disabled={pending}>
+        <Button
+          type="submit"
+          name="decision"
+          value="confirm"
+          disabled={pending}
+        >
           Confirm draft review
         </Button>
         <Button

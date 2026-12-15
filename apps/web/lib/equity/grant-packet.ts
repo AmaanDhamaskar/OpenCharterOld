@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  buildCapTable,
   buildOcfIndex,
   decodeProposalJsonBytes,
 } from "@opencharter/equity/server";
@@ -18,10 +19,7 @@ type BoundLedger = Awaited<
 type Selection = BoundLedger["selection"];
 type Snapshot = BoundLedger["snapshot"];
 type Evidence = Snapshot["postedEvidence"][number];
-type Index = Extract<
-  ReturnType<typeof buildOcfIndex>,
-  { ok: true }
->["value"];
+type Index = Extract<ReturnType<typeof buildOcfIndex>, { ok: true }>["value"];
 type RecordAtCutoff = NonNullable<ReturnType<Index["objectById"]>>;
 
 const action = "request_grant_signature";
@@ -33,15 +31,6 @@ const recipientContact = z.object({
   emails: z.tuple([z.object({ email_address: z.email().max(254) })]),
 });
 const institutionContact = recipientContact.extend({ name: namedParty });
-
-export function isOriginalGrantType(record: RecordAtCutoff) {
-  return (
-    record.object_type === "TX_EQUITY_COMPENSATION_ISSUANCE" ||
-    record.object_type === "TX_PLAN_SECURITY_ISSUANCE" ||
-    (record.object_type === "TX_STOCK_ISSUANCE" &&
-      record.issuance_type === "RSA")
-  );
-}
 
 function signer(holder: RecordAtCutoff, legalName: string) {
   if (holder.stakeholder_type === "INDIVIDUAL") {
@@ -81,23 +70,34 @@ const vestingEvents = new Set([
 function assemblePacket(snapshot: Snapshot, rowId: string, asOf: string) {
   const row = snapshot.objects.find(({ id }) => id === rowId);
   if (!row) return null;
-  const index = buildOcfIndex(
-    snapshot.objects.map(({ payload }) => payload),
-    asOf,
-  );
+  const records = snapshot.objects.map(({ payload }) => payload);
+  const index = buildOcfIndex(records, asOf);
   if (!index.ok) return null;
   const { value } = index;
   const record = value.objectById(row.ocf_id);
-  if (!record || !isOriginalGrantType(record)) return null;
-  const securityId = record.security_id;
+  const securityId = record?.security_id;
   if (typeof securityId !== "string") return null;
-  const grant = value.securityById(securityId)?.issuance;
+  const security = value.securityById(securityId);
   if (
-    !grant ||
-    grant.id !== record.id ||
-    value.resultParentBySecurityId(securityId)
+    !security ||
+    security.issuance.id !== record?.id ||
+    value.resultParentBySecurityId(securityId) ||
+    (security.kind !== "compensation" && security.kind !== "stock")
   )
     return null;
+  const { issuance: grant, kind } = security;
+  if (kind === "stock") {
+    const table = buildCapTable(records, asOf, "include-available-reserves");
+    if (
+      !table.ok ||
+      !table.value.vesting.ok ||
+      !table.value.vesting.value.originals.some(
+        ({ origin, issuance }) =>
+          origin.kind === "direct_stock" && issuance.id === grant.id,
+      )
+    )
+      return null;
+  }
 
   const holder = value.objectById(grant.stakeholder_id);
   const holderName = namedParty.safeParse(holder?.name);
@@ -138,7 +138,7 @@ function assemblePacket(snapshot: Snapshot, rowId: string, asOf: string) {
     stockClass: referenced(grant.stock_class_id),
     terms: referenced(grant.vesting_template_id ?? grant.vesting_terms_id),
     events: events.filter((event) => event !== null),
-    restrictedStock: grant.issuance_type === "RSA",
+    restrictedStock: kind === "stock",
   } as const;
 }
 
@@ -220,8 +220,7 @@ export async function considerGrantPacket(
   form: FormData,
 ): Promise<GrantPacketDecision> {
   const decision = decisions.safeParse(form.getAll("decision"));
-  if (!decision.success || binding.selection.role !== "admin")
-    return "denied";
+  if (!decision.success || binding.selection.role !== "admin") return "denied";
   try {
     const { snapshot, selection } = await readBoundEquityLedgerWithEvidence(
       { mode: "continuation", selection: binding.selection },
@@ -229,8 +228,9 @@ export async function considerGrantPacket(
     );
     if (selection.role !== "admin") return "denied";
     const packet = assemblePacket(snapshot, binding.rowId, today());
-    if (!packet || packetDigest(packet) !== binding.packetSha256)
+    if (!packet || packetDigest(packet) !== binding.packetSha256) {
       return "changed";
+    }
     if (decision.data[0] === "decline") return "declined";
 
     const { recipient, issuance } = packet;
