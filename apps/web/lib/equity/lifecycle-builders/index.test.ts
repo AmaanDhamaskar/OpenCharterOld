@@ -308,7 +308,10 @@ it("rejects either order of a same-day exercise and retirement of one award", ()
     reason_text: "Recorded cancellation of the remaining options.",
   } satisfies Event;
 
-  for (const events of [[cancel, exercise], [exercise, cancel]]) {
+  for (const events of [
+    [cancel, exercise],
+    [exercise, cancel],
+  ]) {
     expect(prepare(snapshot(option), events)).toEqual({
       ok: false,
       code: "event_order",
