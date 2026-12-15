@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T125-scenario-save-transport |
 | Base | milestone/M2 |
 | Depends on | T28, T57, T104, T112, T124 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Reserve worker startup after T28. Cover real save and reopen before T44.
 
 - in_progress — Assigned private scenario save transport, opt-in activation and T112 coverage with commit-only PostgREST. Keep existing posting and holder routes intact.
+
+- in_review — PR #212 at e09b6ec. Hosted run 49525265460 passed. Fresh independent review assigned.
