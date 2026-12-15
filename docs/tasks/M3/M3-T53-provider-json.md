@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T53-provider-json |
 | Base | milestone/M3 |
 | Depends on | T09, T11 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #256. Unrelated nested metadata sharing the usage property name can wrongly reject an otherwise valid response.
 
 - changes_requested — Fix 1 assigned at 39f0915. Validate exact integers throughout the top-level billing containers only. Preserve duplicate-key detection everywhere and exercise the regression through mocked HTTP.
+
+- in_review — PR #256 at c8e4de3. Hosted run 49672554717 passed. Independent review assigned. Round 2 checks exact top-level usage and acceptance of unrelated nested decimal metadata.
