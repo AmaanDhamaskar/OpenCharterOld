@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #203 at 6e2ebf0. Hosted run 49509777395 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 requires a final session and workspace check after the last self-mapping lookup during discovery. Queued for fix 1.
+
+- changes_requested — Fix 1 assigned on 6e2ebf0. Recheck original bearer and workspace at the end of discovery and test mid-lookup changes.
