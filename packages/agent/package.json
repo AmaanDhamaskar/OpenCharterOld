@@ -7,12 +7,19 @@
   "engines": {
     "node": "^24.0.0"
   },
+  "exports": {
+    ".": {
+      "node": "./src/index.ts"
+    }
+  },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@langchain/core": "1.5.5",
     "@langchain/langgraph": "1.8.1",
+    "@opencharter/core": "workspace:*",
+    "@opencharter/equity": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {

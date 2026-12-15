@@ -282,6 +282,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@opencharter/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
       '@opencharter/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -310,6 +313,12 @@ importers:
       '@langchain/langgraph':
         specifier: 1.8.1
         version: 1.8.1(@langchain/core@1.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
+      '@opencharter/core':
+        specifier: workspace:*
+        version: link:../core
+      '@opencharter/equity':
+        specifier: workspace:*
+        version: link:../equity
       zod:
         specifier: 4.6.7
         version: 4.6.7
