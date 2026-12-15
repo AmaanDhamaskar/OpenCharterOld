@@ -41,3 +41,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #181 at 0fcf0cb. Hosted run 49482399585 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 needs evidence of durable audit writes under commit-only gateway configuration and successful finance access in the second tenant with overlapping identifiers.
+
+- changes_requested — Fix 1 assigned. Require commit-only mode and exercise authenticated PostgREST audit durability in the isolated local stack. Cover tenant-specific finance approval, reads and revocation.
