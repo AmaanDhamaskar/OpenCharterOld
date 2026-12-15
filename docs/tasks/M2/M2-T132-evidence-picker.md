@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T132-evidence-picker |
 | Base | milestone/M2 |
 | Depends on | T24, T77, T80 |
@@ -45,3 +45,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #218 at 69970ed. Hosted run 49543789000 passed. Round 2 assigned for capped windows and mounted keyboard tests in the Vite harness.
 
 - in_review — APPROVE. Hosted run 49543789000 passed. Round 2 verified exact older versions under simulated row caps of 7 and 20, mounted keyboard interaction and separate omissions. T33 owns live integration.
+
+- done — PR #218 squash-merged at cb7fc55. Round 2 verified exact older versions under simulated row caps of 7 and 20, mounted keyboard interaction and separate omissions. T33 owns live integration.
