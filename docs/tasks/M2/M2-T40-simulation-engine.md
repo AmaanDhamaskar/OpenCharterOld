@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T40-simulation-engine |
 | Base | milestone/M2 |
 | Depends on | T07, T08, T09, T10, T11, T20, T49, T50, T93, T97, T100, T101, T105, T120 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T105 for the SAFE ownership route with T50 and T93. Preserve all intermediate results and trace evidence in the end-to-end golden examples.
 
 - todo — Derive approved ledger openings through T120. Keep separate explicit hypothetical openings for published examples. Validate the full scenario and expose exact traces.
+
+- in_progress — Exclusive equity API assignment. Compose verified T120 openings and explicit example openings with the confirmed financing calculators. Use strict JSON contracts for T41 and T44. Preserve exact values and reject unsupported combinations.
