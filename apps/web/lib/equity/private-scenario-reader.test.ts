@@ -64,7 +64,11 @@ function object(revision: number, position: number) {
     source: "native",
     object_type: "STOCK_ISSUANCE",
     ocf_id: ocfId,
-    payload: { id: ocfId, object_type: "STOCK_ISSUANCE", quantity: 9007199254740991 },
+    payload: {
+      id: ocfId,
+      object_type: "STOCK_ISSUANCE",
+      quantity: 9007199254740991,
+    },
   };
 }
 
@@ -83,7 +87,9 @@ function rows(values: unknown[], total = values.length) {
     headers: {
       "Content-Type": "application/json",
       "Preference-Applied": "count=exact, timezone=UTC",
-      "Content-Range": values.length ? "0-" + (values.length - 1) + "/" + total : "*/0",
+      "Content-Range": values.length
+        ? "0-" + (values.length - 1) + "/" + total
+        : "*/0",
     },
   });
 }
@@ -106,6 +112,14 @@ let ledger: ReturnType<typeof object>[];
 let membership: typeof grant;
 let fetchPage: () => Response;
 let rpc: (path: string, init?: RequestInit) => Response | Promise<Response>;
+
+function rpcCalls() {
+  return fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
+}
+
+async function expectOpenFailure(code: string) {
+  await expect(openPrivateScenario(open)).rejects.toMatchObject({ code });
+}
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -192,13 +206,19 @@ describe("listPrivateScenarios", () => {
   it.each([
     [[metadata, metadata], undefined],
     [[metadata], scenarioId],
-    [Array.from({ length: 101 }, (_, index) => ({ ...metadata, id: id(index + 100) })), undefined],
+    [
+      Array.from({ length: 101 }, (_, index) => ({
+        ...metadata,
+        id: id(index + 100),
+      })),
+      undefined,
+    ],
     [[scenario], undefined],
   ])("rejects a malformed or misordered page %#", async (values, afterId) => {
     rpc = () => receipt(values);
-    await expect(listPrivateScenarios({ ...selection, afterId })).rejects.toMatchObject({
-      code: "unavailable",
-    });
+    await expect(
+      listPrivateScenarios({ ...selection, afterId }),
+    ).rejects.toMatchObject({ code: "unavailable" });
   });
 
   it("rejects a rotated grant with the same role and scopes", async () => {
@@ -213,7 +233,7 @@ describe("listPrivateScenarios", () => {
 });
 
 describe("openPrivateScenario", () => {
-  it("audits the requested copy and preserves its exact historical prefix", async () => {
+  it("audits the copy and preserves its exact historical prefix", async () => {
     rpc = (path, init) => {
       expect(path).toBe("/rest/v1/rpc/open_private_scenario");
       expect(JSON.parse(String(init?.body))).toEqual({
@@ -229,40 +249,45 @@ describe("openPrivateScenario", () => {
       ledger: { companyId, revision: "1", objects: ledger.slice(0, 2) },
     });
     expect(getUser.mock.calls).toEqual([["fake-owner"], ["fake-owner"]]);
-    const posts = fetchMock.mock.calls.filter(([, options]) => options?.method === "POST");
-    expect(posts).toHaveLength(1);
+    expect(rpcCalls()).toHaveLength(1);
   });
 
-  it.each([true, false])("reopens revision zero with a populated ledger: %s", async (populated) => {
-    if (!populated) ledger = [];
-    const empty = { ...scenario, ledger_revision: "0" };
-    rpc = () => receipt(empty);
-    await expect(openPrivateScenario(open)).resolves.toEqual({
-      scenario: empty,
-      ledger: { companyId, revision: "0", objects: [] },
-    });
-  });
+  it.each([true, false])(
+    "reopens revision zero with a populated ledger: %s",
+    async (populated) => {
+      if (!populated) ledger = [];
+      const empty = { ...scenario, ledger_revision: "0" };
+      rpc = () => receipt(empty);
+      await expect(openPrivateScenario(open)).resolves.toEqual({
+        scenario: empty,
+        ledger: { companyId, revision: "0", objects: [] },
+      });
+    },
+  );
 
-  it("does not treat read-only Equity scope as private scenario management", async () => {
+  it("requires scenario management as well as Equity read access", async () => {
     membership = { ...grant, role: "counsel" };
-    await expect(openPrivateScenario(open)).rejects.toMatchObject({ code: "forbidden" });
-    expect(fetchMock.mock.calls.every(([, options]) => options?.method !== "POST")).toBe(true);
+    await expectOpenFailure("forbidden");
+    expect(rpcCalls()).toHaveLength(0);
   });
 
-  it("rejects another workspace or another authenticated user before dispatch", async () => {
-    await expect(openPrivateScenario({ ...open, userId: id(30) })).rejects.toMatchObject({
-      code: "forbidden",
-    });
-    await expect(openPrivateScenario({ ...open, companyId: id(31) })).rejects.toMatchObject({
-      code: "forbidden",
-    });
+  it("rejects another workspace or user before dispatch", async () => {
+    await expect(
+      openPrivateScenario({ ...open, userId: id(30) }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(
+      openPrivateScenario({ ...open, companyId: id(31) }),
+    ).rejects.toMatchObject({ code: "forbidden" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([403, 500])("does not release an unauthorized copy or failed audit: %s", async (status) => {
+  it.each([
+    [403, "forbidden"],
+    [500, "unavailable"],
+  ] as const)("rejects RPC failures: %s", async (status, code) => {
     rpc = () => new Response(null, { status });
-    await expect(openPrivateScenario(open)).rejects.toBeInstanceOf(Error);
-    expect(fetchMock.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(1);
+    await expectOpenFailure(code);
+    expect(rpcCalls()).toHaveLength(1);
   });
 
   it.each([
@@ -276,10 +301,16 @@ describe("openPrivateScenario", () => {
     { ...scenario, envelope: { ...scenario.envelope, engine_version: "" } },
     { ...scenario, envelope: { ...scenario.envelope, inputs: [] } },
     { ...scenario, envelope: { ...scenario.envelope, output: {} } },
-    { ...scenario, envelope: { ...scenario.envelope, inputs: { value: "a".repeat(65_537) } } },
+    {
+      ...scenario,
+      envelope: {
+        ...scenario.envelope,
+        inputs: { value: "a".repeat(65_537) },
+      },
+    },
   ])("rejects malformed scenario receipt %#", async (value) => {
     rpc = () => receipt(value);
-    await expect(openPrivateScenario(open)).rejects.toMatchObject({ code: "unavailable" });
+    await expectOpenFailure("unavailable");
   });
 
   it.each([
@@ -291,41 +322,48 @@ describe("openPrivateScenario", () => {
     { "Preference-Applied": "tx=commit, tx=commit" },
   ])("rejects ambiguous or rollback response headers %j", async (headers) => {
     rpc = () => receipt(scenario, headers as Record<string, string>);
-    await expect(openPrivateScenario(open)).rejects.toMatchObject({ code: "unavailable" });
+    await expectOpenFailure("unavailable");
   });
 
   it("rejects duplicate keys and incomplete JSON", async () => {
-    for (const body of ['{"id":"one","id":"two"}', JSON.stringify(scenario).slice(0, -1)]) {
-      rpc = () => new Response(body, { headers: { "Content-Type": "application/json" } });
-      await expect(openPrivateScenario(open)).rejects.toMatchObject({ code: "unavailable" });
+    const truncated = JSON.stringify(scenario).slice(0, -1);
+    const bodies = ['{"id":"one","id":"two"}', truncated];
+    for (const body of bodies) {
+      rpc = () =>
+        new Response(body, { headers: { "Content-Type": "application/json" } });
+      await expectOpenFailure("unavailable");
     }
   });
 
   it("rejects a future exact revision", async () => {
-    rpc = () => receipt({ ...scenario, ledger_revision: "9223372036854775807" });
-    await expect(openPrivateScenario(open)).rejects.toMatchObject({ code: "changed" });
+    const future = { ...scenario, ledger_revision: "9223372036854775807" };
+    rpc = () => receipt(future);
+    await expectOpenFailure("changed");
   });
 
   it("rejects a truncated read or a break in the ledger sequence", async () => {
     fetchPage = () => rows(ledger.slice(0, 2), ledger.length);
-    await expect(openPrivateScenario(open)).rejects.toMatchObject({ code: "unavailable" });
+    await expectOpenFailure("unavailable");
     fetchPage = () => rows([object(1, 1), object(1, 3), object(2, 1)]);
-    await expect(openPrivateScenario(open)).rejects.toMatchObject({ code: "unavailable" });
-    expect(fetchMock.mock.calls.every(([, options]) => options?.method !== "POST")).toBe(true);
+    await expectOpenFailure("unavailable");
+    expect(rpcCalls()).toHaveLength(0);
   });
 
-  it("fails closed when a posting lands while the scenario is being opened", async () => {
+  it("rejects a posting that lands while opening the scenario", async () => {
     rpc = () => {
       ledger.push(object(3, 1));
       return receipt(scenario);
     };
-    await expect(openPrivateScenario(open)).rejects.toMatchObject({ code: "changed" });
+    await expectOpenFailure("changed");
   });
 
-  it("fails closed on exact grant, bearer and workspace changes during the RPC", async () => {
+  it("rejects grant, bearer and workspace changes during the RPC", async () => {
     const changes = [
-      () => { membership = { ...grant, id: id(50) }; },
-      () => verify.mockResolvedValue({ ...session, bearer: "Bearer fake-rotated" }),
+      () => {
+        membership = { ...grant, id: id(50) };
+      },
+      () =>
+        verify.mockResolvedValue({ ...session, bearer: "Bearer fake-rotated" }),
       () => verify.mockResolvedValue({ ...session, companyId: id(51) }),
     ];
     for (const [index, change] of changes.entries()) {
@@ -341,12 +379,15 @@ describe("openPrivateScenario", () => {
     }
   });
 
-  it("rejects a revoked original bearer before releasing the prefix", async () => {
+  it("rejects a revoked bearer before releasing the prefix", async () => {
     rpc = () => {
-      getUser.mockResolvedValue({ data: { user: null }, error: new Error("synthetic") });
+      getUser.mockResolvedValue({
+        data: { user: null },
+        error: new Error("synthetic"),
+      });
       return receipt(scenario);
     };
-    await expect(openPrivateScenario(open)).rejects.toMatchObject({ code: "unauthenticated" });
+    await expectOpenFailure("unauthenticated");
   });
 });
 
@@ -361,9 +402,9 @@ describe.each([
       rpcSignal = init?.signal;
       return new Promise(() => {});
     };
-    const result = expect(run(input)).rejects.toMatchObject({ code: "timeout" });
+    const check = expect(run(input)).rejects.toMatchObject({ code: "timeout" });
     await vi.advanceTimersByTimeAsync(10_001);
-    await result;
+    await check;
     expect(rpcSignal?.aborted).toBe(true);
   });
 
@@ -373,6 +414,8 @@ describe.each([
       cancellation.abort();
       return new Promise(() => {});
     };
-    await expect(run(input, cancellation.signal)).rejects.toMatchObject({ code: "unavailable" });
+    await expect(run(input, cancellation.signal)).rejects.toMatchObject({
+      code: "unavailable",
+    });
   });
 });

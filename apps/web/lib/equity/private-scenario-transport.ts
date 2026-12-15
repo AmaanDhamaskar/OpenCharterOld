@@ -105,7 +105,9 @@ export async function readScenarioJson(
   activity: ScenarioActivity,
 ) {
   const membership = request.kind === "membership";
-  const path = membership ? "/rest/v1/memberships" : "/rest/v1/rpc/" + request.kind;
+  const path = membership
+    ? "/rest/v1/memberships"
+    : "/rest/v1/rpc/" + request.kind;
   const endpoint = new URL(path, url);
   if (membership) {
     endpoint.search = new URLSearchParams({

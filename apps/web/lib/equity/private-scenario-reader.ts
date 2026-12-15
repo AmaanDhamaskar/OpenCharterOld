@@ -85,7 +85,9 @@ function parse<S extends z.ZodType>(
 }
 
 function requireManagement(role: unknown, workspace_scopes: unknown) {
-  if (!getEquityPermissions({ role, workspace_scopes }).canManagePrivateScenarios)
+  if (
+    !getEquityPermissions({ role, workspace_scopes }).canManagePrivateScenarios
+  )
     throw new EquityLedgerReadError("forbidden");
 }
 
@@ -149,11 +151,22 @@ async function readManagementGrant(
 }
 
 /** List one audited page for the signed-in owner and current grant. */
-export async function listPrivateScenarios(input: unknown, signal?: AbortSignal) {
-  const { companyId, userId, afterId } = parse(listInput, input, "invalid_request");
+export async function listPrivateScenarios(
+  input: unknown,
+  signal?: AbortSignal,
+) {
+  const { companyId, userId, afterId } = parse(
+    listInput,
+    input,
+    "invalid_request",
+  );
   const selection = { companyId, userId };
   return withListDeadline(signal, async ({ signal, checkActive }) => {
-    const session = await openEquityLedgerSession(selection, signal, checkActive);
+    const session = await openEquityLedgerSession(
+      selection,
+      signal,
+      checkActive,
+    );
     const { recheckSession } = session;
     if (!recheckSession) throw new EquityLedgerReadError("unavailable");
     const activity = {
@@ -187,7 +200,8 @@ export async function listPrivateScenarios(input: unknown, signal?: AbortSignal)
 
     let previous = afterId ?? "";
     for (const scenario of scenarios) {
-      if (scenario.id <= previous) throw new EquityLedgerReadError("unavailable");
+      if (scenario.id <= previous)
+        throw new EquityLedgerReadError("unavailable");
       previous = scenario.id;
     }
 
@@ -208,13 +222,23 @@ export async function listPrivateScenarios(input: unknown, signal?: AbortSignal)
     await session.verifyBearer();
     await recheckGrant();
     activity.checkActive();
-    return { scenarios, nextAfterId: scenarios.length === pageSize ? previous : null };
+    return {
+      scenarios,
+      nextAfterId: scenarios.length === pageSize ? previous : null,
+    };
   });
 }
 
 /** Open one audited scenario and release only its immutable ledger prefix. */
-export async function openPrivateScenario(input: unknown, signal?: AbortSignal) {
-  const { companyId, userId, scenarioId } = parse(openInput, input, "invalid_request");
+export async function openPrivateScenario(
+  input: unknown,
+  signal?: AbortSignal,
+) {
+  const { companyId, userId, scenarioId } = parse(
+    openInput,
+    input,
+    "invalid_request",
+  );
   let session: Session;
   return readBoundEquityLedgerSnapshot(
     { mode: "initial", companyId, userId },
