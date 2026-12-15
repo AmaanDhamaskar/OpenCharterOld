@@ -275,7 +275,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T128](M2/M2-T128-cap-table-views.md) | Render exact cap tables by holder and class | changes_requested | `task/M2-T128-cap-table-views` | 3 | Revised task assigned at 9112902. Preserve exact ID identity across Unicode spellings on both axes. |
 | [M2-T129](M2/M2-T129-fixed-conversion-lineage.md) | Prevent duplicated fixed shares after a convertible transfer | done | `task/M2-T129-fixed-conversion-lineage` | 1 | PR #213 squash-merged at cf3a9ba. Verified no conflicting paths. Ambiguous fixed settlement fails across split successors. Full single-recipient settlement and variable terms still work. |
 | [M2-T130](M2/M2-T130-simulation-results.md) | Render simulated ownership, conversion and exit results | in_review | `task/M2-T130-simulation-results` | 1 | PR #214 at 0758aee. Hosted run 49531080634 passed. Independent round 2 assigned for post-conversion capitalization and exact ownership change components. |
-| [M2-T131](M2/M2-T131-holder-access-admin.md) | Review and decide holder access as an administrator | in_progress | `task/M2-T131-holder-access-admin` | 0 | Assigned /equity/holder-access administrator decisions and browser verification using T94. Keep T39 holder data and T35 dashboard files separate. |
+| [M2-T131](M2/M2-T131-holder-access-admin.md) | Review and decide holder access as an administrator | in_review | `task/M2-T131-holder-access-admin` | 0 | PR #215 at 9a80e7d. Hosted run 49532551274 passed. Fresh independent review assigned. |
 
 ## Local verification environment
 

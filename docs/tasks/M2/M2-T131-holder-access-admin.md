@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T131-holder-access-admin |
 | Base | milestone/M2 |
 | Depends on | T80, T81, T94, T115, T116 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Keep administrator-only data and authority out of the T39 holder page and test the decision path independently.
 
 - in_progress — Assigned /equity/holder-access administrator decisions and browser verification using T94. Keep T39 holder data and T35 dashboard files separate.
+
+- in_review — PR #215 at 9a80e7d. Hosted run 49532551274 passed. Fresh independent review assigned.
