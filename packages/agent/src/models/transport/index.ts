@@ -29,9 +29,7 @@ type ErrorCode =
   | "timeout"
   | "aborted";
 
-type TransportResult =
-  | { ok: true; value: unknown }
-  | { ok: false; code: ErrorCode };
+type JsonResult = { ok: true; value: unknown } | { ok: false; code: ErrorCode };
 
 class TransportFailure extends Error {
   readonly code: ErrorCode;
@@ -108,6 +106,7 @@ async function post(
   const agent = new Agent({ keepAlive: false, maxCachedSessions: 0 });
   try {
     return await new Promise((resolve, reject) => {
+      let receivedResponse = false;
       const outgoing = request(
         {
           agent,
@@ -124,10 +123,18 @@ async function post(
           signal,
         },
         (response) => {
+          receivedResponse = true;
           void readResponse(response).then(resolve, reject);
         },
       );
       outgoing.once("error", reject);
+      outgoing.once("close", () => {
+        if (!receivedResponse) reject(new TransportFailure("transport_failed"));
+      });
+      outgoing.once("information", () => {
+        outgoing.destroy();
+        reject(new TransportFailure("provider_status"));
+      });
       outgoing.end(body);
     });
   } finally {
@@ -140,7 +147,7 @@ export async function requestModelJson(
   task: ModelTask,
   body: string,
   cancellation?: AbortSignal,
-): Promise<TransportResult> {
+): Promise<JsonResult> {
   const deadline = performance.now() + deadlineMs;
   const controller = new AbortController();
   let stopped: "aborted" | "timeout" | undefined;

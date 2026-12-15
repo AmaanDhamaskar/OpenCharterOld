@@ -9,16 +9,16 @@ import { readModelSettings } from "../settings/index.ts";
 import { isPublicAddress, providerDestination } from "./destination.ts";
 import { requestModelJson } from "./index.ts";
 
+type RequestStub = (
+  options: RequestOptions,
+  receive: (response: IncomingMessage) => void,
+) => EventEmitter & { end: (body: string) => void };
+
 const wire = vi.hoisted(() => ({
   resolve4: vi.fn<(name: string) => Promise<string[]>>(),
   resolve6: vi.fn<(name: string) => Promise<string[]>>(),
   cancel: vi.fn(),
-  request: vi.fn<
-    (
-      options: RequestOptions,
-      receive: (response: IncomingMessage) => void,
-    ) => EventEmitter & { end: (body: string) => void }
-  >(),
+  request: vi.fn<RequestStub>(),
 }));
 
 vi.mock("node:dns/promises", () => ({
@@ -309,6 +309,22 @@ describe("model transport", () => {
       ok: false,
       code: "invalid_json",
     });
+  });
+
+  it("handles a connection closed before response headers", async () => {
+    wire.request.mockImplementation(() => {
+      const outgoing = new EventEmitter();
+      return Object.assign(outgoing, {
+        end() {
+          outgoing.emit("close");
+        },
+      });
+    });
+    expect(await requestModelJson(settings(), "default", "{}")).toEqual({
+      ok: false,
+      code: "transport_failed",
+    });
+    expect(wire.request).toHaveBeenCalledTimes(1);
   });
 
   it("redacts stream errors", async () => {
