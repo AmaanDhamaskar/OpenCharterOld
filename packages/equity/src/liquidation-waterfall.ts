@@ -1,7 +1,7 @@
 import { ExactValue, MAX_DECIMAL_DIGITS, MAX_SCALE } from "./exact-value.ts";
 
 type Money = { amount: string; currency: string };
-type PreferredTerms<Price> = Price & {
+type PreferredTerms = {
   seniority: string;
   preferenceMultiple: string;
   election: "retain" | "convert";
@@ -14,7 +14,7 @@ type PreferredTerms<Price> = Price & {
 
 type StockClass<Price> = { classId: string; outstandingShares: bigint } & (
   | { kind: "common"; preferred?: never }
-  | { kind: "preferred"; preferred: PreferredTerms<Price> }
+  | { kind: "preferred"; preferred: PreferredTerms & Price }
 );
 
 export interface WaterfallInput {
@@ -108,9 +108,8 @@ function captureFinancingPrices(
     }
     const { classId, currency: priceCurrency, amount: price } = entry;
     if (!validClassId(classId) || byClass.has(classId)) {
-      throw new TypeError(
-        "Invalid or duplicate waterfall financing price class",
-      );
+      const message = "Invalid or duplicate waterfall financing price class";
+      throw new TypeError(message);
     }
     if (priceCurrency !== currency) {
       throw new TypeError("Waterfall money must use the proceeds currency");
