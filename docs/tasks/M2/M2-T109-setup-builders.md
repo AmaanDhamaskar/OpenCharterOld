@@ -16,7 +16,7 @@ Give the T32 forms a small server-only way to construct validated native OCF set
 
 ## Scope
 
-New apps/web/lib/equity/setup-builders modules, unit tests and docs/equity-setup-builders.md. Use existing public validators. No routes, UI, SQL, shared package changes, network, authority decisions or persistence.
+New apps/web/lib/equity/setup-builders modules, unit tests and docs/equity-setup-builders.md. Use the existing validators and allow a focused packages/equity vesting-statements helper with unit tests and a narrow export through the existing @opencharter/equity/validation entry. Keep arithmetic in packages/equity. No changes to server.ts, other exports, routes, UI, SQL, network, authority decisions or persistence.
 
 Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer) and [product requirements](../../PRODUCT.md). Do not edit applied migrations, unrelated code, reviews or the build ledger.
 
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #185 at 2f6dce1. Hosted run 49489369619 passed. Fresh independent review assigned after the same head passed a rerun of the vault browser check.
 
 - changes_requested — Round 1 requires exact v2 schedule validation, one ratio per explicit target and checks against prior same-day adjustments. Queue behind T69 for the equity API.
+
+- changes_requested — Fix 1 assigned. Reuse the exact v2 schedule rules without circular imports. Reject conflicting ratio targets and existing same-day adjustments. Exclusive use of the public equity API for this fix.
