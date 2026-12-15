@@ -18,7 +18,11 @@ export function captureScenarioOpening(
   ledger: SimulationLedger | undefined,
 ) {
   if (baseline.kind === "ledger") {
-    if (typeof ledger !== "object" || ledger === null || types.isProxy(ledger)) {
+    if (
+      typeof ledger !== "object" ||
+      ledger === null ||
+      types.isProxy(ledger)
+    ) {
       throw new ScenarioTermsError(
         "Supply the exact confirmed ledger revision",
       );

@@ -434,3 +434,41 @@ it("denies issuance into an opening class on a different share basis", () => {
     message: "Simulated issuances require a new class or the reporting class",
   });
 });
+
+it("applies an exact issue price to a participation cap", () => {
+  const input = request(opening("3", "0"), {
+    kind: "priced",
+    pool: { kind: "fixed", timing: "pre-money", increaseShares: "0" },
+    round: {
+      classId: "preferred",
+      valuation: { basis: "pre-money", amount: "1" },
+      baseCash: "1",
+      checks: [],
+      remainderHolderId: "buyer",
+    },
+  });
+  input.inputs.exit = {
+    proceeds: { currency: "USD", amount: "4" },
+    payoutScale: 2,
+    classes: [
+      { classId: "common", kind: "common" },
+      {
+        classId: "preferred",
+        kind: "preferred",
+        preferred: {
+          ...preferred,
+          participation: "participating",
+          participationCapMultiple: "2",
+        },
+      },
+    ],
+  };
+  // Three cash shares at $1/3 claim $1. The $2 cap leaves $2 for common.
+  const result = run(input);
+  expect(result.financing.priceDisplay).toBe("0.33333333");
+  expect(result.waterfall?.allocations).toMatchObject([
+    { classId: "common", payoutDisplay: "2.00" },
+    { classId: "preferred", preferenceClaim: "1", payoutDisplay: "2.00" },
+  ]);
+  expect(result.waterfall?.unspentProceeds).toBe("0");
+});
