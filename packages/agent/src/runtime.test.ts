@@ -26,10 +26,10 @@ describe("offline agent runtime", () => {
   });
 
   beforeEach(() => {
-    vi.stubEnv("LANGSMITH_TRACING", "false");
-    vi.stubEnv("LANGSMITH_TRACING_V2", "false");
-    vi.stubEnv("LANGCHAIN_TRACING", "false");
-    vi.stubEnv("LANGCHAIN_TRACING_V2", "false");
+    vi.stubEnv("LANGSMITH_TRACING", undefined);
+    vi.stubEnv("LANGSMITH_TRACING_V2", undefined);
+    vi.stubEnv("LANGCHAIN_TRACING", undefined);
+    vi.stubEnv("LANGCHAIN_TRACING_V2", undefined);
     fetch.mockClear();
     vi.stubGlobal("fetch", fetch);
   });
@@ -57,7 +57,9 @@ describe("offline agent runtime", () => {
     const invoke = vi.spyOn(model, "invoke");
 
     const run = compileGraph(model).invoke({ prompt: "" });
-    await expect(run).rejects.toThrow(z.ZodError);
+    await expect(run).rejects.toMatchObject({
+      issues: [{ code: "too_small", path: ["prompt"] }],
+    });
     expect(invoke).not.toHaveBeenCalled();
   });
 
