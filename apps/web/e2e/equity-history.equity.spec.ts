@@ -10,7 +10,10 @@ const capTable = 'section[aria-label="Cap table views"]';
 const stock = 'table[aria-label="Stock"]';
 
 test.use({
-  launchOptions: { ignoreDefaultArgs: ["--disable-back-forward-cache"] },
+  launchOptions: {
+    args: ["--enable-back-forward-cache"],
+    ignoreDefaultArgs: ["--disable-back-forward-cache"],
+  },
 });
 
 const historyTest = test.extend<{

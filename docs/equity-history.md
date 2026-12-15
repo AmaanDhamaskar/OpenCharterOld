@@ -37,6 +37,7 @@ a different account and a revoked holder mapping. The production holdings
 document and its open response both specify `Cache-Control: no-store`. Chromium
 can decline to restore that combination. The test checks both headers and
 observes whether Back restores the existing document or requests a fresh one.
+The suite explicitly enables the back/forward cache in headless Chromium.
 A loopback proxy in a second browser context defers the authorized open so the
 test can require a persisted `pageshow` and check that holdings stay absent
 throughout the delay. If the production document requires a fresh request,
