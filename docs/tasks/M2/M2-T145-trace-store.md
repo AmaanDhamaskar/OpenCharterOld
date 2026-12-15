@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T145-trace-store |
 | Base | milestone/M2 |
 | Depends on | T91 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #239 at 7ad51be. Hosted run 49605552512 passed. Independent review assigned after both development launches preserved the copied modules and left the alternate store unused.
 
 - in_review — APPROVE. Hosted run 49605552512 passed. Round 1 approved. Both development launches reused the frozen dependencies with a different pnpm store path and verified that synthetic callback values stayed out of logs and traces.
+
+- done — PR #239 squash-merged at 6e2aead. Round 1 approved. Both development launches reused the frozen dependencies with a different pnpm store path and verified that synthetic callback values stayed out of logs and traces.
