@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned the isolated pnpm store mismatch in the callback privacy test on the hosted runner. Preserve full trace and header checks.
 
 - in_review — PR #239 at 7ad51be. Hosted run 49605552512 passed. Independent review assigned after both development launches preserved the copied modules and left the alternate store unused.
+
+- in_review — APPROVE. Hosted run 49605552512 passed. Round 1 approved. Both development launches reused the frozen dependencies with a different pnpm store path and verified that synthetic callback values stayed out of logs and traces.
