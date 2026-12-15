@@ -1,8 +1,7 @@
 import { once } from "node:events";
-import {
+import http, {
   createServer,
   get,
-  setGlobalProxyFromEnv,
   type IncomingHttpHeaders,
   type Server,
 } from "node:http";
@@ -190,7 +189,10 @@ afterEach(async () => {
 });
 
 describe("trusted holder replay", () => {
-  it("keeps holder replay requests off the process-wide proxy", async () => {
+  const { setGlobalProxyFromEnv } = http;
+  const proxyTest = it.skipIf(typeof setGlobalProxyFromEnv !== "function");
+
+  proxyTest("keeps holder replay off the process-wide proxy", async () => {
     let proxyRequests = 0;
     const proxy = createServer((_incoming, outgoing) => {
       proxyRequests++;
