@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T121-lifecycle-builders |
 | Base | milestone/M2 |
 | Depends on | T15, T16, T17, T69, T74, T75, T77, T89, T111 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — PR #198 round 1 requires same-day award order, trigger windows and intermediate vesting checks.
 
 - changes_requested — Assigned all three replay fixes and counterexample tests on b1e154b.
+
+- in_review — PR #198 at cc31f8d. Hosted run 49508957330 passed. Independent review 2 assigned. Check proposed order, trigger date boundaries and intermediate vesting.
