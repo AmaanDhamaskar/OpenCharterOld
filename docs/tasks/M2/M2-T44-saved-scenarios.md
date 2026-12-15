@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T44-saved-scenarios |
 | Base | milestone/M2 |
 | Depends on | T41, T43, T93, T102, T104, T124, T125, T135 |
@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Assigned named saves and explicit duplication with T125, private T104 reads, T135 paired replay and T41 controls. Do not silently replace historical inputs or replay uncertain saves. No shell or question edits.
 
 - in_review — PR #229 at a1c2eb3. Hosted run 49565404980 passed. Independent review assigned to verify historical replay, approval of separate copies, exact differences and unchanged source and ledger.
+
+- changes_requested — Review 1 requests fresh access and audit on history restoration plus compact duplicates at the form size limit.
