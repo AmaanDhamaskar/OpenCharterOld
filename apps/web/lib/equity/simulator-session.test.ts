@@ -325,12 +325,12 @@ it("denies a foreign row even when the ledger head itself belongs to the company
 
 it.each([null, "2025-09-01"])(
   "denies scope loss during a simulation on cutoff %s",
-  async (cutoff) => {
-    const { binding } = await open(cutoff);
-    const input = cutoff === null ? createSeriesAPreset() : ledgerInputs(cutoff);
+  async (date) => {
+    const { binding } = await open(date);
+    const input = date === null ? createSeriesAPreset() : ledgerInputs(date);
+    const revoked = { ...grant, workspace_scopes: [] };
     grantReads = 0;
-    membership = (read) =>
-      read <= 3 ? grant : { ...grant, workspace_scopes: [] };
+    membership = (read) => (read <= 3 ? grant : revoked);
     await expect(runSimulatorSession(binding, input)).resolves.toEqual({
       ok: false,
       code: "forbidden",
