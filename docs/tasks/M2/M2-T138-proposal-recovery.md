@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T138-proposal-recovery |
 | Base | milestone/M2 |
 | Depends on | T47, T77, T115, T116, T122, T126 |
@@ -31,3 +31,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Round 3 of T32 found no lookup after a submission leaves the pending queue. Reserve 03800 for this read only.
+
+- in_progress — Assigned 03800 and server-only historical proposal lookup. Preserve the exact original actor and grant. T32 resumes after independent approval and integration.
