@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T40-simulation-engine |
 | Base | milestone/M2 |
 | Depends on | T07, T08, T09, T10, T11, T20, T49, T50, T93, T97, T100, T101, T105, T120 |
@@ -56,3 +56,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #201 at 722ad68. Hosted run 49510747113 passed. Independent review 2 assigned. Check ledger cutoff, recorded exit class kinds and full note allocation traces.
 
 - in_review — APPROVE. Hosted run 49510747113 passed. Round 2 reproduced both published SAFE cases, note balances, class prices, pool targets and payouts. Verified the conversion cutoff and recorded preferred class type.
+
+- done — PR #201 squash-merged at 750e6c4. Round 2 reproduced both published SAFE cases, note balances, class prices, pool targets and payouts. Verified the conversion cutoff and recorded preferred class type.
