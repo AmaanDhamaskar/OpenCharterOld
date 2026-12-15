@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #252 at 746f3e6. Hosted run 49665334974 passed. Independent review assigned. Round 2 covers direct method dispatch, positional callbacks and native async context behavior.
 
 - changes_requested — Round 2 on PR #252. Array options on invoke could bypass callback denial for chat and graphs.
+
+- changes_requested — Fix 2 assigned at 746f3e6. Constrain arrays by operation, deny callback-bearing options before execution and test both paths. Correct the two pinned source links.
