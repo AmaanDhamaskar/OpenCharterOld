@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T97-waterfall-issue-prices |
 | Base | milestone/M2 |
 | Depends on | T07, T11, T50 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #171 at e7b90c5. Hosted run 49465866096 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49465866096 passed. Included exact round and SAFE issue prices. Four new cases and all fifteen T11 cases passed.
+
+- done — PR #171 squash-merged at e925bd2. Included exact round and SAFE issue prices. Four new cases and all fifteen T11 cases passed.
