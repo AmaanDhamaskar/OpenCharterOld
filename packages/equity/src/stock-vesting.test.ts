@@ -360,7 +360,29 @@ describe("restricted stock vesting", () => {
     },
   );
 
-  it("rejects a fractional acceleration recorded for whole-share terms", () => {
+  it("keeps whole issuance shares recorded fractionally after a reverse split", () => {
+    const stock = { ...issue("rsa", "10"), issuance_type: "RSA" };
+    const terms = legacyTerms("CUMULATIVE_ROUND_DOWN", ["20"]);
+    const result = accepted(
+      balances(
+        [
+          ...base,
+          terms,
+          { ...stock, vesting_terms_id: terms.id },
+          split("reverse-split", "2024-01-31", "1", "2"),
+          { ...acceleration, quantity: "1.5" },
+        ],
+        acceleration.date,
+      ),
+    );
+    expect(quantities(result.originals[0].beforeMovements)).toEqual([
+      "3.00",
+      "7.00",
+    ]);
+    expect(quantities(result.current[0].vesting)).toEqual(["1.50", "3.50"]);
+  });
+
+  it("rejects an amount that fits neither basis for whole-share terms", () => {
     const stock = { ...issue("rsa", "10"), issuance_type: "RSA" };
     const terms = legacyTerms("CUMULATIVE_ROUND_DOWN", ["20"]);
     const records = [

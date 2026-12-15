@@ -139,15 +139,16 @@ type ReplayFailure = {
   sourceId?: string;
 };
 
+function fitsPrecision(value: ExactValue, precision: bigint | undefined) {
+  return precision === undefined || precision % value.denominator === 0n;
+}
+
 function positiveQuantity(
   value: ExactValue,
   precision: bigint | undefined,
   sourceId: string,
 ) {
-  if (
-    value.compare(zero) <= 0 ||
-    (precision !== undefined && precision % value.denominator !== 0n)
-  )
+  if (value.compare(zero) <= 0 || !fitsPrecision(value, precision))
     throw new ReplayError("invalid_quantity", sourceId);
   return value;
 }
@@ -342,8 +343,12 @@ function applyAccelerations(
     );
     if (recorded.compare(zero) <= 0)
       throw new ReplayError("invalid_acceleration", id);
-    positiveQuantity(recorded, precision, id);
     const stockAmount = stockAmounts?.get(id);
+    if (
+      !fitsPrecision(recorded, precision) &&
+      (!stockAmount || !fitsPrecision(stockAmount, precision))
+    )
+      throw new ReplayError("invalid_quantity", id);
     if (stockAmount === null) continue;
     const quantity = stockAmount ?? recorded;
     while (next < scheduled.length && scheduled[next].date <= date) next++;

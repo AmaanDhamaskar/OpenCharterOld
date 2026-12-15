@@ -23,11 +23,13 @@ other restrictions can require separate evidence.
 issuance. A direct stock acceleration records shares in the basis of its security at
 the transaction's position in T16 replay order. Exact normalization divides the
 recorded quantity by the cumulative split ratio since issuance. A class split comes
-before same-day accelerations and issuances in T16 order. T18 validates the recorded
-amount against its schedule's precision policy. Exact normalization can consume a
-fraction of a rounded legacy tranche while preserving its original date and rounded
-allocation. The dated snapshot retains the original acceleration and its quantity.
-Later splits affect only the current balances.
+before same-day accelerations and issuances in T16 order. The acceleration must fit
+the schedule's precision in recorded or original share units. This allows three shares
+recorded after a two-for-one split to consume 1.5 original shares. It also preserves
+fractional quantities after reverse splits when they represent whole original shares.
+Exact normalization preserves original tranche dates and rounding. The dated snapshot
+retains the original acceleration and its quantity. Later splits affect only the
+current balances.
 
 If an acceleration refers to a retired certificate or cannot be expressed exactly
 within ten decimal places in issuance units, `beforeMovements` and descendant vesting
