@@ -17,7 +17,10 @@ issuance. It takes the event's result and balance references from those explicit
 issuances. Each issuance carries the exact OCF object ID, security ID, holder,
 date and applicable contractual fields. The event array must match replay order,
 including dependency order on the same date. T69 applies existing dated replay
-to the complete ledger plus all proposed objects at one comparison cutoff.
+to the complete ledger plus all proposed objects at one comparison cutoff. The
+builder rejects a same-day exercise or release paired with a cancellation or
+transfer of the same award when either transaction is proposed. The award engine
+can apply those operations in a different order from the displayed ledger order.
 
 | Event | Required choices and results |
 | --- | --- |
@@ -35,12 +38,17 @@ to the complete ledger plus all proposed objects at one comparison cutoff.
 The builder rejects unsupported operations, including a partial warrant
 exercise, partial convertible conversion and a replacement balance for an
 option exercise. Replay checks successor identity, amounts and supported
-continuity. Convertible replay verifies principal and stock links. The closing
-documents supply the issued stock terms and quantities. A plan pool adjustment
-records a new authorized reserve. The preview provides the resulting commitment
-and available reserve. Ledger check findings surface authorization exceptions,
-pool overdraws and missing evidence for review. A plan may have one pool adjustment
-per effective date across the approved ledger and proposal.
+continuity. Stock movements must resolve the vesting allocation of every
+successor at the movement date, even if a later event retires that successor.
+Convertible replay verifies principal and stock links. A conversion using an
+elective date range must fall between its recorded dates, including both
+endpoints. A conversion using a dated automatic trigger must occur on the
+recorded trigger date. The closing documents supply the issued stock terms and
+quantities. A plan pool adjustment records a new authorized reserve. The preview
+provides the resulting commitment and available reserve. Ledger check findings
+surface authorization exceptions, pool overdraws and missing evidence for review.
+A plan may have one pool adjustment per effective date across the approved ledger
+and proposal.
 
 ## Evidence, confirmation and handoff
 
@@ -56,8 +64,8 @@ to the exact vault versions before recording a proposal.
 Show the selected company and revision, each proposed OCF object and ordered
 transaction, the exact before and after positions, and ledger check findings.
 A failed preparation returns a fixed outcome for invalid input, a changed
-selection, replay failure, conflicting plan adjustment, inconsistent event order
-or unsupported vesting.
+selection, replay failure, conflicting plan adjustment, inconsistent event
+order, a convertible trigger date mismatch or unsupported vesting.
 Treat the returned preview as read-only. After the user confirms the displayed
 proposal, T34 calls `submitEquityProposal` with `kind: "native"`, the retained
 selection, a submission UUID, and the returned `bytes` and `evidence`. Keep those

@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  buildCapTable,
   buildOcfIndex,
   decodeOcfJsonBytes,
   previewEquityPosting,
@@ -33,11 +34,13 @@ function parseDraft(bytes: Uint8Array) {
   if (parsed.success) return parsed.data;
 }
 
-function objectsFor(event: LifecycleEvent): OcfJsonObject[] {
-  const fields: OcfJsonObject = { ...event };
+function objectsFor(event: LifecycleEvent) {
+  const fields: OcfJsonObject & { object_type: string; date: string } = {
+    ...event,
+  };
   delete fields.results;
   delete fields.balance;
-  const objects = [fields];
+  const objects: [typeof fields, ...OcfJsonObject[]] = [fields];
   if ("results" in event) {
     fields.resulting_security_ids = event.results.map(
       ({ security_id }) => security_id,
@@ -51,23 +54,124 @@ function objectsFor(event: LifecycleEvent): OcfJsonObject[] {
   return objects;
 }
 
-const retirements = new Set([
-  "TX_STOCK_TRANSFER",
-  "TX_STOCK_CANCELLATION",
-  "TX_STOCK_REPURCHASE",
-  "TX_STOCK_CONVERSION",
-  "TX_STOCK_REISSUANCE",
-  "TX_STOCK_CONSOLIDATION",
+const awardRetirements = new Set([
   "TX_EQUITY_COMPENSATION_TRANSFER",
   "TX_EQUITY_COMPENSATION_CANCELLATION",
   "TX_PLAN_SECURITY_TRANSFER",
   "TX_PLAN_SECURITY_CANCELLATION",
 ]);
 
+const awardRetentions = new Set([
+  "TX_EQUITY_COMPENSATION_EXERCISE",
+  "TX_EQUITY_COMPENSATION_RELEASE",
+  "TX_PLAN_SECURITY_EXERCISE",
+  "TX_PLAN_SECURITY_RELEASE",
+]);
+
+const stockMovements = new Set([
+  "TX_STOCK_TRANSFER",
+  "TX_STOCK_CANCELLATION",
+  "TX_STOCK_REPURCHASE",
+  "TX_STOCK_CONVERSION",
+]);
+
+const retirements = new Set([
+  ...stockMovements,
+  ...awardRetirements,
+  "TX_STOCK_REISSUANCE",
+  "TX_STOCK_CONSOLIDATION",
+]);
+
 type IndexedLedger = Extract<
   ReturnType<typeof buildOcfIndex>,
   { ok: true }
 >["value"];
+
+function hasAmbiguousAwardOrder(
+  ledger: IndexedLedger,
+  proposedIds: ReadonlySet<string>,
+) {
+  // Award replay can reorder an exercise or release ahead of retirement.
+  const retained = new Map<string, boolean>();
+  const retired = new Map<string, boolean>();
+  for (const { id, object_type, security_id, date } of ledger.transactions) {
+    const proposed = proposedIds.has(id);
+    const key = JSON.stringify([security_id, date]);
+    if (awardRetentions.has(object_type)) {
+      if (retired.has(key) && (proposed || retired.get(key))) return true;
+      retained.set(key, proposed || retained.get(key) === true);
+    } else if (awardRetirements.has(object_type)) {
+      if (retained.has(key) && (proposed || retained.get(key))) return true;
+      retired.set(key, proposed || retired.get(key) === true);
+    }
+  }
+  return false;
+}
+
+function conversionOutsideTrigger(
+  ledger: IndexedLedger,
+  events: readonly LifecycleEvent[],
+) {
+  for (const event of events) {
+    if (event.object_type !== "TX_CONVERTIBLE_CONVERSION") continue;
+
+    // The reference index has verified the trigger and its OCF schema.
+    const source = ledger.securityById(event.security_id)!.issuance;
+    const triggers = source.conversion_triggers as readonly OcfJsonObject[];
+    const trigger = triggers.find(
+      ({ trigger_id }) => trigger_id === event.trigger_id,
+    )!;
+    const { type, start_date, end_date, trigger_date } = trigger;
+    if (
+      (type === "ELECTIVE_IN_RANGE" &&
+        (event.date < (start_date as string) ||
+          event.date > (end_date as string))) ||
+      (type === "AUTOMATIC_ON_DATE" && event.date !== trigger_date)
+    )
+      return event.id;
+  }
+}
+
+function validateStockMovements(
+  prior: readonly Readonly<OcfJsonObject>[],
+  batches: readonly ReturnType<typeof objectsFor>[],
+) {
+  const prefix = [...prior];
+  for (const [transaction, ...successors] of batches) {
+    prefix.push(transaction, ...successors);
+    if (!stockMovements.has(transaction.object_type) || successors.length === 0)
+      continue;
+
+    // Later events can consume a successor or hide an earlier allocation issue.
+    const checkpoint = buildCapTable(
+      prefix,
+      transaction.date,
+      "include-available-reserves",
+    );
+    if (!checkpoint.ok)
+      return { ok: false, code: "replay_failed", failure: checkpoint } as const;
+    if (!checkpoint.value.vesting.ok)
+      return {
+        ok: false,
+        code: "replay_failed",
+        failure: checkpoint.value.vesting,
+      } as const;
+
+    const successorIds = new Set(
+      successors.map(({ security_id }) => security_id),
+    );
+    const unresolved = checkpoint.value.vesting.value.current.find(
+      ({ position, vesting }) =>
+        successorIds.has(position.securityId) && vesting.kind === "unresolved",
+    );
+    if (unresolved?.vesting.kind === "unresolved")
+      return {
+        ok: false,
+        code: "unsupported_vesting",
+        sourceId: unresolved.vesting.sourceId,
+      } as const;
+  }
+}
 
 function validateVestingSources(
   ledger: IndexedLedger,
@@ -143,7 +247,8 @@ export function prepareNativeLifecycle(
   )
     return { ok: false, code: "changed" } as const;
 
-  const objects = draft.events.flatMap(objectsFor);
+  const batches = draft.events.map(objectsFor);
+  const objects = batches.flat();
   if (
     objects.some(
       (record) =>
@@ -188,24 +293,36 @@ export function prepareNativeLifecycle(
   if (eventIds.some((id, index) => id !== ordered[index]))
     return { ok: false, code: "event_order" } as const;
 
-  if (
-    draft.events.some(
-      ({ object_type }) =>
-        object_type === "TX_VESTING_START" ||
-        object_type === "TX_VESTING_ACCELERATION",
-    )
-  ) {
-    const indexed = buildOcfIndex(preview.objects, preview.asOf);
-    if (!indexed.ok)
-      return { ok: false, code: "replay_failed", failure: indexed } as const;
-    const eventId = validateVestingSources(indexed.value, proposedIds);
-    if (eventId)
-      return {
-        ok: false,
-        code: "unsupported_vesting",
-        sourceId: eventId,
-      } as const;
-  }
+  const indexed = buildOcfIndex(preview.objects, preview.asOf);
+  if (!indexed.ok)
+    return { ok: false, code: "replay_failed", failure: indexed } as const;
+  if (hasAmbiguousAwardOrder(indexed.value, proposedIds))
+    return { ok: false, code: "event_order" } as const;
+
+  const invalidConversion = conversionOutsideTrigger(
+    indexed.value,
+    draft.events,
+  );
+  if (invalidConversion)
+    return {
+      ok: false,
+      code: "conversion_trigger_date_mismatch",
+      sourceId: invalidConversion,
+    } as const;
+
+  const eventId = validateVestingSources(indexed.value, proposedIds);
+  if (eventId)
+    return {
+      ok: false,
+      code: "unsupported_vesting",
+      sourceId: eventId,
+    } as const;
+
+  const movementFailure = validateStockMovements(
+    preview.objects.slice(0, ledger.objects.length),
+    batches,
+  );
+  if (movementFailure) return movementFailure;
 
   for (const { after } of preview.effects.securities) {
     if (after?.kind === "stock" && after.vesting?.kind === "unresolved")

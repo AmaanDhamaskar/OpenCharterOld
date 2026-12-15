@@ -290,6 +290,53 @@ it("replays an option exercise through the surviving award and stock issuance", 
   expect(result.preview.effects.plans).toEqual([]);
 });
 
+it("rejects either order of a same-day exercise and retirement of one award", () => {
+  const exercise = {
+    id: "exercise",
+    object_type: "TX_EQUITY_COMPENSATION_EXERCISE",
+    date: second,
+    security_id: "option",
+    quantity: "3",
+    results: [stock("exercised", "3", second)],
+  } satisfies Event;
+  const cancel = {
+    id: "cancel",
+    object_type: "TX_EQUITY_COMPENSATION_CANCELLATION",
+    date: second,
+    security_id: "option",
+    quantity: "17",
+    reason_text: "Recorded cancellation of the remaining options.",
+  } satisfies Event;
+
+  for (const events of [[cancel, exercise], [exercise, cancel]]) {
+    expect(prepare(snapshot(option), events)).toEqual({
+      ok: false,
+      code: "event_order",
+    });
+  }
+
+  const { results, ...exerciseFields } = exercise;
+  const exerciseRecord = {
+    ...exerciseFields,
+    resulting_security_ids: [results[0]!.security_id],
+  };
+  expect(
+    prepare(snapshot(option, exerciseRecord, ...results), [cancel]),
+  ).toEqual({ ok: false, code: "event_order" });
+
+  const earlierExercise = {
+    ...exercise,
+    date: first,
+    results: [stock("exercised", "3", first)],
+  };
+  const result = accepted(prepare(snapshot(option), [earlierExercise, cancel]));
+  expect(result.preview.transactionIds).toEqual([
+    "exercise",
+    "issue-exercised",
+    "cancel",
+  ]);
+});
+
 it("replays a partial cancellation without an implicit return to the pool", () => {
   const event = {
     id: "cancel",
@@ -355,6 +402,67 @@ it("retires convertible principal and records the explicit closing stock", () =>
   ]);
 });
 
+it("checks inclusive elective convertible trigger boundaries and the selected automatic date", () => {
+  const start = "2024-02-27";
+  const end = "2024-02-28";
+  const conversionRight = note.conversion_triggers[0]!.conversion_right;
+  const rangedNote = {
+    ...note,
+    date: "2024-02-26",
+    conversion_triggers: [
+      ...note.conversion_triggers,
+      {
+        trigger_id: "window",
+        type: "ELECTIVE_IN_RANGE",
+        start_date: start,
+        end_date: end,
+        conversion_right: conversionRight,
+      },
+      {
+        trigger_id: "automatic",
+        type: "AUTOMATIC_ON_DATE",
+        trigger_date: end,
+        conversion_right: conversionRight,
+      },
+    ],
+  };
+  const ledger = snapshot(rangedNote);
+  const conversion = (date: string, trigger_id: string): Event => ({
+    id: "convert-note",
+    object_type: "TX_CONVERTIBLE_CONVERSION",
+    date,
+    security_id: "note",
+    trigger_id,
+    reason_text: "Recorded closing.",
+    results: [stock("converted", "12", date)],
+  });
+
+  for (const event of [
+    conversion(start, "window"),
+    conversion(end, "window"),
+    conversion(end, "automatic"),
+  ]) {
+    const result = accepted(prepare(ledger, [event]));
+    expect(result.preview.effects.securities).toMatchObject([
+      { id: "converted", after: { shares: "12" } },
+      { id: "note", after: null },
+    ]);
+  }
+
+  for (const event of [
+    conversion(rangedNote.date, "window"),
+    conversion(first, "window"),
+    conversion(start, "automatic"),
+    conversion(first, "automatic"),
+  ]) {
+    expect(prepare(ledger, [event])).toEqual({
+      ok: false,
+      code: "conversion_trigger_date_mismatch",
+      sourceId: event.id,
+    });
+  }
+});
+
 it("starts v1 vesting on the chosen condition and accelerates only the recorded shares", () => {
   const rsa = {
     ...stock("scheduled", "10"),
@@ -397,6 +505,47 @@ it("starts v1 vesting on the chosen condition and accelerates only the recorded 
       before: { vesting: { vestedShares: "0", unvestedShares: "10" } },
       after: { vesting: { vestedShares: "4", unvestedShares: "6" } },
     },
+  ]);
+});
+
+it("rejects an intermediate unresolved stock allocation even when both successors retire", () => {
+  const partial = {
+    ...transfer,
+    quantity: "4",
+    results: [stock("recipient", "4", second, "holder-b")],
+    balance: stock("balance", "6", second),
+  } satisfies Event;
+  const retire = (security_id: string, quantity: string): Event => ({
+    id: "retire-" + security_id,
+    object_type: "TX_STOCK_CANCELLATION",
+    date: second,
+    security_id,
+    quantity,
+    reason_text: "Recorded cancellation of the entire lot.",
+  });
+  const events = [partial, retire("balance", "6"), retire("recipient", "4")];
+  const restricted = {
+    ...stock("source", "10"),
+    issuance_type: "RSA",
+    vestings: [
+      { date: first, amount: "5" },
+      { date: "2025-02-28", amount: "5" },
+    ],
+  };
+
+  expect(prepare(snapshot(restricted), events)).toEqual({
+    ok: false,
+    code: "unsupported_vesting",
+    sourceId: partial.id,
+  });
+
+  const fullyVested = {
+    ...restricted,
+    vestings: [{ date: first, amount: "10" }],
+  };
+  const result = accepted(prepare(snapshot(fullyVested), events));
+  expect(result.preview.effects.securities).toMatchObject([
+    { id: "source", before: { shares: "10" }, after: null },
   ]);
 });
 
