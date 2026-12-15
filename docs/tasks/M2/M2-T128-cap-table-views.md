@@ -42,3 +42,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #211 at b76d68e. Hosted run 49526929234 passed. Round 2 assigned. Verify individual positions on incompatible bases and stable IDs for reserved labels.
 
 - changes_requested — Round 2 passed mixed units and exact name collisions. Whitespace-equivalent and blank names still need distinct labels.
+
+- changes_requested — Fix 2 assigned at b76d68e. Handle normalized and empty labels with stable readable identifiers, including differences in whitespace within the IDs themselves. Preserve mixed-class checks.
