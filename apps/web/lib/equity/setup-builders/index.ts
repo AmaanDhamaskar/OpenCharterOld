@@ -1,9 +1,9 @@
 import "server-only";
 
-import { ExactValue } from "@opencharter/equity";
-import { buildOcfIndex, decodeOcfJsonBytes } from "@opencharter/equity/server";
+import { decodeOcfJsonBytes } from "@opencharter/equity/server";
 import {
   validateOcfObject,
+  validateVestingConditionTemplate,
   validateVestingStatementTemplate,
 } from "@opencharter/equity/validation";
 import { types } from "node:util";
@@ -19,10 +19,6 @@ export type { EquitySetupRecord } from "./contracts";
 type BoundLedger = Awaited<ReturnType<typeof readBoundEquityLedger>>;
 type LedgerPayload = BoundLedger["snapshot"]["objects"][number]["payload"];
 type SetupTarget = "ISSUER" | "STOCK_CLASS" | "STOCK_PLAN" | "STAKEHOLDER";
-type ConditionTerms = Extract<
-  EquitySetupRecord,
-  { vesting_conditions: unknown }
->;
 
 const messages = {
   invalid_input: "The Equity setup input is invalid or unsupported.",
@@ -72,128 +68,29 @@ function parseBatch(input: unknown): EquitySetupRecord[] {
     if (!ocf.ok) throw new EquitySetupError("invalid_input");
     const result = setupRecord.safeParse(ocf.value);
     if (!result.success) throw new EquitySetupError("invalid_input");
-    if (
-      result.data.object_type === "VESTING_TERMS" &&
-      "statements" in result.data &&
-      !validateVestingStatementTemplate(ocf.value).ok
-    ) {
-      throw new EquitySetupError("conflicting_input");
+    if (result.data.object_type === "VESTING_TERMS") {
+      if ("statements" in result.data) {
+        if (!validateVestingStatementTemplate(ocf.value).ok)
+          throw new EquitySetupError("conflicting_input");
+      } else {
+        const starts = result.data.vesting_conditions.filter(
+          ({ trigger }) => trigger.type === "VESTING_START_DATE",
+        );
+        if (starts.length !== 1)
+          throw new EquitySetupError("conflicting_input");
+        const validated = validateVestingConditionTemplate(ocf.value);
+        if (!validated.ok) {
+          throw new EquitySetupError(
+            validated.code === "missing_reference"
+              ? "invalid_reference"
+              : "conflicting_input",
+          );
+        }
+      }
     }
     records.push(result.data);
   }
   return records;
-}
-
-function checkConditionSchedule(terms: ConditionTerms) {
-  let starts = 0;
-  let installments = 0;
-  for (const condition of terms.vesting_conditions) {
-    const { trigger } = condition;
-    if (trigger.type === "VESTING_START_DATE") starts++;
-    installments +=
-      trigger.type === "VESTING_SCHEDULE_RELATIVE"
-        ? trigger.period.occurrences
-        : 1;
-
-    if (trigger.type === "VESTING_SCHEDULE_RELATIVE") {
-      const { length, occurrences, cliff_installment } = trigger.period;
-      if (
-        (length === 0 && occurrences > 1) ||
-        (cliff_installment ?? 0) > occurrences ||
-        (trigger.period.type === "MONTHS" && length * occurrences > 119_999)
-      ) {
-        throw new EquitySetupError("conflicting_input");
-      }
-    }
-
-    if ("portion" in condition) {
-      const numerator = ExactValue.fromDecimal(condition.portion.numerator);
-      const denominator = ExactValue.fromDecimal(condition.portion.denominator);
-      if (numerator.compare(denominator) > 0) {
-        throw new EquitySetupError("conflicting_input");
-      }
-    } else if (
-      terms.allocation_type !== "FRACTIONAL" &&
-      ExactValue.fromDecimal(condition.quantity).denominator !== 1n
-    ) {
-      throw new EquitySetupError("conflicting_input");
-    }
-  }
-  if (starts !== 1 || installments > 10_000) {
-    throw new EquitySetupError("conflicting_input");
-  }
-}
-
-function checkConditionDependencies(terms: ConditionTerms) {
-  const conditions = terms.vesting_conditions;
-  const parents = new Map(conditions.map(({ id }) => [id, new Set<string>()]));
-  const fixedDates = new Map<string, string>();
-  // Both successor lists and relative anchors create replay dependencies.
-  for (const { id, trigger, next_condition_ids } of conditions) {
-    for (const next of next_condition_ids) parents.get(next)!.add(id);
-    if (trigger.type === "VESTING_SCHEDULE_RELATIVE") {
-      parents.get(id)!.add(trigger.relative_to_condition_id);
-    } else if (trigger.type === "VESTING_SCHEDULE_ABSOLUTE") {
-      fixedDates.set(id, trigger.date);
-    }
-  }
-
-  const start = conditions.find(
-    ({ trigger }) => trigger.type === "VESTING_START_DATE",
-  )!;
-  const ancestors = new Map<string, Set<string>>();
-  for (const { id, trigger } of conditions) {
-    const reachable = new Set<string>();
-    const pending = [...parents.get(id)!];
-    const date = fixedDates.get(id);
-    while (pending.length) {
-      const parent = pending.pop()!;
-      if (reachable.has(parent)) continue;
-      reachable.add(parent);
-      const prerequisiteDate = fixedDates.get(parent);
-      // Pinned civil dates sort chronologically as YYYY-MM-DD strings.
-      if (
-        date !== undefined &&
-        prerequisiteDate !== undefined &&
-        prerequisiteDate > date
-      ) {
-        throw new EquitySetupError("conflicting_input");
-      }
-      pending.push(...parents.get(parent)!);
-    }
-    ancestors.set(id, reachable);
-
-    if (
-      trigger.type === "VESTING_SCHEDULE_RELATIVE" &&
-      trigger.period.type === "MONTHS" &&
-      trigger.period.day_of_month ===
-        "VESTING_START_DAY_OR_LAST_DAY_OF_MONTH" &&
-      !reachable.has(start.id)
-    ) {
-      throw new EquitySetupError("conflicting_input");
-    }
-  }
-
-  const zero = ExactValue.fromInteger(0n);
-  const paying = conditions.filter((condition) => {
-    const amount =
-      "portion" in condition ? condition.portion.numerator : condition.quantity;
-    return ExactValue.fromDecimal(amount).compare(zero) > 0;
-  });
-  for (const condition of paying) {
-    if (
-      "portion" in condition &&
-      condition.portion.remainder &&
-      paying.some(
-        ({ id }) =>
-          id !== condition.id &&
-          !ancestors.get(condition.id)!.has(id) &&
-          !ancestors.get(id)!.has(condition.id),
-      )
-    ) {
-      throw new EquitySetupError("conflicting_input");
-    }
-  }
 }
 
 function adjustmentKey(record: EquitySetupRecord | LedgerPayload) {
@@ -223,7 +120,6 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
   const objects = new Map<string, EquitySetupRecord | LedgerPayload>();
   const securities = new Set<string>();
   const adjustments = new Set<string>();
-  let issuer: EquitySetupRecord | LedgerPayload | undefined;
   let issuerCount = 0;
   for (const row of snapshot.objects) {
     if (
@@ -237,10 +133,7 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
     objects.set(row.ocf_id, row.payload);
     const key = adjustmentKey(row.payload);
     if (key !== undefined) adjustments.add(key);
-    if (row.object_type === "ISSUER") {
-      issuer = row.payload;
-      issuerCount++;
-    }
+    if (row.object_type === "ISSUER") issuerCount++;
     if (
       issuanceTypes.has(row.object_type) &&
       typeof row.payload.security_id === "string"
@@ -256,31 +149,10 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
       throw new EquitySetupError("identifier_conflict");
     }
     objects.set(record.id, record);
-    if (record.object_type === "ISSUER") {
-      issuer = record;
-      issuerCount++;
-    }
+    if (record.object_type === "ISSUER") issuerCount++;
   }
-  if (issuerCount !== 1 || !issuer) {
+  if (issuerCount !== 1) {
     throw new EquitySetupError("issuer_conflict");
-  }
-
-  const conditionTerms = records.filter(
-    (record) =>
-      record.object_type === "VESTING_TERMS" && "vesting_conditions" in record,
-  );
-  if (conditionTerms.length) {
-    conditionTerms.forEach(checkConditionSchedule);
-    // T15 checks duplicate condition IDs, missing edges and cycles.
-    const indexed = buildOcfIndex([issuer, ...conditionTerms], "9999-12-31");
-    if (!indexed.ok) {
-      throw new EquitySetupError(
-        indexed.code === "missing_reference"
-          ? "invalid_reference"
-          : "conflicting_input",
-      );
-    }
-    conditionTerms.forEach(checkConditionDependencies);
   }
 
   function requireTarget(id: string, type: SetupTarget, date?: string) {

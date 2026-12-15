@@ -3,6 +3,7 @@ import type { buildOcfIndex } from "./ocf/reference-index.ts";
 import { compareText, orderByDependencies } from "./ocf/replay-order.ts";
 import {
   addDependency,
+  OcfRelationshipError,
   recordField,
   textField,
   textList,
@@ -61,7 +62,11 @@ const failureMessages = {
 } as const;
 
 type FailureCode = keyof typeof failureMessages;
-type Failure = { ok: false; code: FailureCode; message: string };
+type Failure<Code extends string = FailureCode> = {
+  ok: false;
+  code: Code;
+  message: string;
+};
 
 class VestingConditionError extends Error {
   readonly code: FailureCode;
@@ -494,12 +499,32 @@ function resolveVestingPriorityConflicts(
   }
 }
 
-function scheduleInstallments(
-  issuance: OcfIssuance,
+function prepareSchedule(
   graph: VestingGraph,
-  conditions: ReadonlyMap<JsonFields, Condition>,
-  start: JsonFields | undefined,
+  allocation: VestingAllocation,
+  recorded: ReadonlyMap<string, OcfTransaction>,
+  issuanceDate?: string,
 ) {
+  const conditions = readConditions(graph, recorded, allocation);
+  const start = checkScheduleDependencies(graph, conditions);
+  const preferred = preferredConditionOrder(graph);
+  const evaluation = orderByDependencies(preferred, graph.prerequisites)!;
+  const dateError = validateVestingDates(
+    issuanceDate,
+    evaluation,
+    graph.prerequisites,
+    conditions,
+    start,
+  );
+  if (dateError) reject(dateError);
+  return { conditions, start, preferred, evaluation };
+}
+
+function scheduleInstallments(
+  graph: VestingGraph,
+  schedule: ReturnType<typeof prepareSchedule>,
+) {
+  const { conditions, start, preferred, evaluation } = schedule;
   const dated: DatedInstallment[] = [];
   const unresolved: UnresolvedInstallment[] = [];
   const completions = new Map<JsonFields, DatedInstallment>();
@@ -508,16 +533,6 @@ function scheduleInstallments(
     DatedInstallment,
     Set<DatedInstallment>
   >();
-  const preferred = preferredConditionOrder(graph);
-  const evaluation = orderByDependencies(preferred, graph.prerequisites)!;
-  const dateError = validateVestingDates(
-    issuance.date,
-    evaluation,
-    graph.prerequisites,
-    conditions,
-    start,
-  );
-  if (dateError) reject(dateError);
   const ranks = new Map(preferred.map((fields, rank) => [fields, rank]));
   for (const fields of evaluation) {
     const condition = conditions.get(fields)!;
@@ -665,13 +680,13 @@ function resolve(
   ) {
     reject("invalid_quantity");
   }
-  const conditions = readConditions(
+  const schedule = prepareSchedule(
     graph,
-    recordedConditions(snapshot, issuance.security_id),
     allocation,
+    recordedConditions(snapshot, issuance.security_id),
+    issuance.date,
   );
-  const start = checkScheduleDependencies(graph, conditions);
-  const installments = scheduleInstallments(issuance, graph, conditions, start);
+  const installments = scheduleInstallments(graph, schedule);
   return {
     securityId: issuance.security_id,
     issuanceId: issuance.id,
@@ -680,6 +695,39 @@ function resolve(
     grantQuantity,
     ...allocate(allocation, grantQuantity, installments),
   };
+}
+
+function vestingFailure(error: unknown): Failure {
+  if (error instanceof VestingConditionError)
+    return { ok: false, code: error.code, message: error.message };
+  if (error instanceof RangeError) {
+    return {
+      ok: false,
+      code: "calculation_limit",
+      message: failureMessages.calculation_limit,
+    };
+  }
+  throw error;
+}
+
+/** Check an OCF schema-validated v1 template before any grant uses it. */
+export function validateVestingConditionTemplate(
+  terms: JsonFields,
+): { ok: true } | Failure<FailureCode | OcfRelationshipError["code"]> {
+  try {
+    if (terms.object_type !== "VESTING_TERMS" || !terms.vesting_conditions)
+      reject("unsupported_terms");
+    const graph = indexVestingReferences(terms);
+    if (graph.version !== 1) reject("unsupported_terms");
+    const allocation = textField(terms, "allocation_type");
+    if (!isVestingAllocation(allocation)) reject("invalid_allocation");
+    prepareSchedule(graph, allocation, new Map());
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof OcfRelationshipError)
+      return { ok: false, code: error.code, message: error.message };
+    return vestingFailure(error);
+  }
 }
 
 /** Resolve a single security using a validated, cutoff-scoped T15 snapshot. */
@@ -699,16 +747,6 @@ export function resolveVestingConditions(
     if (!terms) reject("missing_terms");
     return { ok: true, value: resolve(snapshot, issuance, terms) };
   } catch (error) {
-    if (error instanceof VestingConditionError) {
-      return { ok: false, code: error.code, message: error.message };
-    }
-    if (error instanceof RangeError) {
-      return {
-        ok: false,
-        code: "calculation_limit",
-        message: failureMessages.calculation_limit,
-      };
-    }
-    throw error;
+    return vestingFailure(error);
   }
 }

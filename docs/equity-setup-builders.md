@@ -69,9 +69,12 @@ A monthly condition using `VESTING_START_DAY_OR_LAST_DAY_OF_MONTH` needs a
 dependency path from the start condition. A condition with a positive remainder
 portion needs a dependency path to or from every other condition with a positive
 quantity or portion. Both `next_condition_ids` and relative anchors form dependency
-edges. A fixed-date condition must fall on or after every fixed-date prerequisite,
-including prerequisites reached through intermediate conditions. The OCF bytes
-retain the condition order and each priority list exactly as entered.
+edges. The equity engine checks that all dependencies can be satisfied on the
+supported calendar before setup emits proposal bytes. A fixed successor must allow
+enough time for a relative prerequisite to finish. Two 20-day installments anchored
+on June 30 complete on August 9, so a July 31 successor is too early. Unrecorded
+vesting starts remain unresolved until a grant supplies the relevant dates. The
+OCF bytes retain the condition order and each priority list exactly as entered.
 
 For a reusable v2 option template, supply ordered `statements` with consecutive orders
 starting at one. Supported choices include scheduled, milestone and event-gated

@@ -744,6 +744,63 @@ describe("native stock vesting terms", () => {
     },
   );
 
+  it.each([
+    {
+      period: { type: "DAYS", length: 20, occurrences: 2 },
+      tooEarly: "2024-07-31",
+      completion: "2024-08-09",
+    },
+    {
+      period: { type: "MONTHS", length: 1, occurrences: 2, day_of_month: "31" },
+      tooEarly: "2024-08-30",
+      completion: "2024-08-31",
+    },
+  ])(
+    "requires a fixed successor to wait for all $period.type installments",
+    ({ period, tooEarly, completion }) => {
+      const anchor = {
+        id: "rsa-fixed-anchor",
+        quantity: "0",
+        next_condition_ids: [],
+        trigger: { type: "VESTING_SCHEDULE_ABSOLUTE", date: "2024-06-30" },
+      };
+      const relative = {
+        id: "rsa-relative",
+        quantity: "0",
+        next_condition_ids: ["rsa-fixed-successor"],
+        trigger: {
+          type: "VESTING_SCHEDULE_RELATIVE",
+          relative_to_condition_id: anchor.id,
+          period,
+        },
+      };
+      function inputWithSuccessorDate(date: string) {
+        return [
+          issuer,
+          {
+            ...stockTerms,
+            vesting_conditions: [
+              {
+                id: "rsa-fixed-successor",
+                quantity: "0",
+                next_condition_ids: [],
+                trigger: { type: "VESTING_SCHEDULE_ABSOLUTE", date },
+              },
+              relative,
+              ...stockTerms.vesting_conditions,
+              anchor,
+            ],
+          },
+        ];
+      }
+
+      reject(empty, inputWithSuccessorDate(tooEarly), "conflicting_input");
+      const input = inputWithSuccessorDate(completion);
+      const { bytes } = buildEquitySetupProposal(empty, input);
+      expect(decode(bytes)).toEqual(input);
+    },
+  );
+
   it("requires a positive remainder to be ordered with other payments", () => {
     const fixed = {
       id: "rsa-fixed",
