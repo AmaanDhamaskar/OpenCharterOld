@@ -53,3 +53,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 922909a. Take the company lock before the membership lock, keep exact authority checks and add a synchronized two-session regression. Scope includes the isolated scripts/db test and required CI registration.
 
 - in_review — PR #253 at fe352de. Hosted run 49666647237 passed. Independent review assigned. Round 2 checks company-first lock order, live grant enforcement and the concurrency test.
+
+- in_review — APPROVE. Hosted run 49666647237 passed. Round 2 approved. Verified live grant, tenant, session and retry checks and the synchronized revocation regression.
