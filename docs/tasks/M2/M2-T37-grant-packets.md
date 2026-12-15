@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #233 at 1d67d0a. Hosted run 49575524219 passed. Fresh review assigned for exact source and party bindings, current admin checks and safe unavailable signature handoff.
 
 - changes_requested — Review 1 requests plain-language pending vesting terms, aligned future-date eligibility and exact adapter payload and retry assertions. Fix queued.
+
+- changes_requested — Fix 1 assigned on PR #233 at 1d67d0a. Align eligibility, explain contingent vesting and verify the exact disabled handoff payload and repeat key.
