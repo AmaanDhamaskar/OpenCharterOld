@@ -10,9 +10,8 @@ import {
   type ImportCode,
 } from "../../../../lib/equity/import-contract";
 
-type Notice =
-  | { code: ImportCode; submissionId?: string }
-  | { requestId: string };
+type FailureNotice = { code: ImportCode; submissionId?: string };
+type Notice = FailureNotice | { requestId: string };
 
 export function ImportForm({
   digest,
@@ -193,7 +192,7 @@ export function ImportForm({
         )}
       </div>
       {canReview && (requestId || code === "uncertain") && (
-        <Link href="/equity/review" prefetch={false} className="oc-button w-fit">
+        <Link href="/equity/review" prefetch={false} className="oc-button">
           Open posting review
         </Link>
       )}

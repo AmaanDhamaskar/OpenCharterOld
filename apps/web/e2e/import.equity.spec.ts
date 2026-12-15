@@ -99,20 +99,17 @@ for (const decision of ["approve", "reject"] as const) {
       .getByText("TX_STOCK_ISSUANCE lumen-tx-issue-founder-a", { exact: true })
       .click();
     await expect(review.getByText(new RegExp(exactPrice, "u"))).toBeVisible();
-    await page
-      .getByRole("radio", {
-        name: decision === "approve" ? /Approve and post/u : /Reject and close/u,
-      })
-      .check();
+    const choice =
+      decision === "approve" ? /Approve and post/u : /Reject and close/u;
+    await page.getByRole("radio", { name: choice }).check();
     await page.getByRole("button", { name: "Confirm decision" }).click();
-    await expect(
-      page.getByText(
-        decision === "approve"
-          ? "Posting confirmed. Ledger revision 1."
-          : "Rejection recorded.",
-        { exact: true },
-      ),
-    ).toBeVisible({ timeout: 40_000 });
+    const outcome =
+      decision === "approve"
+        ? "Posting confirmed. Ledger revision 1."
+        : "Rejection recorded.";
+    await expect(page.getByText(outcome, { exact: true })).toBeVisible({
+      timeout: 40_000,
+    });
 
     expect(
       authEnvironment.query(`

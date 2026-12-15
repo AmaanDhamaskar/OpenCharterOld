@@ -25,7 +25,10 @@ export class ImportUploadError extends Error {
   }
 }
 
-async function readBytes(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
+async function readBytes(
+  body: ReadableStream<Uint8Array>,
+  signal: AbortSignal,
+) {
   const reader = body.getReader();
   let bytes = Buffer.alloc(16 * 1024);
   let total = 0;
@@ -78,8 +81,7 @@ export async function readImportUpload(request: Request, signal: AbortSignal) {
     offset += size;
     return { name, bytes: bytes.subarray(start, offset) };
   });
-  if (offset !== bytes.byteLength)
-    throw new ImportUploadError("invalid_request");
+  if (offset !== bytes.byteLength) throw new ImportUploadError("invalid_request");
 
   const decoded = decodeOcfPackage(files);
   if (!decoded.ok) throw new ImportUploadError("invalid_package");
