@@ -53,3 +53,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Revised task assigned at cbc031e on PR #233. Reuse the direct-stock schedule from T36 and verify the rendered restricted-stock packet.
 
 - in_review — PR #233 at 8957254. Hosted run 49590929438 passed. Round 4 assigned. Verify that the original stock lot’s schedule is rendered and bound to the reviewed draft, including one share on July 1 and three on August 1.
+
+- in_review — APPROVE. Hosted run 49590929438 passed. Round 4 approved. Verified the four-share original lot and the 12-option expiry case in the draft. The administrator reviews exact source and recipient bindings. M4 owns recorded signature approval and dispatch.
