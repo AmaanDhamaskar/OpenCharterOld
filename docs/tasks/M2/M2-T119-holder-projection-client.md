@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T119-holder-projection-client |
 | Base | milestone/M2 |
 | Depends on | T38, T57, T94, T107 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #194 at 9067b6f. Hosted run 49500649707 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49500649707 passed. Confirmed same holder binding on both sides of the private read, exact position quantities and removal of private IDs before release.
+
+- done — PR #194 squash-merged at fc9a5b6. Confirmed same holder binding on both sides of the private read, exact position quantities and removal of private IDs before release.
