@@ -30,7 +30,8 @@ type ScenarioRequest =
         | "review_scenario_share"
         | "approve_scenario_share"
         | "revoke_scenario_share"
-        | "read_scenario_share_receipt";
+        | "read_scenario_share_receipt"
+        | "read_equity_workspace_grant";
       body: string;
       byteLimit: number;
       onDispatch?: () => void;

@@ -89,6 +89,8 @@ const fetchMock = vi.fn<typeof fetch>();
 const beforeMembershipResponse = vi.fn<() => void>();
 const beforeBearerVerification = vi.fn<() => void>();
 const beforeWorkspaceVerification = vi.fn<() => void>();
+const beforeWorkspaceGrantRead = vi.fn<() => void>();
+const workspaceGrantRead = "read_equity_workspace_grant";
 let actor: typeof owner;
 let grant: {
   company_id: string;
@@ -140,11 +142,15 @@ function defaultRpc(operation: string) {
   }
 }
 
-function calls() {
+function rpcCalls() {
   return fetchMock.mock.calls.flatMap(([url, init]) => {
     const operation = String(url).split("/rpc/")[1];
     return operation ? [{ operation, init }] : [];
   });
+}
+
+function calls() {
+  return rpcCalls().filter(({ operation }) => operation !== workspaceGrantRead);
 }
 
 function operations() {
@@ -195,7 +201,14 @@ beforeEach(() => {
       beforeMembershipResponse();
       return response;
     }
-    return rpc(endpoint.pathname.split("/").at(-1) ?? "");
+    const operation = endpoint.pathname.split("/").at(-1) ?? "";
+    if (operation === workspaceGrantRead) {
+      beforeWorkspaceGrantRead();
+      return actor.companyId === companyId
+        ? json(grant)
+        : new Response(null, { status: 403 });
+    }
+    return rpc(operation);
   });
 });
 
@@ -210,11 +223,22 @@ describe("scenario share management", () => {
       status: "verified",
       receipt: pending,
     });
-    expect(operations()).toEqual([
+    const [beforeWrite, write, verification, beforeRelease] = rpcCalls();
+    expect(rpcCalls().map(({ operation }) => operation)).toEqual([
+      workspaceGrantRead,
       "request_scenario_share",
       "read_scenario_share_receipt",
+      workspaceGrantRead,
     ]);
-    const [write, verification] = calls();
+    for (const { init } of [beforeWrite, beforeRelease]) {
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        p_company_id: owner.companyId,
+        p_actor_id: owner.userId,
+        p_membership_id: owner.membershipId,
+        p_membership_updated_at: updated,
+      });
+    }
     expect(JSON.parse(String(write.init?.body))).toEqual({
       p_company_id: owner.companyId,
       p_membership_id: owner.membershipId,
@@ -228,7 +252,7 @@ describe("scenario share management", () => {
       p_recipient_membership_updated_at: scope.recipient_membership_updated_at,
       p_expires_at: scope.expires_at,
     });
-    for (const { init } of [write, verification]) {
+    for (const { init } of [beforeWrite, write, verification, beforeRelease]) {
       expect(init).toMatchObject({ redirect: "error", cache: "no-store" });
       const headers = new Headers(init?.headers);
       expect(headers.get("authorization")).toBe(bearer);
@@ -427,6 +451,64 @@ describe("scenario share management", () => {
         "read_scenario_share_receipt",
       ]);
     });
+  });
+
+  it("blocks dispatch when a lower company becomes default during the final grant lookup", async () => {
+    const originalGrant = { ...grant };
+    beforeWorkspaceGrantRead.mockImplementationOnce(() => {
+      companyId = id(0);
+    });
+
+    await expect(recordScenarioShare(request)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    expect(grant).toEqual(originalGrant);
+    expect(rpcCalls().map(({ operation }) => operation)).toEqual([
+      workspaceGrantRead,
+    ]);
+  });
+
+  it("withholds admin review when a lower company becomes default during the final grant lookup", async () => {
+    sessionAs(admin, "admin");
+    const originalGrant = { ...grant };
+    beforeWorkspaceGrantRead.mockImplementationOnce(() => {
+      companyId = id(0);
+    });
+
+    await expect(reviewScenarioShare(selection)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    expect(grant).toEqual(originalGrant);
+    expect(rpcCalls().map(({ operation }) => operation)).toEqual([
+      "review_scenario_share",
+      workspaceGrantRead,
+    ]);
+  });
+
+  it.each([
+    { company_id: id(10) },
+    { user_id: id(10) },
+    { id: id(10) },
+    { updated_at: "2020-12-01T12:00:00.123457Z" },
+  ])("rejects a substituted terminal workspace grant (%j)", async (change) => {
+    sessionAs(admin, "admin");
+    beforeWorkspaceGrantRead.mockImplementationOnce(() => {
+      Object.assign(grant, change);
+    });
+
+    await expect(reviewScenarioShare(selection)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    expect(operations()).toEqual(["review_scenario_share"]);
+  });
+
+  it("accepts an equivalent UTC spelling of the terminal workspace grant", async () => {
+    sessionAs(admin, "admin");
+    beforeWorkspaceGrantRead.mockImplementationOnce(() => {
+      grant.updated_at = "2020-12-01T12:00:00.123456Z";
+    });
+
+    await expect(reviewScenarioShare(selection)).resolves.toEqual(stored);
   });
 
   it("withholds admin review after a late demotion", async () => {

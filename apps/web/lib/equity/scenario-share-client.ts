@@ -12,6 +12,7 @@ import {
 import {
   comparableTimestamp,
   shareAttempt,
+  shareGrant,
   shareGrantRows,
   shareId,
   shareReceipt,
@@ -24,7 +25,7 @@ import {
   type StoredShareRequest,
 } from "./scenario-share-input";
 
-const receiptBytes = 4096;
+const rpcBytes = 4096;
 const unknownOutcome = { status: "unknown" } as const;
 type VerifiedOutcome = { status: "verified"; receipt: ShareReceipt };
 type Outcome = typeof unknownOutcome | VerifiedOutcome;
@@ -100,17 +101,7 @@ async function openAuthority(
     },
   };
 
-  async function readGrant() {
-    const { companyId, userId } = actor;
-    const [grant] = parse(
-      shareGrantRows,
-      await readScenarioJson(
-        session,
-        { kind: "membership", companyId, userId },
-        activity,
-      ),
-      "unavailable",
-    );
+  function validateGrant(grant: z.infer<typeof shareGrant> | undefined) {
     if (
       !grant ||
       grant.company_id !== actor.companyId ||
@@ -136,12 +127,24 @@ async function openAuthority(
     return grant;
   }
 
+  async function readGrant() {
+    const { companyId, userId } = actor;
+    const [grant] = parse(
+      shareGrantRows,
+      await readScenarioJson(
+        session,
+        { kind: "membership", companyId, userId },
+        activity,
+      ),
+      "unavailable",
+    );
+    return validateGrant(grant);
+  }
+
   const grant = await readGrant();
 
-  async function recheckGrant() {
-    const current = await readGrant();
+  function recheckGrant(current: z.infer<typeof shareGrant>) {
     if (
-      current.updated_at !== grant.updated_at ||
       current.role !== grant.role ||
       current.workspace_scopes.join() !== grant.workspace_scopes.join()
     ) {
@@ -154,10 +157,10 @@ async function openAuthority(
     async recheck() {
       await recheckSession();
       await session.verifyBearer();
-      await recheckGrant();
+      recheckGrant(await readGrant());
       await session.verifyBearer();
 
-      // Finish this session check with the exact grant and share permission.
+      // Recheck the current session before verifying the workspace and grant together.
       const current = await getEquityWorkerSession(
         signal,
         activity.checkActive,
@@ -177,7 +180,25 @@ async function openAuthority(
       ) {
         throw new EquityLedgerReadError("unauthenticated");
       }
-      await recheckGrant();
+      const workspaceGrant = parse(
+        shareGrant,
+        await readScenarioJson(
+          session,
+          {
+            kind: "read_equity_workspace_grant",
+            byteLimit: rpcBytes,
+            body: JSON.stringify({
+              p_company_id: actor.companyId,
+              p_actor_id: actor.userId,
+              p_membership_id: actor.membershipId,
+              p_membership_updated_at: actor.membershipUpdatedAt,
+            }),
+          },
+          activity,
+        ),
+        "unavailable",
+      );
+      recheckGrant(validateGrant(workspaceGrant));
       activity.checkActive();
     },
     rpc(
@@ -190,7 +211,7 @@ async function openAuthority(
         session,
         {
           kind,
-          byteLimit: receiptBytes,
+          byteLimit: rpcBytes,
           body: JSON.stringify({
             ...extra,
             p_company_id: actor.companyId,

@@ -33,18 +33,15 @@ export const shareSelection = z.strictObject({
   actor: shareActor,
   requestId: shareId,
 });
-export const shareGrantRows = z
-  .array(
-    z.strictObject({
-      company_id: shareId,
-      user_id: shareId,
-      id: shareId,
-      updated_at: timestamp,
-      role: membershipRoleSchema,
-      workspace_scopes: workspaceScopesSchema,
-    }),
-  )
-  .max(1);
+export const shareGrant = z.strictObject({
+  company_id: shareId,
+  user_id: shareId,
+  id: shareId,
+  updated_at: timestamp,
+  role: membershipRoleSchema,
+  workspace_scopes: workspaceScopesSchema,
+});
+export const shareGrantRows = z.array(shareGrant).max(1);
 
 const scope = z.strictObject({
   company_id: shareId,
