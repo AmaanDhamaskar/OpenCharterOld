@@ -18,11 +18,13 @@ const {
   readBoundEquityLedgerWithEvidence: vi.fn(),
 }));
 
+vi.mock("server-only", () => ({}));
 vi.mock("../auth/session", () => ({ getSessionUser }));
-vi.mock("./ledger-read", async (importOriginal) => {
-  const original = await importOriginal<typeof import("./ledger-read")>();
+vi.mock("./ledger-read", async () => {
+  const { EquityLedgerReadError } =
+    await import("@opencharter/core/server/equity-ledger");
   return {
-    ...original,
+    EquityLedgerReadError,
     readBoundEquityLedger,
     readBoundEquityLedgerWithEvidence,
   };
