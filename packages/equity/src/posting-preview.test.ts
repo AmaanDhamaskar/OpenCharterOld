@@ -746,3 +746,83 @@ it("checks cumulative export counts and reader byte limits before review", () =>
     preview(native([heavy[2]], "1"), snapshot([issuer, ...heavy.slice(0, 2)])),
   ).toMatchObject({ code: "reader_limit" });
 });
+
+it("refuses a fixed conversion after a posted split transfer", () => {
+  const source = {
+    object_type: "TX_CONVERTIBLE_ISSUANCE",
+    id: "issue-convertible",
+    security_id: "convertible",
+    custom_id: "convertible",
+    date: dates.as_of,
+    stakeholder_id: "founder",
+    convertible_type: "SAFE",
+    security_law_exemptions: [],
+    seniority: 1,
+    investment_amount: { amount: "10.0000000001", currency: "USD" },
+    conversion_triggers: [
+      {
+        type: "ELECTIVE_AT_WILL",
+        trigger_id: "fixed",
+        conversion_right: {
+          type: "CONVERTIBLE_CONVERSION_RIGHT",
+          converts_to_stock_class_id: common.id,
+          conversion_mechanism: {
+            type: "FIXED_AMOUNT_CONVERSION",
+            converts_to_quantity: "5",
+          },
+        },
+      },
+    ],
+  };
+  const recipient = {
+    ...source,
+    id: "issue-recipient-convertible",
+    security_id: "recipient-convertible",
+    custom_id: "recipient-convertible",
+    date: later,
+    stakeholder_id: "recipient",
+    investment_amount: { amount: "6", currency: "USD" },
+  };
+  const balance = {
+    ...source,
+    id: "issue-balance",
+    security_id: "balance",
+    custom_id: "balance",
+    date: later,
+    investment_amount: { amount: "4.0000000001", currency: "USD" },
+  };
+  const transfer = {
+    object_type: "TX_CONVERTIBLE_TRANSFER",
+    id: "transfer",
+    date: later,
+    security_id: source.security_id,
+    amount: recipient.investment_amount,
+    resulting_security_ids: [recipient.security_id],
+    balance_security_id: balance.security_id,
+  };
+  const conversion = {
+    object_type: "TX_CONVERTIBLE_CONVERSION",
+    id: "conversion",
+    date: "2024-03-03",
+    security_id: balance.security_id,
+    trigger_id: "fixed",
+    resulting_security_ids: ["conversion-stock"],
+  };
+  const head = snapshot([
+    issuer,
+    common,
+    holder("founder"),
+    holder("recipient"),
+    source,
+    transfer,
+    recipient,
+    balance,
+  ]);
+  const stockResult = stock("conversion-stock", "5", conversion.date);
+
+  expect(preview(native([conversion, stockResult], "1"), head)).toMatchObject({
+    ok: false,
+    code: "ambiguous_fixed_lineage",
+    sourceId: conversion.id,
+  });
+});

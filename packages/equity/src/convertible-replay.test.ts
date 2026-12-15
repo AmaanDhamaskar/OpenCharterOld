@@ -696,3 +696,227 @@ describe("fixed convertible stock settlement", () => {
     });
   });
 });
+
+function fixedSuccessor(
+  source: ReturnType<typeof fixedSource>,
+  securityId: string,
+  amount: string,
+  stakeholderId: string,
+  date = transferDate,
+) {
+  return {
+    ...safe(securityId, amount, stakeholderId, "USD", date),
+    conversion_triggers: source.conversion_triggers,
+  };
+}
+
+function fixedTransfer(
+  source: ReturnType<typeof fixedSource>,
+  recipient: ReturnType<typeof fixedSource>,
+) {
+  return {
+    object_type: "TX_CONVERTIBLE_TRANSFER",
+    id: `transfer-${source.security_id}`,
+    security_id: source.security_id,
+    date: recipient.date,
+    amount: recipient.investment_amount,
+    resulting_security_ids: [recipient.security_id],
+  };
+}
+
+describe("fixed convertible transfer lineage", () => {
+  it.each(["a retained balance", "multiple recipients"])(
+    "rejects either fixed settlement when a transfer creates %s",
+    (split) => {
+      const source = fixedSource("5");
+      const first = fixedSuccessor(source, "first", "10000", bridgeHolder);
+      const second = fixedSuccessor(
+        source,
+        "second",
+        "2345.6789012345",
+        split === "a retained balance" ? safeHolder : "lumen-holder-safe-b",
+      );
+      const transfer = {
+        ...fixedTransfer(source, first),
+        ...(split === "a retained balance"
+          ? { balance_security_id: second.security_id }
+          : {
+              amount: source.investment_amount,
+              resulting_security_ids: [first.security_id, second.security_id],
+            }),
+      };
+      const records = [...lumenRecords, source, transfer, first, second];
+      const replay = accepted(run(records));
+      const successors = replay.outstanding.filter(
+        ({ originalIssuance }) => originalIssuance.id === source.id,
+      );
+      expect(successors.map(({ issuance }) => issuance.security_id)).toEqual([
+        first.security_id,
+        second.security_id,
+      ]);
+      expectAmount(successors[0]!.principal.amount, "10000");
+      expectAmount(successors[1]!.principal.amount, "2345.6789012345");
+
+      const laterDate = "2025-09-12";
+      const firstStock = {
+        ...stock("first-stock", "5", lumen.safeAfter),
+        stakeholder_id: first.stakeholder_id,
+      };
+      const secondStock = {
+        ...stock("second-stock", "5", laterDate),
+        stakeholder_id: second.stakeholder_id,
+      };
+      const firstConversion = {
+        ...fixedConversion(first, [firstStock.security_id]),
+        id: "first-conversion",
+        date: firstStock.date,
+      };
+      const secondConversion = {
+        ...fixedConversion(second, [secondStock.security_id]),
+        id: "second-conversion",
+        date: secondStock.date,
+      };
+      const diagnostic = {
+        ok: false,
+        code: "ambiguous_fixed_lineage",
+        message:
+          "A fixed convertible amount cannot be allocated after a split transfer.",
+      };
+      const checked = accepted(
+        buildOcfIndex(
+          [
+            ...records,
+            firstConversion,
+            firstStock,
+            secondConversion,
+            secondStock,
+          ],
+          laterDate,
+        ),
+      );
+      expect(replayConvertibles(checked)).toEqual({
+        ...diagnostic,
+        sourceId: firstConversion.id,
+      });
+      const secondOnly = accepted(
+        buildOcfIndex([...records, secondConversion, secondStock], laterDate),
+      );
+      expect(replayConvertibles(secondOnly)).toEqual({
+        ...diagnostic,
+        sourceId: secondConversion.id,
+      });
+    },
+  );
+
+  it("keeps the restriction after a transfer and variable settlement", () => {
+    const source = fixedSource("5");
+    const recipient = fixedSuccessor(
+      source,
+      "recipient",
+      "10000",
+      bridgeHolder,
+    );
+    const balance = fixedSuccessor(
+      source,
+      "balance",
+      "2345.6789012345",
+      safeHolder,
+    );
+    const split = {
+      ...fixedTransfer(source, recipient),
+      balance_security_id: balance.security_id,
+    };
+    const last = fixedSuccessor(
+      source,
+      "last",
+      recipient.investment_amount.amount,
+      "lumen-holder-safe-b",
+      lumen.safeAfter,
+    );
+    const variableStock = stock("variable-stock", "6", lumen.safeAfter);
+    const variableConversion = convert(
+      "variable-conversion",
+      balance.security_id,
+      [variableStock.security_id],
+      variableStock.date,
+    );
+    const records = [
+      ...lumenRecords,
+      source,
+      split,
+      recipient,
+      balance,
+      fixedTransfer(recipient, last),
+      last,
+      variableConversion,
+      variableStock,
+    ];
+    const replay = accepted(run(records));
+    expect(
+      replay.outstanding
+        .filter(({ originalIssuance }) => originalIssuance.id === source.id)
+        .map(({ issuance }) => issuance.security_id),
+    ).toEqual([last.security_id]);
+
+    const fixedStock = {
+      ...stock("last-stock", "5", "2025-09-12"),
+      stakeholder_id: last.stakeholder_id,
+    };
+    const conversion = {
+      ...fixedConversion(last, [fixedStock.security_id]),
+      date: fixedStock.date,
+    };
+    const checked = accepted(
+      buildOcfIndex([...records, conversion, fixedStock], fixedStock.date),
+    );
+    expect(replayConvertibles(checked)).toMatchObject({
+      ok: false,
+      code: "ambiguous_fixed_lineage",
+      sourceId: conversion.id,
+    });
+  });
+
+  it("settles exactly after a full transfer to one successor", () => {
+    const source = fixedSource("5");
+    const recipient = fixedSuccessor(
+      source,
+      "recipient",
+      source.investment_amount.amount,
+      bridgeHolder,
+    );
+    const results = ["2", "3"].map((quantity, index) => ({
+      ...stock(`result-${index}`, quantity, lumen.safeAfter),
+      stakeholder_id: recipient.stakeholder_id,
+    }));
+    const conversion = {
+      ...fixedConversion(
+        recipient,
+        results.map(({ security_id }) => security_id),
+      ),
+      date: lumen.safeAfter,
+    };
+    const replay = accepted(
+      run([
+        ...lumenRecords,
+        source,
+        fixedTransfer(source, recipient),
+        recipient,
+        conversion,
+        ...results,
+      ]),
+    );
+    const settlement = replay.movements.find(
+      ({ transaction }) => transaction.id === conversion.id,
+    );
+    if (settlement?.kind !== "conversion")
+      throw new Error("Expected conversion");
+    expect(settlement.source.originalIssuance.id).toBe(source.id);
+    expectAmount(settlement.principal.amount, "12345.6789012345");
+    expect(settlement.stockResults).toEqual(
+      results.map(({ security_id, id }) => ({
+        securityId: security_id,
+        issuanceId: id,
+      })),
+    );
+  });
+});

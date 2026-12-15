@@ -63,6 +63,8 @@ const messages = {
   terms_mismatch: "A convertible successor changes recorded terms.",
   ambiguous_conversion:
     "A quantity alone cannot determine converted principal.",
+  ambiguous_fixed_lineage:
+    "A fixed convertible amount cannot be allocated after a split transfer.",
   invalid_conversion_quantity:
     "A recorded convertible conversion quantity must be positive.",
 } as const;
@@ -152,6 +154,7 @@ function reconcileFixedConversion(
   transaction: OcfTransaction,
   source: OcfIssuance,
   stockIssuances: readonly OcfIssuance[],
+  hasSplitLineage: boolean,
 ) {
   const triggerId = textField(transaction, "trigger_id");
   const trigger = recordList(source, "conversion_triggers").find(
@@ -161,6 +164,8 @@ function reconcileFixedConversion(
   const mechanism = recordField(right, "conversion_mechanism")!;
   if (mechanism.type !== "FIXED_AMOUNT_CONVERSION") return;
 
+  if (hasSplitLineage)
+    throw new ReplayError("ambiguous_fixed_lineage", transaction.id);
   if (textField(transaction, "balance_security_id") !== undefined)
     throw new ReplayError(
       "ambiguous_conversion",
@@ -203,6 +208,7 @@ function replayMovement(
   snapshot: OcfSnapshot,
   transaction: OcfTransaction,
   source: ConvertiblePosition,
+  hasSplitLineage: boolean,
 ): Movement {
   // T15 has checked relation kinds, holders, dates, and unique parentage.
   const issue = (id: string) => snapshot.securityById(id)!.issuance;
@@ -225,7 +231,12 @@ function replayMovement(
     if (converted.compare(zero) <= 0)
       throw new ReplayError("principal_mismatch", transaction.id);
     const stockIssuances = resultIds.map(issue);
-    reconcileFixedConversion(transaction, source.issuance, stockIssuances);
+    reconcileFixedConversion(
+      transaction,
+      source.issuance,
+      stockIssuances,
+      hasSplitLineage,
+    );
     const stockResults = stockIssuances.map((issuance) => {
       const { security_id, id: issuanceId } = issuance;
       return Object.freeze({ securityId: security_id, issuanceId });
@@ -280,6 +291,9 @@ function replayMovement(
 /** Replay only the effective transactions in one authorized, checked T15 snapshot. */
 export function replayConvertibles(snapshot: OcfSnapshot) {
   const outstanding = new Map<string, ConvertiblePosition>();
+  // A split copies the same terms to each successor. Later retirements or
+  // transfers supply no evidence allocating the original fixed amount.
+  const splitLineages = new Set<OcfObjectId>();
   const movements: Movement[] = [];
 
   try {
@@ -305,7 +319,13 @@ export function replayConvertibles(snapshot: OcfSnapshot) {
           const source = outstanding.get(id);
           if (!source)
             throw new ReplayError("inactive_convertible", transaction.id);
-          const movement = replayMovement(snapshot, transaction, source);
+          const lineageId = source.originalIssuance.id;
+          const movement = replayMovement(
+            snapshot,
+            transaction,
+            source,
+            splitLineages.has(lineageId),
+          );
           movements.push(movement);
           outstanding.delete(id);
           if (movement.balance)
@@ -314,6 +334,8 @@ export function replayConvertibles(snapshot: OcfSnapshot) {
               movement.balance,
             );
           if (movement.kind === "transfer") {
+            if (movement.balance || movement.recipients.length > 1)
+              splitLineages.add(lineageId);
             for (const recipient of movement.recipients)
               outstanding.set(recipient.issuance.security_id, recipient);
           }
