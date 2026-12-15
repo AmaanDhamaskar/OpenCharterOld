@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   capitalizationRules,
+  classIdentity,
   classPrefix,
   maxPeriods,
   maxRights,
@@ -249,9 +250,10 @@ function ConversionRight({
         name={base + "target"}
         options={[
           ["future", "Future-round stock"],
-          ...classChoices.map(
-            ({ id, label }) => [classPrefix + id, label + " · " + id] as const,
-          ),
+          ...classChoices.map(({ id, label }) => {
+            const identity = classIdentity(id);
+            return [classPrefix + identity, label + " · " + identity] as const;
+          }),
         ]}
         required
       />

@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 import {
   capitalizationRules,
+  classIdentity,
   classPrefix,
   maxPeriods,
   maxRights,
@@ -133,12 +134,21 @@ function readMechanism(read: Read, kind: ConvertibleKind, currency: string) {
 function readTarget(target: string | undefined, classIds: ReadonlySet<string>) {
   if (target === "future") return { converts_to_future_round: true };
   if (!target?.startsWith(classPrefix)) invalid();
-  const stockClass = target.slice(classPrefix.length);
-  if (!id.safeParse(stockClass).success) invalid();
-  if (!classIds.has(stockClass)) {
+  const identity = target.slice(classPrefix.length);
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(identity);
+  } catch {
+    return invalid();
+  }
+  const stockClass = id.safeParse(decoded);
+  if (!stockClass.success || classIdentity(stockClass.data) !== identity) {
+    invalid();
+  }
+  if (!classIds.has(stockClass.data)) {
     throw new ConvertibleFieldsError("invalid_selection");
   }
-  return { converts_to_stock_class_id: stockClass };
+  return { converts_to_stock_class_id: stockClass.data };
 }
 
 function readTrigger(

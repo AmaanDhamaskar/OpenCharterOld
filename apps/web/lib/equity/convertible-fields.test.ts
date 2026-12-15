@@ -1,5 +1,6 @@
 import { decodeOcfJsonBytes } from "@opencharter/equity/server";
 import { expect, it, vi } from "vitest";
+import { classIdentity } from "../../components/equity/convertible-fields/contract";
 import {
   ConvertibleFieldsError,
   parseConvertibleFields,
@@ -56,7 +57,7 @@ function noteForm() {
     [right + "trigger"]: "ELECTIVE_IN_RANGE",
     [right + "start"]: "2025-10-01",
     [right + "end"]: "2026-02-28",
-    [right + "target"]: "class:class-b",
+    [right + "target"]: 'class:"class-b"',
     [right + "periods"]: "2",
     [right + "rate.0.rate"]: "0.0625000001",
     [right + "rate.0.start"]: issuedOn,
@@ -76,7 +77,7 @@ function noteForm() {
 type Ledger = Parameters<typeof buildNativeIssuanceBytes>[0];
 
 function build(form: FormData, kind: "safe" | "note") {
-  const payloads = [
+  const payloads: Ledger["objects"][number]["payload"][] = [
     {
       object_type: "ISSUER",
       id: "issuer",
@@ -144,7 +145,7 @@ it("builds exact SAFE terms for more than one conversion right", () => {
   const form = safeForm();
   set(form, "rights", "2");
   set(form, "right.1.trigger", "ELECTIVE_AT_WILL");
-  set(form, "right.1.target", "class:class-a");
+  set(form, "right.1.target", 'class:"class-a"');
   set(form, "right.1.mfn", "yes");
   const before = Array.from(form.entries());
 
@@ -307,7 +308,7 @@ it("rejects absent class IDs even when other classes are available", () => {
   expect(() =>
     parseConvertibleFields(form, "note", new Set(["class-a"])),
   ).toThrow("Choose a conversion class from the current ledger.");
-  set(form, right + "target", "class:another-company-class");
+  set(form, right + "target", 'class:"another-company-class"');
   expect(() => parseConvertibleFields(form, "note", classIds)).toThrow(
     "Choose a conversion class from the current ledger.",
   );
@@ -324,6 +325,25 @@ it("rejects a wrong family, duplicate keys and uploaded files", () => {
   );
   form.set("convertible.amount", new Blob(["123"]));
   expect(() => parseConvertibleFields(form, "safe", classIds)).toThrow(
+    ConvertibleFieldsError,
+  );
+});
+
+it("round-trips distinct escaped class identities", () => {
+  const ids = new Set(["Class A", "Class  A", "Class\r\n\u0000A"]);
+  const form = noteForm();
+
+  for (const id of ids) {
+    set(form, right + "target", "class:" + classIdentity(id));
+    expect(parseConvertibleFields(form, "note", ids)).toMatchObject({
+      conversion_triggers: [
+        { conversion_right: { converts_to_stock_class_id: id } },
+      ],
+    });
+  }
+
+  set(form, right + "target", 'class:"Class A"');
+  expect(() => parseConvertibleFields(form, "note", ids)).toThrow(
     ConvertibleFieldsError,
   );
 });

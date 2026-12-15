@@ -10,6 +10,16 @@ export const classPrefix = "class:";
 export const maxRights = 8;
 export const maxPeriods = 12;
 
+// Printable ASCII keeps the same identity in option text and form values.
+export function classIdentity(id: string) {
+  return JSON.stringify(id).replace(/[^!-~]/gu, (character) =>
+    character
+      .split("")
+      .map((unit) => "\\u" + unit.charCodeAt(0).toString(16).padStart(4, "0"))
+      .join(""),
+  );
+}
+
 export const capitalizationRules = [
   ["include_outstanding_shares", "Outstanding shares"],
   ["include_outstanding_options", "Outstanding options"],

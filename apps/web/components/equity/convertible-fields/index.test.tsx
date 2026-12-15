@@ -53,8 +53,11 @@ it("labels native SAFE fields and distinguishes equal class labels", () => {
     "input",
   );
   expect(html).toContain('value="future">Future-round stock</option>');
-  expect(html).toContain('value="class:stock-a">Fictional preferred · stock-a');
-  expect(html).toContain('value="class:stock-b">Fictional preferred · stock-b');
+  for (const id of ["stock-a", "stock-b"]) {
+    const escaped = "&quot;" + id + "&quot;";
+    expect(html).toContain('value="class:' + escaped + '"');
+    expect(html).toContain("Fictional preferred · " + escaped + "</option>");
+  }
   expect(html).toContain('<option value="" selected="">Select</option>');
   expect(html).not.toContain('name="convertible.right.0.dayCount"');
   expect(html).not.toMatch(/<form\b|href=|type="submit"/u);
@@ -82,4 +85,26 @@ it("labels note accrual choices and leaves the schedule unselected", () => {
   expect(html).toContain('value="0">No rate periods</option>');
   expect(html).not.toContain('value="0" selected');
   expect(html).not.toContain('name="convertible.right.0.timing"');
+});
+
+it("escapes class identities in both the option labels and values", () => {
+  const html = renderToStaticMarkup(
+    <ConvertibleFields
+      kind="safe"
+      classChoices={[
+        { id: "Class A", label: "Fictional preferred" },
+        { id: "Class  A", label: "Fictional preferred" },
+        { id: "Class\r\n\u0000A", label: "Fictional preferred" },
+      ]}
+    />,
+  );
+  for (const identity of [
+    "Class\\u0020A",
+    "Class\\u0020\\u0020A",
+    "Class\\r\\n\\u0000A",
+  ]) {
+    const escaped = "&quot;" + identity + "&quot;";
+    expect(html).toContain('value="class:' + escaped + '"');
+    expect(html).toContain("Fictional preferred · " + escaped + "</option>");
+  }
 });
