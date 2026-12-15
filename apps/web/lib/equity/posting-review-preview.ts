@@ -177,10 +177,7 @@ export function readPostingReviewPreview(
         },
         async (...args) => {
           const session = await openEquityLedgerSession(...args);
-          if (
-            session.bearer !== access.bearer ||
-            session.expiry !== access.expiry
-          )
+          if (session.bearer !== access.bearer)
             throw new EquityLedgerReadError("unauthenticated");
           return session;
         },

@@ -134,7 +134,7 @@ const postedEvidence = {
 const advancedRows = [
   ...originalRows,
   {
-    ...originalRows[2],
+    ...originalRows[2]!,
     id: id(104),
     ledger_revision: "2",
     position: 1,
