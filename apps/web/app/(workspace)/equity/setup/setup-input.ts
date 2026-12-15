@@ -24,7 +24,8 @@ const integer = z
   .transform(Number)
   .pipe(z.int().min(0).max(1_000));
 const installmentCount = integer.pipe(z.int().min(1));
-const decimal = z.string().max(128).regex(/^\+?\d+(?:\.\d{1,10})?$/u);
+const decimalText = z.string().max(128);
+const decimal = decimalText.regex(/^\+?\d+(?:\.\d{1,10})?$/u);
 const wholeShares = decimal.regex(/^\+?\d+(?:\.0{1,10})?$/u);
 const authorization = z.union([
   decimal,

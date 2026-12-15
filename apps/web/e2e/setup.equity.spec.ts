@@ -360,29 +360,26 @@ test("setup retries a lost acknowledgement", async ({
 
   let acknowledgementLost = false;
   let submissions = 0;
-  await page.route(
-    "**/equity/setup",
-    async (route) => {
-      if (route.request().method() !== "POST") {
-        await route.continue();
-        return;
-      }
+  await page.route("**/equity/setup", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
 
-      submissions++;
-      if (submissions !== 1) {
-        await route.continue();
-        return;
-      }
+    submissions++;
+    if (submissions !== 1) {
+      await route.continue();
+      return;
+    }
 
-      try {
-        const response = await route.fetch({ timeout: 45_000 });
-        acknowledgementLost = response.ok();
-        await response.dispose();
-      } finally {
-        await route.abort();
-      }
-    },
-  );
+    try {
+      const response = await route.fetch({ timeout: 45_000 });
+      acknowledgementLost = response.ok();
+      await response.dispose();
+    } finally {
+      await route.abort();
+    }
+  });
   await page.getByRole("button", { name: "Submit for review" }).press("Enter");
   const notice = page.getByRole("alert").filter({
     hasText: "Submission unconfirmed.",
