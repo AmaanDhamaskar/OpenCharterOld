@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T29-posting-review |
 | Base | milestone/M2 |
 | Depends on | T22, T25, T26, T28, T57, T60, T67, T69, T73, T78, T80, T126, T127 |
@@ -54,3 +54,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 1 found a broken back link for a user without the Equity workspace.
 
 - changes_requested — Fix 1 assigned on 3954ba0. Align denial navigation with the active workspace view and cover a user with no Equity scope.
+
+- in_review — PR #210 at 8d7bdc3. Hosted run 49528495364 passed. Fresh round 2 review assigned for the scoped and unscoped denial navigation and exact decision binding.
