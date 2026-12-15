@@ -102,6 +102,18 @@ function queue(...payloads: unknown[]) {
   }
 }
 
+function auditWithNonUtcDefault(
+  audit: typeof assignedAudit,
+  init?: RequestInit,
+) {
+  const utc = new Headers(init?.headers).get("Prefer") === "timezone=UTC";
+  const createdAt = utc ? audit.created_at : "2026-12-01T03:31:01.123457-05:00";
+  return Response.json(
+    [{ ...audit, created_at: createdAt }],
+    utc ? { headers: { "Preference-Applied": "timezone=UTC" } } : undefined,
+  );
+}
+
 function requestPaths() {
   return fetchRpc.mock.calls.map(([url]) => new URL(String(url)).pathname);
 }
@@ -251,9 +263,9 @@ describe("holder mapping decisions", () => {
     const before = { mapping: null, revision };
     const after = { mapping: binding, revision: nextRevision };
     queue(before, receipt);
-    fetchRpc.mockImplementationOnce(async () => {
+    fetchRpc.mockImplementationOnce(async (_, init) => {
       expect(authorized).toHaveBeenCalledTimes(2);
-      return scalar([assignedAudit]);
+      return auditWithNonUtcDefault(assignedAudit, init);
     });
     queue(after);
     await expect(decideHolderMapping(assign)).resolves.toEqual(receipt);
@@ -282,6 +294,7 @@ describe("holder mapping decisions", () => {
         expect([...endpoint.searchParams.keys()]).toHaveLength(4);
       } else {
         expect(init?.method).toBe("POST");
+        expect(new Headers(init?.headers).has("Prefer")).toBe(false);
         expect(endpoint.search).toBe("");
       }
     }
@@ -309,7 +322,11 @@ describe("holder mapping decisions", () => {
       revision,
     };
     const after = { mapping: null, revision: nextRevision };
-    queue(before, revoked, [revokedAudit], after);
+    queue(before, revoked);
+    fetchRpc.mockImplementationOnce(async (_, init) =>
+      auditWithNonUtcDefault(revokedAudit, init),
+    );
+    queue(after);
     await expect(decideHolderMapping(revoke)).resolves.toEqual(revoked);
     expect(requestPaths()).toEqual([readRpc, decisionRpc, auditPath, readRpc]);
     const timestamp = binding.recipient_membership_updated_at;
@@ -355,6 +372,7 @@ describe("holder mapping decisions", () => {
     [[{ ...assignedAudit, action: "equity.holder_mapping.revoked" }]],
     [[{ ...assignedAudit, resource_type: "other" }]],
     [[{ ...assignedAudit, created_at: "2026-12-01T08:31:01.123458+00:00" }]],
+    [[{ ...assignedAudit, created_at: "2026-12-01T03:31:01.123457-05:00" }]],
     [[{ ...assignedAudit, unexpected: true }]],
   ])("requires one matching audit row", async (audit) => {
     queue({ mapping: null, revision }, receipt, audit);

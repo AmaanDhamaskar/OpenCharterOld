@@ -33,15 +33,17 @@ T81 validates the recipient grant and eligibility, stakeholder row, prior mappin
 expected revision again under its transaction locks. It records the decision and the
 restricted audit entry atomically. The adapter re-verifies the session and checks the
 durable T81 audit row under the same caller's RLS permissions. The query uses the
-company, opaque audit ID and fixed holder-mapping resource type. Exactly one row must
-match the receipt's audit ID, company, actor, action and decision timestamp. This binds
-the confirmation to the specific committed decision, including when another admin
-revokes the same mapping after a rollback. The adapter then reads the current state
-with the same actor grant. That read must return the receipt's revision and the exact
-verified mapping for assignment or null for revocation. A change detected before
-dispatch invalidates the confirmation. A missing or mismatched audit, lost or malformed
-receipt, or ambiguous confirmation produces `uncertain`. Refresh the authorized state
-before presenting another decision. The adapter never retries a POST.
+company, opaque audit ID and fixed holder-mapping resource type. The GET requests
+`Prefer: timezone=UTC` so PostgREST uses the same timezone as the T81 receipt even
+when the database defaults to another timezone. Exactly one row must match the
+receipt's audit ID, company, actor, action and full decision timestamp, including
+microseconds. This binds confirmation to the specific committed decision, including
+when another admin revokes the same mapping after a rollback. The adapter then reads
+the current state with the same actor grant. That read must return the receipt's
+revision and the exact verified mapping for assignment or null for revocation. A change
+detected before dispatch invalidates the confirmation. A missing or mismatched audit,
+lost or malformed receipt, or ambiguous confirmation produces `uncertain`. Refresh
+the authorized state before presenting another decision. The adapter never retries a POST.
 
 ## T38 authority at delivery
 

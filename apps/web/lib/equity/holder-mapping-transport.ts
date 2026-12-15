@@ -91,7 +91,9 @@ async function requestHolderJson(
       Accept: "application/json",
       "Accept-Encoding": "identity",
       "Cache-Control": "no-store, no-cache",
-      ...(payload === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(payload === undefined
+        ? { Prefer: "timezone=UTC" }
+        : { "Content-Type": "application/json" }),
     },
     cache: "no-store",
     redirect: "error",
