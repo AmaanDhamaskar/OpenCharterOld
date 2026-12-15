@@ -2,6 +2,7 @@
 
 import { Button } from "@opencharter/ui";
 import {
+  startTransition,
   useActionState,
   useEffect,
   useRef,
@@ -150,7 +151,17 @@ function Editor({
 
   return (
     <>
-      <form action={prepare} hidden={showPreview} aria-label={labels[kind]}>
+      <form
+        action={prepare}
+        hidden={showPreview}
+        aria-label={labels[kind]}
+        onSubmit={(event) => {
+          event.preventDefault();
+          // Keep the draft's exact values for corrections and edits.
+          const data = new FormData(event.currentTarget);
+          startTransition(() => prepare(data));
+        }}
+      >
         <fieldset disabled={pending} className="grid min-w-0 gap-4">
           {children}
           <SetupFields

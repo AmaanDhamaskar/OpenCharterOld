@@ -164,6 +164,8 @@ test("a member proposes an issuer and dependent records", async ({
     name: "Restricted stock vesting terms (OCF v1)",
   });
   await expect(vesting.getByRole("alert")).toContainText("Equity setup");
+  await expect(allocation).toHaveValue("CUMULATIVE_ROUND_DOWN");
+  await expect(page.getByLabel("Installment time unit")).toHaveValue("DAYS");
   await page.getByLabel("Cliff installment number").fill("2");
   await preview(page);
   await expect(page.getByText(/vesting_conditions/u)).toBeVisible();

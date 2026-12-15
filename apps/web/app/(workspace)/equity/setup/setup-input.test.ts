@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { buildEquitySetupProposal } from "../../../../lib/equity/setup-builders";
 import { readSetupInput } from "./setup-input";
 
 vi.mock("server-only", () => ({}));
@@ -43,6 +44,47 @@ describe("Equity setup form input", () => {
     });
     form.set("profileId", "invalid-profile");
     expect(() => readSetupInput("stakeholder", form)).toThrow();
+  });
+
+  it("builds official daily vesting terms with a cliff", () => {
+    const companyId = "30000000-0000-4000-8000-000000000001";
+    const ledger = {
+      snapshot: { companyId, revision: "0", objects: [] },
+      selection: {
+        companyId,
+        userId: "30000000-0000-4000-8000-000000000002",
+        membershipId: "30000000-0000-4000-8000-000000000003",
+        membershipUpdatedAt: "2026-01-01T12:00:00+00:00",
+        role: "admin" as const,
+        workspaceScopes: [],
+        revision: "0",
+      },
+    };
+    const issuer = readSetupInput(
+      "issuer",
+      fields({
+        name: "Fictional Issuer",
+        date: "2026-01-01",
+        country: "US",
+      }),
+    ).record;
+    const terms = readSetupInput(
+      "stock-vesting",
+      fields({
+        name: "Fictional terms",
+        description: "Vests in four installments",
+        allocation: "CUMULATIVE_ROUND_DOWN",
+        period: "1",
+        occurrences: "4",
+        unit: "DAYS",
+        cliffInstallment: "2",
+      }),
+    ).record;
+    const result = buildEquitySetupProposal(ledger, [issuer, terms]);
+    expect(JSON.parse(new TextDecoder().decode(result.bytes))).toEqual([
+      issuer,
+      terms,
+    ]);
   });
 
   it("rejects unsupported periods and incomplete cliffs", () => {
