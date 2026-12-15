@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #251 at 2a85f1a. Hosted run 49657094360 passed. Independent review assigned. Verify the Node-only boundary, frozen workspace links and provider import tests.
 
 - changes_requested — Round 1 on PR #251. The import check misses provider SDKs installed under npm aliases.
+
+- changes_requested — Fix 1 assigned at 2a85f1a. Resolve actual manifest aliases during source checks. Test scoped, unscoped, subpath and re-export cases inside and outside the models directory.
