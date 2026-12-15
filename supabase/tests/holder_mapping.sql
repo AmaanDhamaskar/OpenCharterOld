@@ -625,7 +625,8 @@ begin
     'replacement mapping works only with its new identity');
   reset role;
 
-  update public.memberships set workspace_scopes = array['record'] where id = pg_temp.holder_id('finance-grant');
+  update public.memberships set workspace_scopes = array['compliance', 'equity']
+  where id = pg_temp.holder_id('finance-grant');
   update public.memberships set workspace_scopes = array['compliance'] where id = pg_temp.holder_id('finance-grant');
   set local role service_role;
   perform pg_temp.holder_replay_denied(binding);
