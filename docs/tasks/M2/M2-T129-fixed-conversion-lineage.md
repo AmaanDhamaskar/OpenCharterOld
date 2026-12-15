@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned T63 and T121 transfer lineage regression and bounded resolution of ambiguous fixed rights. Preserve single-successor full transfers and existing variable conversions.
 
 - in_review — PR #213 at a2499b6. Hosted run 49525873042 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49525873042 passed. Verified no conflicting paths. Ambiguous fixed settlement fails across split successors. Full single-recipient settlement and variable terms still work.
