@@ -56,3 +56,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #170 at 1a08750. Hosted run 49473642245 passed. Round 4 assigned to verify legacy tranche rounding, acceleration quantities and precision limits across stock splits.
 
 - changes_requested — Review 4. Orchestrator decision after reading the full diff — The unconditional ten-place test loses exact FRACTIONAL legacy results. T18 permits rational quantities for these terms. Retain the correct donor projection while preserving unsupported precision for limited schedules and missing basis for retired lots.
+
+- changes_requested — Revised task assigned at 1a08750. Apply the schedule-specific T18 precision policy and verify the three-for-one split cases.
