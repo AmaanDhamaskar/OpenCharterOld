@@ -32,7 +32,8 @@ const choiceLifetimeMs = 5 * 60_000;
 const processState = globalThis as typeof globalThis & {
   openCharterHolderChoices?: Map<string, Entry>;
 };
-const discoveries = (processState.openCharterHolderChoices ??= new Map());
+const discoveries: Map<string, Entry> =
+  (processState.openCharterHolderChoices ??= new Map());
 
 function sessionKey({ selection, bearer }: Workspace) {
   return createHash("sha256")
@@ -77,7 +78,7 @@ export function rememberHolderChoices(
     choices: new Set(discovery.choices),
     // Classify errors in the bundle that owns the discovery. The route
     // handler can load a separate copy of the instrument error class.
-    async download(...args) {
+    async download(...args: DownloadArgs) {
       try {
         return {
           status: "authorized",
