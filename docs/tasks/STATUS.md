@@ -270,7 +270,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T123](M2/M2-T123-holder-instrument-client.md) | Verify holder instruments around audited vault delivery | in_review | `task/M2-T123-holder-instrument-client` | 0 | PR #203 at 6e2ebf0. Hosted run 49509777395 passed. Fresh independent review assigned. |
 | [M2-T124](M2/M2-T124-scenario-save-handler.md) | Save validated private scenarios through the trusted worker | todo | `task/M2-T124-scenario-save-handler` | 0 | Separate T102 restricted saves and T40 server validation from the private transport and T44 comparison pages. |
 | [M2-T125](M2/M2-T125-scenario-save-transport.md) | Connect private scenario saves to the signed-in web server | todo | `task/M2-T125-scenario-save-transport` | 0 | Reserve worker startup after T28. Cover real save and reopen before T44. |
-| [M2-T126](M2/M2-T126-posting-status.md) | Recover an exact historical posting without execution | todo | `task/M2-T126-posting-status` | 0 | T78 can confirm approval while the posting response is still missing. A status read must never execute an unconsumed approval. |
+| [M2-T126](M2/M2-T126-posting-status.md) | Recover an exact historical posting without execution | in_progress | `task/M2-T126-posting-status` | 0 | Assigned 03700 and the authenticated web status check after T116. Reserve the migration sequence and review transport. No operation may consume an approval. |
 | [M2-T127](M2/M2-T127-posting-review-preview.md) | Bind pending proposals to their verified effects for administrator review | todo | `task/M2-T127-posting-review-preview` | 0 | Separate authoritative server reads and effect validation from T29 interface, confirmation and browser tests. |
 
 ## Local verification environment
