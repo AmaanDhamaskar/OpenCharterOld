@@ -30,6 +30,7 @@ import {
 } from "./_profile/server";
 import { appointmentsPath } from "./appointments/inputs";
 import { readDocumentChoices } from "./appointments/server";
+import { AuthorizedShares } from "./authorized-shares";
 
 const civilDate = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -245,15 +246,9 @@ export default async function CompanyRecordPage({
           </p>
         )}
       </section>
-      <section aria-labelledby="authorized-shares-title" className="grid gap-1">
-        <h2 id="authorized-shares-title" className="text-base font-semibold">
-          Authorized shares by class
-        </h2>
-        <p className="text-text-secondary">
-          Pending M2 equity records. Authorized share counts will come from Open
-          Cap Format (OCF) stock classes.
-        </p>
-      </section>
+      {getWorkspace(workspace.view, "equity") && (
+        <AuthorizedShares companyId={companyId} />
+      )}
     </div>
   );
 }

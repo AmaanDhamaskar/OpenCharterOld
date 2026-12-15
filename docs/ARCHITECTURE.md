@@ -35,7 +35,9 @@ a narrow public API from `src/index.ts`.
 
 ## 3. Data model (outline)
 
-All tables have `id uuid`, `company_id uuid`, `created_at`, `updated_at`, `created_by`. RLS on all.
+Every table carries `company_id` and uses RLS. Mutable records generally carry `id`, `created_at`,
+`updated_at` and `created_by`. The immutable Equity journals use operation-specific identity and
+time fields.
 
 | Area | Tables |
 | --- | --- |
@@ -43,7 +45,7 @@ All tables have `id uuid`, `company_id uuid`, `created_at`, `updated_at`, `creat
 | Directory | `company_profiles`, `people`, `organizations`, `roles_held` (officer, director history) |
 | Vault | `documents`, `document_versions`, `document_tags`, `document_extraction_jobs`, `document_extraction_results`, `document_term_decisions` |
 | Events | `events` (append-only), `audit_log` (append-only) |
-| Equity | `ocf_objects` (type, ocf_id, jsonb payload, source: native or external), `ocf_transactions`, `scenarios` |
+| Equity | `ocf_objects`, `equity_postings`, `equity_proposals`, `equity_decisions`, `scenarios`, `scenario_share_requests`, `scenario_share_decisions` |
 | Governance | `approvals`, `consents`, `meetings`, `minutes`, `rights` |
 | Legal | `matters`, `matter_messages`, `review_items`, `templates`, `clauses`, `requests`, `contract_terms` |
 | Compliance | `obligations`, `filings`, `evidence`, `rule_runs` |
@@ -54,12 +56,18 @@ All tables have `id uuid`, `company_id uuid`, `created_at`, `updated_at`, `creat
 
 Notes:
 
-- **OCF storage.** `ocf_objects.payload` holds the OCF object as JSON, validated against the official
-  schema for its `object_type`. Generated columns and views give relational access for queries. The
-  export job writes the standard OCF file set from these rows without transformation.
+- **OCF storage.** `ocf_objects.payload` is the authoritative OCF JSONB, including transactions,
+  references and original decimal strings. `object_type` and `ocf_id` match literal payload fields.
+  Each object belongs to a private `equity_postings` journal entry in the same company. Revision zero
+  is empty. Read the complete ledger in ascending `(ledger_revision, position)` order.
+  `post_native` records `native` provenance. `import_ocf` starts an empty ledger with `external`
+  provenance. The proposal preserves selected manifest metadata and a package digest. Subsequent
+  native postings may extend that ledger.
+  M8's Carta mirror keeps Carta as the ledger of record.
+  [Storage](equity-storage.md) · [Storage migration](../supabase/migrations/20261201001800_equity_posting_storage.sql) · [OCF import](ocf-import.md) · [M8](ROADMAP.md#m8-integrations)
 - **Append-only tables** reject UPDATE and DELETE through triggers.
 - **Point-in-time views** use [workspace events](workspace-history.md) at an inclusive UTC cutoff.
-  Equity reconstruction also needs dated OCF transactions from M2.
+  Equity uses the checked OCF revision and replays dated records through an inclusive civil cutoff.
 - **Vault storage.** The worker [encrypts the original and each derivative](decisions/0008-document-encryption.md)
   separately. The bounded payloads live in PostgreSQL so metadata, versions and events commit together.
   [Human decisions](decisions/0011-term-decisions.md) retain their own encrypted evidence and actor.
@@ -67,7 +75,14 @@ Notes:
   small batches. The offline ranker covers lexical matches and four English concepts.
 - **Record links.** [Company records](decisions/0007-record-vault.md) and
   [manual obligations](decisions/0012-manual-obligations.md) reference exact versions in their own
-  workspace. Add typed links for transactions, approvals and envelopes as their tables arrive.
+  workspace. Equity selects schema-validated `TX_` records and the `CE_STAKEHOLDER_RELATIONSHIP`
+  and `CE_STAKEHOLDER_STATUS` events. Each transaction can carry separate instrument and corporate
+  consent links to exact vault versions. The review digest binds those links. A posted row joins
+  through its same-company posting, approved request and decision to the immutable proposal.
+  The evidence reader checks each link against the current nonprivileged Equity vault catalog and
+  reports missing instrument and consent separately. M4 and M5 can add signature envelope and
+  governance consent links when those records exist.
+  [Transaction evidence](equity-transaction-sources.md) · [Evidence migration](../supabase/migrations/20261201002400_equity_transaction_sources.sql)
 
 ## 4. Access control
 
@@ -97,15 +112,95 @@ Notes:
 
 ## 6. Equity engine (`packages/equity`)
 
-- Pure functions over OCF data: `buildCapTable(objects, asOf)`, `convertSafes(...)`,
-  `priceRound(...)`, `waterfall(...)`.
-- Exact arithmetic: integers for share counts, a decimal library for prices and currency. Rounding
-  rules are explicit parameters and are tested.
-- No I/O, no clock, no randomness, no model calls.
-- Golden cases in `packages/equity/test/golden/*.json`: inputs, expected outputs and a note on how the
-  expected values were derived.
-- OCF schemas are vendored at a pinned release tag in `packages/equity/ocf-schema/` with a script to
-  update them. Record the tag in `docs/decisions/`.
+### Posting and review
+
+An active admin or Equity-scoped member may propose a native batch or import. A current active
+admin reviews the exact operation, effects, prior revision, and evidence and explicitly approves
+or rejects the immutable proposal. Approval authorizes ledger entry. The underlying corporate
+consent has its own evidence requirement. Future M3 agent actions require their own recorded
+approval and a fresh authority check.
+[Proposal storage](equity-proposals.md) · [Admin decisions](equity-approvals.md) · [Decision migration](../supabase/migrations/20261201002000_equity_decisions.sql)
+
+The [web decision client](../apps/web/lib/equity/decision-client.ts) records and independently
+reads back the human decision before dispatching an approval to the private worker. The worker
+validates the OCF batch against the pinned schemas on proposal submission and again on execution.
+It checks cross-object references, supported history and resulting state against the verified
+revision. The worker-only `commit_equity_posting` checks the exact approval, batch and review
+digests under the company lock. For a new posting it also rechecks the approved head, live
+accounts, exact proposer and approver grants, and current eligibility of the reviewed evidence
+versions. It consumes the approval and commits one complete journal entry, all its OCF rows, the
+history event and the audit entry together. An exact retry can recover the committed receipt.
+Direct table writes are denied, including to the worker's service role.
+[Worker posting service](equity-service.md) · [Posting migration](../supabase/migrations/20261201002300_equity_atomic_posting.sql) · [Active-account migration](../supabase/migrations/20261201003600_active_equity_decisions.sql)
+
+### Verified reads and downloads
+
+The [server ledger reader](../apps/web/lib/equity/ledger-read.ts) uses the caller's bearer and an
+explicit company filter under RLS. Admins have Equity access by default. Members, counsel and
+finance need the Equity scope. The reader pins bounded pages to a revision, verifies exact counts,
+identities and continuity, and anchors the result with matching head and grant checks around
+fresh Auth verification. Holder access uses a separately authorized narrow projection.
+[Ledger reader contract](equity-reading.md) · [Active account checks](equity-active-sessions.md) · [Read policy migration](../supabase/migrations/20261201003400_active_equity_sessions.sql) · [Holder access](holder-access.md)
+
+The server handles an explicit same-origin [download POST](../apps/web/app/api/equity/download/route.ts).
+`authorize_equity_export` checks the caller, exact current grant, revision and format under the
+company lock and commits an authorization audit. The server verifies the receipt, prepares the
+attachment and rechecks the session, workspace, grant and revision before returning bytes.
+OCF ZIP contains a revalidated v1.2.1 file set for the checked revision. It preserves an import's
+original manifest dates and comments while the import alone is the head. An extended revision
+uses the authorization's UTC date and timestamp and retains the original comments. CSV reports
+outstanding holdings by class and stakeholder through the authorization's UTC day.
+[Downloads](ocf-export.md) · [Export authorization](equity-export-authorization.md) · [Export migration](../supabase/migrations/20261201002500_equity_export_audit.sql)
+
+### Calculation and validation APIs
+
+- The [package exports](../packages/equity/package.json) expose `ExactValue` and `RoundingMode`
+  from `@opencharter/equity`. Use whole-share integers and decimal strings at input boundaries.
+  Reduced `bigint` ratios preserve exact intermediates. Call `round(scale, mode)` or
+  `format(scale, mode)` at an explicit precision boundary.
+  [Arithmetic API](../packages/equity/README.md#api)
+- The trusted `@opencharter/equity/validation` entry exports `validateOcfObject` and `validateOcfFile`.
+  Runtime and CI use offline validation against the unchanged OCF v1.2.1 schemas in
+  `packages/equity/ocf-schema/`. The reference update and licence are recorded in
+  [decision 0014](decisions/0014-ocf-reference.md) and validation in
+  [decision 0016](decisions/0016-ocf-validation.md).
+- The Node-only `@opencharter/equity/server` entry exports `buildCapTable(records, asOf, dilutionPolicy)`,
+  `previewEquityPosting`, `checkLedger`, `decodeOcfPackage` and `encodeOcfPackage`. Use
+  `parseSimulationEnvelope`, `SCENARIO_ENGINE_VERSION`, `simulateScenario` and
+  `compareSimulatedOwnership` for simulation and replay. `convertSafes`, `convertNote`,
+  `calculatePoolTopUp`, `priceRound` and `waterfall` are internal engine functions. The simulation
+  contract specifies confirmed terms, rounding and the supported financing and exit combinations.
+  [Server exports](../packages/equity/src/server.ts) · [Cap table](cap-table.md) · [Simulation](equity-simulation.md)
+- The TypeScript calculators are deterministic and have no I/O, clock, randomness or model calls.
+  Golden cases in [the equity test directory](../packages/equity/test/golden) record inputs,
+  expected outputs and how those values were derived.
+
+### Private scenarios and authenticated shares
+
+An eligible owner saves confirmed, versioned inputs and the exact source revision as an immutable
+private record. The trusted worker verifies the workspace and grant, recomputes the simulation and
+saves through a restricted RPC. Reopening uses an audited owner read and the verified historical
+OCF prefix. Simulations, saves, comparisons and shares have no ledger write path.
+[Private scenario storage](private-scenarios.md) · [Owner replay](private-scenario-reader.md) · [Scenario migration](../supabase/migrations/20261201003000_private_scenarios.sql)
+
+The private schema holds the share request and decision journals. An owner requests a share for
+one named, signed-in recipient with an existing Equity grant. An admin approves the exact
+scenario, recipient, grant versions and expiry. The link carries only the company and request IDs. The [server share reader](../apps/web/lib/equity/shared-scenario-reader.ts)
+requires the recipient's session and rechecks the recorded owner, recipient and approver grants,
+expiry and revocation through audited reads. It supplies the saved envelope and verified historical
+prefix for server-side replay. A recipient view renders only the approved read-only result and
+safe display metadata. The link grants no additional workspace or ledger permissions.
+[Share authorization](scenario-security.md) · [Share replay](shared-scenario-reader.md) · [Share migration](../supabase/migrations/20261201003100_scenario_shares.sql)
+
+### Deployment
+
+Set `WORKER_EQUITY_POSTING_ENABLED=1` for proposal and posting handlers and
+`WORKER_EQUITY_SCENARIO_SAVE_ENABLED=1` for the private scenario save handler. These independent
+switches default to disabled and belong on the private worker with its service credential.
+Verify the effective worker RPC commit behavior and durable receipts before activating posting.
+Use commit-only PostgREST for scenario saves, authenticated shares and audited downloads. Verify
+durable writes and audits through the actual gateway in an isolated deployment.
+[Posting activation](equity-service.md#deployment) · [Worker transaction mode](equity-worker-rpc.md#postgrest-transaction-mode) · [Save activation](scenario-save-transport.md#activation-and-verification) · [Share verification](scenario-security.md#deployment-and-verification)
 
 ## 7. Agent (`packages/agent`, `apps/worker`)
 

@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | done |
 | Branch | task/M2-T42-scenario-language |
 | Base | milestone/M2 |
-| Depends on | T40, T41 |
+| Depends on | T40, T130, T134 |
 | Requirements | EQ-14, EQ-16 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,19 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T40, T41.
+
+- todo — T134 supplies the verified simulator session and T130 renders its results. Build the independent question flow at /equity/simulator/question, including an editable confirmation step. No shared page, shell or T41 changes. T133 will link it.
+
+- in_progress — Assigned the offline question, edit and confirmation flow with T134 and T130 on its own route. Include denial and injection tests. Keep M3 inference separate from any calculation.
+
+- in_review — PR #224 at f2cd296. Hosted run 49555240948 passed. Independent review assigned for edit and confirmation boundaries, rejection of unsupported instructions and denial after grant changes.
+
+- changes_requested — Round 1 requested explicit minimum pool semantics. Reject exact targets and reductions and test an existing reserve above the minimum.
+
+- changes_requested — First fix assigned at f2cd296. Keep the question, editable confirmation, adapter contract and engine semantics aligned. Verify zero additions when the minimum is already met.
+
+- in_review — PR #224 at 67c14fe. Hosted run 49559488289 passed. Round 2 assigned. Verify the minimum wording, exact percentage and reduction denials and zero additional pool shares for an 8.3333% existing reserve against a 5% minimum.
+
+- in_review — APPROVE. Hosted run 49559488289 passed. Round 2 verified that a 5% minimum adds zero shares at an existing 8.3333% reserve. Checked edited terms, denied instructions, revoked access and no file overlap on the current base.
+
+- done — PR #224 squash-merged at f12c67f. Round 2 verified that a 5% minimum adds zero shares at an existing 8.3333% reserve. Checked edited terms, denied instructions, revoked access and no file overlap on the current base.

@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getEquityWorkerSession } from "../auth/session";
 import { recordEquityDecision } from "./decision-client";
 import { recoverEquityPosting } from "./posting-status";
+import { recoverEquityProposal } from "./proposal-recovery";
 import {
   readPendingEquityPage,
   readPendingEquityProposal,
@@ -1358,5 +1359,208 @@ describe("historical Equity posting status", () => {
       postingRpc,
       workspaceRpc,
     ]);
+  });
+});
+
+describe("historical Equity proposal recovery", () => {
+  const workspaceRpc = "/rest/v1/rpc/read_equity_workspace_grant";
+  const recoveryRpc = "/rest/v1/rpc/read_equity_proposal_status";
+  const selected = { ...grant, company_id: companyId, actor_id: actorId };
+  const lookup = { ...selected, submission_id: id(20) };
+  const recovered = {
+    company_id: companyId,
+    submission_id: lookup.submission_id,
+    intent: "post_native",
+    request_id: id(21),
+    expected_revision: selection.expected_revision,
+    state: "posted",
+  };
+  const proposer = {
+    ...membership,
+    role: "member",
+    workspace_scopes: ["equity"],
+  };
+  const unconfirmed = { status: "unconfirmed" };
+
+  it.each(["recorded", "stale", "rejected", "approved", "posted"])(
+    "confirms the exact %s receipt using the original bearer and a final grant read",
+    async (state) => {
+      const receipt = { ...recovered, state };
+      replies.push(json(proposer), json(receipt), json(proposer));
+      expect(await recoverEquityProposal(lookup)).toEqual({
+        status: "confirmed",
+        receipt,
+      });
+      expect(requests.map(({ url }) => url)).toEqual([
+        workspaceRpc,
+        recoveryRpc,
+        workspaceRpc,
+      ]);
+      expect(verify).toHaveBeenCalledTimes(2);
+      for (const request of requests) {
+        expect(request.method).toBe("POST");
+        expect(request.headers).toMatchObject({
+          authorization: bearer,
+          apikey: "synthetic-public-key",
+          "cache-control": "no-store, no-cache",
+          "accept-encoding": "identity",
+        });
+      }
+      const scope = {
+        p_company_id: companyId,
+        p_membership_id: grant.membership_id,
+        p_membership_updated_at: grant.membership_updated_at,
+      };
+      expect(JSON.parse(requests[1]!.body)).toEqual({
+        ...scope,
+        p_submission_id: lookup.submission_id,
+      });
+      for (const request of [requests[0]!, requests[2]!]) {
+        expect(JSON.parse(request.body)).toEqual({
+          ...scope,
+          p_actor_id: actorId,
+        });
+      }
+    },
+  );
+
+  it.each([
+    ["absent", null],
+    ["array-wrapped", [recovered]],
+    ["foreign company", { ...recovered, company_id: id(101) }],
+    ["different submission", { ...recovered, submission_id: id(102) }],
+    ["different request", { ...recovered, request_id: id(103) }],
+    ["different intent", { ...recovered, intent: "import_ocf" }],
+    ["changed revision", { ...recovered, expected_revision: "1" }],
+    ["numeric revision", { ...recovered, expected_revision: 1 }],
+    ["invalid state", { ...recovered, state: "pending" }],
+    ["additional data", { ...recovered, objects: [] }],
+  ])("keeps a %s receipt unconfirmed", async (_label, receipt) => {
+    const known = {
+      request_id: recovered.request_id,
+      intent: recovered.intent,
+      expected_revision: recovered.expected_revision,
+    };
+    replies.push(json(proposer), json(receipt));
+    expect(await recoverEquityProposal({ ...lookup, ...known })).toEqual(
+      unconfirmed,
+    );
+    expect(requests.map(({ url }) => url)).toEqual([workspaceRpc, recoveryRpc]);
+  });
+
+  it.each([
+    json(postgrestError("42501"), 403),
+    json(null, 404),
+    json(null, 307, { Location: "/unexpected" }),
+    json(recovered, 200, { "Content-Range": "0-1/*" }),
+    json("x".repeat(5_000)),
+    (response: ServerResponse) =>
+      response
+        .writeHead(200, { "Content-Type": "application/json" })
+        .end(JSON.stringify(recovered).replace("{", '{"request_id":null,')),
+  ])(
+    "rejects a failed or malformed exchange without retrying",
+    async (reply) => {
+      replies.push(json(proposer), reply);
+      expect(await recoverEquityProposal(lookup)).toEqual(unconfirmed);
+      expect(requests.map(({ url }) => url)).toEqual([
+        workspaceRpc,
+        recoveryRpc,
+      ]);
+    },
+  );
+
+  it("rejects an invalid submission ID and a session for another workspace", async () => {
+    expect(
+      await recoverEquityProposal({ ...lookup, submission_id: "wrong" }),
+    ).toEqual(unconfirmed);
+    expect(verify).not.toHaveBeenCalled();
+
+    verify.mockResolvedValue({
+      ...session,
+      companyId: id(104),
+      expiry: Date.now() + 60_000,
+    });
+    expect(await recoverEquityProposal(lookup)).toEqual(unconfirmed);
+    expect(requests).toEqual([]);
+  });
+
+  it("does not dispatch the lookup without proposal rights", async () => {
+    replies.push(json({ ...proposer, workspace_scopes: ["record"] }));
+    expect(await recoverEquityProposal(lookup)).toEqual(unconfirmed);
+    expect(requests.map(({ url }) => url)).toEqual([workspaceRpc]);
+  });
+
+  it.each([
+    { bearer: "Bearer rotated" },
+    { companyId: id(105) },
+    {
+      verified: {
+        ...session.verified,
+        user: { ...session.verified.user, id: id(106) },
+      },
+    },
+  ])(
+    "withholds a receipt when the authenticated session changes",
+    async (change) => {
+      const expiry = Date.now() + 60_000;
+      verify
+        .mockResolvedValueOnce({ ...session, expiry })
+        .mockResolvedValueOnce({ ...session, expiry, ...change });
+      replies.push(json(proposer), json(recovered));
+      expect(await recoverEquityProposal(lookup)).toEqual(unconfirmed);
+      expect(requests.map(({ url }) => url)).toEqual([
+        workspaceRpc,
+        recoveryRpc,
+      ]);
+    },
+  );
+
+  it.each([
+    json(postgrestError("42501"), 403),
+    json({ ...proposer, id: id(107) }),
+    json({ ...proposer, updated_at: "2026-12-14T09:00:01.000008+00:00" }),
+    json({ ...proposer, workspace_scopes: [] }),
+  ])("withholds a receipt if the final grant fails", async (last) => {
+    replies.push(json(proposer), json(recovered), last);
+    expect(await recoverEquityProposal(lookup)).toEqual(unconfirmed);
+    expect(requests.map(({ url }) => url)).toEqual([
+      workspaceRpc,
+      recoveryRpc,
+      workspaceRpc,
+    ]);
+  });
+
+  it("withholds a receipt if cancellation interrupts the final grant read", async () => {
+    const cancellation = new AbortController();
+    replies.push(json(proposer), json(recovered), (response) => {
+      cancellation.abort();
+      json(proposer)(response);
+    });
+    expect(await recoverEquityProposal(lookup, cancellation.signal)).toEqual(
+      unconfirmed,
+    );
+    expect(requests.map(({ url }) => url)).toEqual([
+      workspaceRpc,
+      recoveryRpc,
+      workspaceRpc,
+    ]);
+  });
+
+  it("caps the whole read at ten seconds and prevents late dispatch", async () => {
+    vi.useFakeTimers();
+    let unblock: ((value: Authorized) => void) | undefined;
+    verify.mockImplementationOnce(
+      () =>
+        new Promise<Authorized>((resolve) => {
+          unblock = resolve;
+        }),
+    );
+    const result = recoverEquityProposal(lookup);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await result).toEqual(unconfirmed);
+    unblock?.({ ...session, expiry: Date.now() + 60_000 });
+    expect(verify.mock.calls[0]?.[0].aborted).toBe(true);
+    expect(requests).toEqual([]);
   });
 });

@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | done |
 | Branch | task/M2-T39-holder-view |
 | Base | milestone/M2 |
-| Depends on | T38, T36, T81, T94, T107, T108, T114, T115, T119, T123, T131 |
+| Depends on | T38, T81, T94, T107, T108, T114, T115, T119, T123, T131 |
 | Requirements | EQ-7, EQ-10, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -48,3 +48,13 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T123 for server-only instrument choices and delivery. Check T114 deployment prerequisites and cover the actual authorized and denied paths in the browser.
 
 - todo — T131 supplies the explicit administrator controls at /equity/holder-access. T39 owns the holder route and verification of T119 positions, T123 instrument choices, delivery and revocation. No company-wide ledger reads for the holder.
+
+- todo — Retired the T36 dependency. T119 and T123 supply the isolated holder data, so T39 must avoid company-wide grant queries and components. Use a separate route with no shared shell changes. T131 handles administrator decisions.
+
+- in_progress — Assigned holder-only route and browser tests, using T119 positions and T123 authorized document choices. Use T131 for setup and revocation. T133 owns shared navigation.
+
+- in_review — PR #220 at f626597. Hosted run 49548200833 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49548200833 passed. Verified 41 units split into 17 vested and 24 unvested. Same opaque document choice delivered before revocation and denied afterward. Separate holder retained access. Hosted rerun 152560298697 passed.
+
+- done — PR #220 squash-merged at 9092d88. Verified 41 units split into 17 vested and 24 unvested. Same opaque document choice delivered before revocation and denied afterward. Separate holder retained access. Hosted rerun 152560298697 passed.

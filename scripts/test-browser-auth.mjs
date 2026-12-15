@@ -18,6 +18,7 @@ import {
   browserDatabaseCommand,
   inspectBrowserDatabase,
 } from "./auth-browser-database.mts";
+import { holderBrowserFixture } from "./auth-browser-holder-fixture.mts";
 import {
   assertCallbackTraceClean,
   authBrowserWorkerMode,
@@ -183,6 +184,19 @@ async function createExtractionCompany(projectId, workdir) {
   return id;
 }
 
+async function createHolderFixture(projectId, workdir, masterKey) {
+  const failure = "Could not provision the disposable holder document fixture.";
+  const { stdout } = await docker(
+    inspectBrowserDatabase(projectId),
+    failure,
+    setup,
+  );
+  const db = browserDatabaseCommand(stdout.trim(), projectId, workdir);
+  const { sql, ...fixture } = holderBrowserFixture(masterKey);
+  await docker([...db, "--command", sql], failure, setup);
+  return fixture;
+}
+
 async function officeRoot() {
   if (!officeSetting) return undefined;
   try {
@@ -262,7 +276,7 @@ async function runBrowser(settings, ports, configureEnvs) {
     await build.stop();
     build = undefined;
     cancellation.signal.throwIfAborted();
-    const environments = configureEnvs();
+    const { environments, holderFixture } = await configureEnvs();
     await releasePort(ports.worker);
     cancellation.signal.throwIfAborted();
     worker = launchBrowserProcess([workerEntry], {
@@ -311,7 +325,13 @@ async function runBrowser(settings, ports, configureEnvs) {
       ],
       {
         cwd: rootDir,
-        env: { ...env, OPENCHARTER_AUTH_BROWSER: JSON.stringify(settings) },
+        env: {
+          ...env,
+          OPENCHARTER_AUTH_BROWSER: JSON.stringify({
+            ...settings,
+            holderFixture,
+          }),
+        },
         relay: true,
       },
     );
@@ -458,16 +478,23 @@ async function run() {
             ...(extractionCompanyId ? { extractionCompanyId } : {}),
           },
           reservations,
-          () =>
-            serverEnvironments(env, {
+          async () => {
+            const environments = serverEnvironments(env, {
               api,
               anonKey,
               smtpPort,
               serviceKey,
-              withVault,
+              withVault: true,
               officeRoot: office,
               extractionCompanyId,
-            }),
+            });
+            const holderFixture = await createHolderFixture(
+              projectId,
+              workdir,
+              environments.worker.APP_ENCRYPTION_KEY,
+            );
+            return { environments, holderFixture };
+          },
         ).finally(async () => {
           // Check logs even if cancellation stopped the browser.
           const logs = await gatewayLogs(projectId, since, { timeout: 30_000 });

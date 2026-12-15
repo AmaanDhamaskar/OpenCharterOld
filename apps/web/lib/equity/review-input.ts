@@ -89,3 +89,20 @@ export const reviewPostingInput = identity.extend({
 
 export type ReviewSelection = z.infer<typeof reviewSelection>;
 export type ReviewGrant = z.infer<typeof grant>;
+
+export const proposalStatusReceipt = z.strictObject({
+  company_id: uuid,
+  submission_id: uuid,
+  request_id: uuid,
+  intent: target.intent,
+  expected_revision: revision,
+  state: z.enum(["recorded", "stale", "rejected", "approved", "posted"]),
+});
+
+export const proposalStatusInput = reviewSelection.extend({
+  ...grant.shape,
+  submission_id: uuid,
+  request_id: uuid.optional(),
+  intent: target.intent.optional(),
+  expected_revision: revision.optional(),
+});

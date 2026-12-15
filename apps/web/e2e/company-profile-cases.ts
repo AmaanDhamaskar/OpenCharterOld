@@ -160,7 +160,9 @@ test("a Record member sets up and edits a company profile at compact width", asy
   await expect(
     page.getByText("The company profile has not been set up."),
   ).toBeVisible();
-  await expect(page.getByText(/Pending M2 equity records/)).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Authorized shares by class" }),
+  ).toHaveCount(0);
   await page
     .getByRole("link", { name: "Set up company profile" })
     .press("Enter");

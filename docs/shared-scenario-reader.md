@@ -1,12 +1,22 @@
 # Opening a shared Equity scenario
 
-T45 server code can call `openSharedScenario({ actor, requestId }, signal?)` from
-`apps/web/lib/equity/shared-scenario-reader.ts`. Derive `actor` from the verified,
-signed-in workspace and the recipient's own current grant. Supply `companyId`,
-`userId`, `membershipId` and `membershipUpdatedAt` with its full UTC precision.
-Use the company and share request UUIDs as link parameters. Keep the grant,
-authorization material, scenario inputs and ledger rows out of the link and
-application diagnostics.
+After recording approval, T45 can give the recipient this relative link.
+
+```text
+/equity/shared?companyId=<company-uuid>&requestId=<approved-share-request-uuid>
+```
+
+Use the canonical lowercase UUIDs from the recorded request. Use a regular HTML
+link or copy the URL for the recipient to open directly. The link requires
+exactly one of each query parameter. The page opens the share after client
+navigation commits or a prerendered document becomes active. The open requires
+a same-origin request and the signed-in user's current workspace. If prompted
+to sign in, open the same link again afterward.
+
+The route passes the verified workspace and the user's exact current grant,
+including its full UTC precision, to `openSharedScenario({ actor, requestId }, signal?)`
+from `apps/web/lib/equity/shared-scenario-reader.ts`. Keep the grant, authorization
+material, scenario inputs and ledger rows out of the link and diagnostics.
 
 The recipient needs ordinary Equity ledger read permission and the approved share.
 T122 independently verifies the live default company and exact grant using the
@@ -32,11 +42,17 @@ and head. Later postings are excluded from the result. The entire operation
 shares T80's ten-second deadline and supports cancellation. Responses with
 ambiguous framing, rollback indicators or a failed audit stop the read.
 
-T45 validates the version-specific T40 contract and recomputes the simulation
-with this prefix on the server. Render the approved read-only result and safe
-display metadata. Keep the raw envelope and ledger server-side. The recipient
-path has no save, share-management or posting action. Treat a failed read as
-unavailable to the recipient. The reader returns fixed error codes.
+The route validates the stored envelope against T40 and recomputes the result on
+the server. Ledger-based inputs use only the exact saved prefix. An approved
+hypothetical opening uses its explicit assumptions after authorization of the
+saved snapshot. T130 renders the result under the saved scenario name. The
+document and Next.js router payload carry the page shell and link identifiers.
+A separate, uncached POST returns the server-rendered result for the current
+view. The view clears its result before browser history can retain the
+document. Returning through the router or browser history requires a fresh
+authorized and audited open. The recipient can inspect results and exact
+figures. Failed reads and unsupported versions show an unavailable message.
+T45 owns the workflow for confirming, sharing and revoking access.
 
 ## Deployment
 

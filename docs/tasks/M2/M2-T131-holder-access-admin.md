@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T131-holder-access-admin |
 | Base | milestone/M2 |
 | Depends on | T80, T81, T94, T115, T116 |
@@ -34,3 +34,13 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned /equity/holder-access administrator decisions and browser verification using T94. Keep T39 holder data and T35 dashboard files separate.
 
 - in_review — PR #215 at 9a80e7d. Hosted run 49532551274 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 found short pages can hide matching recipients. Validate submitted approval with Zod.
+
+- changes_requested — Fix 1 assigned at 9a80e7d. Require a confirmed end of the membership list, validate all confirmation values and test capped results and denials.
+
+- in_review — PR #215 at 466e395. Hosted run 49535593398 passed. Independent round 2 assigned for capped recipient lookup and Zod confirmation checks.
+
+- in_review — APPROVE. Hosted run 49535593398 passed. Round 2 verified paginated email lookup, explicit approval, grant versions, revocation and independent denial of wider ledger and document access.
+
+- done — PR #215 squash-merged at 7190624. Round 2 verified paginated email lookup, explicit approval, grant versions, revocation and independent denial of wider ledger and document access.

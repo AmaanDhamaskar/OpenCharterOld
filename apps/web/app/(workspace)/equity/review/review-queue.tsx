@@ -9,6 +9,7 @@ type QueueData = {
   revision: string;
   rows: {
     requestId: string;
+    submissionId: string;
     label: string;
     proposedAt: string;
     objectCount: number;
@@ -38,29 +39,38 @@ function ReviewRequests({ queue }: { queue: QueueData }) {
     <>
       <form action={select} aria-label="Select a pending posting request">
         <ul className="divide-y divide-outline-subtle border-y border-outline-subtle">
-          {queue.rows.map(({ requestId, label, proposedAt, objectCount }) => (
-            <li
-              key={requestId}
-              className="flex flex-wrap items-center justify-between gap-3 py-3"
-            >
-              <div className="min-w-0">
-                <p className="font-semibold">{label}</p>
-                <p className="text-text-secondary">
-                  {objectCount} {objectCount === 1 ? "object" : "objects"} ·{" "}
-                  <time dateTime={proposedAt}>{proposedAt}</time>
-                </p>
-                <p className="break-all font-mono">{requestId}</p>
-              </div>
-              <Button
-                type="submit"
-                name="request"
-                value={requestId}
-                disabled={pending}
+          {queue.rows.map(
+            ({ requestId, submissionId, label, proposedAt, objectCount }) => (
+              <li
+                key={requestId}
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
               >
-                Review request<span className="sr-only"> {requestId}</span>
-              </Button>
-            </li>
-          ))}
+                <div className="min-w-0">
+                  <p className="font-semibold">{label}</p>
+                  <p className="text-text-secondary">
+                    {objectCount} {objectCount === 1 ? "object" : "objects"} ·{" "}
+                    <time dateTime={proposedAt}>{proposedAt}</time>
+                  </p>
+                  <p>
+                    Request{" "}
+                    <span className="break-all font-mono">{requestId}</span>
+                  </p>
+                  <p>
+                    Submission{" "}
+                    <span className="break-all font-mono">{submissionId}</span>
+                  </p>
+                </div>
+                <Button
+                  type="submit"
+                  name="request"
+                  value={requestId}
+                  disabled={pending}
+                >
+                  Review request<span className="sr-only"> {requestId}</span>
+                </Button>
+              </li>
+            ),
+          )}
         </ul>
       </form>
       {pending && <p role="status">Checking the exact posting request…</p>}
