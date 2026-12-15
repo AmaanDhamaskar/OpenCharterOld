@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T115-active-equity-sessions |
 | Base | milestone/M2 |
 | Depends on | T81, T83, T88, T96, T108 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — T108 review exposed that T83 checks the token flag alone and T96 checks confirmation and anonymous status. A still-valid token can outlive an account status change.
+
+- in_progress — Sole migration executor assigned active Auth checks on Equity reads and holder access after T108. Preserve independent document and ledger authority.
