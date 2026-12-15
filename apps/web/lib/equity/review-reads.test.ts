@@ -1521,7 +1521,7 @@ describe("historical Equity proposal recovery", () => {
     json({ ...proposer, id: id(107) }),
     json({ ...proposer, updated_at: "2026-12-14T09:00:01.000008+00:00" }),
     json({ ...proposer, workspace_scopes: [] }),
-  ])("withholds a receipt when the final workspace grant fails", async (last) => {
+  ])("withholds a receipt if the final grant fails", async (last) => {
     replies.push(json(proposer), json(recovered), last);
     expect(await recoverEquityProposal(lookup)).toEqual(unconfirmed);
     expect(requests.map(({ url }) => url)).toEqual([
