@@ -69,8 +69,9 @@ A monthly condition using `VESTING_START_DAY_OR_LAST_DAY_OF_MONTH` needs a
 dependency path from the start condition. A condition with a positive remainder
 portion needs a dependency path to or from every other condition with a positive
 quantity or portion. Both `next_condition_ids` and relative anchors form dependency
-edges. The OCF bytes retain the condition order and each priority list exactly as
-entered.
+edges. A fixed-date condition must fall on or after every fixed-date prerequisite,
+including prerequisites reached through intermediate conditions. The OCF bytes
+retain the condition order and each priority list exactly as entered.
 
 For a reusable v2 option template, supply ordered `statements` with consecutive orders
 starting at one. Supported choices include scheduled, milestone and event-gated

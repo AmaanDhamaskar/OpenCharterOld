@@ -127,11 +127,14 @@ function checkConditionSchedule(terms: ConditionTerms) {
 function checkConditionDependencies(terms: ConditionTerms) {
   const conditions = terms.vesting_conditions;
   const parents = new Map(conditions.map(({ id }) => [id, new Set<string>()]));
+  const fixedDates = new Map<string, string>();
   // Both successor lists and relative anchors create replay dependencies.
   for (const { id, trigger, next_condition_ids } of conditions) {
     for (const next of next_condition_ids) parents.get(next)!.add(id);
     if (trigger.type === "VESTING_SCHEDULE_RELATIVE") {
       parents.get(id)!.add(trigger.relative_to_condition_id);
+    } else if (trigger.type === "VESTING_SCHEDULE_ABSOLUTE") {
+      fixedDates.set(id, trigger.date);
     }
   }
 
@@ -142,10 +145,20 @@ function checkConditionDependencies(terms: ConditionTerms) {
   for (const { id, trigger } of conditions) {
     const reachable = new Set<string>();
     const pending = [...parents.get(id)!];
+    const date = fixedDates.get(id);
     while (pending.length) {
       const parent = pending.pop()!;
       if (reachable.has(parent)) continue;
       reachable.add(parent);
+      const prerequisiteDate = fixedDates.get(parent);
+      // Pinned civil dates sort chronologically as YYYY-MM-DD strings.
+      if (
+        date !== undefined &&
+        prerequisiteDate !== undefined &&
+        prerequisiteDate > date
+      ) {
+        throw new EquitySetupError("conflicting_input");
+      }
       pending.push(...parents.get(parent)!);
     }
     ancestors.set(id, reachable);

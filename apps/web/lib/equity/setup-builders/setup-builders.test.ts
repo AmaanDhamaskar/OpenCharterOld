@@ -695,6 +695,55 @@ describe("native stock vesting terms", () => {
     expect(decode(bytes)).toEqual(linked);
   });
 
+  it.each(["direct", "transitive"] as const)(
+    "checks the date order of %s fixed-date prerequisites",
+    (path) => {
+      const successorId = "rsa-fixed-successor";
+      const prerequisite = {
+        id: "rsa-fixed-prerequisite",
+        quantity: "0",
+        next_condition_ids: path === "direct" ? [successorId] : [],
+        trigger: { type: "VESTING_SCHEDULE_ABSOLUTE", date: "2024-06-30" },
+      };
+      const intermediate = {
+        id: "rsa-relative-intermediate",
+        quantity: "0",
+        next_condition_ids: [successorId],
+        trigger: {
+          type: "VESTING_SCHEDULE_RELATIVE",
+          relative_to_condition_id: prerequisite.id,
+          period: { type: "DAYS", length: 0, occurrences: 1 },
+        },
+      };
+      function inputWithSuccessorDate(date: string) {
+        return [
+          issuer,
+          {
+            ...stockTerms,
+            vesting_conditions: [
+              {
+                id: successorId,
+                quantity: "0",
+                next_condition_ids: [],
+                trigger: { type: "VESTING_SCHEDULE_ABSOLUTE", date },
+              },
+              ...stockTerms.vesting_conditions,
+              ...(path === "transitive" ? [intermediate] : []),
+              prerequisite,
+            ],
+          },
+        ];
+      }
+
+      reject(empty, inputWithSuccessorDate("2024-04-30"), "conflicting_input");
+      for (const date of ["2024-06-30", "2024-07-31"]) {
+        const input = inputWithSuccessorDate(date);
+        const { bytes } = buildEquitySetupProposal(empty, input);
+        expect(decode(bytes)).toEqual(input);
+      }
+    },
+  );
+
   it("requires a positive remainder to be ordered with other payments", () => {
     const fixed = {
       id: "rsa-fixed",
