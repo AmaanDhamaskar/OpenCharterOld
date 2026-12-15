@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #251 at 4bf7cd9. Hosted run 49662145286 passed. Independent review assigned. Round 2 checks the npm alias regression and worker import restrictions.
 
 - changes_requested — Round 2 on PR #251. Root dependency aliases and pnpm workspace aliases can evade the provider and agent import checks.
+
+- changes_requested — Fix 2 assigned at 4bf7cd9. Cover root and workspace aliases alongside local npm aliases. Also exercise the explicit LLM_ENABLED=0 switch.
