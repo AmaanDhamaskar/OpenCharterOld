@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T116-active-equity-decisions |
 | Base | milestone/M2 |
 | Depends on | T22, T23, T24, T81, T88, T115, T122 |
@@ -38,3 +38,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #202 at 48ae16c. Hosted run 49507425932 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49507425932 passed. Migration 03600 verified active accounts under the company lock for proposals, decisions, posting and mapping. In-flight bans and soft deletions blocked writes without success audits.
+
+- done — PR #202 squash-merged at 959370c. Migration 03600 verified active accounts under the company lock for proposals, decisions, posting and mapping. In-flight bans and soft deletions blocked writes without success audits.
