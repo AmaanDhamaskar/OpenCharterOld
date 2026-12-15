@@ -241,7 +241,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T94](M2/M2-T94-holder-mapping-client.md) | Verify holder assignments and revocations on the web server | in_review | `task/M2-T94-holder-mapping-client` | 2 | PR #167 at 3f2ba1a. Hosted run 49467004828 passed. Round 3 assigned for UTC receipt and audit verification. |
 | [M2-T95](M2/M2-T95-transaction-evidence.md) | Reconcile posted and proposed transaction evidence | done | `task/M2-T95-transaction-evidence` | 1 | PR #168 squash-merged at c616e11. Verified exact document versions and separate missing instrument and consent states for existing and proposed records. |
 | [M2-T96](M2/M2-T96-holder-replay-authority.md) | Authorize private worker replay for one verified holder | in_review | `task/M2-T96-holder-replay-authority` | 0 | PR #169 at 88c8e5c. Hosted run 49466528091 passed. Fresh independent review assigned. |
-| [M2-T97](M2/M2-T97-waterfall-issue-prices.md) | Preserve exact financing prices in liquidation preferences | in_review | `task/M2-T97-waterfall-issue-prices` | 0 | PR #171 at e7b90c5. Hosted run 49465866096 passed. Fresh independent review assigned. |
+| [M2-T97](M2/M2-T97-waterfall-issue-prices.md) | Preserve exact financing prices in liquidation preferences | in_review | `task/M2-T97-waterfall-issue-prices` | 1 | APPROVE. Hosted run 49465866096 passed. Included exact round and SAFE issue prices. Four new cases and all fifteen T11 cases passed. |
 | [M2-T98](M2/M2-T98-format-diagnostics.md) | Locate formatting failures without logging source text | in_review | `task/M2-T98-format-diagnostics` | 0 | PR #172 at f25337d. Hosted run 49466761681 passed. Fresh independent review assigned. |
 
 ## Local verification environment
