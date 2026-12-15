@@ -243,7 +243,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T96](M2/M2-T96-holder-replay-authority.md) | Authorize private worker replay for one verified holder | done | `task/M2-T96-holder-replay-authority` | 2 | PR #169 squash-merged at 27e86e4. Round 2 verified the locked company and holder checks, concurrent posting denial and fresh snapshot confirmation in 02900. |
 | [M2-T97](M2/M2-T97-waterfall-issue-prices.md) | Preserve exact financing prices in liquidation preferences | done | `task/M2-T97-waterfall-issue-prices` | 1 | PR #171 squash-merged at e925bd2. Included exact round and SAFE issue prices. Four new cases and all fifteen T11 cases passed. |
 | [M2-T98](M2/M2-T98-format-diagnostics.md) | Locate formatting failures without logging source text | in_review | `task/M2-T98-format-diagnostics` | 1 | PR #172 at c187752. Hosted run 49468914063 passed. Round 2 assigned for configuration validation and diagnostic safety. |
-| [M2-T99](M2/M2-T99-holder-replay-reader.md) | Read a bound holder snapshot inside the worker | todo | `task/M2-T99-holder-replay-reader` | 0 | Separate the T96 worker calls and authority checks from T38 projection and T39 presentation. |
+| [M2-T99](M2/M2-T99-holder-replay-reader.md) | Read a bound holder snapshot inside the worker | in_progress | `task/M2-T99-holder-replay-reader` | 0 | Assigned T96 bounded worker reads and final authorization. Preserve the exact actor, holder mapping, grant and ledger head. |
 
 ## Local verification environment
 
