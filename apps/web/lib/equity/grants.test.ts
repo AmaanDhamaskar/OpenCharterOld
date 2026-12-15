@@ -1,4 +1,8 @@
-import { decodeProposalJsonBytes } from "@opencharter/equity/server";
+import {
+  buildOcfIndex,
+  decodeProposalJsonBytes,
+} from "@opencharter/equity/server";
+import { validateOcfObject } from "@opencharter/equity/validation";
 import { beforeEach, expect, it, vi } from "vitest";
 import { grantsFixture } from "../../e2e/equity-grants-fixture";
 import { readGrantReview } from "./grants";
@@ -55,6 +59,15 @@ beforeEach(() => {
   vi.resetAllMocks();
   getSessionUser.mockResolvedValue({ id: userId, is_anonymous: false });
   readBoundEquityLedgerWithEvidence.mockResolvedValue({ snapshot, selection });
+});
+
+it("has a valid fictional OCF fixture", () => {
+  for (const record of grantsFixture.objects) {
+    expect(validateOcfObject(record), record.id).toMatchObject({ ok: true });
+  }
+  expect(buildOcfIndex(grantsFixture.objects, "2025-06-01")).toMatchObject({
+    ok: true,
+  });
 });
 
 it.each([

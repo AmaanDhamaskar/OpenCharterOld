@@ -15,6 +15,7 @@ const terms = {
   id: "fictional-grants-terms",
   object_type: "VESTING_TERMS",
   name: "One-year cliff",
+  description: "Fictional grant vesting at the first anniversary.",
   allocation_type: "CUMULATIVE_ROUND_DOWN",
   vesting_conditions: [
     {
