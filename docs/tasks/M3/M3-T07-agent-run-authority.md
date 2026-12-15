@@ -28,6 +28,7 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] Persist the exact T02 task with the run. Never let an interactive read run become a proposal run on resume. Enforce workspace, kind and task compatibility under the current grant. Test task substitution and reuse after revocation.
 - [ ] Use narrow RPCs, explicit company and actor binding, verified current nonanonymous session, active Auth account, role and exact membership identity and version. Match the core grant matrix. Resolve the actor from Auth. Serialize with grant changes, check again under locks and reject stale grants on every lookup. No run handle acts as a bearer credential.
 - [ ] Support bounded idempotent retries with mismatched parameters denied. Prevent fabricated sweep or provider state, malicious schema lookup paths, cross-tenant and cross-user access and direct writes. Test every role, rollback, revoke and restore, blocked accounts and wrong workspaces. Return minimal typed metadata only.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
@@ -40,3 +41,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Follow registry storage with authenticated run ownership.
+
+- todo — Persist the exact T02 task with the run. Never let an interactive read run become a proposal run on resume. Enforce workspace, kind and task compatibility under the current grant. Test task substitution and reuse after revocation.

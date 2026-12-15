@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T05-agent-input-boundary |
 | Base | milestone/M3 |
-| Depends on | T02 |
+| Depends on | T02, T12 |
 | Requirements | AG-1, AG-2, AG-6, AG-8, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -28,6 +28,7 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] The runtime uses workspace imports. Wait for the core link in T12. Limit model intents to reads and drafts. A closure proposal requires deliberate user selection in T29.
 - [ ] Strictly bound and label user content, email, uploads, web and MCP data, vault excerpts and tool results. Emit inert data messages with server-owned roles, fixed instructions and opaque local source handles. Preserve original order, quoting and Unicode without parsing alleged instructions. Withhold secrets, sealed or privileged sources and mismatched tenant or workspace sources.
 - [ ] Validate structured output against an allowlist of read or draft intents. Treat output as untrusted, reject unknown fields, injected handles, control messages, identity fields, scopes, resource IDs or approval decisions. Test malicious and nested data, conflicting templates, truncation, object mutation, direct effects, role impersonation and missing evidence. Keep the permission snapshot fixed throughout.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
@@ -40,3 +41,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Enforce a structural boundary before model calls.
+
+- todo — The runtime uses workspace imports. Wait for the core link in T12. Limit model intents to reads and drafts. A closure proposal requires deliberate user selection in T29.

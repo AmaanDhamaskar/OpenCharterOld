@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T06-model-settings |
 | Base | milestone/M3 |
-| Depends on | none |
+| Depends on | T01 |
 | Requirements | AG-7, INT-7 |
 | Security-sensitive | yes |
 
@@ -28,6 +28,7 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] T01 supplies the package manifest, Zod and the local TypeScript project.
 - [ ] Support OpenAI, Anthropic, Google and a configured OpenAI-compatible HTTPS endpoint, with provider, model and credential routing for default, extraction, drafting and reasoning. No hard-coded product model IDs, implicit credentials, ambient tracing, analytics or undeclared fallback hosts. Disabled by default. Reject invalid overrides before I/O. Expose secrets only to the eventual adapter, never in serializable settings, logs or validation errors.
 - [ ] Require explicit positive input and output token bounds, per-run cost limit, monthly ceiling and conservative provider/model-specific price bounds in exact units. Validate integers and decimal configuration without rounding down or overflow. Cover partial, invalid, ambiguous, mixed-provider and absent configuration. Document supported sources and guarded deployment. Network resolution, metering and actual calls are later tasks.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
@@ -40,3 +41,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Establish configuration without depending on external provider SDKs.
+
+- todo — T01 supplies the package manifest, Zod and the local TypeScript project.

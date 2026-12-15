@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T34-compliance-detector |
 | Base | milestone/M3 |
-| Depends on | T02 |
+| Depends on | T02, T12 |
 | Requirements | AG-3, AG-4, REC-7 |
 | Security-sensitive | yes |
 
@@ -28,6 +28,7 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] T12 supplies the workspace link for the shared core date types and validation.
 - [ ] Use explicit current instant, configured jurisdiction time zone and bounded lead interval. Include due today, approaching and overdue states and exclude completed or out-of-scope rows. Preserve the exact occurrence, due date, revision, reviewer role and manual source as untrusted text. Do not infer a legal duty. Keep fact identity stable between equivalent runs.
 - [ ] Test local day boundaries, DST, leap days, recurrence occurrences, duplicate events, bad dates or zones, changed deadlines, completed obligations and hostile source text. No model calls, mutations or evidence beyond current scope.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
@@ -40,3 +41,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Build the compliance sweep over the M1 tracker.
+
+- todo — T12 supplies the workspace link for the shared core date types and validation.

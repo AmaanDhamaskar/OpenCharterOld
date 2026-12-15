@@ -28,6 +28,7 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] Only an explicitly bound compliance_close run may propose. Require one verified user-selected evidence version. A list of model suggestions cannot substitute for that selection.
 - [ ] Bind company, run, verified proposing actor and exact current grant, revision of an open obligation, nonprivileged Compliance evidence document and version, timestamps, expiry and immutable action ID. Derive effect and resource bindings from authorized selections. No arbitrary JSON commands, caller-supplied decision or future timestamp. Expose narrow idempotent proposal routines. Ensure only interactive eligible runs can propose.
 - [ ] Test all roles and operations with RLS, invalid or cross-company evidence, stale grants or revisions, non-Compliance and privileged documents, expiry, duplicate and conflicting requests, fabricated run status and direct mutation. A proposal alone has no effect on the obligation.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
@@ -40,3 +41,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Use an existing reversible test fixture for a real approval-gated effect.
+
+- todo — Only an explicitly bound compliance_close run may propose. Require one verified user-selected evidence version. A list of model suggestions cannot substitute for that selection.
