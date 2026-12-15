@@ -40,3 +40,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #162 at 0c191c7. Hosted run 49370363800 passed. Awaiting independent review.
 
 - in_review — PR #162 at 0c191c7. Fresh reviewer assigned for the exact submission and session binding.
+
+- in_review — APPROVE. Hosted run 49370363800 passed. Both submission digests and exact session binding verified. The same commit passed after the T91 fixture failure. An absent pending entry cannot resolve an uncertain submission.
