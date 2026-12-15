@@ -39,3 +39,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 requested capped PostgREST paging and browser assertions on the mounted controlled picker. First fix queued while T30, T32, T35 and T39 occupy the four executor slots.
 
 - changes_requested — First fix queued. Allow a mounted picker fixture in the existing loopback UI test harness. No shipped test routes or package dependencies. Verify page boundaries when PostgREST returns fewer rows than requested.
+
+- changes_requested — First fix assigned at a2cae94 on PR #218. Cover capped pages and controlled interaction with the existing Vite and Playwright harness.
