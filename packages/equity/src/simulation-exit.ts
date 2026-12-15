@@ -1,14 +1,14 @@
 import { ExactValue } from "./exact-value.ts";
 import { waterfallWithFinancingPrices } from "./liquidation-waterfall.ts";
 import { compareText } from "./ocf/replay-order.ts";
-import type { SimulationInputs } from "./scenario-input.ts";
+import { ScenarioTermsError, type SimulationInputs } from "./scenario-input.ts";
 import type { captureScenarioOpening } from "./simulation-opening.ts";
 
 export type ScenarioIssuance = {
   classId: string;
   shares: bigint;
   price: ExactValue;
-  source: string;
+  source: { kind: "safe" | "note"; id: string } | { kind: "cash" };
 };
 
 type Position = {
@@ -43,7 +43,7 @@ export function scenarioExit(
     const { classId, shares } = issuance;
     if (shares === 0n) continue;
     if (baseline.otherOpeningClassIds.has(classId)) {
-      throw new RangeError(
+      throw new ScenarioTermsError(
         "Simulated issuances require a new class or the reporting class",
       );
     }
@@ -57,7 +57,7 @@ export function scenarioExit(
   );
   if (!exit) return { outstanding, waterfall: null };
   if (exit.proceeds.currency !== currency) {
-    throw new RangeError("All scenario money must use one currency");
+    throw new ScenarioTermsError("All scenario money must use one currency");
   }
 
   const confirmed = new Map(exit.classes.map((row) => [row.classId, row]));
@@ -65,7 +65,7 @@ export function scenarioExit(
     confirmed.size !== exit.classes.length ||
     confirmed.size !== outstanding.length
   ) {
-    throw new RangeError(
+    throw new ScenarioTermsError(
       "Confirm terms for every positive outstanding exit class",
     );
   }
@@ -74,14 +74,16 @@ export function scenarioExit(
   const classes = outstanding.map(({ classId, shares, reportingShares }) => {
     const terms = confirmed.get(classId);
     if (!terms) {
-      throw new RangeError(
+      throw new ScenarioTermsError(
         "Confirm terms for every positive outstanding exit class",
       );
     }
     const row = { classId, outstandingShares: shares };
     if (terms.kind === "common") {
       if (shares !== reportingShares) {
-        throw new RangeError("Common exit shares must use the reporting unit");
+        throw new ScenarioTermsError(
+          "Common exit shares must use the reporting unit",
+        );
       }
       return { ...row, kind: terms.kind };
     }
@@ -94,7 +96,7 @@ export function scenarioExit(
         openingClasses.has(classId) ||
         issues.some(({ price: other }) => price.compare(other) !== 0)
       ) {
-        throw new RangeError(
+        throw new ScenarioTermsError(
           "A preferred exit class needs one supported issue price",
         );
       }

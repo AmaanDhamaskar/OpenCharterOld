@@ -1,7 +1,8 @@
+import { types } from "node:util";
 import { ExactValue } from "./exact-value.ts";
 import type { OcfRecord } from "./ocf/relationship-types.ts";
 import { deriveScenarioBaseline } from "./scenario-baseline.ts";
-import type { SimulationInputs } from "./scenario-input.ts";
+import { ScenarioTermsError, type SimulationInputs } from "./scenario-input.ts";
 import { compareScenarioOwnership } from "./scenario-ownership.ts";
 
 export type SimulationLedger = {
@@ -17,29 +18,45 @@ export function captureScenarioOpening(
   ledger: SimulationLedger | undefined,
 ) {
   if (baseline.kind === "ledger") {
-    if (!ledger || ledger.revision !== baseline.revision) {
-      throw new RangeError("Supply the exact confirmed ledger revision");
+    if (typeof ledger !== "object" || ledger === null || types.isProxy(ledger)) {
+      throw new ScenarioTermsError(
+        "Supply the exact confirmed ledger revision",
+      );
     }
+    const revision = Object.getOwnPropertyDescriptor(ledger, "revision");
+    const source = Object.getOwnPropertyDescriptor(ledger, "records");
+    if (
+      !revision ||
+      !("value" in revision) ||
+      revision.value !== baseline.revision ||
+      !source ||
+      !("value" in source)
+    ) {
+      throw new ScenarioTermsError(
+        "Supply the exact confirmed ledger revision",
+      );
+    }
+    const records: unknown = source.value;
     const checked = deriveScenarioBaseline(
-      ledger.records,
+      records,
       baseline.asOf,
       baseline.pool,
     );
     if (!checked.ok) {
-      throw new RangeError(
+      throw new ScenarioTermsError(
         "Could not derive the approved scenario opening: " + checked.code,
       );
     }
     const { opening, grantedShares, basisClassId, outstanding } = checked.value;
     // T120 checked the complete revision, including unissued and future classes.
-    const recordedClasses = (ledger.records as readonly OcfRecord[])
+    const recordedClasses = (records as readonly OcfRecord[])
       .filter(({ object_type }) => object_type === "STOCK_CLASS")
       .map(({ id }) => id);
     return {
       source: baseline,
       opening,
       basisClassId,
-      otherOpeningClassIds: new Set(
+      otherOpeningClassIds: new Set<string>(
         recordedClasses.filter((id) => id !== basisClassId),
       ),
       grantedShares,
@@ -52,7 +69,9 @@ export function captureScenarioOpening(
   }
 
   if (ledger !== undefined) {
-    throw new TypeError("Hypothetical scenarios require an explicit opening");
+    throw new ScenarioTermsError(
+      "Hypothetical scenarios require an explicit opening",
+    );
   }
   const { availablePool, basisClassId } = baseline;
   const convertRows = (rows: typeof baseline.holders) =>
@@ -85,7 +104,9 @@ export function captureScenarioOpening(
       reportingShares > balance ||
       (classId === basisClassId && shares !== reportingShares)
     ) {
-      throw new RangeError("Hypothetical outstanding stock must reconcile");
+      throw new ScenarioTermsError(
+        "Hypothetical outstanding stock must reconcile",
+      );
     }
     seen.add(classId);
   }
@@ -97,7 +118,7 @@ export function captureScenarioOpening(
     committed + opening.availablePool.shares >
       (classBalances.get(poolClass) ?? 0n)
   ) {
-    throw new RangeError(
+    throw new ScenarioTermsError(
       "Hypothetical pool and reporting basis must reconcile",
     );
   }
@@ -105,7 +126,7 @@ export function captureScenarioOpening(
     source: { kind: baseline.kind },
     opening,
     basisClassId,
-    otherOpeningClassIds: new Set(
+    otherOpeningClassIds: new Set<string>(
       opening.classes
         .filter(({ id, shares }) => id !== basisClassId && shares > 0n)
         .map(({ id }) => id),
@@ -146,13 +167,15 @@ export function verifyScenarioInstruments(
   if (financing.kind === "notes") {
     for (const { noteId: id, holderId, terms } of financing.notes) {
       if (terms.cap && terms.cap.valuation.currency !== currency) {
-        throw new RangeError("All scenario money must use one currency");
+        throw new ScenarioTermsError(
+          "All scenario money must use one currency",
+        );
       }
       instruments.push({ id, type: "NOTE", holderId, ...terms.principal });
     }
   }
   if (instruments.some((instrument) => instrument.currency !== currency)) {
-    throw new RangeError("All scenario money must use one currency");
+    throw new ScenarioTermsError("All scenario money must use one currency");
   }
 
   const byId = new Map(
@@ -165,18 +188,24 @@ export function verifyScenarioInstruments(
       (recorded.length !== byId.size ||
         recorded.some(({ securityId, holderId, instrumentType, principal }) => {
           const instrument = byId.get(securityId);
-          return (
+          if (
             !instrument ||
             holderId !== instrument.holderId ||
             instrumentType !== instrument.type ||
-            principal.currency !== instrument.currency ||
-            ExactValue.fromDecimal(principal.amount).compare(
-              ExactValue.fromDecimal(instrument.amount),
-            ) !== 0
+            principal.currency !== instrument.currency
+          ) {
+            return true;
+          }
+          const [units, divisor = "1"] = principal.amount.split("/");
+          const recordedAmount = ExactValue.fromRatio(
+            BigInt(units),
+            BigInt(divisor),
           );
+          const confirmedAmount = ExactValue.fromDecimal(instrument.amount);
+          return recordedAmount.compare(confirmedAmount) !== 0;
         })))
   ) {
-    throw new RangeError(
+    throw new ScenarioTermsError(
       "Confirm each outstanding instrument with its recorded holder and principal",
     );
   }

@@ -4,6 +4,9 @@ import { inspectOcfJson } from "./ocf/json-input.ts";
 
 export const SCENARIO_ENGINE_VERSION = "m2-scenario-1";
 
+// Only simulator-owned messages cross the JSON boundary.
+export class ScenarioTermsError extends RangeError {}
+
 const id = z
   .string()
   .max(128)

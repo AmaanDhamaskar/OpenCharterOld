@@ -149,3 +149,40 @@ it("denies mismatched ledger revisions and instruments", () => {
   financing.instruments.pop();
   expect(simulateScenario(input, ledger).ok).toBe(false);
 });
+
+it("matches confirmed decimals to fractional ledger principal", () => {
+  const input = confirmed();
+  const financing = input.inputs.financing;
+  if (financing.kind !== "safes") throw new Error("Expected SAFE terms");
+  financing.instruments[0].safe.purchaseAmount = "200000.50";
+  const revised = records.map((record) => {
+    const source = record as { security_id?: string };
+    if (source.security_id !== "lumen-security-safe-a") return record;
+    return {
+      ...source,
+      investment_amount: { amount: "200000.50", currency: "USD" },
+    };
+  });
+  const outcome = simulateScenario(input, { records: revised, revision: "17" });
+  if (!outcome.ok) throw new Error(outcome.message);
+  expect(outcome.value.baseline.unpricedInstruments?.[0].principal.amount).toBe(
+    "400001/2",
+  );
+});
+
+it("denies a ledger source accessor without exposing its content", () => {
+  let accessed = false;
+  const ledger = {
+    revision: "17",
+    get records() {
+      accessed = true;
+      throw new TypeError("fictional private annotation");
+    },
+  };
+  expect(simulateScenario(confirmed(), ledger)).toEqual({
+    ok: false,
+    code: "invalid_scenario_terms",
+    message: "Supply the exact confirmed ledger revision",
+  });
+  expect(accessed).toBe(false);
+});

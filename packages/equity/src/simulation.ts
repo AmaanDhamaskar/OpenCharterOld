@@ -6,6 +6,7 @@ import { simulateSafeOwnership } from "./safe-ownership.ts";
 import {
   parseSimulationEnvelope,
   SCENARIO_ENGINE_VERSION,
+  ScenarioTermsError,
   type SimulationInputs,
 } from "./scenario-input.ts";
 import {
@@ -102,7 +103,7 @@ function runFinancing(baseline: Opening, inputs: SimulationInputs) {
         classId: row.classId,
         shares: row.wholeShares,
         price: row.price,
-        source: row.id,
+        source: { kind: "safe", id: row.id },
       })),
     };
   }
@@ -151,7 +152,7 @@ function runFinancing(baseline: Opening, inputs: SimulationInputs) {
         classId: row.classId,
         shares: row.shares,
         price: row.conversionPrice.amount,
-        source: row.noteId,
+        source: { kind: "note", id: row.noteId },
       });
     }
   }
@@ -205,9 +206,9 @@ function simulate(inputs: SimulationInputs, ledger?: SimulationLedger) {
   const { round } = trace;
   const closing = stages[stages.length - 1].ownership.after;
   const ownership = compareScenarioOwnership(baseline.opening, closing);
-  const issuances = [
+  const issuances: ScenarioIssuance[] = [
     ...financing.issuances,
-    { ...round.classDelta, price: round.price, source: "cash" },
+    { ...round.classDelta, price: round.price, source: { kind: "cash" } },
   ];
   const participation =
     "participation" in inputs.financing.round
@@ -277,7 +278,10 @@ export function simulateScenario(input: unknown, ledger?: SimulationLedger) {
     return {
       ok: false,
       code: "invalid_scenario_terms",
-      message: error.message,
+      message:
+        error instanceof ScenarioTermsError
+          ? error.message
+          : "The confirmed financing or exit terms could not be reconciled.",
     } as const;
   }
 }
