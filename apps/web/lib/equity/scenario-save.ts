@@ -83,11 +83,9 @@ async function authorizedSave(save: Save, activity: ScenarioActivity) {
   const readGrant = async () => {
     const grant = await readScenarioWorkspaceGrant(session, actor, activity);
     const { role, workspace_scopes } = grant;
-    if (
-      !getEquityPermissions({ role, workspace_scopes }).canManagePrivateScenarios
-    ) {
+    const permissions = getEquityPermissions({ role, workspace_scopes });
+    if (!permissions.canManagePrivateScenarios)
       throw new EquityLedgerReadError("forbidden");
-    }
     // Recheck the original bearer and workspace after the grant lookup.
     await recheckSession();
     activity.checkActive();
