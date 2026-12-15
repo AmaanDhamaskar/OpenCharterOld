@@ -46,6 +46,11 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Test migrations, row-level security and browser flows
         run: bash .github/ci/test-local-supabase.sh
+      - name: Test concurrent holder authority changes
+        run: |
+          image=public.ecr.aws/supabase/postgres:17.12.0.006
+          docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image" >/dev/null
+          bash scripts/db/holder_mapping_races.sh
 
   secrets:
     runs-on: ubuntu-24.04

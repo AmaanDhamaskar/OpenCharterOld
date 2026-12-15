@@ -6,8 +6,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 fail() { echo "$*" >&2; exit 1; }
 [[ $# -eq 0 ]] || fail 'Usage: bash scripts/db/holder_mapping_races.sh'
 
-session_migration=supabase/migrations/20261201002800_equity_rpc_session.sql
-[[ -f "$session_migration" ]] || fail 'The Equity RPC session migration is missing.'
+replay_migration=supabase/migrations/20261201002900_holder_replay_authority.sql
+[[ -f "$replay_migration" ]] || fail 'The holder replay migration is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
 "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail "The local Docker image $image is required."
@@ -74,7 +74,7 @@ SQL
   for migration in supabase/migrations/*.sql; do
     cat "$migration"
     printf '\n'
-    if [[ "$migration" == "$session_migration" ]]; then break; fi
+    if [[ "$migration" == "$replay_migration" ]]; then break; fi
   done
   cat <<'SQL'
 create schema holder_race;
@@ -85,26 +85,33 @@ insert into public.memberships (company_id, user_id, id, role, updated_at)
 select md5('home')::uuid, md5(who)::uuid, md5(who || '-grant')::uuid, who, '2026-02-03T04:05:06.123456Z'
 from unnest(array['admin', 'member', 'advisor']) as x(who);
 
-begin;
-with fixture as (
-  select md5('home')::uuid as company_id, jsonb_build_array(
-    jsonb_build_object('id', 'stakeholder', 'object_type', 'STAKEHOLDER', 'stakeholder_type', 'INDIVIDUAL',
-      'name', jsonb_build_object('legal_name', 'Fictional Holder'))
-  ) as objects
-), posting as (
-  insert into public.equity_postings (company_id, ledger_revision, request_id, approval_id, proposed_by, approved_by,
-    proposed_at, approved_at, posted_at, intent, batch_size, batch_sha256)
-  select company_id, 1, gen_random_uuid(), gen_random_uuid(), md5('admin')::uuid, md5('admin')::uuid,
-    '2026-01-01', '2026-01-02', '2026-01-03', 'post_native', 1,
-    opencharter_private.equity_batch_sha256(company_id, 'post_native', 0, objects)
-  from fixture returning company_id, id
-)
-insert into public.ocf_objects (company_id, id, posting_id, ledger_revision, source, batch_size, position,
-  object_type, ocf_id, payload)
-select posting.company_id, md5('stakeholder')::uuid, posting.id, 1, 'native', 1, 1,
-  'STAKEHOLDER', 'stakeholder', fixture.objects -> 0
-from posting join fixture using (company_id);
-commit;
+create function holder_race.post_stakeholder(p_revision bigint, p_ocf_id text)
+returns void language plpgsql as $$
+begin
+  -- Use the same company lock as the posting RPC.
+  perform 1 from public.companies where id = md5('home')::uuid for no key update;
+  with fixture as (
+    select md5('home')::uuid as company_id, jsonb_build_array(
+      jsonb_build_object('id', p_ocf_id, 'object_type', 'STAKEHOLDER', 'stakeholder_type', 'INDIVIDUAL',
+        'name', jsonb_build_object('legal_name', 'Fictional Holder'))
+    ) as objects
+  ), posting as (
+    insert into public.equity_postings (company_id, ledger_revision, request_id, approval_id, proposed_by, approved_by,
+      proposed_at, approved_at, posted_at, intent, batch_size, batch_sha256)
+    select company_id, p_revision, gen_random_uuid(), gen_random_uuid(), md5('admin')::uuid, md5('admin')::uuid,
+      '2026-01-01', '2026-01-02', '2026-01-03', 'post_native', 1,
+      opencharter_private.equity_batch_sha256(company_id, 'post_native', p_revision - 1, objects)
+    from fixture returning company_id, id
+  )
+  insert into public.ocf_objects (company_id, id, posting_id, ledger_revision, source, batch_size, position,
+    object_type, ocf_id, payload)
+  select posting.company_id, md5(p_ocf_id)::uuid, posting.id, p_revision, 'native', 1, 1,
+    'STAKEHOLDER', p_ocf_id, fixture.objects -> 0
+  from posting join fixture using (company_id);
+end;
+$$;
+
+select holder_race.post_stakeholder(1, 'stakeholder');
 
 create function holder_race.decide(
   p_revision bigint, p_recipient text default 'member', p_action text default 'assign',
@@ -118,6 +125,31 @@ begin
   perform public.record_holder_mapping_decision(md5('home')::uuid, md5(p_actor)::uuid, md5(p_actor || '-grant')::uuid,
     '2026-02-03T04:05:06.123456Z', md5(p_recipient)::uuid, md5(p_recipient || '-grant')::uuid,
     '2026-02-03T04:05:06.123456Z', md5('stakeholder')::uuid, p_revision, p_action, p_mapping_id, true);
+  reset role;
+end;
+$$;
+
+
+create function holder_race.replay(
+  p_mapping uuid, p_confirm boolean, p_revision bigint default 1, p_row_count integer default 1
+)
+returns void language plpgsql as $$
+begin
+  set local role service_role;
+  if p_confirm then
+    if public.confirm_holder_replay(md5('home')::uuid, md5('member')::uuid, md5('member-grant')::uuid,
+      '2026-02-03T04:05:06.123456Z', p_mapping, md5('stakeholder')::uuid,
+      jsonb_build_object('sub', md5('member')::uuid), p_revision, p_row_count) is distinct from true then
+      raise exception 'Expected exact replay confirmation';
+    end if;
+  else
+    if public.read_holder_replay_page(md5('home')::uuid, md5('member')::uuid, md5('member-grant')::uuid,
+      '2026-02-03T04:05:06.123456Z', p_mapping, md5('stakeholder')::uuid,
+      jsonb_build_object('sub', md5('member')::uuid), 0, p_revision, p_row_count) #>> '{objects,0,payload,id}'
+      is distinct from 'stakeholder' then
+      raise exception 'Expected one snapshot across an uncommitted change';
+    end if;
+  end if;
   reset role;
 end;
 $$;
@@ -143,7 +175,7 @@ start_writer() {
   exec 3> "$work/writer.in"
   printf '%s\n' 'begin;' "$setup" '\echo ready' >&3
   for attempt in {1..100}; do
-    if rg -qx ready "$work/writer.out"; then return; fi
+    if grep -Fxq ready "$work/writer.out"; then return; fi
     kill -0 "$writer_pid" 2>/dev/null || break
     sleep 0.05
   done
@@ -151,15 +183,16 @@ start_writer() {
 }
 
 finish_writer() {
-  printf '%s\n' 'commit;' '\q' >&3
+  local end_transaction=${1:-commit}
+  printf '%s\n' "$end_transaction;" '\q' >&3
   exec 3>&-
-  wait "$writer_pid" || fail 'The holder mapping writer could not commit.'
+  wait "$writer_pid" || fail 'The holder mapping writer could not finish.'
   writer_pid=''
   rm -- "$work/writer.in" "$work/writer.out"
 }
 
 race() {
-  local label=$1 setup=$2 check=$3 blocked=false attempt
+  local label=$1 setup=$2 check=$3 end_transaction=${4:-commit} blocked=false attempt
   start_writer "$setup"
   sql contender -c "$check" 3>&- >/dev/null 2> "$work/contender.err" &
   contender_pid=$!
@@ -180,7 +213,7 @@ SQL
     sqlstate=$(sed -nE 's/^ERROR:  ([0-9A-Z]{5})$/\1/p' "$work/contender.err")
     fail "The contender did not wait for the writer during $label${sqlstate:+ ($sqlstate)}."
   fi
-  finish_writer
+  finish_writer "$end_transaction"
   wait "$contender_pid" || fail "The waiting contender failed during $label."
   contender_pid=''
 }
@@ -199,9 +232,43 @@ race 'two assignments for one stakeholder' 'select holder_race.decide(0);' \
 
 mapping_id=$(sql observer 2>/dev/null -c 'select id from public.holder_mapping_decisions where revision = 1')
 [[ "$mapping_id" =~ ^[[:xdigit:]-]{36}$ ]] || fail 'Could not resolve the synthetic holder mapping.'
+
+read_replay="select holder_race.replay('$mapping_id', false)"
+confirm_replay="select holder_race.replay('$mapping_id', true)"
+race 'replay waits for a concurrent grant edit' \
+  "update public.memberships set workspace_scopes = array['record'] where id = md5('member-grant')::uuid;" \
+  "$read_replay; $confirm_replay" rollback
+race 'replay waits for a concurrent Auth edit' \
+  "update auth.users set email_confirmed_at = null where id = md5('member')::uuid;" \
+  "$read_replay; $confirm_replay" rollback
+
+if ! sql contender -v "read_replay=$read_replay" -v "confirm_replay=$confirm_replay" >/dev/null 2>&1 <<'SQL'
+begin isolation level repeatable read;
+select holder_race.expect_denial(:'read_replay', '25000', 'Holder replay requires read committed isolation');
+rollback;
+begin isolation level serializable;
+select holder_race.expect_denial(:'confirm_replay', '25000', 'Holder replay requires read committed isolation');
+rollback;
+SQL
+then
+  fail 'Holder replay did not reject stronger snapshot isolation.'
+fi
+
+race 'replay rejects the prior snapshot after a concurrent posting commits' \
+  "select holder_race.post_stakeholder(2, 'posted-stakeholder');" \
+  "$read_replay;
+    select holder_race.expect_denial(\$q\$${confirm_replay}\$q\$, 'P0002', 'Holder replay ledger changed');"
+
+read_replay="select holder_race.replay('$mapping_id', false, 2, 2)"
+confirm_replay="select holder_race.replay('$mapping_id', true, 2, 2)"
+sql contender -c "$read_replay; $confirm_replay" >/dev/null 2>&1 ||
+  fail 'Holder replay did not accept the snapshot after the posting.'
+
 revoke="select holder_race.decide(1, 'member', 'revoke', '$mapping_id')"
 race 'duplicate revocation' "$revoke;" \
-  "select holder_race.expect_denial(\$q\$$revoke\$q\$, 'P0002', 'Holder mapping revision changed');"
+  "$read_replay;
+    select holder_race.expect_denial(\$q\$${confirm_replay}\$q\$, '42501', 'Holder replay authority unavailable');
+    select holder_race.expect_denial(\$q\$${revoke}\$q\$, 'P0002', 'Holder mapping revision changed');"
 
 race 'recipient membership edited while assignment waits' \
   "update public.memberships set workspace_scopes = array['record'] where id = md5('member-grant')::uuid;" \
@@ -234,4 +301,4 @@ select holder_race.expect_denial('select public.read_holder_mapping(null,null,nu
   'Holder mapping requires read committed isolation');
 rollback;
 SQL
-echo 'Holder mapping races passed for concurrent decisions, grant edits, verification changes and demotion.'
+echo 'Holder mapping and replay races passed for concurrent decisions, grants, Auth verification, postings and transaction isolation.'

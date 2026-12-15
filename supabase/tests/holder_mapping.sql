@@ -54,12 +54,12 @@ from (values
   ('home', 'anonymous', 'admin', '{}'::text[])
 ) as grants(tenant, actor, role, scopes);
 
-create function pg_temp.holder_post(p_tenant text, p_admin text, p_labels text[])
+create function pg_temp.holder_post(p_tenant text, p_admin text, p_labels text[], p_revision bigint default 1)
 returns void language plpgsql as $$
 declare
   tenant uuid := pg_temp.holder_id(p_tenant);
   actor uuid := pg_temp.holder_id(p_admin);
-  posting uuid := pg_temp.holder_id(p_tenant || '-posting');
+  posting uuid := pg_temp.holder_id(p_tenant || '-posting-' || p_revision);
   objects jsonb;
 begin
   select jsonb_agg(case when label = 'issuer' then jsonb_build_object(
@@ -72,13 +72,13 @@ begin
 
   insert into public.equity_postings (company_id, id, ledger_revision, request_id, approval_id,
     proposed_by, approved_by, proposed_at, approved_at, posted_at, intent, batch_size, batch_sha256)
-  values (tenant, posting, 1, gen_random_uuid(), gen_random_uuid(), actor, actor,
+  values (tenant, posting, p_revision, gen_random_uuid(), gen_random_uuid(), actor, actor,
     '2026-01-01', '2026-01-02', '2026-01-03', 'post_native', cardinality(p_labels),
-    opencharter_private.equity_batch_sha256(tenant, 'post_native', 0, objects));
+    opencharter_private.equity_batch_sha256(tenant, 'post_native', p_revision - 1, objects));
 
   insert into public.ocf_objects (company_id, id, posting_id, ledger_revision, source, batch_size, position,
     object_type, ocf_id, payload)
-  select tenant, pg_temp.holder_id(payload ->> 'id'), posting, 1, 'native', cardinality(p_labels), position,
+  select tenant, pg_temp.holder_id(payload ->> 'id'), posting, p_revision, 'native', cardinality(p_labels), position,
     payload ->> 'object_type', payload ->> 'id', payload
   from jsonb_array_elements(objects) with ordinality as entry(payload, position);
 end;
@@ -445,3 +445,212 @@ select pg_temp.holder_reject($q$select pg_temp.holder_call('finance', 'stakehold
 select pg_temp.holder_assert(pg_temp.holder_read('finance', 'finance') is not null
   and opencharter_private.holder_mapping_revision(pg_temp.holder_id('home')) = 7,
   'audit failure rolls back revocation');
+
+-- T96 keeps a complete ordered snapshot inside the service boundary.
+create function pg_temp.holder_replay(
+  args jsonb, p_offset integer default 0, p_head bigint default null,
+  p_count integer default null, p_final boolean default false
+)
+returns jsonb
+language plpgsql
+as $$
+declare
+  company uuid := (args ->> 'company_id')::uuid;
+  recipient uuid := (args ->> 'recipient_id')::uuid;
+  grant_id uuid := (args ->> 'recipient_membership_id')::uuid;
+  version timestamptz := (args ->> 'recipient_membership_updated_at')::timestamptz;
+  mapping uuid := (args ->> 'mapping_id')::uuid;
+  stakeholder uuid := (args ->> 'stakeholder_id')::uuid;
+  claims jsonb := args -> 'claims';
+begin
+  if p_final then
+    return to_jsonb(public.confirm_holder_replay(
+      company, recipient, grant_id, version, mapping, stakeholder, claims, p_head, p_count
+    ));
+  end if;
+  return public.read_holder_replay_page(
+    company, recipient, grant_id, version, mapping, stakeholder, claims, p_offset, p_head, p_count
+  );
+end;
+$$;
+
+create function pg_temp.holder_replay_denied(args jsonb, p_state text default '42501', p_head bigint default 2,
+  p_count integer default 253)
+returns void
+language plpgsql
+as $$
+begin
+  perform pg_temp.holder_reject(format('select pg_temp.holder_replay(%L, 0, %s, %s)',
+    args, p_head, p_count), p_state);
+  perform pg_temp.holder_reject(format('select pg_temp.holder_replay(%L, 0, %s, %s, true)',
+    args, p_head, p_count), p_state);
+end;
+$$;
+
+alter table public.audit_log disable trigger holder_test_unavailable_audit;
+select pg_temp.holder_post('home', 'second-admin',
+  array(select 'replay-stakeholder-' || n from generate_series(1, 249) as x(n) order by n), 2);
+set constraints public.equity_postings_complete immediate;
+set constraints public.equity_postings_complete deferred;
+
+do $$
+declare
+  actor text;
+  invalid_flag jsonb;
+  changes jsonb;
+  binding jsonb := pg_temp.holder_read('finance', 'finance');
+  first_page jsonb;
+  last_page jsonb;
+  audit_count bigint;
+  revision bigint := 7;
+  role_binding jsonb;
+begin
+  binding := binding || jsonb_build_object('claims',
+    jsonb_build_object('sub', pg_temp.holder_id('finance'), 'is_anonymous', false));
+
+  foreach actor in array array['second-admin', 'member', 'counsel', 'finance', 'advisor',
+    'foreign-admin', 'anonymous', 'unverified-member', 'outsider', 'anon'] loop
+    perform pg_temp.holder_login(actor);
+    if actor = 'anon' then
+      set local role anon;
+    else
+      set local role authenticated;
+    end if;
+    perform pg_temp.holder_replay_denied(binding);
+    reset role;
+  end loop;
+
+  select count(*) into audit_count from public.audit_log where company_id = pg_temp.holder_id('home');
+  set local role service_role;
+  perform pg_temp.holder_reject('select * from public.ocf_objects', '42501');
+  perform pg_temp.holder_reject('select * from public.equity_postings', '42501');
+  perform pg_temp.holder_reject('select * from opencharter_private.holder_replay_ledger(null)', '42501');
+  first_page := pg_temp.holder_replay(binding);
+  last_page := pg_temp.holder_replay(binding, 250, 2, 253);
+  perform pg_temp.holder_assert(first_page - 'objects' = jsonb_build_object(
+    'company_id', pg_temp.holder_id('home'), 'recipient_id', pg_temp.holder_id('finance'),
+    'membership_id', pg_temp.holder_id('finance-grant'),
+    'membership_updated_at', '2026-02-03T04:05:06.123456Z'::timestamptz,
+    'mapping_id', binding -> 'mapping_id', 'stakeholder_id', pg_temp.holder_id('stakeholder-b'),
+    'stakeholder_ocf_id', 'stakeholder-b', 'ledger_revision', '2', 'row_count', 253, 'offset', 0
+  ), 'replay page anchors the exact non-Equity holder and head');
+  perform pg_temp.holder_assert(last_page - 'objects' = (first_page - 'objects') || '{"offset":250}'
+    and jsonb_array_length(first_page -> 'objects') = 250 and jsonb_array_length(last_page -> 'objects') = 3,
+    'full and final pages carry matching head and count');
+  perform pg_temp.holder_assert(pg_temp.holder_replay(binding, 0, 2, 253, true) = 'true',
+    'the exact snapshot is eligible for projection');
+  perform pg_temp.holder_assert(pg_temp.holder_replay(binding ||
+    jsonb_build_object('claims', (binding -> 'claims') - 'is_anonymous')) = first_page, 'legacy verified claim');
+  foreach invalid_flag in array array['true', 'null', '"false"', '0', '[]', '{}']::jsonb[] loop
+    perform pg_temp.holder_replay_denied(binding || jsonb_build_object('claims',
+      jsonb_build_object('sub', pg_temp.holder_id('finance'), 'is_anonymous', invalid_flag)));
+  end loop;
+  foreach changes in array array[
+    '{"claims":null}', '{"claims":[]}', '{"claims":{}}',
+    jsonb_build_object('claims', jsonb_build_object('sub', pg_temp.holder_id('member'))),
+    jsonb_build_object('company_id', pg_temp.holder_id('away')),
+    jsonb_build_object('recipient_id', pg_temp.holder_id('outsider'),
+      'claims', jsonb_build_object('sub', pg_temp.holder_id('outsider'))),
+    jsonb_build_object('recipient_id', pg_temp.holder_id('second-admin'),
+      'claims', jsonb_build_object('sub', pg_temp.holder_id('second-admin'))),
+    jsonb_build_object('recipient_membership_id', pg_temp.holder_id('counsel-grant')),
+    '{"recipient_membership_updated_at":"2026-02-03T04:05:06.123455Z"}',
+    jsonb_build_object('stakeholder_id', pg_temp.holder_id('foreign-stakeholder')),
+    jsonb_build_object('stakeholder_id', pg_temp.holder_id('issuer')),
+    jsonb_build_object('stakeholder_id', pg_temp.holder_id('stakeholder-a')),
+    jsonb_build_object('mapping_id', pg_temp.holder_id('missing-mapping'))
+  ]::jsonb[] loop
+    perform pg_temp.holder_replay_denied(binding || changes);
+  end loop;
+  perform pg_temp.holder_replay_denied(binding, 'P0002', 1);
+  perform pg_temp.holder_replay_denied(binding, 'P0002', 2, 252);
+  perform pg_temp.holder_reject(format('select pg_temp.holder_replay(%L, 250)', binding), '22023');
+  perform pg_temp.holder_reject(format('select pg_temp.holder_replay(%L, 253, 2, 253)', binding), '22023');
+  perform pg_temp.holder_reject(format('select pg_temp.holder_replay(%L, 0, 2)', binding), '22023');
+  reset role;
+
+  perform pg_temp.holder_assert((first_page -> 'objects') || (last_page -> 'objects') =
+    (select jsonb_agg(jsonb_build_object(
+        'ledger_revision', o.ledger_revision::text, 'position', o.position, 'payload', o.payload
+      ) order by o.ledger_revision, o.position)
+      from public.ocf_objects as o where o.company_id = pg_temp.holder_id('home')),
+    'replay returns every tenant-local OCF object in order with only replay fields');
+  perform pg_temp.holder_assert(audit_count =
+    (select count(*) from public.audit_log where company_id = pg_temp.holder_id('home')),
+    'replay and confirmation perform no audit writes');
+
+  perform pg_temp.holder_login('finance');
+  set local role authenticated;
+  perform pg_temp.holder_assert(not exists (select id from public.ocf_objects
+    where company_id = pg_temp.holder_id('home')), 'mapped finance has no raw ledger access');
+  perform pg_temp.holder_reject('select * from public.equity_postings', '42501');
+  reset role;
+
+  foreach actor in array array['second-admin', 'member', 'counsel', 'advisor'] loop
+    perform pg_temp.holder_call(actor, 'replay-stakeholder-' || revision, revision, 'second-admin',
+      p_changes => case when actor = 'member' then jsonb_build_object(
+        'recipient_grant', pg_temp.holder_id('member-rejoined-grant')) else '{}'::jsonb end);
+    role_binding := pg_temp.holder_read(actor, actor,
+      case when actor = 'member' then 'member-rejoined-grant' end);
+    if actor = 'second-admin' then role_binding := role_binding -> 'mapping'; end if;
+    role_binding := role_binding || jsonb_build_object('claims', jsonb_build_object('sub', pg_temp.holder_id(actor)));
+    set local role service_role;
+    perform pg_temp.holder_assert(pg_temp.holder_replay(role_binding) ->> 'stakeholder_ocf_id'
+      = 'replay-stakeholder-' || revision, 'worker reads exact binding for ' || actor);
+    reset role;
+    revision := revision + 1;
+  end loop;
+
+  update auth.users set email_confirmed_at = null where id = pg_temp.holder_id('finance');
+  set local role service_role;
+  perform pg_temp.holder_replay_denied(binding);
+  reset role;
+  update auth.users set email_confirmed_at = '2026-01-01', is_anonymous = true
+  where id = pg_temp.holder_id('finance');
+  set local role service_role;
+  perform pg_temp.holder_replay_denied(binding);
+  reset role;
+  update auth.users set is_anonymous = false where id = pg_temp.holder_id('finance');
+
+  perform pg_temp.holder_call('finance', 'stakeholder-b', revision, 'second-admin', 'revoke',
+    (binding ->> 'mapping_id')::uuid);
+  set local role service_role;
+  perform pg_temp.holder_replay_denied(binding);
+  reset role;
+  role_binding := pg_temp.holder_call('finance', 'stakeholder-b', revision + 1, 'second-admin');
+  set local role service_role;
+  perform pg_temp.holder_replay_denied(binding);
+  binding := binding || jsonb_build_object('mapping_id', role_binding -> 'mapping_id');
+  perform pg_temp.holder_assert(pg_temp.holder_replay(binding, 0, 2, 253, true) = 'true',
+    'replacement mapping works only with its new identity');
+  reset role;
+
+  update public.memberships set workspace_scopes = array['compliance', 'equity']
+  where id = pg_temp.holder_id('finance-grant');
+  update public.memberships set workspace_scopes = array['compliance'] where id = pg_temp.holder_id('finance-grant');
+  set local role service_role;
+  perform pg_temp.holder_replay_denied(binding);
+  reset role;
+  delete from public.memberships where id = pg_temp.holder_id('finance-grant');
+  insert into public.memberships (company_id, id, user_id, role, workspace_scopes, updated_at)
+  values (pg_temp.holder_id('home'), pg_temp.holder_id('finance-new-grant'), pg_temp.holder_id('finance'),
+    'finance', array['compliance'], (binding ->> 'recipient_membership_updated_at')::timestamptz);
+  set local role service_role;
+  perform pg_temp.holder_replay_denied(binding);
+  perform pg_temp.holder_replay_denied(binding ||
+    jsonb_build_object('recipient_membership_id', pg_temp.holder_id('finance-new-grant')));
+  reset role;
+
+  -- The advisor's grant and mapping remain current, but revision two can no longer be delivered.
+  role_binding := pg_temp.holder_read('advisor', 'advisor') || jsonb_build_object('claims',
+    jsonb_build_object('sub', pg_temp.holder_id('advisor')));
+  perform pg_temp.holder_post('home', 'second-admin', array['replay-last-stakeholder'], 3);
+  set local role service_role;
+  perform pg_temp.holder_replay_denied(role_binding, 'P0002');
+  perform pg_temp.holder_assert(pg_temp.holder_replay(role_binding, 250, 3, 254) ->> 'ledger_revision' = '3',
+    'current head allows a bound continuation');
+  reset role;
+end;
+$$;
+set constraints public.equity_postings_complete immediate;
+set constraints public.equity_postings_complete deferred;
