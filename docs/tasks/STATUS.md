@@ -242,7 +242,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T95](M2/M2-T95-transaction-evidence.md) | Reconcile posted and proposed transaction evidence | done | `task/M2-T95-transaction-evidence` | 1 | PR #168 squash-merged at c616e11. Verified exact document versions and separate missing instrument and consent states for existing and proposed records. |
 | [M2-T96](M2/M2-T96-holder-replay-authority.md) | Authorize private worker replay for one verified holder | in_review | `task/M2-T96-holder-replay-authority` | 0 | PR #169 at 88c8e5c. Hosted run 49466528091 passed. Fresh independent review assigned. |
 | [M2-T97](M2/M2-T97-waterfall-issue-prices.md) | Preserve exact financing prices in liquidation preferences | in_review | `task/M2-T97-waterfall-issue-prices` | 0 | PR #171 at e7b90c5. Hosted run 49465866096 passed. Fresh independent review assigned. |
-| [M2-T98](M2/M2-T98-format-diagnostics.md) | Locate formatting failures without logging source text | in_progress | `task/M2-T98-format-diagnostics` | 0 | Assigned safe line diagnostics after lint failure only. Keep existing checks and original nonzero exit. |
+| [M2-T98](M2/M2-T98-format-diagnostics.md) | Locate formatting failures without logging source text | in_review | `task/M2-T98-format-diagnostics` | 0 | PR #172 at f25337d. Hosted run 49466761681 passed. Fresh independent review assigned. |
 
 ## Local verification environment
 
