@@ -58,3 +58,15 @@ export {
   type PendingEquityProposal,
   type PendingEquityProposalExpectation,
 } from "./review-proposal.ts";
+export {
+  parseSimulationEnvelope,
+  SCENARIO_ENGINE_VERSION,
+  type SimulationEnvelope,
+  type SimulationInputs,
+} from "./scenario-input.ts";
+export {
+  compareSimulatedOwnership,
+  simulateScenario,
+  type SimulationResult,
+} from "./simulation.ts";
+export type { SimulationLedger } from "./simulation-opening.ts";
