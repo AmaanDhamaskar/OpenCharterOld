@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned the internal evidence join to one executor. No public exports.
 
 - in_review — PR #168 at 60188cb. Hosted run 49463470258 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49463470258 passed. Verified exact document versions and separate missing instrument and consent states for existing and proposed records.
