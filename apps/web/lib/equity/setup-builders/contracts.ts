@@ -14,6 +14,8 @@ const id = z
   .min(1)
   .max(128)
   .refine((value) => value.trim() !== "");
+// Posted references retain the exact identifier accepted by the OCF validator.
+const postedId = z.string().min(1);
 const date = z.string().length(10);
 const decimalText = z.string().max(128);
 const decimal = decimalText.regex(/^\+?\d+(?:\.\d{1,10})?$/u);
@@ -38,7 +40,7 @@ const transaction = { ...identity, date };
 
 const conversionRight = z.strictObject({
   type: z.literal("STOCK_CLASS_CONVERSION_RIGHT"),
-  converts_to_stock_class_id: id.optional(),
+  converts_to_stock_class_id: postedId.optional(),
   converts_to_future_round: z.boolean().optional(),
   conversion_mechanism: z.strictObject({
     type: z.literal("RATIO_CONVERSION"),
@@ -188,7 +190,7 @@ const standardSetupRecord = z.discriminatedUnion("object_type", [
     ...approvals,
     initial_shares_reserved: wholeShares,
     default_cancellation_behavior: text.optional(),
-    stock_class_ids: z.array(id).min(1).max(listLimit),
+    stock_class_ids: z.array(postedId).min(1).max(listLimit),
   }),
   z.strictObject({
     object_type: z.literal("VESTING_TERMS"),
@@ -202,20 +204,20 @@ const standardSetupRecord = z.discriminatedUnion("object_type", [
     ...approvals,
     price_per_share: money,
     effective_date: date,
-    stock_class_id: id,
+    stock_class_id: postedId,
     valuation_type: text,
   }),
   z.strictObject({
     object_type: z.literal("TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT"),
     ...transaction,
-    issuer_id: id,
+    issuer_id: postedId,
     new_shares_authorized: decimal,
     ...approvals,
   }),
   z.strictObject({
     object_type: z.literal("TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT"),
     ...transaction,
-    stock_class_id: id,
+    stock_class_id: postedId,
     new_shares_authorized: decimal,
     ...approvals,
   }),
