@@ -42,6 +42,29 @@ transport accepts complete identity-encoded JSON and applies cancellation and a 
 across the authorization checks and RPC. Receipt JSON is limited to 2 KiB. Revisions stay exact
 decimal strings and membership and receipt timestamps retain microseconds.
 
+## PostgREST transaction mode
+
+Use PostgREST `db-tx-end = "commit"` for the worker RPC endpoint. `commit-allow-override` is also
+supported when the request reaches PostgREST without a rollback preference. The worker sends no
+`Prefer: tx=...` header. Before enabling the adapter, verify the effective `db-tx-end` on every
+PostgREST instance serving that endpoint. Check the configuration file, `PGRST_DB_TX_END` and
+any in-database `pgrst.db_tx_end` override, or confirm the effective setting with your hosted
+provider. Check that any gateway in the worker's request path preserves the transaction behavior.
+[PostgREST transaction configuration](https://docs.postgrest.org/en/stable/references/configuration.html#db-tx-end)
+
+In an isolated test deployment with the same settings and request path, submit a fictional
+proposal and execute an explicitly approved posting. Verify the exact proposal and posting
+receipts through separate authorized requests. PostgREST can return a valid scalar receipt
+after a forced rollback and omit `Preference-Applied`. An absent preference alone does not
+establish durability. Both rollback modes are unsupported.
+[PostgREST rollback tests](https://github.com/PostgREST/postgrest/blob/v14.1/test/spec/Feature/RollbackSpec.hs#L251-L266)
+
+The transport accepts successful scalar responses with `Content-Range: 0-0/*`. A successful
+write response with `Preference-Applied: tx=rollback` or an unclear transaction outcome yields
+`ambiguous` even when its receipt matches. The transport checks combined and repeated fields. Posting recovery is a separate read of a previously committed
+receipt, so this write guard does not apply to it.
+[PostgREST scalar response headers](https://github.com/PostgREST/postgrest/blob/v14.1/src/PostgREST/Response.hs#L178-L196)
+
 The adapter returns fixed error codes. `invalid`, `denied`, `inaccessible`, `conflict` and `capacity`
 cover local validation and recognized PostgreSQL refusals. `unavailable` covers unavailable reads
 and failures before dispatch. `ambiguous` means a dispatched write has no confirmed acknowledgement.

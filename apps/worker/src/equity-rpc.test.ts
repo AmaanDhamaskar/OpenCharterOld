@@ -194,6 +194,22 @@ function send(res: ServerResponse, value: unknown, status = 200) {
     .end(`\n${JSON.stringify(value, null, 1)}\n`);
 }
 
+function sendScalar(
+  res: ServerResponse,
+  value: unknown,
+  preferences?: readonly string[],
+) {
+  const body = JSON.stringify(value);
+  if (preferences) res.setHeader("Preference-Applied", preferences);
+  res
+    .writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Length": Buffer.byteLength(body),
+      "Content-Range": "0-0/*",
+    })
+    .end(body);
+}
+
 function sqlError(res: ServerResponse, status: number, code: string) {
   send(
     res,
@@ -611,7 +627,7 @@ describe("worker Equity execution RPCs", () => {
     await expect(
       rpc.reads.recoverPosting(command, admin, signal),
     ).resolves.toEqual({ ok: false, error: "inaccessible" });
-    upstream = (res) => send(res, posting);
+    upstream = (res) => sendScalar(res, posting, ["tx=rollback"]);
     await expect(
       rpc.reads.recoverPosting(command, admin, signal),
     ).resolves.toEqual({
@@ -707,6 +723,60 @@ describe("worker Equity execution RPCs", () => {
 });
 
 describe("worker Equity RPC transport", () => {
+  it.each([
+    ["default commit", undefined, true],
+    ["explicit commit", ["tx=commit"], true],
+    ["unrelated preference", ["handling=strict"], true],
+    ["repeated commit", ["handling=strict, tx=commit", "tx=COMMIT"], true],
+    ["rollback", ["tx=rollback"], false],
+    ["combined rollback", ['handling=strict, TX = "ROLLBACK"'], false],
+    ["combined conflict", ["tx=rollback, tx=commit"], false],
+    ["repeated conflict", ["tx=commit", "tx=rollback"], false],
+    ["unknown transaction outcome", ["tx=unknown"], false],
+  ] as const)(
+    "handles %s for both scalar write receipts",
+    async (_name, preferences, committed) => {
+      const rpc = adapter();
+      const proposalCommand = await native();
+      const prepared = unwrap(
+        await rpc.prepareProposal(proposalCommand, signal),
+      );
+      const { approved, command, posting, proposal } = receipts();
+      const expected = (data: unknown) =>
+        committed ? { ok: true, data } : { ok: false, error: "ambiguous" };
+
+      upstream = (res) => sendScalar(res, proposal, preferences);
+      await expect(
+        rpc.writes.recordProposal(prepared, proposer, signal),
+      ).resolves.toEqual(
+        expected({
+          command: "propose_native",
+          submission_sha256: proposalCommand.submission_sha256,
+          receipt: proposal,
+        }),
+      );
+
+      upstream = (res) => sendScalar(res, approved);
+      const input = unwrap(
+        await rpc.reads.readExecutionInput(command, admin, signal),
+      );
+      upstream = (res) => sendScalar(res, posting, preferences);
+      await expect(
+        rpc.writes.commitPosting(input, admin, signal),
+      ).resolves.toEqual(
+        expected({ command: "execute_approved", receipt: posting }),
+      );
+      expect(privileged().map(({ url }) => url.pathname)).toEqual([
+        "/rest/v1/rpc/record_equity_proposal",
+        "/rest/v1/rpc/read_approved_equity_proposal",
+        "/rest/v1/rpc/commit_equity_posting",
+      ]);
+      expect(
+        privileged().every(({ headers }) => headers.prefer === undefined),
+      ).toBe(true);
+    },
+  );
+
   it.each([true, "true", "false", null, 0])(
     "denies all privileged operations with is_anonymous=%j despite matching grants",
     async (is_anonymous) => {
