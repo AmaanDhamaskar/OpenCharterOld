@@ -369,17 +369,26 @@ test("isolates holdings and audits authorized documents", async ({
     }
     expect(exactAudits()).toBe("1");
 
-    query(`update public.documents set workspace_scope = 'record'
-      where company_id = '${companyId}' and id = '${documentId}';`);
-    const denied = await probe(holder, baseURL, oldChoice);
-    expect(denied.status).toBeGreaterThanOrEqual(400);
-    expect(denied.attachment).toBeUndefined();
+    await holder.reload();
+    await expect(download).toBeVisible();
+    const currentChoice = await download.getAttribute("value");
+    if (!currentChoice) throw new Error("The refreshed choice is missing.");
+    expect(currentChoice).not.toBe(oldChoice);
+    expect(await probe(holder, baseURL, oldChoice)).toEqual({
+      status: 404,
+      attachment: undefined,
+      private: true,
+    });
     expect(exactAudits()).toBe("1");
 
     await page.context().clearCookies();
     await signIn(page, admin);
     await decide(page, first.email);
-    expect((await probe(holder, baseURL, oldChoice)).status).toBe(404);
+    expect(await probe(holder, baseURL, currentChoice)).toEqual({
+      status: 404,
+      attachment: undefined,
+      private: true,
+    });
     await holder.goto(holdings);
     await expect(holder.getByText(unavailable)).toBeVisible();
     await expect(holder.getByRole("table")).toHaveCount(0);
