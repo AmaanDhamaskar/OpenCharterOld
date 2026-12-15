@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T138-proposal-recovery |
 | Base | milestone/M2 |
 | Depends on | T47, T77, T115, T116, T122, T126 |
@@ -43,3 +43,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #228 at c2d9032. Hosted run 49565999595 passed. Round 2 assigned after a separate positive control, real scope withdrawal and matched-version scope denial in a rollback-only fixture.
 
 - in_review — APPROVE. Hosted run 49565999595 passed. Original proposer receipt lookup passed fresh authority and matched-grant scope denial tests. No change to proposals, decisions, postings or ledger.
+
+- done — PR #228 squash-merged at 26c7abf. Original proposer receipt lookup passed fresh authority and matched-grant scope denial tests. No change to proposals, decisions, postings or ledger.
