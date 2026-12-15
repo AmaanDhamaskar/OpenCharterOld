@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #240 at 4178fc5. Hosted run 49611050072 passed. Round 1 assigned to verify all eight event families, exact stock and evidence versions, and administrator approval and rejection.
 
 - changes_requested — Review 1 found an ambiguous evidence override when separate advanced issuance IDs differ by an embedded line break.
+
+- changes_requested — Fix 1 assigned on PR #240 at 4178fc5. Use lossless identity selection, bind the selected issuance to the verified successor list and test both nearly identical IDs through the browser.
