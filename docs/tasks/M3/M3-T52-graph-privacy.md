@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #252 at 4e42b7d. Hosted run 49661131189 passed. Independent review assigned. Verify tracing control, callbacks, async contexts and the native Node 24 smoke test.
 
 - changes_requested — Round 1 on PR #252. The guard checks call options but a separate positional callback could still receive prompts.
+
+- changes_requested — Fix 1 assigned at 4e42b7d. Bind the guard to supported operations and actual arguments. Add positional callback denials and native async context tests.

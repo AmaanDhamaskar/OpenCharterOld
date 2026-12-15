@@ -348,7 +348,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T49](M3/M3-T49-agent-live-evals.md) | Bound opt-in provider evaluations and record costs | todo | `task/M3-T49-agent-live-evals` | 0 | Keep the evaluation spend gate independent from product ceilings. |
 | [M3-T50](M3/M3-T50-agent-audit-view.md) | Inspect the authorized history of an agent run | todo | `task/M3-T50-agent-audit-view` | 0 | Make durable run provenance useful to authorized users. |
 | [M3-T51](M3/M3-T51-agent-exit.md) | Demonstrate the Agent core exit test and deployment boundaries | todo | `task/M3-T51-agent-exit` | 0 | Repeat the exit evidence on the integrated head during milestone review. |
-| [M3-T52](M3/M3-T52-graph-privacy.md) | Prevent implicit tracing in the agent runtime | changes_requested | `task/M3-T52-graph-privacy` | 1 | Round 1 on PR #252. The guard checks call options but a separate positional callback could still receive prompts. |
+| [M3-T52](M3/M3-T52-graph-privacy.md) | Prevent implicit tracing in the agent runtime | changes_requested | `task/M3-T52-graph-privacy` | 1 | Fix 1 assigned at 4e42b7d. Bind the guard to supported operations and actual arguments. Add positional callback denials and native async context tests. |
 
 ## Local verification environment
 
