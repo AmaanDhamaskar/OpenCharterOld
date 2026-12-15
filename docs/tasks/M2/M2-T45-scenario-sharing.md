@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T45-scenario-sharing |
 | Base | milestone/M2 |
-| Depends on | T43, T44 |
+| Depends on | T43, T44, T106 |
 | Requirements | EQ-15, EQ-16, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T43, T44.
+
+- todo — Confirm all request and decision outcomes with T106 under current authorization. Keep unknown outcomes explicit. Only T43 can release the approved snapshot.
