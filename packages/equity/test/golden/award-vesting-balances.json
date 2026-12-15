@@ -1,0 +1,51 @@
+{
+  "derivation": "120 shares vest in four 30-share installments from a January 31 start. The two-month cliff releases 60 on March 31. The first two early exercises consume 40 before the cliff. The 35-share cliff-day exercise uses the remaining 20 vested shares and takes 15 early. By April 30 the grant has vested 90 gross. Subtracting 75 exercised leaves 15 vested and 30 unvested. A full repurchase of the first 15-share lot removes those shares from issued stock without changing the award's exercised total.",
+  "quantity": "120",
+  "exercises": [
+    { "date": "2024-02-10", "quantity": "15", "vested": "0", "early": "15" },
+    { "date": "2024-02-10", "quantity": "25", "vested": "0", "early": "25" },
+    { "date": "2024-03-31", "quantity": "35", "vested": "20", "early": "15" }
+  ],
+  "positions": [
+    {
+      "date": "2024-02-10",
+      "outstanding": "80",
+      "vested": "0",
+      "unvested": "80",
+      "issued": "40",
+      "restricted": ["15", "25"]
+    },
+    {
+      "date": "2024-03-01",
+      "outstanding": "80",
+      "vested": "0",
+      "unvested": "80",
+      "issued": "25",
+      "restricted": ["15", "25"]
+    },
+    {
+      "date": "2024-03-31",
+      "outstanding": "45",
+      "vested": "0",
+      "unvested": "45",
+      "issued": "60",
+      "restricted": ["0", "0", "15"]
+    },
+    {
+      "date": "2024-04-30",
+      "outstanding": "45",
+      "vested": "15",
+      "unvested": "30",
+      "issued": "60",
+      "restricted": ["0", "0", "0"]
+    }
+  ],
+  "lumen": {
+    "date": "2025-12-31",
+    "outstanding": "300000",
+    "vested": "50000",
+    "unvested": "250000",
+    "exercised": "25000",
+    "issued": "9250000"
+  }
+}
