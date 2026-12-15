@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T30-package-import |
 | Base | milestone/M2 |
 | Depends on | T12, T28, T29, T77 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Allow the current T29 administrator queue to display each exact submission ID alongside its request ID. Use T69 on the verified snapshot before dispatch to distinguish invalid history without trusting HTTP errors. Keep post-dispatch uncertainty, bind explicit retries to the same input and selection across reloads and cover live cancellation and acknowledgement loss.
 
 - changes_requested — First fix assigned on PR #216 at 114dafb. Verify history before dispatch and support exact retry and administrator reconciliation without duplicating proposals.
+
+- in_review — PR #216 at 5cfc5e8. Hosted run 49542115791 passed. Independent round 2 review assigned for pre-dispatch validation and exact submission recovery in the same tab.
