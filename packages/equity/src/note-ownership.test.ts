@@ -106,9 +106,7 @@ describe("confirmed note ownership", () => {
     const { opening, financing, notes, round } = freeze(scenario(fixture));
     const { expected } = fixture;
     const result = applyNoteOwnership(opening, financing, notes);
-    expect(ratio(result.financing.roundPrice.amount)).toBe(
-      fixture.round.price,
-    );
+    expect(ratio(result.financing.roundPrice.amount)).toBe(fixture.round.price);
     expect(String(round.classDelta.shares)).toBe(fixture.round.cashShares);
     expect(String(result.convertedShares)).toBe(expected.convertedShares);
     expect(String(result.closingFullyDilutedShares)).toBe(
@@ -163,9 +161,9 @@ describe("confirmed note ownership", () => {
       expected.afterCashShares,
     );
     expect(cashClose.after.availablePool).toEqual(opening.availablePool);
-    expect(
-      project(applyNoteOwnership(opening, financing, [...notes].reverse())),
-    ).toEqual(project(result));
+    const reversed = [...notes].reverse();
+    const reordered = applyNoteOwnership(opening, financing, reversed);
+    expect(project(reordered)).toEqual(project(result));
   });
 
   it("passes compatible recurring prices to T97", () => {
@@ -225,14 +223,20 @@ describe("confirmed note ownership", () => {
     expect(
       applyNoteOwnership(opening, withoutCash, [notes[0]]).classPrices[0],
     ).toMatchObject({ status: "uniform" });
-    expect(
-      applyNoteOwnership(opening, withoutCash, [notes[0], notes[2]])
-        .classPrices[0],
-    ).toMatchObject({ status: "mixed", issuePrice: null });
+    const noteOnly = applyNoteOwnership(opening, withoutCash, [
+      notes[0],
+      notes[2],
+    ]);
+    expect(noteOnly.classPrices[0]).toMatchObject({
+      status: "mixed",
+      issuePrice: null,
+    });
   });
 
   it("rejects invalid financing basis, date, currency and price", () => {
     const { opening, financing, notes } = scenario();
+    const fakeExact: object = Object.create(ExactValue.prototype);
+    const oversizedPrice = ExactValue.fromInteger(10n ** 256n);
     for (const patch of [
       { basis: "includes-notes" },
       { conversionDate: "2027-02-29" },
@@ -240,12 +244,8 @@ describe("confirmed note ownership", () => {
       { currency: "EUR" },
       { round: { ...financing.round, price: "2" } },
       { round: { ...financing.round, price: ExactValue.fromInteger(0n) } },
-      {
-        round: { ...financing.round, price: Object.create(ExactValue.prototype) },
-      },
-      {
-        round: { ...financing.round, price: ExactValue.fromInteger(10n ** 256n) },
-      },
+      { round: { ...financing.round, price: fakeExact } },
+      { round: { ...financing.round, price: oversizedPrice } },
     ]) {
       expect(() =>
         applyNoteOwnership(

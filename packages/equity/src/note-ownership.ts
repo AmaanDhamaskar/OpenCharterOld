@@ -7,10 +7,12 @@ import {
   type ScenarioOwnershipBalances,
 } from "./scenario-ownership.ts";
 
+type PricedRound = ReturnType<typeof priceRound>;
+type FixedCap = NonNullable<NoteConversionInput["cap"]> & {
+  readonly basis: "fixed";
+};
 type ConfirmedTerms = Omit<NoteConversionInput, "roundPrice" | "cap"> & {
-  readonly cap:
-    | (NonNullable<NoteConversionInput["cap"]> & { readonly basis: "fixed" })
-    | null;
+  readonly cap: FixedCap | null;
 };
 
 export interface ConfirmedOwnershipNote {
@@ -24,7 +26,7 @@ export interface IndependentNoteFinancing {
   readonly basis: "independent-of-notes";
   readonly currency: string;
   readonly conversionDate: string;
-  readonly round: Pick<ReturnType<typeof priceRound>, "price" | "classDelta">;
+  readonly round: Pick<PricedRound, "price" | "classDelta">;
 }
 
 type PriceSource =
@@ -126,9 +128,8 @@ function captureFinancing(input: IndependentNoteFinancing) {
     throw new RangeError("Financing price is out of range");
   }
 
-  const classDelta =
-    ownData<IndependentNoteFinancing["round"]["classDelta"]>(round, "classDelta");
-  const cash = record(classDelta, ["classId", "shares"]);
+  const delta = ownData<PricedRound["classDelta"]>(round, "classDelta");
+  const cash = record(delta, ["classId", "shares"]);
   const cashClassId = identifier(cash.classId);
   if (
     typeof cash.shares !== "bigint" ||
@@ -291,15 +292,16 @@ export function applyNoteOwnership(
       sources.push({ kind: "cash", amount: roundPrice.amount });
     }
     const { amount } = sources[0];
-    const uniform = sources.every(
-      (source) => amount.compare(source.amount) === 0,
-    );
+    const uniform = sources.every((price) => amount.compare(price.amount) === 0);
+    const status = uniform ? "uniform" : "mixed";
     return {
       classId,
       openingShares: openingByClass.get(classId) ?? 0n,
       sources,
-      status: uniform ? ("uniform" as const) : ("mixed" as const),
-      issuePrice: uniform\n        ? { classId, currency: roundPrice.currency, amount }\n        : null,
+      status,
+      issuePrice: uniform
+        ? { classId, currency: roundPrice.currency, amount }
+        : null,
     };
   });
   return {
