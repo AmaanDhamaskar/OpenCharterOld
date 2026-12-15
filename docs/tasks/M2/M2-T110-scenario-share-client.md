@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T110-scenario-share-client |
 | Base | milestone/M2 |
 | Depends on | T04, T43, T80, T88, T104, T106 |
@@ -24,6 +24,7 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 
 - [ ] Strictly validate request, review, approval, revocation and recovery. Bind each action to an explicit confirmation of the relevant immutable metadata. Require the current verified workspace, user and exact grant throughout. Use the original bearer and retain microseconds and decimal revisions. Verify current admin review against the full displayed scope before approving. Validate successful outcomes separately through T106. Distinguish request, historical decision, current eligibility and unknown outcome without ever retrying a mutation automatically.
 - [ ] Test exact bound decisions, stale and substituted inputs, wrong company or grants, ambiguous receipts, grant and session changes, failed audits, expired and revoked requests and rollback. Bound bytes and time. Support cancellation. No private contents, URLs containing personal data, redirects, caching or sensitive diagnostics. Document how T45 can obtain the exact recipient grant without widening membership access.
+- [ ] Immediately before dispatch and metadata release, use T122 to verify the selected default company, caller and exact grant with required permission in one statement. Test a new lower company becoming the default during the final lookup while the original grant remains valid. Keep the T43 and T106 checks. Do not query memberships across companies from web code.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. No live model calls, real data or credential output.
 - [ ] Document changed behavior, configuration and dependencies including licensing.
 
@@ -46,3 +47,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 2 assigned. Enforce the terminal grant check without losing the round 1 session and recovery guarantees. Cover both race directions with tests.
 
 - in_review — PR #191 at 23bd2ed. Hosted run 49499365330 passed. Round 3 assigned to verify the final session and grant checks and recovery without replay.
+
+- changes_requested — Review 3. Orchestrator decision after reading the full diff — Separate session and grant reads leave a gap whichever runs last. Migration 00300 picks the lowest company UUID. A new lower membership can change the workspace without changing the old grant. Wait for T122 and use one tenant-scoped database snapshot for both conditions. Retain the original bearer and durable recovery checks.
