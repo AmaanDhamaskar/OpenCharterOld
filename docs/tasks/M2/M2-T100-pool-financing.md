@@ -35,3 +35,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned pool and priced allocation reconciliation with T93 ownership checks. No public API edits.
 
 - in_review — PR #174 at 40ea44d. Hosted run 49473665140 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49473665140 passed. Verified minimum top-ups of 250 and 235, buyer rounding, remainder allocation, exact closing totals and no ledger mutation.
