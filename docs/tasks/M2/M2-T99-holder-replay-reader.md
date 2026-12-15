@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T99-holder-replay-reader |
 | Base | milestone/M2 |
 | Depends on | T66, T81, T83, T88, T96 |
@@ -33,3 +33,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Separate the T96 worker calls and authority checks from T38 projection and T39 presentation.
 
 - in_progress — Assigned T96 bounded worker reads and final authorization. Preserve the exact actor, holder mapping, grant and ledger head.
+
+- in_review — PR #173 at 9e86ad9. Hosted run 49472978628 passed. Fresh independent review assigned.
