@@ -40,3 +40,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 1 assigned. Preserve documented exemptions and validate representable exercise windows. Use existing exports only.
 
 - in_review — PR #187 at 4a08889. Hosted run 49494332596 passed. Round 2 assigned to verify exemptions, exact terms and supported exercise windows.
+
+- in_review — APPROVE. Hosted run 49494332596 passed. Round 2 verified the exemption and exercise-window fixes, including 221,410 date boundaries and exact financing amounts above the safe integer range.
