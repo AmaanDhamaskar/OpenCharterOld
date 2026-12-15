@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T46-equity-exit |
 | Base | milestone/M2 |
-| Depends on | T14, T30, T31, T34, T35, T36, T37, T39, T42, T45, T52, T133, T137, T139, T143, T144, T145 |
+| Depends on | T14, T30, T31, T34, T35, T36, T37, T39, T42, T45, T52, T133, T137, T139, T143, T144, T145, T146 |
 | Requirements | EQ-1 to EQ-17, REC-8, REC-9, ADM-6 |
 | Security-sensitive | yes |
 
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Include the T144 setup recovery test with the existing full suite and the production exit walkthrough.
 
 - todo — Include both T145 callback privacy checks in the clean exit suite together with T144 recovery and all browser tests.
+
+- todo — Verify the full exit suite includes T146 administrator identity tests, T145 callback privacy and T144 recovery.
