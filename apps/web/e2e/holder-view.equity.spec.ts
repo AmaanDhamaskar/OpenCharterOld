@@ -266,11 +266,10 @@ test("isolates holdings and audits authorized documents", async ({
     if (!loaded) throw new Error("The holder page did not load.");
     const html = await loaded.text();
     const awards = holder.getByRole("table", { name: "Outstanding grants" });
-    for (const quantity of ["41", "17", "24"]) {
-      await expect(
-        awards.getByRole("cell", { name: quantity, exact: true }),
-      ).toBeVisible();
-    }
+    const grantCells = awards.getByRole("row").last().getByRole("cell");
+    await expect(grantCells.nth(2)).toHaveText("41");
+    await expect(grantCells.nth(3)).toHaveText("17");
+    await expect(grantCells.nth(4)).toHaveText("24");
     await expect(holder.getByText("268", { exact: true })).toHaveCount(0);
     const download = holder.getByRole("button", {
       name: "Download document 1",
