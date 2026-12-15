@@ -183,7 +183,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T36](M2/M2-T36-plans-and-grants.md) | Present vesting, equity pools and grant review | todo | `task/M2-T36-plans-and-grants` | 0 | Wait for T18, T19, T21, T35. |
 | [M2-T37](M2/M2-T37-grant-packets.md) | Prepare grant packets and an approval-bound signature handoff | todo | `task/M2-T37-grant-packets` | 0 | Wait for T36, T24. |
 | [M2-T38](M2/M2-T38-holder-access.md) | Restrict a stakeholder projection to one verified holder | in_progress | `task/M2-T38-holder-access` | 0 | Assigned the internal holder-only projection over T99 and T20. Keep broad replay and original source material private. No public exports or transport changes. |
-| [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Use T94 for lookup and explicit admin mapping decisions. Show exact verified identities and the effect before confirmation. T38 rechecks access independently. |
+| [M2-T39](M2/M2-T39-holder-view.md) | Display only the verified holder’s holdings and documents | todo | `task/M2-T39-holder-view` | 0 | Use T107 for the worker projection and T94 for mapping controls. Bind every web call to the original signed-in session and recheck before releasing holder data. |
 | [M2-T40](M2/M2-T40-simulation-engine.md) | Compose deterministic dilution and exit scenarios | todo | `task/M2-T40-simulation-engine` | 0 | Use T105 for the SAFE ownership route with T50 and T93. Preserve all intermediate results and trace evidence in the end-to-end golden examples. |
 | [M2-T41](M2/M2-T41-simulator-controls.md) | Build the interactive Equity simulator | todo | `task/M2-T41-simulator-controls` | 0 | Wait for T03, T35, T40. |
 | [M2-T42](M2/M2-T42-scenario-language.md) | Translate financing questions to confirmed simulator inputs | todo | `task/M2-T42-scenario-language` | 0 | Wait for T40, T41. |
@@ -251,6 +251,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T104](M2/M2-T104-private-scenario-reader.md) | Open an audited scenario against its exact ledger prefix | in_review | `task/M2-T104-private-scenario-reader` | 1 | PR #180 at a8a05e0. Hosted run 49485001227 passed. Round 2 assigned to verify list session changes, historical prefixes and audit checks. |
 | [M2-T105](M2/M2-T105-safe-ownership.md) | Reconcile SAFE conversion, pool and cash ownership stages | done | `task/M2-T105-safe-ownership` | 1 | PR #178 squash-merged at 974c6e5. Verified both published cases through each stage. Series A closes at 17,946,273 shares and Series Seed at 16,724,582. |
 | [M2-T106](M2/M2-T106-share-receipts.md) | Verify scenario share requests and decisions after commit | todo | `task/M2-T106-share-receipts` | 0 | T43 returns a UUID on approval and no body on revocation. A separate read allows T45 to verify the exact committed decision without resubmitting. |
+| [M2-T107](M2/M2-T107-holder-transport.md) | Serve the restricted holder projection on the private worker | todo | `task/M2-T107-holder-transport` | 0 | T38 is deliberately internal. Separate private worker routing from the holder UI. |
 
 ## Local verification environment
 
