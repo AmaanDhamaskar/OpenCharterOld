@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T131-holder-access-admin |
 | Base | milestone/M2 |
 | Depends on | T80, T81, T94, T115, T116 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned /equity/holder-access administrator decisions and browser verification using T94. Keep T39 holder data and T35 dashboard files separate.
 
 - in_review — PR #215 at 9a80e7d. Hosted run 49532551274 passed. Fresh independent review assigned.
+
+- changes_requested — Round 1 found short pages can hide matching recipients. Validate submitted approval with Zod.

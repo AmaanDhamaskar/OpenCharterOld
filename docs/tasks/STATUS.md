@@ -275,7 +275,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T128](M2/M2-T128-cap-table-views.md) | Render exact cap tables by holder and class | changes_requested | `task/M2-T128-cap-table-views` | 3 | Revised task assigned at 9112902. Preserve exact ID identity across Unicode spellings on both axes. |
 | [M2-T129](M2/M2-T129-fixed-conversion-lineage.md) | Prevent duplicated fixed shares after a convertible transfer | done | `task/M2-T129-fixed-conversion-lineage` | 1 | PR #213 squash-merged at cf3a9ba. Verified no conflicting paths. Ambiguous fixed settlement fails across split successors. Full single-recipient settlement and variable terms still work. |
 | [M2-T130](M2/M2-T130-simulation-results.md) | Render simulated ownership, conversion and exit results | done | `task/M2-T130-simulation-results` | 2 | PR #214 squash-merged at 806d5d8. Round 2 independently confirmed 11,764,705 fully diluted shares after SAFE conversion and 7,946,273 and 8,086,273 increases for two Series A inputs. |
-| [M2-T131](M2/M2-T131-holder-access-admin.md) | Review and decide holder access as an administrator | in_review | `task/M2-T131-holder-access-admin` | 0 | PR #215 at 9a80e7d. Hosted run 49532551274 passed. Fresh independent review assigned. |
+| [M2-T131](M2/M2-T131-holder-access-admin.md) | Review and decide holder access as an administrator | changes_requested | `task/M2-T131-holder-access-admin` | 1 | Round 1 found short pages can hide matching recipients. Validate submitted approval with Zod. |
 
 ## Local verification environment
 
