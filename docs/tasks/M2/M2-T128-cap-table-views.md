@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T128-cap-table-views |
 | Base | milestone/M2 |
 | Depends on | T20 |
@@ -55,3 +55,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #211 at 271f3ce. Hosted run 49535435194 passed. Fresh round 4 assigned for all holder and class IDs and Unicode regressions.
 
 - in_review — APPROVE. Hosted run 49535435194 passed. Round 4 verified 9,356,000 gross issued and 10,000,000 diluted equivalents, separate reporting units and reversible identifiers for every holder and class.
+
+- done — PR #211 squash-merged at f059ac9. Round 4 verified 9,356,000 gross issued and 10,000,000 diluted equivalents, separate reporting units and reversible identifiers for every holder and class.
