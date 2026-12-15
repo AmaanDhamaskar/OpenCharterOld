@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T46-equity-exit |
 | Base | milestone/M2 |
 | Depends on | T14, T30, T31, T34, T35, T36, T37, T39, T42, T45, T52, T133, T137, T139, T143, T144, T145, T146 |
@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #243 at 356a9fc. Hosted run 49626692425 passed. Independent review assigned on the complete Lumen round trip and the published and edited SAFE scenarios. The milestone review will repeat the exit test after integration.
 
 - in_review — APPROVE. Hosted run 49626692425 passed. Round 1 approved. Lumen payloads and capitalization matched across two approved UI imports and an export. The SAFE simulator closed at 17,946,273 shares and 18,394,930 with the edited round.
+
+- done — PR #243 squash-merged at b9de4fa. Round 1 approved. Lumen payloads and capitalization matched across two approved UI imports and an export. The SAFE simulator closed at 17,946,273 shares and 18,394,930 with the edited round.
