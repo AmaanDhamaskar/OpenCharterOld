@@ -1,0 +1,26 @@
+# Agent package boundary
+
+The private Node 24 worker links `@opencharter/agent` through pnpm. Import its root from worker code
+for the graph primitives and the provider-independent `BaseChatModel` type. The root uses the
+`node` export condition, with TypeScript source resolved through the installed workspace link.
+Internal paths are outside the package exports. The agent links `@opencharter/core` for grant
+contracts and `@opencharter/equity` for server-side ledger reads. Skills still apply the relevant
+authority checks before reading tenant data.
+
+The web app and shared packages use application contracts. Keep agent imports, worker source and
+provider SDKs out of their module graphs, including from re-exports and dynamic imports. Provider SDK
+imports belong inside `packages/agent/src/models`. Keep provider and service credentials on the
+worker and out of browser-visible environment variables.
+
+Importing the package only loads graph primitives. Worker startup and model configuration are
+unchanged, and an unconfigured deployment or one with a zero model budget can load the package
+without a model key. The package import reads no model settings and starts no graph, provider client,
+tracing session or background job.
+
+The packaging change adds workspace links only. The linked OpenCharter packages are
+AGPL-3.0-or-later. The existing LangGraph, LangChain Core and Zod dependencies are MIT.
+[Runtime versions and dependency licences](decisions/0019-agent-runtime.md)
+
+`pnpm test` exercises the installed package through the worker in a separate Node process, checks
+TypeScript resolution and tests source boundaries for the web app and shared packages. The
+worker smoke test runs a local graph without a provider and rejects network use.

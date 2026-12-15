@@ -1,0 +1,199 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { expect, test } from "vitest";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const agent = "packages/agent";
+const worker = "apps/worker";
+const providerSdk =
+  /^(?:openai|ai|@anthropic-ai\/[^/]+|@google\/(?:genai|generative-ai)|@google-cloud\/(?:aiplatform|vertexai)|@langchain\/(?:openai|anthropic|google[^/]*|community)|@ai-sdk\/[^/]+)(?:\/|$)/;
+const modelRuntime = /^@langchain\/(?:core|langgraph(?:-[^/]+)?)(?:\/|$)/;
+const workerCredential =
+  /^(?:NEXT_PUBLIC_)?(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|GOOGLE_API_KEY|GEMINI_API_KEY|LLM_API_KEY|APP_ENCRYPTION_KEY|SUPABASE_SERVICE_ROLE_KEY)$/;
+
+function within(path: string, directory: string) {
+  return path === directory || path.startsWith(directory + "/");
+}
+
+function repositoryPath(path: string) {
+  return relative(root, path).split(sep).join("/");
+}
+
+function deniedImport(path: string, specifier: string) {
+  const target = specifier.startsWith(".")
+    ? repositoryPath(resolve(root, dirname(path), specifier))
+    : specifier;
+  if (providerSdk.test(target)) return !within(path, agent + "/src/models");
+  if (within(path, agent)) return false;
+  if (within(path, worker) && target === "@opencharter/agent") return false;
+
+  return (
+    within(target, agent) ||
+    within(target, "@opencharter/agent") ||
+    (!within(path, worker) &&
+      (within(target, worker) ||
+        within(target, "@opencharter/worker") ||
+        modelRuntime.test(target)))
+  );
+}
+
+function moduleSpecifier(node: ts.Node): ts.Node | undefined {
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+    return node.moduleSpecifier;
+  }
+  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+    return node.argument.literal;
+  }
+  if (ts.isExternalModuleReference(node)) return node.expression;
+  if (ts.isCallExpression(node)) {
+    const callee = node.expression;
+    if (
+      callee.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(callee) && callee.text === "require") ||
+      (ts.isPropertyAccessExpression(callee) && callee.name.text === "require")
+    ) {
+      return node.arguments[0];
+    }
+  }
+}
+
+function sourceViolations(path: string, source: string) {
+  const ast = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+  const violations = new Set<string>();
+  function visit(node: ts.Node) {
+    const specifier = moduleSpecifier(node);
+    if (
+      specifier &&
+      ts.isStringLiteralLike(specifier) &&
+      deniedImport(path, specifier.text)
+    ) {
+      violations.add("private module import");
+    }
+    if (
+      !within(path, worker) &&
+      !within(path, agent) &&
+      (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
+      workerCredential.test(node.text)
+    ) {
+      violations.add("worker credential reference");
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  return [...violations];
+}
+
+test.each([
+  [
+    "apps/web/app/panel.tsx",
+    'import { StateGraph } from "@opencharter/agent";',
+  ],
+  ["apps/web/app/panel.tsx", 'import("@opencharter/agent/server");'],
+  ["apps/web/app/panel.tsx", 'import type { T } from "@opencharter/agent";'],
+  [
+    "apps/web/lib/proxy.ts",
+    'export * from "../../../packages/agent/src/index.ts";',
+  ],
+  [
+    "packages/ui/src/index.ts",
+    'export { run } from "../../../apps/worker/src/agent.ts";',
+  ],
+  [
+    "packages/core/src/proxy.ts",
+    'export type T = typeof import("@opencharter/agent");',
+  ],
+  [
+    "apps/web/app/panel.tsx",
+    'import { StateGraph } from "@langchain/langgraph";',
+  ],
+  [
+    "apps/worker/src/proxy.ts",
+    'import a from "@opencharter/agent/src/index.ts";',
+  ],
+  [
+    "apps/worker/src/proxy.ts",
+    'const client = require("openai/resources/chat");',
+  ],
+  ["packages/agent/src/run.ts", 'import sdk = require("@google/genai");'],
+  [
+    "packages/agent/src/run.ts",
+    'export { Anthropic } from "@anthropic-ai/sdk";',
+  ],
+])("rejects private module access from %s (%s)", (path, source) => {
+  expect(sourceViolations(path, source)).toEqual(["private module import"]);
+});
+
+test("accepts worker use of the package and provider imports in the models directory", () => {
+  expect(
+    sourceViolations(worker + "/src/run.ts", 'import "@opencharter/agent";'),
+  ).toEqual([]);
+  expect(
+    sourceViolations(agent + "/src/models/client.ts", 'import "openai";'),
+  ).toEqual([]);
+  expect(
+    sourceViolations("apps/web/lib/grants.ts", 'import "@opencharter/core";'),
+  ).toEqual([]);
+});
+
+test("rejects worker credential references in web and shared source", () => {
+  expect(
+    sourceViolations(
+      "apps/web/app/panel.tsx",
+      '"use client"; process.env["NEXT_PUBLIC_OPENAI_API_KEY"]; process.env.SUPABASE_SERVICE_ROLE_KEY;',
+    ),
+  ).toEqual(["worker credential reference"]);
+});
+
+test("workspace source and manifests respect the agent import boundary", () => {
+  const violations: string[] = [];
+  for (const parent of ["apps", "packages"]) {
+    for (const entry of readdirSync(join(root, parent), { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+
+      const directory = join(root, parent, entry.name);
+      const manifest = join(directory, "package.json");
+      if (!ts.sys.fileExists(manifest)) continue;
+
+      const dependencies = JSON.parse(readFileSync(manifest, "utf8")) as Record<
+        string,
+        Record<string, string> | undefined
+      >;
+      for (const field of [
+        "dependencies",
+        "devDependencies",
+        "optionalDependencies",
+        "peerDependencies",
+      ]) {
+        for (const [name, version] of Object.entries(dependencies[field] ?? {})) {
+          const target = /^npm:(@[^/]+\/[^@]+|[^@]+)@/.exec(version)?.[1] ?? name;
+          const path = repositoryPath(manifest);
+          if (
+            [name, target].some((specifier) =>
+              providerSdk.test(specifier)
+                ? !within(path, agent)
+                : deniedImport(path, specifier),
+            )
+          ) {
+            violations.push(path + ": private module dependency");
+          }
+        }
+      }
+
+      const files = ts.sys.readDirectory(
+        directory,
+        [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"],
+        ["node_modules", ".next", "dist", "build", "coverage", "e2e"],
+      );
+      for (const file of files) {
+        if (/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) continue;
+        const path = repositoryPath(file);
+        for (const reason of sourceViolations(path, readFileSync(file, "utf8"))) {
+          violations.push(path + ": " + reason);
+        }
+      }
+    }
+  }
+  expect(violations).toEqual([]);
+});

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@opencharter/agent": "workspace:*",
     "@opencharter/core": "workspace:*",
     "@opencharter/equity": "workspace:*",
     "@opencharter/signing": "workspace:*",
