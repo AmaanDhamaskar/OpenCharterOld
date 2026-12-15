@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #208 at bd51edf. Hosted run 49517532421 passed. Fresh independent review assigned.
 
 - changes_requested — Round 1 found fractional user metadata rejects a valid session. Test an audited save followed by a denied reopen.
+
+- changes_requested — Fix 1 assigned on bd51edf. Preserve strict identity validation and withhold confirmation on a 403 after commit.
