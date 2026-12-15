@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T19-plans |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -66,3 +66,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #154 at b49f1a2. Hosted run 49461219755 passed. Round 5 assigned to a fresh independent reviewer.
 
 - in_review — APPROVE. Hosted run 49461219755 passed. Round 5 verified grant-date eligibility, partial returns and 450,000 available Lumen shares.
+
+- done — PR #154 squash-merged at 123b2c1. Round 5 verified grant-date eligibility, partial returns and 450,000 available Lumen shares.
