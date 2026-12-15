@@ -14,7 +14,8 @@ ledger revision and requires authority to propose an Equity change. An
 authenticated, RLS-scoped metadata query returns up to 20 choices and the next
 page number if another choice is available. It reads only nonprivileged Equity
 versions in the selected company. Older accessible versions appear in creation
-order, with version UUID as the tie-breaker.
+order, with version UUID as the tie-breaker. If the Data API caps a response,
+the helper reads additional numeric windows to fill the same 20-choice page.
 
 Render `EquityEvidencePicker` with the page's `items` as `choices` and the returned
 `nextPage`. The two keyboard-operable fields distinguish documents by title and

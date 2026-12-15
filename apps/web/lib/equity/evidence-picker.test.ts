@@ -161,7 +161,16 @@ describe("listEquityEvidenceChoices", () => {
     ]);
     expect(last.nextPage).toBeNull();
     const requests = versionRequests();
-    expect(requests).toHaveLength(2);
+    expect(
+      requests.map(([input]) => {
+        const params = new URL(String(input)).searchParams;
+        return [params.get("offset"), params.get("limit")];
+      }),
+    ).toEqual([
+      ["0", "21"],
+      ["20", "21"],
+      ["22", "19"],
+    ]);
     for (const [input, options] of requests) {
       const url = new URL(String(input));
       expect(url.searchParams.get("document.workspace_scope")).toBe(
@@ -170,7 +179,6 @@ describe("listEquityEvidenceChoices", () => {
       expect(url.searchParams.get("document.privileged")).toBe("eq.false");
       expect(url.searchParams.get("company_id")).toBe(`eq.${companyId}`);
       expect(url.searchParams.get("order")).toBe("created_at.asc,id.asc");
-      expect(url.searchParams.get("limit")).toBe("21");
       expect(String(url)).not.toContain(original.document_id);
       expect(String(url)).not.toContain(original.id);
       expect(String(url)).not.toContain("Fictional");
@@ -179,6 +187,63 @@ describe("listEquityEvidenceChoices", () => {
         "Bearer fake-caller-token",
       );
     }
+  });
+
+  it.each([7, 20])("pages through a PostgREST row cap of %i", async (cap) => {
+    rows.push(
+      ...Array.from({ length: 40 }, (_, index) =>
+        row(13 + index, id(102 + index)),
+      ),
+    );
+    readVersions = (url) => {
+      const offset = Number(url.searchParams.get("offset"));
+      const limit = Math.min(cap, Number(url.searchParams.get("limit")));
+      const items = rows.slice(offset, offset + limit);
+      return Response.json(items, {
+        headers: {
+          "Content-Range": items.length
+            ? `${offset}-${offset + items.length - 1}/*`
+            : "*/*",
+        },
+      });
+    };
+
+    const first = await listEquityEvidenceChoices({ selection });
+    const second = await listEquityEvidenceChoices({ selection, page: 1 });
+    const last = await listEquityEvidenceChoices({ selection, page: 2 });
+
+    const pages = [first, second, last];
+    expect(pages.map(({ nextPage }) => nextPage)).toEqual([1, 2, null]);
+    expect(pages.map(({ items }) => items.length)).toEqual([20, 20, 3]);
+    expect(
+      pages.flatMap(({ items }) =>
+        items.map(({ versionId, page }) => [versionId, page]),
+      ),
+    ).toEqual(rows.map(({ id }, index) => [id, Math.floor(index / 20)]));
+
+    const { documentId, versionId, page } = second.items[19];
+    await expect(
+      verifyEquityEvidenceChoices(
+        {
+          selection,
+          choices: [{ instrument, consent: { documentId, versionId, page } }],
+        },
+        ["synthetic-one"],
+      ),
+    ).resolves.toEqual([
+      {
+        transaction_id: "synthetic-one",
+        kind: "instrument",
+        document_id: original.document_id,
+        document_version_id: original.id,
+      },
+      {
+        transaction_id: "synthetic-one",
+        kind: "consent",
+        document_id: documentId,
+        document_version_id: versionId,
+      },
+    ]);
   });
 
   it.each([
@@ -227,12 +292,13 @@ describe("listEquityEvidenceChoices", () => {
   });
 
   it("rechecks authority before releasing version metadata", async () => {
-    readVersions = () => {
+    const read = readVersions;
+    readVersions = (url) => {
       activeGrant = {
         ...grant,
         updated_at: "2026-12-01T00:00:00.123457+00:00",
       };
-      return Response.json([original]);
+      return read(url);
     };
     await expect(
       listEquityEvidenceChoices({ selection }),
@@ -272,7 +338,7 @@ describe("verifyEquityEvidenceChoices", () => {
       { transaction_id: "synthetic-two", ...instrumentFields },
       { transaction_id: "synthetic-three", ...consentFields },
     ]);
-    expect(versionRequests()).toHaveLength(1);
+    expect(versionRequests()).toHaveLength(2);
   });
 
   it.each([

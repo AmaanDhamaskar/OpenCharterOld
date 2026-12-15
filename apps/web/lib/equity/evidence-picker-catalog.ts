@@ -76,6 +76,40 @@ async function readRows(response: Response, activity: Activity) {
   }
 }
 
+async function readVersionWindow(
+  endpoint: URL,
+  offset: number,
+  limit: number,
+  session: Session,
+  activity: Activity,
+) {
+  const url = new URL(endpoint);
+  url.searchParams.set("offset", String(offset));
+  url.searchParams.set("limit", String(limit));
+
+  activity.checkActive();
+  const response = await fetch(url, {
+    cache: "no-store",
+    redirect: "error",
+    signal: activity.signal,
+    headers: {
+      Accept: "application/json",
+      "Cache-Control": "no-store",
+      Prefer: "handling=strict, timezone=UTC",
+      apikey: session.key,
+      Authorization: session.bearer,
+    },
+  });
+
+  try {
+    const rows = await readRows(response, activity);
+    if (rows.length > limit) throw unavailable();
+    return rows;
+  } finally {
+    void response.body?.cancel().catch(() => {});
+  }
+}
+
 export async function readEvidencePage(
   companyId: string,
   page: number,
@@ -92,55 +126,49 @@ export async function readEvidencePage(
     "document.workspace_scope": "eq.equity",
     "document.privileged": "eq.false",
     order: "created_at.asc,id.asc",
-    offset: String(page * pageSize),
-    limit: String(pageSize + 1),
   }).toString();
 
-  activity.checkActive();
-  const response = await fetch(endpoint, {
-    cache: "no-store",
-    redirect: "error",
-    signal: activity.signal,
-    headers: {
-      Accept: "application/json",
-      "Cache-Control": "no-store",
-      Prefer: "handling=strict, timezone=UTC",
-      apikey: session.key,
-      Authorization: session.bearer,
-    },
-  });
-
-  try {
-    const rows = await readRows(response, activity);
-    const seen = new Set<string>();
-    const items: EquityEvidenceChoice[] = [];
-    for (const [index, row] of rows.entries()) {
-      const previous = rows[index - 1];
-      if (
-        row.company_id !== companyId ||
-        row.document.company_id !== companyId ||
-        row.document.id !== row.document_id ||
-        seen.has(row.id) ||
-        (previous &&
-          (previous.created_at > row.created_at ||
-            (previous.created_at === row.created_at && previous.id >= row.id)))
-      ) {
-        throw unavailable();
-      }
-      seen.add(row.id);
-      items.push({
-        documentId: row.document_id,
-        versionId: row.id,
-        versionNumber: row.version_number,
-        title: row.document.title,
-        page,
-      });
-    }
-    return {
-      items: items.slice(0, pageSize),
-      nextPage: items.length > pageSize ? page + 1 : null,
-    };
-  } finally {
-    void response.body?.cancel().catch(() => {});
+  const rows: z.infer<typeof versionRows> = [];
+  // A deployment row cap can shorten any window. Advance by the number
+  // returned and keep reading until the lookahead or an empty window.
+  while (rows.length <= pageSize) {
+    const window = await readVersionWindow(
+      endpoint,
+      page * pageSize + rows.length,
+      pageSize + 1 - rows.length,
+      session,
+      activity,
+    );
+    if (window.length === 0) break;
+    rows.push(...window);
   }
+
+  const seen = new Set<string>();
+  const items: EquityEvidenceChoice[] = [];
+  for (const [index, row] of rows.entries()) {
+    const previous = rows[index - 1];
+    if (
+      row.company_id !== companyId ||
+      row.document.company_id !== companyId ||
+      row.document.id !== row.document_id ||
+      seen.has(row.id) ||
+      (previous &&
+        (previous.created_at > row.created_at ||
+          (previous.created_at === row.created_at && previous.id >= row.id)))
+    ) {
+      throw unavailable();
+    }
+    seen.add(row.id);
+    items.push({
+      documentId: row.document_id,
+      versionId: row.id,
+      versionNumber: row.version_number,
+      title: row.document.title,
+      page,
+    });
+  }
+  return {
+    items: items.slice(0, pageSize),
+    nextPage: items.length > pageSize ? page + 1 : null,
+  };
 }
