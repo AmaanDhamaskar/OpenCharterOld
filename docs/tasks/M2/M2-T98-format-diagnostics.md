@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T98-format-diagnostics |
 | Base | milestone/M2 |
 | Depends on | T91 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Repeated format-only retries in hosted checks. Make formatting errors actionable without exposing file contents.
+
+- in_progress — Assigned safe line diagnostics after lint failure only. Keep existing checks and original nonzero exit.
