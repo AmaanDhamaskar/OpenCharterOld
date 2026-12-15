@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T93-scenario-ownership |
 | Base | milestone/M2 |
 | Depends on | T02, T03, T50 |
@@ -39,3 +39,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #166 at 2615ad2. Hosted run 49460962412 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49460962412 passed. Both published scenarios and the unallocated residual case reconciled. T40 and T44 use the internal ownership calculator.
+
+- done — PR #166 squash-merged at 7734bae. Both published scenarios and the unallocated residual case reconciled. T40 and T44 use the internal ownership calculator.
