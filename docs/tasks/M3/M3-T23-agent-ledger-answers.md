@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T23-agent-ledger-answers |
 | Base | milestone/M3 |
 | Depends on | T02, T12 |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Ground the M3 cap table exit test in actual Equity records.
+
+- in_progress — Implement deterministic ledger answers with verified revision, grants and OCF line citations. Reuse the equity engine without new arithmetic.

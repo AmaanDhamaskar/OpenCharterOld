@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T34-compliance-detector |
 | Base | milestone/M3 |
 | Depends on | T02, T12 |
@@ -43,3 +43,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Build the compliance sweep over the M1 tracker.
 
 - todo — T12 supplies the workspace link for the shared core date types and validation.
+
+- in_progress — Implement the internal manual-deadline detector with scoped stable facts, local calendar rules and synthetic tests.
