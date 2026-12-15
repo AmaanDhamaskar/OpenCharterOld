@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T12-agent-worker-link |
 | Base | milestone/M3 |
-| Depends on | T01, T02, T04 |
+| Depends on | T01, T04 |
 | Requirements | AG-1, AG-6, AG-7, AG-9 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Wire the workspace before runtime integration.
+
+- todo — Link the existing core package by workspace name. Its grant implementation in T02 changes no manifest or package name and is only needed when skills use the API.
