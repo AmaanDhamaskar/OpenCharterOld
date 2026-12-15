@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T41-simulator-controls |
 | Base | milestone/M2 |
 | Depends on | T03, T35, T40, T130, T134 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Assigned simulator controls and confirmation with T134 and T130. Own the dashboard link and simulator route. Verify the production SAFE result and changed input while keeping the ledger read-only.
 
 - in_review — PR #223 at 799cc60. Hosted run 49550941564 passed. Independent review assigned. Verify both T03 production browser totals before and after the changed round.
+
+- changes_requested — Round 1 requested exact decimal principal inputs, preservation of valid pool timing across route changes and a pool target and explicit allocation browser case. First fix queued.
