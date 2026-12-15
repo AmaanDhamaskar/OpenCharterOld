@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T31-package-download |
 | Base | milestone/M2 |
 | Depends on | T13, T25, T28, T53, T76, T82, T117 |
@@ -54,3 +54,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Round 2 verified the size fix but found spreadsheet escaping can conflate two distinct IDs.
 
 - changes_requested — Fix 2 assigned at d0bfc6a. Use a reversible text representation for both ID columns. Test formula-like and literal apostrophe pairs, preserve maximum length IDs and document decoding.
+
+- in_review — PR #209 at ab3c96e. Hosted run 49527775437 passed. Fresh review 3 assigned for reversible identifiers and full export coverage.
