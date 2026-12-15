@@ -8,6 +8,7 @@ import {
   stockChoiceLabel,
   stockField,
   type StockChoice,
+  type StockChoices,
   type StockSlot,
   type SuccessorFieldsContext,
 } from "../../../lib/equity/successor-fields/contract";
@@ -111,7 +112,11 @@ function IssuanceFields({
   slot,
   eventDate,
   choices,
-}: Pick<SuccessorFieldsContext, "eventDate" | "choices"> & { slot: StockSlot }) {
+}: {
+  slot: StockSlot;
+  eventDate: string;
+  choices: StockChoices;
+}) {
   const dateId = useId();
   const name = (key: string) => stockField(slot, key);
   return (

@@ -54,7 +54,9 @@ it("renders native labelled controls, the date and escaped distinct identities",
   expect(html).toMatch(
     /<label[^>]*>Share quantity<input[^>]*inputMode="decimal"/i,
   );
-  expect(html).toMatch(/<button[^>]*type="button"[^>]*>Add exemption<\/button>/);
+  expect(html).toMatch(
+    /<button[^>]*type="button"[^>]*>Add exemption<\/button>/,
+  );
   expect(html).not.toContain('name="stock.result.date"');
   expect(html).not.toContain("Enter a retained stock balance");
 });

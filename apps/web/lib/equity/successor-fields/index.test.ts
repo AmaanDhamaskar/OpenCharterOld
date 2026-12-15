@@ -18,7 +18,7 @@ vi.mock("server-only", () => ({}));
 
 const eventDate = "2024-02-29";
 const holderId = "holder\r\nB\u202e";
-const classId = "class \"< common";
+const classId = 'class "< common';
 const legendId = "legend\r\nA";
 const context: SuccessorFieldsContext = {
   eventDate,
@@ -178,7 +178,10 @@ it.each([
 
 it("rejects invalid event dates, duplicates, files and oversized forms", () => {
   expect(
-    parseSuccessorFields(formWithResult(), { ...context, eventDate: "2023-02-29" }),
+    parseSuccessorFields(formWithResult(), {
+      ...context,
+      eventDate: "2023-02-29",
+    }),
   ).toEqual(fault);
   const form = formWithResult();
   form.append(resultField("quantity"), quantity);
