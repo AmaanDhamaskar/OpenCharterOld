@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T114-holder-document-transport |
 | Base | milestone/M2 |
 | Depends on | T38, T96, T99, T107, T108, T119 |
@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Queue behind T119 because both tasks use the private holder replay reader. Preserve the confirmed binding on the position response.
 
 - todo — Reuse the T119 confirmed binding. Extend the worker only after the T119 reader changes merge.
+
+- in_progress — Assigned private holder instrument discovery and confirmation. Preserve T119 and T107 positions. Own worker startup until T28.
