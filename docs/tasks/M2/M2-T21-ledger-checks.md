@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T21-ledger-checks |
 | Base | milestone/M2 |
-| Depends on | T20, T86, T89, T90 |
+| Depends on | T20, T86, T89, T90, T95 |
 | Requirements | EQ-5, EQ-6, EQ-7, EQ-8, EQ-9 |
 | Security-sensitive | yes |
 
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T86 for historical and current issuer and class authorization checks. Retain resolved evidence separately from current exceptions.
 
 - todo — Use T89 for restricted issuance evidence and T90 for class-specific valuation checks, including historical grants. Preserve the separate T24 and T73 consent and instrument states.
+
+- todo — Use T95 for verified evidence per transaction. Flag the two missing links independently.
