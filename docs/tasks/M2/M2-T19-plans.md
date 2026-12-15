@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T19-plans |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -62,3 +62,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 4. Orchestrator decision after reading the full diff — Clarify the revised eligibility criterion before integration. In 63dbf3d the list comes from all plan classes. I checked T15 and T17. An explicitly named class must already be effective at grant, even if the plan refers to future classes. Keep this same condition for classless awards.
 
 - changes_requested — Revised date criterion assigned at 63dbf3d. Use the original grant date for possible source classes. Preserve signed pool balances and the work guard.
+
+- in_review — PR #154 at b49f1a2. Hosted run 49461219755 passed. Round 5 assigned to a fresh independent reviewer.
