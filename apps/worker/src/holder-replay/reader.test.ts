@@ -574,13 +574,32 @@ describe("holder-only projection", () => {
 
   const asOf = "2025-12-31";
   const founder = "lumen-holder-founder-b";
+  const founderA = "lumen-holder-founder-a";
+  const otherSelection = {
+    ...selection,
+    actor_id: id(201),
+    membership_id: id(202),
+  };
+  const otherBinding = {
+    ...binding,
+    mapping_id: id(203),
+    recipient_id: otherSelection.actor_id,
+    recipient_membership_id: otherSelection.membership_id,
+    stakeholder_id: id(204),
+  };
 
   function projectionPage(
     stakeholderOcfId = founder,
     payloads: readonly unknown[] = records,
+    holderBinding = binding,
   ) {
     return scalar({
       ...singlePage,
+      recipient_id: holderBinding.recipient_id,
+      membership_id: holderBinding.recipient_membership_id,
+      membership_updated_at: holderBinding.recipient_membership_updated_at,
+      mapping_id: holderBinding.mapping_id,
+      stakeholder_id: holderBinding.stakeholder_id,
       stakeholder_ocf_id: stakeholderOcfId,
       row_count: payloads.length,
       objects: payloads.map((payload, index) => ({
@@ -591,13 +610,33 @@ describe("holder-only projection", () => {
     });
   }
 
-  function project(input: unknown = selection, date: unknown = asOf) {
+  function project(
+    input: unknown = selection,
+    date: unknown = asOf,
+    token = bearer(),
+  ) {
     const read = createSupabaseHolderProjection({
       ...config,
       NEXT_PUBLIC_SUPABASE_URL: origin,
     });
     if (!read) throw new Error("Invalid fixture configuration");
-    return read(input, bearer(), date);
+    return read(input, token, date);
+  }
+
+  function projectAsOtherHolder(
+    stakeholderOcfId: string,
+    date: string,
+    payloads: readonly unknown[] = records,
+  ) {
+    const user = { ...authUser, id: otherSelection.actor_id };
+    reply(
+      Response.json(user),
+      scalar(otherBinding),
+      projectionPage(stakeholderOcfId, payloads, otherBinding),
+      Response.json(user),
+      scalar(true),
+    );
+    return project(otherSelection, date, bearer({ sub: user.id }));
   }
 
   it.each(["admin", "member", "counsel", "finance", "advisor"])(
@@ -657,17 +696,18 @@ describe("holder-only projection", () => {
     },
   );
 
-  it("returns the second holder's warrant before exercise", async () => {
+  it("returns an active warrant only to its verified holder", async () => {
+    const cutoff = "2025-06-11";
     reply(
       Response.json(authUser),
       scalar(binding),
-      projectionPage("lumen-holder-founder-a"),
+      projectionPage(founderA),
       Response.json(authUser),
       scalar(true),
     );
-    await expect(project(selection, "2025-06-11")).resolves.toEqual({
-      asOf: "2025-06-11",
-      stakeholderOcfId: "lumen-holder-founder-a",
+    await expect(project(selection, cutoff)).resolves.toEqual({
+      asOf: cutoff,
+      stakeholderOcfId: founderA,
       stock: [
         {
           securityId: "lumen-security-founder-a-balance",
@@ -687,6 +727,10 @@ describe("holder-only projection", () => {
       ],
       convertibles: [],
     });
+
+    const otherResult = await projectAsOtherHolder(founder, cutoff);
+    expect(otherResult.stakeholderOcfId).toBe(founder);
+    expect(otherResult.warrants).toEqual([]);
   });
 
   it("returns only the holder's own convertible principal", async () => {
@@ -713,7 +757,8 @@ describe("holder-only projection", () => {
     });
   });
 
-  it("returns a pending delivery without its source IDs", async () => {
+  it("limits a pending delivery to its holder and redacts source IDs", async () => {
+    const cutoff = "2026-01-03";
     const recordsWithRelease = [
       ...records,
       {
@@ -763,7 +808,7 @@ describe("holder-only projection", () => {
       Response.json(authUser),
       scalar(true),
     );
-    const result = await project(selection, "2026-01-03");
+    const result = await project(selection, cutoff);
     expect(result.pendingDeliveries).toEqual([
       {
         securityId: "synthetic-rsu",
@@ -775,6 +820,14 @@ describe("holder-only projection", () => {
     const serialized = JSON.stringify(result);
     expect(serialized).not.toContain("synthetic-future-stock");
     expect(serialized).not.toContain("synthetic-rsu-release");
+
+    const otherResult = await projectAsOtherHolder(
+      founderA,
+      cutoff,
+      recordsWithRelease,
+    );
+    expect(otherResult.stakeholderOcfId).toBe(founderA);
+    expect(otherResult.pendingDeliveries).toEqual([]);
   });
 
   it.each([
