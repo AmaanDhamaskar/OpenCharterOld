@@ -52,3 +52,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #209 at d0bfc6a. Hosted run 49524145685 passed. Fresh round 2 review assigned for bounded labels and T13 batches with exact IDs.
 
 - changes_requested — Round 2 verified the size fix but found spreadsheet escaping can conflate two distinct IDs.
+
+- changes_requested — Fix 2 assigned at d0bfc6a. Use a reversible text representation for both ID columns. Test formula-like and literal apostrophe pairs, preserve maximum length IDs and document decoding.
