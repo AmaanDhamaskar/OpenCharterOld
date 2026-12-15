@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — PR #165 at 18483dd. Hosted verification running for scalar responses and transaction outcomes.
 
 - in_review — PR #165 at 18483dd. Hosted run 49459803615 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49459803615 passed. Verified both writes reject explicit rollback and conflicting preferences without retry. T28 retains gateway verification and independent readback before activation.
