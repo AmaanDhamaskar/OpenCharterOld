@@ -41,7 +41,7 @@ function scheduleDescriptions(terms: Grant["terms"]) {
     const installment = period?.cliff_installment;
     return [
       cadence(period?.type, period?.length, period?.occurrences),
-      typeof installment === "number" && installment > 0
+      typeof installment === "number" && installment >= 2
         ? `Cliff at installment ${installment}`
         : undefined,
     ];

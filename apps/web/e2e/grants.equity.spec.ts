@@ -120,10 +120,10 @@ test("reviews dated grants with a keyboard and current evidence", async ({
     .getByText("Vesting terms and events", { exact: true })
     .press("Enter");
   await expect(
-    option.getByText("Cliff at installment 1", { exact: true }),
+    option.getByText("Cliff at installment 2", { exact: true }),
   ).toBeVisible();
   await expect(
-    option.getByText("1 installment at 12-month intervals", { exact: true }),
+    option.getByText("2 installments at 6-month intervals", { exact: true }),
   ).toBeVisible();
   await expect(option.getByText(/Vesting acceleration/)).toBeVisible();
   await expect(option.getByText("30", { exact: true })).toBeVisible();

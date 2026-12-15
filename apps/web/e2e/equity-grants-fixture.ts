@@ -31,10 +31,10 @@ const terms = {
         relative_to_condition_id: "fictional-grants-start",
         period: {
           type: "MONTHS",
-          length: 12,
-          occurrences: 1,
+          length: 6,
+          occurrences: 2,
           day_of_month: "01",
-          cliff_installment: 1,
+          cliff_installment: 2,
         },
       },
       next_condition_ids: [],
