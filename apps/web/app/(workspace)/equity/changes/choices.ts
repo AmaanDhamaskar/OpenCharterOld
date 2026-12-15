@@ -1,10 +1,10 @@
 import "server-only";
 
-import type { readBoundEquityLedger } from "../../../../lib/equity/ledger-read";
+import type { PostingPreviewSnapshot } from "@opencharter/equity/server";
 import type { StockChoice } from "../../../../lib/equity/successor-fields/contract";
 import type { ChangeChoices, Source } from "./contract";
 
-type Snapshot = Awaited<ReturnType<typeof readBoundEquityLedger>>["snapshot"];
+type Snapshot = Pick<PostingPreviewSnapshot, "objects">;
 
 const operations: Record<string, Source["operations"]> = {
   TX_STOCK_ISSUANCE: {

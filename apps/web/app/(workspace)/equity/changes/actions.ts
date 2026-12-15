@@ -95,15 +95,16 @@ export function prepareChanges(selection: Selection) {
         randomUUID(),
       );
       if (
-        !input.evidence.instrument &&
-        !input.evidence.consent &&
+        input.evidenceChoices.every(
+          ({ instrument, consent }) => !instrument && !consent,
+        ) &&
         !(await evidenceAction(0))
       )
         return { message: "Evidence choices are unavailable. Try again." };
       const evidence = await verifyEquityEvidenceChoices(
         {
           selection,
-          choices: input.transactionIds.map(() => input.evidence),
+          choices: input.evidenceChoices,
         },
         input.transactionIds,
       ).catch(() => null);

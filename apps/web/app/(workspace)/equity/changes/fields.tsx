@@ -220,13 +220,6 @@ export function EventFields({
           choices={stock}
         />
       )}
-      {hasSuccessors && (
-        <label className="flex items-center gap-2">
-          <input type="checkbox" name="successor_evidence" />
-          Apply the evidence versions below to the resulting and retained
-          issuances
-        </label>
-      )}
     </>
   );
 }

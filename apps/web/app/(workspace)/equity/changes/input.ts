@@ -9,6 +9,7 @@ import { stockChoiceKey } from "../../../../lib/equity/successor-fields/contract
 import {
   changeLabels,
   eventFields,
+  maxSuccessorEvidence,
   type ChangeChoices,
   type ChangeKind,
 } from "./contract";
@@ -171,7 +172,6 @@ export function readChangeInput(
   if (!evidence.success) invalid();
   const includeSuccessors = fields.take("successor_evidence");
   if (includeSuccessors !== undefined && includeSuccessors !== "on") invalid();
-  fields.done();
 
   const draft = lifecycleDraft.safeParse({
     ...target,
@@ -195,13 +195,36 @@ export function readChangeInput(
   if (new Set(ids).size !== ids.length)
     throw new ChangeInputError("Enter distinct new object and security IDs.");
 
+  const overrides = new Map<string, typeof evidence.data>();
+  const successorIds = new Set(successors.map((item) => item.id));
+  for (let index = 0; index < maxSuccessorEvidence; index++) {
+    const issuanceId = fields.take("issuance." + index);
+    const pair = fields.take("evidence." + index);
+    if (issuanceId === undefined && pair === undefined) break;
+    if (
+      !issuanceId ||
+      !pair ||
+      !successorIds.has(issuanceId) ||
+      overrides.has(issuanceId)
+    )
+      invalid();
+    const parsedPair = evidencePair.safeParse(json(pair));
+    if (!parsedPair.success) invalid();
+    overrides.set(issuanceId, parsedPair.data);
+  }
+  fields.done();
+
+  const transactionIds = [parsed.id, ...successorIds];
+  const fallback = includeSuccessors
+    ? evidence.data
+    : { instrument: null, consent: null };
   return {
     draft: draft.data,
     source,
-    evidence: evidence.data,
-    transactionIds: [
-      parsed.id,
-      ...(includeSuccessors ? successors.map(({ id }) => id) : []),
+    evidenceChoices: [
+      evidence.data,
+      ...[...successorIds].map((id) => overrides.get(id) ?? fallback),
     ],
+    transactionIds,
   };
 }

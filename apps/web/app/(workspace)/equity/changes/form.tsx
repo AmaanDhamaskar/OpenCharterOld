@@ -18,6 +18,8 @@ import type {
 import { ChangeConfirmation, ChangeRecovery } from "./confirmation";
 import {
   changeLabels,
+  eventFields,
+  maxSuccessorEvidence,
   type EvidencePage,
   type EvidenceAction,
   type ChangeChoices,
@@ -74,7 +76,8 @@ function EvidenceFields({
   page,
   catalog,
   requestPage,
-}: ReturnType<typeof useEvidenceCatalog>) {
+  name,
+}: ReturnType<typeof useEvidenceCatalog> & { name: string }) {
   const [selected, setSelected] = useState<EquityEvidenceChoices>({
     instrument: null,
     consent: null,
@@ -95,23 +98,9 @@ function EvidenceFields({
           }
         />
       </fieldset>
-      {loading && <p role="status">Loading evidence choices…</p>}
-      {catalog === null && (
-        <div className="grid gap-2">
-          <p role="alert">Evidence choices are unavailable.</p>
-          <Button
-            type="button"
-            variant="quiet"
-            className="w-fit"
-            onClick={() => requestPage(page)}
-          >
-            Retry loading evidence
-          </Button>
-        </div>
-      )}
       <input
         type="hidden"
-        name="evidence"
+        name={name}
         disabled={!catalog}
         value={JSON.stringify({
           instrument: reference(selected.instrument),
@@ -119,6 +108,82 @@ function EvidenceFields({
         })}
       />
     </>
+  );
+}
+
+function DraftEvidence({
+  catalog,
+  includeSuccessors,
+}: {
+  catalog: ReturnType<typeof useEvidenceCatalog>;
+  includeSuccessors: boolean;
+}) {
+  const [entries, setEntries] = useState(0);
+  return (
+    <section aria-label="Draft evidence" className="grid gap-3">
+      {catalog.catalog === undefined && (
+        <p role="status">Loading evidence choices…</p>
+      )}
+      {catalog.catalog === null && (
+        <div className="grid gap-2">
+          <p role="alert">Evidence choices are unavailable.</p>
+          <Button
+            type="button"
+            variant="quiet"
+            className="w-fit"
+            onClick={() => catalog.requestPage(catalog.page)}
+          >
+            Retry loading evidence
+          </Button>
+        </div>
+      )}
+      <fieldset className="grid min-w-0 gap-2">
+        <legend>Change evidence</legend>
+        <EvidenceFields {...catalog} name="evidence" />
+      </fieldset>
+      {includeSuccessors && (
+        <>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" name="successor_evidence" />
+            Apply change evidence to resulting and retained issuances
+          </label>
+          {Array.from({ length: entries }, (_, index) => (
+            <fieldset className="grid min-w-0 gap-2" key={index}>
+              <legend>Issuance evidence {index + 1}</legend>
+              <label className="grid gap-1">
+                Related issuance object ID
+                <input
+                  name={"issuance." + index}
+                  className="oc-field w-full min-w-0"
+                  required
+                  maxLength={256}
+                />
+              </label>
+              <EvidenceFields {...catalog} name={"evidence." + index} />
+            </fieldset>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="quiet"
+              disabled={entries >= maxSuccessorEvidence}
+              onClick={() => setEntries(entries + 1)}
+            >
+              Add issuance evidence
+            </Button>
+            {entries > 0 && (
+              <Button
+                type="button"
+                variant="quiet"
+                onClick={() => setEntries(entries - 1)}
+              >
+                Remove last issuance evidence
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -150,6 +215,7 @@ function Editor({
     ({ objectId }) => stockChoiceKey(objectId) === sourceKey,
   );
   const evidence = useEvidenceCatalog(kinds.length > 0, evidenceAction);
+  const fields = source && kind ? eventFields(kind, source) : null;
   const canPreview = !!source && !!evidence.catalog;
   const [showPreview, setShowPreview] = useState(false);
   const issue = useRef<HTMLParagraphElement>(null);
@@ -224,7 +290,11 @@ function Editor({
               stock={choices.stock}
             />
           )}
-          <EvidenceFields {...evidence} />
+          <DraftEvidence
+            key={kind + ":" + sourceKey}
+            catalog={evidence}
+            includeSuccessors={Boolean(fields?.results || fields?.balance)}
+          />
           <Button
             ref={editButton}
             type="submit"

@@ -24,6 +24,8 @@ export const changeLabels = {
 
 export type ChangeKind = keyof typeof changeLabels;
 
+export const maxSuccessorEvidence = 17;
+
 export type Source = StockChoice & {
   objectId: string;
   date: string;

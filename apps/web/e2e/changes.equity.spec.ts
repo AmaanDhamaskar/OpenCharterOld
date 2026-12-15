@@ -186,7 +186,7 @@ test("posts exact stock results and rejects a separate change", async ({
   changesCompany,
   authEnvironment,
 }) => {
-  const { companyId, member, admin, first, second, older, consent } =
+  const { companyId, member, admin, first, second, older, newer, consent } =
     changesCompany;
   const { issuanceA, issuanceB, holderA, holderB } = dashboardFixture;
   await signIn(page, member);
@@ -199,9 +199,11 @@ test("posts exact stock results and rejects a separate change", async ({
   const previewButton = page.getByRole("button", { name: "Preview proposal" });
   await expect(previewButton).toBeEnabled({ timeout: 25_000 });
   await previewButton.press("Enter");
-  await expect(page.getByRole("alert")).toContainText("cannot be replayed", {
-    timeout: 25_000,
-  });
+  const changeForm = page.getByRole("form", { name: "Equity change" });
+  await expect(changeForm.getByRole("alert")).toContainText(
+    "cannot be replayed",
+    { timeout: 25_000 },
+  );
   await page.getByLabel("Quantity", { exact: true }).fill("10.000");
   await page
     .getByLabel("Instrument", { exact: true })
@@ -209,9 +211,22 @@ test("posts exact stock results and rejects a separate change", async ({
   await page
     .getByLabel("Corporate consent", { exact: true })
     .selectOption(second + "/" + consent);
-  await page.getByLabel(/Apply the evidence versions/u).check();
+  await page.getByLabel(/Apply change evidence/u).check();
+  await page
+    .getByRole("button", { name: "Add issuance evidence" })
+    .press("Enter");
+  const balanceEvidence = page.getByRole("group", {
+    name: "Issuance evidence 1",
+  });
+  await balanceEvidence
+    .getByLabel("Related issuance object ID")
+    .fill("fictional-object-balance");
+  await balanceEvidence
+    .getByLabel("Instrument", { exact: true })
+    .selectOption(first + "/" + newer);
   await preview(page);
-  await expect(page.getByText(older, { exact: false })).toHaveCount(3);
+  await expect(page.getByText(older, { exact: false })).toHaveCount(2);
+  await expect(page.getByText(newer, { exact: false })).toHaveCount(1);
   const exact = page.getByText("Exact OCF records", { exact: true });
   const source = exact.locator("..").locator("pre");
   const records: unknown = JSON.parse(await source.innerText());
@@ -240,12 +255,15 @@ test("posts exact stock results and rejects a separate change", async ({
   const evidence = reviewer.getByRole("region", {
     name: "Transaction evidence",
   });
-  await expect(evidence.getByText(older, { exact: true })).toHaveCount(3);
-  await expect(evidence.getByText(consent, { exact: true })).toHaveCount(3);
+  await expect(evidence.getByText(older, { exact: true })).toHaveCount(2);
+  await expect(evidence.getByText(newer, { exact: true })).toHaveCount(1);
+  await expect(evidence.getByText(consent, { exact: true })).toHaveCount(2);
 
-  const counts = () => authEnvironment.query(`
-    select count(*) from public.equity_postings where company_id = '${companyId}';
-  `);
+  function counts() {
+    return authEnvironment.query(`
+      select count(*) from public.equity_postings where company_id = '${companyId}';
+    `);
+  }
   expect(counts()).toBe("1");
   await reviewer
     .getByRole("radio", { name: "Approve and post ledger revision 2." })
@@ -261,7 +279,10 @@ test("posts exact stock results and rejects a separate change", async ({
   await stale
     .getByRole("button", { name: "Submit for review" })
     .press("Enter");
-  await expect(stale.getByRole("alert")).toContainText(
+  const staleFeedback = stale.getByRole("alert").filter({
+    hasText: "The ledger or your Equity access changed",
+  });
+  await expect(staleFeedback).toContainText(
     "The ledger or your Equity access changed",
     { timeout: 25_000 },
   );
@@ -289,7 +310,7 @@ test("retries evidence reads and denies a withdrawn grant", async ({
   changesCompany,
   authEnvironment,
 }) => {
-  const { member, companyId } = changesCompany;
+  const { member, companyId, first, older } = changesCompany;
   await signIn(page, member);
   await page.route("**/equity/changes", (route) =>
     route.request().method() === "POST" ? route.abort() : route.continue(),
@@ -306,12 +327,17 @@ test("retries evidence reads and denies a withdrawn grant", async ({
     .getByRole("button", { name: "Retry loading evidence" })
     .press("Enter");
   await expect(button).toBeEnabled({ timeout: 25_000 });
+  const instrument = page.getByLabel("Instrument", { exact: true });
+  await instrument.selectOption(first + "/" + older);
+  await change(page, "cancellation", dashboardFixture.issuanceA.id, "60");
+  await expect(instrument).toHaveValue("");
   authEnvironment.query(`
     update public.memberships set workspace_scopes = array['record']::text[]
     where company_id = '${companyId}' and user_id = '${member.id}';
   `);
   await button.press("Enter");
-  await expect(page.getByRole("alert")).toContainText(
+  const affectedForm = page.getByRole("form", { name: "Equity change" });
+  await expect(affectedForm.getByRole("alert")).toContainText(
     "The ledger or your Equity access changed",
     { timeout: 25_000 },
   );
