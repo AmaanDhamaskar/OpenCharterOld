@@ -8,9 +8,13 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
+  symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -18,6 +22,25 @@ import { expect, test } from "vitest";
 
 const repository = fileURLToPath(new URL("..", import.meta.url));
 const scratch = join(repository, ".next");
+
+function copyDevelopmentDependencies(source: string, destination: string) {
+  const required = [".bin", ".pnpm"];
+  // List only the root entries so cp never descends into Vitest's live cache.
+  const entries = readdirSync(source).filter(
+    (entry) => entry !== ".vitest-cache" && !required.includes(entry),
+  );
+  mkdirSync(destination);
+  execFileSync(
+    "cp",
+    [
+      "-al",
+      "--",
+      ...required.concat(entries).map((entry) => join(source, entry)),
+      destination,
+    ],
+    { stdio: "pipe" },
+  );
+}
 
 function copyDevelopmentWorkspace(destination: string) {
   for (const name of [
@@ -42,7 +65,10 @@ function copyDevelopmentWorkspace(destination: string) {
     });
   }
   // Keep pnpm's relative dependency links inside the clean workspace without reinstalling.
-  execFileSync("cp", ["-al", join(repository, "node_modules"), destination]);
+  copyDevelopmentDependencies(
+    join(repository, "node_modules"),
+    join(destination, "node_modules"),
+  );
 }
 
 async function freeWorkerPort() {
@@ -85,6 +111,37 @@ function expectNoCallbackMarker(
     }
   }
 }
+
+test("the dependency copy skips the Vitest cache and preserves pnpm links", () => {
+  const fixture = mkdtempSync(join(tmpdir(), "dev-traces-deps-"));
+  try {
+    const source = join(fixture, "source");
+    const destination = join(fixture, "destination");
+    const target = ".pnpm/fixture@1.0.0/node_modules/fixture";
+    mkdirSync(join(source, target), { recursive: true });
+    writeFileSync(join(source, target, "index.js"), "fixture");
+    symlinkSync(target, join(source, "fixture"));
+    mkdirSync(join(source, ".bin"));
+    mkdirSync(join(source, ".vitest-cache", "changing"), { recursive: true });
+    writeFileSync(join(source, ".vitest-cache", "changing", "entry"), "cache");
+
+    copyDevelopmentDependencies(source, destination);
+
+    expect(existsSync(join(destination, ".vitest-cache"))).toBe(false);
+    expect(existsSync(join(destination, ".bin"))).toBe(true);
+    expect(readlinkSync(join(destination, "fixture"))).toBe(target);
+    expect(readFileSync(join(destination, "fixture", "index.js"), "utf8")).toBe(
+      "fixture",
+    );
+
+    rmSync(join(source, ".pnpm"), { recursive: true });
+    expect(() => {
+      copyDevelopmentDependencies(source, join(fixture, "missing-store"));
+    }).toThrow(/\.pnpm/u);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
 
 test.each([
   ["root", ["dev"]],

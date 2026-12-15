@@ -33,6 +33,12 @@ wrap the link or its label. A pair of single backticks may wrap the label. Each 
 resolve to its task file. The check skips fenced blocks and block HTML comments and reads
 only the first column of each ledger row.
 
+The development trace test launches both the root and web package development commands from
+disposable workspaces. Its dependency copy skips `node_modules/.vitest-cache` before traversal,
+keeps pnpm's relative links and hard-links installed files for offline use. The copy requires
+the installed `node_modules/.bin` and `node_modules/.pnpm` directories. The fixture uses the
+existing Node and system `cp` tools with no configuration, dependency or licence changes.
+
 On the dedicated CI runner, `.github/ci/test-local-supabase.sh` starts a fresh local stack,
 keeps it running through the browser suite and stops it on exit. Startup and shutdown output
 are suppressed because the CLI can display local credentials. `pnpm test:db` applies the
