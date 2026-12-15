@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #198 at b1e154b. Hosted run 49504343327 passed. Fresh independent review assigned.
 
 - changes_requested — PR #198 round 1 requires same-day award order, trigger windows and intermediate vesting checks.
+
+- changes_requested — Assigned all three replay fixes and counterexample tests on b1e154b.
