@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Sole migration executor assigned audited share decision recovery without access to scenario contents.
 
 - in_review — PR #184 at 7ddcab9. Hosted run 49487402022 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49487402022 passed. Round 1 verified exact decision history and current eligibility separately. Each authorized receipt read requires a committed audit. Keep PostgREST in commit-only mode.
