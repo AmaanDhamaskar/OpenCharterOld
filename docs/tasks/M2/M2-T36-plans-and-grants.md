@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T36-plans-and-grants |
 | Base | milestone/M2 |
 | Depends on | T18, T19, T21, T35 |
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T18, T19, T21, T35.
+
+- in_progress — Assigned the separate /equity/grants route with access-checked plan, vesting and evidence details. Use T35 as the dashboard reference and link back. T133 owns the dashboard link to grants. No shared shell changes.
