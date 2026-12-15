@@ -14,25 +14,27 @@ type Decide = (choice: Decision) => Promise<DecisionNotice>;
 
 function Recovery({
   choice,
+  message,
   recoverAction,
 }: {
   choice: Decision;
+  message: string;
   recoverAction: Decide;
 }) {
   const [notice, lookup, pending] = useActionState(
-    async (): Promise<DecisionNotice | null> => {
+    async (): Promise<DecisionNotice> => {
       try {
         return await recoverAction(choice);
       } catch {
         return { message: "Decision unconfirmed.", recovery: choice };
       }
     },
-    null,
+    { message, recovery: choice },
   );
 
   return (
     <div className="grid gap-2">
-      {(!notice || notice.recovery) && (
+      {notice.recovery && (
         <form action={lookup}>
           <Button type="submit" disabled={pending}>
             Check recorded outcome
@@ -40,8 +42,8 @@ function Recovery({
         </form>
       )}
       <p role="status">
-        {pending ? "Checking recorded receipts…" : notice?.message}
-        {notice?.revision && <> Ledger revision {notice.revision}.</>}
+        {pending ? "Checking recorded receipts…" : notice.message}
+        {notice.revision && <> Ledger revision {notice.revision}.</>}
       </p>
     </div>
   );
@@ -120,12 +122,17 @@ export function DecisionForm({
           </Button>
         </form>
       )}
-      <p role="status">
-        {pending ? "Checking the decision and ledger…" : notice?.message}
-        {notice?.revision && <> Ledger revision {notice.revision}.</>}
-      </p>
-      {notice?.recovery && (
-        <Recovery choice={notice.recovery} recoverAction={recoverAction} />
+      {notice?.recovery ? (
+        <Recovery
+          choice={notice.recovery}
+          message={notice.message}
+          recoverAction={recoverAction}
+        />
+      ) : (
+        <p role="status">
+          {pending ? "Checking the decision and ledger…" : notice?.message}
+          {notice?.revision && <> Ledger revision {notice.revision}.</>}
+        </p>
       )}
     </section>
   );

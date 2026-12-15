@@ -396,11 +396,18 @@ test("a lost acknowledgement is recovered from committed receipts", async ({
   await page.route(
     "**/equity/review",
     async (route) => {
-      if (route.request().method() !== "POST") return route.continue();
-      const response = await route.fetch({ timeout: 45_000 });
-      acknowledgementLost = response.ok();
-      await response.dispose();
-      await route.abort();
+      try {
+        if (route.request().method() !== "POST") {
+          await route.continue();
+          return;
+        }
+        const response = await route.fetch({ timeout: 45_000 });
+        acknowledgementLost = response.ok();
+        await response.dispose();
+      } catch {
+        acknowledgementLost = false;
+      }
+      await route.abort().catch(() => undefined);
     },
     { times: 1 },
   );
