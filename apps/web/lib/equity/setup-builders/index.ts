@@ -1,6 +1,7 @@
 import "server-only";
 
-import { decodeOcfJsonBytes } from "@opencharter/equity/server";
+import { ExactValue } from "@opencharter/equity";
+import { buildOcfIndex, decodeOcfJsonBytes } from "@opencharter/equity/server";
 import {
   validateOcfObject,
   validateVestingStatementTemplate,
@@ -18,6 +19,10 @@ export type { EquitySetupRecord } from "./contracts";
 type BoundLedger = Awaited<ReturnType<typeof readBoundEquityLedger>>;
 type LedgerPayload = BoundLedger["snapshot"]["objects"][number]["payload"];
 type SetupTarget = "ISSUER" | "STOCK_CLASS" | "STOCK_PLAN" | "STAKEHOLDER";
+type ConditionTerms = Extract<
+  EquitySetupRecord,
+  { vesting_conditions: unknown }
+>;
 
 const messages = {
   invalid_input: "The Equity setup input is invalid or unsupported.",
@@ -69,6 +74,7 @@ function parseBatch(input: unknown): EquitySetupRecord[] {
     if (!result.success) throw new EquitySetupError("invalid_input");
     if (
       result.data.object_type === "VESTING_TERMS" &&
+      "statements" in result.data &&
       !validateVestingStatementTemplate(ocf.value).ok
     ) {
       throw new EquitySetupError("conflicting_input");
@@ -76,6 +82,46 @@ function parseBatch(input: unknown): EquitySetupRecord[] {
     records.push(result.data);
   }
   return records;
+}
+
+function checkConditionSchedule(terms: ConditionTerms) {
+  let starts = 0;
+  let installments = 0;
+  for (const condition of terms.vesting_conditions) {
+    const { trigger } = condition;
+    if (trigger.type === "VESTING_START_DATE") starts++;
+    installments +=
+      trigger.type === "VESTING_SCHEDULE_RELATIVE"
+        ? trigger.period.occurrences
+        : 1;
+
+    if (trigger.type === "VESTING_SCHEDULE_RELATIVE") {
+      const { length, occurrences, cliff_installment } = trigger.period;
+      if (
+        (length === 0 && occurrences > 1) ||
+        (cliff_installment ?? 0) > occurrences ||
+        (trigger.period.type === "MONTHS" && length * occurrences > 119_999)
+      ) {
+        throw new EquitySetupError("conflicting_input");
+      }
+    }
+
+    if ("portion" in condition) {
+      const numerator = ExactValue.fromDecimal(condition.portion.numerator);
+      const denominator = ExactValue.fromDecimal(condition.portion.denominator);
+      if (numerator.compare(denominator) > 0) {
+        throw new EquitySetupError("conflicting_input");
+      }
+    } else if (
+      terms.allocation_type !== "FRACTIONAL" &&
+      ExactValue.fromDecimal(condition.quantity).denominator !== 1n
+    ) {
+      throw new EquitySetupError("conflicting_input");
+    }
+  }
+  if (starts !== 1 || installments > 10_000) {
+    throw new EquitySetupError("conflicting_input");
+  }
 }
 
 function adjustmentKey(record: EquitySetupRecord | LedgerPayload) {
@@ -105,6 +151,7 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
   const objects = new Map<string, EquitySetupRecord | LedgerPayload>();
   const securities = new Set<string>();
   const adjustments = new Set<string>();
+  let issuer: EquitySetupRecord | LedgerPayload | undefined;
   let issuerCount = 0;
   for (const row of snapshot.objects) {
     if (
@@ -118,7 +165,10 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
     objects.set(row.ocf_id, row.payload);
     const key = adjustmentKey(row.payload);
     if (key !== undefined) adjustments.add(key);
-    if (row.object_type === "ISSUER") issuerCount++;
+    if (row.object_type === "ISSUER") {
+      issuer = row.payload;
+      issuerCount++;
+    }
     if (
       issuanceTypes.has(row.object_type) &&
       typeof row.payload.security_id === "string"
@@ -134,9 +184,31 @@ function checkReferences(records: EquitySetupRecord[], ledger: BoundLedger) {
       throw new EquitySetupError("identifier_conflict");
     }
     objects.set(record.id, record);
-    if (record.object_type === "ISSUER") issuerCount++;
+    if (record.object_type === "ISSUER") {
+      issuer = record;
+      issuerCount++;
+    }
   }
-  if (issuerCount !== 1) throw new EquitySetupError("issuer_conflict");
+  if (issuerCount !== 1 || !issuer) {
+    throw new EquitySetupError("issuer_conflict");
+  }
+
+  const conditionTerms = records.filter(
+    (record) =>
+      record.object_type === "VESTING_TERMS" && "vesting_conditions" in record,
+  );
+  if (conditionTerms.length) {
+    conditionTerms.forEach(checkConditionSchedule);
+    // T15 checks duplicate condition IDs, missing edges and cycles.
+    const indexed = buildOcfIndex([issuer, ...conditionTerms], "9999-12-31");
+    if (!indexed.ok) {
+      throw new EquitySetupError(
+        indexed.code === "missing_reference"
+          ? "invalid_reference"
+          : "conflicting_input",
+      );
+    }
+  }
 
   function requireTarget(id: string, type: SetupTarget, date?: string) {
     const target = objects.get(id);

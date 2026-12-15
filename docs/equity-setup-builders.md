@@ -20,7 +20,7 @@ same batch or verified ledger. Order within the batch does not affect reference 
 | `STAKEHOLDER`                                                                           | Legal name and an explicit individual or institution choice. Optional first and last names, issuer label, status and relationships are supported.                                                                                                                     |
 | `STOCK_CLASS`                                                                           | Name, common or preferred, ID prefix, initial authorization, votes per share and seniority. Optional prices, preferences, approval dates and ratio conversion rights are supported. For a conversion right, supply a target class or explicitly allow a future class. |
 | `STOCK_PLAN`                                                                            | Name, initial whole-share reserve and a nonempty `stock_class_ids` array. Approval dates and cancellation behavior are optional.                                                                                                                                      |
-| `VESTING_TERMS`                                                                         | Explicit OCF v2 statements with consecutive orders starting at one and decimal percentages. Supports scheduled, named milestone and event-gated scheduled statements, with optional explicitly recorded cliffs and day-of-month choices.                              |
+| `VESTING_TERMS`                                                                         | OCF v1 conditions for restricted stock, or OCF v2 statements for reusable option templates. Supply exactly one shape.                                                                                                                                                 |
 | `VALUATION`                                                                             | A 409A type, class ID, civil effective date and amount with currency for price per share. Provider and approval dates are optional.                                                                                                                                   |
 | `TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT`, `TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT` | Date, target issuer or class, and new explicit share authorization as a decimal string. Approval dates are optional.                                                                                                                                                  |
 | `TX_STOCK_PLAN_POOL_ADJUSTMENT`                                                         | Date, plan ID and replacement whole-share reserve. Approval dates are optional.                                                                                                                                                                                       |
@@ -31,8 +31,8 @@ Initial issuer and class authorization accepts a nonnegative decimal, `NOT APPLI
 Quantities, ratios, prices and percentages are bounded decimal strings. The builder
 preserves their exact spelling, including plus signs, leading zeroes and trailing decimal
 zeroes. Counts in v2 vesting schedules are bounded integers. Optional fields are omitted
-when no value was entered. OCF v1 terms, imports, security issuance, and directory contact and
-tax details are outside the setup form contract.
+when no value was entered. The setup contract covers native objects and changes.
+Use the issuance builder for securities and the import workflow for existing OCF files.
 
 The builder checks schema validity with the pinned OCF v1.2.1 validators. It rejects
 unknown fields, reused object and security IDs, incorrect reference types, duplicate
@@ -40,11 +40,43 @@ class selections, and dated changes before their target's effective date. Each s
 class can supply one ratio right per explicit target class. Issuer authorizations, class
 authorizations, plan reserve adjustments and stakeholder status changes must have a
 unique target and date within their type across the proposed batch and verified snapshot.
-V2 vesting statements must allocate exactly 100 percent and pass the equity engine's
-schedule, cliff and calendar checks. Grant replay checks the actual commencement date.
 Setup errors contain a fixed `EquitySetupError.code` and message. For corrections, keep
 the form values in its authorized server context.
 The worker validates the full proposed ledger and applies the existing replay and posting checks.
+
+## Set up vesting terms for T32 and T33
+
+For a restricted stock schedule, supply a native v1 `VESTING_TERMS` record with `name`,
+`description`, an explicit pinned `allocation_type` and 2 to 32 `vesting_conditions`.
+Include one `VESTING_START_DATE` condition and one or more
+`VESTING_SCHEDULE_RELATIVE` or `VESTING_SCHEDULE_ABSOLUTE` conditions. Each condition
+has a stable ID, an ordered `next_condition_ids` array and either a fixed `quantity`
+or an exact `portion` numerator and denominator. An explicit `remainder` flag on a
+portion is preserved. Nonfractional allocation modes require whole fixed quantities.
+
+A relative trigger supplies a condition ID and an explicit `DAYS` or `MONTHS` period.
+Lengths and occurrence counts are bounded at 1,000. A zero length can occur once.
+Monthly periods require a pinned day-of-month choice. A `cliff_installment` of two
+or later combines the first installments on the cliff date, then the later installments
+vest on their own dates. Use a number within the occurrence count. The builder rejects
+conditions with missing references, duplicate IDs or cycles, unsupported triggers and
+schedules that exceed the replay limit of 10,000 nominal installments. The OCF bytes
+retain the condition order and each priority list exactly as entered.
+
+For a reusable v2 option template, supply ordered `statements` with consecutive orders
+starting at one. Supported choices include scheduled, milestone and event-gated
+scheduled statements, with explicit cliffs and day-of-month choices where applicable.
+The statements must allocate exactly 100 percent and pass the equity engine's schedule,
+cliff and calendar checks.
+
+T32 stages the chosen shape with the setup proposal. T33 selects posted v1 terms by
+`vesting_terms_id` for a restricted stock award. To record commencement, supply a
+separate native `TX_VESTING_START` transaction with the issued `security_id`, the
+start condition's `vesting_condition_id` and the evidenced civil date. For a v2
+option, T33 supplies `vesting_template_id` and `vesting_start_date` on the issuance.
+Keep document and approval versions bound as described in the
+[issuance handoff](equity-issuance-builders.md). T69 validates the complete proposed
+ledger and applies the actual grant quantity, dates and evidence during replay.
 
 ## Confirm and stage the exact source
 
