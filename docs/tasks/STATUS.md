@@ -280,7 +280,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T133](M2/M2-T133-equity-navigation.md) | Connect Equity workflows through authorized navigation | todo | `task/M2-T133-equity-navigation` | 0 | Add authorized navigation to the T42 question flow and /holdings, alongside T41 and other routes. Preserve vault and timeline links for authorized users on invalid dashboard dates. |
 | [M2-T134](M2/M2-T134-simulator-session.md) | Bind interactive simulations to an authorized Equity opening | done | `task/M2-T134-simulator-session` | 1 | PR #221 squash-merged at 88b15c9. Round 1 verified the exact Series A price of USD 3000000/2691941, 17,946,273 closing shares and 18,843,587 after edits. Both baseline types require a live grant and ledger revision. |
 | [M2-T135](M2/M2-T135-scenario-comparison.md) | Replay and compare private scenarios under one grant | in_progress | `task/M2-T135-scenario-comparison` | 0 | Assigned server-only private replay and comparison using T104, T80 and T40. Test grant changes across the paired operation and confirm historical prefixes. |
-| [M2-T136](M2/M2-T136-shared-scenario-view.md) | Render a shared scenario for the approved recipient | todo | `task/M2-T136-shared-scenario-view` | 0 | T45 has three distinct actors. Isolate the recipient disclosure path from the request and approval controls. |
+| [M2-T136](M2/M2-T136-shared-scenario-view.md) | Render a shared scenario for the approved recipient | in_progress | `task/M2-T136-shared-scenario-view` | 0 | Assigned the authenticated /equity/shared recipient path using T118, T40 and T130. Exercise the delivered result and revoked or forwarded links. T45 owns all approvals and management. |
 
 ## Local verification environment
 

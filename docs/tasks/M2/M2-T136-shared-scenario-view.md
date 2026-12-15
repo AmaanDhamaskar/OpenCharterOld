@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T136-shared-scenario-view |
 | Base | milestone/M2 |
 | Depends on | T40, T43, T118, T130 |
@@ -30,3 +30,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — T45 has three distinct actors. Isolate the recipient disclosure path from the request and approval controls.
+
+- in_progress — Assigned the authenticated /equity/shared recipient path using T118, T40 and T130. Exercise the delivered result and revoked or forwarded links. T45 owns all approvals and management.
