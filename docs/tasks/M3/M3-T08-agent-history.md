@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T08-agent-history |
 | Base | milestone/M3 |
 | Depends on | T04, T07 |
@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #257 at b71c1d1. Hosted run 49674493722 passed. Independent review assigned. Round 2 checks the synchronized duplicate append and grant revocation races at migration 04100.
 
 - in_review — APPROVE. Hosted run 49674493722 passed. Round 2 approved. Verified immutable encrypted history, scoped worker reads and one event on overlapping exact retries. T55 covers background jobs.
+
+- done — PR #257 squash-merged at f3bdd14. Round 2 approved. Verified immutable encrypted history, scoped worker reads and one event on overlapping exact retries. T55 covers background jobs.
