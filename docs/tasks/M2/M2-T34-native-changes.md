@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T34-native-changes |
 | Base | milestone/M2 |
-| Depends on | T33, T121, T129, T132, T138 |
+| Depends on | T33, T121, T129, T132, T138, T141 |
 | Requirements | EQ-2, EQ-4, EQ-5, EQ-6, EQ-7, EQ-8 |
 | Security-sensitive | yes |
 
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Reuse T132 for exact evidence before T77 submission. Keep T121 and T129 event and conversion checks.
 
 - todo — Use T138 and the T33 recovery flow for T121 lifecycle proposals with exact evidence.
+
+- todo — Use T141 for stock results and balances, T121 for event validation, T132 for evidence and T138 for recovery. Exercise the mounted controls and approval flow.

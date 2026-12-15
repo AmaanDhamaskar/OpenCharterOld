@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T138-proposal-recovery |
 | Base | milestone/M2 |
 | Depends on | T47, T77, T115, T116, T122, T126 |
@@ -33,3 +33,11 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — Round 3 of T32 found no lookup after a submission leaves the pending queue. Reserve 03800 for this read only.
 
 - in_progress — Assigned 03800 and server-only historical proposal lookup. Preserve the exact original actor and grant. T32 resumes after independent approval and integration.
+
+- in_review — PR #228 at 71d9e3a. Hosted run 49562080937 passed. Independent review assigned for 03800, five historical states, isolation, authority changes and the absence of mutations.
+
+- changes_requested — Round 1 requests an independent SQL scope-loss fixture with an otherwise matching grant. Current version mismatch can mask scope denial.
+
+- changes_requested — Fix 1 assigned at 71d9e3a. Isolate scope denial under rollback, prove the positive control, and keep the existing historical version and replacement tests.
+
+- in_review — PR #228 at c2d9032. Hosted run 49565999595 passed. Round 2 assigned after a separate positive control, real scope withdrawal and matched-version scope denial in a rollback-only fixture.

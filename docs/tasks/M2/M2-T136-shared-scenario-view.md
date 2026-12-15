@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | done |
 | Branch | task/M2-T136-shared-scenario-view |
 | Base | milestone/M2 |
 | Depends on | T40, T43, T118, T130 |
@@ -38,3 +38,9 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 requires authorization before history restores and a forwarded-link denial for an unrelated same-company reader. Keep the recipient route unmerged.
 
 - changes_requested — First fix assigned at 7afbe8b. Exercise browser Back after revocation from a real shell navigation and verify the separate unrelated reader. Avoid reusing shared result data from the router cache.
+
+- in_review — PR #226 at 1b2f485. Hosted run 49560049174 passed. Round 2 assigned. Verify fresh checks before restoring a shared result, including after revocation, and denial to a separate unrelated same-company reader.
+
+- in_review — APPROVE. Hosted run 49560049174 passed. Round 2 verified 120 closing shares at the approved historical revision, fresh audited reads on Back and denial after revocation or forwarding to an unrelated reader.
+
+- done — PR #226 squash-merged at 1646b7a. Round 2 verified 120 closing shares at the approved historical revision, fresh audited reads on Back and denial after revocation or forwarding to an unrelated reader.

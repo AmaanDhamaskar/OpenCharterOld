@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T137-equity-architecture |
 | Base | milestone/M2 |
 | Depends on | T06, T23, T24, T28, T31, T40, T43, T115, T116, T125 |
@@ -34,3 +34,7 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned reconciliation of the architecture guide and decision 0013 with reviewed code and migrations. Verify referenced paths, roles, exact arithmetic and posting boundaries.
 
 - in_review — PR #227 at d63cbbe. Hosted run 49559253799 passed. Independent review assigned to check architectural claims, decisions and links against the implementation.
+
+- in_review — APPROVE. Hosted run 49559253799 passed. Verified 45 distinct targets and all eight anchors. T136 recipient rendering merged before this change. Attempt 2 failed the UI approval focus assertion. Attempt 3 passed and T139 addresses that timing.
+
+- done — PR #227 squash-merged at aab3458. Verified 45 distinct targets and all eight anchors. T136 recipient rendering merged before this change. Attempt 2 failed the UI approval focus assertion. Attempt 3 passed and T139 addresses that timing.

@@ -244,10 +244,11 @@ test("approval requires a deliberate confirmation and waits for the server", asy
   const approve = card.getByRole("button", { name: "Approve" });
   await approve.press("Enter");
   const dialog = page.getByRole("alertdialog", { name: "Confirm approval" });
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
   await expect(dialog).toHaveAccessibleDescription(
     /Send consent for signature.*Draft consent.*Board secretary/,
   );
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(cancel).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel("Last result")).toBeEmpty();
@@ -263,13 +264,14 @@ test("approval requires a deliberate confirmation and waits for the server", asy
   await expect(page.getByLabel("Last result")).toHaveText("Rejected");
 
   await approve.press("Enter");
+  // Wait for the reopened dialog to focus Cancel before navigating to Approve action.
+  await expect(cancel).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
     dialog.getByRole("button", { name: "Approve action" }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
   const submit = dialog.getByRole("button", { name: "Approve action" });
-  const cancel = dialog.getByRole("button", { name: "Cancel" });
   await expect(submit).toBeDisabled();
   await expect(cancel).toBeDisabled();
   await expect(submit).toBeFocused();

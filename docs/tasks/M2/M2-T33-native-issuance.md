@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T33-native-issuance |
 | Base | milestone/M2 |
-| Depends on | T32, T24, T111, T113, T132, T138 |
+| Depends on | T32, T24, T111, T113, T132, T138, T140 |
 | Requirements | EQ-1, EQ-2, EQ-3, EQ-4, EQ-5, EQ-7, EQ-11 |
 | Security-sensitive | yes |
 
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T132 for instrument and consent choices. T33 owns their browser integration, live T77 submission and the administrator review test. Use T111 and T113 for native issuance.
 
 - todo — Reuse T138 and the revised T32 recovery flow with T111, T113 and T132 to avoid a duplicate after losing a response.
+
+- todo — Use T140 for SAFE and note terms. Cover its mounted interaction with the live T111 builder. Keep T132 evidence and the revised T32 and T138 recovery pattern for all native issuances.
