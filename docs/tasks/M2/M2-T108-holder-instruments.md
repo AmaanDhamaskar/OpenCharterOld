@@ -40,3 +40,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 1 assigned. Restrict audit reads to currently verified active admins and test the second posting race with no success audit. Keep changes in the unmerged T108 migration and its tests and docs.
 
 - in_review — PR #188 at b2148d0. Hosted run 49496369720 passed. Round 2 assigned to check active admin audit access and concurrent posting ambiguity with synthetic approved journal entries.
+
+- in_review — APPROVE. Hosted run 49496369720 passed. Active admin audit checks passed. Concurrent posting that reuses an instrument as consent now denies confirmation without a success audit.
