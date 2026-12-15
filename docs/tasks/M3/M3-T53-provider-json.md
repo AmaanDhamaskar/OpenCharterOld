@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T53-provider-json |
 | Base | milestone/M3 |
 | Depends on | T09, T11 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement lossless usage decoding in the guarded transport and test ambiguous reports against exact settlement bounds.
 
 - in_review — PR #256 at 39f0915. Hosted run 49669248485 passed. Independent review assigned. Verify exact integer decoding, duplicate-key denial and conservative settlement.
+
+- changes_requested — Round 1 on PR #256. Unrelated nested metadata sharing the usage property name can wrongly reject an otherwise valid response.
