@@ -66,3 +66,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I confirmed nested calls reuse the ambient context after inspection. Require isolation through dispatch and asynchronous execution. Reassign on PR #252 at b922c57 for fresh review.
 
 - in_review — PR #252 at 2cf2af2. Hosted run 49673193090 passed. Independent review assigned. Round 4 covers fresh context isolation across asynchronous and nested dispatch, original caller restoration and prior regressions.
+
+- in_review — APPROVE. Hosted run 49673193090 passed. Round 4 approved. Verified fresh tracing isolation and callback denials for both runtimes. A disabled upstream client can still read its local profile. Use a dedicated worker account.
