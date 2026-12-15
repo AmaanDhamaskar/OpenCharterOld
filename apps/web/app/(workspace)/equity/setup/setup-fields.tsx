@@ -233,7 +233,7 @@ function ClassFields() {
         onChange={setKind}
       />
       <Field name="prefix" label="Security ID prefix" />
-      <Field name="authorized" label="Initial authorized shares" decimal />
+      <Field name="authorized" label="Initial authorized shares" />
       <p className="text-text-secondary">
         Enter a share amount, UNLIMITED, or NOT APPLICABLE.
       </p>
@@ -414,7 +414,6 @@ export function SetupFields({
           <Field
             name="authorized"
             label="Initial authorized shares (optional)"
-            decimal
             optional
           />
           <p className="text-text-secondary">

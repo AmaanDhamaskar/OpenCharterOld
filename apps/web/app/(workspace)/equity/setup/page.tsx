@@ -1,4 +1,4 @@
-import { getEquityPermissions } from "@opencharter/core";
+import { getEquityPermissions, roleViewSchema } from "@opencharter/core";
 import { EmptyState, PageHeader } from "@opencharter/ui";
 import Link from "next/link";
 import { getSessionUser } from "../../../../lib/auth/session";
@@ -12,7 +12,10 @@ import type { SetupKind } from "./setup-input";
 export default async function EquitySetupPage() {
   const { membership, view } = await requireWorkspaceMembership();
   const user = await getSessionUser();
-  const permissions = getEquityPermissions(membership);
+  const permissions = getEquityPermissions({
+    role: membership.role,
+    workspace_scopes: membership.workspace_scopes,
+  });
   const canPropose =
     user?.is_anonymous === false && permissions.canProposeLedgerChange;
   const ledger = canPropose
@@ -50,11 +53,7 @@ export default async function EquitySetupPage() {
           description="Reload setup to check the current ledger and access."
         />
       ) : (
-        <SetupEditor
-          ledger={ledger}
-          canUseDirectory={Boolean(getWorkspace(view, "record"))}
-          canReview={permissions.canApproveLedgerChange}
-        />
+        <SetupEditor ledger={ledger} />
       )}
     </div>
   );
@@ -62,14 +61,16 @@ export default async function EquitySetupPage() {
 
 function SetupEditor({
   ledger,
-  canUseDirectory,
-  canReview,
 }: {
   ledger: Awaited<ReturnType<typeof readBoundEquityLedger>>;
-  canUseDirectory: boolean;
-  canReview: boolean;
 }) {
   const { selection, snapshot } = ledger;
+  const assignment = {
+    role: selection.role,
+    workspace_scopes: selection.workspaceScopes,
+  };
+  const canReview = getEquityPermissions(assignment).canApproveLedgerChange;
+  const view = roleViewSchema.parse(assignment);
   const classes = snapshot.objects.flatMap(({ ocf_id, payload }) =>
     payload.object_type === "STOCK_CLASS" && typeof payload.name === "string"
       ? [{ value: ocf_id, label: payload.name }]
@@ -112,7 +113,7 @@ function SetupEditor({
         }
         kinds={kinds}
         classes={classes}
-        canUseDirectory={canUseDirectory}
+        canUseDirectory={Boolean(getWorkspace(view, "record"))}
         {...prepareSetup(ledger, kinds)}
       />
     </>

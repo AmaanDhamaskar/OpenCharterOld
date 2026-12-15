@@ -4,7 +4,9 @@ import { expect, signIn, test } from "./auth.fixture";
 const setupPath = "/equity/setup";
 
 async function fillIssuer(page: Page, name: string) {
-  await page.getByLabel("Issuer legal name").fill(name);
+  const issuerName = page.getByLabel("Issuer legal name");
+  await expect(issuerName).toBeVisible({ timeout: 15_000 });
+  await issuerName.fill(name);
   await page.getByLabel("Formation date", { exact: true }).fill("2026-01-01");
   await page.getByLabel("Formation country code").fill("US");
   await page.getByLabel("Initial authorized shares").fill("9007199254741999");
