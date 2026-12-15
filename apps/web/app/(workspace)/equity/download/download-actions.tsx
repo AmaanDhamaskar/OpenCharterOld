@@ -148,7 +148,11 @@ export function DownloadActions({
       <p role="status" className="text-text-secondary">
         {status}
       </p>
-      {error && <p role="alert" className="text-danger">{error}</p>}
+      {error && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
       {error === messages[409] && (
         <Button
           variant="quiet"

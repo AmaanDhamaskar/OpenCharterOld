@@ -120,8 +120,8 @@ function receipt(format: "ocf" | "csv") {
 }
 
 function audits() {
-  return fetchMock.mock.calls.filter(([, options]) => options?.method === "POST")
-    .length;
+  const calls = fetchMock.mock.calls;
+  return calls.filter(([, options]) => options?.method === "POST").length;
 }
 
 beforeEach(() => {
