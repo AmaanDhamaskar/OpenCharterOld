@@ -57,12 +57,11 @@ function EquityNavigation({
   );
 }
 
-async function loadDashboardAccess() {
+async function loadDashboardAccess(companyId: string) {
   if (!(await allowsPrivateViewOpen())) return null;
   const user = await getSessionUser();
   if (user?.is_anonymous !== false) return null;
-  const companyId = await getDefaultCompanyId();
-  if (!companyId) return null;
+  if ((await getDefaultCompanyId()) !== companyId) return null;
   const membership = await getSessionMembership(companyId);
   if (!membership) return null;
   const { role, workspace_scopes } = membership;
@@ -72,12 +71,14 @@ async function loadDashboardAccess() {
   });
   if (!canReadLedger) return null;
 
-  return { companyId, canSimulate };
+  return { canSimulate };
 }
 
 export async function EquityDashboard({
+  companyId,
   searchParams,
 }: {
+  companyId: string;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { asOf, invalid } = equityDashboardDate(await searchParams);
@@ -85,11 +86,9 @@ export async function EquityDashboard({
   async function openAction() {
     "use server";
 
-    const access = await loadDashboardAccess();
+    const access = await loadDashboardAccess(companyId);
     if (!access) return null;
-    const data = invalid
-      ? null
-      : await readEquityDashboard(access.companyId, asOf);
+    const data = invalid ? null : await readEquityDashboard(companyId, asOf);
 
     return (
       <>
@@ -132,7 +131,8 @@ export async function EquityDashboard({
         ) : (
           <>
             <p className="text-text-secondary">
-              Ledger revision <bdi className="tabular-nums">{data.revision}</bdi>
+              Ledger revision{" "}
+              <bdi className="tabular-nums">{data.revision}</bdi>
             </p>
             <CapTableViews table={data.table} />
             <LedgerChecks checks={data.checks} evidence={data.evidence} />

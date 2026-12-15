@@ -4,7 +4,8 @@ The Equity dashboard (`/equity`) and My holdings (`/holdings`) send a page
 heading and a loading status on navigation. The page opens its private content
 through a same-origin Server Action after it becomes active. Prefetching does
 not open the private view. The dashboard action rechecks the current company
-and Equity permissions and uses the existing bound ledger read. Holdings uses
+against the workspace shell and rechecks Equity permissions before using the
+existing bound ledger read. Holdings uses
 the current session and holder mapping through the existing holder view read.
 Holder document downloads still require a separate, authorized and audited POST.
 

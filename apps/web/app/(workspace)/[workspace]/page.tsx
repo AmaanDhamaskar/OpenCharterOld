@@ -32,7 +32,12 @@ export default async function WorkspacePage({
   const workspace = scope && getWorkspace(view, scope);
   if (!workspace) notFound();
   if (scope === "equity") {
-    return <EquityDashboard searchParams={searchParams} />;
+    return (
+      <EquityDashboard
+        companyId={membership.company_id}
+        searchParams={searchParams}
+      />
+    );
   }
   return (
     <WorkspaceContent

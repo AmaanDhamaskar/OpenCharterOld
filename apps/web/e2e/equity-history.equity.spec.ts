@@ -72,10 +72,13 @@ function isOpen(request: Request, path: string) {
   );
 }
 
-historyTest("Equity rechecks scope on Next router Back and Forward", async ({
+historyTest("Equity rechecks scope on router Back and Forward", async ({
   page,
+  browser,
+  baseURL,
   authEnvironment,
   company,
+  createCompany,
   createUser,
 }) => {
   test.setTimeout(90_000);
@@ -150,9 +153,36 @@ historyTest("Equity rechecks scope on Next router Back and Forward", async ({
   expect(
     await page.locator("html").getAttribute("data-restored-cap-table"),
   ).toBeNull();
+  const foreignCompany = await createCompany("Fictional Alternate History");
+  const alternate = await createUser({
+    companyId: foreignCompany,
+    role: "admin",
+    workspaceScopes: [],
+  });
+  const alternatePage = await browser.newPage({ baseURL });
+  try {
+    await signIn(alternatePage, alternate);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/inbox$/u);
+    await page.context().clearCookies();
+    await page.context().addCookies(await alternatePage.context().cookies());
+    await page.goForward();
+    await expect(page).toHaveURL(/\/equity$/u);
+    await expect(
+      page.getByText(/The Equity ledger is unavailable|No equity records/),
+    ).toBeVisible();
+    await expect(table).toHaveCount(0);
+    if (await page.getByText("No equity records", { exact: true }).isVisible()) {
+      await expect(
+        page.getByText("Fictional Alternate History", { exact: true }),
+      ).toBeVisible();
+    }
+  } finally {
+    await alternatePage.close();
+  }
 });
 
-historyTest("My holdings reopens across documents for the current account and mapping", async ({
+historyTest("Holdings rechecks access across documents", async ({
   page,
   browser,
   baseURL,
@@ -235,7 +265,9 @@ historyTest("My holdings reopens across documents for the current account and ma
     );
     await page.goBack();
     await backRead;
-    await expect(positions.getByRole("cell", { name: "60", exact: true })).toBeVisible();
+    await expect(
+      positions.getByRole("cell", { name: "60", exact: true }),
+    ).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/inbox$/u);
 
