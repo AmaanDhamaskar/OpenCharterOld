@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T32-native-objects |
 | Base | milestone/M2 |
-| Depends on | T28, T29, T77, T109 |
+| Depends on | T28, T29, T77, T109, T113 |
 | Requirements | EQ-1, EQ-2, EQ-6, EQ-11, REC-1, REC-2 |
 | Security-sensitive | yes |
 
@@ -34,3 +34,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Use T77 for validated native submission. Keep authority and evidence out of URLs.
 
 - todo — Use T109 for server-side setup builders and T77 for submission. Recheck current directory and ledger selection before staging.
+
+- todo — Include T113 native v1 terms for restricted stock and T109 v2 templates for options. Keep the two OCF formats distinct.

@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T33-native-issuance |
 | Base | milestone/M2 |
-| Depends on | T32, T24, T111 |
+| Depends on | T32, T24, T111, T113 |
 | Requirements | EQ-1, EQ-2, EQ-3, EQ-4, EQ-5, EQ-7, EQ-11 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T32, T24.
 
 - todo — Use T111 for OCF construction. T33 owns accessible forms, exact evidence version selection, live authority, T77 review submission and browser verification.
+
+- todo — Select T113 v1 conditions for native restricted stock. Select the correct terms version and start for options.

@@ -176,8 +176,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T29](M2/M2-T29-posting-review.md) | Show and decide exact Equity posting requests | todo | `task/M2-T29-posting-review` | 0 | Use the verified T80 grant and revision for T67 and the T73 review snapshot. |
 | [M2-T30](M2/M2-T30-package-import.md) | Review and import official OCF file sets | todo | `task/M2-T30-package-import` | 0 | Use T77 for authenticated proposal submission. The browser must preserve exact package bytes. |
 | [M2-T31](M2/M2-T31-package-download.md) | Provide audited OCF and CSV downloads | todo | `task/M2-T31-package-download` | 0 | Honor T82 export bounds. Use whole-second UTC generated_at for native additions after an import to keep retained metadata within its verified limit. |
-| [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Use T109 for server-side setup builders and T77 for submission. Recheck current directory and ledger selection before staging. |
-| [M2-T33](M2/M2-T33-native-issuance.md) | Enter stock, award and financing issuance proposals | todo | `task/M2-T33-native-issuance` | 0 | Use T111 for OCF construction. T33 owns accessible forms, exact evidence version selection, live authority, T77 review submission and browser verification. |
+| [M2-T32](M2/M2-T32-native-objects.md) | Propose issuer, stakeholder, class and plan records | todo | `task/M2-T32-native-objects` | 0 | Include T113 native v1 terms for restricted stock and T109 v2 templates for options. Keep the two OCF formats distinct. |
+| [M2-T33](M2/M2-T33-native-issuance.md) | Enter stock, award and financing issuance proposals | todo | `task/M2-T33-native-issuance` | 0 | Select T113 v1 conditions for native restricted stock. Select the correct terms version and start for options. |
 | [M2-T34](M2/M2-T34-native-changes.md) | Enter security lifecycle, plan and vesting changes | todo | `task/M2-T34-native-changes` | 0 | Wait for T33. |
 | [M2-T35](M2/M2-T35-equity-dashboard.md) | Show as-of cap tables, checks and completed financings | todo | `task/M2-T35-equity-dashboard` | 0 | Show T73 authorized exact evidence and individual missing-link findings. Keep the whole view unavailable on incomplete reads. |
 | [M2-T36](M2/M2-T36-plans-and-grants.md) | Present vesting, equity pools and grant review | todo | `task/M2-T36-plans-and-grants` | 0 | Wait for T18, T19, T21, T35. |
@@ -257,6 +257,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T110](M2/M2-T110-scenario-share-client.md) | Bind scenario share requests and decisions to exact committed receipts | todo | `task/M2-T110-scenario-share-client` | 0 | Separate T45 human confirmation UI from T43 secure calls and T106 outcome verification. |
 | [M2-T111](M2/M2-T111-issuance-builders.md) | Build native OCF issuances and completed financing records | in_progress | `task/M2-T111-issuance-builders` | 0 | Assigned server-only issuance and financing builders with production replay tests. Keep changes separate from T109 setup and T69 preview. |
 | [M2-T112](M2/M2-T112-equity-browser-worker.md) | Run the private Equity worker in disposable browser checks | todo | `task/M2-T112-equity-browser-worker` | 0 | The current default hosted browser suite omits the worker. T28 needs the live service without the optional document sandbox. |
+| [M2-T113](M2/M2-T113-stock-vesting-setup.md) | Create native restricted stock vesting terms and verify issuance replay | todo | `task/M2-T113-stock-vesting-setup` | 0 | T111 RSA needs legacy conditions. T109 creates v2 option templates. Exercise the full native path for both. |
 
 ## Local verification environment
 
