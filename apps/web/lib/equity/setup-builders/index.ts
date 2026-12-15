@@ -153,7 +153,8 @@ function checkConditionDependencies(terms: ConditionTerms) {
     if (
       trigger.type === "VESTING_SCHEDULE_RELATIVE" &&
       trigger.period.type === "MONTHS" &&
-      trigger.period.day_of_month === "VESTING_START_DAY_OR_LAST_DAY_OF_MONTH" &&
+      trigger.period.day_of_month ===
+        "VESTING_START_DAY_OR_LAST_DAY_OF_MONTH" &&
       !reachable.has(start.id)
     ) {
       throw new EquitySetupError("conflicting_input");
