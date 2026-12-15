@@ -49,3 +49,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #253 at 922909a. Hosted run 49662869017 passed. Independent review assigned. Review recorded task and membership binding, live Auth checks and retry behavior.
 
 - changes_requested — Round 1 on PR #253. Run creation locks membership before company, reversing the existing grant change order and risking a deadlock.
+
+- changes_requested — Fix 1 assigned at 922909a. Take the company lock before the membership lock, keep exact authority checks and add a synchronized two-session regression. Scope includes the isolated scripts/db test and required CI registration.
