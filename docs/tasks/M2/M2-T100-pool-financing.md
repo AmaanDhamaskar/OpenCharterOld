@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T100-pool-financing |
 | Base | milestone/M2 |
 | Depends on | T07, T10, T93 |
@@ -37,3 +37,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #174 at 40ea44d. Hosted run 49473665140 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49473665140 passed. Verified minimum top-ups of 250 and 235, buyer rounding, remainder allocation, exact closing totals and no ledger mutation.
+
+- done — PR #174 squash-merged at 9633b1c. Verified minimum top-ups of 250 and 235, buyer rounding, remainder allocation, exact closing totals and no ledger mutation.
