@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Fix 2 assigned. Reconcile affected IDs against the full diluted position basis, including outstanding awards and fixed warrants. Test ratio-only changes with exact results.
 
 - in_review — PR #186 at 11d6758. Hosted run 49497303917 passed. Round 3 assigned for exact effects on diluted positions and their security IDs.
+
+- in_review — APPROVE. Hosted run 49497303917 passed. Round 3 verified a shared comparison cutoff, open warrant settlement and exact class conversion effects on stock, RSUs, warrants and reserves. Both prior findings resolved.
