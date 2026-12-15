@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T141-successor-fields |
 | Base | milestone/M2 |
 | Depends on | T121, T129 |
@@ -39,3 +39,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Review 1 requests multipart-safe legend field names and rejection of both cross-slot identifier collisions. Fix queued. T143 tracks the unrelated vault sign-out timeout.
 
 - changes_requested — Fix 1 assigned on PR #232 at 857149a for multipart round trips and cross-slot ID conflicts. Preserve multiline exemption descriptions in the form.
+
+- in_review — PR #232 at ade3cf6. Hosted run 49579460154 passed. Round 2 assigned for multipart legend IDs, newline preservation through 4,096 UTF-16 units and four-way identity disambiguation.
