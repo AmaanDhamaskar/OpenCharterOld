@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T54-route-bounds |
 | Base | milestone/M3 |
 | Depends on | T06, T09 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T06 configures run limits. T09 requires independent worst-case billing evidence for a single provider attempt.
+
+- in_progress — Bind worst-case billing evidence to the selected provider, model and credential configuration. Exercise the reservation helper with verified bounds.
