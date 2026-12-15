@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T105-safe-ownership |
 | Base | milestone/M2 |
 | Depends on | T03, T50, T93 |
@@ -31,3 +31,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — T50 and T93 require intermediate ownership snapshots for both T03 cases. Separate the SAFE route from T40 orchestration and T100 pool targets.
+
+- in_progress — Assigned the internal SAFE stage composition. Keep T03 expectations unchanged and public API work with T40.

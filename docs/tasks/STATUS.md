@@ -249,7 +249,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T102](M2/M2-T102-private-scenarios.md) | Store immutable private scenarios at an exact ledger revision | in_progress | `task/M2-T102-private-scenarios` | 0 | Sole migration executor assigned private storage and audited reads. T43 owns sharing separately. |
 | [M2-T103](M2/M2-T103-diluted-positions.md) | Reconcile fully diluted positions across stock, rights and reserves | in_progress | `task/M2-T103-diluted-positions` | 0 | Assigned the internal diluted view with no public export changes. Reuse T87 normalization and dated histories. |
 | [M2-T104](M2/M2-T104-private-scenario-reader.md) | Open an audited scenario against its exact ledger prefix | todo | `task/M2-T104-private-scenario-reader` | 0 | T102 stores the exact source revision. Separate authorized historical replay reads from the T44 UI and version-specific simulation checks. |
-| [M2-T105](M2/M2-T105-safe-ownership.md) | Reconcile SAFE conversion, pool and cash ownership stages | todo | `task/M2-T105-safe-ownership` | 0 | T50 and T93 require intermediate ownership snapshots for both T03 cases. Separate the SAFE route from T40 orchestration and T100 pool targets. |
+| [M2-T105](M2/M2-T105-safe-ownership.md) | Reconcile SAFE conversion, pool and cash ownership stages | in_progress | `task/M2-T105-safe-ownership` | 0 | Assigned the internal SAFE stage composition. Keep T03 expectations unchanged and public API work with T40. |
 
 ## Local verification environment
 
