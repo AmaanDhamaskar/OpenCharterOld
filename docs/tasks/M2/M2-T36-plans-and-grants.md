@@ -36,3 +36,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #222 at 206bf21. Hosted run 49551173270 passed. Independent review assigned for pool and grant balances, vesting, evidence links and denial after losing access.
 
 - changes_requested — Round 1 requested fixed-date vesting, dated successor holders and original-only restricted stock cards. First fix queued.
+
+- changes_requested — First fix assigned at 206bf21. Show absolute vesting dates and distinguish original grantees, successor positions and replacement certificates using the existing replay.
