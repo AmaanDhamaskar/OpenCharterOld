@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M2-T75-award-vesting-balances |
 | Base | milestone/M2 |
 | Depends on | T17, T18, T79 |
@@ -24,6 +24,7 @@ Work only in these areas, their tests and directly related documentation. Follow
 
 - [ ] Reconcile exercised and released amounts by date against the correct grant, prior consumption and termination evidence. Apply explicit exercise terms and documented cutoffs. Distinguish vesting from remaining exercisability and expiration. Carry the originating schedule for an early exercise into the restriction evidence on resulting stock. Keep pending settlements visible without double counting shares. Reject unsupported cases explicitly, including ambiguous allocations to successors.
 - [ ] Verify exact conservation, repeated partial consumption, remaining and expired positions, both award aliases, exercise before and after a cliff, early exercise and repurchase restrictions, acceleration, explicit recorded termination and window boundaries. Confirm the fictional Lumen ledger and document the result expected by T20.
+- [ ] Find the lowest supported scale consistent with dated evidence including pending templates. Bound and charge attempts through scale ten. Include the R3 fractional milestone case, true ambiguity at all scales, and guard exhaustion. Do not infer event dates or use later evidence.
 - [ ] Frozen install, lint, typecheck and unit tests pass. Run isolated database tests on SQL changes and browser tests on interactive paths. Test expected denials as well as success. Apply SECURITY.md section 5 on sensitive changes. No live model calls, real data or credential output.
 - [ ] Document any configuration or API changes, including dependency versions and licensing.
 
@@ -52,3 +53,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #155 at cd5e4dd. Hosted run 49456856452 passed. Third independent review assigned for fractional evidence, transfer expiry and graph budgets.
 
 - in_review — R3 reviewer interrupted before verdict. A fresh reviewer takes over the vesting calculations at cd5e4dd, including the in-progress independent verification.
+
+- changes_requested — Review 3. Orchestrator decision after reading the full diff — Rewrite the precision criterion for pending events. In cd5e4dd the loop only retries a direct mismatch. At scale one two fired portions round to zero. At scale two they sum to the recorded 0.10 and remove the apparent excess. Keep the PR open for this case.
