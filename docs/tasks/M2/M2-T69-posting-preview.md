@@ -46,3 +46,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #186 at cdc64da. Hosted run 49494535972 passed. Round 2 assigned for stable comparison dates, open warrant settlement and class conversion effects.
 
 - changes_requested — Round 2 confirmed the stable cutoff and stock conversion changes. Award and warrant equivalents are missing.
+
+- changes_requested — Fix 2 assigned. Reconcile affected IDs against the full diluted position basis, including outstanding awards and fixed warrants. Test ratio-only changes with exact results.
