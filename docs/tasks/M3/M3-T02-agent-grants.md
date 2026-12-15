@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #249 at 9f0e19d. Hosted run 49655486002 passed. Independent review assigned. Round 2 covers the revised model parser and trusted proposal and detection paths.
 
 - in_review — PR #249 at 9f0e19d. Independent round 2 reassigned after workspace restart interrupted the verdict.
+
+- in_review — APPROVE. Hosted run 49655486002 passed. Round 2 approved. Model calls are limited to granted reads and drafts. Only trusted paths can accept closure selections and run scheduled detectors.
