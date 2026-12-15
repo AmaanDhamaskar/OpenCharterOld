@@ -1,0 +1,276 @@
+import { randomUUID } from "node:crypto";
+import type { Page, Request } from "@playwright/test";
+import { expect, signIn, test, type AuthFixtureUser } from "./auth.fixture";
+import { dashboardFixture } from "./equity-dashboard-fixture";
+
+const equity = "/equity";
+const holdings = "/holdings";
+const capTable = 'table[aria-label="Gross issued by holder"]';
+const stock = 'table[aria-label="Stock"]';
+
+test.use({
+  launchOptions: { ignoreDefaultArgs: ["--disable-back-forward-cache"] },
+});
+
+const historyTest = test.extend<{
+  company: { id: string; admin: AuthFixtureUser };
+}>({
+  company: async ({ authEnvironment, createCompany, createUser }, use) => {
+    const id = await createCompany("Fictional Equity History");
+    const admin = await createUser({
+      companyId: id,
+      role: "admin",
+      workspaceScopes: [],
+    });
+    authEnvironment.query(`
+      do $$
+      declare
+        grant_row public.memberships;
+        proposal jsonb;
+        decision jsonb;
+        batch jsonb := '${JSON.stringify(dashboardFixture.objects)}'::jsonb;
+      begin
+        select * into strict grant_row from public.memberships
+        where company_id = '${id}' and user_id = '${admin.id}';
+        perform set_config('request.jwt.claims',
+          jsonb_build_object('sub', grant_row.user_id, 'role', 'authenticated', 'is_anonymous', false)::text, true);
+        set local role service_role;
+        proposal := public.record_equity_proposal(
+          grant_row.company_id, grant_row.user_id, grant_row.id, grant_row.updated_at,
+          '${randomUUID()}', 'post_native', 0, batch, '[]'::jsonb, null
+        );
+        set local role authenticated;
+        decision := public.record_equity_decision(
+          grant_row.company_id, (proposal ->> 'request_id')::uuid,
+          proposal ->> 'review_sha256', 'approve', grant_row.id, grant_row.updated_at
+        );
+        set local role service_role;
+        perform public.commit_equity_posting(
+          grant_row.company_id, grant_row.user_id, grant_row.id, grant_row.updated_at,
+          (proposal ->> 'request_id')::uuid, (decision ->> 'decision_id')::uuid,
+          0, 'post_native', proposal ->> 'review_sha256', proposal ->> 'batch_sha256', batch
+        );
+        reset role;
+      end;
+      $$;
+    `);
+    await use({ id, admin });
+  },
+});
+
+function workspaceLink(page: Page, name: string) {
+  return page
+    .getByRole("navigation", { name: "Workspace navigation" })
+    .getByRole("link", { name, exact: true });
+}
+
+function isOpen(request: Request, path: string) {
+  return (
+    request.method() === "POST" &&
+    new URL(request.url()).pathname === path &&
+    "next-action" in request.headers()
+  );
+}
+
+historyTest("Equity rechecks scope on Next router Back and Forward", async ({
+  page,
+  authEnvironment,
+  company,
+  createUser,
+}) => {
+  test.setTimeout(90_000);
+  const member = await createUser({
+    companyId: company.id,
+    role: "member",
+    workspaceScopes: ["record", "equity"],
+  });
+  await signIn(page, member);
+  await workspaceLink(page, "Equity").press("Enter");
+  const table = page.locator(capTable);
+  await expect(table).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.dataset.equityHistory = "same-document";
+  });
+  await workspaceLink(page, "Inbox").press("Enter");
+  await expect(page).toHaveURL(/\/inbox$/u);
+  await expect(table).toHaveCount(0);
+
+  await page.evaluate((selector) => {
+    new MutationObserver(() => {
+      if (document.querySelector(selector)) {
+        document.documentElement.dataset.restoredCapTable = "present";
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  }, capTable);
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const dashboardUrl = (url: URL) => url.pathname === equity;
+  await page.route(dashboardUrl, async (route) => {
+    if (isOpen(route.request(), equity)) await held;
+    await route.continue();
+  });
+  try {
+    const read = page.waitForRequest((request) => isOpen(request, equity));
+    await page.goBack();
+    await read;
+    await expect(page.getByText("Opening Equity…")).toBeVisible();
+    await expect(table).toHaveCount(0);
+    expect(
+      await page.locator("html").getAttribute("data-restored-cap-table"),
+    ).toBeNull();
+  } finally {
+    release();
+  }
+  await expect(table).toBeVisible();
+  await page.unroute(dashboardUrl);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/inbox$/u);
+  await expect(table).toHaveCount(0);
+
+  authEnvironment.query(`
+    update public.memberships set workspace_scopes = '{record}'
+    where company_id = '${company.id}' and user_id = '${member.id}';
+  `);
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.restoredCapTable;
+  });
+  await page.goForward();
+  await expect(page).toHaveURL(/\/equity$/u);
+  await expect(
+    page.getByText(/The Equity ledger is unavailable|Page unavailable/),
+  ).toBeVisible();
+  await expect(table).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-equity-history",
+    "same-document",
+  );
+  expect(
+    await page.locator("html").getAttribute("data-restored-cap-table"),
+  ).toBeNull();
+});
+
+historyTest("My holdings reopens across documents for the current account and mapping", async ({
+  page,
+  browser,
+  baseURL,
+  company,
+  createUser,
+}) => {
+  test.setTimeout(120_000);
+  const first = await createUser({
+    companyId: company.id,
+    role: "member",
+    workspaceScopes: [],
+  });
+  const second = await createUser({
+    companyId: company.id,
+    role: "member",
+    workspaceScopes: [],
+  });
+  await signIn(page, second);
+  const secondCookies = await page.context().cookies();
+  const admin = await browser.newPage({ baseURL });
+  try {
+    await signIn(admin, company.admin);
+
+    async function decide(
+      email: string,
+      holder?: typeof dashboardFixture.holderA,
+    ) {
+      await admin.goto("/equity/holder-access");
+      await admin.getByLabel("Recipient membership ID or email").fill(email);
+      await admin.getByRole("button", { name: "Look up recipient" }).click();
+      if (holder) {
+        await admin
+          .getByRole("combobox", { name: "Posted stakeholder" })
+          .selectOption({
+            label: `${holder.name.legal_name} (${holder.id})`,
+          });
+        await admin.getByRole("button", { name: "Review assignment" }).click();
+      }
+      await admin.getByRole("checkbox", { name: /I approve/ }).check();
+      await admin
+        .getByRole("button", {
+          name: holder ? "Assign holder access" : "Revoke holder access",
+        })
+        .click();
+      await expect(admin.getByRole("main").getByRole("status")).toHaveText(
+        holder ? "Holder access assigned." : "Holder access revoked.",
+      );
+    }
+
+    await decide(first.email, dashboardFixture.holderA);
+    await decide(second.email, dashboardFixture.holderB);
+
+    await page.context().clearCookies();
+    await signIn(page, first);
+    await page.goto(holdings);
+    const positions = page.locator(stock);
+    await expect(
+      positions.getByRole("cell", { name: "60", exact: true }),
+    ).toBeVisible();
+    await page.evaluate((selector) => {
+      window.addEventListener("pagehide", () => {
+        sessionStorage.setItem(
+          "holdings-on-hide",
+          document.querySelector(selector) ? "present" : "absent",
+        );
+      });
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted && document.querySelector(selector)) {
+          sessionStorage.setItem("holdings-on-restore", "present");
+        }
+      });
+    }, stock);
+    await page.goto("/inbox");
+    expect(
+      await page.evaluate(() => sessionStorage.getItem("holdings-on-hide")),
+    ).toBe("absent");
+
+    const backRead = page.waitForRequest((request) =>
+      isOpen(request, holdings),
+    );
+    await page.goBack();
+    await backRead;
+    await expect(positions.getByRole("cell", { name: "60", exact: true })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/inbox$/u);
+
+    await page.context().clearCookies();
+    await page.context().addCookies(secondCookies);
+    const forwardRead = page.waitForRequest((request) =>
+      isOpen(request, holdings),
+    );
+    await page.goForward();
+    await forwardRead;
+    await expect(
+      positions.getByRole("cell", { name: "20", exact: true }),
+    ).toBeVisible();
+    await expect(
+      positions.getByRole("cell", { name: "60", exact: true }),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(() => sessionStorage.getItem("holdings-on-restore")),
+    ).toBeNull();
+    await page.goForward();
+    await expect(page).toHaveURL(/\/inbox$/u);
+
+    await decide(second.email);
+    const deniedRead = page.waitForRequest((request) =>
+      isOpen(request, holdings),
+    );
+    await page.goBack();
+    await deniedRead;
+    await expect(
+      page.getByText(
+        "Holder access is unavailable for your account in the current company.",
+      ),
+    ).toBeVisible();
+    await expect(positions).toHaveCount(0);
+  } finally {
+    await admin.close();
+  }
+});
