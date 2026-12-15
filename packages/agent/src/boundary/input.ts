@@ -28,7 +28,15 @@ const instructions = Object.freeze({
 });
 
 const sourceSchema = z.strictObject({
-  kind: z.enum(["user", "email", "upload", "web", "mcp", "vault", "tool_result"]),
+  kind: z.enum([
+    "user",
+    "email",
+    "upload",
+    "web",
+    "mcp",
+    "vault",
+    "tool_result",
+  ]),
   companyId: z.guid(),
   workspace: workspaceScopeSchema,
   visibility: z.literal("model_safe"),
