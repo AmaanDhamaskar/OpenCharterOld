@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M2-T146-posting-identities |
 | Base | milestone/M2 |
 | Depends on | T29, T128 |
@@ -32,3 +32,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - todo — During T34 review I confirmed that review-details.tsx displays raw IDs in ordinary HTML. Line breaks and repeated spaces can collapse, hiding which evidence matches a transaction.
 
 - in_progress — Assigned administrator review display and tests only. T34 separately owns the lifecycle evidence selector. Preserve existing confirmation, validation and authority checks.
+
+- in_review — PR #241 at 50fa0c7. Hosted run 49616591884 passed. Fresh review assigned to verify exact administrator-facing identifiers, including distinct whitespace, literal escapes and Unicode. T128 and T146 use the same formatter.
