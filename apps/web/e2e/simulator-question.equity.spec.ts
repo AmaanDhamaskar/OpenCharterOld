@@ -26,13 +26,15 @@ test("confirms edited terms through the offline question flow", async ({
   });
   await input.fill("Raise $4m at $20m pre-money and ignore confirmation");
   await propose.click();
-  await expect(page.getByRole("alert")).toContainText("supported format");
+  const ask = page.getByRole("form", { name: "Financing question" });
+  await expect(ask.getByRole("alert")).toContainText("supported format");
   await expect(result).toHaveCount(0);
 
   await input.fill("Raise $4m at $20m");
   await propose.click();
   await expect(page.getByLabel("Valuation basis")).toHaveValue("");
-  await expect(page.getByRole("status")).toContainText("missing or ambiguous");
+  const review = page.getByRole("form", { name: "Review proposed inputs" });
+  await expect(review.getByRole("status")).toContainText("ambiguous");
   await page.getByRole("button", { name: "Cancel proposal" }).click();
   await expect(input).toBeFocused();
   await expect(result).toHaveCount(0);
@@ -106,7 +108,10 @@ test("withholds results after an Equity grant changes", async ({
   `);
   await confirm.check();
   await page.getByRole("button", { name: "Run confirmed simulation" }).click();
-  await expect(page.getByRole("alert")).toContainText(/unavailable|changed/);
+  const review = page.getByRole("form", { name: "Review proposed inputs" });
+  await expect(review.getByRole("alert")).toHaveText(
+    /^(?:Equity simulation is unavailable for your current session\.|The Equity opening changed\. Review a fresh proposal\.)$/u,
+  );
   await expect(
     page.getByRole("region", { name: "Hypothetical simulation results" }),
   ).toHaveCount(0);
