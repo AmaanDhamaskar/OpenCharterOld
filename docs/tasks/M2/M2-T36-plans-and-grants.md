@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T36-plans-and-grants |
 | Base | milestone/M2 |
 | Depends on | T18, T19, T21, T35 |
@@ -51,3 +51,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — The disclosure prints a reserved v2 marker as a real start date. The original lot card uses beforeMovements alone, omitting the dated current stock that T89 already supplies. Keep one original card per grant and add a separate view of current restricted positions without allocating ambiguous shares.
 
 - changes_requested — Revised task assigned on PR #222 at a86ccb9. Use the confirmed stock replay and explicit pending commencement. Keep original grant cards, dated positions and evidence distinct.
+
+- in_review — PR #222 at 42613fa. Hosted run 49569122665 passed. Fresh review round 4 assigned for pending v2 commencements, current restricted positions and unresolved origin and vesting allocations.
