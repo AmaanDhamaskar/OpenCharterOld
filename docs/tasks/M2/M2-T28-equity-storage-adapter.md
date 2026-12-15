@@ -50,3 +50,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_progress — Assigned service registration with T68 and T27. Exercise actual T112 worker and disposable Supabase after T116. Preserve T114 holder support.
 
 - in_review — PR #205 at e357bcb. Hosted run 49512921854 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49512921854 passed. Verified durable native and imported proposals and a single audited posting per approval across concurrent production worker calls. Require explicit worker activation after commit mode verification.
