@@ -73,7 +73,7 @@ function originalGrants(
     ),
     ({ subjectId }) => subjectId,
   );
-  const holders = new Map(
+  const holders = new Map<string, string>(
     table.stakeholders.map(({ id, legalName }) => [id, legalName]),
   );
   const grants = [];
@@ -110,9 +110,9 @@ function originalGrants(
       scheduleSource: source,
       terms,
       events: events.get(sourceSecurity) ?? [],
-      outstanding: outstanding.get(id) ?? [],
-      expired: expired.get(id) ?? [],
-      pending: pending.get(id) ?? [],
+      outstanding: outstanding.get(issuance.security_id) ?? [],
+      expired: expired.get(issuance.security_id) ?? [],
+      pending: pending.get(issuance.security_id) ?? [],
       followUps: followUps.get(issuance.id) ?? [],
     });
   }

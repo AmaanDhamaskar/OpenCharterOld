@@ -65,7 +65,7 @@ it.each([
   ["2024-12-01", "100", "10", "55", "10", "30", true],
   ["2025-05-31", "100", "10", "55", "10", "30", true],
   ["2025-06-01", "100", "10", "55", "40", "0", true],
-])(
+] as const)(
   "replays the pool and original grant through %s",
   async (date, authorized, returned, available, vested, unvested, adjusted) => {
     const data = await readGrantReview(companyId, date);
