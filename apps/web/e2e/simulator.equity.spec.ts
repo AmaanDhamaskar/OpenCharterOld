@@ -542,6 +542,7 @@ test("saves, reopens, edits and compares private copies", async ({
   ).toHaveCount(0);
   await other.close();
 
+  await page.setViewportSize({ width: 1280, height: 740 });
   const openAudits = () =>
     Number(
       authEnvironment.query(`
