@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #249 at 24a673b. Hosted run 49651145311 passed. Independent review assigned. Review the effective scopes of each role, immutable grant bindings and proposal-only authority.
 
 - changes_requested — Round 1 on PR #249. Model-facing parsing includes closure proposals and scheduled detectors. Require a deliberate human selection and deterministic worker-only detection.
+
+- changes_requested — Fix 1 assigned at 24a673b. Separate model-callable reads and drafts from trusted proposal and schedule permissions. Test denials even on eligible runs.
