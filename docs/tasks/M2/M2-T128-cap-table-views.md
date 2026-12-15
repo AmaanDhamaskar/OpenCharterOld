@@ -49,3 +49,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #211 at 9112902. Hosted run 49530522496 passed. Fresh round 3 assigned for mixed units, reserved or blank names and whitespace-safe identifiers.
 
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — Whitespace handling is fixed. Canonically equivalent Unicode names can still hide distinct holdings. Use stable, reversible identifier text for each holder and class so identity does not depend on rendered names.
+
+- changes_requested — Revised task assigned at 9112902. Preserve exact ID identity across Unicode spellings on both axes.
