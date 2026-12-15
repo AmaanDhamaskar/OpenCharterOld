@@ -177,8 +177,9 @@ function readEntries(zip: Buffer) {
     expect(zip.readUInt16LE(local + 26)).toBe(nameLength);
     expect(zip.readUInt16LE(local + 28)).toBe(0);
     const name = zip.toString("ascii", central + 46, central + 46 + nameLength);
-    expect(zip.toString("ascii", local + 30, local + 30 + nameLength)).toBe(name);
     const start = local + 30 + nameLength;
+    const localName = zip.toString("ascii", local + 30, start);
+    expect(localName).toBe(name);
     const bytes = zip.subarray(start, start + size);
     expect(bytes.byteLength).toBe(size);
     expect(independentCrc32(bytes)).toBe(crc);
@@ -197,7 +198,8 @@ it("preserves the T13 names, order and exact bytes on Lumen re-import", () => {
   const entries = readEntries(zip);
   const expected = accepted(encodeOcfPackage(lumen.objects, imported.metadata));
   expect(entries).toEqual(expected);
-  expect(prepareOcfDownload(authorized, activity, dates).equals(zip)).toBe(true);
+  const repeated = prepareOcfDownload(authorized, activity, dates);
+  expect(repeated.equals(zip)).toBe(true);
   const result = accepted(decodeOcfPackage(entries));
   expect(result.objects).toStrictEqual(lumen.objects);
   expect(result.manifest).toMatchObject(imported.metadata);
@@ -207,9 +209,8 @@ it("uses explicit export dates for a native ledger with exact decimals", () => {
   const entries = readEntries(
     prepareOcfDownload(bound([issuer, stockClass]), activity, dates),
   );
-  expect(entries).toEqual(
-    accepted(encodeOcfPackage([issuer, stockClass], dates)),
-  );
+  const expected = accepted(encodeOcfPackage([issuer, stockClass], dates));
+  expect(entries).toEqual(expected);
   const result = accepted(decodeOcfPackage(entries));
   expect(result.objects).toStrictEqual([issuer, stockClass]);
   expect(result.manifest).toMatchObject(dates);
@@ -220,9 +221,7 @@ it.each([
   { comments: undefined },
   { comments: [] },
   { comments: ["Fictional 🐙\nline", "", "Fictional 🐙\nline"] },
-])("retains the original comment field after a native append ($comments)", ({
-  comments,
-}) => {
+])("retains import comments after an append ($comments)", ({ comments }) => {
   const context = {
     ledger_revision: "1",
     metadata: {
@@ -243,9 +242,8 @@ it.each([
   );
   const result = accepted(decodeOcfPackage(entries));
   expect(result.manifest).toMatchObject(dates);
-  expect(Object.hasOwn(result.manifest, "comments")).toBe(
-    comments !== undefined,
-  );
+  const hasComments = Object.hasOwn(result.manifest, "comments");
+  expect(hasComments).toBe(comments !== undefined);
   expect(result.manifest.comments).toEqual(comments);
 });
 
@@ -255,7 +253,7 @@ const denied = expect.objectContaining({
   message: "The Equity ledger is unavailable.",
 });
 
-it("fails with fixed diagnostics on missing issuer, invalid metadata or dates", () => {
+it("uses fixed errors for missing issuer or malformed metadata", () => {
   const invalidContext = {
     ...imported,
     metadata: { ...imported.metadata, as_of: "sensitive fixture text" },
@@ -267,7 +265,8 @@ it("fails with fixed diagnostics on missing issuer, invalid metadata or dates", 
     bound([issuer], invalidContext),
     bound([issuer], badRevision),
   ]) {
-    expect(() => prepareOcfDownload(authorized, activity, dates)).toThrow(denied);
+    const prepare = () => prepareOcfDownload(authorized, activity, dates);
+    expect(prepare).toThrow(denied);
   }
   const appended = bound([issuer], imported, [stockClass]);
   for (const generated_at of [
@@ -308,32 +307,25 @@ it("rejects a receipt or snapshot substituted for another export", () => {
   ).toThrow(denied);
 });
 
-it("checks the deadline around T13 and cancellation between ZIP entries", () => {
+it("checks the deadline and cancellation during preparation", () => {
   const authorized = bound([issuer, stockClass]);
   const checkDeadline = vi.fn(() => {
     if (checkDeadline.mock.calls.length === 3)
       throw new EquityLedgerReadError("timeout");
   });
-  expect(() =>
-    prepareOcfDownload(
-      authorized,
-      { ...activity, checkActive: checkDeadline },
-      dates,
-    ),
-  ).toThrow(expect.objectContaining({ code: "timeout" }));
+  const deadline = { ...activity, checkActive: checkDeadline };
+  expect(() => prepareOcfDownload(authorized, deadline, dates)).toThrow(
+    expect.objectContaining({ code: "timeout" }),
+  );
 
   const controller = new AbortController();
   const checkActive = vi.fn(() => {
     if (checkActive.mock.calls.length === 6)
       controller.abort(new Error("sensitive fixture text"));
   });
-  expect(() =>
-    prepareOcfDownload(
-      authorized,
-      { checkActive, signal: controller.signal },
-      dates,
-    ),
-  ).toThrow(denied);
+  const cancellable = { checkActive, signal: controller.signal };
+  const prepare = () => prepareOcfDownload(authorized, cancellable, dates);
+  expect(prepare).toThrow(denied);
   expect(checkActive).toHaveBeenCalledTimes(6);
 });
 
@@ -348,15 +340,15 @@ it.each([
   { names: ["issuer.json", "ISSUER.JSON"] },
   { names: ["a".repeat(limits.nameLength + 1)] },
 ])("rejects unsafe or ambiguous ZIP entry names ($names)", ({ names }) => {
-  const files = names.map((name) => ({ name, bytes: Buffer.from("fictional") }));
+  const bytes = Buffer.from("fictional");
+  const files = names.map((name) => ({ name, bytes }));
   expect(() => writeOcfZip(files, activity.checkActive)).toThrow(denied);
 });
 
 it("writes exact view ranges and accepts short names used by T13", () => {
   const bytes = Buffer.from("x123456789y").subarray(1, -1);
-  const entries = readEntries(
-    writeOcfZip([{ name: "0", bytes }], activity.checkActive),
-  );
+  const zip = writeOcfZip([{ name: "0", bytes }], activity.checkActive);
+  const entries = readEntries(zip);
   expect(entries).toEqual([{ name: "0", bytes: Buffer.from("123456789") }]);
   expect(independentCrc32(entries[0].bytes)).toBe(0xcbf43926);
 });
@@ -376,23 +368,14 @@ it("enforces inclusive file, name and total byte limits", () => {
   expect(zip.byteLength).toBe(
     limits.packageBytes + 76 * limits.files + 2 * nameBytes + 22,
   );
-  expect(() => writeOcfZip([], activity.checkActive)).toThrow(denied);
-  expect(() =>
-    writeOcfZip(
-      [...files, { name: "extra", bytes: new Uint8Array() }],
-      activity.checkActive,
-    ),
-  ).toThrow(denied);
-  expect(() =>
-    writeOcfZip(
-      [{ name: "a", bytes: new Uint8Array(limits.fileBytes + 1) }],
-      activity.checkActive,
-    ),
-  ).toThrow(denied);
-  expect(() =>
-    writeOcfZip(
-      [...files.slice(0, 2), { name: "extra", bytes: new Uint8Array(1) }],
-      activity.checkActive,
-    ),
-  ).toThrow(denied);
+  const tooMany = [...files, { name: "extra", bytes: new Uint8Array() }];
+  const oversizedBytes = new Uint8Array(limits.fileBytes + 1);
+  const oversized = [{ name: "a", bytes: oversizedBytes }];
+  const tooMuch = [
+    ...files.slice(0, 2),
+    { name: "extra", bytes: new Uint8Array(1) },
+  ];
+  for (const rejected of [[], tooMany, oversized, tooMuch]) {
+    expect(() => writeOcfZip(rejected, activity.checkActive)).toThrow(denied);
+  }
 });

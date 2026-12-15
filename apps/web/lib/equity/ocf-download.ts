@@ -29,8 +29,7 @@ export function prepareOcfDownload(
 ) {
   const checkActive = () => {
     activity.checkActive();
-    if (activity.signal.aborted)
-      throw new EquityLedgerReadError("unavailable");
+    if (activity.signal.aborted) throw new EquityLedgerReadError("unavailable");
   };
   checkActive();
 
