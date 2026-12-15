@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T106-share-receipts |
 | Base | milestone/M2 |
 | Depends on | T04, T43, T88, T102 |
@@ -36,3 +36,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_review — PR #184 at 7ddcab9. Hosted run 49487402022 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49487402022 passed. Round 1 verified exact decision history and current eligibility separately. Each authorized receipt read requires a committed audit. Keep PostgREST in commit-only mode.
+
+- done — PR #184 squash-merged at 9b4f62a. Round 1 verified exact decision history and current eligibility separately. Each authorized receipt read requires a committed audit. Keep PostgREST in commit-only mode.
