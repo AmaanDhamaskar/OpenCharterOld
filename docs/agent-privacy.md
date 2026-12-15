@@ -11,7 +11,9 @@ journal is the application audit trail. `runWithAgentPrivacy` in
   retries, nested calls and checkpoint operations. The boundary supports `invoke` on both
   targets, `generate` and `generatePrompt` on chat models, and `getState` and `updateState`
   on compiled state graphs. It checks callbacks in the supplied options and in the separate
-  positional chat generation argument before starting the operation.
+  positional chat generation argument before starting the operation. Only chat generation
+  methods accept array options for stop sequences. Other operations require object options
+  when supplied.
 - Build graphs, models and plain options in trusted worker code. Keep callbacks out of graph
   nodes and provider adapters. Use typed graph updates or custom events for progress. The
   boundary denies graph message and tool stream modes because LangGraph adds callbacks for
@@ -30,9 +32,10 @@ use fixed error codes. The guard neither changes environment variables nor insta
 
 The guard rejects ambient tracing contexts and configure hooks. It checks call options,
 instance settings, bound graph settings and inherited runnable configuration for callbacks.
-An empty callback list or empty standard callback manager is permitted. A root call enters a
-disabled context in the same async-local storage used by both libraries. A nested call keeps
-the existing inert context so it can still use the graph's state and stream configuration.
+An empty callback list or empty standard callback manager is permitted. The guard checks and
+removes explicit callback values from the arguments it forwards. A root call enters a disabled
+context in the same async-local storage used by both libraries. A nested call keeps the existing
+inert context so it can still use the graph's state and stream configuration.
 
 ## Runtime limits
 
@@ -66,6 +69,6 @@ console sinks and check that callbacks remain idle under hostile configuration.
 [chat]: https://github.com/langchain-ai/langchainjs/blob/%40langchain/core%401.5.5/libs/langchain-core/src/language_models/chat_models.ts
 [node]: https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/index.ts
 [pregel]: https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/pregel/index.ts
-[context]: https://github.com/langchain-ai/langsmith-sdk/blob/v0.14.6/js/src/singletons/traceable.ts
-[client]: https://github.com/langchain-ai/langsmith-sdk/blob/v0.14.6/js/src/client.ts
+[context]: https://github.com/langchain-ai/langsmith-javascript/blob/v0.14.6/src/lib/singletons/traceable.ts
+[client]: https://github.com/langchain-ai/langsmith-javascript/blob/v0.14.6/src/lib/client.ts
 [decision]: decisions/0019-agent-runtime.md

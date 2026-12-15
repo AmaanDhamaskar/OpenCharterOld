@@ -206,6 +206,48 @@ describe("private agent runtime", () => {
     ).rejects.toMatchObject(diagnostic);
   });
 
+  it("denies callback-bearing array options before either invoke method starts", () => {
+    const model = new FakeChatModel({});
+    const graph = buildGraph(model);
+    const modelInvoke = vi.spyOn(model, "invoke");
+    const graphInvoke = vi.spyOn(graph, "invoke");
+    const options = Object.assign(["fixture stop"], { callbacks });
+    const diagnostic = "AGENT_RUNTIME_UNSUPPORTED_OPERATION";
+
+    expect(() => runWithAgentPrivacy(model, "invoke", prompt, options)).toThrow(
+      diagnostic,
+    );
+    expect(() =>
+      runWithAgentPrivacy(graph, "invoke", { prompt }, options),
+    ).toThrow(diagnostic);
+    expect(modelInvoke).not.toHaveBeenCalled();
+    expect(graphInvoke).not.toHaveBeenCalled();
+  });
+
+  it.each(["graph", "chat"])(
+    "reads call-option callbacks once before %s invocation",
+    async (target) => {
+      const model = new FakeChatModel({});
+      const readCallbacks = vi.fn(() => callbacks).mockReturnValueOnce([]);
+      const options = {
+        get callbacks() {
+          return readCallbacks();
+        },
+      };
+
+      if (target === "graph") {
+        await expect(
+          invokeGraph(buildGraph(model), options),
+        ).resolves.toMatchObject({ answer: prompt });
+      } else {
+        await expect(invokeChat(model, options)).resolves.toMatchObject({
+          content: prompt,
+        });
+      }
+      expect(readCallbacks).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("denies positional chat callbacks before either generation method starts", () => {
     const model = new FakeChatModel({});
     const generate = vi.spyOn(model, "generate");

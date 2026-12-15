@@ -80,7 +80,7 @@ function checkEnvironment() {
   }
 }
 
-function checkCallbacks(callbacks: Callbacks | undefined) {
+function checkCallbacks(callbacks: unknown) {
   if (
     callbacks === undefined ||
     (Array.isArray(callbacks) && callbacks.length === 0) ||
@@ -134,11 +134,30 @@ export function runWithAgentPrivacy<
     throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSAFE_CONTEXT");
   }
 
-  const callOptions: RuntimeOptions | string[] | undefined =
-    args[optionsIndex[method]];
-  const options = Array.isArray(callOptions) ? undefined : callOptions;
-  if (isGeneration) {
+  const index = optionsIndex[method];
+  const callOptions: RuntimeOptions | string[] | undefined = args[index];
+  let options: RuntimeOptions | undefined;
+  if (Array.isArray(callOptions)) {
+    if (!isGeneration) {
+      throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSUPPORTED_OPERATION");
+    }
+    if ("callbacks" in callOptions) {
+      checkCallbacks(callOptions.callbacks);
+    }
+    args[index] = [...callOptions];
+  } else if (callOptions !== undefined) {
+    // Forward a snapshot without the caller's callback value.
+    const { callbacks, ...settings } = callOptions;
+    checkCallbacks(callbacks);
+    options = settings;
+    if (Array.isArray(options.streamMode)) {
+      options.streamMode = [...options.streamMode];
+    }
+    args[index] = options;
+  }
+  if (isGeneration && args.length > 2) {
     checkCallbacks(args[2]);
+    args[2] = undefined;
   }
 
   const inherited: RuntimeOptions | undefined =
