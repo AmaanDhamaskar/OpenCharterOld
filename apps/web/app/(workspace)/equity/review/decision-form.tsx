@@ -105,7 +105,9 @@ export function DecisionForm({
                 required
                 className="focus-visible:outline-2 focus-visible:outline-accent"
               />
-              <span>Reject and close this request without posting changes.</span>
+              <span>
+                Reject and close this request without posting changes.
+              </span>
             </label>
           </fieldset>
           <Button

@@ -419,9 +419,10 @@ test("a lost acknowledgement is recovered from committed receipts", async ({
   await checkReceipt.focus();
   await page.keyboard.press("Enter");
   await expect(
-    page.getByText("Recorded approval and posting confirmed. Ledger revision 1.", {
-      exact: true,
-    }),
+    page.getByText(
+      "Recorded approval and posting confirmed. Ledger revision 1.",
+      { exact: true },
+    ),
   ).toBeVisible({ timeout: 25_000 });
   expect(
     authEnvironment.query(`

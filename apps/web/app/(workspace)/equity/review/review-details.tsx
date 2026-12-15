@@ -106,7 +106,10 @@ export function ReviewDetails({
   const { evidence, effects, financings, checks } = display;
 
   return (
-    <article aria-labelledby="exact-review" className="grid min-w-0 gap-5 wrap-anywhere">
+    <article
+      aria-labelledby="exact-review"
+      className="grid min-w-0 gap-5 wrap-anywhere"
+    >
       <div className="grid gap-2 rounded-card border border-dashed border-outline px-4 py-3">
         <h3 id="exact-review" className="text-lg font-semibold">
           Exact posting request

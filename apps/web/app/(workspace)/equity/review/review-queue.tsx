@@ -112,7 +112,8 @@ export function ReviewQueue({ initial }: { initial: QueuePage }) {
       ) : (
         <>
           <p>
-            Ledger revision <span className="tabular-nums">{queue.revision}</span>
+            Ledger revision{" "}
+            <span className="tabular-nums">{queue.revision}</span>
           </p>
           {queue.rows.length > 0 ? (
             <ReviewRequests key={queue.rows[0]?.requestId} queue={queue} />
