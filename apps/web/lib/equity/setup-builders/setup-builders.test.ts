@@ -807,6 +807,7 @@ describe("native stock vesting terms", () => {
     const originalEvidence = structuredClone(evidence);
     const granted = preview(ledger, objects, evidence);
     expect(granted.transactionIds).toContain(start.id);
+    expect(granted.objects).toContainEqual(start);
     expect(granted.evidence).toContainEqual({
       transaction_id: rsa.id,
       transaction_row_id: null,
@@ -871,20 +872,11 @@ describe("native stock vesting terms", () => {
       vestedQuantity: "9",
       unvestedQuantity: "10",
     });
-    expect(cliff?.tranches[0]).toEqual({
-      date: start.date,
-      quantity: "0",
-      source: {
-        kind: "condition",
-        conditionId: startCondition.id,
-        recordId: start.id,
-      },
-    });
     const timeSource = {
       kind: "condition",
       conditionId: installmentCondition.id,
     };
-    expect(cliff?.tranches.slice(1)).toEqual([
+    expect(cliff?.tranches).toEqual([
       { date: "2024-05-31", quantity: "9", source: timeSource },
       { date: "2024-06-30", quantity: "5", source: timeSource },
       { date: "2024-07-31", quantity: "5", source: timeSource },
