@@ -287,7 +287,7 @@ it("fails stale, duplicate, unsupported, unresolved and overspent histories", ()
 
 function warrant(automatic: boolean) {
   const price = { currency: "USD", amount: "1.25" };
-  const trigger = automatic
+  const trigger: OcfJsonObject = automatic
     ? {
         type: "AUTOMATIC_ON_DATE",
         trigger_id: "automatic",
@@ -383,7 +383,7 @@ it("reports and resolves the previously open automatic warrant settlement", () =
 });
 
 it("reports the golden ratio adjustment on the class and outstanding security", () => {
-  const records = classHistory.records as readonly OcfJsonObject[];
+  const records = classHistory.records as unknown as readonly OcfJsonObject[];
   const preferred = records.find(({ id }) => id === "preferred")!;
   const adjustment = records.find(({ id }) => id === "adjust-ratio")!;
   const head = snapshot([
