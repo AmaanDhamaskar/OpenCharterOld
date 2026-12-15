@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T37-grant-packets |
 | Base | milestone/M2 |
 | Depends on | T36, T24 |
@@ -38,3 +38,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - changes_requested — Review 1 requests plain-language pending vesting terms, aligned future-date eligibility and exact adapter payload and retry assertions. Fix queued.
 
 - changes_requested — Fix 1 assigned on PR #233 at 1d67d0a. Align eligibility, explain contingent vesting and verify the exact disabled handoff payload and repeat key.
+
+- in_review — PR #233 at 8ec8ffc. Hosted run 49581210554 passed. Round 2 assigned to check the future cutoff, plain-language vesting terms and exact evidence, recipient and idempotency key on each handoff.
