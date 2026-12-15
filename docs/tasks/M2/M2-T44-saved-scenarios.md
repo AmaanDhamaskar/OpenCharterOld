@@ -48,3 +48,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #229 at a1c2eb3. Hosted run 49565404980 passed. Independent review assigned to verify historical replay, approval of separate copies, exact differences and unchanged source and ledger.
 
 - changes_requested — Review 1 requests fresh access and audit on history restoration plus compact duplicates at the form size limit.
+
+- changes_requested — Fix 1 assigned on PR #229 at dc8a4da with T136 available. Guard browser history and test large valid duplicates.
