@@ -41,3 +41,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Fix 1 assigned for stale revision rejection after the concurrent posting commits. Preserve all other races.
 
 - in_review — PR #169 at 5806e1f. Hosted run 49468513184 passed. Round 2 assigned to verify the concurrent posting test.
+
+- in_review — APPROVE. Hosted run 49468513184 passed. Round 2 verified the locked company and holder checks, concurrent posting denial and fresh snapshot confirmation in 02900.
