@@ -105,9 +105,10 @@ test("a member proposes an issuer and dependent records", async ({
     await approve(adminPage, issuer, 1);
     const stage = stale.getByRole("button", { name: "Submit for review" });
     await stage.press("Enter");
-    await expect(stale.getByRole("alert")).toContainText(
-      "The ledger or your Equity access changed",
-    );
+    const staleAlert = stale.getByRole("alert").filter({
+      hasText: "The ledger or your Equity access changed",
+    });
+    await expect(staleAlert).toBeVisible();
     await stale.close();
 
     await page.reload();
@@ -159,7 +160,10 @@ test("a member proposes an issuer and dependent records", async ({
   await page.getByLabel("Installment time unit").selectOption("DAYS");
   await page.getByLabel("Cliff installment number").fill("5");
   await page.getByRole("button", { name: "Preview proposal" }).press("Enter");
-  await expect(page.getByRole("alert")).toContainText("Equity setup");
+  const vesting = page.getByRole("form", {
+    name: "Restricted stock vesting terms (OCF v1)",
+  });
+  await expect(vesting.getByRole("alert")).toContainText("Equity setup");
   await page.getByLabel("Cliff installment number").fill("2");
   await preview(page);
   await expect(page.getByText(/vesting_conditions/u)).toBeVisible();
@@ -244,9 +248,10 @@ test("directory selections are scoped and versioned", async ({
     commit;
   `);
   await page.getByRole("button", { name: "Submit for review" }).press("Enter");
-  await expect(page.getByRole("alert")).toContainText(
-    "profile changed or is unavailable",
-  );
+  const staleAlert = page.getByRole("alert").filter({
+    hasText: "profile changed or is unavailable",
+  });
+  await expect(staleAlert).toBeVisible();
   await page.getByRole("button", { name: "Reload setup" }).click();
   await page.getByLabel("Name source").selectOption("person");
   await page.getByRole("button", { name: "Load directory profiles" }).click();
