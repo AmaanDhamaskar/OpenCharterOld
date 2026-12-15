@@ -60,3 +60,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Revised task assigned on 2bb0af1. Reconcile fixed conversion quantities inside the engine. T31 retains public API ownership.
 
 - in_review — PR #198 at bc057b1. Hosted run 49520530220 passed. Independent round 5 assigned. Exact aggregate fixed conversion quantity and ambiguous settlements covered in engine and proposal tests.
+
+- in_review — APPROVE. Hosted run 49520530220 passed. Round 5 verified dated lifecycle replay, intermediate vesting and exact fixed-amount settlement. T129 tracks successor rights before T34.
