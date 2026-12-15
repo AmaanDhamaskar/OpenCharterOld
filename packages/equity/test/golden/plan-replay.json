@@ -1,0 +1,42 @@
+{
+  "derivation": [
+    "On March 1 the first plan allocates 70 options and 30 directly issued restricted shares, using all 100 reserved shares. The second plan has 12 available.",
+    "On March 2 the first plan reserve becomes 95. Exercise of 20 and transfer of 10 keep the same charge. Cancellation of 15 makes that quantity eligible for explicit return. Returns of three to the first plan and two to the second leave availability of -2 and 14.",
+    "On March 3 the first plan receives seven more cancelled options, two of six cancelled restricted shares and four cancelled shares from the prior exercise. The first plan has returned 16 in total and has 11 available. Two returned to the second plan remain credited there.",
+    "On March 4 the first plan reserve becomes 90 and a new grant adds 12 to the charge. Availability is 90 - 112 + 16 = -6. The first overdraw remains March 2."
+  ],
+  "cutoffs": [
+    {
+      "date": "2024-02-29",
+      "plans": []
+    },
+    {
+      "date": "2024-03-01",
+      "plans": [
+        ["plan-a", "100", "100", "0", "100", "0", null],
+        ["plan-b", "12", "0", "0", "0", "12", null]
+      ]
+    },
+    {
+      "date": "2024-03-02",
+      "plans": [
+        ["plan-a", "95", "100", "3", "97", "-2", "2024-03-02"],
+        ["plan-b", "12", "0", "2", "-2", "14", null]
+      ]
+    },
+    {
+      "date": "2024-03-03",
+      "plans": [
+        ["plan-a", "95", "100", "16", "84", "11", "2024-03-02"],
+        ["plan-b", "12", "0", "2", "-2", "14", null]
+      ]
+    },
+    {
+      "date": "2024-03-04",
+      "plans": [
+        ["plan-a", "90", "112", "16", "96", "-6", "2024-03-02"],
+        ["plan-b", "12", "0", "2", "-2", "14", null]
+      ]
+    }
+  ]
+}
