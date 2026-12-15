@@ -8,6 +8,14 @@ object to inspect all its exact fields. Evidence references identify the
 authorized document and version. An administrator's posting decision and the
 corporate consent for a transaction are separate records.
 
+The transaction list, object summaries, evidence rows, position changes and
+ledger findings show the same exact identifiers. Printable ASCII characters
+keep their spelling except for backslashes, which appear doubled. Spaces,
+control characters and characters outside printable ASCII appear as
+four-digit UTF-16 escapes. For example, `tx a` appears as `tx\u0020a`,
+whereas a literal `tx\u0020a` appears as `tx\\u0020a`. Expand an object
+with Enter or Space to read its original OCF JSON.
+
 Choose approval or rejection and confirm the displayed request. A fresh,
 verified approval can dispatch the exact posting to the private Equity worker.
 Rejection closes the request. A change of access, proposal or prior revision

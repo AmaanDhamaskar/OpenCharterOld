@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { ReactNode } from "react";
+import { visibleIdentifier } from "../../../lib/equity/visible-identifier";
 import styles from "./cap-table.module.css";
 
 export function ScrollTable({
@@ -47,15 +48,6 @@ export function Percentage({ value }: { value: string | null }) {
 }
 
 type Label = { name: string; id?: string };
-
-function visibleIdentifier(id: string) {
-  // Escape UTF-16 code units so distinct IDs retain their original spelling.
-  return id.replace(/\\|[^!-~]/g, (character) =>
-    character === "\\"
-      ? "\\\\"
-      : "\\u" + character.charCodeAt(0).toString(16).padStart(4, "0"),
-  );
-}
 
 export function Identity({ label, suffix }: { label: Label; suffix?: string }) {
   return (
