@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M2-T102-private-scenarios |
 | Base | milestone/M2 |
 | Depends on | T04, T23, T24, T58, T88 |
@@ -39,3 +39,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - changes_requested — Round 1 needs independent RLS and append-only test coverage. Table privilege denials alone mask missing controls.
 
 - changes_requested — Fix 1 assigned. Prove RLS independently with temporary privileges and policy checks. Exercise owner update and delete denials. Verify the enabled BEFORE TRUNCATE binding to the same unconditional 55000 trigger via catalog assertions without issuing TRUNCATE, per the autonomous instructions.
+
+- in_review — PR #176 at d030905. Hosted run 49479353221 passed. Round 2 assigned to verify role grants, independent RLS coverage and append-only mutation safeguards.
