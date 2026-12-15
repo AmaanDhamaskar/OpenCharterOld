@@ -166,7 +166,7 @@ start_writer() {
   exec 3> "$work/writer.in"
   printf '%s\n' 'begin;' "$setup" '\echo ready' >&3
   for attempt in {1..100}; do
-    if rg -qx ready "$work/writer.out"; then return; fi
+    if grep -Fxq ready "$work/writer.out"; then return; fi
     kill -0 "$writer_pid" 2>/dev/null || break
     sleep 0.05
   done
