@@ -187,8 +187,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T40](M2/M2-T40-simulation-engine.md) | Compose deterministic dilution and exit scenarios | todo | `task/M2-T40-simulation-engine` | 0 | Use T101 for notes when the confirmed quote is independent of note issuance. Expose assumptions, supported combinations and exact residuals. |
 | [M2-T41](M2/M2-T41-simulator-controls.md) | Build the interactive Equity simulator | todo | `task/M2-T41-simulator-controls` | 0 | Wait for T03, T35, T40. |
 | [M2-T42](M2/M2-T42-scenario-language.md) | Translate financing questions to confirmed simulator inputs | todo | `task/M2-T42-scenario-language` | 0 | Wait for T40, T41. |
-| [M2-T43](M2/M2-T43-scenario-storage.md) | Isolate saved simulations and approved read-only shares | todo | `task/M2-T43-scenario-storage` | 0 | Wait for T04, T40, T24. |
-| [M2-T44](M2/M2-T44-saved-scenarios.md) | Save, duplicate and compare named scenarios | todo | `task/M2-T44-saved-scenarios` | 0 | Pass two authorized snapshots on comparable bases to T93. Show changed and absent rows separately from the underlying baseline. |
+| [M2-T43](M2/M2-T43-scenario-storage.md) | Isolate saved simulations and approved read-only shares | todo | `task/M2-T43-scenario-storage` | 0 | Use T102 private snapshots. Limit T43 to owner requests, recorded admin approval, scoped read-only grants, retrieval, expiry and revocation. Test exact snapshot binding and audit. |
+| [M2-T44](M2/M2-T44-saved-scenarios.md) | Save, duplicate and compare named scenarios | todo | `task/M2-T44-saved-scenarios` | 0 | Use T102 for private snapshots. Validate and recompute through T40 before saving and on reopening with the recorded source revision. |
 | [M2-T45](M2/M2-T45-scenario-sharing.md) | Approve and revoke read-only scenario links | todo | `task/M2-T45-scenario-sharing` | 0 | Wait for T43, T44. |
 | [M2-T46](M2/M2-T46-equity-exit.md) | Prove the M2 OCF and published SAFE exit tests | todo | `task/M2-T46-equity-exit` | 0 | Include exact reordered allocation checks. Compare ExactValue results by ratios or .compare, including nested trace entries. |
 | [M2-T47](M2/M2-T47-proposal-storage.md) | Store immutable validated Equity proposals | done | `task/M2-T47-proposal-storage` | 2 | PR #107 squash-merged. Immutable worker submissions with separate review and batch digests. No approval or ledger mutation. |
@@ -246,6 +246,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T99](M2/M2-T99-holder-replay-reader.md) | Read a bound holder snapshot inside the worker | in_review | `task/M2-T99-holder-replay-reader` | 0 | PR #173 at 9e86ad9. Hosted run 49472978628 passed. Fresh independent review assigned. |
 | [M2-T100](M2/M2-T100-pool-financing.md) | Reconcile pool targets with actual priced allocations | in_progress | `task/M2-T100-pool-financing` | 0 | Assigned pool and priced allocation reconciliation with T93 ownership checks. No public API edits. |
 | [M2-T101](M2/M2-T101-note-ownership.md) | Apply confirmed note conversions to scenario ownership | in_progress | `task/M2-T101-note-ownership` | 0 | Assigned note ownership reconciliation on a confirmed independent financing price. Keep the calculator internal. |
+| [M2-T102](M2/M2-T102-private-scenarios.md) | Store immutable private scenarios at an exact ledger revision | todo | `task/M2-T102-private-scenarios` | 0 | Separate private persistence from T43 share approvals. The payload contract is versioned independently of T40. |
 
 ## Local verification environment
 

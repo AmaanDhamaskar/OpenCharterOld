@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T43-scenario-storage |
 | Base | milestone/M2 |
-| Depends on | T04, T40, T24 |
+| Depends on | T04, T40, T24, T102 |
 | Requirements | EQ-15, EQ-16, ROLE-3, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -30,3 +30,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 ## Log
 
 - todo — Wait for T04, T40, T24.
+
+- todo — Use T102 private snapshots. Limit T43 to owner requests, recorded admin approval, scoped read-only grants, retrieval, expiry and revocation. Test exact snapshot binding and audit.

@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M2-T44-saved-scenarios |
 | Base | milestone/M2 |
-| Depends on | T41, T43, T93 |
+| Depends on | T41, T43, T93, T102 |
 | Requirements | EQ-13, EQ-15, EQ-16 |
 | Security-sensitive | yes |
 
@@ -32,3 +32,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - todo — Wait for T41, T43.
 
 - todo — Pass two authorized snapshots on comparable bases to T93. Show changed and absent rows separately from the underlying baseline.
+
+- todo — Use T102 for private snapshots. Validate and recompute through T40 before saving and on reopening with the recorded source revision.
