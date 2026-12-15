@@ -49,3 +49,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #222 at a86ccb9. Hosted run 49564313507 passed. Round 3 assigned for expiry, delayed settlement to a transferee and the exact transfer evidence version.
 
 - changes_requested — Review 3. Orchestrator decision after reading the full diff — The disclosure prints a reserved v2 marker as a real start date. The original lot card uses beforeMovements alone, omitting the dated current stock that T89 already supplies. Keep one original card per grant and add a separate view of current restricted positions without allocating ambiguous shares.
+
+- changes_requested — Revised task assigned on PR #222 at a86ccb9. Use the confirmed stock replay and explicit pending commencement. Keep original grant cards, dated positions and evidence distinct.
