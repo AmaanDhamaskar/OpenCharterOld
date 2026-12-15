@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M2-T101-note-ownership |
 | Base | milestone/M2 |
 | Depends on | T07, T09, T49, T93, T97 |
@@ -31,3 +31,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 ## Log
 
 - todo — Separate T49 per-note conversion from the ownership and exit calculations in T40.
+
+- in_progress — Assigned note ownership reconciliation on a confirmed independent financing price. Keep the calculator internal.

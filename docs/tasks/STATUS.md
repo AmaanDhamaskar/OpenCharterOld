@@ -245,7 +245,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M2-T98](M2/M2-T98-format-diagnostics.md) | Locate formatting failures without logging source text | done | `task/M2-T98-format-diagnostics` | 3 | PR #172 squash-merged at c42a3a4. Round 3 verified the diagnostic limits. The merged workflow preserves T96 holder races and read-only permissions. |
 | [M2-T99](M2/M2-T99-holder-replay-reader.md) | Read a bound holder snapshot inside the worker | in_progress | `task/M2-T99-holder-replay-reader` | 0 | Assigned T96 bounded worker reads and final authorization. Preserve the exact actor, holder mapping, grant and ledger head. |
 | [M2-T100](M2/M2-T100-pool-financing.md) | Reconcile pool targets with actual priced allocations | in_progress | `task/M2-T100-pool-financing` | 0 | Assigned pool and priced allocation reconciliation with T93 ownership checks. No public API edits. |
-| [M2-T101](M2/M2-T101-note-ownership.md) | Apply confirmed note conversions to scenario ownership | todo | `task/M2-T101-note-ownership` | 0 | Separate T49 per-note conversion from the ownership and exit calculations in T40. |
+| [M2-T101](M2/M2-T101-note-ownership.md) | Apply confirmed note conversions to scenario ownership | in_progress | `task/M2-T101-note-ownership` | 0 | Assigned note ownership reconciliation on a confirmed independent financing price. Keep the calculator internal. |
 
 ## Local verification environment
 
