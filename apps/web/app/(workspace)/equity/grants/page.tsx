@@ -92,6 +92,7 @@ export default async function EquityGrantsPage({
                       grants={data.byPlan.get(plan.plan.id) ?? []}
                       evidence={data.evidence}
                       vestingAvailable={data.vestingAvailable}
+                      canReviewPacket={view.role === "admin"}
                     />
                   </section>
                 ))}
@@ -102,6 +103,7 @@ export default async function EquityGrantsPage({
                     grants={data.otherGrants}
                     evidence={data.evidence}
                     vestingAvailable={data.vestingAvailable}
+                    canReviewPacket={view.role === "admin"}
                   />
                 </section>
               )}

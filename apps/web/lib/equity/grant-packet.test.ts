@@ -1,0 +1,202 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { grantsFixture } from "../../e2e/equity-grants-fixture";
+import { considerGrantPacket, readGrantPacket } from "./grant-packet";
+import { EquityLedgerReadError } from "./ledger-read";
+
+const { getSessionUser, readBoundEquityLedgerWithEvidence } = vi.hoisted(
+  () => ({
+    getSessionUser: vi.fn(),
+    readBoundEquityLedgerWithEvidence: vi.fn(),
+  }),
+);
+
+vi.mock("server-only", () => ({}));
+vi.mock("../auth/session", () => ({ getSessionUser }));
+vi.mock("./ledger-read", async () => {
+  const { EquityLedgerReadError } =
+    await import("@opencharter/core/server/equity-ledger");
+  return { EquityLedgerReadError, readBoundEquityLedgerWithEvidence };
+});
+
+const companyId = "a0000000-0000-4000-8000-000000000001";
+const userId = "a0000000-0000-4000-8000-000000000002";
+const selection = {
+  companyId,
+  userId,
+  membershipId: "a0000000-0000-4000-8000-000000000003",
+  membershipUpdatedAt: "2026-01-01T00:00:00.000001+00:00",
+  revision: "1",
+  role: "admin",
+  workspaceScopes: [],
+};
+const instrument = {
+  document_id: "c0000000-0000-4000-8000-000000000001",
+  document_version_id: "c0000000-0000-4000-8000-000000000002",
+};
+const consent = {
+  document_id: "c0000000-0000-4000-8000-000000000003",
+  document_version_id: "c0000000-0000-4000-8000-000000000004",
+};
+const { grant, holderA, stock } = grantsFixture;
+const email = "fictional-grantee@example.test";
+
+function fixture({
+  quantity = grant.quantity,
+  address = email,
+  signer = true,
+  version = instrument,
+}: {
+  quantity?: string;
+  address?: string;
+  signer?: boolean;
+  version?: typeof instrument | null;
+} = {}) {
+  const objects = grantsFixture.objects.map((record, index) => {
+    const payload =
+      record.id === holderA.id && signer
+        ? {
+            ...record,
+            stakeholder_type: "INDIVIDUAL",
+            contact_info: {
+              emails: [{ email_type: "BUSINESS", email_address: address }],
+            },
+          }
+        : record.id === grant.id
+          ? { ...record, quantity }
+          : record;
+    return {
+      id: `b0000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      company_id: companyId,
+      ocf_id: payload.id,
+      object_type: payload.object_type,
+      ledger_revision: "1",
+      position: index + 1,
+      source: "native",
+      payload,
+    };
+  });
+  const postedEvidence = objects
+    .filter(({ object_type }) => object_type.startsWith("TX_"))
+    .map(({ id, ocf_id }) => ({
+      transaction_id: ocf_id,
+      transaction_row_id: id,
+      instrument: ocf_id === grant.id ? version : null,
+      consent: ocf_id === grant.id ? consent : null,
+    }));
+  return { companyId, revision: "1", objects, postedEvidence };
+}
+
+const rowId = fixture().objects.find(({ ocf_id }) => ocf_id === grant.id)!.id;
+const stockRowId = fixture().objects.find(({ ocf_id }) => ocf_id === stock.id)!.id;
+
+function choose(decision = "confirm") {
+  const form = new FormData();
+  form.set("decision", decision);
+  return form;
+}
+
+async function currentReview(id = rowId) {
+  const review = await readGrantPacket(companyId, id);
+  if (!review) throw new Error("Expected a fictional grant packet.");
+  return review;
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  getSessionUser.mockResolvedValue({ id: userId, is_anonymous: false });
+  readBoundEquityLedgerWithEvidence.mockResolvedValue({
+    selection,
+    snapshot: fixture(),
+  });
+});
+
+it("binds the exact grant, parties, terms and source versions", async () => {
+  const first = await currentReview();
+  expect(first.packet).toMatchObject({
+    action: "request_grant_signature",
+    companyId,
+    revision: "1",
+    holder: { id: holderA.id },
+    recipient: { stakeholderId: holderA.id, email },
+    issuance: { record: grant, instrument, consent },
+    terms: { id: grant.vesting_terms_id },
+  });
+  expect(first.packet.events.map((event) => event.transaction_id)).toContain(
+    grantsFixture.acceleration.id,
+  );
+  expect(await currentReview()).toEqual(first);
+  expect((await currentReview(stockRowId)).packet.restrictedStock).toBe(true);
+
+  async function retryReview() {
+    await expect(considerGrantPacket(first.binding, choose())).resolves.toBe(
+      "signing_unavailable",
+    );
+    expect(readBoundEquityLedgerWithEvidence).toHaveBeenLastCalledWith(
+      { mode: "continuation", selection },
+      expect.any(Function),
+    );
+  }
+
+  await retryReview();
+  await retryReview();
+});
+
+it.each([
+  { quantity: "41" },
+  { version: { ...instrument, document_version_id: consent.document_version_id } },
+  { version: null },
+  { address: "fictional-other-grantee@example.test" },
+])("requires another review after changed draft input %#", async (delta) => {
+  const { binding } = await currentReview();
+  readBoundEquityLedgerWithEvidence.mockResolvedValue({
+    selection,
+    snapshot: fixture(delta),
+  });
+  const changed = await currentReview();
+  expect(changed.binding.packetSha256).not.toBe(binding.packetSha256);
+  await expect(considerGrantPacket(binding, choose())).resolves.toBe("changed");
+});
+
+it.each([
+  ["changed", "changed"],
+  ["forbidden", "denied"],
+  ["unauthenticated", "denied"],
+] as const)("stops a review when authority is %s", async (code, status) => {
+  const { binding } = await currentReview();
+  readBoundEquityLedgerWithEvidence.mockRejectedValue(
+    new EquityLedgerReadError(code),
+  );
+  await expect(considerGrantPacket(binding, choose())).resolves.toBe(status);
+});
+
+it("denies nonadmins and rejects unconfirmed submissions", async () => {
+  const { binding } = await currentReview();
+  const form = choose("decline");
+  await expect(considerGrantPacket(binding, form)).resolves.toBe("declined");
+  form.append("decision", "confirm");
+  await expect(considerGrantPacket(binding, form)).resolves.toBe("denied");
+  await expect(considerGrantPacket(binding, new FormData())).resolves.toBe(
+    "denied",
+  );
+
+  readBoundEquityLedgerWithEvidence.mockResolvedValue({
+    selection: { ...selection, role: "member" },
+    snapshot: fixture(),
+  });
+  await expect(readGrantPacket(companyId, rowId)).resolves.toBeNull();
+  await expect(considerGrantPacket(binding, choose())).resolves.toBe("denied");
+});
+
+it.each([{ signer: false }, { version: null }])(
+  "keeps an incomplete draft out of the handoff %#",
+  async (missing) => {
+    readBoundEquityLedgerWithEvidence.mockResolvedValue({
+      selection,
+      snapshot: fixture(missing),
+    });
+    const { binding } = await currentReview();
+    await expect(considerGrantPacket(binding, choose())).resolves.toBe(
+      "incomplete",
+    );
+  },
+);

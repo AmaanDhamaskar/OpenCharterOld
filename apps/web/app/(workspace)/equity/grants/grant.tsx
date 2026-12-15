@@ -1,6 +1,8 @@
 import "server-only";
 
+import Link from "next/link";
 import { Identity } from "../../../../components/equity/cap-table/table";
+import { isOriginalGrantType } from "../../../../lib/equity/grant-packet";
 import type {
   Grant,
   GrantAward,
@@ -274,16 +276,19 @@ export function GrantList({
   grants,
   evidence,
   vestingAvailable,
+  canReviewPacket,
 }: {
   grants: readonly Grant[];
   evidence: GrantEvidence;
   vestingAvailable: boolean;
+  canReviewPacket: boolean;
 }) {
   if (grants.length === 0) return <p>No grants through this date.</p>;
   return (
     <ul className="grid gap-4">
       {grants.map((grant) => {
         const { issuance, stock } = grant;
+        const rowId = evidence.get(issuance.id)?.transaction_row_id;
         const kind = issuance.compensation_type ?? issuance.option_grant_type;
         const hasPosition =
           grant.expired.length > 0 || grant.outstanding.length > 0;
@@ -317,6 +322,18 @@ export function GrantList({
               {" shares"}
             </p>
             <Sources id={issuance.id} evidence={evidence} />
+            {canReviewPacket &&
+              rowId &&
+              isOriginalGrantType(issuance) &&
+              (!stock || stock.origin.kind === "direct_stock") && (
+                <Link
+                  href={`/equity/grants/packet/${rowId}`}
+                  prefetch={false}
+                  className="w-fit text-accent underline underline-offset-2"
+                >
+                  Review grant packet
+                </Link>
+              )}
             {stock && stock.origin.trigger.id !== issuance.id && (
               <Sources id={stock.origin.trigger.id} evidence={evidence} />
             )}

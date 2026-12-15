@@ -44,3 +44,15 @@ download gateways.
 This reconciliation changes documentation only. It adds no runtime configuration or dependencies.
 Application code remains AGPL-3.0-or-later. The pinned OCF v1.2.1 schemas retain their separate
 [Schema and Documentation License](0014-ocf-reference.md#distribution-terms).
+
+## Grant packet review
+
+The M2 grant handoff uses SHA-256 from `node:crypto` over UTF-8 JSON with
+object keys sorted by code unit and arrays kept in their recorded order.
+The versioned packet contains the intended action, tenant, checked
+revision and date, parties, terms and exact evidence links. The digest
+identifies the reviewed content and provides the idempotency key for an
+exact retry. Review authority is bound separately to the exact verified
+admin grant in the encrypted Next.js server action closure. Neither
+binding is a persisted approval. M4 owns the signature approval and
+transport. See [grant packets](../grants.md#draft-grant-packets).
