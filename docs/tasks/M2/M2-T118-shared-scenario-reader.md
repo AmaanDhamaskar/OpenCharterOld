@@ -34,3 +34,5 @@ Follow the [architecture](../../ARCHITECTURE.md), [security checklist](../../SEC
 - in_progress — Assigned server-only recipient reads with T43 authorization before and after preparing the exact T80 historical prefix.
 
 - in_review — PR #204 at b051330. Hosted run 49510851805 passed. Fresh independent review assigned.
+
+- in_review — APPROVE. Hosted run 49510851805 passed. Verified two audited opens under the same original caller, workspace and recipient grant around preparation of the exact historical revision. Rechecked expiry and revocation.
