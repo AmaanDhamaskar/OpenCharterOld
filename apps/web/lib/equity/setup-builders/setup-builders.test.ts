@@ -751,7 +751,12 @@ describe("native stock vesting terms", () => {
       completion: "2024-08-09",
     },
     {
-      period: { type: "MONTHS", length: 1, occurrences: 2, day_of_month: "31" },
+      period: {
+        type: "MONTHS",
+        length: 1,
+        occurrences: 2,
+        day_of_month: "31_OR_LAST_DAY_OF_MONTH",
+      },
       tooEarly: "2024-08-30",
       completion: "2024-08-31",
     },
