@@ -139,8 +139,8 @@ function ReviewForm({
       </h2>
       {opening}
       <p>
-        This priced round issues new preferred shares. The lead check comes
-        from the round total. Other investors receive the remaining whole shares.
+        This priced round issues new preferred shares. The lead check comes from
+        the round total. Other investors receive the remaining whole shares.
       </p>
       {needsInput && (
         <p role="status">

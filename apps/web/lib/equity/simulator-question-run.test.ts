@@ -114,7 +114,8 @@ it("denies missing confirmation, duplicates and injected values", async () => {
   injected.append("approval", "true");
   for (const form of [absent, duplicate, unsupported, injected]) {
     await expect(confirmSimulatorQuestion(binding, form)).resolves.toEqual({
-      ok: false, code: "invalid_scenario_input",
+      ok: false,
+      code: "invalid_scenario_input",
     });
   }
   expect(runSimulatorSession).not.toHaveBeenCalled();

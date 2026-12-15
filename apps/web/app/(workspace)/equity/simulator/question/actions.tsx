@@ -15,9 +15,8 @@ const accessMessage =
 const unsupportedMessage =
   "Use a priced-round question in the supported format. Remove any unrelated instructions.";
 
-export type QuestionConfirmation =
-  | { result: ReactNode }
-  | { message: string; reopen?: boolean };
+type QuestionFailure = { message: string; reopen?: boolean };
+export type QuestionConfirmation = { result: ReactNode } | QuestionFailure;
 
 type QuestionReview =
   | { message: string }

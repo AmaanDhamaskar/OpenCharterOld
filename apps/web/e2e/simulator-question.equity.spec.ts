@@ -92,7 +92,9 @@ test("withholds results after an Equity grant changes", async ({
   });
   await signIn(page, user);
   await page.goto(questionPath);
-  await page.getByRole("textbox", { name: "Financing question" }).fill(question);
+  await page
+    .getByRole("textbox", { name: "Financing question" })
+    .fill(question);
   await page.getByRole("button", { name: "Propose inputs" }).click();
   const confirm = page.getByRole("checkbox", {
     name: /I confirm these inputs/,

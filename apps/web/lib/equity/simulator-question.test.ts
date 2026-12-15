@@ -76,7 +76,9 @@ it.each([
 });
 
 it("validates adapter input and output", async () => {
-  const offline = await interpretFinancingQuestion("Raise $2m at $15m pre-money");
+  const offline = await interpretFinancingQuestion(
+    "Raise $2m at $15m pre-money",
+  );
   if (offline.status !== "proposal")
     throw new Error("Expected a fixture proposal");
   const interpreter = vi.fn().mockResolvedValue(offline);
