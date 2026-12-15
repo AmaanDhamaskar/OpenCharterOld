@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T04-agent-encryption |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Protect stored transcripts and checkpoints without expanding the database trust boundary.
+
+- in_progress — Assigned shared encryption for run payloads. Verify substitution resistance and document the cryptographic context.

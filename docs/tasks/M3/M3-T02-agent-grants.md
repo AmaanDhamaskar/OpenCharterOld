@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T02-agent-grants |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Fix the maximum authority of a run independently of model or tool output.
+
+- in_progress — Assigned run grant matrix and scoped tool catalogue. Check every role against current application access.

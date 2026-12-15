@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T01-agent-runtime |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Start the runtime without granting any tools or connecting a live provider.
+
+- in_progress — Assigned offline runtime and frozen dependency verification. Keep PR diagnostics read-only and remove any temporary workflow before review.
