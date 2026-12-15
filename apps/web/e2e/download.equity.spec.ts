@@ -179,7 +179,7 @@ test("audits keyboard downloads and denies a revoked grant", async ({
     if (name.endsWith(".zip")) {
       verifyOcf(bytes);
     } else {
-      const formulaCell = `"fictional-download-holder","' =SUM(1,2)","10"\r\n`;
+      const formulaCell = `"id:fictional-download-holder","' =SUM(1,2)","10"\r\n`;
       expect(
         bytes.toString().endsWith(formulaCell),
         "formula-safe CSV cell and exact shares",

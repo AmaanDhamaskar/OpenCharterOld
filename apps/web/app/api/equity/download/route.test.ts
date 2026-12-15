@@ -291,7 +291,7 @@ it.each(["stock class", "stakeholder"])(
       );
       const className = classRepeated ? displayedLabel : "Fictional Class";
       const holderName = classRepeated ? "Fictional Holder" : displayedLabel;
-      return `"1","2026-01-12","${classId}","${className}","${holderId}","${holderName}","10"`;
+      return `"1","2026-01-12","id:${classId}","${className}","id:${holderId}","${holderName}","10"`;
     });
     const objects = payloads.map((payload, index) =>
       postedObject(payload, "1", index + 1, index + 100),
@@ -303,11 +303,46 @@ it.each(["stock class", "stakeholder"])(
   },
 );
 
-it("keeps exact long IDs with one header across CSV batches", async () => {
-  const classId = "+" + "界".repeat(15_999);
+it("keeps formula-like and literal apostrophe IDs distinct", async () => {
+  const classId = '+fictional,"class"';
+  const holderId = "-fictional-holder";
+  const apostropheClassId = "'" + classId;
+  const apostropheHolderId = "'" + holderId;
+  const payloads = [
+    issuer,
+    stockClass(classId, "Fictional Class"),
+    stockClass(apostropheClassId, "Fictional Class"),
+    stakeholder(holderId, "Fictional Holder"),
+    stakeholder(apostropheHolderId, "Fictional Holder"),
+    stockIssuance("first", classId, holderId),
+    stockIssuance("second", apostropheClassId, apostropheHolderId),
+  ];
+  const objects = payloads.map((payload, index) =>
+    postedObject(payload, "1", index + 1, index + 100),
+  );
+
+  const [, ...lines] = await requestCsv(objects);
+  expect(lines).toHaveLength(3);
+  expect(lines.at(-1)).toBe("");
+  for (const [expectedClass, expectedHolder] of [
+    ['+fictional,""class""', "-fictional-holder"],
+    [`'+fictional,""class""`, "'-fictional-holder"],
+  ]) {
+    expect(lines).toContain(
+      `"1","2026-01-12","id:${expectedClass}","Fictional Class","id:${expectedHolder}","Fictional Holder","10"`,
+    );
+  }
+});
+
+it("keeps maximum-length IDs with one header across CSV batches", async () => {
+  const classId = "+" + "界".repeat(16_383);
+  const longHolderId = "'+" + "🐙".repeat(8_191);
   const className = "🐙".repeat(64);
   const holders = Array.from({ length: 180 }, (_, index) =>
-    stakeholder("holder-" + String(index).padStart(3, "0"), "Fictional Holder"),
+    stakeholder(
+      index === 0 ? longHolderId : "holder-" + String(index).padStart(3, "0"),
+      "Fictional Holder",
+    ),
   );
   const objects = [issuer, stockClass(classId, className), ...holders].map(
     (payload, index) => postedObject(payload, "1", index + 1, index + 100),
@@ -330,7 +365,7 @@ it("keeps exact long IDs with one header across CSV batches", async () => {
   for (const [index, holder] of holders.entries()) {
     expect(
       lines[index] ===
-        `"3","2026-01-12","'${classId}","${className}","${holder.id}","Fictional Holder","10"`,
+        `"3","2026-01-12","id:${classId}","${className}","id:${holder.id}","Fictional Holder","10"`,
     ).toBe(true);
   }
   expect(lines.at(-1)).toBe("");

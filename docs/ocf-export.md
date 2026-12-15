@@ -19,6 +19,13 @@ IDs, and its exact outstanding-share string from the
 [cap table engine](cap-table.md#views). The
 [spreadsheet-safe T13 serializer](ocf-packages.md#csv-export) encodes large
 projections in bounded batches, assembled into one CSV with a single header.
+
+After parsing the CSV, remove the first three characters (`id:`) from each
+nonempty **Stock class ID** and **Stakeholder ID** field to recover the exact
+OCF identifier. For example, `id:+example` decodes to `+example` and
+`id:'+example` decodes to `'+example`. Blank ID fields indicate absence.
+The prefix keeps identifiers as text when opening the report in a spreadsheet.
+
 The report contains native share units per class. The report excludes fully diluted positions,
 other securities, and future-dated changes beyond its cutoff. Spreadsheet
 applications can reinterpret numeric text. An invalid or incomplete read,

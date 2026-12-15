@@ -80,10 +80,31 @@ function csvLabel(name: string) {
   return characters.slice(0, csvLabelLength - 1).join("") + "…";
 }
 
+function prefixCsvIds(bytes: Uint8Array, rows: string[][]) {
+  // T13 quotes every cell and doubles literal quotes. Match whole cells,
+  // including line breaks, to keep the original CSV delimiters and quoting.
+  const width = csvHeaders.length;
+  let index = 0;
+  const csv = Buffer.from(bytes).toString("utf8");
+  const text = csv.replace(/"(?:[^"]|"")*"/g, (cell) => {
+    const position = index++;
+    const column = position % width;
+    if (column !== 2 && column !== 4) return cell;
+    const id = rows[Math.floor(position / width) - 1]?.[column];
+    if (!id) return cell;
+    const escaped = cell[1] === "'" && !id.startsWith("'");
+    return '"id:' + cell.slice(escaped ? 2 : 1);
+  });
+  return Buffer.from(text);
+}
+
 function encodeOutstandingRows(rows: string[][], checkActive: () => void) {
   const encoded = encodeEquityCsv(csvHeaders, rows);
   checkActive();
-  if (encoded.ok) return encoded.value;
+  // Add the text prefix after T13 validates and quotes IDs so a maximum-length
+  // ID still fits T13's per-cell input limit.
+  if (encoded.ok)
+    return { ...encoded.value, bytes: prefixCsvIds(encoded.value.bytes, rows) };
   if (encoded.code !== "input_limit")
     throw new EquityLedgerReadError("unavailable");
 
@@ -94,13 +115,12 @@ function encodeOutstandingRows(rows: string[][], checkActive: () => void) {
   if (!header.ok) throw new EquityLedgerReadError("unavailable");
   const parts = [header.value.bytes];
   for (let start = 0; start < rows.length; start += csvBatchRows) {
-    const batch = encodeEquityCsv(
-      csvHeaders,
-      rows.slice(start, start + csvBatchRows),
-    );
+    const batchRows = rows.slice(start, start + csvBatchRows);
+    const batch = encodeEquityCsv(csvHeaders, batchRows);
     checkActive();
     if (!batch.ok) throw new EquityLedgerReadError("unavailable");
-    parts.push(batch.value.bytes.subarray(header.value.bytes.byteLength));
+    const bytes = prefixCsvIds(batch.value.bytes, batchRows);
+    parts.push(bytes.subarray(header.value.bytes.byteLength));
   }
   return { ...header.value, bytes: Buffer.concat(parts) };
 }
