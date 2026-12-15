@@ -10,6 +10,7 @@ import {
   providerDestination,
   resolveAddresses,
 } from "./destination.ts";
+import { decodeProviderJson } from "./json.ts";
 
 const maxRequestBytes = 1024 * 1024;
 const maxResponseBytes = 4 * 1024 * 1024;
@@ -87,7 +88,7 @@ async function readResponse(response: IncomingMessage): Promise<unknown> {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(
       Buffer.concat(chunks, bytes),
     );
-    return JSON.parse(text);
+    return decodeProviderJson(text);
   } catch {
     throw new TransportFailure("invalid_json");
   }

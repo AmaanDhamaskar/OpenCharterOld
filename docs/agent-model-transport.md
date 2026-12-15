@@ -32,3 +32,26 @@ request data, response data and underlying exception text are excluded from erro
 
 The transport uses Node.js built-ins (MIT, with third-party notices in Node.js's distribution).
 It adds no package dependencies. Tests mock the resolver and HTTPS request and use synthetic data.
+
+## Response usage for T19 through T21
+
+The transport checks a response before converting JSON numbers. It rejects duplicate keys
+throughout the response, including names that are equal after decoding escapes. Objects and
+arrays may nest up to 64 levels. The scanner and native decoder each make a bounded pass over
+the response bytes. The raw response and numeric tokens remain inside the transport.
+
+In `usage` (OpenAI, compatible chat and Anthropic) and `usageMetadata` (Google), every numeric
+value, including values in nested objects or arrays, must use unsigned integer JSON syntax
+and fit within JavaScript's safe integer range. Rejected forms include negative zero,
+fractions, scientific notation and integers above `Number.MAX_SAFE_INTEGER`. Decimals
+elsewhere in the response decode normally. Invalid JSON, duplicate keys, excessive nesting
+and invalid usage numbers all return `invalid_json`.
+
+Adapters should validate authoritative usage in the provider's documented container using
+strict numeric fields. The transport preserves valid integers but leaves strings, null and
+other non-numeric values for schema validation. Never coerce those values to numbers or use
+figures from outside the supported containers as billing evidence. A JSON rejection leaves
+the attempt ambiguous and retains the full reservation. Schema validation, consistency
+checks and settlement use the [per-call usage contract](agent-usage.md).
+
+The decoding rules require no additional configuration or dependencies.
