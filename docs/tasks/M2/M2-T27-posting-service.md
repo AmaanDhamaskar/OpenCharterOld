@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M2 |
-| State | in_review |
+| State | done |
 | Branch | task/M2-T27-posting-service |
 | Base | milestone/M2 |
 | Depends on | T12, T15, T21, T24, T26, T25, T60, T66, T68, T69, T73 |
@@ -44,3 +44,5 @@ Work only in these areas, their tests and directly related documentation. Follow
 - in_review — PR #196 at b61a821. Hosted run 49502039008 passed. Fresh independent review assigned.
 
 - in_review — APPROVE. Hosted run 49502039008 passed. Verified complete preparation and approval checks, exact posting and lost receipt recovery. T28 registers the service after T114 and T116.
+
+- done — PR #196 squash-merged at 9b3721c. Verified complete preparation and approval checks, exact posting and lost receipt recovery. T28 registers the service after T114 and T116.
