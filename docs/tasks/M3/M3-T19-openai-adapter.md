@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T19-openai-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #265. Newer OpenAI models reject explicit n. A rejected choice can hide an overrun.
 
 - changes_requested — Fix 1 assigned at 5abf4e4. Omit unsupported n, document system-role compatibility, and preserve authoritative usage and T09 halt independently of choice validation. Add mocked HTTP tests.
+
+- in_review — PR #265 at 98b3f20. Hosted run 49686658388 passed. Independent review assigned. Round 2 verifies request compatibility and settlement on invalid choices.
