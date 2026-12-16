@@ -7,6 +7,7 @@ import {
   matchesReviewResponse,
   reviewRequestSchema,
   reviewResponseSchema,
+  type ReviewRequest,
 } from "@opencharter/core";
 import {
   openDocumentPayload,
@@ -68,6 +69,10 @@ function matchesReadyStatus(derivative: Derivative, status: Status) {
 export function createTermReviewHandlers(
   rpc: VaultServiceRpc,
   companyKeys: Pick<CompanyKeyWrapper, "unwrapCompanyKey">,
+  guardCurrentPage?: (
+    request: ReviewRequest,
+    signal: AbortSignal,
+  ) => Promise<void>,
 ) {
   const { getStatus, readReviewDerivative, readDecisions, recordDecision } =
     createReviewRpc(rpc);
@@ -150,6 +155,8 @@ export function createTermReviewHandlers(
       if (!result.ok) return { status: rpcFailureStatus[result.error] };
 
       const status = result.data;
+      if (guardCurrentPage && (!status.is_current || status.status !== "ready"))
+        return { status: 404 };
       if (status.page_count !== null && request.page > status.page_count)
         return { status: 404 };
       const source = {
@@ -182,6 +189,8 @@ export function createTermReviewHandlers(
         const records = await readDecisions(identity, version, signal);
         if (!records.ok) return { status: rpcFailureStatus[records.error] };
 
+        // An agent read must still be authorized after the audited RPCs.
+        if (guardCurrentPage) await guardCurrentPage(request, signal);
         signal.throwIfAborted();
         const { pages, proposals } = openEvidence(
           source,
