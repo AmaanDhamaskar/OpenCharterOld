@@ -1,0 +1,495 @@
+import { Buffer } from "node:buffer";
+import { once } from "node:events";
+import { createServer, type ServerResponse } from "node:http";
+import { loadMasterKey } from "@opencharter/signing";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createAgentJournal,
+  type AgentJournalReceipt,
+  type AgentJournalSession,
+  type PreparedAgentEvent,
+} from "../journal/index.ts";
+import { createInteractiveCheckpointJournal } from "./index.ts";
+
+const companyId = "00000000-0000-4000-8000-000000000001";
+const userId = "00000000-0000-4000-8000-000000000002";
+const membershipId = "00000000-0000-4000-8000-000000000003";
+const sessionId = "00000000-0000-4000-8000-000000000004";
+const runId = "00000000-0000-4000-8000-000000000005";
+const otherId = "00000000-0000-4000-8000-000000000006";
+const membershipUpdatedAt = "2026-12-01T00:00:00.000001Z";
+const createdAt = "2026-12-01T00:00:00.000002Z";
+
+function token(claims: object) {
+  const encode = (value: object) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  return [
+    encode({ alg: "HS256", typ: "JWT" }),
+    encode(claims),
+    Buffer.alloc(32, 7).toString("base64url"),
+  ].join(".");
+}
+
+const serviceKey = token({ role: "service_role" });
+const publicKey = token({ role: "anon" });
+const claims = {
+  sub: userId,
+  role: "authenticated",
+  is_anonymous: false,
+  session_id: sessionId,
+};
+const session: AgentJournalSession = {
+  run: {
+    companyId,
+    userId,
+    membershipId,
+    membershipUpdatedAt,
+    kind: "interactive",
+    workspace: "equity",
+    task: "equity_cap_table",
+  },
+  runId,
+  accessToken: token({ ...claims, exp: 4_000_000_000 }),
+};
+
+type Row = AgentJournalReceipt & { envelope: PreparedAgentEvent["envelope"] };
+type Rpc = {
+  p_company_id: string;
+  p_actor_id: string;
+  p_membership_id: string;
+  p_membership_updated_at: string;
+  p_workspace_scope: string;
+  p_task: string;
+  p_run_id: string;
+  p_verified_claims: typeof claims;
+  p_after_sequence: number;
+  p_through_sequence: number | null;
+  p_limit: number;
+  p_sequence: number;
+  p_payload_id: string;
+  p_purpose: Row["purpose"];
+  p_envelope: Row["envelope"];
+};
+type AppendMode = "normal" | "refuse" | "drop-before" | "drop-after";
+
+const cleanups: (() => Promise<void>)[] = [];
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  for (const close of cleanups.splice(0)) await close();
+  vi.unstubAllEnvs();
+});
+
+function reply(response: ServerResponse, status: number, value: unknown) {
+  response.writeHead(status, { "Content-Type": "application/json" });
+  response.end(JSON.stringify(value));
+}
+
+function row(event: PreparedAgentEvent): Row {
+  return {
+    company_id: event.companyId,
+    run_id: event.runId,
+    actor_id: userId,
+    payload_id: event.payloadId,
+    sequence: event.sequence,
+    purpose: event.purpose,
+    created_at: createdAt,
+    envelope: event.envelope,
+  };
+}
+
+async function fixture() {
+  vi.stubEnv("APP_ENCRYPTION_KEY", Buffer.alloc(32, 1).toString("base64"));
+  const companyKeys = loadMasterKey();
+  const storedKey = companyKeys.wrapCompanyKey(companyId, Buffer.alloc(32, 2));
+  const rows: Row[] = [];
+  const state = {
+    revoked: false,
+    appendModes: [] as AppendMode[],
+    appends: [] as Row[],
+    manifestReads: 0,
+    sentPlaintext: false,
+  };
+  const server = createServer(async (request, response) => {
+    const { authorization, apikey } = request.headers;
+    if (request.url === "/auth/v1/user") {
+      return authorization === `Bearer ${session.accessToken}` &&
+        apikey === publicKey
+        ? reply(response, 200, { id: userId, is_anonymous: false })
+        : reply(response, 401, {});
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk as Buffer);
+    const body = Buffer.concat(chunks).toString("utf8");
+    state.sentPlaintext ||= body.includes("private synthetic checkpoint");
+    const args: Rpc = JSON.parse(body);
+    if (
+      state.revoked ||
+      authorization !== `Bearer ${serviceKey}` ||
+      apikey !== serviceKey ||
+      body.includes(session.accessToken) ||
+      args.p_company_id !== companyId ||
+      args.p_actor_id !== userId ||
+      args.p_membership_id !== membershipId ||
+      args.p_membership_updated_at !== membershipUpdatedAt ||
+      args.p_workspace_scope !== session.run.workspace ||
+      args.p_task !== session.run.task ||
+      args.p_run_id !== runId ||
+      args.p_verified_claims.sub !== userId ||
+      args.p_verified_claims.role !== "authenticated" ||
+      args.p_verified_claims.is_anonymous ||
+      args.p_verified_claims.session_id !== sessionId
+    ) {
+      return reply(response, 403, {});
+    }
+    const after = args.p_after_sequence;
+    if (request.url === "/rest/v1/rpc/read_agent_run_manifest") {
+      state.manifestReads++;
+      const head = rows.length;
+      const through = args.p_through_sequence ?? head;
+      const last = Math.min(through, after + args.p_limit);
+      return reply(response, 200, [
+        {
+          company_id: companyId,
+          run_id: runId,
+          run_status: "running",
+          committed_last_sequence: head,
+          through_sequence: through,
+          next_after_sequence: last < through ? last : null,
+          entries: rows
+            .slice(after, last)
+            .map(({ sequence, payload_id, purpose }) => ({
+              sequence,
+              payload_id,
+              purpose,
+            })),
+        },
+      ]);
+    }
+    if (request.url === "/rest/v1/rpc/read_agent_run_events") {
+      return reply(response, 200, rows.slice(after, after + args.p_limit));
+    }
+    if (request.url !== "/rest/v1/rpc/append_agent_run_event")
+      return reply(response, 404, {});
+
+    const receipt: AgentJournalReceipt = {
+      company_id: companyId,
+      run_id: runId,
+      actor_id: userId,
+      sequence: args.p_sequence,
+      payload_id: args.p_payload_id,
+      purpose: args.p_purpose,
+      created_at: createdAt,
+    };
+    const event = { ...receipt, envelope: args.p_envelope };
+    state.appends.push(event);
+    const mode = state.appendModes.shift() ?? "normal";
+    if (mode === "refuse") return reply(response, 403, {});
+    if (mode === "drop-before") return response.destroy();
+    const existing = rows.find(
+      ({ payload_id }) => payload_id === event.payload_id,
+    );
+    if (
+      existing
+        ? JSON.stringify(existing) !== JSON.stringify(event)
+        : event.sequence !== rows.length + 1
+    ) {
+      return reply(response, 409, {});
+    }
+    if (!existing) rows.push(event);
+    if (mode === "drop-after") return response.destroy();
+    return reply(response, 200, [receipt]);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  cleanups.push(
+    () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  );
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error();
+  const configuration = {
+    companyKeys,
+    readWrappedCompanyKey: async () => storedKey,
+    env: {
+      NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${address.port}`,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: publicKey,
+      SUPABASE_SERVICE_ROLE_KEY: serviceKey,
+    },
+  };
+  const newJournal = () => createAgentJournal(configuration)!;
+  const journal = newJournal();
+  const cancellation = new AbortController();
+  const { signal } = cancellation;
+  const bind = (input = session) =>
+    createInteractiveCheckpointJournal(newJournal(), input, signal);
+  const prepare = (
+    sequence: number,
+    payload: string | Buffer,
+    purpose: Row["purpose"] = "checkpoint",
+  ) =>
+    journal.prepare(
+      session,
+      { sequence, purpose },
+      typeof payload === "string" ? Buffer.from(payload) : payload,
+      signal,
+    );
+  async function seed(events: { payload: string; purpose?: Row["purpose"] }[]) {
+    // Seed the synthetic committed prefix using T17's real authenticated seals.
+    for (let offset = 0; offset < events.length; offset += 16) {
+      const batch = await Promise.all(
+        events
+          .slice(offset, offset + 16)
+          .map(({ payload, purpose }, index) =>
+            prepare(offset + index + 1, payload, purpose),
+          ),
+      );
+      rows.push(...batch.map(row));
+    }
+  }
+  return { journal, bind, cancellation, prepare, rows, seed, state };
+}
+
+describe("encrypted checkpoint journal", () => {
+  it("recovers all pages in order and includes audit entries in the revision", async () => {
+    const { bind, rows, seed, state } = await fixture();
+    await expect(bind().read()).resolves.toEqual({ revision: 0, records: [] });
+    await seed([
+      { purpose: "input", payload: "synthetic input" },
+      { payload: "private synthetic checkpoint 1" },
+      { purpose: "tool-request", payload: "synthetic request" },
+      { purpose: "tool-result", payload: "synthetic result" },
+      { payload: "private synthetic checkpoint 2" },
+      { payload: "private synthetic checkpoint 3" },
+      { purpose: "output", payload: "synthetic output" },
+    ]);
+    const records = [1, 2, 3].map(
+      (index) => `private synthetic checkpoint ${index}`,
+    );
+    await expect(bind().read()).resolves.toEqual({ revision: 7, records });
+    expect(state.manifestReads).toBeGreaterThan(4);
+    await expect(bind().append(3, "not appended")).rejects.toThrow(
+      "AGENT_CHECKPOINT_JOURNAL_CONFLICT",
+    );
+    await bind().append(7, "private synthetic checkpoint 4");
+    expect(rows[7]).toMatchObject({ sequence: 8, purpose: "checkpoint" });
+    await expect(bind().read()).resolves.toEqual({
+      revision: 8,
+      records: [...records, "private synthetic checkpoint 4"],
+    });
+    expect(state.sentPlaintext).toBe(false);
+  });
+
+  it("clears plaintext and rechecks authority after checkpoint reads", async () => {
+    const { journal, seed, state, cancellation } = await fixture();
+    await seed([{ payload: "synthetic checkpoint" }]);
+    const original = journal.read;
+    const opened: Buffer[] = [];
+    vi.spyOn(journal, "read").mockImplementation(async (...args) => {
+      const results = await original(...args);
+      opened.push(...results.map(({ plaintext }) => plaintext));
+      state.revoked = true;
+      return results;
+    });
+    const binding = createInteractiveCheckpointJournal(
+      journal,
+      session,
+      cancellation.signal,
+    );
+    await expect(binding.read()).rejects.toMatchObject({ code: "denied" });
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toEqual(Buffer.alloc(opened[0].byteLength));
+    await expect(binding.append(1, "new")).rejects.toMatchObject({
+      code: "denied",
+    });
+    expect(state.appends).toHaveLength(0);
+  });
+
+  it("rejects a head change during collection and honors cancellation", async () => {
+    const { journal, bind, prepare, rows, seed, cancellation } = await fixture();
+    await seed([{ payload: "synthetic checkpoint" }]);
+    const audit = row(await prepare(2, "audit", "output"));
+    const original = journal.read;
+    const read = vi
+      .spyOn(journal, "read")
+      .mockImplementationOnce(async (...args) => {
+        const result = await original(...args);
+        rows.push(audit);
+        return result;
+      });
+    const binding = createInteractiveCheckpointJournal(
+      journal,
+      session,
+      cancellation.signal,
+    );
+    await expect(binding.read()).rejects.toThrow(
+      "AGENT_CHECKPOINT_JOURNAL_CONFLICT",
+    );
+    await expect(bind().read()).resolves.toEqual({
+      revision: 2,
+      records: ["synthetic checkpoint"],
+    });
+    const opened: Buffer[] = [];
+    read.mockImplementationOnce(async (...args) => {
+      const results = await original(...args);
+      opened.push(...results.map(({ plaintext }) => plaintext));
+      cancellation.abort(new Error("private cancellation reason"));
+      return results;
+    });
+    await expect(binding.read()).rejects.toMatchObject({ code: "cancelled" });
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toEqual(Buffer.alloc(opened[0].byteLength));
+    await expect(binding.append(2, "new")).rejects.toMatchObject({
+      code: "cancelled",
+    });
+  });
+
+  it("rejects the wrong tenant, the wrong run and tampered audit ciphertext", async () => {
+    const { bind, seed, rows } = await fixture();
+    await seed([
+      { purpose: "input", payload: "audit" },
+      { payload: "synthetic checkpoint" },
+    ]);
+    await expect(
+      bind({ ...session, run: { ...session.run, companyId: otherId } }).read(),
+    ).rejects.toMatchObject({ code: "denied" });
+    await expect(
+      bind({ ...session, runId: otherId }).read(),
+    ).rejects.toMatchObject({ code: "denied" });
+    rows[0].envelope = rows[1].envelope;
+    await expect(bind().read()).rejects.toMatchObject({ code: "unavailable" });
+  });
+
+  it("enforces the count, aggregate byte and record byte limits", async () => {
+    const { bind, rows, seed, state } = await fixture();
+    await seed(Array.from({ length: 129 }, () => ({ payload: "x" })));
+    await expect(bind().read()).rejects.toMatchObject({ code: "invalid" });
+    rows.pop();
+    await expect(bind().append(128, "x")).rejects.toMatchObject({
+      code: "invalid",
+    });
+
+    rows.length = 0;
+    const payload = "é".repeat(32 * 1024);
+    await seed(Array.from({ length: 33 }, () => ({ payload })));
+    await expect(bind().read()).rejects.toMatchObject({ code: "invalid" });
+    rows.pop();
+    await expect(bind().append(32, "x")).rejects.toMatchObject({
+      code: "invalid",
+    });
+
+    rows.length = 0;
+    await seed([{ payload: `${payload}x` }]);
+    await expect(bind().read()).rejects.toMatchObject({ code: "invalid" });
+    await expect(bind().append(1, `${payload}x`)).rejects.toMatchObject({
+      code: "invalid",
+    });
+    expect(state.appends).toHaveLength(0);
+  }, 30_000);
+
+  it("rejects invalid UTF-8 and lossy UTF-16 with cleanup", async () => {
+    const { journal, bind, prepare, rows, state, cancellation } = await fixture();
+    await expect(bind().append(0, "\ud800")).rejects.toMatchObject({
+      code: "invalid",
+    });
+    expect(state.appends).toHaveLength(0);
+    const valid = row(await prepare(2, "other record"));
+    const malformed = row(await prepare(1, Buffer.from([0xc0, 0xaf])));
+    rows.push(malformed, valid);
+    const original = journal.read;
+    const opened: Buffer[] = [];
+    vi.spyOn(journal, "read").mockImplementation(async (...args) => {
+      const results = await original(...args);
+      opened.push(...results.map(({ plaintext }) => plaintext));
+      return results;
+    });
+    const binding = createInteractiveCheckpointJournal(
+      journal,
+      session,
+      cancellation.signal,
+    );
+    await expect(binding.read()).rejects.toMatchObject({ code: "invalid" });
+    expect(opened).toHaveLength(2);
+    for (const bytes of opened)
+      expect(bytes).toEqual(Buffer.alloc(bytes.length));
+  });
+
+  it("clears the input, rejects a refused append and recovers a lost reply", async () => {
+    const { journal, bind, state, rows, cancellation } = await fixture();
+    const original = journal.prepare;
+    const inputs: Uint8Array[] = [];
+    vi.spyOn(journal, "prepare").mockImplementation((...args) => {
+      inputs.push(args[2]);
+      return original(...args);
+    });
+    const binding = createInteractiveCheckpointJournal(
+      journal,
+      session,
+      cancellation.signal,
+    );
+    state.appendModes.push("refuse");
+    await expect(binding.append(0, "refused")).rejects.toMatchObject({
+      code: "denied",
+    });
+    expect(rows).toHaveLength(0);
+    state.appendModes.push("drop-after");
+    await expect(binding.append(0, "durable")).resolves.toBeUndefined();
+    expect(state.appends).toHaveLength(2);
+    expect(rows).toHaveLength(1);
+    expect(inputs).toHaveLength(2);
+    for (const bytes of inputs)
+      expect(bytes).toEqual(Buffer.alloc(bytes.length));
+    await expect(bind().read()).resolves.toEqual({
+      revision: 1,
+      records: ["durable"],
+    });
+  });
+
+  it("retries the same seal after a lost reply without a visible commit", async () => {
+    const { bind, state, rows } = await fixture();
+    state.appendModes.push("drop-before");
+    await expect(bind().append(0, "synthetic")).resolves.toBeUndefined();
+    expect(rows).toHaveLength(1);
+    expect(state.appends).toHaveLength(2);
+    expect(state.appends[0]).toEqual(state.appends[1]);
+  });
+
+  it("requires fresh recovery after a retry loses its reply after committing", async () => {
+    const { bind, state, rows } = await fixture();
+    state.appendModes.push("drop-before", "drop-after");
+    await expect(bind().append(0, "committed")).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    expect(rows).toHaveLength(1);
+    expect(state.appends).toHaveLength(2);
+    expect(state.appends[0]).toEqual(state.appends[1]);
+    await expect(bind().read()).resolves.toEqual({
+      revision: 1,
+      records: ["committed"],
+    });
+    await expect(bind().append(0, "stale")).rejects.toThrow(
+      "AGENT_CHECKPOINT_JOURNAL_CONFLICT",
+    );
+    expect(state.appends).toHaveLength(2);
+  });
+
+  it("lets only one racing writer commit the same full revision", async () => {
+    const { bind, rows } = await fixture();
+    const attempts = await Promise.allSettled([
+      bind().append(0, "writer one"),
+      bind().append(0, "writer two"),
+    ]);
+    expect(attempts.map(({ status }) => status).sort()).toEqual([
+      "fulfilled",
+      "rejected",
+    ]);
+    expect(rows).toHaveLength(1);
+    const { revision, records } = await bind().read();
+    expect(revision).toBe(1);
+    expect(records).toHaveLength(1);
+    expect(["writer one", "writer two"]).toContain(records[0]);
+  });
+});
