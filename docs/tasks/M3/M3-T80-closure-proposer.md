@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T80-closure-proposer |
 | Base | milestone/M3 |
 | Depends on | T02, T12, T13, T17 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Split T13 transport and durable receipt verification out of T29 so graph recovery can be reviewed independently.
+
+- in_progress — Implement the worker-only T13 proposal adapter, with exact independent confirmation and no decision or execution capability.
