@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #288 at cfaa143. Hosted run 49717573289 passed. Independent review assigned. Round 1 checks decision linkage, revoked direct access to T15, lease expiry even during execution and durable retry under a fresh lease.
 
 - changes_requested — Round 1 on PR #288. Backfill needs a real upgrade test for existing decisions and receipts.
+
+- changes_requested — Fix 1 assigned at cfaa143. Add a rollback-only upgrade test to the disposable T16 action cases using scripts/db/agent_action_race_cases.sh and a separate test SQL helper. Run after committed execution and before approver revocation. Use actual migration files 04600 and 04650. Preserve T16 coverage. No edits to workflow, shared runner or docs/agent-races.md.
