@@ -44,6 +44,7 @@ export function createComplianceTransport(env: NodeJS.ProcessEnv) {
     return null;
   }
 
+  const endpoint = origin.origin;
   const send = origin.protocol === "https:" ? requestHttps : requestHttp;
   async function request(
     resource: keyof typeof paths,
@@ -53,7 +54,7 @@ export function createComplianceTransport(env: NodeJS.ProcessEnv) {
     body?: string,
   ) {
     signal.throwIfAborted();
-    const url = new URL(paths[resource], origin);
+    const url = new URL(paths[resource], endpoint);
     if (query) url.search = query.toString();
     const outgoing = send(url, {
       method: body === undefined ? "GET" : "POST",
