@@ -64,6 +64,9 @@ const initialId = z
   .regex(/^[a-f0-9]{8}-[a-f0-9]{4}-6[a-f0-9]{3}-ffff-[a-f0-9]{12}$/);
 export const checkpointIdSchema = z.union([z.uuidv6(), initialId]);
 const interruptId = z.string().regex(/^[a-f0-9]{32}$/);
+const interruptWrite = z.tuple([
+  z.strictObject({ id: interruptId, value: z.unknown() }),
+]);
 export const NULL_TASK = "00000000-0000-0000-0000-000000000000";
 const taskId = z.union([z.uuid({ version: "v5" }), z.literal(NULL_TASK)]);
 const path = z.string().max(80);
@@ -121,6 +124,10 @@ function parsed<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) invalid();
   return result.data;
+}
+
+export function getInterruptId(value: unknown): string {
+  return parsed(interruptWrite, value)[0].id;
 }
 
 function validateValue(schema: z.ZodType, value: unknown) {
@@ -222,10 +229,7 @@ export function graphFormat(data: GraphData) {
       for (const [key, val] of item.writes) {
         if (key === "__interrupt__") {
           if (item.writes.length !== 1) invalid();
-          const [event] = parsed(
-            z.tuple([z.strictObject({ id: interruptId, value: z.unknown() })]),
-            val,
-          );
+          const [event] = parsed(interruptWrite, val);
           validateValue(interrupt, event.value);
         } else if (key === "__resume__") {
           if (resumed || (!nullTask && item.writes.length === 1)) invalid();

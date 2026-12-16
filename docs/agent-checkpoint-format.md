@@ -2,14 +2,9 @@
 
 The internal `JournalCheckpointSaver` binds a compiled, root `StateGraph`
 to one trusted interactive run UUID. The graph's thread is that UUID and its
-namespace is the empty string. Use `invocationConfig()` for the initial input
-or a current-state read, and `invocationConfig(checkpointId)` with the exact
-current checkpoint for a resume. Invoke the compiled graph through
-`runWithAgentPrivacy` with synchronous durability. Read a pause with the
-privacy guard and `getState`, then pass a verified scalar decision to
-`Command({ resume: value })`. The pinned runtime supplies a null-task resume
-write and records the consuming task's answer with its output. The task can
-run again from its beginning after an interrupt.
+namespace is the empty string. Use `invocationConfig()` with
+`runWithAgentPrivacy` for initial input and current-state reads.
+The saver uses synchronous durability.
 
 The graph producer supplies trusted node names, channel validators, the
 interrupt payload validator and the scalar resume validator at construction.
@@ -18,9 +13,11 @@ restart. Put only that data on persisted channels. Supply authority, sessions
 and capabilities separately through the worker. The saver retains no runnable
 options, caller metadata, callbacks, session, bearer or executable objects.
 Version 1 supports plain state, start and named branch channels, an interrupt
-without an embedded response schema, and at most one unresolved interrupt
-per scalar resume. Keep effects behind independent live approval and
-authority checks.
+without an embedded response schema, and one interrupted task per
+checkpoint that can resume. A task can interrupt only once and must emit at
+least one state or branch write when it consumes the decision. The task can
+run again from its beginning after an interrupt. Keep effects behind live
+approval and authority checks.
 
 ## Encrypted journal binding for T27
 
@@ -44,13 +41,29 @@ and grant as the saver. The two methods have the following contract.
   and skips exact duplicate entries without an additional append.
 
 The worker owns the session, encryption, plaintext buffer cleanup and
-authorization. Serialize whole graph invocations across workers for a run.
-The saver orders its own append calls and stops appending after a failure.
-The journal revision guards storage against concurrent writers. Coordinate
-resume with the writer and independently verify that the requested decision
-is still pending and bound to the current checkpoint before invoking nodes.
-An append failure requires fresh recovery before retry. A stale checkpoint
-ID fails before the graph can use it as a resume point.
+authorization. The saver orders its own appends and stops appending after a
+failure. The journal revision guards storage against concurrent writers.
+
+## Resume path for T27 and T29
+
+1. Serialize the whole invocation across workers for the run, including pause
+   lookup, approval verification, decision append and graph dispatch.
+2. Use `runWithAgentPrivacy` and `getState` to read the current checkpoint ID
+   and the interrupted task's interrupt ID. Reload the stored human decision
+   and verify its exact proposal, run, pause and current authority.
+3. Await `saver.resume(graph, checkpointId, interruptId, decision)` on the
+   same saver used to compile the graph. This is the only supported resume
+   path. It checks the current checkpoint and exact interrupt, then appends
+   the scalar decision in the null-task resume slot or confirms the exact
+   decision is already durable. After confirmation it invokes the graph
+   through the privacy guard with null input and the exact checkpoint ID.
+   The pinned runtime reads the answer from its pending writes.
+
+Use a fresh saver and graph after an append failure. Retry with the exact
+checkpoint, interrupt and decision if the pause is still current. If task
+output is already durable, LangGraph reapplies it without rerunning the
+task. A conflicting decision or stale checkpoint fails before node
+dispatch. The worker still owns authority checks and effect execution.
 
 ## Version 1 records
 
@@ -66,9 +79,12 @@ A write record contains the checkpoint and task IDs, the pinned serialized
 task path and the ordered channel/value pairs. Replay sorts by task path,
 task ID and pinned write index. Exact repeated checkpoint and write values
 are idempotent. Conflicting values and writes newly addressed to an earlier
-checkpoint fail. Unknown fields, malformed values and legacy or constructor
-formats fail. The inherited serializer and delta history operation fail
-closed. This format has no graph forks, deletion, filtered history,
+checkpoint fail. An interrupted task completes only with a matching
+task-level resume and an output in the same batch. A checkpoint with an
+unresolved interrupt cannot advance to a child. Unknown fields, malformed
+values and legacy or constructor formats fail. The inherited serializer
+and delta history operation fail closed. This format has no graph forks,
+deletion, filtered history,
 subgraphs, dynamic sends, error payloads or delta channels.
 
 A record has at most 64 KiB of UTF-8, 4,096 visited values, depth 16, 128

@@ -7,8 +7,10 @@ import {
   type CheckpointMetadata,
   type CheckpointTuple,
 } from "@langchain/langgraph";
+import { runWithAgentPrivacy } from "../privacy/runtime.ts";
 import {
   checkpointIdSchema,
+  getInterruptId,
   type GraphData,
   graphFormat,
   invalid,
@@ -38,6 +40,27 @@ type StoredWrite = {
 type History = Map<string, Snapshot>;
 type PutWrites = Parameters<BaseCheckpointSaver["putWrites"]>;
 type ListOptions = Parameters<BaseCheckpointSaver["list"]>[1];
+type InvocationConfig = RunnableConfig & { durability: "sync" };
+type ResumeGraph<Output> = {
+  checkpointer?: BaseCheckpointSaver | boolean;
+  config?: RunnableConfig;
+  invoke(input: null, options: InvocationConfig): Promise<Output>;
+};
+type AppendOptions = {
+  check?: (item: RecordV1, current: Snapshot | undefined) => void;
+  repeatOnly?: boolean;
+};
+
+// Pinned WRITES_IDX_MAP slots for the supported control channels.
+const resumeIndex = -4;
+const interruptIndex = -3;
+const decisionKey = `${NULL_TASK}:${resumeIndex}`;
+
+function interrupts(snapshot: Snapshot) {
+  return [...snapshot.writes.values()].filter(
+    ({ index }) => index === interruptIndex,
+  );
+}
 
 function compareAscii(left: string, right: string) {
   return left < right ? -1 : Number(left > right);
@@ -64,7 +87,11 @@ function accept(
     if (
       item.parent !== (current?.item.checkpoint.id ?? null) ||
       item.metadata.step !== (current?.item.metadata.step ?? -2) + 1 ||
-      item.metadata.source !== (current ? "loop" : "input")
+      item.metadata.source !== (current ? "loop" : "input") ||
+      (current &&
+        interrupts(current).some(
+          ({ value: [task] }) => !current.writes.has(`${task}:${resumeIndex}`),
+        ))
     ) {
       invalid();
     }
@@ -83,11 +110,35 @@ function accept(
   ).length;
   if (acknowledged > 0 && incoming > 0 && acknowledged !== incoming) invalid();
 
+  const answer = snapshot.writes.get(decisionKey);
+  const pause = snapshot.writes.get(`${item.taskId}:${interruptIndex}`);
+  const resumed = item.writes.find(([channel]) => channel === "__resume__");
+  if (item.taskId === NULL_TASK) {
+    if (!answer && interrupts(snapshot).length !== 1) invalid();
+  } else if (item.writes[0][0] === "__interrupt__") {
+    if (!pause && (acknowledged > 0 || answer)) invalid();
+  } else if (pause || resumed) {
+    if (
+      !pause ||
+      !resumed ||
+      !answer ||
+      !isDeepStrictEqual(resumed[1], [answer.value[2]]) ||
+      !item.writes.some(
+        ([channel]) => channel !== "__resume__" && channel !== "__no_writes__",
+      )
+    ) {
+      invalid();
+    }
+  }
+
   let changed = false;
   for (const [offset, [channel, value]] of item.writes.entries()) {
-    // Pinned WRITES_IDX_MAP slots for the supported control channels.
     const index =
-      channel === "__resume__" ? -4 : channel === "__interrupt__" ? -3 : offset;
+      channel === "__resume__"
+        ? resumeIndex
+        : channel === "__interrupt__"
+          ? interruptIndex
+          : offset;
     const id = `${item.taskId}:${index}`;
     const entry: StoredWrite = {
       index,
@@ -100,29 +151,6 @@ function accept(
       continue;
     }
     if (snapshot !== current) invalid();
-    if (channel === "__resume__") {
-      if (item.taskId === NULL_TASK) {
-        const writes = [...snapshot.writes.values()];
-        const finished = new Set(
-          writes
-            .filter((write) => write.index >= 0)
-            .map((write) => write.value[0]),
-        );
-        const pending = writes.filter(
-          (write) => write.index === -3 && !finished.has(write.value[0]),
-        );
-        if (pending.length !== 1) invalid();
-      } else {
-        const answer = snapshot.writes.get(`${NULL_TASK}:-4`);
-        if (
-          !snapshot.writes.has(`${item.taskId}:-3`) ||
-          !answer ||
-          !isDeepStrictEqual(value, [answer.value[2]])
-        ) {
-          invalid();
-        }
-      }
-    }
     snapshot.writes.set(id, entry);
     changed = true;
   }
@@ -151,21 +179,45 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
     this.#format = graphFormat(data);
   }
 
-  // The pinned strict switch rejects scalar resumes with multiple interrupts.
-  invocationConfig(checkpointId?: string) {
-    if (
-      checkpointId !== undefined &&
-      !checkpointIdSchema.safeParse(checkpointId).success
-    ) {
-      invalid();
-    }
-    return {
-      configurable: {
-        ...this.#config(checkpointId).configurable,
-        __pregel_strict_resume: true,
+  invocationConfig(): InvocationConfig {
+    return { ...this.#config(), durability: "sync" };
+  }
+
+  async resume<Output>(
+    graph: ResumeGraph<Output>,
+    checkpointId: string,
+    interruptId: string,
+    decision: unknown,
+  ): Promise<Output> {
+    if (graph.checkpointer !== this) invalid();
+    await this.#append(
+      this.#writeRecord(
+        checkpointId,
+        [["__resume__", decision]],
+        NULL_TASK,
+        "",
+      ),
+      {
+        check: (_item, current) => {
+          if (!current || current.item.checkpoint.id !== checkpointId) {
+            invalid();
+          }
+          const pauses = interrupts(current);
+          if (
+            pauses.length !== 1 ||
+            getInterruptId(pauses[0].value[2]) !== interruptId
+          ) {
+            invalid();
+          }
+        },
       },
-      durability: "sync" as const,
-    };
+    );
+    // At the current head, null input resumes using the durable pending writes.
+    // Supplying a Command would let its in-memory value override the journal.
+    return runWithAgentPrivacy(graph, "invoke", null, {
+      ...this.#config(checkpointId),
+      durability: "sync",
+    });
   }
 
   #config(checkpointId?: string): RunnableConfig {
@@ -228,11 +280,13 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
     return { revision, history, current, count: records.length, bytes };
   }
 
-  #append(input: unknown, check?: (item: RecordV1) => void): Promise<RecordV1> {
+  #append(
+    input: unknown,
+    { check, repeatOnly }: AppendOptions = {},
+  ): Promise<RecordV1> {
     let item: RecordV1;
     try {
       item = this.#format.validate(input);
-      check?.(item);
     } catch (error) {
       this.#failed = true;
       throw error;
@@ -242,7 +296,9 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
       if (this.#failed) throw new Error("AGENT_CHECKPOINT_UNAVAILABLE");
       try {
         const { revision, history, current, count, bytes } = await this.#read();
+        check?.(item, current);
         if (!accept(history, current, item)) return;
+        if (repeatOnly) invalid();
         const payload = JSON.stringify({ ...item, position: count });
         const size = Buffer.byteLength(payload);
         if (
@@ -329,17 +385,19 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
         checkpoint,
         metadata,
       },
-      (item) => {
-        if (
-          item.kind !== "checkpoint" ||
-          Object.entries(newVersions).some(
-            ([key, version]) =>
-              !Object.hasOwn(item.checkpoint.channel_versions, key) ||
-              item.checkpoint.channel_versions[key] !== version,
-          )
-        ) {
-          invalid();
-        }
+      {
+        check: (item) => {
+          if (
+            item.kind !== "checkpoint" ||
+            Object.entries(newVersions).some(
+              ([key, version]) =>
+                !Object.hasOwn(item.checkpoint.channel_versions, key) ||
+                item.checkpoint.channel_versions[key] !== version,
+            )
+          ) {
+            invalid();
+          }
+        },
       },
     );
     return item.kind === "checkpoint"
@@ -353,17 +411,29 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
     taskId: string,
     path = "",
   ) {
-    await this.#append({
+    await this.#append(
+      this.#writeRecord(this.#address(config), writes, taskId, path),
+      { repeatOnly: taskId === NULL_TASK },
+    );
+  }
+
+  #writeRecord(
+    checkpointId: string | undefined,
+    writes: PutWrites[1],
+    taskId: string,
+    path: string,
+  ) {
+    return {
       version: 1,
       position: 0,
       kind: "writes",
       thread: this.#runId,
       namespace: "",
-      checkpointId: this.#address(config),
+      checkpointId,
       taskId,
       path,
       writes,
-    });
+    };
   }
 
   async deleteThread(): Promise<void> {
