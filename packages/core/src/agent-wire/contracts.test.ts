@@ -7,9 +7,7 @@ import {
   answerVaultQuestion,
   type VaultAnswerReaders,
 } from "../../../agent/src/skills/vault/answer.ts";
-import classes from "../../../equity/test/golden/class-history.json" with {
-  type: "json",
-};
+import classes from "../../../equity/test/golden/class-history.json" with { type: "json" };
 import {
   deriveAgentRunGrant,
   encodeAgentFrame,
