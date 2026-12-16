@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T61-openai-schemas |
 | Base | milestone/M3 |
 | Depends on | T19 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Validate native and compatible OpenAI schema limits in the internal adapter, including final values and nesting.
 
 - in_review — PR #272 at a01fdf1. Hosted run 49697300498 passed. Independent review assigned. Verify documented keyword, depth and size checks for both OpenAI routes before dispatch.
+
+- changes_requested — Round 1 on PR #272. Reject malformed Unicode and impossible array and numeric constraints before reservation.
