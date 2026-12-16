@@ -140,7 +140,11 @@ export function assessModelUsage(
   }
   if (outcome.usage === undefined || outcome.usage === null) {
     return {
-      settlement: { kind: "retained", charge: maximum, reason: "missing-usage" },
+      settlement: {
+        kind: "retained",
+        charge: maximum,
+        reason: "missing-usage",
+      },
     };
   }
 

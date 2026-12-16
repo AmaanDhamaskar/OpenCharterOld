@@ -101,16 +101,17 @@ export function createGuardedModelCall({
   const { reservation } = planned;
   const { maximum } = reservation;
   const denied = Object.freeze({ ok: false as const });
+  let halted = false;
   return async function call<T>(
     callId: string,
-    attempt: PreparedAttempt<T>,
+    attempt: PreparedAttempt<T> | { kind: "denied" },
     cancellation?: AbortSignal,
   ): Promise<{ ok: true; value: T } | typeof denied> {
     const deadline = performance.now() + timeoutMs;
+    if (halted || attempt.kind !== "prepared") return denied;
     const { evidence: selected, invoke } = attempt;
     if (
       !id.safeParse(callId).success ||
-      attempt.kind !== "prepared" ||
       selected.task !== task ||
       selected.route !== evidence.route ||
       selected.bounds !== evidence.bounds
@@ -157,7 +158,9 @@ export function createGuardedModelCall({
       return denied;
     }
 
-    const result = await bounded(deadline, invoke, cancellation);
+    const result = halted
+      ? undefined
+      : await bounded(deadline, invoke, cancellation);
     const usage =
       result?.kind === "complete" ? result : { kind: "ambiguous" as const };
     const { settlement, reported } = assessModelUsage(reservation, usage);
@@ -170,6 +173,7 @@ export function createGuardedModelCall({
       : result?.kind === "invalid-usage" || settlement.kind === "halt"
         ? "invalid"
         : "uncertain";
+    if (outcome === "invalid" || settlement.kind === "halt") halted = true;
     const settle: SettleArgs = Object.freeze({
       ...identity,
       p_outcome: outcome,

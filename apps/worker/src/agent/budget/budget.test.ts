@@ -1,13 +1,18 @@
-import { readModelBillingEvidence, readModelSettings } from "@opencharter/agent";
+import {
+  readModelBillingEvidence,
+  readModelSettings,
+} from "@opencharter/agent";
 import { expect, it, vi } from "vitest";
 import { createGuardedModelCall } from "./index.ts";
 import type { BudgetDatabase } from "./rpc.ts";
 
-const [companyId, userId, membershipId, sessionId, runId, callId, otherCallId] =
-  Array.from(
-    { length: 7 },
-    (_, i) => `00000000-0000-4000-8000-00000000000${i}`,
-  );
+const companyId = "00000000-0000-4000-8000-000000000000";
+const userId = "00000000-0000-4000-8000-000000000001";
+const membershipId = "00000000-0000-4000-8000-000000000002";
+const sessionId = "00000000-0000-4000-8000-000000000003";
+const runId = "00000000-0000-4000-8000-000000000004";
+const callId = "00000000-0000-4000-8000-000000000005";
+const otherCallId = "00000000-0000-4000-8000-000000000006";
 const scope = {
   run: {
     kind: "interactive",
@@ -152,28 +157,28 @@ it("denies disabled, copied, unbounded and over-budget settings before RPC", () 
   expect(rpc).not.toHaveBeenCalled();
 });
 
-it.each([
-  [],
-  [receipt, receipt],
-  [{ ...receipt, company_id: userId }],
-  [{ ...receipt, run_id: otherCallId }],
-  [{ ...receipt, call_id: otherCallId }],
-  [{ ...receipt, state: "settled" }],
-  [{ ...receipt, created: false }],
-  [{ ...receipt, reserved_output_tokens: 20.000001 }],
-  [{ ...receipt, reserved_cost_usd_micros: "351" }],
-  [{ ...receipt, month_start: "2026-11-01" }],
-  [{ ...receipt, reserved_at: "2026-12-01T00:00:00+99:99" }],
-  [{ ...receipt, unexpected: true }],
-].map((rows) => ({ rows })))(
-  "denies forged or replayed reservations %#",
-  async ({ rows }) => {
+it("denies forged or replayed reservations", async () => {
+  const forged = [
+    [],
+    [receipt, receipt],
+    [{ ...receipt, company_id: userId }],
+    [{ ...receipt, run_id: otherCallId }],
+    [{ ...receipt, call_id: otherCallId }],
+    [{ ...receipt, state: "settled" }],
+    [{ ...receipt, created: false }],
+    [{ ...receipt, reserved_output_tokens: 20.000001 }],
+    [{ ...receipt, reserved_cost_usd_micros: "351" }],
+    [{ ...receipt, month_start: "2026-11-01" }],
+    [{ ...receipt, reserved_at: "2026-12-01T00:00:00+99:99" }],
+    [{ ...receipt, unexpected: true }],
+  ];
+  for (const rows of forged) {
     const { call } = fixture(async () => rows);
     const prepared = attempt();
     expect(await call(callId, prepared)).toEqual({ ok: false });
     expect(prepared.invoke).not.toHaveBeenCalled();
-  },
-);
+  }
+});
 
 it.each(["insufficient ceiling", "terminal run", "revoked grant"])(
   "does not dispatch when the scoped RPC denies a %s",
@@ -198,10 +203,8 @@ it("allows one concurrent attempt and denies replays after exhaustion", async ()
   });
   const first = attempt();
   const replay = attempt();
-  expect(await Promise.all([call(callId, first), call(callId, replay)])).toEqual([
-    output,
-    { ok: false },
-  ]);
+  const results = await Promise.all([call(callId, first), call(callId, replay)]);
+  expect(results).toEqual([output, { ok: false }]);
   expect(await call(otherCallId, replay)).toEqual({ ok: false });
   expect(first.invoke).toHaveBeenCalledOnce();
   expect(replay.invoke).not.toHaveBeenCalled();
@@ -238,7 +241,11 @@ it.each([
   ],
   [
     "reported",
-    { kind: "complete", usage: { ...usage, reportedCostUsdMicros: 352 }, output },
+    {
+      kind: "complete",
+      usage: { ...usage, reportedCostUsdMicros: 352 },
+      output,
+    },
     80,
     352,
   ],
@@ -280,7 +287,8 @@ it("prevents dispatch if cancelled during reservation", async () => {
     return [receipt];
   });
   const prepared = attempt();
-  expect(await call(callId, prepared, controller.signal)).toEqual({ ok: false });
+  const result = await call(callId, prepared, controller.signal);
+  expect(result).toEqual({ ok: false });
   expect(prepared.invoke).not.toHaveBeenCalled();
   expect(rpc).toHaveBeenCalledOnce();
 });
@@ -313,4 +321,15 @@ it("never sends after a reservation commits with a lost response", async () => {
   expect(await call(callId, prepared)).toEqual({ ok: false });
   expect(await call(callId, prepared)).toEqual({ ok: false });
   expect(prepared.invoke).not.toHaveBeenCalled();
+});
+
+it("halts the guard immediately when invalid usage cannot be settled", async () => {
+  const { call, rpc } = fixture(async (method) => {
+    if (method === "reserve_agent_model_call") return [receipt];
+    throw new Error("Settlement unavailable");
+  });
+  const invoke = vi.fn(async () => ({ kind: "invalid-usage" }) as const);
+  expect(await call(callId, { ...attempt(), invoke })).toEqual({ ok: false });
+  expect(await call(otherCallId, attempt())).toEqual({ ok: false });
+  expect(rpc).toHaveBeenCalledTimes(3);
 });

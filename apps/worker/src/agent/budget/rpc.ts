@@ -2,13 +2,11 @@ import { agentRunRequestSchema } from "@opencharter/core";
 import { z } from "zod";
 
 export const id = z.guid().refine((value) => value === value.toLowerCase());
+const timestampShape = /T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u;
 const timestamp = z.iso
   .datetime({ offset: true })
   .refine(
-    (value) =>
-      /T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u.test(
-        value,
-      ) && Number.isFinite(Date.parse(value)),
+    (value) => timestampShape.test(value) && Number.isFinite(Date.parse(value)),
   )
   .transform((value) => {
     const fraction = /\.(\d+)/u.exec(value)?.[1] ?? "";

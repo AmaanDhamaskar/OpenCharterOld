@@ -25,7 +25,8 @@ Final authoritative usage is settled even when a partial response or failed vali
 denies output. Missing usage, disconnects and timeouts use `uncertain` and keep the full
 reserve. Invalid usage uses `invalid` and halts further reservations for the run and its
 original company UTC month. A valid overrun sends the exact actual charge to let T10
-apply the same halt. Values outside PostgreSQL's integer range use `invalid`.
+apply the same halt. The guard also halts locally if an invalid or overrun settlement
+cannot be confirmed. Values outside PostgreSQL's integer range use `invalid`.
 Only a matching committed settlement releases successful output. A lost settlement reply
 gets one retry with the same arguments, within a new bounded accounting window. If the
 settlement never commits, the outstanding maximum remains charged.
