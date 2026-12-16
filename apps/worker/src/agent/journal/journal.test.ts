@@ -1,0 +1,611 @@
+import { once } from "node:events";
+import { createServer, type ServerResponse } from "node:http";
+import { loadMasterKey, type WrappedCompanyKey } from "@opencharter/signing";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createAgentJournal,
+  type AgentJournalReceipt,
+  type AgentJournalSession,
+  type PreparedAgentEvent,
+} from "./index.ts";
+import { maxSequence, rowSchema, sequenceBytes } from "./schema.ts";
+
+const companyId = "00000000-0000-4000-8000-000000000001";
+const actorId = "00000000-0000-4000-8000-000000000002";
+const membershipId = "00000000-0000-4000-8000-000000000003";
+const sessionId = "00000000-0000-4000-8000-000000000004";
+const runId = "00000000-0000-4000-8000-000000000005";
+const otherId = "00000000-0000-4000-8000-000000000006";
+const membershipVersion = "2026-12-01T00:00:00.000001Z";
+const createdAt = "2026-12-01T00:00:00.000002+00:00";
+const plaintext = Buffer.from("Synthetic journal bytes.");
+
+function token(claims: object) {
+  const encode = (value: object) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  return [
+    encode({ alg: "HS256", typ: "JWT" }),
+    encode(claims),
+    Buffer.alloc(32, 7).toString("base64url"),
+  ].join(".");
+}
+
+const claims = {
+  sub: actorId,
+  role: "authenticated",
+  is_anonymous: false,
+  session_id: sessionId,
+};
+const serviceKey = token({ role: "service_role" });
+const publicKey = token({ role: "anon" });
+const session: AgentJournalSession = {
+  run: {
+    companyId,
+    userId: actorId,
+    membershipId,
+    membershipUpdatedAt: membershipVersion,
+    kind: "interactive",
+    workspace: "equity",
+    task: "equity_cap_table",
+  },
+  runId,
+  accessToken: token({ ...claims, exp: 4_000_000_000 }),
+};
+
+type Row = AgentJournalReceipt & { envelope: PreparedAgentEvent["envelope"] };
+const cleanups: (() => Promise<void>)[] = [];
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  for (const close of cleanups.splice(0)) await close();
+  vi.unstubAllEnvs();
+});
+
+function reply(
+  response: ServerResponse,
+  status: number,
+  body: unknown,
+  transform?: (json: string) => string,
+) {
+  response.writeHead(status, { "Content-Type": "application/json" });
+  const json = JSON.stringify(body);
+  response.end(transform ? transform(json) : json);
+}
+
+async function fixture(timeoutMs?: number) {
+  vi.stubEnv("APP_ENCRYPTION_KEY", Buffer.alloc(32, 1).toString("base64"));
+  const companyKeys = loadMasterKey();
+  const storedKey = companyKeys.wrapCompanyKey(companyId, Buffer.alloc(32, 2));
+  const wrapped = vi
+    .fn<(id: string, signal: AbortSignal) => Promise<WrappedCompanyKey>>()
+    .mockResolvedValue(storedKey);
+  const rows: Row[] = [];
+  const state = {
+    revoked: false,
+    terminal: false,
+    authDenied: false,
+    dropAppend: false,
+    rollback: false,
+    uncommitted: false,
+    changedReceipt: false,
+    transformAuthJson: (json: string) => json,
+    transformPage: (page: Row[]) => page,
+    transformReceiptJson: (json: string) => json,
+    transformHistoryJson: (json: string) => json,
+    appends: 0,
+    authReads: 0,
+    rpcRequests: 0,
+  };
+  const server = createServer(async (request, response) => {
+    if (request.url === "/auth/v1/user") {
+      state.authReads++;
+      if (
+        state.authDenied ||
+        request.headers.authorization !== `Bearer ${session.accessToken}` ||
+        request.headers.apikey !== publicKey
+      ) {
+        return reply(response, 401, {});
+      }
+      return reply(
+        response,
+        200,
+        { id: actorId, is_anonymous: false },
+        state.transformAuthJson,
+      );
+    }
+
+    state.rpcRequests++;
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk as Buffer);
+    const raw = Buffer.concat(chunks).toString("utf8");
+    const args = JSON.parse(raw);
+    if (
+      request.headers.authorization !== `Bearer ${serviceKey}` ||
+      request.headers.apikey !== serviceKey ||
+      raw.includes(session.accessToken) ||
+      raw.includes(plaintext.toString("utf8")) ||
+      args.p_company_id !== companyId ||
+      args.p_actor_id !== actorId ||
+      args.p_membership_id !== membershipId ||
+      args.p_membership_updated_at !== membershipVersion ||
+      args.p_workspace_scope !== "equity" ||
+      args.p_task !== "equity_cap_table" ||
+      args.p_run_id !== runId ||
+      args.p_verified_claims?.session_id !== sessionId ||
+      args.p_verified_claims?.sub !== actorId ||
+      args.p_verified_claims?.role !== "authenticated" ||
+      args.p_verified_claims?.is_anonymous !== false ||
+      state.revoked
+    ) {
+      return reply(response, 403, {});
+    }
+
+    if (request.url === "/rest/v1/rpc/read_agent_run_events") {
+      const after = args.p_after_sequence;
+      const page = rows
+        .filter(({ sequence }) => sequence > after)
+        .slice(0, args.p_limit);
+      if (after === maxSequence) return reply(response, 200, page);
+      return reply(
+        response,
+        200,
+        state.transformPage(page),
+        state.transformHistoryJson,
+      );
+    }
+    if (request.url !== "/rest/v1/rpc/append_agent_run_event") {
+      return reply(response, 404, {});
+    }
+
+    state.appends++;
+    if (state.terminal) return reply(response, 403, {});
+    const event: Row = {
+      company_id: companyId,
+      run_id: runId,
+      actor_id: actorId,
+      sequence: args.p_sequence,
+      purpose: args.p_purpose,
+      payload_id: args.p_payload_id,
+      envelope: args.p_envelope,
+      created_at: createdAt,
+    };
+    const found = rows.find((row) => row.payload_id === event.payload_id);
+    if (
+      (found && JSON.stringify(found) !== JSON.stringify(event)) ||
+      (!found && event.sequence !== rows.length + 1)
+    ) {
+      return reply(response, 409, {});
+    }
+    if (state.rollback) {
+      response.setHeader("Preference-Applied", "tx=commit, tx=rollback");
+    } else if (!found && !state.uncommitted) {
+      rows.push(event);
+    }
+    if (state.dropAppend) return response.destroy();
+    const saved = found ?? event;
+    const receipt = {
+      company_id: saved.company_id,
+      run_id: saved.run_id,
+      actor_id: saved.actor_id,
+      sequence: saved.sequence,
+      payload_id: saved.payload_id,
+      purpose: saved.purpose,
+      created_at: saved.created_at,
+    };
+    const createdTime = state.changedReceipt
+      ? "2026-12-01T00:00:00.000003+00:00"
+      : receipt.created_at;
+    return reply(
+      response,
+      200,
+      [{ ...receipt, created_at: createdTime }],
+      state.transformReceiptJson,
+    );
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  cleanups.push(
+    () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  );
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Missing test server.");
+  }
+  const options = {
+    env: {
+      NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${address.port}`,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: publicKey,
+      SUPABASE_SERVICE_ROLE_KEY: serviceKey,
+    },
+    companyKeys,
+    readWrappedCompanyKey: wrapped,
+    timeoutMs,
+  };
+  const journal = createAgentJournal(options);
+  if (!journal) throw new Error("Missing test journal.");
+  return { journal, state, rows, companyKeys, wrapped, options };
+}
+
+const signal = () => new AbortController().signal;
+const input = { sequence: 1, purpose: "input" } as const;
+const output = { sequence: 1, purpose: "output" } as const;
+
+function reference({ sequence, purpose, payloadId }: PreparedAgentEvent) {
+  return { sequence, purpose, payloadId };
+}
+
+describe("interactive agent journal", () => {
+  it("encrypts and reads all five event purposes", async () => {
+    const { journal, rows } = await fixture();
+    const purposes = [
+      "input",
+      "tool-request",
+      "tool-result",
+      "output",
+      "checkpoint",
+    ] as const;
+    for (const [index, purpose] of purposes.entries()) {
+      const event = await journal.prepare(
+        session,
+        { sequence: index + 1, purpose },
+        plaintext,
+        signal(),
+      );
+      expect(JSON.stringify(event)).not.toContain(plaintext.toString());
+      const receipt = await journal.append(session, event, signal());
+      expect(receipt).toMatchObject({
+        created_at: createdAt,
+        payload_id: event.payloadId,
+        purpose,
+      });
+    }
+    const references = rows.map(({ sequence, purpose, payload_id }) => ({
+      sequence,
+      purpose,
+      payloadId: payload_id,
+    }));
+    for (const batch of [references.slice(0, 4), references.slice(4)]) {
+      const events = await journal.read(session, batch, signal());
+      expect(events.map((event) => event.plaintext)).toEqual(
+        batch.map(() => plaintext),
+      );
+    }
+  });
+
+  it("retries the same write after losing its receipt", async () => {
+    const { journal, state, options, rows } = await fixture();
+    const event = await journal.prepare(session, input, plaintext, signal());
+    state.dropAppend = true;
+    const firstAttempt = journal.append(session, event, signal());
+    await expect(firstAttempt).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    state.dropAppend = false;
+    const recovered: PreparedAgentEvent = JSON.parse(JSON.stringify(event));
+    const restarted = createAgentJournal(options)!;
+    const receipt = await restarted.append(session, recovered, signal());
+    expect(receipt.created_at).toBe(createdAt);
+    expect(state.appends).toBe(2);
+    expect(rows).toHaveLength(1);
+
+    state.terminal = true;
+    expect(await restarted.confirm(session, recovered, signal())).toEqual(
+      receipt,
+    );
+    state.revoked = true;
+    const confirmation = restarted.confirm(session, recovered, signal());
+    await expect(confirmation).rejects.toMatchObject({
+      code: "denied",
+    });
+    const retry = restarted.append(session, recovered, signal());
+    await expect(retry).rejects.toMatchObject({
+      code: "denied",
+    });
+    expect(state.appends).toBe(2);
+  });
+
+  it.each(["rollback", "uncommitted", "changedReceipt"] as const)(
+    "rejects an unverifiable append response (%s)",
+    async (failure) => {
+      const { journal, state } = await fixture();
+      const event = await journal.prepare(session, output, plaintext, signal());
+      state[failure] = true;
+      const appending = journal.append(session, event, signal());
+      await expect(appending).rejects.toMatchObject({
+        code: "unavailable",
+      });
+      expect(state.appends).toBe(1);
+    },
+  );
+
+  it.each([
+    ["duplicate members", '"sequence":2,"sequence":1'],
+    ["escaped duplicate members", '"sequ\\u0065nce":2,"sequence":1'],
+    ["a rounded fraction", '"sequence":1.00000000000000001'],
+    ["a rounded exponent", '"sequence":100000000000000001e-17'],
+  ])("rejects %s in receipts and history", async (_description, sequence) => {
+    const { journal, rows, state } = await fixture();
+    const event = await journal.prepare(session, input, plaintext, signal());
+    const corrupt = (json: string) => json.replace('"sequence":1', sequence);
+    state.transformReceiptJson = corrupt;
+    const appending = journal.append(session, event, signal());
+    await expect(appending).rejects.toMatchObject({ code: "unavailable" });
+    expect(rows).toHaveLength(1);
+
+    state.transformHistoryJson = corrupt;
+    await expect(
+      journal.read(session, [reference(event)], signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+  });
+
+  it("rejects duplicate members in a nested history envelope", async () => {
+    const { journal, state } = await fixture();
+    const event = await journal.prepare(session, input, plaintext, signal());
+    await journal.append(session, event, signal());
+    state.transformHistoryJson = (json) =>
+      json.replace('"formatVersion":1', '"formatVersion":2,"formatVersion":1');
+    await expect(
+      journal.read(session, [reference(event)], signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+  });
+
+  it.each(["timeout", "denied"] as const)(
+    "clears the frame and withholds the prepared event when cleanup causes %s",
+    async (code) => {
+      const { journal, state } = await fixture();
+      const monotonicClock = vi.spyOn(performance, "now").mockReturnValue(0);
+      const now = Date.now();
+      const wallClock = vi.spyOn(Date, "now").mockReturnValue(now);
+      const fill = Buffer.prototype.fill;
+      let clearedFrame: Buffer | undefined;
+      vi.spyOn(Buffer.prototype, "fill").mockImplementation(function (
+        this: Buffer,
+        ...args
+      ) {
+        const isFrame =
+          this.length === sequenceBytes + plaintext.length &&
+          this.readUInt32BE(0) === input.sequence &&
+          this.subarray(sequenceBytes).equals(plaintext);
+        Reflect.apply(fill, this, args);
+        if (isFrame) {
+          clearedFrame = Buffer.from(this);
+          if (code === "timeout") monotonicClock.mockReturnValue(10_001);
+          else wallClock.mockReturnValue(4_000_000_000_000);
+        }
+        return this;
+      });
+
+      const preparing = journal.prepare(session, input, plaintext, signal());
+      await expect(preparing).rejects.toMatchObject({ code });
+      expect(clearedFrame).toEqual(
+        Buffer.alloc(sequenceBytes + plaintext.length),
+      );
+      expect(state.appends).toBe(0);
+    },
+  );
+
+  it.each(["timeout", "denied"] as const)(
+    "sends no append when serialization causes %s",
+    async (code) => {
+      const { journal, state } = await fixture();
+      const event = await journal.prepare(session, input, plaintext, signal());
+      const monotonicClock = vi.spyOn(performance, "now").mockReturnValue(0);
+      const now = Date.now();
+      const wallClock = vi.spyOn(Date, "now").mockReturnValue(now);
+      const stringify = JSON.stringify;
+      let serialized = false;
+      vi.spyOn(JSON, "stringify").mockImplementation((...args) => {
+        const json = stringify(...args);
+        const [value] = args;
+        if (
+          typeof value === "object" &&
+          value !== null &&
+          Object.hasOwn(value, "p_envelope")
+        ) {
+          serialized = true;
+          if (code === "timeout") monotonicClock.mockReturnValue(10_001);
+          else wallClock.mockReturnValue(4_000_000_000_000);
+        }
+        return json;
+      });
+
+      const appending = journal.append(session, event, signal());
+      await expect(appending).rejects.toMatchObject({ code });
+      expect(serialized).toBe(true);
+      expect(state.appends).toBe(0);
+    },
+  );
+
+  it.each(["timeout", "denied"] as const)(
+    "withholds the append receipt when confirmation processing causes %s",
+    async (code) => {
+      const { journal, rows, state } = await fixture();
+      const event = await journal.prepare(session, input, plaintext, signal());
+      const monotonicClock = vi.spyOn(performance, "now").mockReturnValue(0);
+      const now = Date.now();
+      const wallClock = vi.spyOn(Date, "now").mockReturnValue(now);
+      const parse = rowSchema.parse.bind(rowSchema);
+      const parseConfirmation = vi
+        .spyOn(rowSchema, "parse")
+        .mockImplementation((...args) => {
+          const row = parse(...args);
+          if (code === "timeout") monotonicClock.mockReturnValue(10_001);
+          else wallClock.mockReturnValue(4_000_000_000_000);
+          return row;
+        });
+
+      const appending = journal.append(session, event, signal());
+      await expect(appending).rejects.toMatchObject({ code });
+      expect(parseConfirmation).toHaveBeenCalledOnce();
+      expect(rows).toHaveLength(1);
+
+      parseConfirmation.mockRestore();
+      monotonicClock.mockRestore();
+      wallClock.mockRestore();
+      expect(await journal.confirm(session, event, signal())).toMatchObject({
+        payload_id: event.payloadId,
+      });
+      expect(state.appends).toBe(1);
+    },
+  );
+
+  it("rejects incomplete or substituted history", async () => {
+    const { journal, state } = await fixture();
+    const first = await journal.prepare(session, input, plaintext, signal());
+    const second = await journal.prepare(
+      session,
+      { sequence: 2, purpose: "checkpoint" },
+      plaintext,
+      signal(),
+    );
+    await journal.append(session, first, signal());
+    await journal.append(session, second, signal());
+    const refs = [first, second].map(reference);
+    const mutations = [
+      ([first]: Row[]) => [first],
+      ([first]: Row[]) => [first, first],
+      ([first, second]: Row[]) => [
+        { ...first, envelope: second.envelope },
+        second,
+      ],
+      ([first, second]: Row[]) => [{ ...first, company_id: otherId }, second],
+      ([first, second]: Row[]) => [{ ...first, extra: "unexpected" }, second],
+    ];
+    for (const mutation of mutations) {
+      state.transformPage = mutation;
+      const reading = journal.read(session, refs, signal());
+      await expect(reading).rejects.toMatchObject({
+        code: "unavailable",
+      });
+    }
+  });
+
+  it.each([
+    ["plain ID", '"id":', `"id":"${otherId}","id":`],
+    ["escaped ID", '"id":', `"i\\u0064":"${otherId}","id":`],
+    ["flag", '"is_anonymous":', '"is_anonymous":true,"is_anonymous":'],
+  ])("rejects a duplicate Auth %s", async (_name, member, duplicate) => {
+    const { journal, state, wrapped } = await fixture();
+    state.transformAuthJson = (json) => json.replace(member, duplicate);
+
+    await expect(
+      journal.prepare(session, input, plaintext, signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    expect(state.authReads).toBe(1);
+    expect(state.rpcRequests).toBe(0);
+    expect(wrapped).not.toHaveBeenCalled();
+  });
+
+  it("accepts valid Auth metadata with non-integer numbers", async () => {
+    const { journal, state } = await fixture();
+    state.transformAuthJson = (json) =>
+      `${json.slice(0, -1)},"user_metadata":{"fraction":0.5,"exponent":1e-7,"large":9007199254740993}}`;
+
+    await expect(
+      journal.prepare(session, input, plaintext, signal()),
+    ).resolves.toMatchObject(input);
+  });
+
+  it("checks the bearer and exact grant before key access", async () => {
+    const { journal, state, wrapped } = await fixture();
+    const event = { sequence: 1, purpose: "input" } as const;
+    const otherCompany = {
+      ...session,
+      run: { ...session.run, companyId: otherId },
+    };
+    const stale = {
+      ...session,
+      run: {
+        ...session.run,
+        membershipUpdatedAt: "2026-12-01T00:00:00.000000Z",
+      },
+    };
+    for (const input of [otherCompany, stale]) {
+      const preparing = journal.prepare(input, event, plaintext, signal());
+      await expect(preparing).rejects.toMatchObject({
+        code: "denied",
+      });
+    }
+    const forged = {
+      ...session,
+      accessToken: token({ ...claims, exp: 4_000_000_001 }),
+    };
+    const forgery = journal.prepare(forged, event, plaintext, signal());
+    await expect(forgery).rejects.toMatchObject({
+      code: "denied",
+    });
+    state.authDenied = true;
+    const denied = journal.prepare(session, event, plaintext, signal());
+    await expect(denied).rejects.toMatchObject({
+      code: "denied",
+    });
+    expect(wrapped).not.toHaveBeenCalled();
+    expect(state.appends).toBe(0);
+  });
+
+  it("authenticates the sequence and company key", async () => {
+    const { journal, state, wrapped, companyKeys } = await fixture();
+    const event = await journal.prepare(session, input, plaintext, signal());
+    const changed = { ...event, sequence: 2 };
+    const changedSequence = journal.append(session, changed, signal());
+    await expect(changedSequence).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    expect(state.appends).toBe(0);
+
+    await journal.append(session, event, signal());
+    const wrongKey = companyKeys.wrapCompanyKey(companyId, Buffer.alloc(32, 3));
+    wrapped.mockResolvedValue(wrongKey);
+    const reading = journal.read(session, [reference(event)], signal());
+    await expect(reading).rejects.toMatchObject({
+      code: "unavailable",
+      message: "The agent journal operation could not be verified.",
+    });
+  });
+
+  it("denies revocation before returning plaintext", async () => {
+    const { journal, state, wrapped } = await fixture();
+    const event = await journal.prepare(session, input, plaintext, signal());
+    await journal.append(session, event, signal());
+    const key = await wrapped(companyId, signal());
+    wrapped.mockImplementation(async () => {
+      state.revoked = true;
+      return key;
+    });
+    const reading = journal.read(session, [reference(event)], signal());
+    await expect(reading).rejects.toMatchObject({
+      code: "denied",
+    });
+  });
+
+  it("bounds a stalled key lookup and handles cancellation", async () => {
+    const { journal, state, wrapped } = await fixture(500);
+    const event = { sequence: 1, purpose: "checkpoint" } as const;
+    const controller = new AbortController();
+    controller.abort(new Error("Synthetic private reason"));
+    const cancelled = journal.prepare(
+      session,
+      event,
+      plaintext,
+      controller.signal,
+    );
+    await expect(cancelled).rejects.toMatchObject({
+      code: "cancelled",
+      message: "The agent journal operation was cancelled.",
+    });
+    expect(state.authReads).toBe(0);
+
+    wrapped.mockImplementation(() => new Promise(() => {}));
+    const timedOut = journal.prepare(session, event, plaintext, signal());
+    await expect(timedOut).rejects.toMatchObject({
+      code: "timeout",
+    });
+    expect(wrapped).toHaveBeenCalledOnce();
+    expect(wrapped.mock.calls[0]?.[1].aborted).toBe(true);
+    expect(state.appends).toBe(0);
+  });
+});
