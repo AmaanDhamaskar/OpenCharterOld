@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T66-checkpoint-protocol |
 | Base | milestone/M3 |
 | Depends on | T01, T52 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement only the internal graph saver and format over a private append and replay interface. Verify interrupt and restart with the pinned runtime. T27 owns encrypted storage integration and public exports.
 
 - in_review — PR #279 at ab501af. Hosted run 49707561381 passed. Independent review assigned. Verify pinned root-graph protocol, immutable parent and pending write order, plain data bounds, restart after failed appends and duplicate resume.
+
+- changes_requested — Round 1 on PR #279. Unresolved pauses can advance during replay. Runtime writes can arrive after node dispatch.
