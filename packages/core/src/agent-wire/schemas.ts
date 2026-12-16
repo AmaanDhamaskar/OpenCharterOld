@@ -1,0 +1,348 @@
+import { z } from "zod";
+import { agentRunRequestSchema } from "../agent-grants.ts";
+import { civilDateSchema, utcTimestampSchema } from "../company-record.ts";
+
+export const agentWireLimits = Object.freeze({
+  requestBytes: 8 * 1024,
+  frameBytes: 128 * 1024,
+  streamBytes: 256 * 1024,
+  frames: 4,
+});
+
+const id = z.guid().refine((value) => value === value.toLowerCase());
+const text = (limit: number) =>
+  z
+    .string()
+    .min(1)
+    .max(limit)
+    .refine(
+      (value) =>
+        value.trim().length > 0 &&
+        !value.includes("\0") &&
+        !/[\uD800-\uDFFF]/u.test(value),
+    );
+
+const revision = z
+  .string()
+  .regex(/^(?:0|[1-9][0-9]{0,18})$/u)
+  .refine((value) => value.length < 19 || value <= "9223372036854775807");
+const positiveInt = z.int().min(1).max(2_147_483_647);
+const binding = z.strictObject({
+  runId: id,
+  requestId: id,
+  run: agentRunRequestSchema.refine(({ kind }) => kind === "interactive"),
+});
+
+const ledgerQuestion = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("outstanding") }),
+  z.strictObject({ kind: z.literal("fully_diluted") }),
+  z.strictObject({ kind: z.literal("holder"), id: text(256) }),
+  z.strictObject({ kind: z.literal("class"), id: text(256) }),
+]);
+const ledgerSelection = {
+  revision,
+  asOf: civilDateSchema,
+  question: ledgerQuestion,
+};
+const closureSelection = {
+  obligationId: id,
+  obligationRevision: positiveInt,
+  evidence: z.strictObject({ document_id: id, document_version_id: id }),
+};
+const command = z.discriminatedUnion("task", [
+  z.strictObject({
+    task: z.literal("equity_cap_table"),
+    ...ledgerSelection,
+    output: z.enum(["answer", "record_summary"]),
+  }),
+  z.strictObject({ task: z.literal("equity_simulation"), question: text(600) }),
+  z.strictObject({
+    task: z.literal("vault_read"),
+    question: text(512),
+    output: z.enum(["answer", "record_summary"]),
+  }),
+  z.strictObject({
+    task: z.literal("compliance_obligations"),
+    question: text(512),
+  }),
+  z.strictObject({ task: z.literal("compliance_close"), ...closureSelection }),
+]);
+
+export const agentWireRequestSchema = z
+  .strictObject({ version: z.literal(1), binding, command })
+  .refine(({ binding, command }) => {
+    if (binding.run.task !== command.task) return false;
+    return (
+      command.task !== "equity_cap_table" ||
+      command.output === "answer" ||
+      command.question.kind === "outstanding" ||
+      command.question.kind === "fully_diluted"
+    );
+  });
+
+const ledgerEvidence = z
+  .strictObject({
+    companyId: id,
+    revision,
+    asOf: civilDateSchema,
+    lines: z
+      .array(
+        z.strictObject({
+          rowId: text(256),
+          ocfId: text(256),
+          objectType: z.string().max(100).regex(/^[A-Z_0-9]+$/u),
+          postedRevision: revision.refine((value) => value !== "0"),
+          position: positiveInt,
+          kind: z.enum(["answer", "replay"]),
+        }),
+      )
+      .min(1)
+      .max(128),
+  })
+  .refine(
+    ({ lines, revision }) =>
+      lines.some(({ kind }) => kind === "answer") &&
+      new Set(lines.map(({ rowId }) => rowId)).size === lines.length &&
+      lines.every(
+        ({ postedRevision }) => BigInt(postedRevision) <= BigInt(revision),
+      ),
+  );
+
+const amount = z.string().regex(/^(?:0|[1-9][0-9]{0,29})(?:\.[0-9]{1,12})?$/u);
+const shares = text(128).regex(/^[0-9]+(?:\.[0-9]+)?$/u);
+const ledger = z.strictObject({
+  value: z.discriminatedUnion("unit", [
+    z.strictObject({ unit: z.literal("shares"), shares }),
+    z.strictObject({
+      unit: z.literal("common-equivalent shares"),
+      shares,
+      basisClassId: text(256).nullable(),
+    }),
+  ]),
+  evidence: ledgerEvidence,
+  subjectLabel: text(200).optional(),
+});
+
+const span = {
+  documentId: id,
+  versionId: id,
+  title: text(512),
+  page: z.int().min(1).max(256),
+  quote: text(2048),
+  start: z.int().min(0).max(65535),
+  end: z.int().min(1).max(65536),
+  occurrence: z.int().min(1).max(65536),
+};
+const citation = z.strictObject(span);
+function exactSpan(span: z.infer<typeof citation>) {
+  const { start, end, quote, occurrence } = span;
+  return end - start === quote.length && occurrence <= start + 1;
+}
+
+const vault = z
+  .strictObject({
+    original: z.array(citation.refine(exactSpan)).min(1).max(8),
+    reviewed: z
+      .array(
+        z
+          .strictObject({
+            ...span,
+            field: z.string().max(32).regex(/^[A-Za-z]+$/u),
+            decisionId: id,
+            action: z.enum(["confirm", "correct"]),
+            reviewedValue: text(512),
+          })
+          .refine(exactSpan),
+      )
+      .max(32),
+  })
+  .refine(({ original, reviewed }) => {
+    const ids = new Set(reviewed.map(({ decisionId }) => decisionId));
+    return (
+      ids.size === reviewed.length &&
+      reviewed.every((review) =>
+        original.some(
+          (source) =>
+            source.documentId === review.documentId &&
+            source.versionId === review.versionId &&
+            source.page === review.page &&
+            source.start <= review.start &&
+            source.end >= review.end &&
+            source.quote.slice(
+              review.start - source.start,
+              review.end - source.start,
+            ) === review.quote,
+        ),
+      )
+    );
+  });
+
+const timing = z.enum(["pre-money", "post-money"]);
+const positive = amount.refine((value) => /[1-9]/u.test(value));
+const units = /^\d+$/u;
+const percent = /^\d{1,2}(?:\.\d+)?$/u;
+const financing = z
+  .strictObject({
+    cash: positive.nullable(),
+    valuation: positive.nullable(),
+    valuationBasis: timing.nullable(),
+    poolKind: z.enum(["fixed", "minimum"]).nullable(),
+    poolValue: amount.nullable(),
+    poolTiming: timing.nullable(),
+    leadCash: amount.nullable(),
+  })
+  .refine(
+    ({ poolKind, poolValue }) =>
+      poolKind === null ||
+      poolValue === null ||
+      (poolKind === "fixed" ? units : percent).test(poolValue),
+  );
+
+const result = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("ledger_answer"), ledger }),
+  z.strictObject({ kind: z.literal("vault_answer"), vault }),
+  z.strictObject({
+    kind: z.literal("obligations_answer"),
+    obligations: z
+      .array(
+        z.strictObject({
+          obligationId: id,
+          revision: positiveInt,
+          title: text(400),
+          dueOn: civilDateSchema,
+          status: z.enum(["open", "completed"]),
+        }),
+      )
+      .max(24),
+  }),
+  z.strictObject({
+    kind: z.literal("record_draft"),
+    ledger: ledger.nullable(),
+    vault: vault.nullable(),
+    partialSearch: z.boolean(),
+  }),
+  z.strictObject({
+    kind: z.literal("financing_draft"),
+    requiresConfirmation: z.literal(true),
+    proposal: financing,
+  }),
+  z
+    .strictObject({
+      kind: z.literal("pending_action"),
+      actionId: id,
+      effect: z.literal("close_obligation"),
+      proposedAt: utcTimestampSchema,
+      expiresAt: utcTimestampSchema,
+      ...closureSelection,
+    })
+    .refine(
+      ({ proposedAt, expiresAt }) =>
+        Date.parse(expiresAt) - Date.parse(proposedAt) === 86_400_000 &&
+        proposedAt.match(/\.(\d{1,6})/u)?.[1].padEnd(6, "0") ===
+          expiresAt.match(/\.(\d{1,6})/u)?.[1].padEnd(6, "0"),
+    ),
+  z.strictObject({
+    kind: z.literal("incomplete"),
+    reason: z.enum(["missing_evidence", "partial_record", "unsupported"]),
+    vault: vault.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("failure"),
+    code: z.enum(["denied", "cancelled", "timeout", "budget", "unavailable"]),
+  }),
+]);
+
+export const progressSteps = ["accepted", "working", "verifying"] as const;
+export const agentWireFrameSchema = z.strictObject({
+  version: z.literal(1),
+  binding,
+  sequence: z.int().min(0).max(agentWireLimits.frames - 1),
+  event: z.discriminatedUnion("type", [
+    z.strictObject({
+      type: z.literal("progress"),
+      step: z.enum(progressSteps),
+    }),
+    z.strictObject({ type: z.literal("final"), result }),
+  ]),
+});
+
+export type AgentWireRequest = z.infer<typeof agentWireRequestSchema>;
+export type AgentWireEvent = z.infer<typeof agentWireFrameSchema>["event"];
+
+export function matchesAgentBinding(
+  left: AgentWireRequest["binding"],
+  right: AgentWireRequest["binding"],
+): boolean {
+  const a = left.run;
+  const b = right.run;
+  return (
+    left.runId === right.runId &&
+    left.requestId === right.requestId &&
+    a.companyId === b.companyId &&
+    a.userId === b.userId &&
+    a.membershipId === b.membershipId &&
+    a.membershipUpdatedAt === b.membershipUpdatedAt &&
+    a.kind === b.kind &&
+    a.workspace === b.workspace &&
+    a.task === b.task
+  );
+}
+
+export function matchesAgentEvent(
+  request: AgentWireRequest,
+  event: AgentWireEvent,
+) {
+  if (event.type === "progress") return true;
+  const { result } = event;
+  const { command, binding } = request;
+  const matchesLedger = (read: z.infer<typeof ledger>) =>
+    command.task === "equity_cap_table" &&
+    read.evidence.companyId === binding.run.companyId &&
+    read.evidence.revision === command.revision &&
+    read.evidence.asOf === command.asOf &&
+    (read.value.unit === "common-equivalent shares") ===
+      (command.question.kind === "fully_diluted");
+
+  switch (result.kind) {
+    case "failure":
+      return true;
+    case "incomplete":
+      return (
+        !result.vault ||
+        (command.task === "vault_read" && result.reason === "partial_record")
+      );
+    case "ledger_answer":
+      return (
+        command.task === "equity_cap_table" &&
+        command.output === "answer" &&
+        matchesLedger(result.ledger)
+      );
+    case "vault_answer":
+      return command.task === "vault_read" && command.output === "answer";
+    case "obligations_answer":
+      return command.task === "compliance_obligations";
+    case "financing_draft":
+      return command.task === "equity_simulation";
+    case "record_draft":
+      return (
+        (command.task === "equity_cap_table" &&
+          command.output === "record_summary" &&
+          !result.vault &&
+          !result.partialSearch &&
+          (!result.ledger || matchesLedger(result.ledger))) ||
+        (command.task === "vault_read" &&
+          command.output === "record_summary" &&
+          !result.ledger &&
+          (!result.partialSearch || !!result.vault))
+      );
+    case "pending_action":
+      return (
+        command.task === "compliance_close" &&
+        result.obligationId === command.obligationId &&
+        result.obligationRevision === command.obligationRevision &&
+        result.evidence.document_id === command.evidence.document_id &&
+        result.evidence.document_version_id ===
+          command.evidence.document_version_id
+      );
+  }
+}

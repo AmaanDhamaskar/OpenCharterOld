@@ -1,0 +1,58 @@
+# Private assistant wire protocol v1
+
+The web server and private worker exchange a strict JSON request and a UTF-8 stream of
+newline-delimited JSON frames. Use `encodeAgentRequest`, `parseAgentRequest`,
+`encodeAgentFrame` and `readAgentStream` from `@opencharter/core`. Use the supplied encoder
+on both sides. The decoder requires JSON.stringify spelling, one LF per frame and no BOM.
+Malformed UTF-8, duplicate JSON members, extra fields and unsupported versions fail closed.
+
+## Request and authority
+
+The request carries `version: 1`, `binding: { runId, requestId, run }` and a tagged
+`command`. The binding carries the trusted T02 interactive run, including company, actor,
+membership UUID and six-digit UTC membership version, workspace and exact task. Use a
+server-generated request UUID for each submission and preserve it for an exact retry.
+Resolve identity, membership, task and resource scope using the verified session and current
+record. Authenticate the private transport and rederive the live grant independently on the
+worker. The request is a description of the selected run and establishes no authority.
+[Run grants](agent-grants.md) · [Run authority](agent-run-authority.md)
+
+A capitalization command pins the ledger revision, cutoff and typed question. Holder and
+class IDs come from authorized selections. Vault and obligations commands carry a bounded
+question. Financing carries the explicitly submitted question. Build model messages through
+T05 with labelled text and opaque source handles. Keep the wire envelope, run binding,
+trusted identifiers and closure selection on the server.
+[Input boundary](agent-inputs.md)
+
+A closure command carries the deliberate obligation selection, displayed revision and exact
+evidence document and version. Validate provenance and current access and use the T13
+proposal path. An exact receipt can end the stream in `pending_action`. Later decisions and
+execution require their own authorized paths.
+[Closure proposals](agent-actions.md)
+
+## Stream and presentation
+
+Frames echo the exact request binding and use consecutive sequences from zero. Progress begins
+with `accepted` and may advance through `working` and `verifying`. A failure may end a stream
+before progress. Exactly one final frame ends the stream. The decoder yields progress as it
+arrives and holds the final outcome until a clean EOF. A truncated stream, wrong binding,
+invalid order or trailing bytes fails with `invalid_stream`. Pass an `AbortSignal` to cancel
+the read. Cancellation fails with `cancelled` and withholds any buffered result.
+Use the route's deadline to bound how long it can wait for EOF.
+
+Final results carry verified ledger bundles, exact vault spans and review decisions, typed
+obligation facts, drafts, a pending receipt, an incomplete reason or a fixed failure code.
+Financing terms always require confirmation. Render all source strings as escaped text,
+including quotes containing literal markup or URLs. Build links only from verified typed
+citation fields and reauthorize at navigation. Recheck live authority before releasing data.
+Project events for the browser and keep the private envelope server-side. The protocol checks
+correlation, task and framing. The authenticated transport and reader or proposal adapters
+verify sender identity, evidence and receipt provenance.
+[Ledger answers](agent-ledger-answers.md) · [Vault answers](agent-vault-answers.md) · [Drafts](agent-drafts.md)
+
+The request limit is 8 KiB, each frame allows 128 KiB before LF, and the entire stream
+allows 256 KiB including delimiters. The frame count and evidence lists also have fixed
+bounds. Route deadlines, transport authentication and access checks are configured in the
+integrations. This module adds no settings, dependencies or credentials. It uses standard
+Node.js 24 and browser UTF-8 and stream APIs and existing Zod 4.6.7 (MIT). OpenCharter code
+uses AGPL-3.0-or-later. Tests use fictional data and no providers.
