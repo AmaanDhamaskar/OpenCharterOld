@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T36-worker-run-inputs |
 | Base | milestone/M3 |
 | Depends on | T17, T23, T24, T25, T63, T64, T65 |
@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Bind scoped Equity reads, T64 and T65 for interactive skills. Keep to worker readers without changing package exports. Use type-only contracts and exercise actual skills in tests. T75 owns the independent real Compliance gateway run.
 
 - in_review — PR #290 at 1c91846. Hosted run 49720946987 passed. Independent review assigned. Round 1 verifies the grant-bound reads, exact citations and row-limit handling. The expanded tests include all three skills and fixtures.
+
+- changes_requested — Round 1 on PR #290. Queued fix 1 for a missing final run check after Core’s Equity confirmation. Verify no citations are released if the run becomes terminal during the last head and membership reads.
