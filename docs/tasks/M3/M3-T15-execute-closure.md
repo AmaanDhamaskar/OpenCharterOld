@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Exclusive migration 04500. Enforce one execution per exact approval with fresh checks under lock, durable evidence and a committed retry receipt. Include the related docs/agent-decisions.md clarification from the T14 review about stale retries.
 
 - in_review — PR #278 at 05b0638. Hosted run 49705314418 passed. Independent review assigned. Check authorization under locks, expiry, time of use, effect and event atomicity, receipts, direct denials and journal RLS.
+
+- in_review — APPROVE. Hosted run 49705314418 passed. Round 1 approved. Migration 04500 passed direct denials and rollback tests. Exact retries return the original execution receipt without another closure. T16 exercises contention.
