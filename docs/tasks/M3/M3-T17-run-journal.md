@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T17-run-journal |
 | Base | milestone/M3 |
 | Depends on | T08, T12 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Implement the private worker journal against the T08 interactive RPCs with T04 encryption, exact grant and session verification and durable replay checks.
 
 - in_review — PR #263 at c7bf80d. Hosted run 49681415124 passed. Independent review assigned. Check verified interactive grants, scoped encryption, committed receipts and readback with expected references. T59 and T60 cover cold starts.
+
+- changes_requested — Round 1 on PR #263. Reject duplicate keys and inexact numeric bindings before parsing. Check expiry and deadline immediately before dispatch. Fix 1 queued behind T24.
