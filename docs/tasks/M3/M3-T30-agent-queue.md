@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at f4062d1. Add rollback regressions for unacknowledged fourth expiry and loss of the distinct reviewer's grant. Link decision 0021 in both related docs/ARCHITECTURE.md passages.
 
 - in_review — PR #283 at aa2b6a5. Hosted run 49712916532 passed. Independent review assigned. Round 2 covers the full queue, fourth lease expiry without settlement, loss of reviewer authority and architecture decision 0021.
+
+- in_review — APPROVE. Hosted run 49712916532 passed. Round 2 approved. Migration 04600 binds tenant, run and current grants to expiring leases. T67 tests concurrent claims. T68 fences effects. T71 handles enrollment before T31.
