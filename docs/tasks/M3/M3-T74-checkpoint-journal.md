@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T74-checkpoint-journal |
 | Base | milestone/M3 |
 | Depends on | T17, T60, T66 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate encrypted persistence from T27’s graph invocation, per-run serialization across workers and graph restart proof.
+
+- in_progress — Implement authenticated encrypted storage for T66 using T17 and T60. Keep package API changes and graph serialization for T27.
