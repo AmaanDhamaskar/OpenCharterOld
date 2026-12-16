@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T74-checkpoint-journal |
 | Base | milestone/M3 |
 | Depends on | T17, T60, T66 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #291 at 469290a. Hosted run 49722948407 passed. Independent review assigned. Round 1 covers stable authenticated recovery, identical sealed retry and full-journal limits before append.
 
 - in_review — APPROVE. Hosted run 49722948407 passed. Round 1 approved. Recovery validates the full authenticated prefix and bounds before append. An ambiguous dispatch retries only the identical seal. Delegated timeouts can surface as cancellations.
+
+- done — PR #291 squash-merged at b4f9870. Round 1 approved. Recovery validates the full authenticated prefix and bounds before append. An ambiguous dispatch retries only the identical seal. Delegated timeouts can surface as cancellations.
