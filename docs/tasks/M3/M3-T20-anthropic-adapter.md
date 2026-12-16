@@ -72,3 +72,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Revised task assigned on PR #266 at f2cbe21. Enforce a total of at most 16 unions in the normalized request and test both sides of the limit.
 
 - in_review — PR #266 at 3dc70cc. Hosted run 49695760472 passed. Independent review assigned. Round 4 on the revised task checks the total normalized union limit and previous schema regressions.
+
+- in_review — APPROVE. Hosted run 49695760472 passed. Round 4 approved. Checks all normalized schema unions before dispatch, strict replies and guarded usage. Verify the configured Anthropic route at deployment.
