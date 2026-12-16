@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T26-action-worker |
 | Base | milestone/M3 |
 | Depends on | T12, T15, T68 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Use the exact T68 fenced worker procedure that delegates to T15. Verify a committed receipt independently before releasing any result. No unfenced fallback.
 
 - in_progress — Integrate T68 resolution, fenced execution and independent durable receipt checks using the actual T15 shape. Keep to worker agent/actions. T77 is separate run serialization.
+
+- in_review — PR #292 at f31f2a7. Hosted run 49724206256 passed. Independent review assigned. Verify lease binding, committed execution and lost-response recovery.
