@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T50-agent-audit-view |
 | Base | milestone/M3 |
-| Depends on | T17, T38, T43, T45 |
+| Depends on | T17, T38, T43, T45, T60 |
 | Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Make durable run provenance useful to authorized users.
+
+- todo — Also depends on M3-T60. Supply a verified starting point to the graph and history viewer after restart.

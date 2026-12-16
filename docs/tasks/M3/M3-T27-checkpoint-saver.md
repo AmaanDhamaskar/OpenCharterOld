@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T27-checkpoint-saver |
 | Base | milestone/M3 |
-| Depends on | T01, T17, T52 |
+| Depends on | T01, T17, T52, T60 |
 | Requirements | AG-1, AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -43,3 +43,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Use tenant-bound storage that already has RLS and encrypted payloads.
 
 - todo — Use the T52 tracing guard and test ambient tracing denial before invoking a model or graph, including after resume.
+
+- todo — Also depends on M3-T60. Supply a verified starting point to the graph and history viewer after restart.

@@ -355,6 +355,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T56](M3/M3-T56-sweep-budget.md) | Meter optional sweep explanations under a live lease | todo | `task/M3-T56-sweep-budget` | 0 | Explanation calls by scheduled workers must share T10 accounting without an interactive session. |
 | [M3-T57](M3/M3-T57-sweep-facts.md) | Restrict sweep reads to current eligible evidence | todo | `task/M3-T57-sweep-facts` | 0 | T37 needs bounded service reads for sweeps with no user bearer. |
 | [M3-T58](M3/M3-T58-job-adapters.md) | Connect encrypted history and spend controls to fenced jobs | todo | `task/M3-T58-job-adapters` | 0 | Reuse interactive safety checks and avoid saving user sessions for background jobs. |
+| [M3-T59](M3/M3-T59-journal-manifest.md) | Discover committed journal entries for restart | todo | `task/M3-T59-journal-manifest` | 0 | The T08 encrypted event reader cannot establish the last expected sequence after process loss. T17 requires independently verified descriptors for omission checks. |
+| [M3-T60](M3/M3-T60-journal-recovery.md) | Verify complete history after worker restart | todo | `task/M3-T60-journal-recovery` | 0 | Supply a verified starting point to the graph and history viewer after restart. |
 
 ## Local verification environment
 

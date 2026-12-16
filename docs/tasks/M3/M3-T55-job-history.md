@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T55-job-history |
 | Base | milestone/M3 |
-| Depends on | T08, T30, T31, T32 |
+| Depends on | T08, T30, T31, T32, T59 |
 | Requirements | AG-3, AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Interactive history requires a live user session. Background work needs independently checked lease authority.
+
+- todo — Also depends on M3-T59. The T08 encrypted event reader cannot establish the last expected sequence after process loss. T17 requires independently verified descriptors for omission checks.

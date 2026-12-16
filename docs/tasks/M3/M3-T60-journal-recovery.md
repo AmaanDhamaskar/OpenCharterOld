@@ -1,0 +1,42 @@
+# M3-T60 Verify complete history after worker restart
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T60-journal-recovery |
+| Base | milestone/M3 |
+| Depends on | T17, T59 |
+| Requirements | AG-1, AG-5, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Let a fresh worker recover the expected event descriptors without persisting a user session, key or plaintext checkpoint.
+
+## Scope
+
+Worker journal modules, tests and docs/agent-journal.md. Use T59 metadata and T17 authenticated reads. No public transport or graph code.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Derive descriptors only from the current authorized journal manifest. Verify sequence continuity, run and grant, payload UUID and purpose, page completeness, stable prefix and the final committed head. Authenticate recovered ciphertext using trusted context. Bound the total work and time, with explicit failure on excessive or inconsistent history.
+- [ ] Exercise a fresh worker with no prior receipts, empty and multipage history, lost append response, truncated or swapped replies, intervening appends, revocation, timeout, cancellation and wrong keys. Reject incomplete state without silently resuming from an older checkpoint. Document the integration for T27 and T50.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Supply a verified starting point to the graph and history viewer after restart.
