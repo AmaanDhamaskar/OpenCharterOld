@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T20-anthropic-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -70,3 +70,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I checked f2cbe21. Nested and sibling unions have no shared counter, including unions generated from mixed literals. Queue a request-wide bound on PR #266. Direct access to provider docs was unavailable, so enforce 16 as a conservative adapter limit pending deployment verification.
 
 - changes_requested — Revised task assigned on PR #266 at f2cbe21. Enforce a total of at most 16 unions in the normalized request and test both sides of the limit.
+
+- in_review — PR #266 at 3dc70cc. Hosted run 49695760472 passed. Independent review assigned. Round 4 on the revised task checks the total normalized union limit and previous schema regressions.
