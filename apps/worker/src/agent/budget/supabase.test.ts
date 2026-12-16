@@ -47,7 +47,7 @@ const session = {
   runId,
   accessToken,
 };
-const providerCredential = "synthetic provider credential";
+const providerCredential = "synthetic-provider-credential";
 const prompt = "synthetic private prompt";
 const settings = readModelSettings({
   LLM_ENABLED: "1",
