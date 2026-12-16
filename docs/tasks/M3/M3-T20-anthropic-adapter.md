@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T20-anthropic-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -74,3 +74,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #266 at 3dc70cc. Hosted run 49695760472 passed. Independent review assigned. Round 4 on the revised task checks the total normalized union limit and previous schema regressions.
 
 - in_review — APPROVE. Hosted run 49695760472 passed. Round 4 approved. Checks all normalized schema unions before dispatch, strict replies and guarded usage. Verify the configured Anthropic route at deployment.
+
+- done — PR #266 squash-merged at 5105ed8. Round 4 approved. Checks all normalized schema unions before dispatch, strict replies and guarded usage. Verify the configured Anthropic route at deployment.
