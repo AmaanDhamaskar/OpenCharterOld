@@ -4,13 +4,18 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 fail() { echo "$*" >&2; exit 1; }
-[[ $# -eq 0 ]] || fail 'Usage: bash scripts/db/agent_run_authority_race.sh'
-
-migration=supabase/migrations/20261201004200_agent_budget.sql
-[[ -f "$migration" ]] || fail 'The agent budget migration is missing.'
+suite=${1:-}
+if [[ $# -eq 0 ]]; then
+  migration=supabase/migrations/20261201004200_agent_budget.sql
+elif [[ $# -eq 1 && "$suite" == --actions ]]; then
+  migration=supabase/migrations/20261201004500_agent_closure.sql
+else
+  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions]'
+fi
+[[ -f "$migration" ]] || fail 'The final migration for this race suite is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
 local_docker=(docker --host unix:///var/run/docker.sock)
-"${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail 'The pinned local Supabase Postgres image is required.'
+timeout --kill-after=2s 10s "${local_docker[@]}" image inspect "$image" >/dev/null 2>&1 || fail 'The pinned local Supabase Postgres image is required.'
 
 work=$(mktemp -d)
 container=''
@@ -19,7 +24,8 @@ contender_pid=''
 cleanup() {
   local status=$?
   exec 3>&-
-  if [[ -n "$container" ]] && ! "${local_docker[@]}" rm --force --volumes "$container" >/dev/null 2>&1; then
+  if [[ -s "$work/container-id" ]]; then container=$(<"$work/container-id"); fi
+  if [[ -n "$container" ]] && ! timeout --kill-after=2s 15s "${local_docker[@]}" rm --force --volumes "$container" >/dev/null 2>&1; then
     echo 'Could not remove the disposable agent run test container.' >&2
     status=1
   fi
@@ -33,7 +39,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # The fixture database has no network, published ports, or external connection settings.
-container=$("${local_docker[@]}" run --pull=never --detach --network=none --log-driver=none --user postgres \
+container=$(timeout --kill-after=2s 20s "${local_docker[@]}" run --pull=never --detach --cidfile "$work/container-id" \
+  --network=none --log-driver=none --user postgres \
   --tmpfs /tmp:rw,nosuid,nodev,size=300m,mode=1777 --entrypoint /bin/sh "$image" -ec '
     initdb -D /tmp/agent-run-test -E UTF8 --locale=C -U postgres --auth-local=trust --auth-host=reject >/dev/null
     exec postgres -D /tmp/agent-run-test -k /tmp -c listen_addresses="" -c shared_buffers=32MB \
@@ -43,7 +50,8 @@ container=$("${local_docker[@]}" run --pull=never --detach --network=none --log-
 sql() {
   local session=$1
   shift
-  "${local_docker[@]}" exec -i -u postgres "$container" env PGAPPNAME="$session" PGCONNECT_TIMEOUT=5 \
+  timeout --kill-after=2s 70s "${local_docker[@]}" exec -i -u postgres "$container" \
+    env PGAPPNAME="$session" PGCONNECT_TIMEOUT=5 \
     psql -XqAtw -h /tmp -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"
 }
 
@@ -90,15 +98,6 @@ values
 SQL
 } 2>/dev/null | sql setup >/dev/null 2>&1 || fail 'Could not migrate or seed the disposable agent run database.'
 
-member_claims="select set_config('request.jwt.claims', jsonb_build_object(
-  'sub', md5('member')::uuid, 'role', 'authenticated', 'is_anonymous', false,
-  'session_id', md5('member-session')::uuid)::text, true);"
-create_run="public.create_agent_run(md5('tenant')::uuid, md5('member')::uuid,
-  md5('member-grant')::uuid, '2026-01-01T00:00:00Z', 'compliance', 'compliance_obligations', md5('request')::uuid)"
-
-sql creator -c "begin; $member_claims set local role authenticated; select run_id from $create_run; rollback;" >/dev/null 2>&1 ||
-  fail 'The exact synthetic grant could not create a run in the rollback check.'
-
 start_writer() {
   local writer=$1 setup=$2 message=$3 attempt
   mkfifo "$work/$writer.in"
@@ -130,6 +129,20 @@ SQL
   done
   fail "$message"
 }
+
+if [[ "$suite" == --actions ]]; then
+  source scripts/db/agent_action_race_cases.sh
+  exit
+fi
+
+member_claims="select set_config('request.jwt.claims', jsonb_build_object(
+  'sub', md5('member')::uuid, 'role', 'authenticated', 'is_anonymous', false,
+  'session_id', md5('member-session')::uuid)::text, true);"
+create_run="public.create_agent_run(md5('tenant')::uuid, md5('member')::uuid,
+  md5('member-grant')::uuid, '2026-01-01T00:00:00Z', 'compliance', 'compliance_obligations', md5('request')::uuid)"
+
+sql creator -c "begin; $member_claims set local role authenticated; select run_id from $create_run; rollback;" >/dev/null 2>&1 ||
+  fail 'The exact synthetic grant could not create a run in the rollback check.'
 
 # Pause after the revoker's first lock, before it can reach the membership.
 start_writer revoker "select id from public.companies where id = md5('tenant')::uuid for update;" \

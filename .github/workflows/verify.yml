@@ -58,6 +58,9 @@ jobs:
           bash scripts/db/holder_mapping_races.sh
       - name: Test concurrent run authority, history and model reservations
         run: bash scripts/db/agent_run_authority_race.sh
+      - name: Test concurrent action execution and authority changes
+        timeout-minutes: 4
+        run: bash scripts/db/agent_run_authority_race.sh --actions
 
   secrets:
     runs-on: ubuntu-24.04
