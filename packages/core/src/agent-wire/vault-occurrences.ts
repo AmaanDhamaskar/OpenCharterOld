@@ -111,7 +111,8 @@ function overlapPeriods(quote: string, lastStart: number) {
   }
 
   const ranges: PeriodRange[] = [];
-  for (let index = 0; index < periods.length; ) {
+  let index = 0;
+  while (index < periods.length) {
     const first = periods[index++];
     let last = first;
     const step = index < periods.length ? periods[index] - first : 1;
