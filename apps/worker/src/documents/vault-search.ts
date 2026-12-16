@@ -31,10 +31,11 @@ const segmenter = new Intl.Segmenter("en", { granularity: "word" });
 const overlapUnits = 128;
 const minimumAdvance = 1_024;
 
-function* pagePassages(
+export function* pagePassages(
   page: number,
   text: string,
   receipt: TextReceipt,
+  onSkipped?: () => void,
 ): Iterable<RankingPassage> {
   const segments = segmenter.segment(text);
   let start = 0;
@@ -45,6 +46,7 @@ function* pagePassages(
     if (end === start && next) {
       // This single segment exceeds the ranker's passage limit. Splitting it
       // would turn a fragment of a long word into a false match.
+      onSkipped?.();
       start += next.segment.length;
       continue;
     }
@@ -65,7 +67,7 @@ function* pagePassages(
   }
 }
 
-function openPages(
+export function openSearchPages(
   receipt: TextReceipt,
   companyKeys: Pick<CompanyKeyWrapper, "unwrapCompanyKey">,
 ) {
@@ -95,7 +97,7 @@ function openPages(
   }
 }
 
-function toResult(
+export function toSearchResult(
   { source, text, matches, score }: RankedPassage,
   title: string,
 ): VaultSearchResult {
@@ -149,7 +151,7 @@ export function createVaultSearchHandler(
         for (const result of ranked.results) {
           const title = titles.get(result.source.documentId);
           if (title === undefined) return false;
-          results.push(toResult(result, title));
+          results.push(toSearchResult(result, title));
         }
         batch = [];
         return true;
@@ -170,7 +172,7 @@ export function createVaultSearchHandler(
         signal.throwIfAborted();
         titles.set(document_id, text.data.title);
 
-        for (const page of openPages(text.data, companyKeys)) {
+        for (const page of openSearchPages(text.data, companyKeys)) {
           for (const passage of pagePassages(page.page, page.text, text.data)) {
             batch.push(passage);
             if (
