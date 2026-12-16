@@ -9,8 +9,10 @@ if [[ $# -eq 0 ]]; then
   migration=supabase/migrations/20261201004200_agent_budget.sql
 elif [[ $# -eq 1 && "$suite" == --actions ]]; then
   migration=supabase/migrations/20261201004500_agent_closure.sql
+elif [[ $# -eq 1 && "$suite" == --jobs ]]; then
+  migration=supabase/migrations/20261201004600_agent_jobs.sql
 else
-  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions]'
+  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs]'
 fi
 [[ -f "$migration" ]] || fail 'The final migration for this race suite is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
@@ -132,6 +134,9 @@ SQL
 
 if [[ "$suite" == --actions ]]; then
   source scripts/db/agent_action_race_cases.sh
+  exit
+elif [[ "$suite" == --jobs ]]; then
+  source scripts/db/agent_job_race_cases.sh
   exit
 fi
 
