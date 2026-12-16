@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T36-worker-run-inputs |
 | Base | milestone/M3 |
 | Depends on | T17, T23, T24, T25, T63, T64, T65 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #290. Queued fix 1 for a missing final run check after Core’s Equity confirmation. Verify no citations are released if the run becomes terminal during the last head and membership reads.
 
 - changes_requested — Fix 1 assigned at 1c91846. Require a final current run check after the last Equity head and membership confirmation under the same cancellation and deadline. Test a run ending during the final checks with no release.
+
+- in_review — PR #290 at a45fa4f. Hosted run 49724389391 passed. Independent review assigned. Round 2 verifies a last run check following Core’s Equity confirmation.
