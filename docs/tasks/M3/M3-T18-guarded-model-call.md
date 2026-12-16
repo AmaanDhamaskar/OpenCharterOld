@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T18-guarded-model-call |
 | Base | milestone/M3 |
 | Depends on | T10, T12, T54 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T54. T06 configures run limits. T09 requires independent worst-case billing evidence for a single provider attempt.
 
 - in_progress — Implement the T10 reservation and settlement protocol against an injected private database interface with exact receipt validation. T62 supplies authenticated HTTP. Map invalid reports to halted, preserve usage on denied output and require T54 evidence.
+
+- in_review — PR #274 at 24da25d. Hosted run 49698987895 passed. Independent review assigned. Verify T10 receipts and provider handling across timeouts, denials and invalid usage. T62 owns the production HTTP binding.
