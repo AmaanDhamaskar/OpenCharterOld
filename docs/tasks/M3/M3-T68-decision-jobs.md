@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T68-decision-jobs |
 | Base | milestone/M3 |
 | Depends on | T14, T15, T30 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — The user session may end before the worker resumes. A committed decision must be recoverable independently of the browser. Keep the effect behind the exact T15 approval.
+
+- in_progress — Own migration 04650. Bind queued decisions and execution to the exact current lease and review, preserve T15 receipts and direct denials. Update affected isolated fixtures for the new producer.
