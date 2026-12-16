@@ -28,6 +28,8 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] Bound the entire final normalized wire schema to 16 union nodes per request. Include unions synthesized from mixed literals or type arrays and unions nested within arrays, objects and branches. Count actual schema nodes independently of property names. Retain local output validation.
+- [ ] Test 16 accepted and 17 denied with no network access on denial. Exercise nested and generated unions, document the supported limit and preserve the previous schema value and depth regressions.
 - [ ] Verify current official API and chat interface. Preserve the trusted system channel and labelled data, validate a single structured answer and provider usage including cached tokens. Cap generation and reject unexpected tools, incomplete stops and unknown content. Enforce exact provider origin, credentials, no external tracing or retries and cancellation.
 - [ ] Test mocked request shape, invalid configuration, output injection, version and usage errors, malformed content, timeouts and sanitization. Document the supported Anthropic settings.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
@@ -64,3 +66,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #266 at f2cbe21. Hosted run 49691228356 passed. Independent review assigned. Round 3 checks keyword values and depth before dispatch. PR metadata uses an earlier base. Verified b740059 descends from it with no adapter overlap.
 
 - changes_requested — Round 3 on PR #266. The schema normalizer has no request-wide union cap.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I checked f2cbe21. Nested and sibling unions have no shared counter, including unions generated from mixed literals. Queue a request-wide bound on PR #266. Direct access to provider docs was unavailable, so enforce 16 as a conservative adapter limit pending deployment verification.
