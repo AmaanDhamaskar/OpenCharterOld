@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T05-agent-input-boundary |
 | Base | milestone/M3 |
 | Depends on | T02, T12 |
@@ -49,3 +49,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #259 at 9517101. Hosted run 49677959181 passed. Independent review assigned. Review immutable grants, untrusted input isolation, output validation and evidence handles.
 
 - in_review — APPROVE. Hosted run 49677959181 passed. Round 1 approved. Verified fixed instructions, grants, evidence handles and scoped read and draft outputs. Trusted adapters must authorize and classify projections.
+
+- done — PR #259 squash-merged at 97c0ba1. Round 1 approved. Verified fixed instructions, grants, evidence handles and scoped read and draft outputs. Trusted adapters must authorize and classify projections.
