@@ -27,7 +27,8 @@ const scopeSchema = z.strictObject({
   membershipUpdatedAt: z.string().max(27),
   workspace: workspaceScopeSchema,
 });
-const eligible = {
+const sourceBinding = {
+  workspace: workspaceScopeSchema,
   privileged: z.literal(false),
   sealed: z.literal(false),
 };
@@ -41,7 +42,7 @@ const accessReceipt = z.strictObject({
     .pipe(
       z.array(
         reviewRequestSchema.extend({
-          ...eligible,
+          ...sourceBinding,
           current: z.literal(true),
           status: z.literal("ready"),
         }),
@@ -65,7 +66,7 @@ const searchReceipt = z.strictObject({
 });
 const pageReceipt = z.strictObject({
   scope: scopeSchema,
-  ...eligible,
+  ...sourceBinding,
   review: reviewResponseSchema,
 });
 
@@ -131,8 +132,10 @@ async function checkAccess(
     !!current &&
     !!parseAgentToolCall(current, { tool: "read_vault", input: { query } }) &&
     result.data.sources.length === pages.length &&
-    result.data.sources.every((source, index) =>
-      matchesPage(source, pages[index]),
+    result.data.sources.every(
+      (source, index) =>
+        source.workspace === scope.workspace &&
+        matchesPage(source, pages[index]),
     )
   );
 }
@@ -258,6 +261,7 @@ export async function answerVaultQuestion(
       return unavailable();
     }
     const { window, partial } = result.data;
+    const { nextAfterDocumentId } = window;
     if (
       result.data.query !== query ||
       !matchesVaultSearchResponse(window, { query }, scope)
@@ -267,8 +271,12 @@ export async function answerVaultQuestion(
 
     const targets = new Map<string, Page>();
     const documentsByVersion = new Map<string, string>();
+    const candidates = new Set<string>();
+    // The continuation identifies the final candidate, even without a hit.
+    if (nextAfterDocumentId !== null) candidates.add(nextAfterDocumentId);
     for (const { source } of window.results) {
       const { documentId, versionId, page } = source;
+      candidates.add(documentId);
       const document = documentsByVersion.get(versionId);
       if (document && document !== documentId) return unavailable();
       documentsByVersion.set(versionId, documentId);
@@ -277,6 +285,8 @@ export async function answerVaultQuestion(
         Object.freeze({ documentId, versionId, page }),
       );
     }
+
+    if (candidates.size > searchBudget.documents) return unavailable();
 
     const pages = Object.freeze([...targets.values()]);
     if (!(await checkAccess(readers, grant, scope, query, pages, signal))) {
@@ -289,7 +299,11 @@ export async function answerVaultQuestion(
       const result = pageReceipt.safeParse(
         await readers.readPage(scope, page, signal),
       );
-      if (!result.success || !matchesScope(scope, result.data.scope)) {
+      if (
+        !result.success ||
+        !matchesScope(scope, result.data.scope) ||
+        result.data.workspace !== scope.workspace
+      ) {
         return unavailable();
       }
 
@@ -316,7 +330,7 @@ export async function answerVaultQuestion(
     signal.throwIfAborted();
 
     const format = "plain_text" as const;
-    if (partial || window.nextAfterDocumentId !== null) {
+    if (partial || nextAfterDocumentId !== null) {
       return {
         status: "incomplete" as const,
         message: "The document search was partial.",

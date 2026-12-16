@@ -27,7 +27,16 @@ const authority = {
 };
 const request = { ...scope, kind: "interactive", task: "vault_read" };
 const call = { tool: "read_vault", input: { query: "Fee" } };
-const eligible = { privileged: false, sealed: false };
+const sourceBinding = {
+  workspace: scope.workspace,
+  privileged: false,
+  sealed: false,
+};
+const readySource = {
+  ...sourceBinding,
+  current: true,
+  status: "ready",
+};
 const quote = "Fee 🧪: USD 100";
 const text = quote + "\n" + quote;
 const start = text.lastIndexOf(quote);
@@ -84,9 +93,7 @@ function fixture() {
     authority,
     sources: pages.map((page) => ({
       ...page,
-      ...eligible,
-      current: true,
-      status: "ready",
+      ...readySource,
     })),
   });
   const readers = {
@@ -96,7 +103,7 @@ function fixture() {
       .mockResolvedValue({ scope, query: "Fee", partial: false, window }),
     readPage: vi
       .fn<VaultAnswerReaders["readPage"]>()
-      .mockResolvedValue({ scope, ...eligible, review }),
+      .mockResolvedValue({ scope, ...sourceBinding, review }),
   };
   return {
     readers,
@@ -158,7 +165,7 @@ describe("vault answers", () => {
       const { readers, run } = fixture();
       readers.readPage.mockResolvedValue({
         scope,
-        ...eligible,
+        ...sourceBinding,
         review: { ...review, decisions },
       });
       expect(await run()).toMatchObject({
@@ -193,7 +200,7 @@ describe("vault answers", () => {
     });
     readers.readPage.mockResolvedValue({
       scope,
-      ...eligible,
+      ...sourceBinding,
       review: {
         ...review,
         pageText: injection,
@@ -244,7 +251,7 @@ describe("vault answers", () => {
       const { readers, run } = fixture();
       readers.readPage.mockResolvedValue({
         scope,
-        ...eligible,
+        ...sourceBinding,
         review: { ...review, ...change },
       });
       expect(await run()).toMatchObject(withheld);
@@ -254,6 +261,8 @@ describe("vault answers", () => {
   it.each([
     { privileged: true },
     { sealed: true },
+    { workspace: "compliance" },
+    { workspace: undefined },
     { scope: { ...scope, workspace: "compliance" } },
     { scope: { ...scope, companyId: id("9") } },
     { scope: { ...scope, membershipId: id("9") } },
@@ -263,7 +272,7 @@ describe("vault answers", () => {
       const { readers, run } = fixture();
       readers.readPage.mockResolvedValue({
         scope,
-        ...eligible,
+        ...sourceBinding,
         review,
         ...change,
       });
@@ -288,18 +297,9 @@ describe("vault answers", () => {
         membership: { ...authority.membership, role: "member" },
       },
     },
-    { sources: [{ ...target, ...eligible, current: false, status: "ready" }] },
-    {
-      sources: [
-        {
-          ...target,
-          ...eligible,
-          privileged: true,
-          current: true,
-          status: "ready",
-        },
-      ],
-    },
+    { sources: [{ ...target, ...readySource, current: false }] },
+    { sources: [{ ...target, ...readySource, privileged: true }] },
+    { sources: [{ ...target, ...readySource, workspace: "compliance" }] },
     { sources: [] },
   ])(
     "withholds evidence when access changes during a page read (%j)",
@@ -311,10 +311,27 @@ describe("vault answers", () => {
           authority,
           ...change,
         });
-        return { scope, ...eligible, review };
+        return { scope, ...sourceBinding, review };
       });
       expect(await run()).toMatchObject(withheld);
       expect(readers.checkAccess).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it.each(["compliance", undefined])(
+    "stops before opening a page when its source workspace is %s",
+    async (workspace) => {
+      const { readers, run } = fixture();
+      readers.search.mockImplementationOnce(async () => {
+        readers.checkAccess.mockResolvedValueOnce({
+          scope,
+          authority,
+          sources: [{ ...target, ...readySource, workspace }],
+        });
+        return { scope, query: "Fee", partial: false, window };
+      });
+      expect(await run()).toMatchObject(withheld);
+      expect(readers.readPage).not.toHaveBeenCalled();
     },
   );
 
@@ -366,6 +383,39 @@ describe("vault answers", () => {
       expect(readers.readPage).not.toHaveBeenCalled();
     },
   );
+
+  it("counts a distinct continuation before opening pages", async () => {
+    const { readers, run } = fixture();
+    const second = { ...target, documentId: id("8"), versionId: id("a") };
+    const results = [hit, { ...hit, source: { ...hit.source, ...second } }];
+    readers.search.mockResolvedValueOnce({
+      scope,
+      query: "Fee",
+      partial: false,
+      window: { ...window, results, nextAfterDocumentId: second.documentId },
+    });
+    readers.readPage.mockImplementation(async (scope, page) => ({
+      scope,
+      ...sourceBinding,
+      review: { ...review, ...page },
+    }));
+    expect(await run()).toMatchObject({
+      status: "incomplete",
+      message: "The document search was partial.",
+      original: [{ ...target, quote }, { ...second, quote }],
+    });
+    expect(readers.readPage).toHaveBeenCalledTimes(2);
+
+    readers.readPage.mockClear();
+    readers.search.mockResolvedValueOnce({
+      scope,
+      query: "Fee",
+      partial: false,
+      window: { ...window, results, nextAfterDocumentId: id("9") },
+    });
+    expect(await run()).toMatchObject(withheld);
+    expect(readers.readPage).not.toHaveBeenCalled();
+  });
 
   it("withholds evidence for a wrong snippet at a valid passage", async () => {
     const { readers, run } = fixture();
@@ -421,7 +471,7 @@ describe("vault answers", () => {
     const controller = new AbortController();
     readers.readPage.mockImplementationOnce(async () => {
       controller.abort();
-      return { scope, ...eligible, review };
+      return { scope, ...sourceBinding, review };
     });
     expect(await run(call, controller.signal)).toMatchObject(withheld);
     readers.search.mockRejectedValueOnce(new Error("Fictional upstream error"));

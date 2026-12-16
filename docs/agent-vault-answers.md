@@ -22,21 +22,26 @@ receives audited projections and performs no decryption, persistence or indexing
 
 - `search` returns the query, `partial` and the initial
   [vault search window](vault-search.md) as `window`. Use the supplied budget of
-  two documents and eight ranked hits. Mark `partial` when the adapter caps,
-  skips or cannot fully search eligible material. A continuation also means
-  coverage is partial. Keep the original rank order and snippet locators.
+  two documents and eight ranked hits. Count the continuation and matched
+  document IDs together against the two-document limit, counting each ID once.
+  Mark `partial` when the adapter caps, skips or cannot fully search eligible
+  material. A continuation also means coverage is partial. Keep the original
+  rank order and snippet locators.
 - `readPage` takes an exact document, version and page. It returns `review`
-  with bound, audited page text and authenticated term decisions, and the
-  classification flags `privileged: false` and `sealed: false`. Use the review
-  schema and keep the version pinned throughout the audit and read.
+  with bound, audited page text and authenticated term decisions, the source's
+  authoritative `workspace`, and the classification flags `privileged: false`
+  and `sealed: false`. Use the review schema and keep the version pinned
+  throughout the audit and read.
 - `checkAccess` returns a live core authority projection and a `sources`
   array in the same order and length as the requested exact pages. Each source
-  carries its document, version and page plus `privileged: false`,
-  `sealed: false`, `current: true` and `status: "ready"`. Verify the sources
+  carries its document, version, page and authoritative `workspace` plus
+  `privileged: false`, `sealed: false`, `current: true` and `status: "ready"`.
+  Read each source's workspace from the document record. Verify the sources
   and membership in one live check. The skill calls it before searching,
   after searching before opening pages, and after reading pages before returning
-  any evidence. Missing or mismatched bindings, authority changes, stale versions
-  or reader failures withhold the answer.
+  any evidence. At each source check, the source workspace must match the
+  grant's workspace. Missing or mismatched bindings, authority changes, stale
+  versions or reader failures withhold the answer.
 
 Pass the run's abort signal to the skill and honor it in each adapter. The
 skill uses a 25-second timeout when the caller supplies no signal. Keep
