@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T64-vault-reader |
 | Base | milestone/M3 |
 | Depends on | T24, T63 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Keep the audited content path separate from workspace selection and general reader integration.
+
+- in_progress — Bind T63 to audited review and ranking for T24. Use synthetic worker fixtures with the real skill for this task. T43 will cover the full browser and gateway path. Keep all changes internal to the worker.
