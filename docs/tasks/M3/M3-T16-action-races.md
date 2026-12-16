@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T16-action-races |
 | Base | milestone/M3 |
 | Depends on | T15 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Validate exactly-once behavior beyond single-transaction tests.
 
 - in_progress — Prove T15 exactly-once closure, human competition and revocation and expiry under real lock waits. Own the isolated concurrency harness and CI registration. No migration or production change.
+
+- in_review — PR #284 at 9e5d2b8. Hosted run 49711242237 passed. Independent review assigned. Round 1 checks real competition, rollback, expiry and revocation. The unchanged rerun passed including the T70 browser case.
