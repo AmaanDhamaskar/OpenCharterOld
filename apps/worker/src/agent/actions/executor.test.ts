@@ -226,25 +226,27 @@ describe("private worker obligation closure", () => {
     ]);
   });
 
-  it.each([
-    { ...receipt, company_id: id(21) },
-    { ...receipt, run_id: id(21) },
-    { ...receipt, action_id: id(21) },
-    { ...receipt, decision_id: id(21) },
-    { ...receipt, completed_by: id(21) },
-    { ...receipt, obligation_revision: Number.MAX_SAFE_INTEGER },
-    { ...receipt, executed_at: "yesterday" },
-    { ...receipt, evidence_document_version_id: null },
-    { ...receipt, extra: true },
-    [receipt],
-  ].map((value) => ({ value })))(
-    "denies an invalid receipt (case %#)",
-    async ({ value }) => {
+  it("denies invalid receipts", async () => {
+    const invalidReceipts = [
+      { ...receipt, company_id: id(21) },
+      { ...receipt, run_id: id(21) },
+      { ...receipt, action_id: id(21) },
+      { ...receipt, decision_id: id(21) },
+      { ...receipt, completed_by: id(21) },
+      { ...receipt, obligation_revision: Number.MAX_SAFE_INTEGER },
+      { ...receipt, executed_at: "yesterday" },
+      { ...receipt, evidence_document_version_id: null },
+      { ...receipt, extra: true },
+      [receipt],
+    ];
+    const execute = executor();
+    for (const value of invalidReceipts) {
+      calls.length = 0;
       sequence(approved, value, executed);
-      expect(await executor()(claim)).toEqual(unavailable);
+      expect(await execute(claim)).toEqual(unavailable);
       expect(calls).toHaveLength(2);
-    },
-  );
+    }
+  });
 
   it.each(["action_id", "review_id", "decided_by", "execution_id"])(
     "denies a changed %s in the committed resolution",
