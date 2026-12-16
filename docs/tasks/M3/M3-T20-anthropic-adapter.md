@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T20-anthropic-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -60,3 +60,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 2 assigned at ea681bb. Check keyword values and type compatibility, reject schemas beyond decoder limits and test boundary values without provider calls.
 
 - changes_requested — Executor resumed on PR #266 at f2cbe21 after the workspace interruption. Verify hosted checks before independent review.
+
+- in_review — PR #266 at f2cbe21. Hosted run 49691228356 passed. Independent review assigned. Round 3 checks keyword values and depth before dispatch. PR metadata uses an earlier base. Verified b740059 descends from it with no adapter overlap.
