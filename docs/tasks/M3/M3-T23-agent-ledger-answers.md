@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T23-agent-ledger-answers |
 | Base | milestone/M3 |
 | Depends on | T02, T12 |
@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #261 at 19c406d. Hosted run 49683295168 passed. Independent review assigned. Round 2 checks citation replay, holder zero balances and the evidence cap.
 
 - in_review — APPROVE. Hosted run 49683295168 passed. Round 2 approved. Replayed cited rows, verified the former holder's zero balance after repurchase, reconciled 10M diluted shares and confirmed the evidence cap.
+
+- done — PR #261 squash-merged at 28fed0f. Round 2 approved. Replayed cited rows, verified the former holder's zero balance after repurchase, reconciled 10M diluted shares and confirmed the evidence cap.
