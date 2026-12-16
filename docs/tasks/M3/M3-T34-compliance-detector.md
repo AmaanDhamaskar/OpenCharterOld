@@ -47,3 +47,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Implement the internal manual-deadline detector with scoped stable facts, local calendar rules and synthetic tests.
 
 - in_review — PR #260 at 2ad3b28. Hosted run 49678242029 passed. Independent review assigned. Check jurisdictional day boundaries, eligible source projection, fact versions and filtering.
+
+- in_review — APPROVE. Hosted run 49678242029 passed. Round 1 approved. Verified deterministic civil-day deadlines, stable fact keys, exact revisions and untrusted evidence.
