@@ -28,6 +28,10 @@ const text = (limit: number) =>
       { abort: true },
     );
 
+// Audited page offsets and ledger field limits use JavaScript string length.
+const utf16Text = (limit: number) =>
+  text(limit).refine((value) => value.length <= limit, { abort: true });
+
 const revision = z
   .string()
   .regex(/^(?:0|[1-9][0-9]{0,18})$/u, { abort: true })
@@ -94,8 +98,8 @@ const ledgerEvidence = z
     lines: z
       .array(
         z.strictObject({
-          rowId: text(256),
-          ocfId: text(256),
+          rowId: utf16Text(256),
+          ocfId: utf16Text(256),
           objectType: z.string().regex(/^[A-Z_0-9]{1,100}$/u),
           postedRevision: revision.refine((value) => value !== "0"),
           position: positiveInt,
@@ -148,11 +152,11 @@ const ledger = z.strictObject({
     z.strictObject({
       unit: z.literal("common-equivalent shares"),
       shares: equivalentShares,
-      basisClassId: text(256).nullable(),
+      basisClassId: utf16Text(256).nullable(),
     }),
   ]),
   evidence: ledgerEvidence,
-  subjectLabel: text(200).optional(),
+  subjectLabel: utf16Text(200).optional(),
 });
 
 const searchResult = vaultSearchResponseSchema.shape.results.element;
@@ -165,7 +169,7 @@ const span = {
     { abort: true },
   ),
   page: z.int().min(1).max(256),
-  quote: text(2048),
+  quote: utf16Text(2_048),
   start: z.int().min(0, { abort: true }).max(65535, { abort: true }),
   end: z.int().min(1, { abort: true }).max(65536, { abort: true }),
 };
@@ -247,7 +251,10 @@ const vault = z
             field: reviewProposal.field,
             decisionId: id,
             action: z.enum(["confirm", "correct"]),
-            reviewedValue: text(512),
+            reviewedValue: reviewProposal.value.refine(
+              (value) => !value.includes("\0"),
+              { abort: true },
+            ),
           })
           .refine(exactSpan, { abort: true }),
       )

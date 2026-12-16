@@ -521,6 +521,8 @@ describe.each(["answer", "record_summary"] as const)(
       for (const invalid of [
         [first, { ...second, rowId: first.rowId }, ...rest],
         [first, { ...second, ocfId: first.ocfId }, ...rest],
+        [first, { ...second, rowId: "🦉".repeat(129) }, ...rest],
+        [first, { ...second, ocfId: "🦉".repeat(129) }, ...rest],
         [first, { ...second, position: first.position }, ...rest],
         [second, first, ...rest],
         [first, second, ...rest.slice(0, -2), preferred, common],
@@ -646,10 +648,11 @@ describe.each(["answer", "record_summary"] as const)(
         proposals: [
           {
             ...review.proposals[0],
+            value: quote,
             source: { page, start, end: start + quote.length, quote },
           },
         ],
-        decisions: review.decisions.slice(0, 1),
+        decisions: [{ ...review.decisions[0], reviewedValue: quote }],
       };
       const read = await readVault(
         request,
@@ -663,6 +666,7 @@ describe.each(["answer", "record_summary"] as const)(
       expect(original).toMatchObject({ title, page, start, end });
       expect(original.quote).toHaveLength(2_048);
       expect(reviewed.quote).toHaveLength(512);
+      expect(reviewed.reviewedValue).toHaveLength(512);
       await roundTrip(request, vaultEvent(output, vault));
 
       const oversizedReview = {
@@ -685,6 +689,7 @@ describe.each(["answer", "record_summary"] as const)(
       for (const invalid of [
         oversizedReview,
         oversizedOriginal,
+        { ...vault, reviewed: [{ ...reviewed, reviewedValue: quote + "x" }] },
         {
           original: [{ ...original, title: oversizedTitle }],
           reviewed: [{ ...reviewed, title: oversizedTitle }],

@@ -58,13 +58,14 @@ Fully diluted amounts preserve Equity's exact common-equivalent strings, includi
 `numerator/denominator` fractions. Vault answers and record summaries can carry up to eight
 unique original spans across two documents, with one version per document and up to 128
 reviewed terms per document. Ledger evidence uses unique row IDs, OCF IDs and posting
-positions within each revision. It is ordered by numeric posting revision and then position,
-with gaps allowed for cutoff filtering. Vault citations use titles of up to 255 Unicode code
-points and one-based pages up to 256. Offsets are bounded by 65,536 UTF-16 units per page.
-Original quotes can span up to 2,048 UTF-16 units. They must agree at each shared offset
-when they overlap on the same page of a document version. Reviewed quotes can span up
-to 512 UTF-16 units, matching the term proposal schema. They must lie inside original
-excerpts and quote the same text.
+positions within each revision. Row and OCF IDs allow up to 256 UTF-16 units. Evidence is
+ordered by numeric posting revision and then position, with gaps allowed for cutoff
+filtering. Vault citations use titles of up to 255 Unicode code points and one-based pages
+up to 256. Offsets are bounded by 65,536 UTF-16 units per page. Original quotes can span up
+to 2,048 UTF-16 units. They must agree at each shared offset when they overlap on the same
+page of a document version. Reviewed quotes and values allow up to 512 UTF-16 units,
+matching the term proposal schema. Reviewed quotes must lie inside original excerpts and
+quote the same text.
 
 Use `projectVaultWireEvidence` from `@opencharter/core` with the authorized T24
 answer or the `documents` from a T25 record draft. The helper copies document ID,
