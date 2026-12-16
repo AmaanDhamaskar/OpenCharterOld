@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Exclusive migration 04250 for interactive journal recovery. Reuse T08 authority checks and verify snapshot consistency, paging and rollback. No reset, drop or truncate.
 
 - in_review — PR #269 at f98c82c. Hosted run 49689145564 passed. Independent review assigned. Verify exclusive worker access, the pinned manifest and committed head across appends, restart and rollout.
+
+- in_review — APPROVE. Hosted run 49689145564 passed. Round 1 approved. Snapshot paging and recovery tested against both an in-flight append and existing committed encrypted history.
