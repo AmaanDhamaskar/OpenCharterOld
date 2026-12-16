@@ -31,8 +31,9 @@ Both routes validate the final Zod input JSON Schema against the same inline sub
   one non-null value. Use safe integers for integer literals. Annotations, property names,
   and string literals must be well-formed Unicode.
 - Arrays may have nonnegative integer `minItems` and `maxItems`. Numeric nodes may
-  have finite inclusive or exclusive bounds or a positive `multipleOf`. Use bounds,
-  `multipleOf`, and scalar literals as separate schema forms.
+  have finite inclusive or exclusive bounds or a positive `multipleOf`. Bounds must admit
+  a finite JavaScript number or a safe integer for integer nodes. Use bounds, `multipleOf`,
+  and scalar literals as separate schema forms.
 - Use local Zod refinements for checks outside this subset, including string lengths
   and patterns. Optional keys, tuples, untyped values, references, definitions,
   `oneOf`, formats and other keywords are rejected when emitted.

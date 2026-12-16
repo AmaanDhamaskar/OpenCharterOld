@@ -499,6 +499,12 @@ describe("OpenAI chat over guarded transport", () => {
         numericLiteralContent: z.array(z.literal(123_456_789)).min(450_000),
         boundedMultiple: z.array(z.number().min(1).max(1).multipleOf(2)),
         exclusivelyBoundedMultiple: z.array(z.number().gt(0).multipleOf(2)),
+        aboveFiniteRange: z.array(z.number().gt(Number.MAX_VALUE)),
+        belowFiniteRange: z.array(z.number().lt(-Number.MAX_VALUE)),
+        adjacentExclusiveBounds: z.array(
+          z.number().gt(1).lt(1 + Number.EPSILON),
+        ),
+        aboveSafeIntegerRange: z.array(z.int().gt(Number.MAX_SAFE_INTEGER)),
       };
 
       for (const [name, field] of Object.entries(cases)) {
@@ -508,7 +514,10 @@ describe("OpenAI chat over guarded transport", () => {
           preparedTurn,
           z.strictObject({ value: field }),
         );
-        expect(result, name).toEqual({ kind: "denied", code: "invalid_schema" });
+        expect(result, name).toEqual({
+          kind: "denied",
+          code: "invalid_schema",
+        });
       }
       expect(invoke).not.toHaveBeenCalled();
       expectNoDispatch();
@@ -527,7 +536,7 @@ describe("OpenAI chat over guarded transport", () => {
           .describe("Fictional record 🧪"),
         exact: z.literal("🧪").meta({ title: "Status 🧪" }),
         step: z.number().multipleOf(0.5),
-        bounded: z.number().min(1).lt(2),
+        bounded: z.number().gt(1).max(1 + Number.EPSILON),
         alternative: z.union([largeArray, z.literal("empty")]),
         nullable: z.array(z.number()).min(4_194_304).nullable(),
       });
@@ -535,7 +544,7 @@ describe("OpenAI chat over guarded transport", () => {
         "record 🧪": ["ready 🧪"],
         exact: "🧪",
         step: 2.5,
-        bounded: 1,
+        bounded: 1 + Number.EPSILON,
         alternative: "empty",
         nullable: null,
       };

@@ -82,6 +82,15 @@ function bound(node: SchemaNode, keyword: string): number | undefined {
   return value;
 }
 
+function nextNumber(value: number) {
+  if (value === 0) return Number.MIN_VALUE;
+  // Adjacent IEEE 754 doubles have adjacent bit patterns within each sign.
+  const bits = new DataView(new ArrayBuffer(8));
+  bits.setFloat64(0, value);
+  bits.setBigUint64(0, bits.getBigUint64(0) + (value > 0 ? 1n : -1n));
+  return bits.getFloat64(0);
+}
+
 function checkNumbers(node: SchemaNode, type: SchemaType) {
   const minimum = bound(node, "minimum");
   const maximum = bound(node, "maximum");
@@ -102,19 +111,25 @@ function checkNumbers(node: SchemaNode, type: SchemaType) {
   }
   const lower = exclusiveMin ?? minimum ?? -Infinity;
   const upper = exclusiveMax ?? maximum ?? Infinity;
-  if (
-    lower > upper ||
-    (lower === upper &&
-      (exclusiveMin !== undefined || exclusiveMax !== undefined))
-  ) {
-    invalid();
-  }
   if (type === "integer") {
     const first =
       exclusiveMin === undefined ? Math.ceil(lower) : Math.floor(lower) + 1;
     const last =
       exclusiveMax === undefined ? Math.floor(upper) : Math.ceil(upper) - 1;
-    if (first > last) invalid();
+    if (
+      Math.max(first, Number.MIN_SAFE_INTEGER) >
+      Math.min(last, Number.MAX_SAFE_INTEGER)
+    ) {
+      invalid();
+    }
+  } else {
+    const first =
+      exclusiveMin === undefined
+        ? (minimum ?? -Number.MAX_VALUE)
+        : nextNumber(exclusiveMin);
+    if (!Number.isFinite(first) || first > upper || first === exclusiveMax) {
+      invalid();
+    }
   }
 }
 
