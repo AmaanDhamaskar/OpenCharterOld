@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T31-agent-schedules |
 | Base | milestone/M3 |
-| Depends on | T30 |
+| Depends on | T30, T68 |
 | Requirements | AG-3, AG-6, AG-9, AG-10 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Make both scheduled and relevant-event detection durable.
+
+- todo — Also depends on M3-T68. The user session may end before the worker resumes. A committed decision must be recoverable independently of the browser. Keep the effect behind the exact T15 approval.

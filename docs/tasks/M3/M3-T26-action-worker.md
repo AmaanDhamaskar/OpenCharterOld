@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T26-action-worker |
 | Base | milestone/M3 |
-| Depends on | T12, T15 |
+| Depends on | T12, T15, T68 |
 | Requirements | AG-5, AG-6, AG-9, REC-7 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Enforce the effect boundary outside the interactive assistant.
+
+- todo — Also depends on M3-T68. The user session may end before the worker resumes. A committed decision must be recoverable independently of the browser. Keep the effect behind the exact T15 approval.

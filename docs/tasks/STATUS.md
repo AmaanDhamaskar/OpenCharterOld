@@ -364,6 +364,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T65](M3/M3-T65-compliance-reader.md) | Read verified manual obligations for interactive assistance | in_progress | `task/M3-T65-compliance-reader` | 0 | Build the bounded manual-obligation reader for T36. Use only the live original grant, explicit company and current revision. Return verified facts or an explicit gap. |
 | [M3-T66](M3/M3-T66-checkpoint-protocol.md) | Constrain the LangGraph saver to a bounded checkpoint format | in_progress | `task/M3-T66-checkpoint-protocol` | 0 | Implement only the internal graph saver and format over a private append and replay interface. Verify interrupt and restart with the pinned runtime. T27 owns encrypted storage integration and public exports. |
 | [M3-T67](M3/M3-T67-job-races.md) | Prove lease fencing and job recovery across connections | todo | `task/M3-T67-job-races` | 0 | Move the concurrent queue checks out of T30 so its migration and rollback tests can proceed in parallel with T16. Keep CI edits serialized. |
+| [M3-T68](M3/M3-T68-decision-jobs.md) | Queue and verify the exact decided action for worker continuation | todo | `task/M3-T68-decision-jobs` | 0 | The user session may end before the worker resumes. A committed decision must be recoverable independently of the browser. Keep the effect behind the exact T15 approval. |
 
 ## Local verification environment
 
