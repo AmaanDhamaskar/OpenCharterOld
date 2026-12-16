@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T36-worker-run-inputs |
 | Base | milestone/M3 |
 | Depends on | T17, T23, T24, T25, T63, T64, T65 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T65. Give Compliance its own bounded reader before composing the Equity and vault tools.
 
 - in_progress — Bind scoped Equity reads, T64 and T65 for interactive skills. Keep to worker readers without changing package exports. Use type-only contracts and exercise actual skills in tests. T75 owns the independent real Compliance gateway run.
+
+- in_review — PR #290 at 1c91846. Hosted run 49720946987 passed. Independent review assigned. Round 1 verifies the grant-bound reads, exact citations and row-limit handling. The expanded tests include all three skills and fixtures.
