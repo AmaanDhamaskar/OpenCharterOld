@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Validate both sides before implementing streaming.
 
 - in_progress — Match the verified read and draft contracts with strict versioned requests and ordered, bounded frames. Preserve one task per run and distinguish deliberate selection from model suggestions.
+
+- in_review — PR #276 at 881ab5a. Hosted run 49701467429 passed. Independent review assigned. Check strict correlation, task and citation compatibility, cancellation and terminal framing against the actual tool outputs.
