@@ -47,3 +47,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Build the internal untrusted input and structured intent boundary using the approved core grant catalogue. No public export changes.
 
 - in_review — PR #259 at 9517101. Hosted run 49677959181 passed. Independent review assigned. Review immutable grants, untrusted input isolation, output validation and evidence handles.
+
+- in_review — APPROVE. Hosted run 49677959181 passed. Round 1 approved. Verified fixed instructions, grants, evidence handles and scoped read and draft outputs. Trusted adapters must authorize and classify projections.
