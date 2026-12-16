@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T61-openai-schemas |
 | Base | milestone/M3 |
 | Depends on | T19 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T20 review prompted a check of T19. Its strict object check alone permits unsupported nested schemas and depths beyond the output decoder.
+
+- in_progress — Validate native and compatible OpenAI schema limits in the internal adapter, including final values and nesting.
