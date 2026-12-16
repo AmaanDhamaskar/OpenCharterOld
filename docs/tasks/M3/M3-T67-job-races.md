@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use T16’s isolated harness up through migration 04600. Own the CI concurrency step. List GNU timeout in docs/agent-races.md and the new guide. T68 owns the subsequent migration and related rollback tests.
 
 - in_review — PR #289 at c7900c9. Hosted run 49719091024 passed. Independent review assigned. Round 1 checks queue contention, recovery, revocation and isolated fixture RLS.
+
+- in_review — APPROVE. Hosted run 49719091024 passed. Round 1 approved. Concurrent claims and crash recovery preserved one live lease and a single terminal result. The fourth race suite is part of hosted verification.
