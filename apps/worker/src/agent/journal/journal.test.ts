@@ -8,7 +8,7 @@ import {
   type AgentJournalSession,
   type PreparedAgentEvent,
 } from "./index.ts";
-import { maxSequence, rowSchema } from "./schema.ts";
+import { maxSequence, rowSchema, sequenceBytes } from "./schema.ts";
 
 const companyId = "00000000-0000-4000-8000-000000000001";
 const actorId = "00000000-0000-4000-8000-000000000002";
@@ -352,6 +352,41 @@ describe("interactive agent journal", () => {
       journal.read(session, [reference(event)], signal()),
     ).rejects.toMatchObject({ code: "unavailable" });
   });
+
+  it.each(["timeout", "denied"] as const)(
+    "clears the frame and withholds the prepared event when cleanup causes %s",
+    async (code) => {
+      const { journal, state } = await fixture();
+      const monotonicClock = vi.spyOn(performance, "now").mockReturnValue(0);
+      const now = Date.now();
+      const wallClock = vi.spyOn(Date, "now").mockReturnValue(now);
+      const fill = Buffer.prototype.fill;
+      let clearedFrame: Buffer | undefined;
+      vi.spyOn(Buffer.prototype, "fill").mockImplementation(function (
+        this: Buffer,
+        ...args
+      ) {
+        const isFrame =
+          this.length === sequenceBytes + plaintext.length &&
+          this.readUInt32BE(0) === input.sequence &&
+          this.subarray(sequenceBytes).equals(plaintext);
+        Reflect.apply(fill, this, args);
+        if (isFrame) {
+          clearedFrame = this;
+          if (code === "timeout") monotonicClock.mockReturnValue(10_001);
+          else wallClock.mockReturnValue(4_000_000_000_000);
+        }
+        return this;
+      });
+
+      const preparing = journal.prepare(session, input, plaintext, signal());
+      await expect(preparing).rejects.toMatchObject({ code });
+      expect(clearedFrame).toEqual(
+        Buffer.alloc(sequenceBytes + plaintext.length),
+      );
+      expect(state.appends).toBe(0);
+    },
+  );
 
   it.each(["timeout", "denied"] as const)(
     "sends no append when serialization causes %s",

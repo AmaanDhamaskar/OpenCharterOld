@@ -44,9 +44,7 @@ returned plaintext buffers and clear them after use.
    state. The worker checks the seal, then checks bearer expiry and the
    operation deadline again after serializing the request and before opening
    the connection. A receipt is accepted only after a separate read returns
-   the same event, ciphertext and creation time. The worker checks bearer expiry
-   and the operation deadline again after comparing the readback and before
-   returning the receipt.
+   the same event, ciphertext and creation time.
 3. After an ambiguous response or a process crash, retry the same sealed record
    under the same live grant. For a terminal run or read-only recovery, call
    `confirm` with the same sealed record. It checks that this exact event is
@@ -72,6 +70,9 @@ the original sealed record or the caller's trusted event references. The
 adapter allows up to eight MiB minus the sequence prefix per plaintext, four
 records per read and ten seconds per operation. Callers can give a shorter
 deadline at construction and supply an abort signal for each operation.
+Every successful operation checks bearer expiry and the monotonic deadline
+after validating the result and finishing synchronous cleanup. In particular,
+`prepare` clears the temporary plaintext frame before its final check.
 Errors have fixed codes and messages.
 
 There are no new dependencies or environment variables. The worker, core and

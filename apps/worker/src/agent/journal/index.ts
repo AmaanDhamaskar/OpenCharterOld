@@ -337,11 +337,13 @@ export function createAgentJournal({
         // Authenticate the sequence within the sealed plaintext.
         const framed = Buffer.alloc(sequenceBytes + size);
         const clear = () => framed.fill(0);
-        activity.signal.addEventListener("abort", clear, { once: true });
+        let session: VerifiedSession;
+        let prepared: PreparedAgentEvent;
         try {
+          activity.signal.addEventListener("abort", clear, { once: true });
           framed.writeUInt32BE(parsed.data.sequence, 0);
           framed.set(plaintext, sequenceBytes);
-          const session = await resolveSession(input, rpc, activity);
+          session = await resolveSession(input, rpc, activity);
           await checkGrant(rpc, session, activity);
           const ref = { ...parsed.data, payloadId: randomUUID() };
           const context = encryptionContext(session, ref);
@@ -350,11 +352,13 @@ export function createAgentJournal({
           );
           await checkGrant(rpc, session, activity);
           const { companyId, runId } = context;
-          return { ...ref, companyId, runId, envelope };
+          prepared = { ...ref, companyId, runId, envelope };
         } finally {
           clear();
           activity.signal.removeEventListener("abort", clear);
         }
+        session.check();
+        return prepared;
       });
     },
 
@@ -410,6 +414,7 @@ export function createAgentJournal({
           openEvent(key, session, event, event.envelope).fill(0);
         });
         await checkGrant(rpc, session, activity);
+        session.check();
         return receipt;
       });
     },
@@ -443,6 +448,7 @@ export function createAgentJournal({
             }
           });
           await checkGrant(rpc, session, activity);
+          session.check();
           return opened;
         } catch (error) {
           for (const event of opened) event.plaintext.fill(0);
