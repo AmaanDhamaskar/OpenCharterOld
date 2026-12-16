@@ -89,9 +89,9 @@ function fixtureSql(fixture: VaultAuditFixture) {
     values ('${companyId}', '${documentId}', '${versionId}', '${creatorId}', 'text', 1, 1,
       '${JSON.stringify(envelope(6))}', '${JSON.stringify(envelope(9))}');
     insert into public.document_term_decisions (company_id, id, document_id, document_version_id, proposal_index,
-      action, decision_envelope, created_by)
+      action, decision_envelope, created_by, created_at, updated_at)
     values ('${companyId}', '${decisionId}', '${documentId}', '${versionId}', 0,
-      'dismiss', '${JSON.stringify(envelope(12))}', '${userId}');
+      'dismiss', '${JSON.stringify(envelope(12))}', '${userId}', now(), now());
     commit;
   `;
 }
