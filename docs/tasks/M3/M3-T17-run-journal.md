@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T17-run-journal |
 | Base | milestone/M3 |
 | Depends on | T08, T12 |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Establish a trusted persistence adapter before graph checkpointing.
+
+- in_progress — Implement the private worker journal against the T08 interactive RPCs with T04 encryption, exact grant and session verification and durable replay checks.
