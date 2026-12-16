@@ -206,7 +206,8 @@ describe("journal checkpoint saver", () => {
     store.flags.failAt = -1;
     const fresh = store.saver();
     const saved = await fresh.getTuple(tuple.config);
-    expect(saved?.pendingWrites).toContainEqual([NULL_TASK, "__resume__", true]);
+    const answer = [NULL_TASK, "__resume__", true];
+    expect(saved?.pendingWrites).toContainEqual(answer);
     await expect(
       runWithAgentPrivacy(
         compile(fresh),
