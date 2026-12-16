@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 69384a5. Match the extractor whitespace and page separators. Test confirmed amounts with an audited receipt, preserve rejection of generic labels and clarify skipped comparisons.
 
 - in_review — PR #270 at 60eaa85. Hosted run 49694577109 passed. Independent review assigned. Round 2 verifies purchase amount extraction against whitespace and Unicode separators.
+
+- in_review — APPROVE. Hosted run 49694577109 passed. Round 2 approved. Confirmed a one-cent difference with exact arithmetic and matched vault separators without counting generic Amount labels.
