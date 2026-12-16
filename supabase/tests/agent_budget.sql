@@ -88,6 +88,7 @@ declare
   operation text;
   operations text[];
   affected bigint;
+  receipt record;
   prior_claims text := current_setting('request.jwt.claims', true);
 begin
   for client in select * from (values
@@ -100,12 +101,15 @@ begin
     binding := pg_temp.agent_budget_binding(fixture, claims);
     call := gen_random_uuid();
     reserve_sql := pg_temp.agent_budget_reserve(binding, call, 1, 1, 1);
-    settle_sql := pg_temp.agent_budget_settle(binding, call, 'reported', 1, 1, 1);
+    settle_sql := pg_temp.agent_budget_settle(binding, call, 'reported', 0, 0, 0);
 
     -- Use a real budget row to exercise both grants and RLS policies.
     set local role service_role;
     execute reserve_sql;
-    execute settle_sql;
+    execute settle_sql into strict receipt;
+    perform pg_temp.agent_budget_assert(receipt.state = 'settled'
+      and (receipt.charged_input_tokens, receipt.charged_output_tokens, receipt.charged_cost_usd_micros) = (0, 0, 0),
+      'verified zero usage settles successfully');
     reset role;
 
     perform set_config('request.jwt.claims',
@@ -163,9 +167,9 @@ begin
   end loop;
   perform set_config('request.jwt.claims', coalesce(prior_claims, ''), true);
 end;
-$;
+$$;
 
-do $
+do $$
 declare
   first_run opencharter_private.agent_runs := pg_temp.agent_budget_fixture('admin', 'record');
   other_run opencharter_private.agent_runs := pg_temp.agent_budget_fixture('member', 'equity', first_run.company_id);
@@ -214,30 +218,36 @@ begin
     '42501', 'unknown reservation cannot settle');
   perform pg_temp.agent_budget_denied(pg_temp.agent_budget_settle(binding, call, 'reported', 2, null, 30),
     '22023', 'incomplete usage cannot release a reservation');
-  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, extra_call, -1, 0, 0),
+  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, extra_call, -1, 1, 1),
     '22023', 'negative reservation');
-  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, extra_call, 5, 0, 0),
+  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, extra_call, 0, 1, 1),
+    '22023', 'zero input maximum');
+  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, extra_call, 1, 0, 1),
+    '22023', 'zero output maximum');
+  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, extra_call, 1, 1, 0),
+    '22023', 'zero cost maximum');
+  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, extra_call, 5, 1, 1),
     '22023', 'per-run input exhausted including outstanding');
-  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, extra_call, 0, 4, 0),
+  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, extra_call, 1, 4, 1),
     '22023', 'per-run output exhausted including outstanding');
-  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, extra_call, 0, 0, 21),
+  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, extra_call, 1, 1, 21),
     '22023', 'per-run cost exhausted including outstanding');
-  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, extra_call, 0, 0, 0, 11),
+  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, extra_call, 1, 1, 1, 11),
     '22023', 'run limits cannot change after first reservation');
-  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(other_binding, other_call, 0, 0, 21),
+  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(other_binding, other_call, 1, 1, 21),
     '22023', 'monthly cost exhausted across runs');
-  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(other_binding, other_call, 0, 0, 1, 10, 10, 100, 101),
+  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(other_binding, other_call, 1, 1, 1, 10, 10, 100, 101),
     '22023', 'company monthly ceiling cannot change after first reservation');
 
   wrong_run.company_id := away_run.company_id;
   perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(
-    pg_temp.agent_budget_binding(wrong_run, claims), extra_call, 0, 0, 0), '42501', 'forged tenant binding');
+    pg_temp.agent_budget_binding(wrong_run, claims), extra_call, 1, 1, 1), '42501', 'forged tenant binding');
   wrong_run := first_run;
   wrong_run.task := 'compliance_obligations';
   perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(
-    pg_temp.agent_budget_binding(wrong_run, claims), extra_call, 0, 0, 0), '42501', 'swapped task binding');
+    pg_temp.agent_budget_binding(wrong_run, claims), extra_call, 1, 1, 1), '42501', 'swapped task binding');
   perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(
-    pg_temp.agent_budget_binding(first_run, pg_temp.agent_budget_claims(other_run.actor_id)), extra_call, 0, 0, 0),
+    pg_temp.agent_budget_binding(first_run, pg_temp.agent_budget_claims(other_run.actor_id)), extra_call, 1, 1, 1),
     '42501', 'different verified actor claims');
   reset role;
 
@@ -300,13 +310,15 @@ begin
     'uncertain attempt retains the maximum');
   perform pg_temp.agent_budget_denied(pg_temp.agent_budget_settle(binding, extra_call, 'reported', 0, 0, 0),
     '23505', 'stale report cannot replace retained charge');
+  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(binding, gen_random_uuid(), 1, 1, 0),
+    '22023', 'zero charge cannot bypass a fully reserved month');
 
   execute pg_temp.agent_budget_settle(other_binding, other_call, 'reported', 1, 1, 9223372036854775807)
     into strict receipt;
   perform pg_temp.agent_budget_assert(receipt.state = 'halted' and receipt.charged_cost_usd_micros = 90
     and receipt.charged_input_tokens = 5 and receipt.charged_output_tokens = 5,
     'overrun retains every reserved amount');
-  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(other_binding, gen_random_uuid(), 0, 0, 0),
+  perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(other_binding, gen_random_uuid(), 1, 1, 1),
     '42501', 'overrun freezes further attempts on the run');
 
   -- The same call UUID in another company owns a separate budget.
@@ -355,4 +367,4 @@ begin
   reset role;
   perform set_config('TimeZone', prior_timezone, true);
 end;
-$;
+$$;

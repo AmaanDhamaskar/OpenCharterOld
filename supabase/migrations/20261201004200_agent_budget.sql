@@ -29,9 +29,9 @@ create table opencharter_private.agent_model_calls (
   call_id uuid not null,
   month_start date not null,
   reserved_at timestamptz not null check (isfinite(reserved_at)),
-  reserved_input_tokens bigint not null check (reserved_input_tokens between 0 and 1000000000),
-  reserved_output_tokens bigint not null check (reserved_output_tokens between 0 and 1000000000),
-  reserved_cost_usd_micros bigint not null check (reserved_cost_usd_micros between 0 and 1000000000000),
+  reserved_input_tokens bigint not null check (reserved_input_tokens between 1 and 1000000000),
+  reserved_output_tokens bigint not null check (reserved_output_tokens between 1 and 1000000000),
+  reserved_cost_usd_micros bigint not null check (reserved_cost_usd_micros between 1 and 1000000000000),
   outcome text check (outcome in ('reported', 'uncertain', 'invalid')),
   reported_input_tokens bigint check (reported_input_tokens >= 0),
   reported_output_tokens bigint check (reported_output_tokens >= 0),
@@ -140,9 +140,9 @@ begin
   );
 
   if p_call_id is null
-    or (p_input_tokens between 0 and 1000000000) is distinct from true
-    or (p_output_tokens between 0 and 1000000000) is distinct from true
-    or (p_cost_usd_micros between 0 and 1000000000000) is distinct from true
+    or (p_input_tokens between 1 and 1000000000) is distinct from true
+    or (p_output_tokens between 1 and 1000000000) is distinct from true
+    or (p_cost_usd_micros between 1 and 1000000000000) is distinct from true
     or (p_input_token_limit between 1 and 1000000000) is distinct from true
     or (p_output_token_limit between 1 and 1000000000) is distinct from true
     or (p_run_cost_limit_usd_micros between 1 and 1000000000000) is distinct from true

@@ -2,7 +2,8 @@
 
 The private worker reserves the full cost of one bounded provider attempt before any network
 I/O. It uses the input, output and USD micro bounds calculated for the exact request and route.
-One USD micro is one millionth of a US dollar. Token counts and costs travel as exact integers.
+One USD micro is one millionth of a US dollar. Reservation maxima are positive integers. A
+complete report can settle at zero tokens and zero cost.
 [Worker model settings](agent-model-settings.md) · [Per-call usage](agent-usage.md)
 
 ## Authority and limits
