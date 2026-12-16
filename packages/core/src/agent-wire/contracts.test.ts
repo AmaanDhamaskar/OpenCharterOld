@@ -93,8 +93,11 @@ type Payload = LedgerSnapshot["objects"][number]["payload"];
 async function dilutedLedger(request: AgentWireRequest) {
   // Reuse the Equity class fixture's original 3:2 conversion right.
   const asOf = "2024-03-01";
+  // Imported JSON's inferred union adds optional undefined keys. Equity validates
+  // the actual OCF objects when the skill reads the fixture.
+  const classRecords = classes.records.slice(0, 3) as unknown as Payload[];
   const payloads: Payload[] = [
-    ...(classes.records.slice(0, 3) as Payload[]),
+    ...classRecords,
     {
       id: "holder",
       object_type: "STAKEHOLDER",
