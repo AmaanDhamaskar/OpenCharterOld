@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T25-draft-skills |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T12 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Add the first draft skills without expanding permissions.
 
 - in_progress — Use the verified ledger and vault evidence shapes. Keep the draft and financing proposal inert, bounded and tied to confirmed input.
+
+- in_review — PR #268 at f77b253. Hosted run 49688928992 passed. Independent review assigned. Verify exact task authority for each source, proposal semantics, citations and confirmation.
