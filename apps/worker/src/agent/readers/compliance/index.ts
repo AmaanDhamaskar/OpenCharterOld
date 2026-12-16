@@ -226,6 +226,7 @@ export function createComplianceReader(env: NodeJS.ProcessEnv) {
             if (
               !Number.isSafeInteger(count) ||
               response.range !== expectedRange ||
+              response.status !== (page.length < count ? 206 : 200) ||
               (total !== undefined && count !== total) ||
               (selection.kind === "exact" && count > 1) ||
               page.length > limit ||

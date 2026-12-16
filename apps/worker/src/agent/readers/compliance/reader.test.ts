@@ -352,6 +352,7 @@ const faults = [
   "partial",
   "omitted tail",
   "duplicate keys",
+  "inconsistent status",
 ];
 
 it.each(faults)("releases no facts from a %s response", async (fault) => {
@@ -373,17 +374,19 @@ it.each(faults)("releases no facts from a %s response", async (fault) => {
         json(res, page === 1 ? rows : [], 206);
       } else {
         const record = rows[0];
-        res.setHeader(
-          "Content-Range",
-          fault === "partial" ? "0-0/*" : "0-0/1",
+        const range = fault === "partial" ? "0-0/*" : "0-0/1";
+        res.setHeader("Content-Range", range);
+        json(
+          res,
+          [
+            {
+              ...record,
+              company_id: fault === "foreign" ? uuid(9) : record.company_id,
+              revision: fault === "wrong revision" ? 2 : record.revision,
+            },
+          ],
+          fault === "inconsistent status" ? 206 : 200,
         );
-        json(res, [
-          {
-            ...record,
-            company_id: fault === "foreign" ? uuid(9) : record.company_id,
-            revision: fault === "wrong revision" ? 2 : record.revision,
-          },
-        ]);
       }
       return true;
     },
