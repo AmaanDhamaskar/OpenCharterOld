@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T21-google-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -76,3 +76,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #267 at 87f9970. Hosted run 49698306206 passed. Independent review assigned. Round 4 checks the revised partial count and thought accounting rules and provider isolation.
 
 - in_review — APPROVE. Hosted run 49698306206 passed. Round 4 approved. Independent verification covered Google thought and candidate accounting, contradictory usage and strict schemas. Direct upstream reference access unavailable. Recheck against deployed provider before live use.
+
+- done — PR #267 squash-merged at 360cb6a. Round 4 approved. Independent verification covered Google thought and candidate accounting, contradictory usage and strict schemas. Direct upstream reference access unavailable. Recheck against deployed provider before live use.
