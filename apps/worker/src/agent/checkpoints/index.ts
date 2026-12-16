@@ -82,10 +82,7 @@ async function collect(
       for (const { plaintext } of events) {
         check();
         size += plaintext.byteLength;
-        if (
-          plaintext.byteLength > maxRecordBytes ||
-          size > maxHistoryBytes
-        ) {
+        if (plaintext.byteLength > maxRecordBytes || size > maxHistoryBytes) {
           throw new AgentJournalError("invalid");
         }
         records.push(decode(plaintext));
