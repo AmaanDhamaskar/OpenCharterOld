@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T14-action-decisions |
 | Base | milestone/M3 |
 | Depends on | T13 |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Keep decisions separate from proposals and execution.
+
+- in_progress — Exclusive migration 04400. Require deliberate human administrator review, immutable decisions and fresh binding checks. Edited proposals remain pending. No execution.
