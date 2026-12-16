@@ -61,7 +61,11 @@ const failure = {
   result: { kind: "failure", code: "denied" },
 } as const;
 
-function rawFrame(sequence: number, event: unknown, binding = request.binding) {
+function rawFrame(
+  sequence: number,
+  event: unknown,
+  binding: AgentWireRequest["binding"] = request.binding,
+) {
   return bytes(JSON.stringify({ version: 1, binding, sequence, event }) + "\n");
 }
 
@@ -189,6 +193,61 @@ describe("private assistant wire v1", () => {
       );
       await expect(attempt).rejects.toThrow("invalid_stream");
     }
+  });
+
+  it("pins a ledger answer to the selected record", () => {
+    const selected = {
+      revision: "15",
+      asOf: "2026-12-01",
+      question: { kind: "holder", id: "fictional-holder" },
+    } as const;
+    const ledgerRequest = {
+      ...request,
+      binding: {
+        ...request.binding,
+        run: { ...request.binding.run, task: "equity_cap_table" },
+      },
+      command: { task: "equity_cap_table", ...selected, output: "answer" },
+    } satisfies AgentWireRequest;
+    const frame = {
+      type: "final",
+      result: {
+        kind: "ledger_answer",
+        ledger: {
+          question: selected.question,
+          value: { unit: "shares", shares: "10000000" },
+          evidence: {
+            companyId: request.binding.run.companyId,
+            revision: selected.revision,
+            asOf: selected.asOf,
+            lines: [
+              {
+                rowId: id("7"),
+                ocfId: "fictional-share-row",
+                objectType: "TX_STOCK_ISSUANCE",
+                postedRevision: "14",
+                position: 1,
+                kind: "answer",
+              },
+            ],
+          },
+        },
+      },
+    } satisfies AgentWireEvent;
+    expect(encodeAgentFrame(ledgerRequest, 1, frame)).toBeDefined();
+    expect(encodeAgentFrame(request, 1, frame)).toBeUndefined();
+    expect(
+      encodeAgentFrame(ledgerRequest, 1, {
+        type: "final",
+        result: {
+          kind: "ledger_answer",
+          ledger: {
+            ...frame.result.ledger,
+            question: { kind: "holder", id: "unselected-holder" },
+          },
+        },
+      }),
+    ).toBeUndefined();
   });
 
   it("pins a pending receipt to the deliberate selection", async () => {
