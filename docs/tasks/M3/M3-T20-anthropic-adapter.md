@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #266 at ea681bb. Hosted run 49687886512 passed. Independent review assigned. Round 2 verifies the supported schema subset before DNS and retained local validation.
 
 - changes_requested — Round 2 on PR #266. Unsupported keyword values and impossible nesting depths reach dispatch.
+
+- changes_requested — Fix 2 assigned at ea681bb. Check keyword values and type compatibility, reject schemas beyond decoder limits and test boundary values without provider calls.
