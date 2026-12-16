@@ -1,7 +1,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import { deriveAgentRunGrant, type AgentRunRequest } from "@opencharter/core";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createComplianceReader } from "./index.ts";
 
 const uuid = (n: number) =>
@@ -74,6 +74,7 @@ async function fixture({
   denyAt,
   runStatusAtEnd = "running",
   onPage,
+  preferenceApplied = () => "count=exact",
   task = "compliance_obligations",
 }: {
   rows?: ReturnType<typeof row>[];
@@ -85,6 +86,7 @@ async function fixture({
     rows: ReturnType<typeof row>[],
     res: ServerResponse,
   ) => boolean | void;
+  preferenceApplied?: (page: number) => string | string[] | undefined;
   task?: "compliance_obligations" | "compliance_close";
 } = {}) {
   const run = { ...binding, task };
@@ -171,6 +173,8 @@ async function fixture({
         json(res, {}, 403);
         return;
       }
+      const applied = preferenceApplied(offsets.length);
+      if (applied !== undefined) res.setHeader("Preference-Applied", applied);
       if (onPage?.(offsets.length, rows, res)) return;
       const matching = rows.filter(
         (row) =>
@@ -269,6 +273,38 @@ it.each([0, 5, 25])("pages %i exact matches", async (count) => {
     (_, i) => 2 * i,
   );
   expect(offsets).toEqual([...positions, ...positions]);
+});
+
+describe.each([
+  { name: "missing", applied: undefined },
+  { name: "planned", applied: "count=planned" },
+  { name: "estimated", applied: "count=estimated" },
+  { name: "conflicting combined", applied: "count=exact, count=planned" },
+  { name: "conflicting repeated", applied: ["count=exact", "count=estimated"] },
+])("$name count acknowledgement", ({ applied }) => {
+  it.each([1, 2, 3, 4])("rejects the response at page %i", async (badPage) => {
+    const { read, input, offsets } = await fixture({
+      rows: [row(1), row(2)],
+      cap: 1,
+      preferenceApplied: (page) => (page === badPage ? applied : "count=exact"),
+    });
+    expect(await read(input)).toEqual({ kind: "gap", reason: "unavailable" });
+    expect(offsets).toEqual([0, 1, 0, 1].slice(0, badPage));
+  });
+});
+
+it("rejects a planned undercount that matches the returned page", async () => {
+  const { read, input, offsets } = await fixture({
+    rows: [row(1), row(2)],
+    preferenceApplied: () => "count=planned",
+    onPage(_page, rows, res) {
+      res.setHeader("Content-Range", "0-0/1");
+      json(res, rows.slice(0, 1));
+      return true;
+    },
+  });
+  expect(await read(input)).toEqual({ kind: "gap", reason: "unavailable" });
+  expect(offsets).toEqual([0]);
 });
 
 it("limits the closure task to one trusted open revision", async () => {

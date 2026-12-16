@@ -95,6 +95,8 @@ export function createComplianceTransport(env: NodeJS.ProcessEnv) {
       const limit = { auth: 65536, run: 2048, obligations: 262144 }[resource];
       if (
         (status !== 200 && !(resource === "obligations" && status === 206)) ||
+        (resource === "obligations" &&
+          header("preference-applied") !== "count=exact") ||
         !jsonType.test(header("content-type") ?? "") ||
         (header("content-encoding") ?? "identity").toLowerCase() !==
           "identity" ||

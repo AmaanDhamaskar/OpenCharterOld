@@ -31,12 +31,14 @@ required outside the disposable loopback fixture environment.
 ## Use the result
 
 A verified response includes up to 24 facts in ascending civil due date and
-obligation ID order. Each page uses an exact filtered count and range,
-including when PostgREST applies a smaller server page cap. A second bounded
-pass verifies the same selected rows, revisions, statuses and total. If the
-filtered count exceeds 24, coverage is partial. Describe that gap before using
-the facts. Complete coverage describes the selected manual record. An empty
-complete list means zero matching manual records.
+obligation ID order. Each page in both passes must acknowledge the requested
+exact count with `Preference-Applied: count=exact` and report a consistent
+filtered count and range, including when PostgREST applies a smaller server
+page cap. A second bounded pass verifies the same selected rows, revisions,
+statuses and total. If the filtered count exceeds 24, coverage is partial.
+Describe that gap before using the facts. Complete coverage describes the
+selected manual record. An empty complete list means zero matching manual
+records.
 
 Missing exact selections, changed snapshots, unverifiable pages, denied
 authority, cancellation and timeout return a gap with no facts. Refresh the
