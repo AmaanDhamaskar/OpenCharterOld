@@ -49,13 +49,21 @@ async function readRows(response: IncomingMessage, limit: number) {
     throw new Error();
   }
 
-  const chunks: Buffer[] = [];
+  let bytes = Buffer.alloc(Math.min(limit, Number(declared ?? 8192)));
   let size = 0;
   for await (const chunk of response) {
-    const bytes: Buffer = chunk;
-    size += bytes.byteLength;
-    if (size > limit) throw new Error();
-    chunks.push(bytes);
+    const data: Buffer = chunk;
+    const nextSize = size + data.byteLength;
+    if (nextSize > limit) throw new Error();
+    if (nextSize > bytes.byteLength) {
+      const grown = Buffer.alloc(
+        Math.min(limit, Math.max(nextSize, bytes.byteLength * 2)),
+      );
+      bytes.copy(grown, 0, 0, size);
+      bytes = grown;
+    }
+    data.copy(bytes, size);
+    size = nextSize;
   }
   if (
     !response.complete ||
@@ -65,7 +73,7 @@ async function readRows(response: IncomingMessage, limit: number) {
     throw new Error();
   }
 
-  const rows: unknown = JSON.parse(utf8.decode(Buffer.concat(chunks, size)));
+  const rows: unknown = JSON.parse(utf8.decode(bytes.subarray(0, size)));
   if (!Array.isArray(rows)) throw new Error();
   const contentRange = rows.length === 0 ? "*" : `0-${rows.length - 1}`;
   if (

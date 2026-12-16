@@ -216,7 +216,7 @@ export function createAgentJournal({
       if (error instanceof AgentJournalDenied)
         throw new AgentJournalError("denied");
       if (error instanceof AgentJournalError && error.code === "invalid")
-        throw error;
+        throw new AgentJournalError("invalid");
       throw new AgentJournalError("unavailable");
     } finally {
       clearTimeout(timer);

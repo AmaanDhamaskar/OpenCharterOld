@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
-import { loadMasterKey } from "@opencharter/signing";
+import { loadMasterKey, type WrappedCompanyKey } from "@opencharter/signing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createAgentJournal,
@@ -69,7 +69,9 @@ async function fixture(timeoutMs?: number) {
   vi.stubEnv("APP_ENCRYPTION_KEY", Buffer.alloc(32, 1).toString("base64"));
   const companyKeys = loadMasterKey();
   const storedKey = companyKeys.wrapCompanyKey(companyId, Buffer.alloc(32, 2));
-  const wrapped = vi.fn(async (_id: string, _signal: AbortSignal) => storedKey);
+  const wrapped = vi
+    .fn<(id: string, signal: AbortSignal) => Promise<WrappedCompanyKey>>()
+    .mockResolvedValue(storedKey);
   const rows: Row[] = [];
   const state = {
     revoked: false,

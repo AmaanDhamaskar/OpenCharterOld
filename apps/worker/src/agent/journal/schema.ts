@@ -1,7 +1,4 @@
-import {
-  agentRunRequestSchema,
-  type AgentRunRequest,
-} from "@opencharter/core";
+import { agentRunRequestSchema, type AgentRunRequest } from "@opencharter/core";
 import { MAX_AGENT_PAYLOAD_BYTES } from "@opencharter/signing";
 import { z } from "zod";
 
