@@ -394,10 +394,13 @@ export function createVaultSelection(
         const after = id.nullable().parse(afterDocumentId);
         const before = await snapshot(bounded, { after });
         const window = before.rows.slice(0, maxDocuments);
-        const nextAfterDocumentId =
-          before.rows.length > maxDocuments
-            ? window[maxDocuments - 1].id
-            : null;
+        const last = window.at(-1);
+        // A gateway row cap can hide the embedded lookahead row.
+        const hasMore =
+          before.rows.length > maxDocuments ||
+          (last !== undefined &&
+            (await snapshot(bounded, { after: last.id })).rows.length > 0);
+        const nextAfterDocumentId = hasMore && last ? last.id : null;
         const ready = [];
         for (const row of window) {
           const source = { documentId: row.id, versionId: row.head[0].id };
