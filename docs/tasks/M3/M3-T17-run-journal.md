@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T17-run-journal |
 | Base | milestone/M3 |
 | Depends on | T08, T12 |
@@ -64,3 +64,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I verified at 483774a that prepare checks authority before its finally block clears the framed buffer. No timer can interrupt the wipe. Keep PR #263 open and queue a bounded change to enforce the same rule at all operation exits.
 
 - changes_requested — Rewritten task assigned on PR #263 at 483774a. Verify the final session and deadline after synchronous cleanup and test expiration during the wipe.
+
+- in_review — PR #263 at a2af0d3. Hosted run 49693697832 passed. Independent review assigned. Round 4 on the revised task checks expiry during cleanup, zeroed temporary buffers and all prior regressions.
