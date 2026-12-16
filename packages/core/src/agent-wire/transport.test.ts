@@ -232,18 +232,21 @@ describe("private assistant wire v1", () => {
   it("withholds the terminal result on abort", async () => {
     const abort = new AbortController();
     const cancel = vi.fn();
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(rawFrame(0, accepted));
-        controller.enqueue(rawFrame(1, answer));
+    const parts = [rawFrame(0, accepted), rawFrame(1, answer)];
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          const part = parts.shift();
+          if (part) controller.enqueue(part);
+          else abort.abort("private fixture reason");
+        },
+        cancel,
       },
-      cancel,
-    });
+      { highWaterMark: 0 },
+    );
     const output = readAgentStream(stream, request, abort.signal);
     expect(await output.next()).toEqual({ done: false, value: accepted });
-    const pending = output.next();
-    abort.abort("private fixture reason");
-    await expect(pending).rejects.toMatchObject({
+    await expect(output.next()).rejects.toMatchObject({
       code: "cancelled",
       message: "cancelled",
     });

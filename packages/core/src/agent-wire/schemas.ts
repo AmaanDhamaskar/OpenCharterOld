@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { agentRunRequestSchema } from "../agent-grants.ts";
 import { civilDateSchema, utcTimestampSchema } from "../company-record.ts";
+import { reviewResponseSchema } from "../term-review.ts";
 
 export const agentWireLimits = Object.freeze({
   requestBytes: 8 * 1024,
@@ -90,7 +91,7 @@ const ledgerEvidence = z
         z.strictObject({
           rowId: text(256),
           ocfId: text(256),
-          objectType: z.string().max(100).regex(/^[A-Z_0-9]+$/u),
+          objectType: z.string().regex(/^[A-Z_0-9]{1,100}$/u),
           postedRevision: revision.refine((value) => value !== "0"),
           position: positiveInt,
           kind: z.enum(["answer", "replay"]),
@@ -111,6 +112,7 @@ const ledgerEvidence = z
 const amount = z.string().regex(/^(?:0|[1-9][0-9]{0,29})(?:\.[0-9]{1,12})?$/u);
 const shares = text(128).regex(/^[0-9]+(?:\.[0-9]+)?$/u);
 const ledger = z.strictObject({
+  question: ledgerQuestion,
   value: z.discriminatedUnion("unit", [
     z.strictObject({ unit: z.literal("shares"), shares }),
     z.strictObject({
@@ -147,7 +149,7 @@ const vault = z
         z
           .strictObject({
             ...span,
-            field: z.string().max(32).regex(/^[A-Za-z]+$/u),
+            field: reviewResponseSchema.shape.proposals.out.element.shape.field,
             decisionId: id,
             action: z.enum(["confirm", "correct"]),
             reviewedValue: text(512),
@@ -300,6 +302,9 @@ export function matchesAgentEvent(
     read.evidence.companyId === binding.run.companyId &&
     read.evidence.revision === command.revision &&
     read.evidence.asOf === command.asOf &&
+    read.question.kind === command.question.kind &&
+    (!("id" in read.question) ||
+      ("id" in command.question && read.question.id === command.question.id)) &&
     (read.value.unit === "common-equivalent shares") ===
       (command.question.kind === "fully_diluted");
 

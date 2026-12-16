@@ -102,7 +102,8 @@ export async function* readAgentStream(
       bytes += chunk.value.length;
       if (bytes > agentWireLimits.streamBytes) throw new Error();
 
-      for (let offset = 0; offset < chunk.value.length; ) {
+      let offset = 0;
+      while (offset < chunk.value.length) {
         if (final || sequence >= agentWireLimits.frames) throw new Error();
         const newline = chunk.value.indexOf(lf, offset);
         const end = newline < 0 ? chunk.value.length : newline;
@@ -120,12 +121,13 @@ export async function* readAgentStream(
         used = 0;
         if (
           !frame ||
-          frame.sequence !== sequence++ ||
+          frame.sequence !== sequence ||
           !matchesAgentBinding(frame.binding, request.binding) ||
           !matchesAgentEvent(request, frame.event)
         ) {
           throw new Error();
         }
+        sequence += 1;
         if (frame.event.type === "final") {
           if (lastStep < 0 && frame.event.result.kind !== "failure") {
             throw new Error();
