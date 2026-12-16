@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T28-assistant-graph |
 | Base | milestone/M3 |
-| Depends on | T05, T22, T23, T24, T25, T27, T52 |
+| Depends on | T05, T22, T23, T24, T25, T27, T52, T81 |
 | Requirements | AG-1, AG-2, AG-6, AG-7, AG-9 |
 | Security-sensitive | yes |
 
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Verify the actual pinned LangChain and LangGraph tracing flags and callback paths. No environment setting may silently enable tracing or external network use. Exercise under hostile ambient tracing configuration with mocked transport.
 
 - todo — Use the T52 tracing guard and test ambient tracing denial before invoking a model or graph, including after resume.
+
+- todo — Also depends on M3-T81. Split the deterministic skill dispatcher from T28. T28 still owns grant derivation, bounded graph execution, model intent checks, history and streaming.

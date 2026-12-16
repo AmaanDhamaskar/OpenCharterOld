@@ -377,6 +377,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T78](M3/M3-T78-invocation-guard.md) | Bind graph dispatch to verified database ownership | todo | `task/M3-T78-invocation-guard` | 0 | T27 defines and tests the exclusive invocation contract around the graph. T78 binds it to T77 before any worker route or poller can invoke a graph. |
 | [M3-T79](M3/M3-T79-assistant-browser-stream.md) | Project private assistant events for the browser | todo | `task/M3-T79-assistant-browser-stream` | 0 | The private T39 binding contains grant and session context the panel does not need. Share a separately validated browser projection between T41 and T42. |
 | [M3-T80](M3/M3-T80-closure-proposer.md) | Confirm trusted closure proposals in the private worker | todo | `task/M3-T80-closure-proposer` | 0 | Split T13 transport and durable receipt verification out of T29 so graph recovery can be reviewed independently. |
+| [M3-T81](M3/M3-T81-assistant-skills.md) | Map interactive requests to grounded skill results | todo | `task/M3-T81-assistant-skills` | 0 | Split the deterministic skill dispatcher from T28. T28 still owns grant derivation, bounded graph execution, model intent checks, history and streaming. |
 
 ## Local verification environment
 

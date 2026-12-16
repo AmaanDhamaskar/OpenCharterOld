@@ -1,0 +1,43 @@
+# M3-T81 Map interactive requests to grounded skill results
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T81-assistant-skills |
+| Base | milestone/M3 |
+| Depends on | T05, T23, T24, T25, T36, T39 |
+| Requirements | AG-1, AG-2, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Separate the deterministic read and draft step of T28 from its graph and optional model orchestration.
+
+## Scope
+
+Internal packages/agent/src/assistant/skills, tests and docs/assistant-skills.md. No public exports, worker imports, graph, model, proposals or new data access.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Validate the exact T39 command and immutable binding against the T05-issued grant. Derive the only permitted call and exact selection for a supported command, preserving the requested revision, cutoff, subject, query and output. Reject closure, substituted input, unauthorized tasks and forged grants. Use the supplied live checks before and after tools, a bounded signal and trusted readers compatible with T36.
+- [ ] Use the existing ledger, vault and obligation readers and T25 draft skills. Only return T39-valid grounded results or explicit incomplete or failure status. Use the exact T39 evidence projection, include gap markers and keep financing terms subject to confirmation. Do not combine different grants or trust model-supplied facts. Give T28 the validated tool and result data it needs for the encrypted history.
+- [ ] Test answer and draft commands including Lumen citation identity, partial evidence, untrusted text, altered selection or grant, cancellation and loss of access. Verify the real T39 codec accepts valid results. Keep the graph and any model choice with T28.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Split the deterministic skill dispatcher from T28. T28 still owns grant derivation, bounded graph execution, model intent checks, history and streaming.
