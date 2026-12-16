@@ -359,6 +359,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T60](M3/M3-T60-journal-recovery.md) | Verify complete history after worker restart | in_progress | `task/M3-T60-journal-recovery` | 0 | Use the T59 pinned head and T17 protected session to authenticate the complete prefix after restart. Reject stale or partial state. Keep the private transport reusable for the worker. |
 | [M3-T61](M3/M3-T61-openai-schemas.md) | Validate structured output schemas before OpenAI dispatch | in_progress | `task/M3-T61-openai-schemas` | 0 | Validate native and compatible OpenAI schema limits in the internal adapter, including final values and nesting. |
 | [M3-T62](M3/M3-T62-budget-rpc.md) | Connect the worker budget guard to verified database receipts | todo | `task/M3-T62-budget-rpc` | 0 | Separate the T18 reservation logic from its authenticated HTTP adapter so T60 can extend the shared journal transport safely. |
+| [M3-T63](M3/M3-T63-vault-selection.md) | Verify workspace and version before opening vault evidence | todo | `task/M3-T63-vault-selection` | 0 | T24 requires the authoritative workspace before the audited content read. Company-wide search on its own cannot provide that guarantee. |
 
 ## Local verification environment
 
