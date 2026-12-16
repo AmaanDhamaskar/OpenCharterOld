@@ -1,5 +1,4 @@
-import { readModelSettings } from "@opencharter/agent";
-import { createModelRegistry } from "@opencharter/agent/models";
+import { createModelRegistry, readModelSettings } from "@opencharter/agent";
 import type { z } from "zod";
 import { createSupabaseGuardedModelCall } from "../budget/supabase.ts";
 import { sessionSchema, type AgentJournalSession } from "../journal/schema.ts";

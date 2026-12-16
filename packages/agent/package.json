@@ -10,9 +10,6 @@
   "exports": {
     ".": {
       "node": "./src/index.ts"
-    },
-    "./models": {
-      "node": "./src/models/registry.ts"
     }
   },
   "scripts": {

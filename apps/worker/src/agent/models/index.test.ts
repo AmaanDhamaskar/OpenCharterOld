@@ -166,6 +166,7 @@ function mockReply(
       id: "fixture-id",
       model: "fixture",
       stop_reason: "end_turn",
+      stop_sequence: null,
       content: [{ type: "text", text }],
       usage: { input_tokens: 7, output_tokens: 3 },
     },

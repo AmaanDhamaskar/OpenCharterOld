@@ -32,7 +32,7 @@ settlement and live authorization before releasing output. Denials use a fixed r
 [Anthropic](agent-anthropic.md) and [Google](agent-google.md) dialects.
 
 Every adapter invokes its private LangChain chat model through the [privacy guard](agent-privacy.md).
-The Node-only `@opencharter/agent/models` entry point also exposes `runWithAgentPrivacy` for
+The Node-only `@opencharter/agent` entry point also exposes `runWithAgentPrivacy` for
 trusted graph dispatch. Apply it to each graph entry, including resume and checkpoint operations.
 The guard rechecks ambient tracing and callbacks each time. If privacy checks deny a call after
 the reservation, metering retains the conservative charge.

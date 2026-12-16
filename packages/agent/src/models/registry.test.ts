@@ -1,7 +1,7 @@
 import { END, MemorySaver, START, StateGraph } from "@langchain/langgraph";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
-import { runWithAgentPrivacy } from "./registry.ts";
+import { runWithAgentPrivacy } from "../index.ts";
 
 it("checks privacy before initial and resumed graph dispatch", async () => {
   const fetch = vi.fn(() => Promise.reject(new Error("Unexpected fetch")));
@@ -14,23 +14,28 @@ it("checks privacy before initial and resumed graph dispatch", async () => {
 
   try {
     const node = vi.fn(() => ({ answer: "Fictional answer" }));
-    const graph = new StateGraph(z.object({ answer: z.string().optional() }))
-      .addNode("answer", node)
-      .addEdge(START, "answer")
-      .addEdge("answer", END)
+    const state = z.object({
+      prompt: z.string(),
+      answer: z.string().optional(),
+    });
+    const graph = new StateGraph(state)
+      .addNode("model", node)
+      .addEdge(START, "model")
+      .addEdge("model", END)
       .compile({
         checkpointer: new MemorySaver(),
-        interruptBefore: ["answer"],
+        interruptBefore: ["model"],
       });
     const config = { configurable: { thread_id: "fictional-thread" } };
 
+    const input = { prompt: "Fictional prompt" };
     vi.stubEnv("LANGSMITH_TRACING", "true");
-    expect(() => runWithAgentPrivacy(graph, "invoke", {}, config)).toThrow(
+    expect(() => runWithAgentPrivacy(graph, "invoke", input, config)).toThrow(
       "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
     );
 
     vi.stubEnv("LANGSMITH_TRACING", "false");
-    await runWithAgentPrivacy(graph, "invoke", {}, config);
+    await runWithAgentPrivacy(graph, "invoke", input, config);
     expect(node).not.toHaveBeenCalled();
 
     vi.stubEnv("LANGSMITH_TRACING", "true");
