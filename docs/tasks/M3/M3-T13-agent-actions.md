@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T13-agent-actions |
 | Base | milestone/M3 |
 | Depends on | T07 |
@@ -49,3 +49,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #271 at c5847f3. Hosted run 49695352700 passed. Independent review assigned. Check selection provenance, tenant-scoped evidence and obligation bindings, immutable history, RLS and expiry.
 
 - in_review — APPROVE. Hosted run 49695352700 passed. Round 1 approved. The service-only proposal binds a deliberate selection to the exact revision and evidence version with a 24-hour expiry and no execution.
+
+- done — PR #271 squash-merged at 17e1fff. Round 1 approved. The service-only proposal binds a deliberate selection to the exact revision and evidence version with a 24-hour expiry and no execution.
