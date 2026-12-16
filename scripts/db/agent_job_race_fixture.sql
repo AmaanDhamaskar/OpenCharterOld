@@ -72,7 +72,7 @@ $$;
 
 -- Keep lease tokens in the disposable database. Exercise the RPC as the actual worker role.
 create function job_race.expect_foreign_fixture_denial()
-returns void language plpgsql as $
+returns void language plpgsql as $$
 begin
   insert into job_race.enqueues (company_id, label, job_id)
   values (md5('away')::uuid, 'invalid', md5('job-race')::uuid);
@@ -80,7 +80,7 @@ begin
 exception when insufficient_privilege then
   return;
 end;
-$;
+$$;
 
 create function job_race.claim(lease_label text, enqueue_label text, target_run uuid, expected_attempt integer)
 returns void language plpgsql as $$
