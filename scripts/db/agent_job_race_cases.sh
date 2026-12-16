@@ -24,17 +24,30 @@ home="md5('tenant')::uuid"
 away="md5('away')::uuid"
 race_run="md5('job-race')::uuid"
 revoked_run="md5('revocation-race')::uuid"
-as_member="select set_config('request.jwt.claims', jsonb_build_object(
-  'sub', md5('member')::uuid, 'role', 'authenticated', 'is_anonymous', false,
-  'session_id', md5('member-session')::uuid)::text, true);
-set local role authenticated;"
+as_actor() {
+  local actor=$1
+  printf '%s\n' "do \$\$ begin
+    perform set_config('request.jwt.claims', jsonb_build_object(
+      'sub', md5('$actor')::uuid, 'role', 'authenticated', 'is_anonymous', false,
+      'session_id', md5('$actor-session')::uuid)::text, true);
+  end; \$\$;
+  set local role authenticated;"
+}
+
+as_member=$(as_actor member)
 as_worker='set local role service_role;'
 
 enqueue() {
   local label=$1 run=$2
-  printf "%s\n" "$as_member insert into job_race.enqueues (label, job_id)
-    values ('$label', public.enqueue_interactive_agent_job($home, $run));"
+  printf "%s\n" "$as_member insert into job_race.enqueues (company_id, label, job_id)
+    values ($home, '$label', public.enqueue_interactive_agent_job($home, $run));"
 }
+
+sql fixture-policy -c "begin; $as_member
+  select job_race.assert_true(row_security_active('job_race.enqueues')
+    and row_security_active('job_race.leases') and row_security_active('job_race.completions'));
+  select job_race.expect_foreign_fixture_denial(); commit;" >/dev/null 2>&1 ||
+  fail 'The fixture tables did not enforce company scope and role isolation.'
 
 start_job_race enqueue "$(enqueue original "$race_run")" "$(enqueue competing "$race_run")"
 sql foreign-enqueue -c "begin; $as_member select job_race.expect_foreign_enqueue_denial(); commit;" 3>&- >/dev/null 2>&1 ||
@@ -42,10 +55,10 @@ sql foreign-enqueue -c "begin; $as_member select job_race.expect_foreign_enqueue
 commit_job_race enqueue ''
 sql observer >/dev/null 2>&1 <<'SQL' || fail 'The simultaneous enqueues did not commit a single queued job.'
 select job_race.assert_true(
-  (select count(*) = 2 and count(distinct job_id) = 1 from job_race.enqueues)
+  (select count(*) = 2 and count(distinct job_id) = 1 from job_race.enqueues where company_id = md5('tenant')::uuid)
   and (select count(*) = 1 and count(*) filter (
     where j.status = 'queued' and j.attempt = 0
-      and j.id = (select job_id from job_race.enqueues where label = 'original')
+      and j.id = (select job_id from job_race.enqueues where company_id = j.company_id and label = 'original')
   ) = 1 from opencharter_private.agent_jobs as j
   where j.company_id = md5('tenant')::uuid and j.run_id = md5('job-race')::uuid)
 );
@@ -68,12 +81,12 @@ start_job_race recovery "$as_worker select job_race.claim('recovered', 'original
 commit_job_race recovery ''
 sql observer -c "select job_race.verify_lease('recovered', $race_run, 2);
   select job_race.assert_true(first.token <> recovered.token)
-  from job_race.leases as first cross join job_race.leases as recovered
-  where first.label = 'first' and recovered.label = 'recovered';" >/dev/null 2>&1 ||
+  from job_race.leases as first join job_race.leases as recovered using (company_id)
+  where first.company_id = $home and first.label = 'first' and recovered.label = 'recovered';" >/dev/null 2>&1 ||
   fail 'Recovery did not retain the same job with a fresh current fence.'
 
-complete="$as_worker insert into job_race.completions (finished_at)
-  select (receipt ->> 'finished_at')::timestamptz
+complete="$as_worker insert into job_race.completions (company_id, finished_at)
+  select $home, (receipt ->> 'finished_at')::timestamptz
   from job_race.finish('recovered', $home, $race_run, 'complete') as receipt
   where receipt ->> 'status' = 'succeeded';"
 start_job_race settle "$complete" \
@@ -92,11 +105,11 @@ select job_race.assert_true(
   (select count(*) = 1 and count(*) filter (
     where j.status = 'succeeded' and j.attempt = 2 and j.available_at is null
       and j.lease_digest is null and j.lease_expires_at is null and j.terminal_code is null
-      and j.finished_at = (select finished_at from job_race.completions)
-      and j.id = (select job_id from job_race.enqueues where label = 'original')
+      and j.finished_at = (select finished_at from job_race.completions where company_id = j.company_id)
+      and j.id = (select job_id from job_race.enqueues where company_id = j.company_id and label = 'original')
   ) = 1 from opencharter_private.agent_jobs as j
   where j.company_id = md5('tenant')::uuid and j.run_id = md5('job-race')::uuid)
-  and (select count(*) = 3 and count(distinct job_id) = 1 from job_race.enqueues)
+  and (select count(*) = 3 and count(distinct job_id) = 1 from job_race.enqueues where company_id = md5('tenant')::uuid)
   and not exists (select 1 from opencharter_private.agent_jobs where company_id = md5('away')::uuid)
 );
 SQL
@@ -109,10 +122,9 @@ sql revocation-enqueue -c "begin; $(enqueue revoked "$revoked_run") commit;" >/d
 # Take the revocation RPC's first lock before it changes the member's grant.
 start_job_race revoke "select id from public.companies where id = $home for update;" \
   "$as_worker select job_race.expect_finish_denial('revoked', $home, $revoked_run);"
-commit_job_race revoke "select set_config('request.jwt.claims',
-  jsonb_build_object('sub', md5('admin')::uuid, 'role', 'authenticated', 'is_anonymous', false)::text, true);
-set local role authenticated;
-select public.revoke_membership_access($home, md5('member-grant')::uuid, '2026-01-01T00:00:00Z', true);"
+commit_job_race revoke "$(as_actor admin) do \$\$ begin
+  perform public.revoke_membership_access($home, md5('member-grant')::uuid, '2026-01-01T00:00:00Z', true);
+end; \$\$;"
 
 sql observer -c "select job_race.verify_lease('revoked', $revoked_run, 1);
   select job_race.expire('revoked', $revoked_run);" >/dev/null 2>&1 &&
@@ -123,7 +135,7 @@ select job_race.assert_true(
   (select count(*) = 1 and count(*) filter (
     where j.status = 'cancelled' and j.terminal_code = 'authority_revoked' and j.attempt = 1
       and j.finished_at is not null and j.lease_digest is null and j.lease_expires_at is null
-      and j.id = (select job_id from job_race.enqueues where label = 'revoked')
+      and j.id = (select job_id from job_race.enqueues where company_id = j.company_id and label = 'revoked')
   ) = 1 from opencharter_private.agent_jobs as j
   where j.company_id = md5('tenant')::uuid and j.run_id = md5('revocation-race')::uuid)
   and not exists (select 1 from public.memberships

@@ -7,8 +7,9 @@ races. To run the same check locally, install GNU `timeout`, make the pinned ima
 
 The runner uses the local Unix Docker socket and starts a disposable PostgreSQL container
 without network access or published ports. It applies real migrations through 04600 and
-creates fictional companies, membership grants and runs. Lease tokens stay in the fixture
-database. The runner takes no database credentials or service configuration and prints
+creates fictional companies, membership grants and runs. The fixtures bind rows to a company and
+use row-level security. Among application roles, only the worker can read the fixture lease tokens.
+The runner takes no database credentials or service configuration and prints
 only scenario results and fixed error messages.
 
 Independent PostgreSQL sessions hold transactions open until an observer confirms that
