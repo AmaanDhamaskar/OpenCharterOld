@@ -94,12 +94,16 @@ function checkNumbers(node: SchemaNode, type: SchemaType) {
   if (
     lower > upper ||
     (lower === upper &&
-      (exclusiveMin !== undefined || exclusiveMax !== undefined)) ||
-    (type === "integer" &&
-      (exclusiveMin === undefined ? Math.ceil(lower) : Math.floor(lower) + 1) >
-        (exclusiveMax === undefined ? Math.floor(upper) : Math.ceil(upper) - 1))
+      (exclusiveMin !== undefined || exclusiveMax !== undefined))
   ) {
     invalid();
+  }
+  if (type === "integer") {
+    const first =
+      exclusiveMin === undefined ? Math.ceil(lower) : Math.floor(lower) + 1;
+    const last =
+      exclusiveMax === undefined ? Math.floor(upper) : Math.ceil(upper) - 1;
+    if (first > last) invalid();
   }
 }
 
@@ -126,7 +130,11 @@ function checkSchema(schema: unknown) {
     if (stringUnits > maxStringUnits) invalid();
   }
 
-  function checkLiterals(node: SchemaNode, type: SchemaType, nullable: boolean) {
+  function checkLiterals(
+    node: SchemaNode,
+    type: SchemaType,
+    nullable: boolean,
+  ) {
     const hasConst = Object.hasOwn(node, "const");
     const hasEnum = Object.hasOwn(node, "enum");
     if (!hasConst && !hasEnum) return;

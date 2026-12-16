@@ -453,7 +453,9 @@ describe("OpenAI chat over guarded transport", () => {
             enum: ["ready", Infinity],
           }),
         }),
-        z.strictObject({ value: z.string().meta({ enum: ["ready", "ready"] }) }),
+        z.strictObject({
+          value: z.string().meta({ enum: ["ready", "ready"] }),
+        }),
         z.strictObject({
           value: z
             .strictObject({ left: z.string(), right: z.string() })
@@ -529,7 +531,9 @@ describe("OpenAI chat over guarded transport", () => {
       kind: "denied",
       code: "invalid_schema",
     });
-    expect(check(z.strictObject({ value: largeEnum(56) })).kind).toBe("prepared");
+    expect(check(z.strictObject({ value: largeEnum(56) })).kind).toBe(
+      "prepared",
+    );
     expect(check(z.strictObject({ value: largeEnum(57) }))).toEqual({
       kind: "denied",
       code: "invalid_schema",
