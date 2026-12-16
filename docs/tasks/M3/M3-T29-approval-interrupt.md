@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T29-approval-interrupt |
 | Base | milestone/M3 |
-| Depends on | T13, T14, T26, T27, T28, T78 |
+| Depends on | T13, T14, T26, T27, T28, T78, T80 |
 | Requirements | AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Keep human review durable across a worker restart.
 
 - todo — Also depends on M3-T78. T27 defines and tests the exclusive invocation contract around the graph. T78 binds it to T77 before any worker route or poller can invoke a graph.
+
+- todo — Also depends on M3-T80. Split T13 transport and durable receipt verification out of T29 so graph recovery can be reviewed independently.

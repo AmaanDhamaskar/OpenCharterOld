@@ -376,6 +376,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T77](M3/M3-T77-run-invocations.md) | Serialize worker invocations on the same agent run | in_progress | `task/M3-T77-run-invocations` | 0 | Own migration 04651 only. Prove shared, expiring invocation ownership across interactive sessions and individual job leases. T78 binds the worker. |
 | [M3-T78](M3/M3-T78-invocation-guard.md) | Bind graph dispatch to verified database ownership | todo | `task/M3-T78-invocation-guard` | 0 | T27 defines and tests the exclusive invocation contract around the graph. T78 binds it to T77 before any worker route or poller can invoke a graph. |
 | [M3-T79](M3/M3-T79-assistant-browser-stream.md) | Project private assistant events for the browser | todo | `task/M3-T79-assistant-browser-stream` | 0 | The private T39 binding contains grant and session context the panel does not need. Share a separately validated browser projection between T41 and T42. |
+| [M3-T80](M3/M3-T80-closure-proposer.md) | Confirm trusted closure proposals in the private worker | todo | `task/M3-T80-closure-proposer` | 0 | Split T13 transport and durable receipt verification out of T29 so graph recovery can be reviewed independently. |
 
 ## Local verification environment
 

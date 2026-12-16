@@ -1,0 +1,43 @@
+# M3-T80 Confirm trusted closure proposals in the private worker
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T80-closure-proposer |
+| Base | milestone/M3 |
+| Depends on | T02, T12, T13, T17 |
+| Requirements | AG-5, AG-6, AG-9, REC-7 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give T29 an idempotent proposal operation separate from the model and from decisions or execution.
+
+## Scope
+
+apps/worker/src/agent/proposals, targeted tests and docs/agent-proposer.md. Use T13 via a fixed worker RPC. No graph, wire, migration, browser, execution or model changes.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Require a deliberate selection validated by Core and the current interactive compliance_close grant. Bind the displayed revision, exact evidence pair and stable server-issued request UUID to that verified selection and run. Use independently verified session claims and recheck current authority at dispatch and before release. Never accept model instructions or arbitrary RPC parameters.
+- [ ] Validate the exact T13 response, including all bindings, the fixed effect, original proposal ID, times and expiry. Confirm commitment by an independent exact retry before releasing the receipt. A proposal receipt proves submission only. It cannot prove that the action is still pending, decided or executed. Fail closed on rollback, conflicting or ambiguous replies, timeouts, cancellation and access loss.
+- [ ] Test an actual transport boundary with synthetic responses, including separate confirmations, concurrent delivery, missing response and exact recovery, mismatched tenant, session or grant, wrong selection, privileged evidence denial, duplicate JSON members and conflicting receipts. Keep the service credential, claims and request details out of failures and logs. Document the trusted caller contract and recovery.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Split T13 transport and durable receipt verification out of T29 so graph recovery can be reviewed independently.
