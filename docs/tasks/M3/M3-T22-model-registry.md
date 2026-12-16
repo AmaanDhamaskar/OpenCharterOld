@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T22-model-registry |
 | Base | milestone/M3 |
 | Depends on | T18, T19, T20, T21, T52, T61, T62 |
@@ -47,3 +47,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T61. T20 review prompted a check of T19. Its strict object check alone permits unsupported nested schemas and depths beyond the output decoder.
 
 - todo — Also depends on M3-T62. Separate the T18 reservation logic from its authenticated HTTP adapter so T60 can extend the shared journal transport safely.
+
+- in_progress — Integrate the guarded model registry with the worker. Own the package exports while T66 stays inside the checkpoint module. Mock all provider calls.
