@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T26-action-worker |
 | Base | milestone/M3 |
 | Depends on | T12, T15, T68 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T68. The user session may end before the worker resumes. A committed decision must be recoverable independently of the browser. Keep the effect behind the exact T15 approval.
 
 - todo — Use the exact T68 fenced worker procedure that delegates to T15. Verify a committed receipt independently before releasing any result. No unfenced fallback.
+
+- in_progress — Integrate T68 resolution, fenced execution and independent durable receipt checks using the actual T15 shape. Keep to worker agent/actions. T77 is separate run serialization.

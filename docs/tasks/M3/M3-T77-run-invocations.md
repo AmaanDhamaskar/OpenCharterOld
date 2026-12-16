@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T77-run-invocations |
 | Base | milestone/M3 |
 | Depends on | T07, T08, T30, T68 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T30 fences individual jobs. Interactive requests and multiple decisions can reference the same run. T27 needs a shared database owner check that also works across worker processes.
+
+- in_progress — Own migration 04651 only. Prove shared, expiring invocation ownership across interactive sessions and individual job leases. T78 binds the worker.
