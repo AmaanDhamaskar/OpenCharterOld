@@ -73,6 +73,16 @@ function accept(
   }
   const snapshot = history.get(item.checkpointId);
   if (!snapshot) invalid();
+  const taskWrites = [...snapshot.writes.values()].filter(
+    ({ value }) => value[0] === item.taskId,
+  );
+  if (taskWrites.some((write) => write.path !== item.path)) invalid();
+  const acknowledged = taskWrites.filter((write) => write.index >= 0).length;
+  const incoming = item.writes.filter(
+    ([channel]) => channel !== "__interrupt__" && channel !== "__resume__",
+  ).length;
+  if (acknowledged > 0 && incoming > 0 && acknowledged !== incoming) invalid();
+
   let changed = false;
   for (const [offset, [channel, value]] of item.writes.entries()) {
     // Pinned WRITES_IDX_MAP slots for the supported control channels.
@@ -268,7 +278,8 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
       config: this.#config(item.checkpoint.id),
       checkpoint: item.checkpoint,
       metadata: item.metadata,
-      parentConfig: item.parent === null ? undefined : this.#config(item.parent),
+      parentConfig:
+        item.parent === null ? undefined : this.#config(item.parent),
       pendingWrites,
     };
   }

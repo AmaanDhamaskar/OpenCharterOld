@@ -14,6 +14,7 @@ import { type CheckpointJournal, JournalCheckpointSaver } from "./saver.ts";
 const runId = "6ec430d5-738c-41f2-a32f-1da78b6e76bb";
 const otherRun = "9d00c3be-a469-476e-a3f4-72be82a10621";
 const taskId = "3aba622b-7924-5aec-8758-54d57d3c026e";
+const path = "~__pregel_pull, approval";
 const state = z.strictObject({
   topic: z.string(),
   summary: z.string().optional(),
@@ -183,13 +184,9 @@ describe("journal checkpoint saver", () => {
     await expect(store.saver().getTuple(tuple.config)).rejects.toThrow(
       "AGENT_CHECKPOINT_UNAVAILABLE",
     );
+    const revoked = store.saver();
     await expect(
-      store.saver().putWrites(
-        tuple.config,
-        [["approved", true]],
-        taskId,
-        "~__pregel_pull, approval",
-      ),
+      revoked.putWrites(tuple.config, [["approved", true]], taskId, path),
     ).rejects.toThrow("AGENT_CHECKPOINT_UNAVAILABLE");
 
     store.flags.authorized = true;
@@ -237,12 +234,23 @@ describe("journal checkpoint saver", () => {
       "AGENT_CHECKPOINT_UNSUPPORTED",
     );
     const write: Parameters<typeof saver.putWrites>[1] = [["approved", true]];
-    const path = "~__pregel_pull, approval";
     await saver.putWrites(tuple.config, write, taskId, path);
     const count = store.records.length;
     await store.saver().putWrites(tuple.config, write, taskId, path);
     await expect(
       saver.putWrites(tuple.config, [["approved", false]], taskId, path),
+    ).rejects.toThrow("AGENT_CHECKPOINT_INVALID");
+    const fresh = store.saver();
+    await expect(
+      fresh.putWrites(
+        tuple.config,
+        [
+          ["approved", true],
+          ["summary", "extra"],
+        ],
+        taskId,
+        path,
+      ),
     ).rejects.toThrow("AGENT_CHECKPOINT_INVALID");
     expect(store.records).toHaveLength(count);
   });
@@ -260,7 +268,8 @@ describe("journal checkpoint saver", () => {
     ["wrong run", (payload: string) => payload.replace(runId, otherRun)],
     [
       "unknown property",
-      (payload: string) => payload.replace('{"version"', '{"extra":1,"version"'),
+      (payload: string) =>
+        payload.replace('{"version"', '{"extra":1,"version"'),
     ],
     [
       "broken order",
@@ -306,13 +315,9 @@ describe("journal checkpoint saver", () => {
       enumerable: true,
     });
     for (const value of [accessor, new Date(0)]) {
+      const saver = store.saver();
       await expect(
-        store.saver().putWrites(
-          tuple.config,
-          [["topic", value]],
-          taskId,
-          "~__pregel_pull, approval",
-        ),
+        saver.putWrites(tuple.config, [["topic", value]], taskId, path),
       ).rejects.toThrow("AGENT_CHECKPOINT_INVALID");
     }
     expect(getter).not.toHaveBeenCalled();

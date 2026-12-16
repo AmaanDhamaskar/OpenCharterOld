@@ -85,6 +85,7 @@ const envelope = {
   thread: runIdSchema,
   namespace: z.literal(""),
 };
+const write = z.tuple([z.string(), z.unknown()]);
 const record = z.discriminatedUnion("kind", [
   z.strictObject({
     ...envelope,
@@ -99,7 +100,7 @@ const record = z.discriminatedUnion("kind", [
     checkpointId: checkpointIdSchema,
     taskId,
     path,
-    writes: z.array(z.tuple([z.string(), z.unknown()])).min(1).max(32),
+    writes: z.array(write).min(1).max(32),
   }),
 ]);
 
@@ -201,14 +202,18 @@ export function graphFormat(data: GraphData) {
       } else if (!paths.has(item.path)) {
         invalid();
       }
+      let resumed = false;
       for (const [key, val] of item.writes) {
         if (key === "__interrupt__") {
+          if (item.writes.length !== 1) invalid();
           const [event] = parsed(
             z.tuple([z.strictObject({ id: interruptId, value: z.unknown() })]),
             val,
           );
           validateValue(interrupt, event.value);
         } else if (key === "__resume__") {
+          if (resumed || (!nullTask && item.writes.length === 1)) invalid();
+          resumed = true;
           const answer = nullTask ? val : parsed(z.tuple([scalar]), val)[0];
           validateValue(scalar, answer);
           validateValue(resume, answer);
