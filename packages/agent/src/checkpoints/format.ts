@@ -58,7 +58,11 @@ function plain(value: unknown, budget = { nodes: 4096 }, depth = 0): unknown {
 
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
 export const runIdSchema = z.uuid();
-export const checkpointIdSchema = z.uuidv6();
+// The pinned runtime passes step -1 as the first UUID's clock sequence.
+const initialId = z
+  .string()
+  .regex(/^[a-f0-9]{8}-[a-f0-9]{4}-6[a-f0-9]{3}-ffff-[a-f0-9]{12}$/);
+export const checkpointIdSchema = z.union([z.uuidv6(), initialId]);
 const interruptId = z.string().regex(/^[a-f0-9]{32}$/);
 export const NULL_TASK = "00000000-0000-0000-0000-000000000000";
 const taskId = z.union([z.uuid({ version: "v5" }), z.literal(NULL_TASK)]);
@@ -164,6 +168,12 @@ export function graphFormat(data: GraphData) {
   function validate(value: unknown): RecordV1 {
     const item = parsed(record, plain(value));
     if (item.kind === "checkpoint") {
+      if (
+        initialId.safeParse(item.checkpoint.id).success !==
+        (item.metadata.step === -1)
+      ) {
+        invalid();
+      }
       const { channel_values, channel_versions, versions_seen } =
         item.checkpoint;
       for (const [key, val] of Object.entries(channel_values)) {
