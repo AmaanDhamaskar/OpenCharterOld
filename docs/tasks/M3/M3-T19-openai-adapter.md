@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 5abf4e4. Omit unsupported n, document system-role compatibility, and preserve authoritative usage and T09 halt independently of choice validation. Add mocked HTTP tests.
 
 - in_review — PR #265 at 98b3f20. Hosted run 49686658388 passed. Independent review assigned. Round 2 verifies request compatibility and settlement on invalid choices.
+
+- in_review — APPROVE. Hosted run 49686658388 passed. Round 2 approved. Verified the native and compatible request variants and retained exact usage when a malformed answer is denied.
