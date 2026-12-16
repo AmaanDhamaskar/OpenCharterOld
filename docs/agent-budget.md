@@ -39,17 +39,24 @@ continues to count against the run's limits across months.
 2. For complete verified usage, submit `reported` with the three actual charge values computed
    by the usage helper. Values within the reservation produce `settled` and release any unused
    amount. A report above any of the three reserved amounts produces `halted`, charges all
-   three reserved maxima and blocks further reservations on that run.
+   three reserved maxima and halts new reservations on that run and in the call's original
+   company UTC month.
 3. Submit `uncertain` with all three reported values null for timeouts or missing usage.
    The result is `retained` and charges the full reservation. Submit `invalid` with those
    values null when the usage helper detects malformed or inconsistent usage. The result is
-   `halted` with the same full charge and blocks new reservations on the run. Existing calls
-   can still settle while the run and its authority remain active.
+   `halted` with the same full charge and the same run and company-month halts. Existing
+   calls can still be recovered or settled while their runs and authority remain active.
 4. Reuse the exact outcome and reported values to retry settlement. The original settlement
    time and charge are returned, with one counter update. A different result conflicts.
    Settle while the run is active. If the worker crashes or loses authority, an outstanding
    reservation keeps consuming its full allowance. Outstanding reservations have no automatic
    expiry or refund.
+
+A company-month halt blocks new reservations for every run in that company even if the recorded
+balance has room below the ceiling. Settlement preserves the halt when earlier reservations
+release unused amounts. A report received after rollover can halt the month in which the call
+was reserved. Other runs can reserve under the new month's ceiling, and the affected run stays
+halted. Review the provider's billing and the route's configured bounds and prices after a halt.
 
 The private tables use RLS and deny direct access, including for `service_role`. They contain
 identifiers, dates, counts, charges and outcomes. Keep prompts, provider payloads, credentials

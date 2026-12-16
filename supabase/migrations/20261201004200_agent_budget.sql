@@ -20,6 +20,7 @@ create table opencharter_private.agent_model_months (
   month_start date not null check (isfinite(month_start) and extract(day from month_start) = 1),
   ceiling_usd_micros bigint not null check (ceiling_usd_micros between 1 and 1000000000000),
   accounted_usd_micros bigint not null default 0 check (accounted_usd_micros between 0 and ceiling_usd_micros),
+  model_budget_halted boolean not null default false,
   primary key (company_id, month_start)
 );
 
@@ -187,6 +188,9 @@ begin
       values (p_company_id, budget_month, p_monthly_ceiling_usd_micros)
       returning m.* into monthly;
     end if;
+    if monthly.model_budget_halted then
+      raise exception 'Agent model monthly budget halted' using errcode = '42501';
+    end if;
     if monthly.ceiling_usd_micros <> p_monthly_ceiling_usd_micros then
       raise exception 'Conflicting agent company monthly ceiling' using errcode = '22023';
     end if;
@@ -276,7 +280,8 @@ begin
   charge_cost := case when saved.state = 'settled' then saved.reported_cost_usd_micros else saved.reserved_cost_usd_micros end;
   if apply_settlement then
     update opencharter_private.agent_model_months as m
-    set accounted_usd_micros = m.accounted_usd_micros - saved.reserved_cost_usd_micros + charge_cost
+    set accounted_usd_micros = m.accounted_usd_micros - saved.reserved_cost_usd_micros + charge_cost,
+        model_budget_halted = m.model_budget_halted or saved.state = 'halted'
     where m.company_id = p_company_id and m.month_start = saved.month_start;
     update opencharter_private.agent_runs as r
     set reserved_input_tokens = r.reserved_input_tokens - saved.reserved_input_tokens,

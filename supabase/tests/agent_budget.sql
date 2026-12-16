@@ -369,3 +369,104 @@ begin
   perform set_config('TimeZone', prior_timezone, true);
 end;
 $$;
+
+do $$
+declare
+  scenario record;
+  first_run opencharter_private.agent_runs;
+  other_run opencharter_private.agent_runs;
+  away_run opencharter_private.agent_runs := pg_temp.agent_budget_fixture('admin', 'record');
+  first_binding text;
+  other_binding text;
+  away_binding text := pg_temp.agent_budget_binding(away_run, pg_temp.agent_budget_claims(away_run.actor_id));
+  first_call uuid;
+  other_call uuid;
+  first_reservation text;
+  other_reservation text;
+  new_reservation text;
+  settlement text;
+  receipt record;
+  replay record;
+  current_month date;
+  original_month date;
+begin
+  for scenario in select * from (values
+    ('reported', 1, 1, 90, false),
+    ('reported', 2, 1, 5, false),
+    ('invalid', null, null, null, false),
+    ('reported', 1, 1, 90, true)
+  ) as outcomes(outcome, input_tokens, output_tokens, cost_usd_micros, after_rollover) loop
+    first_run := pg_temp.agent_budget_fixture('admin', 'record');
+    other_run := pg_temp.agent_budget_fixture('member', 'equity', first_run.company_id);
+    first_binding := pg_temp.agent_budget_binding(first_run, pg_temp.agent_budget_claims(first_run.actor_id));
+    other_binding := pg_temp.agent_budget_binding(other_run, pg_temp.agent_budget_claims(other_run.actor_id));
+    first_call := gen_random_uuid();
+    other_call := gen_random_uuid();
+    first_reservation := pg_temp.agent_budget_reserve(first_binding, first_call, 1, 1, 10);
+    other_reservation := pg_temp.agent_budget_reserve(other_binding, other_call, 1, 1, 10);
+    new_reservation := pg_temp.agent_budget_reserve(other_binding, gen_random_uuid(), 1, 1, 1);
+    settlement := pg_temp.agent_budget_settle(first_binding, first_call, scenario.outcome,
+      scenario.input_tokens, scenario.output_tokens, scenario.cost_usd_micros);
+
+    set local role service_role;
+    execute first_reservation into strict receipt;
+    reset role;
+    current_month := receipt.month_start;
+    original_month := current_month;
+
+    if scenario.after_rollover then
+      -- Shift the reservation back a month while preserving its matching accounting row.
+      original_month := (current_month - interval '1 month')::date;
+      insert into opencharter_private.agent_model_months
+        (company_id, month_start, ceiling_usd_micros, accounted_usd_micros)
+      values (first_run.company_id, original_month, 100, 10);
+      update opencharter_private.agent_model_calls as c
+      set month_start = original_month, reserved_at = original_month::timestamp at time zone 'UTC'
+      where c.company_id = first_run.company_id and c.call_id = first_call;
+      update opencharter_private.agent_model_months as m set accounted_usd_micros = 0
+      where m.company_id = first_run.company_id and m.month_start = current_month;
+    end if;
+
+    set local role service_role;
+    execute other_reservation;
+    execute settlement into strict receipt;
+    perform pg_temp.agent_budget_assert(receipt.state = 'halted' and receipt.month_start = original_month
+      and receipt.charged_cost_usd_micros = 10, 'halted receipt keeps the original month and reserved cost');
+    execute settlement into strict replay;
+    perform pg_temp.agent_budget_assert(replay.settled_at = receipt.settled_at and replay.state = 'halted',
+      'exact halted settlement replay remains available');
+    execute first_reservation into strict replay;
+    perform pg_temp.agent_budget_assert(not replay.created and replay.state = 'halted',
+      'exact reservation replay remains available on the halted run');
+
+    execute other_reservation into strict replay;
+    perform pg_temp.agent_budget_assert(not replay.created and replay.state = 'reserved',
+      'another run can recover its earlier reservation');
+    execute pg_temp.agent_budget_settle(other_binding, other_call, 'reported', 1, 1, 5) into strict receipt;
+    perform pg_temp.agent_budget_assert(receipt.state = 'settled' and receipt.charged_cost_usd_micros = 5,
+      'another run can release unused capacity through settlement');
+
+    if scenario.after_rollover then
+      execute new_reservation into strict receipt;
+      perform pg_temp.agent_budget_assert(receipt.created and receipt.month_start = current_month,
+        'an overrun reported after rollover leaves the current month open for another run');
+      perform pg_temp.agent_budget_denied(
+        pg_temp.agent_budget_reserve(first_binding, gen_random_uuid(), 1, 1, 1),
+        '42501', 'the run halt persists after rollover');
+    else
+      perform pg_temp.agent_budget_denied(new_reservation, '42501',
+        'a halted month rejects new reservations from another run despite the remaining balance');
+    end if;
+
+    execute pg_temp.agent_budget_reserve(away_binding, first_call, 1, 1, 1) into strict receipt;
+    perform pg_temp.agent_budget_assert(receipt.created, 'another company can still reserve');
+    reset role;
+
+    perform pg_temp.agent_budget_assert(exists (
+      select 1 from opencharter_private.agent_model_months as m
+      where m.company_id = first_run.company_id and m.month_start = original_month and m.model_budget_halted
+        and m.accounted_usd_micros = case when scenario.after_rollover then 10 else 15 end
+    ), 'the original month stays halted with its exact conservative accounting');
+  end loop;
+end;
+$$;
