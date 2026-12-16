@@ -501,9 +501,7 @@ describe("OpenAI chat over guarded transport", () => {
         exclusivelyBoundedMultiple: z.array(z.number().gt(0).multipleOf(2)),
         aboveFiniteRange: z.array(z.number().gt(Number.MAX_VALUE)),
         belowFiniteRange: z.array(z.number().lt(-Number.MAX_VALUE)),
-        adjacentExclusiveBounds: z.array(
-          z.number().gt(1).lt(1 + Number.EPSILON),
-        ),
+        adjacentBounds: z.array(z.number().gt(1).lt(1 + Number.EPSILON)),
         aboveSafeIntegerRange: z.array(z.int().gt(Number.MAX_SAFE_INTEGER)),
       };
 
