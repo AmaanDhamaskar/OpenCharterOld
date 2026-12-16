@@ -57,9 +57,16 @@ bounds. Native share totals are exact, unsigned whole-number strings of up to 51
 Fully diluted amounts preserve Equity's exact common-equivalent strings, including
 `numerator/denominator` fractions. Vault answers and record summaries can carry up to eight
 unique original spans across two documents, with one version per document and up to 128
-reviewed terms per document. Original spans that overlap on the same page of a document
-version must agree at each shared UTF-16 offset. The frame byte limit still applies to all
-evidence. Route deadlines, transport authentication and access checks are configured in
-the integrations. This module adds no settings, dependencies or credentials. It uses standard
-Node.js 24 and browser UTF-8 and stream APIs and existing Zod 4.6.7 (MIT). OpenCharter code
-uses AGPL-3.0-or-later. Tests use fictional data and no providers.
+reviewed terms per document. Ledger evidence uses unique row IDs, OCF IDs and posting
+positions within each revision. It is ordered by numeric posting revision and then position,
+with gaps allowed for cutoff filtering. Original spans that overlap on the same page of a
+document version must agree at each shared UTF-16 offset. Occurrence numbers count
+overlapping exact matches from the beginning of that page. Original and reviewed spans
+with the same quote and offset must have the same occurrence. Later offsets for that
+quote must have higher occurrences. The decoder checks how many matches the supplied
+text confirms or makes possible, including across adjacent excerpts. Gaps may contain
+additional matches. The frame byte limit still applies to all evidence. Route deadlines,
+transport authentication and access checks are configured in the integrations. This module
+adds no settings, dependencies or credentials. It uses standard Node.js 24 and browser
+UTF-8 and stream APIs and existing Zod 4.6.7 (MIT). OpenCharter code uses AGPL-3.0-or-later.
+Tests use fictional data and no providers.

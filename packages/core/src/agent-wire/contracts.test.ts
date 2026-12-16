@@ -101,7 +101,7 @@ async function readLedger(
   // Imported JSON's inferred union adds optional undefined keys. Equity validates
   // the actual OCF objects when the skill reads the fixture.
   const classRecords = classes.records.slice(0, 3) as unknown as Payload[];
-  const payloads: Payload[] = [
+  const incorporation: Payload[] = [
     ...classRecords.map((record) =>
       record.id === "common"
         ? { ...record, initial_shares_authorized: "UNLIMITED" }
@@ -113,19 +113,37 @@ async function readLedger(
       stakeholder_type: "INSTITUTION",
       name: { legal_name: "Fictional holder" },
     },
-    ...["common", "preferred"].map((stockClass, index) => ({
-      id: `issue-${stockClass}`,
-      object_type: "TX_STOCK_ISSUANCE",
-      security_id: stockClass + "-lot",
-      custom_id: stockClass + "-lot",
-      stakeholder_id: "holder",
-      stock_class_id: stockClass,
-      date: asOf,
-      quantity: quantities[index],
-      share_price: { amount: "1", currency: "USD" },
-      security_law_exemptions: [],
-      stock_legend_ids: [],
-    })),
+  ];
+  const issuance = (
+    stockClass: string,
+    lot: string,
+    quantity: string,
+    date: string,
+  ): Payload => ({
+    id: `issue-${lot}`,
+    object_type: "TX_STOCK_ISSUANCE",
+    security_id: lot,
+    custom_id: lot,
+    stakeholder_id: "holder",
+    stock_class_id: stockClass,
+    date,
+    quantity,
+    share_price: { amount: "1", currency: "USD" },
+    security_law_exemptions: [],
+    stock_legend_ids: [],
+  });
+  // The complete snapshot has a future-dated row at revision 2 position 1
+  // and entire future-dated revisions between the two cited issuances.
+  const postings = [
+    incorporation,
+    [
+      issuance("common", "future-2", "1", "2024-04-01"),
+      issuance("common", "common-lot", quantities[0], asOf),
+    ],
+    ...Array.from({ length: 7 }, (_, index) => [
+      issuance("common", `future-${index + 3}`, "1", "2024-04-01"),
+    ]),
+    [issuance("preferred", "preferred-lot", quantities[1], asOf)],
   ];
   if (request.command.task !== "equity_cap_table") {
     throw new Error("Expected an equity cap table request");
@@ -150,16 +168,18 @@ async function readLedger(
       snapshot: {
         companyId: selection.companyId,
         revision,
-        objects: payloads.map((payload, index) => ({
-          id: id(10 + index),
-          company_id: selection.companyId,
-          ocf_id: payload.id,
-          object_type: payload.object_type,
-          source: "native",
-          ledger_revision: revision,
-          position: index + 1,
-          payload,
-        })),
+        objects: postings.flatMap((batch, index) =>
+          batch.map((payload, offset) => ({
+            id: id(100 + index * 10 + offset),
+            company_id: selection.companyId,
+            ocf_id: payload.id,
+            object_type: payload.object_type,
+            source: "native" as const,
+            ledger_revision: String(index + 1),
+            position: offset + 1,
+            payload,
+          })),
+        ),
       },
     }),
   );
@@ -168,6 +188,19 @@ async function readLedger(
     question: result.question,
     value: result.value,
     evidence: result.evidence,
+  };
+}
+
+function ledgerEvent(
+  output: "answer" | "record_summary",
+  ledger: Awaited<ReturnType<typeof readLedger>>,
+): AgentWireEvent {
+  return {
+    type: "final",
+    result:
+      output === "answer"
+        ? { kind: "ledger_answer", ledger }
+        : { kind: "record_draft", ledger, vault: null, partialSearch: false },
   };
 }
 
@@ -218,15 +251,12 @@ function reviewedPage(document: number) {
   };
 }
 
-async function reviewedVault(request: AgentWireRequest) {
-  const pages = [reviewedPage(6), reviewedPage(7)];
-  const [{ hit, review }] = pages;
-  const start = review.pageText.indexOf("Fee", 1);
-  const overlap = {
-    ...hit,
-    source: { ...hit.source, start },
-    snippetStart: start,
-  };
+async function readVault(
+  request: AgentWireRequest,
+  pages: ReturnType<typeof reviewedPage>[],
+  hits: ReturnType<typeof reviewedPage>["hit"][],
+  query: string,
+) {
   const classification = {
     workspace: "equity",
     privileged: false,
@@ -252,7 +282,7 @@ async function reviewedVault(request: AgentWireRequest) {
         userId: scope.userId,
         afterDocumentId: null,
         nextAfterDocumentId: null,
-        results: [hit, overlap, pages[1].hit],
+        results: hits,
       },
     }),
     readPage: async (scope, target) => ({
@@ -266,12 +296,71 @@ async function reviewedVault(request: AgentWireRequest) {
   const { status, original, reviewed } = await answerVaultQuestion(
     readers,
     issuedGrant(request),
-    { tool: "read_vault", input: { query: "Fee" } },
+    { tool: "read_vault", input: { query } },
   );
   expect(status).toBe("grounded");
-  expect(original).toHaveLength(3);
-  expect(reviewed).toHaveLength(256);
   return { original, reviewed };
+}
+
+async function reviewedVault(request: AgentWireRequest) {
+  const pages = [reviewedPage(6), reviewedPage(7)];
+  const [{ hit, review }] = pages;
+  const start = review.pageText.indexOf("Fee", 1);
+  const overlap = {
+    ...hit,
+    source: { ...hit.source, start },
+    snippetStart: start,
+  };
+  const vault = await readVault(
+    request,
+    pages,
+    [hit, overlap, pages[1].hit],
+    "Fee",
+  );
+  expect(vault.original).toHaveLength(3);
+  expect(vault.reviewed).toHaveLength(256);
+  return vault;
+}
+
+async function repeatedVault(request: AgentWireRequest) {
+  const { hit, review } = reviewedPage(6);
+  const quote = "🦉🦉";
+  const pageText = "🦉🦉🦉|🦉🦉|🦉🦉";
+  const hits = [
+    { start: 0, end: 2 },
+    { start: 2, end: 6 },
+    { start: 12, end: 16 },
+  ].map(({ start, end }) => ({
+    ...hit,
+    source: { ...hit.source, start, end },
+    snippet: "🦉",
+    snippetStart: start,
+  }));
+  const audited = {
+    ...review,
+    pageText,
+    proposalCount: 2,
+    proposals: [2, 12].map((start) => ({
+      field: "amount",
+      value: "USD 1",
+      source: { page: 1, start, end: start + quote.length, quote },
+    })),
+    decisions: review.decisions.slice(0, 2),
+  };
+  return readVault(request, [{ hit, review: audited }], hits, "🦉");
+}
+
+function vaultEvent(
+  output: "answer" | "record_summary",
+  vault: Awaited<ReturnType<typeof readVault>>,
+): AgentWireEvent {
+  return {
+    type: "final",
+    result:
+      output === "answer"
+        ? { kind: "vault_answer", vault }
+        : { kind: "record_draft", ledger: null, vault, partialSearch: false },
+  };
 }
 
 describe.each(["answer", "record_summary"] as const)(
@@ -303,7 +392,7 @@ describe.each(["answer", "record_summary"] as const)(
           command: {
             task: "equity_cap_table",
             output,
-            revision: "1",
+            revision: "10",
             asOf: "2024-03-01",
             question: { kind },
           },
@@ -311,27 +400,119 @@ describe.each(["answer", "record_summary"] as const)(
         const ledger = await readLedger(request, quantities);
         expect(ledger.value).toEqual(value);
 
-        const event = (value: typeof ledger.value): AgentWireEvent => {
-          const evidence = { ...ledger, value };
-          return {
-            type: "final",
-            result:
-              output === "answer"
-                ? { kind: "ledger_answer", ledger: evidence }
-                : {
-                    kind: "record_draft",
-                    ledger: evidence,
-                    vault: null,
-                    partialSearch: false,
-                  },
-          };
-        };
-        await roundTrip(request, event(ledger.value));
+        await roundTrip(request, ledgerEvent(output, ledger));
         for (const shares of invalidShares) {
-          await rejectFrame(request, event({ ...ledger.value, shares }));
+          await rejectFrame(
+            request,
+            ledgerEvent(output, {
+              ...ledger,
+              value: { ...ledger.value, shares },
+            }),
+          );
         }
       },
     );
+
+    it("checks ledger identities and allows cutoff gaps", async () => {
+      const request = {
+        version: 1,
+        binding: bind("equity_cap_table"),
+        command: {
+          task: "equity_cap_table",
+          output,
+          revision: "10",
+          asOf: "2024-03-01",
+          question: { kind: "outstanding" },
+        },
+      } satisfies AgentWireRequest;
+      const ledger = await readLedger(request, ["10", "3"]);
+      const lines = ledger.evidence.lines;
+      expect(
+        lines.map(({ postedRevision, position }) => [postedRevision, position]),
+      ).toEqual([
+        ["1", 1],
+        ["1", 2],
+        ["1", 3],
+        ["1", 4],
+        ["2", 2],
+        ["10", 1],
+      ]);
+      await roundTrip(request, ledgerEvent(output, ledger));
+
+      const [first, second, ...rest] = lines;
+      const common = rest.at(-2)!;
+      const preferred = rest.at(-1)!;
+      for (const invalid of [
+        [first, { ...second, rowId: first.rowId }, ...rest],
+        [first, { ...second, ocfId: first.ocfId }, ...rest],
+        [first, { ...second, position: first.position }, ...rest],
+        [second, first, ...rest],
+        [first, second, ...rest.slice(0, -2), preferred, common],
+      ]) {
+        await rejectFrame(
+          request,
+          ledgerEvent(output, {
+            ...ledger,
+            evidence: { ...ledger.evidence, lines: invalid },
+          }),
+        );
+      }
+    });
+
+    it("checks T24 occurrences across overlapping and gapped text", async () => {
+      const request = {
+        version: 1,
+        binding: bind("vault_read"),
+        command: { task: "vault_read", question: "🦉", output },
+      } satisfies AgentWireRequest;
+      const vault = await repeatedVault(request);
+      const [prefix, early, late] = vault.original;
+      const [reviewedEarly, reviewedLate] = vault.reviewed;
+      const citations = [early, late, reviewedEarly, reviewedLate];
+      const occurrences = citations.map(({ occurrence }) => occurrence);
+      expect(occurrences).toEqual([2, 4, 2, 4]);
+      const event = (evidence: typeof vault) => vaultEvent(output, evidence);
+
+      // T24 counts the match spanning the adjacent excerpts and one in the gap.
+      await roundTrip(request, event(vault));
+      await roundTrip(
+        request,
+        event({
+          ...vault,
+          original: [
+            ...vault.original,
+            { ...late, page: 2, start: 0, end: 4, occurrence: 1 },
+          ],
+        }),
+      );
+      for (const occurrence of [1, 3]) {
+        // The lists agree with each other but disagree with the supplied text.
+        await rejectFrame(
+          request,
+          event({
+            original: [prefix, { ...early, occurrence }, late],
+            reviewed: [{ ...reviewedEarly, occurrence }, reviewedLate],
+          }),
+        );
+      }
+      for (const occurrence of [2, 9]) {
+        // The later span needs a larger count, within the available starts.
+        await rejectFrame(
+          request,
+          event({
+            original: [prefix, early, { ...late, occurrence }],
+            reviewed: [reviewedEarly, { ...reviewedLate, occurrence }],
+          }),
+        );
+      }
+      await rejectFrame(
+        request,
+        event({
+          ...vault,
+          reviewed: [reviewedEarly, { ...reviewedLate, occurrence: 3 }],
+        }),
+      );
+    });
 
     it("round-trips T24 reviews and rejects forged evidence", async () => {
       const request = {
@@ -340,20 +521,7 @@ describe.each(["answer", "record_summary"] as const)(
         command: { task: "vault_read", question: "Fee", output },
       } satisfies AgentWireRequest;
       const vault = await reviewedVault(request);
-      const event = (
-        vault: Awaited<ReturnType<typeof reviewedVault>>,
-      ): AgentWireEvent => ({
-        type: "final",
-        result:
-          output === "answer"
-            ? { kind: "vault_answer", vault }
-            : {
-                kind: "record_draft",
-                ledger: null,
-                vault,
-                partialSearch: false,
-              },
-      });
+      const event = (evidence: typeof vault) => vaultEvent(output, evidence);
       await roundTrip(request, event(vault));
 
       const [first, overlapping, second] = vault.original;

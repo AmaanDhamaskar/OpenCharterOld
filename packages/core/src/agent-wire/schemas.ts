@@ -3,6 +3,7 @@ import { agentRunRequestSchema } from "../agent-grants.ts";
 import { civilDateSchema, utcTimestampSchema } from "../company-record.ts";
 import { reviewResponseSchema } from "../term-review.ts";
 import { vaultSearchLimits } from "../vault-search.ts";
+import { validVaultOccurrences } from "./vault-occurrences.ts";
 
 export const agentWireLimits = Object.freeze({
   requestBytes: 8 * 1024,
@@ -16,17 +17,18 @@ const text = (limit: number) =>
   z
     .string()
     .min(1)
-    .max(limit)
+    .max(limit, { abort: true })
     .refine(
       (value) =>
         value.trim().length > 0 &&
         !value.includes("\0") &&
         !/[\uD800-\uDFFF]/u.test(value),
+      { abort: true },
     );
 
 const revision = z
   .string()
-  .regex(/^(?:0|[1-9][0-9]{0,18})$/u)
+  .regex(/^(?:0|[1-9][0-9]{0,18})$/u, { abort: true })
   .refine((value) => value.length < 19 || value <= "9223372036854775807");
 const positiveInt = z.int().min(1).max(2_147_483_647);
 const binding = z.strictObject({
@@ -99,16 +101,34 @@ const ledgerEvidence = z
         }),
       )
       .min(1)
-      .max(128),
+      .max(128, { abort: true }),
   })
-  .refine(
-    ({ lines, revision }) =>
-      lines.some(({ kind }) => kind === "answer") &&
-      new Set(lines.map(({ rowId }) => rowId)).size === lines.length &&
-      lines.every(
-        ({ postedRevision }) => BigInt(postedRevision) <= BigInt(revision),
-      ),
-  );
+  .refine(({ lines, revision }) => {
+    const rowIds = new Set<string>();
+    const ocfIds = new Set<string>();
+    const snapshotRevision = BigInt(revision);
+    let previousRevision = 0n;
+    let previousPosition = 0;
+    let hasAnswer = false;
+    for (const { rowId, ocfId, postedRevision, position, kind } of lines) {
+      const posted = BigInt(postedRevision);
+      if (
+        rowIds.has(rowId) ||
+        ocfIds.has(ocfId) ||
+        posted > snapshotRevision ||
+        posted < previousRevision ||
+        (posted === previousRevision && position <= previousPosition)
+      ) {
+        return false;
+      }
+      rowIds.add(rowId);
+      ocfIds.add(ocfId);
+      previousRevision = posted;
+      previousPosition = position;
+      hasAnswer ||= kind === "answer";
+    }
+    return hasAnswer;
+  });
 
 const amount = z.string().regex(/^(?:0|[1-9][0-9]{0,29})(?:\.[0-9]{1,12})?$/u);
 // T23 cites at most 128 rows. Each position can grow to 512 digits through
@@ -139,9 +159,9 @@ const span = {
   title: text(512),
   page: z.int().min(1).max(256),
   quote: text(2048),
-  start: z.int().min(0).max(65535),
-  end: z.int().min(1).max(65536),
-  occurrence: z.int().min(1).max(65536),
+  start: z.int().min(0, { abort: true }).max(65535, { abort: true }),
+  end: z.int().min(1, { abort: true }).max(65536, { abort: true }),
+  occurrence: z.int().min(1).max(65536, { abort: true }),
 };
 const citation = z.strictObject(span);
 function exactSpan(span: z.infer<typeof citation>) {
@@ -202,10 +222,10 @@ const maxReviewedTermsPerDocument = 128;
 const vault = z
   .strictObject({
     original: z
-      .array(citation.refine(exactSpan))
+      .array(citation.refine(exactSpan, { abort: true }))
       .min(1)
       .max(8, { abort: true })
-      .refine(validOriginalCitations),
+      .refine(validOriginalCitations, { abort: true }),
     reviewed: z
       .array(
         z
@@ -216,14 +236,16 @@ const vault = z
             action: z.enum(["confirm", "correct"]),
             reviewedValue: text(512),
           })
-          .refine(exactSpan),
+          .refine(exactSpan, { abort: true }),
       )
-      .max(vaultSearchLimits.documents * maxReviewedTermsPerDocument),
+      .max(vaultSearchLimits.documents * maxReviewedTermsPerDocument, {
+        abort: true,
+      }),
   })
   .refine(({ original, reviewed }) => {
     const ids = new Set<string>();
     const counts = new Map<string, number>();
-    return reviewed.every((review) => {
+    const validReviews = reviewed.every((review) => {
       const count = (counts.get(review.documentId) ?? 0) + 1;
       if (count > maxReviewedTermsPerDocument || ids.has(review.decisionId)) {
         return false;
@@ -244,6 +266,7 @@ const vault = z
           ) === review.quote,
       );
     });
+    return validReviews && validVaultOccurrences(original, reviewed);
   });
 
 const timing = z.enum(["pre-money", "post-money"]);
