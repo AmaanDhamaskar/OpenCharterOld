@@ -462,7 +462,8 @@ async function run() {
           { signal: cancellation.signal },
         );
 
-        const auditFailure = "Could not query the disposable vault audit fixture.";
+        const auditFailure =
+          "Could not query the disposable vault audit fixture.";
         const inspection = await docker(
           inspectBrowserDatabase(projectId),
           auditFailure,
