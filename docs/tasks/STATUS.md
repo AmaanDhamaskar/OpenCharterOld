@@ -365,6 +365,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T66](M3/M3-T66-checkpoint-protocol.md) | Constrain the LangGraph saver to a bounded checkpoint format | changes_requested | `task/M3-T66-checkpoint-protocol` | 1 | Fix 1 assigned at ab501af. Require a matching durable decision before graph resume. Reject interrupted completion or child advancement without the corresponding resume. Prove refused and conflicting retries do not invoke the node. |
 | [M3-T67](M3/M3-T67-job-races.md) | Prove lease fencing and job recovery across connections | todo | `task/M3-T67-job-races` | 0 | Move the concurrent queue checks out of T30 so its migration and rollback tests can proceed in parallel with T16. Keep CI edits serialized. |
 | [M3-T68](M3/M3-T68-decision-jobs.md) | Queue and verify the exact decided action for worker continuation | todo | `task/M3-T68-decision-jobs` | 0 | The user session may end before the worker resumes. A committed decision must be recoverable independently of the browser. Keep the effect behind the exact T15 approval. |
+| [M3-T69](M3/M3-T69-vault-commit-check.md) | Verify durable vault audits through the disposable gateway | todo | `task/M3-T69-vault-commit-check` | 0 | The gateway can return a successful read even if its transaction rolls back. Prove durable audit behavior separately from the browser assertions in T43. |
 
 ## Local verification environment
 
