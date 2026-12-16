@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T13-agent-actions |
 | Base | milestone/M3 |
 | Depends on | T07 |
@@ -43,3 +43,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Use an existing reversible test fixture for a real approval-gated effect.
 
 - todo — Only an explicitly bound compliance_close run may propose. Require one verified user-selected evidence version. A list of model suggestions cannot substitute for that selection.
+
+- in_progress — Exclusive migration 04300. Bind immutable actions to trusted selection, live compliance_close authority and an exact open obligation and evidence version. No decision or effect.
