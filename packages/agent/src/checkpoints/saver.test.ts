@@ -397,9 +397,9 @@ describe("journal checkpoint saver", () => {
     await expect(
       saver.resume(graph, tuple.checkpoint.id, "0".repeat(32), true),
     ).rejects.toThrow("AGENT_CHECKPOINT_INVALID");
-    const [pausedTask] = tuple.pendingWrites?.find(
+    const pausedTask = tuple.pendingWrites?.find(
       ([, channel]) => channel === "__interrupt__",
-    ) ?? [];
+    )?.[0];
     if (!pausedTask) throw new Error("Expected paused task");
     await expect(
       store.saver().putWrites(tuple.config, [["__resume__", true]], nullTask),
@@ -472,7 +472,8 @@ describe("journal checkpoint saver", () => {
     const tuple = await pause(store);
     const count = store.records.length;
     const saver = store.saver();
-    await saver.resume(compile(saver), tuple.checkpoint.id, pauseId(tuple), true);
+    const graph = compile(saver);
+    await saver.resume(graph, tuple.checkpoint.id, pauseId(tuple), true);
     const decision: RecordV1 = JSON.parse(store.records[count]);
     expect(decision.kind).toBe("decision");
     store.records.length = count;
