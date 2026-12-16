@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T18-guarded-model-call |
 | Base | milestone/M3 |
 | Depends on | T10, T12, T54 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Implement the T10 reservation and settlement protocol against an injected private database interface with exact receipt validation. T62 supplies authenticated HTTP. Map invalid reports to halted, preserve usage on denied output and require T54 evidence.
 
 - in_review — PR #274 at 24da25d. Hosted run 49698987895 passed. Independent review assigned. Verify T10 receipts and provider handling across timeouts, denials and invalid usage. T62 owns the production HTTP binding.
+
+- changes_requested — Round 1 on PR #274. Usage access errors can escape settlement. Cancellation and deadlines can change while reading the result. Fix 1 queued.
