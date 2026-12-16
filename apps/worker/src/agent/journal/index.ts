@@ -8,6 +8,8 @@ import {
 import { jwtPayload } from "../../holder-replay/transport.ts";
 import {
   claimsSchema,
+  manifestPageSchema,
+  maxPageSize,
   maxPlaintextBytes,
   maxSequence,
   pageSchema,
@@ -34,6 +36,8 @@ export type {
 export { maxPlaintextBytes } from "./schema.ts";
 
 const deadlineLimitMs = 10_000;
+const maxRecoveryEvents = 256;
+const maxRecoveryCiphertextChars = 64 * 1024 * 1024;
 const typedArrayPrototype: object = Object.getPrototypeOf(Uint8Array.prototype);
 const messages = {
   invalid: "The agent journal request is invalid.",
@@ -243,6 +247,47 @@ export function createAgentJournal({
     return rows;
   }
 
+  async function readManifest(
+    rpc: JournalTransport,
+    session: VerifiedSession,
+    after: number,
+    through: number | null,
+    limit: number,
+    activity: Activity,
+  ) {
+    session.check();
+    const [page] = manifestPageSchema.parse(
+      await rpc.rpc(
+        "manifest",
+        {
+          ...session.args,
+          p_after_sequence: after,
+          p_through_sequence: through,
+          p_limit: limit,
+        },
+        1,
+        activity.signal,
+        session.check,
+      ),
+    );
+    const head = through ?? page.committed_last_sequence;
+    const last = Math.min(after + limit, head);
+    if (
+      page.company_id !== session.companyId ||
+      page.run_id !== session.runId ||
+      head > maxRecoveryEvents ||
+      page.through_sequence !== head ||
+      page.committed_last_sequence !== head ||
+      page.next_after_sequence !== (last < head ? last : null) ||
+      page.entries.length !== last - after ||
+      page.entries.some(({ sequence }, index) => sequence !== after + index + 1)
+    ) {
+      throw new Error();
+    }
+    session.check();
+    return page;
+  }
+
   async function checkGrant(
     rpc: JournalTransport,
     session: VerifiedSession,
@@ -416,6 +461,71 @@ export function createAgentJournal({
         await checkGrant(rpc, session, activity);
         session.check();
         return receipt;
+      });
+    },
+
+    recover(input: AgentJournalSession, signal: AbortSignal) {
+      return run(signal, async (activity, rpc) => {
+        const session = await resolveSession(input, rpc, activity);
+        let page = await readManifest(
+          rpc,
+          session,
+          0,
+          null,
+          maxPageSize,
+          activity,
+        );
+        const head = page.through_sequence;
+        const references: AgentJournalReference[] = [];
+        const payloads = new Set<string>();
+        let ciphertextChars = 0;
+
+        while (page.entries.length > 0) {
+          const expected = page.entries.map(
+            ({ sequence, payload_id: payloadId, purpose }) => ({
+              sequence,
+              payloadId,
+              purpose,
+            }),
+          );
+          for (const { payloadId } of expected) {
+            if (payloads.has(payloadId)) throw new Error();
+            payloads.add(payloadId);
+          }
+
+          const rows = await readExact(rpc, session, expected, activity);
+          for (const { envelope } of rows) {
+            ciphertextChars += envelope.ciphertext.length;
+          }
+          if (ciphertextChars > maxRecoveryCiphertextChars) throw new Error();
+
+          await withKey(session, activity, (key) => {
+            for (const [index, { envelope }] of rows.entries()) {
+              session.check();
+              openEvent(key, session, expected[index], envelope).fill(0);
+            }
+          });
+          session.check();
+          references.push(...expected);
+
+          if (page.next_after_sequence === null) break;
+          page = await readManifest(
+            rpc,
+            session,
+            page.next_after_sequence,
+            head,
+            maxPageSize,
+            activity,
+          );
+        }
+
+        const final = await readManifest(rpc, session, head, head, 1, activity);
+        session.check();
+        return {
+          committedLastSequence: head,
+          runStatus: final.run_status,
+          references,
+        };
       });
     },
 

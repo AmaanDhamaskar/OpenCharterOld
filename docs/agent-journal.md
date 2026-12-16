@@ -31,7 +31,7 @@ returned plaintext buffers and clear them after use.
 [Key wrapping](decisions/0003-company-key-wrapping.md) ·
 [Agent encryption](decisions/0020-agent-encryption.md)
 
-## Append and recover
+## Append and retry
 
 1. Use the next sequence in the authorized run. Call `prepare` with that
    sequence, the purpose selected by the trusted producer and the raw payload
@@ -65,14 +65,40 @@ verified company and run to authenticate each payload. A fresh exact grant check
 precedes returning plaintext. The server caller checks current source
 permissions before using the contents or disclosing them to a user.
 
-The history RPC has no independent high-water mark. Recovery therefore needs
-the original sealed record or the caller's trusted event references. The
-adapter allows up to eight MiB minus the sequence prefix per plaintext, four
-records per read and ten seconds per operation. Callers can give a shorter
-deadline at construction and supply an abort signal for each operation.
-Every successful operation checks bearer expiry and the monotonic deadline
-after validating the result and finishing synchronous cleanup. In particular,
-`prepare` clears the temporary plaintext frame before its final check.
+## Recover after restart
+
+A fresh worker calls `recover(session, signal)` with the exact original run
+binding and the initiating user's current verified authority. Recovery needs
+only the current session and the existing wrapped company key resolver. It
+works for empty and terminal runs and for committed events whose append
+response was lost. [Journal manifest](agent-journal-manifest.md)
+
+The worker pins the manifest's committed head and checks every descriptor in
+sequence. For each page it reads the corresponding encrypted events,
+authenticates their payload IDs, purposes and embedded sequences against the
+authorized run, and clears temporary plaintext and the unwrapped key. A
+final authorized manifest read confirms the committed head. Recovery returns
+`committedLastSequence`, the final `runStatus` and ordered `references`.
+An incomplete or inconsistent page, a changed head or a failed seal closes
+the operation with `unavailable`. An append during recovery requires a fresh
+recovery attempt. The confirmed head describes the final manifest snapshot.
+
+For T27, use the recovered prefix to locate the latest checkpoint and pass
+its verified reference to `read`. Propagate recovery failures before choosing
+a checkpoint. Validate the checkpoint format and recheck run and action
+authority before resume. An active run can change after the final snapshot,
+so coordinate resume with the writer and check the recovered head before
+using the checkpoint. For T50, use the verified references to read the
+authorized history in order. Recheck current source access and select only
+authorized fields before disclosure. Clear returned plaintext after use.
+
+The adapter allows up to eight MiB minus the sequence prefix per plaintext and
+four records per read. A recovery is limited to 256 events and 64 MiB of
+Base64url ciphertext characters across all pages. Histories beyond either
+limit fail with `unavailable`. Every operation has one deadline of at most
+ten seconds. Callers can supply a shorter deadline at construction and an
+abort signal for each operation. Successful operations check bearer expiry
+and the monotonic deadline after result validation and synchronous cleanup.
 Errors have fixed codes and messages.
 
 There are no new dependencies or environment variables. The worker, core and

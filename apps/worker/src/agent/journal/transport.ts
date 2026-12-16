@@ -19,6 +19,7 @@ const jsonType =
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const procedures = {
   append: "append_agent_run_event",
+  manifest: "read_agent_run_manifest",
   read: "read_agent_run_events",
 } as const;
 
@@ -184,7 +185,11 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
         if (response.statusCode === 401 || response.statusCode === 403) {
           throw new AgentJournalDenied();
         }
-        const limit = operation === "append" ? 1024 : maxRows * rowLimit;
+        const limit = {
+          append: 1024,
+          manifest: 2048,
+          read: maxRows * rowLimit,
+        }[operation];
         return await readRows(response, limit);
       } finally {
         response?.destroy();
