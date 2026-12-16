@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T42-assistant-panel |
 | Base | milestone/M3 |
-| Depends on | T39 |
+| Depends on | T39, T79 |
 | Requirements | AG-1, AG-2, AG-5, AG-9 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Build panel behavior separately from shared navigation.
+
+- todo — Also depends on M3-T79. The private T39 binding contains grant and session context the panel does not need. Share a separately validated browser projection between T41 and T42.

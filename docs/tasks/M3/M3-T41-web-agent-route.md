@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T41-web-agent-route |
 | Base | milestone/M3 |
-| Depends on | T39, T40 |
+| Depends on | T39, T40, T79 |
 | Requirements | AG-1, AG-2, AG-5, AG-6, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Guard both sides of the server boundary.
+
+- todo — Also depends on M3-T79. The private T39 binding contains grant and session context the panel does not need. Share a separately validated browser projection between T41 and T42.
