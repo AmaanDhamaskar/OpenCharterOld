@@ -8,7 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { runWithAgentPrivacy } from "../privacy/runtime";
-import { MAX_RECORD_BYTES } from "./format.ts";
+import { MAX_RECORD_BYTES, NULL_TASK } from "./format.ts";
 import { type CheckpointJournal, JournalCheckpointSaver } from "./saver.ts";
 
 const runId = "6ec430d5-738c-41f2-a32f-1da78b6e76bb";
@@ -23,14 +23,14 @@ const state = z.strictObject({
 });
 const shape = {
   channels: state.shape,
-  nodes: ["approval", "summary"],
+  nodes: ["approval", "summarize"],
   interrupt: z.strictObject({ action: z.literal("fictional draft") }),
   resume: z.boolean(),
 };
 
 function memory() {
   const records: string[] = [];
-  const flags = { authorized: true, failAppend: false };
+  const flags = { authorized: true, failAt: -1 };
   const journal: CheckpointJournal = {
     async read() {
       if (!flags.authorized) throw new Error("revoked");
@@ -39,7 +39,7 @@ function memory() {
     async append(revision, payload) {
       if (
         !flags.authorized ||
-        flags.failAppend ||
+        revision === flags.failAt ||
         revision !== records.length
       ) {
         throw new Error("append refused");
@@ -62,14 +62,14 @@ function compile(saver: JournalCheckpointSaver, summarize = vi.fn()) {
         action: "fictional draft",
       }),
     }))
-    .addNode("summary", () => {
+    .addNode("summarize", () => {
       summarize();
       return { summary: "Fictional summary" };
     })
     .addEdge(START, "approval")
-    .addEdge(START, "summary")
+    .addEdge(START, "summarize")
     .addEdge("approval", END)
-    .addEdge("summary", END)
+    .addEdge("summarize", END)
     .compile({ checkpointer: saver });
 }
 
@@ -177,7 +177,7 @@ describe("journal checkpoint saver", () => {
     expect(store.records).toHaveLength(count);
   });
 
-  it("rejects revoked reads and writes and recovers after an uncommitted append failure", async () => {
+  it("rejects revoked reads and writes and recovers after a partial resume append", async () => {
     const store = memory();
     const tuple = await pause(store);
     store.flags.authorized = false;
@@ -190,9 +190,9 @@ describe("journal checkpoint saver", () => {
     ).rejects.toThrow("AGENT_CHECKPOINT_UNAVAILABLE");
 
     store.flags.authorized = true;
-    store.flags.failAppend = true;
     const failed = store.saver();
     const count = store.records.length;
+    store.flags.failAt = count + 1;
     await expect(
       runWithAgentPrivacy(
         compile(failed),
@@ -201,10 +201,12 @@ describe("journal checkpoint saver", () => {
         failed.invocationConfig(tuple.checkpoint.id),
       ),
     ).rejects.toThrow("AGENT_CHECKPOINT_UNAVAILABLE");
-    expect(store.records).toHaveLength(count);
+    expect(store.records).toHaveLength(count + 1);
 
-    store.flags.failAppend = false;
+    store.flags.failAt = -1;
     const fresh = store.saver();
+    const saved = await fresh.getTuple(tuple.config);
+    expect(saved?.pendingWrites).toContainEqual([NULL_TASK, "__resume__", true]);
     await expect(
       runWithAgentPrivacy(
         compile(fresh),
@@ -274,6 +276,14 @@ describe("journal checkpoint saver", () => {
     [
       "broken order",
       (payload: string) => payload.replace('"position":0', '"position":2'),
+    ],
+    [
+      "missing parent",
+      (payload: string) =>
+        payload.replace(
+          '"parent":null',
+          '"parent":"1ef00000-0000-6000-8000-000000000000"',
+        ),
     ],
     ["oversize record", () => " ".repeat(MAX_RECORD_BYTES + 1)],
     [
