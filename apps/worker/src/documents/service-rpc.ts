@@ -93,6 +93,7 @@ export type VaultServiceRpc = <Shape extends z.ZodRawShape>(
 export function createVaultServiceRpc(
   env: NodeJS.ProcessEnv = process.env,
   timeoutMs?: number,
+  options?: { checkTransactionPreference: boolean },
 ): VaultServiceRpc | null {
   const transport = createServiceRpcTransport(env, timeoutMs);
   if (!transport) return null;
@@ -106,10 +107,15 @@ export function createVaultServiceRpc(
         p_actor_id: identity.userId,
       });
       if (!parsed.success || !scope.success) return null;
+      const { procedure, args } = parsed.data;
       return {
-        procedure: parsed.data.procedure,
-        args: { ...parsed.data.args, ...scope.data },
+        procedure,
+        args: { ...args, ...scope.data },
         decode: (value) => resultSchema.strict().safeParse(value),
+        checkTransactionPreference:
+          options?.checkTransactionPreference === true &&
+          (procedure === "read_document_extraction_derivative" ||
+            procedure === "read_document_term_decisions"),
       };
     });
 

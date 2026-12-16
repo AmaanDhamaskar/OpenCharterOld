@@ -80,9 +80,18 @@ function jwt(claims: object) {
 }
 
 type Call = { procedure: string; args: Record<string, string> };
-type Reply = { body: object; status?: number };
+type Reply = {
+  body: object;
+  status?: number;
+  preferenceApplied?: string | string[];
+  preferenceTrailer?: string;
+  auditCommitted?: false;
+};
 
-export async function fixture(documents = [document(11)]) {
+export async function fixture(
+  documents = [document(11)],
+  { returnUnfilteredDocuments = false } = {},
+) {
   const companyKey = generateCompanyKey();
   const master = generateCompanyKey();
   vi.stubEnv("APP_ENCRYPTION_KEY", master.toString("base64"));
@@ -200,8 +209,20 @@ export async function fixture(documents = [document(11)]) {
 
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "", "http://127.0.0.1");
-    const send = ({ body, status = 200 }: Reply) => {
-      response.writeHead(status, { "Content-Type": "application/json" });
+    const send = ({
+      body,
+      status = 200,
+      preferenceApplied,
+      preferenceTrailer,
+    }: Reply) => {
+      response.setHeader("Content-Type", "application/json");
+      if (preferenceApplied !== undefined)
+        response.setHeader("Preference-Applied", preferenceApplied);
+      if (preferenceTrailer !== undefined) {
+        response.setHeader("Trailer", "Preference-Applied");
+        response.addTrailers({ "Preference-Applied": preferenceTrailer });
+      }
+      response.writeHead(status);
       response.end(JSON.stringify(body));
     };
     if (url.pathname === "/auth/v1/user") {
@@ -212,9 +233,19 @@ export async function fixture(documents = [document(11)]) {
       const limit = url.searchParams.get("company.documents.limit");
       if (!limit) return send({ body: [member] });
       const filter = url.searchParams.get("company.documents.id");
-      const matching = documents.filter(({ source }) => {
+      const workspace = url.searchParams.get(
+        "company.documents.workspace_scope",
+      );
+      const privileged = url.searchParams.get("company.documents.privileged");
+      const matching = documents.filter((doc) => {
+        if (
+          !returnUnfilteredDocuments &&
+          (workspace !== `eq.${doc.workspace}` ||
+            privileged !== `eq.${doc.privileged}`)
+        )
+          return false;
         if (filter?.startsWith("in.("))
-          return filter.slice(4, -1).split(",").includes(source.documentId);
+          return filter.slice(4, -1).split(",").includes(doc.source.documentId);
         return true;
       });
       const rows = matching.slice(0, Number(limit)).map((doc) => ({
@@ -245,6 +276,7 @@ export async function fixture(documents = [document(11)]) {
     const result = intercept?.(call, initial) ?? initial;
     if (
       result.status === undefined &&
+      result.auditCommitted !== false &&
       [derivative, decisions].includes(call.procedure)
     ) {
       audits.push(call);
@@ -275,11 +307,17 @@ export async function fixture(documents = [document(11)]) {
     task: "vault_read",
     kind: "interactive",
   })!;
-  const readers = createVaultAnswerReaders(env, grant, token, {
-    unwrapCompanyKey,
-  })!;
+  function createReaders(verifiedGateway: string | undefined) {
+    return createVaultAnswerReaders(
+      { ...env, AGENT_VAULT_COMMIT_ONLY_GATEWAY: verifiedGateway },
+      grant,
+      token,
+      { unwrapCompanyKey },
+    );
+  }
   return {
-    readers,
+    readers: createReaders(env.NEXT_PUBLIC_SUPABASE_URL)!,
+    createReaders,
     grant,
     state,
     calls,

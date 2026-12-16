@@ -42,8 +42,13 @@ export function createVaultAnswerReaders(
   accessToken: string,
   companyKeys: Pick<CompanyKeyWrapper, "unwrapCompanyKey">,
 ) {
+  // The deployment must independently verify the configured gateway.
+  const gateway = env.AGENT_VAULT_COMMIT_ONLY_GATEWAY;
+  if (!gateway || gateway !== env.NEXT_PUBLIC_SUPABASE_URL) return null;
   const selection = createVaultSelection(env, grant, accessToken);
-  const rpc = createVaultServiceRpc(env);
+  const rpc = createVaultServiceRpc(env, undefined, {
+    checkTransactionPreference: true,
+  });
   if (!selection || !rpc) return null;
   const { readSearchText } = createReviewRpc(rpc);
   const identity = Object.freeze({
@@ -112,7 +117,7 @@ export function createVaultAnswerReaders(
             signal,
           );
           if (before.pageCount !== pageCount) throw unavailable();
-          // A successful, exact receipt is released only after its audit write.
+          // The gateway commits the audit before returning the bound receipt.
           const text = await readSearchText(
             identity,
             { p_document_id: documentId, p_version_id: versionId },

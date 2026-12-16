@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { answerVaultQuestion } from "../../../../../../packages/agent/src/skills/vault/answer.ts";
 import {
   corrected,
@@ -115,6 +115,85 @@ test.each(["search", "review", "decisions"] as const)(
   },
 );
 
+test.each([undefined, "", "true", "https://unverified.example"])(
+  "disables the reader when gateway verification is %j",
+  async (verifiedGateway) => {
+    const f = await fixture();
+    expect(f.createReaders(verifiedGateway)).toBeNull();
+    expect(f.calls).toHaveLength(0);
+    expect(f.unwrapCompanyKey).not.toHaveBeenCalled();
+  },
+);
+
+test("accepts an unambiguous applied commit preference", async () => {
+  const f = await fixture();
+  f.intercept(({ procedure }, reply) => {
+    if (procedure === derivative || procedure === decisions)
+      return { ...reply, preferenceApplied: "tx=commit" };
+  });
+  const result = await answerVaultQuestion(f.readers, f.grant, call);
+  expect(result.status).toBe("grounded");
+  expect(result.original.map(({ documentId }) => documentId)).toEqual([id(11)]);
+  expect(f.audits).toHaveLength(4);
+});
+
+describe.each([
+  { material: "search text", purpose: "search", derivative: "text", prior: 0 },
+  { material: "review text", purpose: "review", derivative: "text", prior: 1 },
+  {
+    material: "review suggestions",
+    purpose: "review",
+    derivative: "suggestions",
+    prior: 2,
+  },
+  { material: "term decisions", prior: 3 },
+])("$material audit", ({ purpose, derivative: kind, prior }) => {
+  test.each([
+    { preference: "tx=rollback" },
+    { preference: "tx=commit, tx=rollback" },
+    { preference: ["tx=rollback", "tx=commit"] },
+    { preference: ["tx=commit", "tx=commit"] },
+  ])("rejects $preference before decryption", async ({ preference }) => {
+    const f = await fixture();
+    f.intercept(({ procedure, args }, reply) => {
+      const target =
+        purpose === undefined
+          ? procedure === decisions
+          : args.p_purpose === purpose && args.p_derivative === kind;
+      if (target)
+        return {
+          ...reply,
+          preferenceApplied: preference,
+          auditCommitted: false,
+        };
+    });
+    expect(await answerVaultQuestion(f.readers, f.grant, call)).toMatchObject(
+      withheld,
+    );
+    expect(f.calls.at(-1)?.procedure).toBe(purpose ? derivative : decisions);
+    expect(f.audits).toHaveLength(prior);
+    expect(f.unwrapCompanyKey).toHaveBeenCalledTimes(prior === 0 ? 0 : 1);
+  });
+});
+
+test("rejects a rollback preference in trailers", async () => {
+  const f = await fixture();
+  f.intercept(({ args }, reply) => {
+    if (args.p_purpose === "search")
+      return {
+        ...reply,
+        preferenceApplied: "tx=commit",
+        preferenceTrailer: "tx=rollback",
+        auditCommitted: false,
+      };
+  });
+  expect(await answerVaultQuestion(f.readers, f.grant, call)).toMatchObject(
+    withheld,
+  );
+  expect(f.calls.at(-1)?.procedure).toBe(derivative);
+  expect(f.unwrapCompanyKey).not.toHaveBeenCalled();
+});
+
 test.each([
   "company_id",
   "document_id",
@@ -188,18 +267,36 @@ test("rechecks access on return from opening a page", async () => {
 });
 
 test.each([
-  { workspace: "equity" },
-  { privileged: true },
-  { mediaType: "application/pkcs7-mime" },
-])("excludes ineligible sources %o", async (classification) => {
+  { classification: { workspace: "equity" }, status: "grounded" },
+  { classification: { privileged: true }, status: "grounded" },
+  {
+    classification: { mediaType: "application/pkcs7-mime" },
+    status: "incomplete",
+  },
+])("cites authorized sources with $classification", async ({
+  classification,
+  status,
+}) => {
   const other = { ...document(12), ...classification };
   const f = await fixture([document(11), other]);
   const result = await answerVaultQuestion(f.readers, f.grant, call);
-  expect(result.status).toBe("incomplete");
-  const cited = result.original.map(({ documentId }) => documentId);
-  expect(cited.every((documentId) => documentId === id(11))).toBe(true);
-  const reviewed = f.audits.map(({ args }) => args.p_document_id);
-  expect(reviewed.every((documentId) => documentId === id(11))).toBe(true);
+  expect(result.status).toBe(status);
+  expect(result.original.map(({ documentId }) => documentId)).toEqual([id(11)]);
+  expect(f.audits.map(({ args }) => args.p_document_id)).toEqual(
+    Array<string>(4).fill(id(11)),
+  );
+});
+
+test("rejects selection that returns an out-of-scope document", async () => {
+  const other = { ...document(12), workspace: "equity" };
+  const f = await fixture([document(11), other], {
+    returnUnfilteredDocuments: true,
+  });
+  expect(await answerVaultQuestion(f.readers, f.grant, call)).toMatchObject(
+    withheld,
+  );
+  expect(f.audits).toHaveLength(0);
+  expect(f.unwrapCompanyKey).not.toHaveBeenCalled();
 });
 
 test("preserves citation offsets and marks skipped segments partial", async () => {
