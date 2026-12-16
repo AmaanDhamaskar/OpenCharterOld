@@ -106,13 +106,18 @@ begin
     and fixture.membership_updated_at = member_grant.updated_at and fixture.status = 'queued'
     and fixture.input_tokens = 0 and fixture.output_tokens = 0 and fixture.cost_usd_micros = 0,
     'database issues the identity, creation time and zeroed usage counters');
+  perform pg_temp.agent_run_assert(fixture.reserved_input_tokens = 0 and fixture.reserved_output_tokens = 0
+    and fixture.reserved_cost_usd_micros = 0 and not fixture.model_budget_halted
+    and num_nonnulls(fixture.input_token_limit, fixture.output_token_limit, fixture.cost_limit_usd_micros) = 0,
+    'new runs have no outstanding usage or frozen budget limits');
 
   perform pg_temp.agent_run_assert((
     select array_agg(a.attname::text order by a.attnum) from pg_catalog.pg_attribute as a
     where a.attrelid = 'opencharter_private.agent_runs'::regclass and a.attnum > 0 and not a.attisdropped
   ) = array['company_id', 'id', 'workspace_scope', 'run_kind', 'actor_id', 'membership_id',
     'membership_updated_at', 'created_at', 'status', 'input_tokens', 'output_tokens', 'cost_usd_micros',
-    'task', 'request_id'],
+    'task', 'request_id', 'reserved_input_tokens', 'reserved_output_tokens', 'reserved_cost_usd_micros',
+    'input_token_limit', 'output_token_limit', 'cost_limit_usd_micros', 'model_budget_halted'],
     'registry contains only the declared metadata');
 
   perform pg_temp.agent_run_denied(pg_temp.agent_run_insert_sql(
