@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 303a137. Block new reservations under the shared lock in the original company-month for a verified overrun. Also cover invalid reports that can conceal overruns. Preserve recovery and settlement for earlier calls. Test two runs with nominal balance left, rollover and another tenant.
 
 - in_review — PR #262 at 88ea5e9. Hosted run 49684426999 passed. Independent review assigned. Round 2 verifies company-month halts for overrun and invalid usage, independent recovery, rollover and isolation.
+
+- in_review — APPROVE. Hosted run 49684426999 passed. Round 2 approved. Invalid usage and overruns halt new reservations in the original company UTC month. Recovery, prior settlement and other tenants remain available.
