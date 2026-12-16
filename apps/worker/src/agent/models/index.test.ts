@@ -322,23 +322,22 @@ it.each(routes)(
     const [sent] = body.mock.calls[0];
     expect(sent).toContain(source.text);
     expect(JSON.stringify(wire.rpc.mock.calls)).not.toContain(source.text);
-    expect(JSON.stringify(wire.createJournalTransport.mock.calls)).not.toContain(
-      "synthetic-",
-    );
+    const { calls: journalCalls } = wire.createJournalTransport.mock;
+    const journalSetup = JSON.stringify(journalCalls);
+    expect(journalSetup).not.toContain("synthetic-");
     expect(JSON.stringify(registry)).toEqual("{}");
     expect(JSON.stringify(model)).toEqual("{}");
     expect(sent).not.toContain("synthetic-");
     expect(sent).not.toContain(session.accessToken);
-    expect(provider === "google" ? options.path : sent).toContain(
-      "fixture-" + task,
-    );
+    const modelRequest = provider === "google" ? options.path : sent;
+    expect(modelRequest).toContain("fixture-" + task);
 
     expect(await model.invoke(callId, [source])).toEqual({ ok: false });
     expect(wire.request).toHaveBeenCalledOnce();
   },
 );
 
-it("uses the configured default for a task without an override", async () => {
+it("uses the configured default for an absent override", async () => {
   const env = environment();
   for (const name of Object.keys(env)) {
     if (name.endsWith("_EXTRACTION")) delete env[name];
@@ -349,7 +348,7 @@ it("uses the configured default for a task without an override", async () => {
   expect(wire.request.mock.calls[0][0].servername).toBe("api.openai.com");
 });
 
-it("denies disabled, partial and unauthorized configurations without dispatch", () => {
+it("denies disabled, partial and unauthorized configurations", () => {
   expect(worker({})).toBeUndefined();
   const env = environment();
   delete env.LLM_API_KEY_EXTRACTION;
@@ -362,20 +361,16 @@ it("denies disabled, partial and unauthorized configurations without dispatch", 
       schema,
     }),
   ).toBeUndefined();
-  expect(
-    worker({ ...environment(), LLM_RUN_BUDGET_USD: "0.000119" })?.getModel(
-      "default",
-    ),
-  ).toBeUndefined();
+  const limitedEnv = { ...environment(), LLM_RUN_BUDGET_USD: "0.000119" };
+  expect(worker(limitedEnv)?.getModel("default")).toBeUndefined();
   expect(wire.rpc).not.toHaveBeenCalled();
   expect(wire.request).not.toHaveBeenCalled();
 });
 
 it("denies unauthorized sources and loss of live authority", async () => {
   const model = worker()!.getModel("default")!;
-  expect(await model.invoke(callId, [{ ...source, companyId: userId }])).toEqual(
-    { ok: false },
-  );
+  const foreignSource = { ...source, companyId: userId };
+  expect(await model.invoke(callId, [foreignSource])).toEqual({ ok: false });
   expect(wire.verifyUser).not.toHaveBeenCalled();
   wire.verifyUser.mockRejectedValueOnce(new Error("Fictional revocation"));
   expect(await model.invoke(callId, [source])).toEqual({ ok: false });
@@ -400,17 +395,15 @@ it.each([
   },
 );
 
-it("denies cancellation before reservation and during the provider attempt", async () => {
+it("denies cancellation before reservation and during dispatch", async () => {
   const controller = new AbortController();
   mockReply("openai", undefined, () => controller.abort());
   const model = worker()!.getModel("default")!;
-  expect(await model.invoke(callId, [source], AbortSignal.abort())).toEqual({
-    ok: false,
-  });
+  const cancelled = await model.invoke(callId, [source], AbortSignal.abort());
+  expect(cancelled).toEqual({ ok: false });
   expect(wire.rpc).not.toHaveBeenCalled();
-  expect(await model.invoke(callId, [source], controller.signal)).toEqual({
-    ok: false,
-  });
+  const interrupted = await model.invoke(callId, [source], controller.signal);
+  expect(interrupted).toEqual({ ok: false });
   expect(wire.request).toHaveBeenCalledOnce();
   expect(wire.rpc.mock.calls[2][1]).toMatchObject({
     p_outcome: "uncertain",
