@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -62,3 +62,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 3 on PR #276. Contradictory occurrence locators and duplicate or unordered ledger identities. Rewrite required after two fixes.
 
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I read the full diff. The prior fixes work but the decoder still accepts inconsistent locators. A focused rewrite on PR #276 at 4fa603f is required before T42 can consume these citations.
+
+- in_review — PR #276 at db120be. Hosted run 49713543073 passed. Independent review assigned. Round 4 reviews rewritten occurrence and ledger validation for streaming answers and drafts.
