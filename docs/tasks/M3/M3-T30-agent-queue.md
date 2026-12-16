@@ -16,7 +16,7 @@ Support durable, fenced work claims for interactive runs, approved resumptions a
 
 ## Scope
 
-Migration 04600, role and concurrency tests, docs/decisions/0021-agent-queue.md. No scheduler triggers, worker process or generic action payloads.
+Migration 04600, rollback role and lease tests, docs/decisions/0021-agent-queue.md. No scheduler triggers, worker process or generic action payloads.
 
 ## May touch
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Prefer pgmq where it meets the mandatory tenant policy.
+
+- todo — Keep this task to migration 04600, rollback tests and the decision record. Exercise the two claimants and expired lease recovery sequentially in SQL here. T67 owns synchronized concurrency checks and CI registration. T68 owns the decision queue producer and approval continuation, including the effect check. Provide its narrow internal enqueue and locked lease validation interfaces. Do not grant the worker arbitrary authority to manufacture a job. T31 will supply the sweep producer and enrollment checks.

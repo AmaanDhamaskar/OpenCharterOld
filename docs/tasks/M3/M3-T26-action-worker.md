@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Enforce the effect boundary outside the interactive assistant.
 
 - todo — Also depends on M3-T68. The user session may end before the worker resumes. A committed decision must be recoverable independently of the browser. Keep the effect behind the exact T15 approval.
+
+- todo — Use the exact T68 fenced worker procedure that delegates to T15. Verify a committed receipt independently before releasing any result. No unfenced fallback.

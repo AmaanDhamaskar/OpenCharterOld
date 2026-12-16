@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Provide a real user path to a checked answer.
+
+- todo — Exercise the T63 and T64 path through the disposable Supabase gateway and real worker. Confirm a ready document in the selected workspace is returned, follow its exact citation, and verify a different workspace is excluded. This covers the nested PostgREST projection from the T63 review.
