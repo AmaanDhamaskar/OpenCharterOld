@@ -1,0 +1,43 @@
+# M3-T77 Serialize worker invocations on the same agent run
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T77-run-invocations |
+| Base | milestone/M3 |
+| Depends on | T07, T08, T30, T68 |
+| Requirements | AG-1, AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Protect one active graph invocation per company and run even when separate jobs refer to different decisions for the same original proposal chain.
+
+## Scope
+
+Migration 04651, rollback tests and docs/agent-invocations.md. No provider or effect implementation. Preserve T30 job authority, T68 execution and interactive grant checks.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Supply narrowly scoped worker-only acquisition, verification and release for one active invocation per company and run. Require exact live original session and grant for interactive calls or the exact active T30 lease for a background call. Never confer read, model or action permissions. Keep authority checks and lock order consistent. Store only necessary metadata and a digest of any secret fence.
+- [ ] Bound ownership in time with the database clock, never longer than the underlying job lease. Recheck after lock waits. Deny a second owner even with a different action job on the same run. Preserve crash recovery after expiry. A superseded token cannot release or finish. Give the owner a guarded way to progress run state, preserving interrupted history and completed action receipts without reopening a terminal run. Document interaction with T30 and T55.
+- [ ] Test RLS for every operation and role on any added storage, cross-company or run confusion, competing owners, loss of grant, session and lease, expiration and replacement, retry after missing response, terminal state and direct access denial. Verify the returned fence by a separate request before dispatch.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — T30 fences individual jobs. Interactive requests and multiple decisions can reference the same run. T27 needs a shared database owner check that also works across worker processes.

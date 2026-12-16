@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T76-action-inbox-reads |
 | Base | milestone/M3 |
-| Depends on | T14, T15, T68 |
+| Depends on | T14, T15, T68, T77 |
 | Requirements | AG-5, AG-6, AG-9, ROLE-3, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T14 exposes review and decision calls only. T44 needs authorized enumeration and an independent committed receipt read. Serialize this migration before T71.
+
+- todo — Also depends on M3-T77. T30 fences individual jobs. Interactive requests and multiple decisions can reference the same run. T27 needs a shared database owner check that also works across worker processes.

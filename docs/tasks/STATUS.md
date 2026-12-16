@@ -373,6 +373,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T74](M3/M3-T74-checkpoint-journal.md) | Bind checkpoint records to encrypted worker history | in_progress | `task/M3-T74-checkpoint-journal` | 0 | Implement authenticated encrypted storage for T66 using T17 and T60. Keep package API changes and graph serialization for T27. |
 | [M3-T75](M3/M3-T75-compliance-gateway.md) | Verify interactive Compliance facts through the disposable gateway | todo | `task/M3-T75-compliance-gateway` | 0 | Give T36’s real gateway exercise its own test change after T69. T36 owns worker composition, T75 verifies real pagination and authority. |
 | [M3-T76](M3/M3-T76-action-inbox-reads.md) | Read the authorized approvals inbox and committed decision receipts | todo | `task/M3-T76-action-inbox-reads` | 0 | T14 exposes review and decision calls only. T44 needs authorized enumeration and an independent committed receipt read. Serialize this migration before T71. |
+| [M3-T77](M3/M3-T77-run-invocations.md) | Serialize worker invocations on the same agent run | todo | `task/M3-T77-run-invocations` | 0 | T30 fences individual jobs. Interactive requests and multiple decisions can reference the same run. T27 needs a shared database owner check that also works across worker processes. |
 
 ## Local verification environment
 
