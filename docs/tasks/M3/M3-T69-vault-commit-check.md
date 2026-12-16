@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify durable audits through the actual disposable gateway. Use existing suite discovery without workflow edits to keep T67 independent.
 
 - in_review — PR #287 at 2e0b475. Hosted run 49716521699 passed. Independent review assigned. Round 1 repeats eight successful audited reads and eight failed reads with deliberately suppressed audit inserts on disposable infrastructure.
+
+- in_review — APPROVE. Hosted run 49716521699 passed. Round 1 approved. Eight real gateway reads produced eight durable audits. All eight reads with audit inserts suppressed failed. Deployment verification remains required.
