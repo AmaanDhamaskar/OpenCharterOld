@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T64-vault-reader |
 | Base | milestone/M3 |
 | Depends on | T24, T63 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind T63 to audited review and ranking for T24. Use synthetic worker fixtures with the real skill for this task. T43 will cover the full browser and gateway path. Keep all changes internal to the worker.
 
 - in_review — PR #282 at b277af0. Hosted run 49708561987 passed. Independent review assigned. Verify audit before decryption, T24 proof and limits, authorization after every read, and preservation of existing vault behavior.
+
+- changes_requested — Round 1 on PR #282. A successful gateway reply alone cannot prove the document audit committed.
