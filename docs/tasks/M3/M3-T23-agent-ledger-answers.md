@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T23-agent-ledger-answers |
 | Base | milestone/M3 |
 | Depends on | T02, T12 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Ground the M3 cap table exit test in actual Equity records.
 
 - in_progress — Implement deterministic ledger answers with verified revision, grants and OCF line citations. Reuse the equity engine without new arithmetic.
+
+- in_review — PR #261 at ff1d17c. Hosted run 49678855269 passed. Independent review assigned. Review engine-only answers, exact citations, date selection and incomplete reads.
