@@ -33,19 +33,15 @@ type Exchange =
       code: Exclude<TransportError, "timeout"> | "runtime_denied";
     };
 type CompleteReply = Extract<Exchange, { kind: "complete" }>;
-type OutputError =
-  | "invalid_reply"
-  | "invalid_output"
-  | "usage_overrun"
-  | "aborted";
+type ProtocolError = Extract<CompleteReply, { ok: false }>["code"];
+type OutputError = ProtocolError | "invalid_output" | "aborted";
+type Output<T> = { ok: true; value: T } | { ok: false; code: OutputError };
 type ChatOutcome<T> =
   | Exclude<Exchange, { kind: "complete" }>
   | {
       kind: "complete";
       usage: CompleteReply["usage"];
-      output:
-        | { ok: true; value: T }
-        | { ok: false; code: OutputError };
+      output: Output<T>;
     };
 type PreparedChat<T> =
   | { kind: "denied"; code: "route_unavailable" | "invalid_schema" }
@@ -126,7 +122,7 @@ function responseSchema(schema: z.ZodType) {
 function validateOutput<T>(
   content: unknown,
   schema: z.ZodType<T>,
-): Extract<ChatOutcome<T>, { kind: "complete" }>["output"] {
+): Output<T> {
   if (typeof content === "string") {
     try {
       // Use the bounded duplicate-key scanner without treating answer fields
