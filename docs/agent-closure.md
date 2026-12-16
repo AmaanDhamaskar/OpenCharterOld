@@ -1,10 +1,10 @@
 # Approved obligation closure
 
-Migration 04500 adds the worker-only `execute_obligation_closure` RPC. Supply the company,
-originating run, exact action and approving decision IDs from trusted records. The RPC derives
-the obligation, expected revision, evidence pair and approver from the recorded proposal and
-decision. Call it in a read committed transaction through the existing worker service credential.
-[Proposals](agent-actions.md) · [Human decisions](agent-decisions.md)
+Migration 04500 defines the `execute_obligation_closure` effect routine. Migration 04650
+limits production execution to `execute_agent_action_job`, which checks the active job lease
+and delegates to the effect routine. The routine derives the obligation, expected revision,
+evidence pair and approver from the exact recorded proposal and decision.
+[Decision jobs](agent-decision-jobs.md) · [Proposals](agent-actions.md) · [Human decisions](agent-decisions.md)
 
 On first execution the database checks that the original interactive Compliance run is queued,
 running or succeeded. The proposer and approving administrator must still hold their exact recorded
@@ -22,10 +22,11 @@ administrator is the completion, event and audit actor. The existing Compliance 
 retains its before and after state and evidence link. The execution audit links the action,
 decision, run, obligation and immutable receipt. All writes commit in one transaction.
 
-Retry a lost response with the same four IDs. The database returns the original receipt, even
-after expiry or a subsequent loss of authority, with no new writes. An uncommitted attempt leaves
-the approval available for a fresh authority and resource check. A different decision, action or
-run cannot use the receipt. A preceding human closure makes an unexecuted approval unavailable.
+Retry a lost response through the fenced worker procedure using the same job, run, action and
+decision. The effect routine returns the original receipt with no new writes. The worker needs
+a valid lease and current job authority, including when fetching a receipt after approval expiry.
+An uncommitted attempt leaves the approval available for a fresh authority and resource check.
+A preceding human closure makes an unexecuted approval unavailable.
 
 The private execution journal denies direct reads and writes. Migration 04500 uses existing
 configuration and adds no dependencies. The repository is licensed AGPL-3.0-or-later.

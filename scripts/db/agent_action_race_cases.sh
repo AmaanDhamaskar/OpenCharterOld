@@ -71,6 +71,18 @@ select pg_sleep_until(:'expires_at'::timestamptz);
 SQL
 finish_action_race expiry
 
+# Upgrade the committed T16 history while both approval grants are still current.
+# Roll back the migrations so the last T16 race still exercises the direct T15 call.
+{
+  printf '%s\n' 'begin;'
+  cat supabase/migrations/20261201004600_agent_jobs.sql \
+    supabase/migrations/20261201004650_agent_decision_jobs.sql \
+    scripts/db/agent_decision_job_upgrade.sql || exit 1
+  printf '%s\n' 'rollback;'
+} 2>/dev/null | sql decision-upgrade -v "receipt=${first_receipt[0]}" >/dev/null 2>&1 ||
+  fail 'The decision job upgrade did not preserve committed decisions and receipts.'
+echo 'Decision job upgrade passed for committed decisions and receipt replay.'
+
 # Take the revocation RPC's first lock. Revoke only after the worker reaches it.
 start_action_race revoked "select id from public.companies where id = md5('tenant')::uuid for update;" \
   "select action_race.expect_denial('revoked', '42501', 'Closure authority unavailable');"

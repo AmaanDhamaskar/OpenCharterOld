@@ -266,6 +266,7 @@ end;
 $$;
 
 do $$
+<<decision_fixture>>
 declare
   home uuid := pg_temp.agent_job_fixture('home');
   away uuid := pg_temp.agent_job_fixture('away');
@@ -329,9 +330,15 @@ begin
     home, other_run, 'action_resume', decision_id), '42501');
   update opencharter_private.agent_runs set status = 'succeeded' where company_id = home and id = run_id;
 
-  -- The immutable decision can be queued and claimed even after the reviewer session ends.
+  -- Both inserted decisions already have a queue entry. Poll this decision first.
+  select j.id into strict job_id from opencharter_private.agent_jobs as j
+  where j.company_id = home and j.run_id = decision_fixture.run_id and j.kind = 'action_resume'
+    and j.decision_id = decision_fixture.decision_id;
+  update opencharter_private.agent_jobs as j set available_at = clock_timestamp() - interval '1 second'
+  where j.company_id = home and j.id = job_id;
+
+  -- The exact decision can be claimed even after the reviewer session ends.
   delete from auth.sessions where id = pg_temp.agent_job_fixture('admin-session');
-  job_id := opencharter_private.enqueue_agent_job(home, run_id, 'action_resume', decision_id);
   perform pg_temp.agent_job_assert(job_id = opencharter_private.enqueue_agent_job(home, run_id, 'action_resume',
     decision_id), 'exact decision deduplicates');
   set local role service_role;
@@ -343,7 +350,9 @@ begin
     'explicit permanent failure is terminal');
   reset role;
 
-  job_id := opencharter_private.enqueue_agent_job(home, other_run, 'action_resume', revoke_decision_id);
+  select j.id into strict job_id from opencharter_private.agent_jobs as j
+  where j.company_id = home and j.run_id = other_run and j.kind = 'action_resume'
+    and j.decision_id = revoke_decision_id;
   set local role service_role;
   claim := public.claim_agent_job(home);
   perform pg_temp.agent_job_assert(claim @> jsonb_build_object('job_id', job_id, 'kind', 'action_resume',

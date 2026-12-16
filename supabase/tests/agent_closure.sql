@@ -1,4 +1,7 @@
 -- The database runner rolls back all fictional data and temporary grants in this suite.
+-- Test T15's direct checks independently of the production T68 lease gate.
+grant execute on function public.execute_obligation_closure(uuid, uuid, uuid, uuid) to service_role;
+
 create temporary table agent_closure_execution_test_marker (unused boolean);
 do $$ begin
   perform set_config('opencharter.agent_closure_execution_test', gen_random_uuid()::text, true);
@@ -441,3 +444,5 @@ begin
   end loop;
 end;
 $$;
+
+revoke execute on function public.execute_obligation_closure(uuid, uuid, uuid, uuid) from service_role;
