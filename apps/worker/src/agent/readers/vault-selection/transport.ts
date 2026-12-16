@@ -2,8 +2,14 @@ import { request as requestHttp, type IncomingMessage } from "node:http";
 import { request as requestHttps } from "node:https";
 import { z } from "zod";
 import { parseEquityRpcOrigin } from "../../../equity-rpc-transport.ts";
-import { isServiceCredential, jwtPayload } from "../../../holder-replay/transport.ts";
-import { decodeIntegerRpcJson, decodeUniqueJson } from "../../journal/rpc-json.ts";
+import {
+  isServiceCredential,
+  jwtPayload,
+} from "../../../holder-replay/transport.ts";
+import {
+  decodeIntegerRpcJson,
+  decodeUniqueJson,
+} from "../../journal/rpc-json.ts";
 
 const maxBytes = 64 * 1024;
 const jsonType =
@@ -31,8 +37,10 @@ async function readJson(
   if (
     !jsonType.test(header("content-type") ?? "") ||
     (encoding !== undefined && encoding !== "identity") ||
-    (transfer !== undefined && (transfer !== "chunked" || length !== undefined)) ||
-    (length !== undefined && (!/^\d+$/u.test(length) || Number(length) > maxBytes)) ||
+    (transfer !== undefined &&
+      (transfer !== "chunked" || length !== undefined)) ||
+    (length !== undefined &&
+      (!/^\d+$/u.test(length) || Number(length) > maxBytes)) ||
     header("trailer") !== undefined
   ) {
     throw unavailable();
@@ -91,7 +99,8 @@ export function createSelectionTransport(env: NodeJS.ProcessEnv) {
   ) {
     signal.throwIfAborted();
     const { publicKey, service } = credentials;
-    if (token.includes(publicKey) || token.includes(service)) throw unavailable();
+    if (token.includes(publicKey) || token.includes(service))
+      throw unavailable();
     const endpoint = new URL(paths[operation], base);
     if (params) endpoint.search = params.toString();
     const body = args === undefined ? undefined : JSON.stringify(args);

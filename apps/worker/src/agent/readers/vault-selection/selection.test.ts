@@ -37,6 +37,7 @@ const authority = {
   },
 };
 const unavailable = "Vault selection is unavailable.";
+const statusPath = "/rest/v1/rpc/get_document_extraction_status";
 const signal = () => new AbortController().signal;
 
 function jwt(claims: object) {
@@ -55,17 +56,23 @@ function document(number: number, version = id(number + 100)) {
     company_id: scope.companyId,
     workspace_scope: "legal",
     privileged: false,
-    head: [{
-      id: version,
-      company_id: scope.companyId,
-      document_id: id(number),
-      media_type: "application/pdf",
-    }],
+    head: [
+      {
+        id: version,
+        company_id: scope.companyId,
+        document_id: id(number),
+        media_type: "application/pdf",
+      },
+    ],
   };
 }
 
 function page(number: number, pageNumber = 1) {
-  return { documentId: id(number), versionId: id(number + 100), page: pageNumber };
+  return {
+    documentId: id(number),
+    versionId: id(number + 100),
+    page: pageNumber,
+  };
 }
 
 function scopedRows(url: URL, rows: ReturnType<typeof document>[]) {
@@ -73,16 +80,17 @@ function scopedRows(url: URL, rows: ReturnType<typeof document>[]) {
   const filter = url.searchParams.get("company.documents.id");
   const matching = rows.filter(({ id }) => {
     if (filter?.startsWith("gt.")) return id > filter.slice(3);
-    if (filter?.startsWith("in.(")) return filter.slice(4, -1).split(",").includes(id);
+    if (filter?.startsWith("in.("))
+      return filter.slice(4, -1).split(",").includes(id);
     return true;
   });
-  return [{
-    ...member,
-    company: {
-      id: scope.companyId,
-      documents: matching.slice(0, Number(url.searchParams.get("company.documents.limit"))),
+  const limit = Number(url.searchParams.get("company.documents.limit"));
+  return [
+    {
+      ...member,
+      company: { id: scope.companyId, documents: matching.slice(0, limit) },
     },
-  }];
+  ];
 }
 
 function ready(documentId: string, versionId: string) {
@@ -104,7 +112,12 @@ type Call = {
   method: string | undefined;
   body: Record<string, string>;
 };
-type Reply = { status?: number; body?: unknown; raw?: string; headers?: object };
+type Reply = {
+  status?: number;
+  body?: unknown;
+  raw?: string;
+  headers?: object;
+};
 
 async function fixture(
   rows: ReturnType<typeof document>[] = [document(11)],
@@ -160,18 +173,15 @@ async function fixture(
     kind: "interactive",
   })!;
   const selection = createVaultSelection(env, grant, accessToken)!;
-  const statuses = () =>
-    calls.filter(({ url }) => url.pathname === "/rest/v1/rpc/get_document_extraction_status");
+  const statuses = () => calls.filter(({ url }) => url.pathname === statusPath);
   const snapshots = () =>
     calls.filter(({ url }) => url.pathname === "/rest/v1/memberships");
   return { calls, env, grant, accessToken, selection, statuses, snapshots };
 }
 
 test("revalidates exact pages in request order without fetching any content", async () => {
-  const { calls, env, accessToken, selection, statuses, snapshots } = await fixture([
-    document(11),
-    document(12),
-  ]);
+  const { calls, env, accessToken, selection, statuses, snapshots } =
+    await fixture([document(11), document(12)]);
   const requested = [page(12, 4), page(11, 3), page(12, 2)];
   const receipt = await selection.checkAccess(scope, requested, signal());
   expect(receipt).toEqual({
@@ -189,8 +199,8 @@ test("revalidates exact pages in request order without fetching any content", as
   expect(calls.map(({ url }) => url.pathname)).toEqual([
     "/auth/v1/user",
     "/rest/v1/memberships",
-    "/rest/v1/rpc/get_document_extraction_status",
-    "/rest/v1/rpc/get_document_extraction_status",
+    statusPath,
+    statusPath,
     "/auth/v1/user",
     "/rest/v1/memberships",
   ]);
@@ -208,11 +218,15 @@ test("revalidates exact pages in request order without fetching any content", as
     expect(params.get("select")).not.toMatch(/encrypted|title|created_by/);
     expect(params.get("company_id")).toBe("eq." + scope.companyId);
     expect(params.get("user_id")).toBe("eq." + scope.userId);
-    expect(params.get("company.documents.company_id")).toBe("eq." + scope.companyId);
+    expect(params.get("company.documents.company_id")).toBe(
+      "eq." + scope.companyId,
+    );
     expect(params.get("company.documents.workspace_scope")).toBe("eq.legal");
     expect(params.get("company.documents.privileged")).toBe("eq.false");
     expect(params.get("company.documents.id")).toBe(`in.(${id(12)},${id(11)})`);
-    expect(params.get("company.documents.head.order")).toBe("version_number.desc");
+    expect(params.get("company.documents.head.order")).toBe(
+      "version_number.desc",
+    );
     expect(params.get("company.documents.head.limit")).toBe("1");
   }
   expect(statuses().map(({ body }) => body)).toEqual(
@@ -224,12 +238,19 @@ test("revalidates exact pages in request order without fetching any content", as
     })),
   );
   expect(statuses()[0].headers.apikey).toBe(env.SUPABASE_SERVICE_ROLE_KEY);
-  await expect(selection.checkAccess(scope, [page(11, 5)], signal())).rejects.toThrow(unavailable);
-  await expect(selection.checkVersion(scope, page(11), signal())).rejects.toThrow(unavailable);
-  await expect(selection.checkVersion(scope, {
-    documentId: id(11),
-    versionId: id(111),
-  }, signal())).resolves.toMatchObject({ pageCount: 4 });
+  await expect(
+    selection.checkAccess(scope, [page(11, 5)], signal()),
+  ).rejects.toThrow(unavailable);
+  await expect(
+    selection.checkVersion(scope, page(11), signal()),
+  ).rejects.toThrow(unavailable);
+  await expect(
+    selection.checkVersion(
+      scope,
+      { documentId: id(11), versionId: id(111) },
+      signal(),
+    ),
+  ).resolves.toMatchObject({ pageCount: 4 });
 });
 
 test("keeps continuation and partial coverage through unready and advancing heads", async () => {
@@ -241,16 +262,22 @@ test("keeps continuation and partial coverage through unready and advancing head
     if (body.p_document_id === id(12)) rows[1] = document(12, id(212));
   });
 
-  await expect(selection.selectCandidates(scope, null, signal())).resolves.toEqual({
+  const initial = await selection.selectCandidates(scope, null, signal());
+  expect(initial).toEqual({
     scope,
     afterDocumentId: null,
     nextAfterDocumentId: id(12),
     candidates: [],
     partial: true,
   });
-  expect(statuses().map(({ body }) => body.p_document_id)).toEqual([id(11), id(12)]);
-  expect(snapshots()[0].url.searchParams.get("company.documents.limit")).toBe("3");
-  await expect(selection.selectCandidates(scope, id(12), signal())).resolves.toMatchObject({
+  expect(statuses().map(({ body }) => body.p_document_id)).toEqual([
+    id(11),
+    id(12),
+  ]);
+  const params = snapshots()[0].url.searchParams;
+  expect(params.get("company.documents.limit")).toBe("3");
+  const next = await selection.selectCandidates(scope, id(12), signal());
+  expect(next).toMatchObject({
     afterDocumentId: id(12),
     nextAfterDocumentId: null,
     candidates: [{ documentId: id(13), versionId: id(113) }],
@@ -263,12 +290,18 @@ test.each([
   ["foreign workspace", { workspace_scope: "equity" }],
   ["privileged record", { privileged: true }],
   ["wrong immutable version", { head: document(11, id(211)).head }],
-  ["sealed or unsupported representation", {
-    head: [{ ...document(11).head[0], media_type: "application/pkcs7-mime" }],
-  }],
+  [
+    "sealed or unsupported representation",
+    {
+      head: [{ ...document(11).head[0], media_type: "application/pkcs7-mime" }],
+    },
+  ],
 ])("rejects %s before a readiness read", async (_label, override) => {
-  const { selection, statuses } = await fixture([{ ...document(11), ...override }]);
-  await expect(selection.checkAccess(scope, [page(11)], signal())).rejects.toThrow(unavailable);
+  const { selection, statuses } = await fixture([
+    { ...document(11), ...override },
+  ]);
+  const result = selection.checkAccess(scope, [page(11)], signal());
+  await expect(result).rejects.toThrow(unavailable);
   expect(statuses()).toHaveLength(0);
 });
 
@@ -282,14 +315,19 @@ test.each([
   const { selection } = await fixture([document(11)], ({ url, body }) => {
     if (body.p_document_id) lookedUp = true;
     if (lookedUp && url.pathname === "/rest/v1/memberships") {
-      return { body: [{
-        ...member,
-        ...changed,
-        company: { id: scope.companyId, documents: [document(11)] },
-      }] };
+      return {
+        body: [
+          {
+            ...member,
+            ...changed,
+            company: { id: scope.companyId, documents: [document(11)] },
+          },
+        ],
+      };
     }
   });
-  await expect(selection.checkAccess(scope, [page(11)], signal())).rejects.toThrow(unavailable);
+  const result = selection.checkAccess(scope, [page(11)], signal());
+  await expect(result).rejects.toThrow(unavailable);
 });
 
 test("discards a page when the document advances during status verification", async () => {
@@ -297,7 +335,8 @@ test("discards a page when the document advances during status verification", as
   const { selection } = await fixture(rows, ({ body }) => {
     if (body.p_document_id) rows[0] = document(11, id(211));
   });
-  await expect(selection.checkAccess(scope, [page(11)], signal())).rejects.toThrow(unavailable);
+  const result = selection.checkAccess(scope, [page(11)], signal());
+  await expect(result).rejects.toThrow(unavailable);
 });
 
 test("requires the original issued grant and bounds any page or document checks", async () => {
@@ -310,39 +349,61 @@ test("requires the original issued grant and bounds any page or document checks"
     kind: "interactive",
   }) as AgentRunGrant;
   expect(createVaultSelection(env, otherTool, accessToken)).toBeNull();
-  await expect(selection.checkAccess({ ...scope, workspace: "equity" }, [], signal())).rejects.toThrow(unavailable);
-  await expect(selection.checkAccess(scope, [page(11), page(12), page(13)], signal())).rejects.toThrow(unavailable);
-  await expect(selection.checkAccess(scope, Array.from({ length: 9 }, () => page(11)), signal())).rejects.toThrow(unavailable);
+  await expect(
+    selection.checkAccess({ ...scope, workspace: "equity" }, [], signal()),
+  ).rejects.toThrow(unavailable);
+  await expect(
+    selection.checkAccess(scope, [page(11), page(12), page(13)], signal()),
+  ).rejects.toThrow(unavailable);
+  const many = Array.from({ length: 9 }, () => page(11));
+  await expect(selection.checkAccess(scope, many, signal())).rejects.toThrow(
+    unavailable,
+  );
   expect(calls).toHaveLength(0);
-  await expect(selection.checkAccess(scope, [], signal())).resolves.toMatchObject({ scope, authority, sources: [] });
+  const receipt = await selection.checkAccess(scope, [], signal());
+  expect(receipt).toEqual({ scope, authority, sources: [] });
   expect(calls).toHaveLength(2);
 });
 
 test("cancels an in-flight check before further verification", async () => {
   const controller = new AbortController();
-  const { selection, snapshots, statuses } = await fixture(undefined, ({ body }) => {
-    if (body.p_document_id) controller.abort();
-  });
-  await expect(selection.checkAccess(scope, [page(11)], controller.signal)).rejects.toThrow(unavailable);
+  const { selection, snapshots, statuses } = await fixture(
+    undefined,
+    ({ body }) => {
+      if (body.p_document_id) controller.abort();
+    },
+  );
+  await expect(
+    selection.checkAccess(scope, [page(11)], controller.signal),
+  ).rejects.toThrow(unavailable);
   expect(statuses()).toHaveLength(1);
   expect(snapshots()).toHaveLength(1);
-  await expect(selection.checkAccess(scope, [], controller.signal)).rejects.toThrow(unavailable);
+  await expect(
+    selection.checkAccess(scope, [], controller.signal),
+  ).rejects.toThrow(unavailable);
   expect(snapshots()).toHaveLength(1);
 });
 
 test.each([
-  ["/auth/v1/user", { raw: `{"id":"${id(9)}","id":"${scope.userId}","is_anonymous":false}` }],
+  [
+    "/auth/v1/user",
+    { raw: `{"id":"${id(9)}","id":"${scope.userId}","is_anonymous":false}` },
+  ],
   ["/auth/v1/user", { body: { id: scope.userId, is_anonymous: true } }],
   ["/rest/v1/memberships", { body: [member, member] }],
   ["/rest/v1/memberships", { headers: { "Content-Encoding": "gzip" } }],
   ["/rest/v1/memberships", { status: 206, body: [member] }],
-  ["/rest/v1/memberships", { status: 302, headers: { Location: "/auth/v1/user" } }],
-  ["/rest/v1/rpc/get_document_extraction_status", { body: ready(id(11), id(999)) }],
-  ["/rest/v1/rpc/get_document_extraction_status", { raw: '{"status":"ready","status":"empty"}' }],
-])("fails closed on ambiguous or malformed HTTP replies from %s", async (path, reply) => {
+  [
+    "/rest/v1/memberships",
+    { status: 302, headers: { Location: "/auth/v1/user" } },
+  ],
+  [statusPath, { body: ready(id(11), id(999)) }],
+  [statusPath, { raw: '{"status":"ready","status":"empty"}' }],
+])("fails closed on malformed replies from %s", async (path, reply) => {
   const { calls, selection } = await fixture(undefined, ({ url }) =>
     url.pathname === path ? reply : undefined,
   );
-  await expect(selection.checkAccess(scope, [page(11)], signal())).rejects.toThrow(unavailable);
+  const result = selection.checkAccess(scope, [page(11)], signal());
+  await expect(result).rejects.toThrow(unavailable);
   expect(calls.at(-1)?.url.pathname).toBe(path);
 });

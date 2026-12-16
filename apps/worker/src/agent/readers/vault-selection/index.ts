@@ -60,9 +60,11 @@ const snapshotRows = z.tuple([
 ]);
 const membershipRows = z.tuple([membershipSchema]);
 const missingStatus = z.object({ code: z.literal("P0002") });
-const membershipColumns = "id,company_id,user_id,updated_at,role,workspace_scopes";
+const membershipColumns =
+  "id,company_id,user_id,updated_at,role,workspace_scopes";
 const documentColumns = "id,company_id,workspace_scope,privileged";
-const head = "head:document_versions!document_versions_company_id_document_id_fkey";
+const head =
+  "head:document_versions!document_versions_company_id_document_id_fkey";
 const company = "company:companies!memberships_company_id_fkey";
 const documents = "documents!documents_company_id_fkey";
 // Match the extractor's supported source formats. A sealed or unsupported
@@ -80,8 +82,15 @@ type DocumentRow = z.infer<typeof documentSchema>;
 type DocumentSelection = { ids: readonly string[] } | { after: string | null };
 
 function boundScope(grant: AgentRunGrant): Scope {
-  const { companyId, userId, membershipId, membershipUpdatedAt, workspace } = grant;
-  return Object.freeze({ companyId, userId, membershipId, membershipUpdatedAt, workspace });
+  const { companyId, userId, membershipId, membershipUpdatedAt, workspace } =
+    grant;
+  return Object.freeze({
+    companyId,
+    userId,
+    membershipId,
+    membershipUpdatedAt,
+    workspace,
+  });
 }
 
 function toUtc(value: string) {
@@ -126,22 +135,21 @@ function matchesDocuments(
   scope: Scope,
   selection: DocumentSelection,
 ) {
-  return (
-    new Set(rows.map(({ head: [version] }) => version.id)).size === rows.length &&
-    rows.every((row, index) => {
-      const [version] = row.head;
-      return (
-        row.company_id === scope.companyId &&
-        row.workspace_scope === scope.workspace &&
-        version.company_id === scope.companyId &&
-        version.document_id === row.id &&
-        (index === 0 || rows[index - 1].id < row.id) &&
-        ("ids" in selection
-          ? selection.ids.includes(row.id)
-          : selection.after === null || row.id > selection.after)
-      );
-    })
-  );
+  const headIds = new Set(rows.map(({ head: [version] }) => version.id));
+  if (headIds.size !== rows.length) return false;
+  return rows.every((row, index) => {
+    const [version] = row.head;
+    return (
+      row.company_id === scope.companyId &&
+      row.workspace_scope === scope.workspace &&
+      version.company_id === scope.companyId &&
+      version.document_id === row.id &&
+      (index === 0 || rows[index - 1].id < row.id) &&
+      ("ids" in selection
+        ? selection.ids.includes(row.id)
+        : selection.after === null || row.id > selection.after)
+    );
+  });
 }
 
 function matchesVersion(rows: readonly DocumentRow[], source: ExactVersion) {
@@ -249,13 +257,18 @@ export function createVaultSelection(
     ) {
       throw unavailable();
     }
-    return status.is_current && status.status === "ready" ? status.page_count : null;
+    return status.is_current && status.status === "ready"
+      ? status.page_count
+      : null;
   }
 
   async function withScope<T>(
     input: Scope,
     signal: AbortSignal,
-    operation: (signal: AbortSignal, active: (expiry: number) => void) => Promise<T>,
+    operation: (
+      signal: AbortSignal,
+      active: (expiry: number) => void,
+    ) => Promise<T>,
   ) {
     const deadline = performance.now() + deadlineMs;
     try {
@@ -269,7 +282,10 @@ export function createVaultSelection(
       ) {
         throw unavailable();
       }
-      const bounded = AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)]);
+      const bounded = AbortSignal.any([
+        signal,
+        AbortSignal.timeout(deadlineMs),
+      ]);
       let expiresAt = Infinity;
       const active = (expiry = expiresAt) => {
         bounded.throwIfAborted();
@@ -291,10 +307,15 @@ export function createVaultSelection(
     signal: AbortSignal,
     active: (expiry: number) => void,
   ) {
-    const versions = new Map(sources.map((source) => [source.documentId, source]));
+    const versions = new Map(
+      sources.map((source) => [source.documentId, source]),
+    );
     if (
       versions.size > maxDocuments ||
-      sources.some(({ documentId, versionId }) => versions.get(documentId)?.versionId !== versionId)
+      sources.some(
+        ({ documentId, versionId }) =>
+          versions.get(documentId)?.versionId !== versionId,
+      )
     ) {
       throw unavailable();
     }
@@ -309,7 +330,8 @@ export function createVaultSelection(
       counts.set(source.documentId, pageCount);
     }
     const after = selection ? await snapshot(signal, selection) : before;
-    if (!sources.every((source) => matchesVersion(after.rows, source))) throw unavailable();
+    if (!sources.every((source) => matchesVersion(after.rows, source)))
+      throw unavailable();
     active(after.expiry);
     return { ...after, counts };
   }
@@ -323,13 +345,23 @@ export function createVaultSelection(
   } as const);
 
   return {
-    checkAccess(input: Scope, pages: readonly ReviewRequest[], signal: AbortSignal) {
+    checkAccess(
+      input: Scope,
+      pages: readonly ReviewRequest[],
+      signal: AbortSignal,
+    ) {
       return withScope(input, signal, async (bounded, active) => {
-        if (!Array.isArray(pages) || pages.length > maxPages) throw unavailable();
+        if (!Array.isArray(pages) || pages.length > maxPages)
+          throw unavailable();
         const requested = z.array(reviewRequestSchema).parse(pages);
-        const { authority, counts, expiry } = await verifyVersions(requested, bounded, active);
+        const { authority, counts, expiry } = await verifyVersions(
+          requested,
+          bounded,
+          active,
+        );
         const sources = requested.map((page) => {
-          if (page.page > (counts.get(page.documentId) ?? 0)) throw unavailable();
+          if (page.page > (counts.get(page.documentId) ?? 0))
+            throw unavailable();
           return { ...page, ...classification };
         });
         active(expiry);
@@ -340,7 +372,11 @@ export function createVaultSelection(
     checkVersion(input: Scope, source: ExactVersion, signal: AbortSignal) {
       return withScope(input, signal, async (bounded, active) => {
         const version = exactVersion.parse(source);
-        const { counts, expiry } = await verifyVersions([version], bounded, active);
+        const { counts, expiry } = await verifyVersions(
+          [version],
+          bounded,
+          active,
+        );
         const pageCount = counts.get(version.documentId);
         if (pageCount === undefined) throw unavailable();
         const result = { ...version, ...classification, pageCount };
@@ -349,31 +385,49 @@ export function createVaultSelection(
       });
     },
 
-    selectCandidates(input: Scope, afterDocumentId: string | null, signal: AbortSignal) {
+    selectCandidates(
+      input: Scope,
+      afterDocumentId: string | null,
+      signal: AbortSignal,
+    ) {
       return withScope(input, signal, async (bounded, active) => {
         const after = id.nullable().parse(afterDocumentId);
         const before = await snapshot(bounded, { after });
         const window = before.rows.slice(0, maxDocuments);
         const nextAfterDocumentId =
-          before.rows.length > maxDocuments ? window[maxDocuments - 1].id : null;
+          before.rows.length > maxDocuments
+            ? window[maxDocuments - 1].id
+            : null;
         const ready = [];
         for (const row of window) {
           const source = { documentId: row.id, versionId: row.head[0].id };
           if (!extractable.has(row.head[0].media_type)) continue;
           active(before.expiry);
           const pageCount = await readyPageCount(source, bounded);
-          if (pageCount !== null) ready.push({ ...source, ...classification, pageCount });
+          if (pageCount !== null)
+            ready.push({ ...source, ...classification, pageCount });
         }
 
         // Reauthorize the same heads, retaining the cursor even if any were skipped.
         const current = await snapshot(
           bounded,
-          ready.length ? { ids: ready.map(({ documentId }) => documentId) } : undefined,
+          ready.length
+            ? { ids: ready.map(({ documentId }) => documentId) }
+            : undefined,
         );
-        const candidates = ready.filter((source) => matchesVersion(current.rows, source));
-        const partial = nextAfterDocumentId !== null || candidates.length !== window.length;
+        const candidates = ready.filter((source) =>
+          matchesVersion(current.rows, source),
+        );
+        const partial =
+          nextAfterDocumentId !== null || candidates.length !== window.length;
         active(current.expiry);
-        return { scope, afterDocumentId: after, nextAfterDocumentId, partial, candidates };
+        return {
+          scope,
+          afterDocumentId: after,
+          nextAfterDocumentId,
+          partial,
+          candidates,
+        };
       });
     },
   };
