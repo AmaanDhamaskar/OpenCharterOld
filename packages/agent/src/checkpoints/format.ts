@@ -165,7 +165,7 @@ export function graphFormat(data: GraphData) {
     }
   }
 
-  function validate(value: unknown): RecordV1 {
+  function validate(value: unknown, replay = false): RecordV1 {
     const item = parsed(record, plain(value));
     if (item.kind === "checkpoint") {
       if (
@@ -176,6 +176,12 @@ export function graphFormat(data: GraphData) {
       }
       const { channel_values, channel_versions, versions_seen } =
         item.checkpoint;
+      // Pregel snapshots its internal task topic even when no sends exist.
+      if (Object.hasOwn(channel_values, "__pregel_tasks")) {
+        const tasks = channel_values.__pregel_tasks;
+        if (replay || !Array.isArray(tasks) || tasks.length !== 0) invalid();
+        delete channel_values.__pregel_tasks;
+      }
       for (const [key, val] of Object.entries(channel_values)) {
         validateChannel(key, val);
         if (!Object.hasOwn(channel_versions, key)) invalid();
@@ -246,7 +252,7 @@ export function graphFormat(data: GraphData) {
       } catch {
         invalid();
       }
-      const item = validate(value);
+      const item = validate(value, true);
       // The encoder emits compact JSON. Reserializing also detects duplicate keys.
       if (JSON.stringify(value) !== payload) invalid();
       return item;
