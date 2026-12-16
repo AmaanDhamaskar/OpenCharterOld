@@ -55,7 +55,10 @@ function authenticationHeaders(
   }
 }
 
-async function readResponse(response: IncomingMessage): Promise<unknown> {
+async function readResponse(
+  response: IncomingMessage,
+  googleResponse: boolean,
+): Promise<unknown> {
   const status = response.statusCode ?? 0;
   const encoding = response.headers["content-encoding"];
   let failure: ErrorCode | undefined;
@@ -88,7 +91,7 @@ async function readResponse(response: IncomingMessage): Promise<unknown> {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(
       Buffer.concat(chunks, bytes),
     );
-    return decodeProviderJson(text);
+    return decodeProviderJson(text, googleResponse);
   } catch {
     throw new TransportFailure("invalid_json");
   }
@@ -100,6 +103,7 @@ async function post(
   headers: Record<string, string>,
   body: string,
   signal: AbortSignal,
+  googleResponse: boolean,
 ): Promise<unknown> {
   const name = hostname(url);
   // An explicit, disposable agent does not inherit Node's global proxy agent,
@@ -125,7 +129,7 @@ async function post(
         },
         (response) => {
           receivedResponse = true;
-          void readResponse(response).then(resolve, reject);
+          void readResponse(response, googleResponse).then(resolve, reject);
         },
       );
       outgoing.once("error", reject);
@@ -214,6 +218,7 @@ export async function requestModelJson(
       },
       body,
       controller.signal,
+      route.provider === "google",
     );
     checkDeadline();
     return { ok: true, value };
