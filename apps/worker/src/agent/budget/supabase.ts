@@ -12,6 +12,9 @@ import {
   type SettleArgs,
 } from "./rpc.ts";
 
+// Retain failed-settlement halts across all bindings for the life of the worker.
+const haltedRuns = new Set<string>();
+
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const bearerShape = /^[\w-]+\.([\w-]+)\.[\w-]+$/u;
 
@@ -69,6 +72,7 @@ export function createSupabaseGuardedModelCall({
   if (!transport || !parsed) return undefined;
 
   const { run, runId, accessToken } = parsed;
+  const runKey = run.companyId + "/" + runId;
   const bearer = readClaims(accessToken);
   if (!bearer || bearer.sub !== run.userId || bearer.exp * 1000 <= Date.now())
     return undefined;
@@ -133,5 +137,11 @@ export function createSupabaseGuardedModelCall({
     settings,
     task,
     timeoutMs,
+    runHalt: {
+      isHalted: () => haltedRuns.has(runKey),
+      halt: () => {
+        haltedRuns.add(runKey);
+      },
+    },
   });
 }

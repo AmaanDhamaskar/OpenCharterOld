@@ -52,6 +52,7 @@ const membershipId = "00000000-0000-4000-8000-000000000003";
 const runId = "00000000-0000-4000-8000-000000000004";
 const callId = "00000000-0000-4000-8000-000000000005";
 const resumeId = "00000000-0000-4000-8000-000000000006";
+const otherCallId = "00000000-0000-4000-8000-000000000008";
 const membershipUpdatedAt = "2026-12-01T00:00:00.000001Z";
 const run = {
   companyId,
@@ -144,6 +145,7 @@ function mockReply(
   provider: (typeof routes)[number][1] = "openai",
   text = JSON.stringify(answer),
   onSend?: () => void,
+  openAIInputTokens = 7,
 ) {
   const completions = {
     openai: {
@@ -158,7 +160,11 @@ function mockReply(
           message: { role: "assistant", content: text },
         },
       ],
-      usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 },
+      usage: {
+        prompt_tokens: openAIInputTokens,
+        completion_tokens: 3,
+        total_tokens: openAIInputTokens + 3,
+      },
     },
     anthropic: {
       type: "message",
@@ -217,7 +223,7 @@ beforeEach(() => {
     const id = args.p_call_id;
     const identity = {
       company_id: companyId,
-      run_id: runId,
+      run_id: args.p_run_id,
       call_id: id,
       month_start: "2026-12-01",
     };
@@ -379,6 +385,114 @@ it("denies unauthorized sources and loss of live authority", async () => {
   expect(wire.rpc).not.toHaveBeenCalled();
   expect(wire.request).not.toHaveBeenCalled();
 });
+
+it("denies provider I/O without a verified committed reservation", async () => {
+  mockReply();
+  // The first reply claims creation but no reservation is recorded for replay.
+  wire.rpc.mockResolvedValueOnce({
+    rows: [
+      {
+        company_id: companyId,
+        run_id: runId,
+        call_id: callId,
+        month_start: "2026-12-01",
+        created: true,
+        state: "reserved",
+        reserved_at: membershipUpdatedAt,
+        reserved_input_tokens: 100,
+        reserved_output_tokens: 20,
+        reserved_cost_usd_micros: 120,
+      },
+    ],
+  });
+
+  const model = worker()!.getModel("default")!;
+  expect(await model.invoke(callId, [source])).toEqual({ ok: false });
+  const [reserve, replay] = wire.rpc.mock.calls;
+  expect(reserve[0]).toBe("reserve");
+  expect(replay.slice(0, 2)).toEqual(reserve.slice(0, 2));
+  expect(wire.request).not.toHaveBeenCalled();
+});
+
+it.each([
+  {
+    haltedRunId: "00000000-0000-4000-8000-000000000009",
+    inputTokens: 0,
+    outcome: "invalid",
+  },
+  {
+    haltedRunId: "00000000-0000-4000-8000-000000000010",
+    inputTokens: 101,
+    outcome: "reported",
+  },
+])(
+  "halts all handles for a run when $outcome usage cannot settle",
+  async ({ haltedRunId, inputTokens, outcome }) => {
+    const env = {
+      ...environment(),
+      LLM_MAX_INPUT_TOKENS: "200",
+      LLM_MAX_OUTPUT_TOKENS: "40",
+      LLM_RUN_BUDGET_USD: "0.00024",
+      LLM_MONTHLY_BUDGET_USD: "0.00024",
+    };
+    const respond = wire.rpc.getMockImplementation()!;
+    wire.rpc.mockImplementation(async (operation, args) => {
+      // Leave the first reservation charged and enough capacity for another.
+      if (operation === "settle" && args.p_run_id === haltedRunId) {
+        throw new Error("Fictional settlement failure");
+      }
+      return respond(operation, args);
+    });
+    const boundSession = { ...session, runId: haltedRunId };
+    const registry = createWorkerModelRegistry({
+      env,
+      session: boundSession,
+      authority,
+      schema,
+    })!;
+    const first = registry.getModel("default")!;
+    const anotherRoute = registry.getModel("extraction")!;
+
+    mockReply("openai", undefined, undefined, inputTokens);
+    expect(await first.invoke(callId, [source])).toEqual({ ok: false });
+    expect(wire.rpc.mock.calls[0][1]).toMatchObject({
+      p_input_tokens: 100,
+      p_output_tokens: 20,
+      p_cost_usd_micros: 120,
+      p_input_token_limit: 200,
+      p_output_token_limit: 40,
+      p_run_cost_limit_usd_micros: 240,
+      p_monthly_ceiling_usd_micros: 240,
+    });
+    expect(wire.rpc.mock.calls.map(([operation]) => operation)).toEqual([
+      "reserve",
+      "reserve",
+      "settle",
+      "settle",
+    ]);
+    expect(wire.rpc.mock.calls[2][1]).toMatchObject({ p_outcome: outcome });
+    expect(wire.rpc.mock.calls[3][1]).toEqual(wire.rpc.mock.calls[2][1]);
+
+    const rebound = createWorkerModelRegistry({
+      env,
+      session: { ...boundSession, run: { ...run } },
+      authority,
+      schema: z.strictObject({ answer: z.string() }),
+    })!.getModel("reasoning")!;
+    const alternate = await anotherRoute.invoke(resumeId, [source]);
+    expect(alternate).toEqual({ ok: false });
+    expect(await rebound.invoke(otherCallId, [source])).toEqual({ ok: false });
+    expect(wire.rpc).toHaveBeenCalledTimes(4);
+    expect(wire.request).toHaveBeenCalledOnce();
+
+    mockReply();
+    const otherRun = worker(env)!.getModel("default")!;
+    expect(await otherRun.invoke(resumeId, [source])).toMatchObject({
+      ok: true,
+    });
+    expect(wire.request).toHaveBeenCalledTimes(2);
+  },
+);
 
 it.each([
   '{"answer":"Fictional answer","extra":true}',

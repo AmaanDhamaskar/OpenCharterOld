@@ -2,9 +2,10 @@
 
 The private Node worker builds a registry with `createWorkerModelRegistry`, using the verified
 interactive run session, its server-derived authority projection and a trusted Zod response schema.
-The same captured run goes to the input boundary and to the authenticated budget guard. Keep the
-registry in worker code and reuse it for that run and schema. Scheduled runs require their own
-authorized budget binding.
+The same captured run goes to the input boundary and to the authenticated budget guard. Reuse the
+registry for that run and schema. The worker registry is the only production importer of the internal
+model preparation module. It passes the prepared attempt directly to the authenticated budget guard.
+Scheduled runs require their own authorized budget binding.
 
 `getModel(task)` resolves `default`, `extraction`, `drafting` or `reasoning`. Each
 returned handle exposes only `invoke(callId, sources, signal?)`. Generate call IDs in the worker
@@ -27,7 +28,10 @@ credentials, raw LangChain instances, callbacks, batch or streaming methods.
 The input boundary prepares labelled model-safe sources for the bound run. A candidate response
 must pass the provider dialect's schema constraints and the exact Zod schema bound at construction.
 The budget guard commits and verifies each reservation before dispatch and checks verified usage,
-settlement and live authorization before releasing output. Denials use a fixed result. See
+settlement and live authorization before releasing output. All handles in the worker for the same
+company and run share the local usage halt, including handles bound to a different schema. Invalid
+usage or an overrun prevents subsequent dispatch even when the settlement never commits. Denials
+use a fixed result. See
 [worker model metering](agent-metering.md) and the [OpenAI and compatible](agent-openai.md),
 [Anthropic](agent-anthropic.md) and [Google](agent-google.md) dialects.
 

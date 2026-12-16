@@ -16,6 +16,9 @@ const root = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const agent = "packages/agent";
 const worker = "apps/worker";
 const signing = "packages/signing";
+const modelBridge = agent + "/src/models/registry.ts";
+const modelBridgeSpecifier = "../../../../../" + modelBridge;
+const guardedRegistry = worker + "/src/agent/models/index.ts";
 const providerSdk =
   /^(?:openai|ai|@anthropic-ai\/[^/]+|@google\/(?:genai|generative-ai)|@google-cloud\/(?:aiplatform|vertexai)|@langchain\/(?:openai|anthropic|google[^/]*|community)|@ai-sdk\/[^/]+)(?:\/|$)/;
 const modelRuntime = /^@langchain\/(?:core|langgraph(?:-[^/]+)?)(?:\/|$)/;
@@ -116,7 +119,7 @@ function supportedModuleSpecifier(specifier: string) {
 }
 
 function deniedImport(path: string, target: string) {
-  if (throughNodeModules(target)) return true;
+  if (throughNodeModules(target) || target === modelBridge) return true;
   if (providerSdk.test(target)) return !within(path, agent + "/src/models");
   if (within(path, agent)) return false;
   if (within(path, worker) && target === "@opencharter/agent") return false;
@@ -144,11 +147,18 @@ function resolveCommonJsImport(importer: string, specifier: string) {
   }
 }
 
-function deniedRelativeImport(path: string, specifier: string) {
+function deniedRelativeImport(
+  path: string,
+  specifier: string,
+  importsModelBridge: boolean,
+) {
+  const deniesTarget = (target: string) =>
+    (!importsModelBridge || target !== modelBridge) &&
+    deniedImport(path, target);
   const importer = join(root, path);
   const absolute = resolve(dirname(importer), specifier);
   const lexical = repositoryPath(absolute).toLowerCase();
-  if (deniedImport(path, lexical)) return true;
+  if (deniesTarget(lexical)) return true;
 
   const compilerOptions = {
     moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -164,7 +174,7 @@ function deniedRelativeImport(path: string, specifier: string) {
   return [absolute, typescript, commonJs].some((candidate) => {
     if (!candidate) return false;
     const canonical = canonicalRepositoryPath(candidate)?.toLowerCase();
-    return canonical !== undefined && deniedImport(path, canonical);
+    return canonical !== undefined && deniesTarget(canonical);
   });
 }
 
@@ -224,11 +234,15 @@ function sourceViolations(
     const specifier = moduleSpecifier(node);
     if (specifier && ts.isStringLiteralLike(specifier)) {
       const { text } = specifier;
+      const importsModelBridge =
+        path === guardedRegistry &&
+        ts.isImportDeclaration(node) &&
+        text === modelBridgeSpecifier;
       if (!supportedModuleSpecifier(text)) {
         violations.add("unsupported module specifier");
       } else if (
         (relativeSpecifier.test(text)
-          ? deniedRelativeImport(path, text)
+          ? deniedRelativeImport(path, text, importsModelBridge)
           : deniedImport(path, text)) ||
         dependencies.some(
           ({ name, aliases }) =>
@@ -429,6 +443,29 @@ test.each([
 ])("accepts a normal module specifier %s", (specifier) => {
   const source = `import "${specifier}";`;
   expect(sourceViolations(worker + "/src/run.ts", source)).toEqual([]);
+});
+
+test("only the guarded worker registry can import model preparation", () => {
+  const source = `import "${modelBridgeSpecifier}";`;
+  const proxy = worker + "/src/agent/models/proxy.ts";
+  expect(sourceViolations(guardedRegistry, source)).toEqual([]);
+  expect(sourceViolations(proxy, source)).toEqual(["private module import"]);
+  expect(
+    sourceViolations(
+      guardedRegistry,
+      `export * from "${modelBridgeSpecifier}";`,
+    ),
+  ).toEqual(["private module import"]);
+  expect(
+    sourceViolations(
+      agent + "/src/index.ts",
+      'export * from "./models/registry.ts";',
+    ),
+  ).toEqual(["private module import"]);
+  const adapter = "../../../../../" + agent + "/src/models/openai/index.ts";
+  expect(sourceViolations(guardedRegistry, `import "${adapter}";`)).toEqual([
+    "private module import",
+  ]);
 });
 
 test("accepts worker use of the package and provider imports in the models directory", () => {

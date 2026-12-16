@@ -31,14 +31,19 @@ test.each([
         globalThis.fetch = rejectNetwork;
         Socket.prototype.connect = rejectNetwork;
 
-        const { END, START, StateGraph } = await import("@opencharter/agent");
+        const entry = await import("@opencharter/agent");
+        const { END, START, StateGraph } = entry;
+        assert.equal(Object.hasOwn(entry, "createModelRegistry"), false);
+        assert.equal(Object.hasOwn(entry, "bindModelPreparation"), false);
         const resolve = createRequire(import.meta.resolve("@opencharter/agent")).resolve;
         resolve("@opencharter/core");
         resolve("@opencharter/core/server/equity-ledger");
         resolve("@opencharter/equity/server");
-        await assert.rejects(import("@opencharter/agent/src/index.ts"), {
-          code: "ERR_PACKAGE_PATH_NOT_EXPORTED",
-        });
+        for (const privatePath of ["src/index.ts", "src/models/registry.ts"]) {
+          await assert.rejects(import("@opencharter/agent/" + privatePath), {
+            code: "ERR_PACKAGE_PATH_NOT_EXPORTED",
+          });
+        }
 
         const { z } = await import("zod");
         const state = z.object({ answer: z.string() });
