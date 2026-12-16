@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T24-agent-vault-answers |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T12 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Implement authorized exact version and occurrence citations with live post-read checks. Keep untrusted source text and human corrections distinct.
 
 - in_review — PR #264 at 8b325c2. Hosted run 49681492222 passed. Independent review assigned. Verify page and occurrence bindings, reviewed corrections, scope changes and incomplete search handling.
+
+- changes_requested — Round 1 on PR #264. Bind each source’s workspace before and after opening content. Count the continuation in the document window. Fix 1 queued for the next free executor.
