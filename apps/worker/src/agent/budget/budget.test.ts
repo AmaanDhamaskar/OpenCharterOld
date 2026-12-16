@@ -80,7 +80,7 @@ const settled = {
 };
 
 function fixture(
-  handler: BudgetDatabase["rpc"] = async (method) =>
+  handler: BudgetDatabase["rpc"] = async (...[method]) =>
     method === "reserve_agent_model_call" ? [receipt] : [settled],
   timeoutMs?: number,
 ) {
@@ -298,7 +298,7 @@ it("prevents dispatch if cancelled during reservation", async () => {
 
 it("retries a lost settlement exactly and rejects an earlier settlement timestamp", async () => {
   let settlements = 0;
-  const { call, rpc } = fixture(async (method) => {
+  const { call, rpc } = fixture(async (...[method]) => {
     if (method === "reserve_agent_model_call") return [receipt];
     if (++settlements === 1) throw new Error("Lost settlement response");
     return [settled];
@@ -306,7 +306,7 @@ it("retries a lost settlement exactly and rejects an earlier settlement timestam
   expect(await call(callId, attempt())).toEqual(output);
   expect(rpc.mock.calls[2][1]).toBe(rpc.mock.calls[1][1]);
 
-  const forged = fixture(async (method) =>
+  const forged = fixture(async (...[method]) =>
     method === "reserve_agent_model_call"
       ? [receipt]
       : [{ ...settled, settled_at: "2026-12-01T00:00:00.123455Z" }],
@@ -327,7 +327,7 @@ it("never sends after a reservation commits with a lost response", async () => {
 });
 
 it("halts the guard immediately when invalid usage cannot be settled", async () => {
-  const { call, rpc } = fixture(async (method) => {
+  const { call, rpc } = fixture(async (...[method]) => {
     if (method === "reserve_agent_model_call") return [receipt];
     throw new Error("Settlement unavailable");
   });
