@@ -58,10 +58,17 @@ create policy agent_action_decisions_remove on opencharter_private.agent_action_
   for delete using (false);
 
 create trigger agent_action_reviews_keep_history
-  before update or delete or truncate on opencharter_private.agent_action_reviews
-  for each statement execute function opencharter_private.reject_history_mutation();
+  before update or delete on opencharter_private.agent_action_reviews
+  for each row execute function opencharter_private.reject_history_mutation();
 create trigger agent_action_decisions_keep_history
-  before update or delete or truncate on opencharter_private.agent_action_decisions
+  before update or delete on opencharter_private.agent_action_decisions
+  for each row execute function opencharter_private.reject_history_mutation();
+
+create trigger agent_action_reviews_keep_history_on_truncate
+  before truncate on opencharter_private.agent_action_reviews
+  for each statement execute function opencharter_private.reject_history_mutation();
+create trigger agent_action_decisions_keep_history_on_truncate
+  before truncate on opencharter_private.agent_action_decisions
   for each statement execute function opencharter_private.reject_history_mutation();
 
 create function opencharter_private.require_agent_action_admin(

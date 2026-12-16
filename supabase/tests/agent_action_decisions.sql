@@ -354,6 +354,12 @@ begin
   end loop;
 
   foreach journal in array array['agent_action_reviews', 'agent_action_decisions'] loop
+    perform pg_temp.closure_fixture_assert(exists (
+      select 1 from pg_catalog.pg_trigger as t
+      where t.tgrelid = ('opencharter_private.' || journal)::regclass
+        and (t.tgtype & 32) = 32 and t.tgenabled = 'O' and not t.tgisinternal and t.tgqual is null
+        and t.tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure
+    ), 'journal history has an unconditional truncate guard');
     foreach operation in array array['select * from %s', 'insert into %s default values',
         'update %s set id = gen_random_uuid()', 'delete from %s'] loop
       sql := format(operation, 'opencharter_private.' || journal);
@@ -365,19 +371,32 @@ begin
       if operation like 'update%' or operation like 'delete%' then
         perform pg_temp.closure_fixture_denied(sql, '55000', 'immutable journal ' || journal);
       end if;
-      -- Check RLS independently of grants with an authenticated request.
-      execute format('grant select, insert, update, delete on opencharter_private.%I to authenticated', journal);
-      set local role authenticated;
-      perform pg_temp.closure_fixture_assert(row_security_active('opencharter_private.' || journal), 'journal RLS enabled');
-      if operation like 'insert%' then
-        perform pg_temp.closure_fixture_denied(sql, '42501', 'journal RLS denies insert');
-      else
-        execute sql;
-        get diagnostics affected = row_count;
-        perform pg_temp.closure_fixture_assert(affected = 0, 'journal RLS hides rows');
-      end if;
-      reset role;
-      execute format('revoke select, insert, update, delete on opencharter_private.%I from authenticated', journal);
+      -- Test the policies independently of table grants for every client role.
+      grant usage on schema opencharter_private to anon;
+      execute format('grant select, insert, update, delete on opencharter_private.%I to authenticated, anon', journal);
+      foreach actor_label in array array['admin', 'member', 'finance', 'counsel', 'advisor', 'nonmember', 'anon'] loop
+        if actor_label = 'anon' then
+          perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+          set local role anon;
+        else
+          select jsonb_build_object('role', 'authenticated', 'sub', pg_temp.closure_fixture_id(actor_label),
+            'session_id', pg_temp.closure_fixture_id(actor_label || '-session'), 'is_anonymous', false)
+            into reviewed;
+          perform set_config('request.jwt.claims', reviewed::text, true);
+          set local role authenticated;
+        end if;
+        perform pg_temp.closure_fixture_assert(row_security_active('opencharter_private.' || journal), 'journal RLS enabled');
+        if operation like 'insert%' then
+          perform pg_temp.closure_fixture_denied(sql, '42501', actor_label || ' RLS denies insert');
+        else
+          execute sql;
+          get diagnostics affected = row_count;
+          perform pg_temp.closure_fixture_assert(affected = 0, actor_label || ' RLS hides rows');
+        end if;
+        reset role;
+      end loop;
+      execute format('revoke select, insert, update, delete on opencharter_private.%I from authenticated, anon', journal);
+      revoke usage on schema opencharter_private from anon;
     end loop;
   end loop;
 end;
