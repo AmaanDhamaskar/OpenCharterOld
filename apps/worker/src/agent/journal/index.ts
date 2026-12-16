@@ -391,6 +391,7 @@ export function createAgentJournal({
         if (!matches(proposed, session, event)) throw new Error();
         const committed = await confirm(rpc, session, event, activity);
         if (proposed.created_at !== committed.created_at) throw new Error();
+        session.check();
         return committed;
       });
     },

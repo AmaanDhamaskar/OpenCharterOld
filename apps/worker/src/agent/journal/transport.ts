@@ -10,7 +10,7 @@ import {
   isServiceCredential,
   jwtPayload,
 } from "../../holder-replay/transport.ts";
-import { decodeIntegerRpcJson } from "./rpc-json.ts";
+import { decodeIntegerRpcJson, decodeUniqueJson } from "./rpc-json.ts";
 import { maxCiphertextChars, maxPageSize } from "./schema.ts";
 
 const rowLimit = maxCiphertextChars + 1024;
@@ -122,9 +122,7 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
             undefined,
             signal,
           );
-          const data: unknown = bytes
-            ? JSON.parse(utf8.decode(bytes))
-            : undefined;
+          const data = bytes ? decodeUniqueJson(utf8.decode(bytes)) : undefined;
           return { status, data };
         },
         token,

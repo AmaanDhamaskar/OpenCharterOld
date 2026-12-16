@@ -1,8 +1,8 @@
 const maxDepth = 16;
 const maxTokens = 1024;
 
-// The caller bounds the response bytes. RPC numbers are safe decimal integers.
-export function decodeIntegerRpcJson(source: string): unknown {
+// The caller bounds response bytes. Auth metadata may contain any JSON number.
+export function decodeUniqueJson(source: string, integerRpc = false): unknown {
   const tokens = /[{}[\]"]|[^ \t\r\n,:{}[\]"]+/gu;
   const stringBoundary = /["\\]/gu;
   const memberSeparator = /[ \t\r\n]*:/y;
@@ -13,11 +13,11 @@ export function decodeIntegerRpcJson(source: string): unknown {
   // Inspect wire tokens before native parsing can discard duplicate names or
   // round numbers. Native parsing still checks the full JSON grammar.
   for (let token = tokens.exec(source); token; token = tokens.exec(source)) {
-    if (++tokenCount > maxTokens) throw new Error();
+    if (integerRpc && ++tokenCount > maxTokens) throw new Error();
     switch (token[0]) {
       case "{":
       case "[":
-        if (containers.length >= maxDepth) throw new Error();
+        if (integerRpc && containers.length >= maxDepth) throw new Error();
         containers.push(token[0] === "{" ? new Set<string>() : null);
         break;
       case "}":
@@ -50,7 +50,10 @@ export function decodeIntegerRpcJson(source: string): unknown {
         break;
       default: {
         const literal = token[0];
-        if (!integer.test(literal) || !Number.isSafeInteger(Number(literal))) {
+        if (
+          integerRpc &&
+          (!integer.test(literal) || !Number.isSafeInteger(Number(literal)))
+        ) {
           throw new Error();
         }
       }
@@ -58,4 +61,8 @@ export function decodeIntegerRpcJson(source: string): unknown {
   }
 
   return JSON.parse(source);
+}
+
+export function decodeIntegerRpcJson(source: string): unknown {
+  return decodeUniqueJson(source, true);
 }

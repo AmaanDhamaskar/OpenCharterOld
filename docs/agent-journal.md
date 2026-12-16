@@ -5,9 +5,11 @@ requests, tool results, outputs and checkpoints to migration 04100's immutable
 history. It accepts the interactive run ID and exact task, workspace, actor,
 company, membership ID and six-digit membership version from a trusted worker
 caller. Supply the initiating user's current bearer. The worker verifies the
-bearer against Supabase Auth, matches its actor and expiry, and passes only its
-actor, authenticated role, non-anonymous flag and session ID to the history
-RPCs. Those RPCs lock and recheck live authority against the original run.
+bearer against Supabase Auth, rejecting duplicate JSON members in the Auth reply
+before accessing the history RPCs or company key. It matches the bearer to the
+actor, checks its expiry and passes only the actor, authenticated role,
+non-anonymous flag and session ID to the history RPCs. Those RPCs lock and
+recheck live authority against the original run.
 [History RPCs](agent-history.md) · [Run authority](agent-run-authority.md)
 
 ## Configuration
@@ -42,7 +44,9 @@ returned plaintext buffers and clear them after use.
    state. The worker checks the seal, then checks bearer expiry and the
    operation deadline again after serializing the request and before opening
    the connection. A receipt is accepted only after a separate read returns
-   the same event, ciphertext and creation time.
+   the same event, ciphertext and creation time. The worker checks bearer expiry
+   and the operation deadline again after comparing the readback and before
+   returning the receipt.
 3. After an ambiguous response or a process crash, retry the same sealed record
    under the same live grant. For a terminal run or read-only recovery, call
    `confirm` with the same sealed record. It checks that this exact event is

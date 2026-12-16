@@ -8,7 +8,7 @@ import {
   type AgentJournalSession,
   type PreparedAgentEvent,
 } from "./index.ts";
-import { maxSequence } from "./schema.ts";
+import { maxSequence, rowSchema } from "./schema.ts";
 
 const companyId = "00000000-0000-4000-8000-000000000001";
 const actorId = "00000000-0000-4000-8000-000000000002";
@@ -88,11 +88,13 @@ async function fixture(timeoutMs?: number) {
     rollback: false,
     uncommitted: false,
     changedReceipt: false,
+    transformAuthJson: (json: string) => json,
     transformPage: (page: Row[]) => page,
     transformReceiptJson: (json: string) => json,
     transformHistoryJson: (json: string) => json,
     appends: 0,
     authReads: 0,
+    rpcRequests: 0,
   };
   const server = createServer(async (request, response) => {
     if (request.url === "/auth/v1/user") {
@@ -104,9 +106,15 @@ async function fixture(timeoutMs?: number) {
       ) {
         return reply(response, 401, {});
       }
-      return reply(response, 200, { id: actorId, is_anonymous: false });
+      return reply(
+        response,
+        200,
+        { id: actorId, is_anonymous: false },
+        state.transformAuthJson,
+      );
     }
 
+    state.rpcRequests++;
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
     const raw = Buffer.concat(chunks).toString("utf8");
@@ -377,6 +385,39 @@ describe("interactive agent journal", () => {
     },
   );
 
+  it.each(["timeout", "denied"] as const)(
+    "withholds the append receipt when confirmation processing causes %s",
+    async (code) => {
+      const { journal, rows, state } = await fixture();
+      const event = await journal.prepare(session, input, plaintext, signal());
+      const monotonicClock = vi.spyOn(performance, "now").mockReturnValue(0);
+      const now = Date.now();
+      const wallClock = vi.spyOn(Date, "now").mockReturnValue(now);
+      const parse = rowSchema.parse.bind(rowSchema);
+      const parseConfirmation = vi
+        .spyOn(rowSchema, "parse")
+        .mockImplementation((...args) => {
+          const row = parse(...args);
+          if (code === "timeout") monotonicClock.mockReturnValue(10_001);
+          else wallClock.mockReturnValue(4_000_000_000_000);
+          return row;
+        });
+
+      const appending = journal.append(session, event, signal());
+      await expect(appending).rejects.toMatchObject({ code });
+      expect(parseConfirmation).toHaveBeenCalledOnce();
+      expect(rows).toHaveLength(1);
+
+      parseConfirmation.mockRestore();
+      monotonicClock.mockRestore();
+      wallClock.mockRestore();
+      expect(await journal.confirm(session, event, signal())).toMatchObject({
+        payload_id: event.payloadId,
+      });
+      expect(state.appends).toBe(1);
+    },
+  );
+
   it("rejects incomplete or substituted history", async () => {
     const { journal, state } = await fixture();
     const first = await journal.prepare(session, input, plaintext, signal());
@@ -406,6 +447,32 @@ describe("interactive agent journal", () => {
         code: "unavailable",
       });
     }
+  });
+
+  it.each([
+    ["plain ID", '"id":', `"id":"${otherId}","id":`],
+    ["escaped ID", '"id":', `"i\\u0064":"${otherId}","id":`],
+    ["flag", '"is_anonymous":', '"is_anonymous":true,"is_anonymous":'],
+  ])("rejects a duplicate Auth %s", async (_name, member, duplicate) => {
+    const { journal, state, wrapped } = await fixture();
+    state.transformAuthJson = (json) => json.replace(member, duplicate);
+
+    await expect(
+      journal.prepare(session, input, plaintext, signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    expect(state.authReads).toBe(1);
+    expect(state.rpcRequests).toBe(0);
+    expect(wrapped).not.toHaveBeenCalled();
+  });
+
+  it("accepts valid Auth metadata with non-integer numbers", async () => {
+    const { journal, state } = await fixture();
+    state.transformAuthJson = (json) =>
+      `${json.slice(0, -1)},"user_metadata":{"fraction":0.5,"exponent":1e-7,"large":9007199254740993}}`;
+
+    await expect(
+      journal.prepare(session, input, plaintext, signal()),
+    ).resolves.toMatchObject(input);
   });
 
   it("checks the bearer and exact grant before key access", async () => {
