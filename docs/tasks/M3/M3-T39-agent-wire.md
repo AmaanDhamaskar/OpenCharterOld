@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -70,3 +70,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Rewritten task fix 1 assigned at db120be. Resolve the incompatible-start upper bound from round 4. Verify valid overlap counts and sparse gaps, plus the ab counterexample for streamed answers and drafts. Preserve bounded time and space and test short inputs against an independent enumeration.
 
 - in_review — PR #276 at 957dfb7. Hosted run 49716980227 passed. Independent review assigned. Round 5 verifies compatible starts, short-page enumeration and the limits of interval checks in unseen gaps.
+
+- changes_requested — Round 5 on PR #276. I confirmed an impossible intermediate count for two aa spans separated by one unknown code unit. Revisit the redundant locator after reading all five rounds.
