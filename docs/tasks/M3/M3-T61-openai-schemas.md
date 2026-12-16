@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T61-openai-schemas |
 | Base | milestone/M3 |
 | Depends on | T19 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #272. Reject malformed Unicode and impossible array and numeric constraints before reservation.
 
 - changes_requested — Fix 1 assigned at a01fdf1. Restrict the shared OpenAI schema subset and prove denial before dispatch on both routes for each reported case.
+
+- in_review — PR #272 at 4b9d870. Hosted run 49702452687 passed. Independent review assigned. Round 2 covers Unicode, array size and exact numeric constraints before reservation and dispatch on both routes.
