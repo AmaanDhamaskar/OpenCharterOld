@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T25-draft-skills |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T12 |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Add the first draft skills without expanding permissions.
+
+- in_progress — Use the verified ledger and vault evidence shapes. Keep the draft and financing proposal inert, bounded and tied to confirmed input.
