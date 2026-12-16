@@ -483,6 +483,8 @@ describe("OpenAI chat over guarded transport", () => {
       const config = providerSettings(provider);
       const preparedTurn = turn();
       const invoke = vi.spyOn(BaseChatModel.prototype, "invoke");
+      const next = 1 + Number.EPSILON;
+      const adjacent = z.number().gt(1).lt(next);
       const cases = {
         description: z.array(z.string().describe("\uD800A")),
         title: z.array(z.string().meta({ title: "A\uDC00" })),
@@ -501,7 +503,7 @@ describe("OpenAI chat over guarded transport", () => {
         exclusivelyBoundedMultiple: z.array(z.number().gt(0).multipleOf(2)),
         aboveFiniteRange: z.array(z.number().gt(Number.MAX_VALUE)),
         belowFiniteRange: z.array(z.number().lt(-Number.MAX_VALUE)),
-        adjacentBounds: z.array(z.number().gt(1).lt(1 + Number.EPSILON)),
+        adjacentBounds: z.array(adjacent),
         aboveSafeIntegerRange: z.array(z.int().gt(Number.MAX_SAFE_INTEGER)),
       };
 
@@ -526,6 +528,7 @@ describe("OpenAI chat over guarded transport", () => {
     "accepts valid Unicode and compact alternatives on %s",
     async (provider) => {
       const largeArray = z.array(z.number()).min(4_194_304);
+      const next = 1 + Number.EPSILON;
       const resultSchema = z.strictObject({
         "record 🧪": z
           .array(z.enum(["ready 🧪", "waiting"]))
@@ -534,7 +537,7 @@ describe("OpenAI chat over guarded transport", () => {
           .describe("Fictional record 🧪"),
         exact: z.literal("🧪").meta({ title: "Status 🧪" }),
         step: z.number().multipleOf(0.5),
-        bounded: z.number().gt(1).max(1 + Number.EPSILON),
+        bounded: z.number().gt(1).max(next),
         alternative: z.union([largeArray, z.literal("empty")]),
         nullable: z.array(z.number()).min(4_194_304).nullable(),
       });
@@ -542,7 +545,7 @@ describe("OpenAI chat over guarded transport", () => {
         "record 🧪": ["ready 🧪"],
         exact: "🧪",
         step: 2.5,
-        bounded: 1 + Number.EPSILON,
+        bounded: next,
         alternative: "empty",
         nullable: null,
       };
