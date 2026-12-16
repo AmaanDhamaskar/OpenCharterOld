@@ -203,7 +203,10 @@ it("allows one concurrent attempt and denies replays after exhaustion", async ()
   });
   const first = attempt();
   const replay = attempt();
-  const results = await Promise.all([call(callId, first), call(callId, replay)]);
+  const results = await Promise.all([
+    call(callId, first),
+    call(callId, replay),
+  ]);
   expect(results).toEqual([output, { ok: false }]);
   expect(await call(otherCallId, replay)).toEqual({ ok: false });
   expect(first.invoke).toHaveBeenCalledOnce();
