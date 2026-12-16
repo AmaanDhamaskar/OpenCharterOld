@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #272 at a01fdf1. Hosted run 49697300498 passed. Independent review assigned. Verify documented keyword, depth and size checks for both OpenAI routes before dispatch.
 
 - changes_requested — Round 1 on PR #272. Reject malformed Unicode and impossible array and numeric constraints before reservation.
+
+- changes_requested — Fix 1 assigned at a01fdf1. Restrict the shared OpenAI schema subset and prove denial before dispatch on both routes for each reported case.
