@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T24-agent-vault-answers |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T12 |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Preserve the audited source chain from M1.
+
+- in_progress — Implement authorized exact version and occurrence citations with live post-read checks. Keep untrusted source text and human corrections distinct.

@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T19-openai-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T53. T09 needs exact usage evidence. Default JSON number conversion can discard a fractional part before schema validation.
 
 - todo — Also depends on M3-T54. T06 configures run limits. T09 requires independent worst-case billing evidence for a single provider attempt.
+
+- in_progress — Implement the internal adapter with T05 input, T11 and T53 transport, T52 private invocation and T54 evidence. Support strict caller-supplied result validation for T22. Keep raw model instances internal.
