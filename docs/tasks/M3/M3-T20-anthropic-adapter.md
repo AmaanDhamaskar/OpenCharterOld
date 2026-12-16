@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #266 at 3a4ed54. Hosted run 49684045317 passed. Independent review assigned. Review explicit Anthropic version, isolated message roles, exact cached usage and guarded single invocation.
 
 - changes_requested — Round 1 on PR #266. Unsupported nested Zod schemas reach the provider.
+
+- changes_requested — Fix 1 assigned at 3a4ed54. Enforce a supported schema subset before dispatch, retain original validation and add mocked regressions for tuples and unknown nodes.
