@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -81,3 +81,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 6 on PR #276. T24 limits reviewed quotes to 512 UTF-16 units. The wire currently accepts longer reviews.
 
 - changes_requested — Rewritten task fix 1 assigned at 2945922. Align reviewed quotes with the T24 term proposal contract. Prove acceptance at 512 and rejection at 513 in both streams and projection. Compare other bounds with the actual producers and preserve all prior tests.
+
+- in_review — PR #276 at b2262da. Hosted run 49724012464 passed. Independent review assigned. Round 7 verifies producer limits, UTF-16 offsets and quote projections.
