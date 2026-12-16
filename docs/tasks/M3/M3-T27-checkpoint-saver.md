@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T27-checkpoint-saver |
 | Base | milestone/M3 |
-| Depends on | T01, T17, T52, T60, T66 |
+| Depends on | T01, T17, T52, T60, T66, T74 |
 | Requirements | AG-1, AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -47,3 +47,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T60. Supply a verified starting point to the graph and history viewer after restart.
 
 - todo — Also depends on M3-T66. Separate the graph protocol and tests from worker persistence. T27 binds this saver to T60 and tests real encrypted recovery.
+
+- todo — Also depends on M3-T74. Separate encrypted persistence from T27’s graph invocation, per-run serialization across workers and graph restart proof.

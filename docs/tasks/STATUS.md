@@ -370,6 +370,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T71](M3/M3-T71-sweep-enrollment.md) | Authorize workspace sweep enrollment and pause | todo | `task/M3-T71-sweep-enrollment` | 0 | Separate schedule control and RLS from dispatch so the authority model receives its own review. |
 | [M3-T72](M3/M3-T72-sweep-events.md) | Coalesce relevant workspace changes into targeted sweeps | todo | `task/M3-T72-sweep-events` | 0 | Separate event handling from periodic ticks and keep all target metadata tenant-scoped. |
 | [M3-T73](M3/M3-T73-sweep-races.md) | Prove sweep dispatch under concurrent changes | todo | `task/M3-T73-sweep-races` | 0 | Verify overlapping schedule and event transactions after both producers land. |
+| [M3-T74](M3/M3-T74-checkpoint-journal.md) | Bind checkpoint records to encrypted worker history | todo | `task/M3-T74-checkpoint-journal` | 0 | Separate encrypted persistence from T27’s graph invocation, per-run serialization across workers and graph restart proof. |
 
 ## Local verification environment
 
