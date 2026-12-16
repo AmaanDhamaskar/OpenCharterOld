@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T63-vault-selection |
 | Base | milestone/M3 |
 | Depends on | T17, T24 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T24 requires the authoritative workspace before the audited content read. Company-wide search on its own cannot provide that guarantee.
+
+- in_progress — Verify the original grant and current document versions in the selected workspace before any vault content read. Keep the T24 two-document bound including continuation.
