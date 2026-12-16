@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T62-budget-rpc |
 | Base | milestone/M3 |
 | Depends on | T10, T17, T18, T60 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate the T18 reservation logic from its authenticated HTTP adapter so T60 can extend the shared journal transport safely.
+
+- in_progress — Bind the approved T18 guard to T10 through fixed authenticated procedures and a live interactive session. Verify exact committed responses, lost replies and final authority before dispatch and release.
