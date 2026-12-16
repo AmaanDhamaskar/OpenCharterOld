@@ -265,7 +265,7 @@ begin
 end;
 $$;
 
-do $
+do $$
 <<decision_fixture>>
 declare
   home uuid := pg_temp.agent_job_fixture('home');
