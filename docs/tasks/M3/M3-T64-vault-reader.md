@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #282 at b277af0. Hosted run 49708561987 passed. Independent review assigned. Verify audit before decryption, T24 proof and limits, authorization after every read, and preservation of existing vault behavior.
 
 - changes_requested — Round 1 on PR #282. A successful gateway reply alone cannot prove the document audit committed.
+
+- changes_requested — Fix 1 assigned at b277af0. Require verified commit-only gateway configuration before enabling the reader and reject rollback or conflicting preferences before key unwrap. Test all audit paths and nonempty filtered evidence. Include narrow private transport changes and deployment documentation.
