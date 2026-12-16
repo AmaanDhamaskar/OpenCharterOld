@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T30-agent-queue |
 | Base | milestone/M3 |
 | Depends on | T07, T15 |
@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #283. Fix 1 queued for expired fourth lease and revocation of the distinct approver after claim. Align the queue description with decision 0021.
 
 - changes_requested — Fix 1 assigned at f4062d1. Add rollback regressions for unacknowledged fourth expiry and loss of the distinct reviewer's grant. Link decision 0021 in both related docs/ARCHITECTURE.md passages.
+
+- in_review — PR #283 at aa2b6a5. Hosted run 49712916532 passed. Independent review assigned. Round 2 covers the full queue, fourth lease expiry without settlement, loss of reviewer authority and architecture decision 0021.
