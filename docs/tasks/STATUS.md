@@ -357,6 +357,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T58](M3/M3-T58-job-adapters.md) | Connect encrypted history and spend controls to fenced jobs | todo | `task/M3-T58-job-adapters` | 0 | Reuse interactive safety checks and avoid saving user sessions for background jobs. |
 | [M3-T59](M3/M3-T59-journal-manifest.md) | Discover committed journal entries for restart | in_review | `task/M3-T59-journal-manifest` | 0 | PR #269 at f98c82c. Hosted run 49689145564 passed. Independent review assigned. Verify exclusive worker access, the pinned manifest and committed head across appends, restart and rollout. |
 | [M3-T60](M3/M3-T60-journal-recovery.md) | Verify complete history after worker restart | todo | `task/M3-T60-journal-recovery` | 0 | Supply a verified starting point to the graph and history viewer after restart. |
+| [M3-T61](M3/M3-T61-openai-schemas.md) | Validate structured output schemas before OpenAI dispatch | todo | `task/M3-T61-openai-schemas` | 0 | T20 review prompted a check of T19. Its strict object check alone permits unsupported nested schemas and depths beyond the output decoder. |
 
 ## Local verification environment
 

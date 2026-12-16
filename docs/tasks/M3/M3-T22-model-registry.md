@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T22-model-registry |
 | Base | milestone/M3 |
-| Depends on | T18, T19, T20, T21, T52 |
+| Depends on | T18, T19, T20, T21, T52, T61 |
 | Requirements | AG-1, AG-7, AG-9, INT-7 |
 | Security-sensitive | yes |
 
@@ -43,3 +43,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Unify providers only after the billing guard and dialects are verified.
 
 - todo — Use the T52 tracing guard and test ambient tracing denial before invoking a model or graph, including after resume.
+
+- todo — Also depends on M3-T61. T20 review prompted a check of T19. Its strict object check alone permits unsupported nested schemas and depths beyond the output decoder.
