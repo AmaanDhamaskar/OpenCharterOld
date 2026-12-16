@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Reconcile only facts that a reviewer can verify.
 
 - in_progress — Use authorized Equity and vault evidence and the T34 detector conventions. Distinguish missing evidence from confirmed unsigned instruments without extrapolating beyond current reviewed facts.
+
+- in_progress — Executor resumed on PR #270 at 69384a5 after the workspace interruption. Verify hosted checks before independent review.

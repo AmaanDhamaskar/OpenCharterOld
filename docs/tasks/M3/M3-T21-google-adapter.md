@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #267. Contradictory candidate counts permit undercharging. Schema values and depth need checks.
 
 - changes_requested — Fix 1 assigned at 9de817a. Classify contradictory usage independently of answer acceptance. Enforce schema value and depth limits before dispatch and add mocked settlement and boundary regressions.
+
+- changes_requested — Executor resumed on PR #267 at 7ffa011 after the workspace interruption. Verify hosted checks before independent review.

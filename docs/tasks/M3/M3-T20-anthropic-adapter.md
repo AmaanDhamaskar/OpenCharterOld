@@ -58,3 +58,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 2 on PR #266. Unsupported keyword values and impossible nesting depths reach dispatch.
 
 - changes_requested — Fix 2 assigned at ea681bb. Check keyword values and type compatibility, reject schemas beyond decoder limits and test boundary values without provider calls.
+
+- changes_requested — Executor resumed on PR #266 at f2cbe21 after the workspace interruption. Verify hosted checks before independent review.

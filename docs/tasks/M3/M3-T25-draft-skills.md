@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #268. A single task can include evidence authorized by a different task in the same workspace.
 
 - changes_requested — Fix 1 assigned at f77b253. Require the active issued grant on each source. Keep denied evidence out of drafts, mark gaps and test both directions of cross-task access.
+
+- changes_requested — Executor resumed on PR #268 at 5d1c88b after the workspace interruption. Verify hosted checks before independent review.
