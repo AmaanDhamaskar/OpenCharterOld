@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T59-journal-manifest |
 | Base | milestone/M3 |
 | Depends on | T08, T10 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #269 at f98c82c. Hosted run 49689145564 passed. Independent review assigned. Verify exclusive worker access, the pinned manifest and committed head across appends, restart and rollout.
 
 - in_review — APPROVE. Hosted run 49689145564 passed. Round 1 approved. Snapshot paging and recovery tested against both an in-flight append and existing committed encrypted history.
+
+- done — PR #269 squash-merged at 3edcf67. Round 1 approved. Snapshot paging and recovery tested against both an in-flight append and existing committed encrypted history.
