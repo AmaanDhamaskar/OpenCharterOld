@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T20-anthropic-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T54. T06 configures run limits. T09 requires independent worst-case billing evidence for a single provider attempt.
 
 - in_progress — Use T05 prepared turns, T11 and T53 transport, T52 private invocation and T54 evidence. Prepare one attempt and expose its verified usage separately from the strict result as in T19. Keep model instances private.
+
+- in_review — PR #266 at 3a4ed54. Hosted run 49684045317 passed. Independent review assigned. Review explicit Anthropic version, isolated message roles, exact cached usage and guarded single invocation.
