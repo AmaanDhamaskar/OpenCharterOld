@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #290 at 1c91846. Hosted run 49720946987 passed. Independent review assigned. Round 1 verifies the grant-bound reads, exact citations and row-limit handling. The expanded tests include all three skills and fixtures.
 
 - changes_requested — Round 1 on PR #290. Queued fix 1 for a missing final run check after Core’s Equity confirmation. Verify no citations are released if the run becomes terminal during the last head and membership reads.
+
+- changes_requested — Fix 1 assigned at 1c91846. Require a final current run check after the last Equity head and membership confirmation under the same cancellation and deadline. Test a run ending during the final checks with no release.
