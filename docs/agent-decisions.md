@@ -25,7 +25,9 @@ An edit supplies both the document ID and version ID of a different evidence sel
 preserves the fixed effect, obligation revision and run provenance, and creates a new pending
 action with a new ID and its own 24-hour validity window. The edit decision links the original
 and replacement. Open a fresh review to approve or reject the replacement. The original action
-is terminal after any decision. A repeat or conflicting decision returns a conflict.
+is terminal after any decision. A repeat or conflicting decision returns a conflict when the
+original obligation revision and evidence remain available. If the revision has advanced or the
+evidence is unavailable, the database reports the action as unavailable before checking the decision.
 
 ## History and verification
 
