@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #279 at ab501af. Hosted run 49707561381 passed. Independent review assigned. Verify pinned root-graph protocol, immutable parent and pending write order, plain data bounds, restart after failed appends and duplicate resume.
 
 - changes_requested — Round 1 on PR #279. Unresolved pauses can advance during replay. Runtime writes can arrive after node dispatch.
+
+- changes_requested — Fix 1 assigned at ab501af. Require a matching durable decision before graph resume. Reject interrupted completion or child advancement without the corresponding resume. Prove refused and conflicting retries do not invoke the node.
