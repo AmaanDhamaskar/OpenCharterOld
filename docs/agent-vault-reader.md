@@ -63,6 +63,15 @@ actor (`created_by`), document (`resource_id`), version
 additional matching row for each response. Keep credentials and receipt
 contents out of output. [Gateway verification for scenario shares](scenario-security.md#deployment-and-verification)
 
+The hosted suite runs this check through `pnpm test:e2e:auth` after the
+disposable gateway is ready and before the browser starts. The launcher creates
+a synthetic ready document and checks all eight reads using independent
+database connections. A trigger scoped to that document then suppresses audit
+inserts so the suite can verify that each request fails without returning a
+receipt. The suite also checks that the reader stays disabled when verification
+is absent or malformed. Checks have bounded timeouts and use the existing
+Node.js runner and workspace code without extra dependencies.
+
 After verifying each serving instance, set the worker's
 `AGENT_VAULT_COMMIT_ONLY_GATEWAY` to the exact value of
 `NEXT_PUBLIC_SUPABASE_URL` and restart the worker. This setting records an

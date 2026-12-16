@@ -33,6 +33,7 @@ import {
   webPort,
   workerPort,
 } from "./auth-browser-process.mts";
+import { verifyVaultAuditCommits } from "./auth-browser-vault-audit.mts";
 
 /* global AbortController, AbortSignal, fetch */
 
@@ -460,6 +461,34 @@ async function run() {
           "The disposable mailbox is unavailable.",
           { signal: cancellation.signal },
         );
+
+        const auditFailure =
+          "Could not query the disposable vault audit fixture.";
+        const inspection = await docker(
+          inspectBrowserDatabase(projectId),
+          auditFailure,
+          setup,
+        );
+        const auditDb = browserDatabaseCommand(
+          inspection.stdout.trim(),
+          projectId,
+          workdir,
+        );
+        await verifyVaultAuditCommits({
+          apiPort,
+          anonKey,
+          serviceKey,
+          signal: cancellation.signal,
+          async query(sql, signal) {
+            const { stdout } = await docker(
+              [...auditDb, "--command", sql],
+              auditFailure,
+              { signal, timeout: 10_000 },
+            );
+            return stdout.trim();
+          },
+        });
+        process.stdout.write("Disposable vault gateway audit checks passed.\n");
 
         const extractionCompanyId = withExtraction
           ? await createExtractionCompany(projectId, workdir)
