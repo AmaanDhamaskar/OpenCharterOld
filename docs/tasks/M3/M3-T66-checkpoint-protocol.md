@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T66-checkpoint-protocol |
 | Base | milestone/M3 |
 | Depends on | T01, T52 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #279. Unresolved pauses can advance during replay. Runtime writes can arrive after node dispatch.
 
 - changes_requested — Fix 1 assigned at ab501af. Require a matching durable decision before graph resume. Reject interrupted completion or child advancement without the corresponding resume. Prove refused and conflicting retries do not invoke the node.
+
+- in_review — PR #279 at 6d8f42c. Hosted run 49711018312 passed. Independent review assigned. Round 2 checks durability before dispatch, refusal of inconsistent resume histories and recovery after partial appends.
