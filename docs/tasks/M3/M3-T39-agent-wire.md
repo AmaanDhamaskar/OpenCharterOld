@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Match the verified read and draft contracts with strict versioned requests and ordered, bounded frames. Preserve one task per run and distinguish deliberate selection from model suggestions.
 
 - in_review — PR #276 at 881ab5a. Hosted run 49701467429 passed. Independent review assigned. Check strict correlation, task and citation compatibility, cancellation and terminal framing against the actual tool outputs.
+
+- changes_requested — Round 1 on PR #276. The protocol rejects valid equity fractions and larger review lists and admits mixed vault versions or excessive sources.
