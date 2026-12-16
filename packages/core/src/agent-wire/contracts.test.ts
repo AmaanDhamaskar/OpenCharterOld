@@ -618,6 +618,83 @@ describe.each(["answer", "record_summary"] as const)(
       },
     );
 
+    it("enforces T24 quote and excerpt bounds", async () => {
+      const request = {
+        version: 1,
+        binding: bind("vault_read"),
+        command: { task: "vault_read", question: "🦉", output },
+      } satisfies AgentWireRequest;
+      const { hit, review } = reviewedPage(6);
+      const title = "🦉".repeat(255);
+      const quote = "🦉".repeat(256);
+      const page = 256;
+      const end = 65_536;
+      const start = end - 2_048;
+      const excerpt = {
+        ...hit,
+        title,
+        source: { ...hit.source, page, start, end },
+        snippet: "🦉",
+        snippetStart: start,
+      };
+      const audited = {
+        ...review,
+        page,
+        pageCount: page,
+        pageText: "x".repeat(start) + quote.padEnd(2_048, "x"),
+        proposalCount: 1,
+        proposals: [
+          {
+            ...review.proposals[0],
+            source: { page, start, end: start + quote.length, quote },
+          },
+        ],
+        decisions: review.decisions.slice(0, 1),
+      };
+      const read = await readVault(
+        request,
+        [{ hit: excerpt, review: audited }],
+        [excerpt],
+        "🦉",
+      );
+      const vault = projectRead(output, read);
+      const [original] = vault.original;
+      const [reviewed] = vault.reviewed;
+      expect(original).toMatchObject({ title, page, start, end });
+      expect(original.quote).toHaveLength(2_048);
+      expect(reviewed.quote).toHaveLength(512);
+      await roundTrip(request, vaultEvent(output, vault));
+
+      const oversizedReview = {
+        ...vault,
+        reviewed: [
+          {
+            ...reviewed,
+            quote: original.quote.slice(0, 513),
+            end: reviewed.start + 513,
+          },
+        ],
+      };
+      const oversizedOriginal = {
+        ...vault,
+        original: [
+          { ...original, start: start - 1, quote: "x" + original.quote },
+        ],
+      };
+      const oversizedTitle = "x".repeat(256);
+      for (const invalid of [
+        oversizedReview,
+        oversizedOriginal,
+        {
+          original: [{ ...original, title: oversizedTitle }],
+          reviewed: [{ ...reviewed, title: oversizedTitle }],
+        },
+      ]) {
+        expect(projectVaultWireEvidence(invalid)).toBeUndefined();
+        await rejectFrame(request, vaultEvent(output, invalid));
+      }
+    });
+
     it("round-trips T24 reviews and rejects forged evidence", async () => {
       const request = {
         version: 1,

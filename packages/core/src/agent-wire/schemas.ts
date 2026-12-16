@@ -2,7 +2,10 @@ import { z } from "zod";
 import { agentRunRequestSchema } from "../agent-grants.ts";
 import { civilDateSchema, utcTimestampSchema } from "../company-record.ts";
 import { reviewResponseSchema } from "../term-review.ts";
-import { vaultSearchLimits } from "../vault-search.ts";
+import {
+  vaultSearchLimits,
+  vaultSearchResponseSchema,
+} from "../vault-search.ts";
 
 export const agentWireLimits = Object.freeze({
   requestBytes: 8 * 1024,
@@ -61,7 +64,7 @@ const command = z.discriminatedUnion("task", [
   z.strictObject({ task: z.literal("equity_simulation"), question: text(600) }),
   z.strictObject({
     task: z.literal("vault_read"),
-    question: text(512),
+    question: text(vaultSearchLimits.queryUnits),
     output: z.enum(["answer", "record_summary"]),
   }),
   z.strictObject({
@@ -152,10 +155,15 @@ const ledger = z.strictObject({
   subjectLabel: text(200).optional(),
 });
 
+const searchResult = vaultSearchResponseSchema.shape.results.element;
+const reviewProposal = reviewResponseSchema.shape.proposals.out.element.shape;
 const span = {
   documentId: id,
   versionId: id,
-  title: text(512),
+  title: searchResult.shape.title.refine(
+    (value) => value.trim().length > 0 && !value.includes("\0"),
+    { abort: true },
+  ),
   page: z.int().min(1).max(256),
   quote: text(2048),
   start: z.int().min(0, { abort: true }).max(65535, { abort: true }),
@@ -232,7 +240,11 @@ const vault = z
         z
           .strictObject({
             ...span,
-            field: reviewResponseSchema.shape.proposals.out.element.shape.field,
+            quote: reviewProposal.source.shape.quote.refine(
+              (value) => !value.includes("\0"),
+              { abort: true },
+            ),
+            field: reviewProposal.field,
             decisionId: id,
             action: z.enum(["confirm", "correct"]),
             reviewedValue: text(512),
