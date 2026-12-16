@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T10-agent-budget |
 | Base | milestone/M3 |
 | Depends on | T07, T09 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #262. A cost overrun can leave the rest of the tenant monthly allowance available to a different run.
 
 - changes_requested — Fix 1 assigned at 303a137. Block new reservations under the shared lock in the original company-month for a verified overrun. Also cover invalid reports that can conceal overruns. Preserve recovery and settlement for earlier calls. Test two runs with nominal balance left, rollover and another tenant.
+
+- in_review — PR #262 at 88ea5e9. Hosted run 49684426999 passed. Independent review assigned. Round 2 verifies company-month halts for overrun and invalid usage, independent recovery, rollover and isolation.
