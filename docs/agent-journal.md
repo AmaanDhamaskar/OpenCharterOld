@@ -94,9 +94,17 @@ authorized fields before disclosure. Clear returned plaintext after use.
 
 The adapter allows up to eight MiB minus the sequence prefix per plaintext and
 four records per read. A recovery is limited to 256 events and 64 MiB of
-Base64url ciphertext characters across all pages. Histories beyond either
-limit fail with `unavailable`. Every operation has one deadline of at most
-ten seconds. Callers can supply a shorter deadline at construction and an
+Base64url ciphertext characters across all pages. Before decoding a history
+page, the worker caps the response body at the remaining ciphertext
+allowance, up to the per-page ciphertext maximum, plus 1 KiB per expected row
+for JSON structure, metadata and the rest of the encryption envelope. It
+checks both allowances before authenticating the page. Across recovery,
+history bodies accepted for decoding total at most 64 MiB plus 256 KiB.
+Manifest replies have a separate 2 KiB limit each. Excessive histories fail
+with `unavailable` and release no references.
+
+Every operation has one deadline of at most ten seconds. Callers can supply
+a shorter deadline at construction and an
 abort signal for each operation. Successful operations check bearer expiry
 and the monotonic deadline after result validation and synchronous cleanup.
 Errors have fixed codes and messages.

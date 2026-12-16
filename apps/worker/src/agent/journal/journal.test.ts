@@ -4,10 +4,12 @@ import { loadMasterKey, type WrappedCompanyKey } from "@opencharter/signing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createAgentJournal,
+  maxPlaintextBytes,
   type AgentJournalReceipt,
   type AgentJournalSession,
   type PreparedAgentEvent,
 } from "./index.ts";
+import * as rpcJson from "./rpc-json.ts";
 import {
   manifestPageSchema,
   maxSequence,
@@ -721,6 +723,57 @@ describe("agent journal recovery", () => {
     );
     expect(loaded.plaintext).toEqual(plaintext);
     loaded.plaintext.fill(0);
+  });
+
+  it(
+    "stops reading a page that exceeds the remaining ciphertext allowance",
+    async () => {
+      const { journal, options, state, rows, wrapped } = await fixture();
+      const bytes = Buffer.alloc(maxPlaintextBytes);
+      for (let sequence = 1; sequence <= 7; sequence++) {
+        const event = await journal.prepare(
+          session,
+          { sequence, purpose: "checkpoint" },
+          bytes,
+          signal(),
+        );
+        rows.push({
+          company_id: companyId,
+          run_id: runId,
+          actor_id: actorId,
+          sequence,
+          purpose: event.purpose,
+          payload_id: event.payloadId,
+          envelope: event.envelope,
+          created_at: createdAt,
+        });
+      }
+      wrapped.mockClear();
+      const decode = vi.spyOn(rpcJson, "decodeIntegerRpcJson");
+
+      await expect(
+        createAgentJournal(options)!.recover(session, signal()),
+      ).rejects.toMatchObject({ code: "unavailable" });
+      expect(state.historyReads).toBe(2);
+      expect(state.manifestReads).toBe(2);
+      // Only the two manifests and the first history page reach the decoder.
+      expect(decode).toHaveBeenCalledTimes(3);
+      expect(wrapped).toHaveBeenCalledOnce();
+    },
+    15_000,
+  );
+
+  it("rejects history JSON that exceeds the envelope allowance", async () => {
+    const { journal, options, state, wrapped } = await fixture();
+    await appendHistory(journal, 1);
+    wrapped.mockClear();
+    state.transformHistoryJson = (json) => " ".repeat(1024) + json;
+
+    await expect(
+      createAgentJournal(options)!.recover(session, signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    expect(state.historyReads).toBe(1);
+    expect(wrapped).not.toHaveBeenCalled();
   });
 
   it("rejects incomplete and substituted descriptors", async () => {
