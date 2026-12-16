@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #267 at 9de817a. Hosted run 49688400505 passed. Independent review assigned. Verify Google safety states, exact cached and hidden usage, supported schemas and one-shot billing.
 
 - changes_requested — Round 1 on PR #267. Contradictory candidate counts permit undercharging. Schema values and depth need checks.
+
+- changes_requested — Fix 1 assigned at 9de817a. Classify contradictory usage independently of answer acceptance. Enforce schema value and depth limits before dispatch and add mocked settlement and boundary regressions.
