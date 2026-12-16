@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T14-action-decisions |
 | Base | milestone/M3 |
 | Depends on | T13 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #275 at cf93da8. Hosted run 49700288499 passed. Independent review assigned. Verify the exact evidence and decision binding, authority and retry handling, concurrent changes and RLS independent of grants and history triggers.
 
 - in_review — APPROVE. Hosted run 49700288499 passed. Round 1 approved. Migration 04400 verifies administrator, grant, session and exact proposal. An evidence change requires another decision. Both immutable journals passed isolated RLS tests. T15 will clarify the documented stale retry response.
+
+- done — PR #275 squash-merged at 73594fc. Round 1 approved. Migration 04400 verifies administrator, grant, session and exact proposal. An evidence change requires another decision. Both immutable journals passed isolated RLS tests. T15 will clarify the documented stale retry response.
