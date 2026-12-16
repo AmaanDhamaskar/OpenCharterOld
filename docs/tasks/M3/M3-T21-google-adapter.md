@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T21-google-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -64,3 +64,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 2 assigned at 7ffa011. Validate candidate counts before numeric conversion and deny contradictory zero-output billing while preserving prompt-only blocks.
 
 - in_review — PR #267 at 7598a89. Hosted run 49695180407 passed. Independent review assigned. Round 3 verifies wire token syntax, settlement on unbilled output and prompt-only safety blocks.
+
+- changes_requested — Round 3 on PR #267. Partial counts, mixed visible and thought output and cross-provider metadata require corrections.
