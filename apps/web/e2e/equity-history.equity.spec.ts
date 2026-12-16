@@ -501,7 +501,8 @@ async function checkPersistedHoldings(
       }
     });
 
-    await page.goto(`http://127.0.0.1:${address.port}${holdings}`);
+    const holdingsUrl = `http://127.0.0.1:${address.port}${holdings}`;
+    await page.goto(holdingsUrl);
     const positions = page.locator(stock);
     await expect(
       positions.getByRole("cell", { name: "60", exact: true }),
@@ -530,11 +531,34 @@ async function checkPersistedHoldings(
     }, stock);
     await page.goto(`http://localhost:${address.port}/history-away`);
 
+    const history = await devtools.send("Page.getNavigationHistory");
+    const previous = history.entries[history.currentIndex - 1];
+    if (previous?.url !== holdingsUrl) {
+      throw new Error("The previous history entry must be the holdings page.");
+    }
+
     holdOpen = true;
-    const read = page.waitForRequest((request) => isOpen(request, holdings));
-    // A persisted document reports pageshow without a new load event.
-    await page.evaluate(() => window.history.back());
-    await read;
+    const waits = new AbortController();
+    const waitOptions = { signal: waits.signal, timeout: test.info().timeout };
+    try {
+      // Chromium can discard the departing script context during Back.
+      // A persisted document reports pageshow without a new load event.
+      await Promise.all([
+        page.waitForEvent("framenavigated", {
+          ...waitOptions,
+          predicate: (frame) =>
+            frame === page.mainFrame() && frame.url() === holdingsUrl,
+        }),
+        page.waitForRequest(
+          (request) =>
+            request.url() === holdingsUrl && isOpen(request, holdings),
+          waitOptions,
+        ),
+        devtools.send("Page.navigateToHistoryEntry", { entryId: previous.id }),
+      ]);
+    } finally {
+      waits.abort();
+    }
     const html = page.locator("html");
     await expect(
       html,
