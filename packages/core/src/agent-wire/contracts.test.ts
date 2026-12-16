@@ -1,0 +1,368 @@
+import { describe, expect, it } from "vitest";
+import {
+  answerLedger,
+  type LedgerSnapshot,
+} from "../../../agent/src/skills/ledger/answer.ts";
+import {
+  answerVaultQuestion,
+  type VaultAnswerReaders,
+} from "../../../agent/src/skills/vault/answer.ts";
+import classes from "../../../equity/test/golden/class-history.json" with {
+  type: "json",
+};
+import {
+  deriveAgentRunGrant,
+  encodeAgentFrame,
+  readAgentStream,
+  type AgentWireEvent,
+  type AgentWireRequest,
+} from "../index.ts";
+
+const id = (number: number) =>
+  "00000000-0000-4000-8000-" + String(number).padStart(12, "0");
+const scope = {
+  companyId: id(1),
+  userId: id(2),
+  membershipId: id(3),
+  membershipUpdatedAt: "2026-12-01T00:00:00.000001Z",
+  workspace: "equity",
+} as const;
+const authority = {
+  companyId: scope.companyId,
+  userId: scope.userId,
+  access: "membership",
+  membership: {
+    id: scope.membershipId,
+    companyId: scope.companyId,
+    userId: scope.userId,
+    updatedAt: scope.membershipUpdatedAt,
+    role: "admin",
+    workspace_scopes: [],
+  },
+};
+const accepted = { type: "progress", step: "accepted" } as const;
+
+function bind(task: "equity_cap_table" | "vault_read") {
+  return {
+    runId: id(4),
+    requestId: id(5),
+    run: { ...scope, kind: "interactive" as const, task },
+  };
+}
+
+function issuedGrant(request: AgentWireRequest) {
+  const grant = deriveAgentRunGrant(authority, request.binding.run);
+  if (!grant) throw new Error("Expected a fictional run grant");
+  return grant;
+}
+
+async function terminal(request: AgentWireRequest, frame: Uint8Array) {
+  const progress = encodeAgentFrame(request, 0, accepted);
+  if (!progress) throw new Error("Expected an accepted progress frame");
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(progress);
+      controller.enqueue(frame);
+      controller.close();
+    },
+  });
+  const events = readAgentStream(stream, request);
+  expect(await events.next()).toEqual({ done: false, value: accepted });
+  return events.next();
+}
+
+async function roundTrip(request: AgentWireRequest, event: AgentWireEvent) {
+  const frame = encodeAgentFrame(request, 1, event);
+  if (!frame) throw new Error("Expected the encoder to accept the fixture");
+  expect(await terminal(request, frame)).toEqual({ done: false, value: event });
+}
+
+async function rejectFrame(request: AgentWireRequest, event: AgentWireEvent) {
+  expect(encodeAgentFrame(request, 1, event)).toBeUndefined();
+  const raw = JSON.stringify({
+    version: 1,
+    binding: request.binding,
+    sequence: 1,
+    event,
+  });
+  await expect(
+    terminal(request, new TextEncoder().encode(raw + "\n")),
+  ).rejects.toMatchObject({ code: "invalid_stream" });
+}
+
+type Payload = LedgerSnapshot["objects"][number]["payload"];
+
+async function dilutedLedger(request: AgentWireRequest) {
+  // Reuse the Equity class fixture's original 3:2 conversion right.
+  const asOf = "2024-03-01";
+  const payloads: Payload[] = [
+    ...(classes.records.slice(0, 3) as Payload[]),
+    {
+      id: "holder",
+      object_type: "STAKEHOLDER",
+      stakeholder_type: "INSTITUTION",
+      name: { legal_name: "Fictional holder" },
+    },
+    ...[
+      { stockClass: "common", quantity: "10" },
+      { stockClass: "preferred", quantity: "3" },
+    ].map(({ stockClass, quantity }) => ({
+      id: `issue-${stockClass}`,
+      object_type: "TX_STOCK_ISSUANCE",
+      security_id: stockClass + "-lot",
+      custom_id: stockClass + "-lot",
+      stakeholder_id: "holder",
+      stock_class_id: stockClass,
+      date: asOf,
+      quantity,
+      share_price: { amount: "1", currency: "USD" },
+      security_law_exemptions: [],
+      stock_legend_ids: [],
+    })),
+  ];
+  if (request.command.task !== "equity_cap_table") {
+    throw new Error("Expected an equity cap table request");
+  }
+  const { revision, question } = request.command;
+  const result = await answerLedger(
+    issuedGrant(request),
+    { tool: "read_cap_table", input: {} },
+    { revision, asOf, question },
+    async (selection) => ({
+      complete: true,
+      asOf,
+      selection: {
+        companyId: selection.companyId,
+        userId: selection.userId,
+        membershipId: selection.membershipId,
+        membershipUpdatedAt: selection.membershipUpdatedAt,
+        revision,
+        role: "admin",
+        workspaceScopes: [],
+      },
+      snapshot: {
+        companyId: selection.companyId,
+        revision,
+        objects: payloads.map((payload, index) => ({
+          id: id(10 + index),
+          company_id: selection.companyId,
+          ocf_id: payload.id,
+          object_type: payload.object_type,
+          source: "native",
+          ledger_revision: revision,
+          position: index + 1,
+          payload,
+        })),
+      },
+    }),
+  );
+  if (result.status !== "answered") throw new Error("Expected a ledger answer");
+  return {
+    question: result.question,
+    value: result.value,
+    evidence: result.evidence,
+  };
+}
+
+function reviewedPage(document: number) {
+  const source = {
+    documentId: id(document),
+    versionId: id(document + 10),
+    page: 1,
+  };
+  const terms = Array.from({ length: 128 }, (_, index) => {
+    const quote = `Fee ${String(index).padStart(3, "0")}`;
+    const start = index * (quote.length + 1);
+    return { page: source.page, start, end: start + quote.length, quote };
+  });
+  const pageText = terms.map(({ quote }) => quote).join("\n");
+  return {
+    hit: {
+      title: `Fictional terms ${document}`,
+      source: { ...source, start: 0, end: pageText.length },
+      snippet: "Fee",
+      snippetStart: 0,
+      score: 1,
+    },
+    review: {
+      ...source,
+      companyId: scope.companyId,
+      userId: scope.userId,
+      isCurrent: true,
+      hasPdf: false,
+      status: "ready",
+      pageCount: 1,
+      pageText,
+      proposalCount: terms.length,
+      proposals: terms.map((source) => ({
+        field: "amount",
+        value: "USD 1",
+        source,
+      })),
+      decisions: terms.map((_, index) => ({
+        decisionId: id(document * 1000 + index),
+        proposalIndex: index,
+        action: "confirm",
+        actorId: scope.userId,
+        createdAt: "2026-12-01T00:00:00Z",
+        reviewedValue: "USD 1",
+      })),
+    },
+  };
+}
+
+async function reviewedVault(request: AgentWireRequest) {
+  const pages = [reviewedPage(6), reviewedPage(7)];
+  const classification = {
+    workspace: "equity",
+    privileged: false,
+    sealed: false,
+  };
+  const readers: VaultAnswerReaders = {
+    checkAccess: async (scope, targets) => ({
+      scope,
+      authority,
+      sources: targets.map((target) => ({
+        ...target,
+        ...classification,
+        current: true,
+        status: "ready",
+      })),
+    }),
+    search: async (scope, query) => ({
+      scope,
+      query,
+      partial: false,
+      window: {
+        companyId: scope.companyId,
+        userId: scope.userId,
+        afterDocumentId: null,
+        nextAfterDocumentId: null,
+        results: pages.map(({ hit }) => hit),
+      },
+    }),
+    readPage: async (scope, target) => ({
+      scope,
+      ...classification,
+      review: pages.find(
+        ({ review }) => review.documentId === target.documentId,
+      )?.review,
+    }),
+  };
+  const { status, original, reviewed } = await answerVaultQuestion(
+    readers,
+    issuedGrant(request),
+    { tool: "read_vault", input: { query: "Fee" } },
+  );
+  expect(status).toBe("grounded");
+  expect(reviewed).toHaveLength(256);
+  return { original, reviewed };
+}
+
+describe.each(["answer", "record_summary"] as const)(
+  "%s wire contract",
+  (output) => {
+    it("round-trips the fully diluted fraction from T23", async () => {
+      const request = {
+        version: 1,
+        binding: bind("equity_cap_table"),
+        command: {
+          task: "equity_cap_table",
+          output,
+          revision: "1",
+          asOf: "2024-03-01",
+          question: { kind: "fully_diluted" },
+        },
+      } satisfies AgentWireRequest;
+      const ledger = await dilutedLedger(request);
+      expect(ledger.value).toEqual({
+        unit: "common-equivalent shares",
+        shares: "29/2",
+        basisClassId: "common",
+      });
+      if (ledger.value.unit !== "common-equivalent shares") {
+        throw new Error("Expected common-equivalent shares");
+      }
+
+      const event = (value: typeof ledger.value): AgentWireEvent => {
+        const evidence = { ...ledger, value };
+        return {
+          type: "final",
+          result:
+            output === "answer"
+              ? { kind: "ledger_answer", ledger: evidence }
+              : {
+                  kind: "record_draft",
+                  ledger: evidence,
+                  vault: null,
+                  partialSearch: false,
+                },
+        };
+      };
+      await roundTrip(request, event(ledger.value));
+      for (const shares of ["29/0", "29/02", "29/-2", `${"1".repeat(513)}/2`]) {
+        await rejectFrame(request, event({ ...ledger.value, shares }));
+      }
+    });
+
+    it("round-trips T24 reviews and rejects forged evidence", async () => {
+      const request = {
+        version: 1,
+        binding: bind("vault_read"),
+        command: { task: "vault_read", question: "Fee", output },
+      } satisfies AgentWireRequest;
+      const vault = await reviewedVault(request);
+      const event = (
+        vault: Awaited<ReturnType<typeof reviewedVault>>,
+      ): AgentWireEvent => ({
+        type: "final",
+        result:
+          output === "answer"
+            ? { kind: "vault_answer", vault }
+            : {
+                kind: "record_draft",
+                ledger: null,
+                vault,
+                partialSearch: false,
+              },
+      });
+      await roundTrip(request, event(vault));
+
+      const [first, second] = vault.original;
+      for (const source of [
+        { ...first, documentId: id(8), versionId: id(18) },
+        { ...first, versionId: id(18) },
+        first,
+      ]) {
+        await rejectFrame(
+          request,
+          event({ ...vault, original: [...vault.original, source] }),
+        );
+      }
+      const last = vault.reviewed.at(-1)!;
+      await rejectFrame(
+        request,
+        event({
+          ...vault,
+          // Keep the total within 256 while exceeding the first document's 128.
+          reviewed: [
+            ...vault.reviewed.slice(0, -1),
+            {
+              ...vault.reviewed[0],
+              decisionId: last.decisionId,
+              field: "party",
+            },
+          ],
+        }),
+      );
+      await rejectFrame(
+        request,
+        event({
+          ...vault,
+          original: [first, { ...second, versionId: first.versionId }],
+          reviewed: [],
+        }),
+      );
+    });
+  },
+);

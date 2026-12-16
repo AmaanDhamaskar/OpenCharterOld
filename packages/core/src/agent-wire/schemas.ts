@@ -2,6 +2,7 @@ import { z } from "zod";
 import { agentRunRequestSchema } from "../agent-grants.ts";
 import { civilDateSchema, utcTimestampSchema } from "../company-record.ts";
 import { reviewResponseSchema } from "../term-review.ts";
+import { vaultSearchLimits } from "../vault-search.ts";
 
 export const agentWireLimits = Object.freeze({
   requestBytes: 8 * 1024,
@@ -111,13 +112,18 @@ const ledgerEvidence = z
 
 const amount = z.string().regex(/^(?:0|[1-9][0-9]{0,29})(?:\.[0-9]{1,12})?$/u);
 const shares = text(128).regex(/^[0-9]+(?:\.[0-9]+)?$/u);
+// Equity serializes exact integers and ratios with up to 512 digits per component.
+const equivalentShares = z.union([
+  shares,
+  z.string().regex(/^[1-9][0-9]{0,511}(?:\/(?:[2-9]|[1-9][0-9]{1,511}))?$/u),
+]);
 const ledger = z.strictObject({
   question: ledgerQuestion,
   value: z.discriminatedUnion("unit", [
     z.strictObject({ unit: z.literal("shares"), shares }),
     z.strictObject({
       unit: z.literal("common-equivalent shares"),
-      shares,
+      shares: equivalentShares,
       basisClassId: text(256).nullable(),
     }),
   ]),
@@ -141,9 +147,41 @@ function exactSpan(span: z.infer<typeof citation>) {
   return end - start === quote.length && occurrence <= start + 1;
 }
 
+type Citation = z.infer<typeof citation>;
+
+function validOriginalCitations(original: readonly Citation[]) {
+  const byDocument = new Map<string, Citation>();
+  const documentsByVersion = new Map<string, string>();
+  const spans = new Set<string>();
+  for (const source of original) {
+    const { documentId, versionId, title, page, start, end } = source;
+    const previous = byDocument.get(documentId);
+    const versionOwner = documentsByVersion.get(versionId);
+    const span = `${documentId}:${page}:${start}:${end}`;
+    if (
+      (previous &&
+        (previous.versionId !== versionId || previous.title !== title)) ||
+      (versionOwner && versionOwner !== documentId) ||
+      spans.has(span)
+    ) {
+      return false;
+    }
+    byDocument.set(documentId, source);
+    documentsByVersion.set(versionId, documentId);
+    spans.add(span);
+  }
+  return byDocument.size <= vaultSearchLimits.documents;
+}
+
+// Term review permits up to 128 decisions for an entire version.
+const maxReviewedTermsPerDocument = 128;
 const vault = z
   .strictObject({
-    original: z.array(citation.refine(exactSpan)).min(1).max(8),
+    original: z
+      .array(citation.refine(exactSpan))
+      .min(1)
+      .max(8)
+      .refine(validOriginalCitations),
     reviewed: z
       .array(
         z
@@ -156,27 +194,32 @@ const vault = z
           })
           .refine(exactSpan),
       )
-      .max(32),
+      .max(vaultSearchLimits.documents * maxReviewedTermsPerDocument),
   })
   .refine(({ original, reviewed }) => {
-    const ids = new Set(reviewed.map(({ decisionId }) => decisionId));
-    return (
-      ids.size === reviewed.length &&
-      reviewed.every((review) =>
-        original.some(
-          (source) =>
-            source.documentId === review.documentId &&
-            source.versionId === review.versionId &&
-            source.page === review.page &&
-            source.start <= review.start &&
-            source.end >= review.end &&
-            source.quote.slice(
-              review.start - source.start,
-              review.end - source.start,
-            ) === review.quote,
-        ),
-      )
-    );
+    const ids = new Set<string>();
+    const counts = new Map<string, number>();
+    return reviewed.every((review) => {
+      const count = (counts.get(review.documentId) ?? 0) + 1;
+      if (count > maxReviewedTermsPerDocument || ids.has(review.decisionId)) {
+        return false;
+      }
+      counts.set(review.documentId, count);
+      ids.add(review.decisionId);
+      return original.some(
+        (source) =>
+          source.documentId === review.documentId &&
+          source.versionId === review.versionId &&
+          source.title === review.title &&
+          source.page === review.page &&
+          source.start <= review.start &&
+          source.end >= review.end &&
+          source.quote.slice(
+            review.start - source.start,
+            review.end - source.start,
+          ) === review.quote,
+      );
+    });
   });
 
 const timing = z.enum(["pre-money", "post-money"]);

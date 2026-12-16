@@ -38,7 +38,8 @@ before progress. Exactly one final frame ends the stream. The decoder yields pro
 arrives and holds the final outcome until a clean EOF. A truncated stream, wrong binding,
 invalid order or trailing bytes fails with `invalid_stream`. Pass an `AbortSignal` to cancel
 the read. Cancellation fails with `cancelled` and withholds any buffered result.
-Use the route's deadline to bound how long it can wait for EOF.
+The stream adapter must supply nonempty byte chunks. Use the route's deadline to bound
+how long it can wait for EOF.
 
 Final results carry verified ledger bundles, exact vault spans and review decisions, typed
 obligation facts, drafts, a pending receipt, an incomplete reason or a fixed failure code.
@@ -52,7 +53,11 @@ verify sender identity, evidence and receipt provenance.
 
 The request limit is 8 KiB, each frame allows 128 KiB before LF, and the entire stream
 allows 256 KiB including delimiters. The frame count and evidence lists also have fixed
-bounds. Route deadlines, transport authentication and access checks are configured in the
+bounds. Fully diluted amounts preserve Equity's exact common-equivalent strings, including
+`numerator/denominator` fractions. Vault answers and record summaries can carry up to eight
+unique original spans across two documents, with one version per document and up to 128
+reviewed terms per document. The frame byte limit still applies to all evidence. Route
+deadlines, transport authentication and access checks are configured in the
 integrations. This module adds no settings, dependencies or credentials. It uses standard
 Node.js 24 and browser UTF-8 and stream APIs and existing Zod 4.6.7 (MIT). OpenCharter code
 uses AGPL-3.0-or-later. Tests use fictional data and no providers.
