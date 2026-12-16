@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T19-openai-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #265 at 98b3f20. Hosted run 49686658388 passed. Independent review assigned. Round 2 verifies request compatibility and settlement on invalid choices.
 
 - in_review — APPROVE. Hosted run 49686658388 passed. Round 2 approved. Verified the native and compatible request variants and retained exact usage when a malformed answer is denied.
+
+- done — PR #265 squash-merged at 221f6fa. Round 2 approved. Verified the native and compatible request variants and retained exact usage when a malformed answer is denied.
