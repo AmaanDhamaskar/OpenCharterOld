@@ -1,0 +1,254 @@
+import { z } from "zod";
+
+const maxSchemaDepth = 10;
+const maxProperties = 5_000;
+const maxEnumValues = 1_000;
+const maxStringUnits = 120_000;
+const largeEnumThreshold = 250;
+const maxLargeEnumStringUnits = 15_000;
+const maxSchemaBytes = 256 * 1024;
+
+const numericKeywords = [
+  "minimum",
+  "maximum",
+  "exclusiveMinimum",
+  "exclusiveMaximum",
+  "multipleOf",
+];
+const literalKeywords = ["enum", "const"];
+const typeKeywords = {
+  object: ["properties", "required", "additionalProperties"],
+  array: ["items", "minItems", "maxItems"],
+  string: literalKeywords,
+  number: [...literalKeywords, ...numericKeywords],
+  integer: [...literalKeywords, ...numericKeywords],
+  boolean: literalKeywords,
+  null: literalKeywords,
+};
+
+type SchemaType = keyof typeof typeKeywords;
+type SchemaNode = Record<string, unknown>;
+type Literal = string | number | boolean | null;
+
+function invalid(): never {
+  throw new Error("OPENAI_CHAT_INVALID_SCHEMA");
+}
+
+function isRecord(value: unknown): value is SchemaNode {
+  if (typeof value !== "object" || value === null) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function isType(value: unknown): value is SchemaType {
+  return typeof value === "string" && Object.hasOwn(typeKeywords, value);
+}
+
+function assertKeys(node: SchemaNode, allowed: readonly string[]) {
+  for (const [key, value] of Object.entries(node)) {
+    if (key === "title" || key === "description") {
+      if (typeof value !== "string") invalid();
+    } else if (!allowed.includes(key)) {
+      invalid();
+    }
+  }
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isLiteral(
+  value: unknown,
+  type: SchemaType,
+  nullable: boolean,
+): value is Literal {
+  if (value === null) return nullable || type === "null";
+  if (type === "integer") return Number.isSafeInteger(value);
+  if (type === "number") return isFiniteNumber(value);
+  return (type === "string" || type === "boolean") && typeof value === type;
+}
+
+function bound(node: SchemaNode, keyword: string): number | undefined {
+  if (!Object.hasOwn(node, keyword)) return undefined;
+  const value = node[keyword];
+  if (!isFiniteNumber(value)) invalid();
+  return value;
+}
+
+function checkNumbers(node: SchemaNode, type: SchemaType) {
+  const minimum = bound(node, "minimum");
+  const maximum = bound(node, "maximum");
+  const exclusiveMin = bound(node, "exclusiveMinimum");
+  const exclusiveMax = bound(node, "exclusiveMaximum");
+  const multipleOf = bound(node, "multipleOf");
+  if (
+    (minimum !== undefined && exclusiveMin !== undefined) ||
+    (maximum !== undefined && exclusiveMax !== undefined) ||
+    (multipleOf !== undefined && multipleOf <= 0)
+  ) {
+    invalid();
+  }
+  const lower = exclusiveMin ?? minimum ?? -Infinity;
+  const upper = exclusiveMax ?? maximum ?? Infinity;
+  if (
+    lower > upper ||
+    (lower === upper &&
+      (exclusiveMin !== undefined || exclusiveMax !== undefined)) ||
+    (type === "integer" &&
+      (exclusiveMin === undefined ? Math.ceil(lower) : Math.floor(lower) + 1) >
+        (exclusiveMax === undefined ? Math.floor(upper) : Math.ceil(upper) - 1))
+  ) {
+    invalid();
+  }
+}
+
+function checkArrayBounds(node: SchemaNode) {
+  const min = bound(node, "minItems") ?? 0;
+  const max = bound(node, "maxItems") ?? Number.MAX_SAFE_INTEGER;
+  if (
+    !Number.isSafeInteger(min) ||
+    !Number.isSafeInteger(max) ||
+    min < 0 ||
+    min > max
+  ) {
+    invalid();
+  }
+}
+
+function checkSchema(schema: unknown) {
+  let properties = 0;
+  let enumValues = 0;
+  let stringUnits = 0;
+
+  function countString(value: string) {
+    stringUnits += value.length;
+    if (stringUnits > maxStringUnits) invalid();
+  }
+
+  function checkLiterals(node: SchemaNode, type: SchemaType, nullable: boolean) {
+    const hasConst = Object.hasOwn(node, "const");
+    const hasEnum = Object.hasOwn(node, "enum");
+    if (!hasConst && !hasEnum) return;
+    if (numericKeywords.some((key) => Object.hasOwn(node, key))) invalid();
+
+    if (hasConst) {
+      if (hasEnum || nullable || !isLiteral(node.const, type, false)) invalid();
+      if (typeof node.const === "string") countString(node.const);
+      return;
+    }
+
+    const values: unknown = node.enum;
+    if (!Array.isArray(values) || values.length === 0) invalid();
+    enumValues += values.length;
+    if (enumValues > maxEnumValues) invalid();
+
+    const seen = new Set<Literal>();
+    let units = 0;
+    for (const value of values) {
+      if (!isLiteral(value, type, nullable) || seen.has(value)) invalid();
+      seen.add(value);
+      if (typeof value === "string") {
+        units += value.length;
+        countString(value);
+      }
+    }
+    if (
+      (nullable && (!seen.has(null) || seen.size === 1)) ||
+      (values.length > largeEnumThreshold && units > maxLargeEnumStringUnits)
+    ) {
+      invalid();
+    }
+  }
+
+  function visit(value: unknown, depth: number) {
+    // Each result container needs a schema level, and anyOf can only add levels.
+    // With the outer array in validateOutput, the decoder sees at most 11 of 64.
+    if (depth > maxSchemaDepth || !isRecord(value)) invalid();
+    if (depth === 1 && value.type !== "object") invalid();
+
+    if (Object.hasOwn(value, "anyOf")) {
+      const branches: unknown = value.anyOf;
+      assertKeys(value, ["anyOf"]);
+      if (!Array.isArray(branches) || branches.length < 2) invalid();
+      for (const branch of branches) visit(branch, depth + 1);
+      return;
+    }
+
+    let type = value.type;
+    const nullable = Array.isArray(type);
+    if (Array.isArray(type)) {
+      if (type.length !== 2 || !type.includes("null")) invalid();
+      type = type[0] === "null" ? type[1] : type[0];
+      if (type === "null") invalid();
+    }
+    if (!isType(type)) invalid();
+    assertKeys(value, ["type", ...typeKeywords[type]]);
+
+    if (type === "object") {
+      const fields = value.properties;
+      const required: unknown = value.required;
+      if (
+        value.additionalProperties !== false ||
+        !isRecord(fields) ||
+        !Array.isArray(required)
+      ) {
+        invalid();
+      }
+      const entries = Object.entries(fields);
+      properties += entries.length;
+      if (
+        properties > maxProperties ||
+        required.length !== entries.length ||
+        new Set(required).size !== entries.length ||
+        required.some(
+          (key) =>
+            typeof key !== "string" ||
+            key === "__proto__" ||
+            !Object.hasOwn(fields, key),
+        )
+      ) {
+        invalid();
+      }
+      for (const [key, child] of entries) {
+        countString(key);
+        visit(child, depth + 1);
+      }
+    } else if (type === "array") {
+      checkArrayBounds(value);
+      visit(value.items, depth + 1);
+    } else {
+      checkLiterals(value, type, nullable);
+      if (type === "number" || type === "integer") checkNumbers(value, type);
+    }
+  }
+
+  visit(schema, 1);
+}
+
+export function responseSchema(schema: z.ZodType) {
+  let beforeSerialization: unknown;
+  const wire = z.toJSONSchema(schema, {
+    io: "input",
+    target: "draft-07",
+    cycles: "throw",
+    override: ({ zodSchema, jsonSchema }) => {
+      if (
+        jsonSchema.type === "object" &&
+        isRecord(jsonSchema.properties) &&
+        Object.keys(jsonSchema.properties).length === 0 &&
+        !Object.hasOwn(jsonSchema, "required")
+      ) {
+        jsonSchema.required = [];
+      }
+      if (zodSchema === schema) beforeSerialization = jsonSchema;
+    },
+  });
+  // Zod JSON-round-trips the result, which can turn non-finite literals into
+  // null or omit undefined values. Check the node before and after that step.
+  checkSchema(beforeSerialization);
+  delete wire.$schema;
+  checkSchema(wire);
+  if (Buffer.byteLength(JSON.stringify(wire)) > maxSchemaBytes) invalid();
+  return wire;
+}

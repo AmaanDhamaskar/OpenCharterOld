@@ -4,8 +4,9 @@ The internal `prepareOpenAIChat(settings, task, turn, schema)` accepts the origi
 [worker model settings](agent-model-settings.md), a [prepared input turn](agent-inputs.md) and
 a trusted Zod result schema. The selected route must be `openai` or `openai-compatible` and carry
 the verified per-attempt input and output ceilings. Use a strict object schema with required
-properties. Use nullable fields to represent absent values. Nested objects also need strict
-schemas. Use the subset supported by the configured endpoint and model.
+properties. Use nullable fields to represent absent values. The adapter returns
+`invalid_schema` for unsupported schemas during preparation, before exposing a reservable
+attempt or performing DNS, HTTPS or model work.
 
 A prepared attempt contains the original route evidence and an `invoke(signal?)` function.
 The worker budget guard must commit a reservation for this evidence before invoking the
@@ -14,6 +15,38 @@ calls that end in an uncertain outcome. The internal LangChain chat model is inv
 [the agent privacy guard](agent-privacy.md), explicit non-streaming settings, caching disabled
 and zero retries. It uses no provider SDK. The credential stays in the
 [guarded HTTPS transport](agent-model-transport.md).
+
+## Result schemas
+
+Both routes validate the final Zod input JSON Schema against the same inline subset.
+
+- Use a strict, non-nullable object at the root. Every object requires all declared
+  properties exactly once and sets `additionalProperties: false`. Use `z.strictObject`
+  for nested objects too. The property name `__proto__` is unsupported.
+- Use homogeneous arrays with one item schema, or string, finite number, integer,
+  boolean and null values. Nested `anyOf` has at least two inline alternatives.
+  Type arrays pair exactly one supported type with null.
+- Use string titles and descriptions, distinct scalar enum values or one scalar const
+  matching the node's type. A nullable type array with an enum includes null and at least
+  one non-null value. Use safe integers for integer literals.
+- Arrays may have nonnegative integer `minItems` and `maxItems`. Numeric nodes may
+  have finite inclusive or exclusive bounds and a positive `multipleOf`.
+  Literal nodes and numeric bounds are separate forms in the subset.
+- Use local Zod refinements for checks outside this subset, including string lengths
+  and patterns. Optional keys, tuples, untyped values, references, definitions,
+  `oneOf`, formats and other keywords are rejected when emitted.
+
+The schema can have 10 levels including the root, property schemas, item schemas and union
+alternatives. Even at that limit the result and its wrapper use at most 11 of the JSON
+decoder's 64 object or array levels. The adapter allows up to 5,000 properties and 1,000
+enum values across the entire schema. Property names, string enum values and string
+constants share a budget of 120,000 UTF-16 code units. An enum with more than 250
+values may use at most 15,000 units. The serialized schema is capped at 256 KiB.
+
+Select a model that accepts the keywords used by the result schema. Fine-tuned models
+and compatible endpoints can have additional restrictions. Configuration continues to use
+the existing worker model settings. The adapter sends the checked schema and applies the
+original Zod parser to the result, including local refinements.
 
 ## Protocol
 
@@ -74,6 +107,8 @@ no dependencies.
 
 - [OpenAI Chat Completions reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 - [OpenAI structured outputs guide](https://developers.openai.com/api/docs/guides/structured-outputs)
+- [OpenAI CLI structured output checks and limits](https://github.com/openai/openai-cli/blob/748c41157600a955127701ed5e4914516f1fd6cc/docs/schema.md#what-the-checks-cover)
+- [OpenAI Java SDK strict schema keyword tests](https://github.com/openai/openai-java/blob/920875b9fb1a47c8c5f50170f706dd096cbc8d69/openai-java-core/src/test/kotlin/com/openai/core/StructuredOutputsTest.kt)
 - [OpenAI Chat Completions types](https://github.com/openai/openai-node/blob/main/src/resources/chat/completions/completions.ts)
 - [OpenAI completion usage types](https://github.com/openai/openai-node/blob/main/src/resources/completions.ts)
 - [LangChain Core 1.5.5 BaseChatModel](https://github.com/langchain-ai/langchainjs/blob/%40langchain/core%401.5.5/libs/langchain-core/src/language_models/chat_models.ts)

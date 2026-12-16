@@ -6,7 +6,7 @@ import {
   type BaseMessage,
 } from "@langchain/core/messages";
 import type { ChatResult } from "@langchain/core/outputs";
-import { z } from "zod";
+import type { z } from "zod";
 import type { createAgentInputBoundary } from "../../boundary/input.ts";
 import { runWithAgentPrivacy } from "../../privacy/runtime.ts";
 import {
@@ -17,6 +17,7 @@ import {
 import { requestModelJson } from "../transport/index.ts";
 import { decodeProviderJson } from "../transport/json.ts";
 import { decodeOpenAIReply } from "./protocol.ts";
+import { responseSchema } from "./schema.ts";
 
 type Boundary = NonNullable<ReturnType<typeof createAgentInputBoundary>>;
 type Turn = NonNullable<ReturnType<Boundary["prepareTurn"]>>;
@@ -94,29 +95,6 @@ class OpenAIChatModel extends BaseChatModel {
     });
     return { generations: [{ text: content, message }] };
   }
-}
-
-function responseSchema(schema: z.ZodType) {
-  const jsonSchema = z.toJSONSchema(schema, {
-    io: "input",
-    target: "draft-07",
-    override: ({ jsonSchema }) => {
-      if (jsonSchema.type !== "object") return;
-      const properties = Object.keys(jsonSchema.properties ?? {});
-      if (
-        jsonSchema.additionalProperties !== false ||
-        properties.length !== (jsonSchema.required?.length ?? 0)
-      ) {
-        throw new Error("OPENAI_CHAT_INVALID_SCHEMA");
-      }
-      jsonSchema.required ??= [];
-    },
-  });
-  if (jsonSchema.type !== "object") {
-    throw new Error("OPENAI_CHAT_INVALID_SCHEMA");
-  }
-  delete jsonSchema.$schema;
-  return jsonSchema;
 }
 
 function validateOutput<T>(content: unknown, schema: z.ZodType<T>): Output<T> {

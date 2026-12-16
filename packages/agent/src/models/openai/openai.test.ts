@@ -4,6 +4,7 @@ import type { IncomingMessage } from "node:http";
 import type { RequestOptions } from "node:https";
 import { PassThrough, Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -42,7 +43,9 @@ const trace = vi.fn();
 const sinks = ["debug", "error", "info", "log", "warn"] as const;
 const credential = "fixture-openai-credential";
 const address = "11.22.33.44";
-const schema = z.strictObject({ answer: z.string().min(1) });
+const schema = z.strictObject({
+  answer: z.string().refine((answer) => answer.length > 0),
+});
 const billingUsage = {
   inputTokens: 20,
   outputTokens: 9,
@@ -177,6 +180,53 @@ function prepare() {
   return attempt;
 }
 
+const providers = ["openai", "openai-compatible"] as const;
+
+function providerSettings(provider: (typeof providers)[number]) {
+  return settings(
+    provider === "openai-compatible"
+      ? {
+          LLM_PROVIDER: provider,
+          LLM_BASE_URL: "https://models.example.invalid/v1/",
+        }
+      : { LLM_PROVIDER: provider },
+  );
+}
+
+function nestedResult(levels: number) {
+  let items: z.ZodType = z.strictObject({});
+  let value: unknown = {};
+  for (let level = 2; level < levels; level++) {
+    items = z.array(items);
+    value = [value];
+  }
+  return {
+    schema: z.strictObject({
+      usage: items,
+      citations: z
+        .array(
+          z.strictObject({ reference: z.string(), page: z.int().nullable() }),
+        )
+        .min(1)
+        .max(3),
+      summary: z.string().nullable(),
+      status: z.literal("ready").nullable(),
+    }),
+    value: {
+      usage: value,
+      citations: [{ reference: "fictional-record", page: null }],
+      summary: null,
+      status: "ready",
+    },
+  };
+}
+
+function expectNoDispatch() {
+  expect(wire.resolve4).not.toHaveBeenCalled();
+  expect(wire.resolve6).not.toHaveBeenCalled();
+  expect(wire.request).not.toHaveBeenCalled();
+}
+
 describe("OpenAI chat over guarded transport", () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -282,7 +332,7 @@ describe("OpenAI chat over guarded transport", () => {
           strict: true,
           schema: {
             type: "object",
-            properties: { answer: { type: "string", minLength: 1 } },
+            properties: { answer: { type: "string" } },
             required: ["answer"],
             additionalProperties: false,
           },
@@ -322,6 +372,176 @@ describe("OpenAI chat over guarded transport", () => {
     expect(wire.request).not.toHaveBeenCalled();
   });
 
+  it.each(providers)(
+    "decodes the deepest supported result over %s",
+    async (provider) => {
+      const example = nestedResult(10);
+      const attempt = prepareOpenAIChat(
+        providerSettings(provider),
+        "default",
+        turn(),
+        example.schema,
+      );
+      if (attempt.kind !== "prepared") throw new Error("Expected chat");
+      expectNoDispatch();
+
+      const reply = completion();
+      reply.choices[0].message.content = JSON.stringify(example.value);
+      const sent = respondJson(reply);
+      await expect(attempt.invoke()).resolves.toEqual({
+        kind: "complete",
+        usage: billingUsage,
+        output: { ok: true, value: example.value },
+      });
+      expect(sent).toHaveBeenCalledTimes(1);
+      const body: unknown = JSON.parse(sent.mock.calls[0][0]);
+      expect(body).toMatchObject({
+        response_format: {
+          json_schema: {
+            strict: true,
+            schema: {
+              properties: {
+                citations: {
+                  type: "array",
+                  minItems: 1,
+                  maxItems: 3,
+                  items: { additionalProperties: false },
+                },
+                summary: { type: ["string", "null"] },
+                status: {
+                  anyOf: [{ type: "string", const: "ready" }, { type: "null" }],
+                },
+              },
+              required: ["usage", "citations", "summary", "status"],
+            },
+          },
+        },
+      });
+    },
+  );
+
+  it.each(providers)(
+    "denies unsupported schemas before dispatch on %s",
+    (provider) => {
+      const config = providerSettings(provider);
+      const preparedTurn = turn();
+      const invoke = vi.spyOn(BaseChatModel.prototype, "invoke");
+      const examples = [
+        nestedResult(11).schema,
+        z.strictObject({ value: z.tuple([z.string(), z.number()]) }),
+        z.strictObject({ value: z.array(z.unknown()) }),
+        z.strictObject({ value: z.array(z.record(z.string(), z.string())) }),
+        z.strictObject({
+          value: z.strictObject({ optional: z.string().optional() }),
+        }),
+        z.strictObject({ value: z.object({ answer: z.string() }).nullable() }),
+        z.strictObject({ value: z.union([z.literal("ready"), z.unknown()]) }),
+        z.strictObject({ value: z.string().min(1) }),
+        z.strictObject({
+          value: z.string().meta({ description: false as unknown as string }),
+        }),
+        z.strictObject({ value: z.string().meta({ minItems: 1 }) }),
+        z.strictObject({ value: z.number().meta({ multipleOf: 0 }) }),
+        z.strictObject({ value: z.number().meta({ minimum: "0" }) }),
+        z.strictObject({ value: z.number().min(2).max(1) }),
+        z.strictObject({ value: z.array(z.string()).meta({ minItems: 0.5 }) }),
+        z.strictObject({ value: z.array(z.string()).min(2).max(1) }),
+        z.strictObject({ value: z.literal(Infinity) }),
+        z.strictObject({
+          value: z.string().meta({
+            type: ["string", "null"],
+            enum: ["ready", Infinity],
+          }),
+        }),
+        z.strictObject({ value: z.string().meta({ enum: ["ready", "ready"] }) }),
+        z.strictObject({
+          value: z
+            .strictObject({ left: z.string(), right: z.string() })
+            .meta({ required: ["left", "left"] }),
+        }),
+        z.strictObject({ value: z.string().meta({ $ref: "#" }) }),
+        z.strictObject({ value: z.string().meta({ unsupported: true }) }),
+        z.strictObject({ value: z.string() }).nullable(),
+        z.array(z.string()),
+      ];
+
+      for (const resultSchema of examples) {
+        expect(
+          prepareOpenAIChat(config, "default", preparedTurn, resultSchema),
+        ).toEqual({ kind: "denied", code: "invalid_schema" });
+      }
+      expect(invoke).not.toHaveBeenCalled();
+      expectNoDispatch();
+    },
+  );
+
+  it("enforces request-wide property and enum limits", () => {
+    const config = settings();
+    const preparedTurn = turn();
+    const field = z.string();
+    const fields = (length: number) =>
+      z.strictObject(
+        Object.fromEntries(
+          Array.from({ length }, (_, index) => ["f" + index, field]),
+        ),
+      );
+    const choices = (length: number) =>
+      z.enum(Array.from({ length }, (_, index) => "choice-" + index));
+    const check = (resultSchema: z.ZodType) =>
+      prepareOpenAIChat(config, "default", preparedTurn, resultSchema);
+
+    const maxFields = z.strictObject({ a: fields(2499), b: fields(2499) });
+    const excessFields = z.strictObject({ a: fields(2500), b: fields(2499) });
+    const maxChoices = z.strictObject({ a: choices(500), b: choices(500) });
+    const excessChoices = z.strictObject({ a: choices(501), b: choices(500) });
+
+    expect(check(maxFields).kind).toBe("prepared");
+    expect(check(excessFields)).toEqual({
+      kind: "denied",
+      code: "invalid_schema",
+    });
+    expect(check(maxChoices).kind).toBe("prepared");
+    expect(check(excessChoices)).toEqual({
+      kind: "denied",
+      code: "invalid_schema",
+    });
+    expectNoDispatch();
+  });
+
+  it("enforces aggregate and individual string limits", () => {
+    const config = settings();
+    const preparedTurn = turn();
+    const name = "a".repeat(60_000);
+    const check = (resultSchema: z.ZodType) =>
+      prepareOpenAIChat(config, "default", preparedTurn, resultSchema);
+    const largeEnum = (length: number) =>
+      z.enum(
+        Array.from(
+          { length: 251 },
+          (_, index) => "v".repeat(length) + String(index).padStart(3, "0"),
+        ),
+      );
+
+    expect(check(z.strictObject({ [name]: z.literal(name) })).kind).toBe(
+      "prepared",
+    );
+    expect(check(z.strictObject({ [name]: z.literal(name + "b") }))).toEqual({
+      kind: "denied",
+      code: "invalid_schema",
+    });
+    expect(check(z.strictObject({ value: largeEnum(56) })).kind).toBe("prepared");
+    expect(check(z.strictObject({ value: largeEnum(57) }))).toEqual({
+      kind: "denied",
+      code: "invalid_schema",
+    });
+    const longDescription = z.string().describe("x".repeat(262_145));
+    expect(check(z.strictObject({ value: longDescription }))).toEqual({
+      kind: "denied",
+      code: "invalid_schema",
+    });
+    expectNoDispatch();
+  });
+
   it.each([
     { finish_reason: "length" },
     { finish_reason: "content_filter" },
@@ -347,6 +567,7 @@ describe("OpenAI chat over guarded transport", () => {
   });
 
   it.each([
+    '{"answer":""}',
     '{"answer":"incomplete"',
     '{"answer":"first","answer":"second"}',
     '{"answer":"fictional","companyId":"forged"}',
