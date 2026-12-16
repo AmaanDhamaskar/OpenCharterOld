@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T21-google-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -72,3 +72,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I verified at 7598a89 that the fallback uses the entire candidate total, thought checks depend on visible usage and the scanner has no provider context. Queue revised accounting on PR #267. Scope also permits packages/agent/src/models/transport/index.ts and a private optional decoder parameter to identify the route. No public API changes.
 
 - changes_requested — Revised task assigned on PR #267 at 7598a89. Reconcile partial and thought counts independently and apply Google-specific checks only on the configured Google route.
+
+- in_review — PR #267 at 87f9970. Hosted run 49698306206 passed. Independent review assigned. Round 4 checks the revised partial count and thought accounting rules and provider isolation.
