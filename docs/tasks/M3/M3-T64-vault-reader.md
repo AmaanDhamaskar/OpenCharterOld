@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T64-vault-reader |
 | Base | milestone/M3 |
 | Depends on | T24, T63 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #282. A successful gateway reply alone cannot prove the document audit committed.
 
 - changes_requested — Fix 1 assigned at b277af0. Require verified commit-only gateway configuration before enabling the reader and reject rollback or conflicting preferences before key unwrap. Test all audit paths and nonempty filtered evidence. Include narrow private transport changes and deployment documentation.
+
+- in_review — PR #282 at e618b1e. Hosted run 49711795323 passed. Independent review assigned. Round 2 checks verified gateway configuration, transaction replies and evidence filtering on all audited paths.
