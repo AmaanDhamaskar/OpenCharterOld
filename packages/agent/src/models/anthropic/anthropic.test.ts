@@ -419,6 +419,69 @@ describe("Anthropic chat over guarded transport", () => {
     },
   );
 
+  it("accepts 16 wire union nodes and denies the 17th before I/O", async () => {
+    const nullable = z.string().nullable();
+    // Thirteen siblings plus the array item's union and one union per branch.
+    const keys = Array.from({ length: 13 }, (_, index) => `field_${index}`);
+    const shape = {
+      ...Object.fromEntries(keys.map((key) => [key, nullable])),
+      anyOf: z.string(),
+      nested: z.array(
+        z.union([
+          z.strictObject({ source: z.literal(["record", 1]) }),
+          z.strictObject({ note: nullable }),
+        ]),
+      ),
+    };
+    const config = settings();
+    const inputTurn = turn();
+    expect(
+      prepareAnthropicChat(
+        config,
+        "default",
+        inputTurn,
+        z.strictObject({ ...shape, extra: z.literal(["record", 2]) }),
+      ),
+    ).toEqual({ kind: "denied", code: "invalid_schema" });
+    expect(wire.resolve4).not.toHaveBeenCalled();
+    expect(wire.resolve6).not.toHaveBeenCalled();
+    expect(wire.request).not.toHaveBeenCalled();
+
+    const attempt = prepareAnthropicChat(
+      config,
+      "default",
+      inputTurn,
+      z.strictObject(shape),
+    );
+    if (attempt.kind !== "prepared") {
+      throw new Error("Expected prepared chat");
+    }
+    const value = {
+      ...Object.fromEntries(keys.map((key) => [key, null])),
+      anyOf: "Fictional record",
+      nested: [{ source: "record" }, { note: null }],
+    };
+    const sent = respondJson(message(JSON.stringify(value)));
+    await expect(attempt.invoke()).resolves.toEqual({
+      kind: "complete",
+      usage: billingUsage,
+      output: { ok: true, value },
+    });
+    expect(wire.request).toHaveBeenCalledTimes(1);
+    const [body] = sent.mock.calls[0] as [string];
+    const properties = JSON.parse(body).output_config.format.schema.properties;
+    expect(properties.anyOf).toEqual({ type: "string" });
+    const [sourceBranch, noteBranch] = properties.nested.items.anyOf;
+    expect(sourceBranch.properties.source.anyOf).toEqual([
+      { type: "string", enum: ["record"] },
+      { type: "number", enum: [1] },
+    ]);
+    expect(noteBranch.properties.note.anyOf).toEqual([
+      { type: "string" },
+      { type: "null" },
+    ]);
+  });
+
   it.each([false, true])(
     "accepts 63 answer containers and denies the 64th before I/O (array: %s)",
     async (useArray) => {

@@ -39,6 +39,11 @@ scalar literals and enums, homogeneous arrays and unions of supported shapes. Li
 enum values must match the declared scalar type, and numbers must be finite. Mixed enums
 are written as unions of typed enums. Use nullable fields to represent absent values.
 
+The adapter allows up to 16 union schema nodes across the entire normalized request schema.
+Each `anyOf` schema node counts once, including unions generated from mixed literals or type
+arrays and unions inside object properties, array items and union branches. A request above
+this limit returns `invalid_schema` during preparation, before DNS or HTTP.
+
 A schema path may contain up to 63 objects and arrays combined, counting the root object.
 Union alternatives share their parent's depth. The decoder uses one additional array level
 around the answer. Tuples, unconstrained values, open records, schema references and

@@ -20,6 +20,7 @@ const schemaKeywords = {
 // The scanner in transport/json.ts accepts 64 containers. validateOutput wraps
 // the answer in an array, leaving room for 63 object or array levels.
 const maxAnswerDepth = 63;
+const maxUnionNodes = 16;
 
 function invalidSchema(): never {
   throw new Error("ANTHROPIC_CHAT_INVALID_SCHEMA");
@@ -184,6 +185,27 @@ function normalizeNode(
   }
 }
 
+function enforceUnionLimit(root: Schema): void {
+  let unions = 0;
+
+  function visit(node: JsonSchemaNode | JsonSchemaNode[] | undefined): void {
+    if (!node || typeof node !== "object" || Array.isArray(node)) {
+      invalidSchema();
+    }
+    if (node.anyOf !== undefined) {
+      unions++;
+      if (unions > maxUnionNodes) invalidSchema();
+      for (const branch of node.anyOf) visit(branch);
+    } else if (node.type === "array") {
+      visit(node.items);
+    } else if (node.type === "object") {
+      for (const child of Object.values(node.properties ?? {})) visit(child);
+    }
+  }
+
+  visit(root);
+}
+
 export function responseSchema(schema: z.ZodType) {
   const jsonSchema = z.toJSONSchema(schema, {
     io: "input",
@@ -203,8 +225,9 @@ export function responseSchema(schema: z.ZodType) {
   });
   if (jsonSchema.type !== "object") invalidSchema();
 
-  // Validate the final wire tree, including nodes synthesized during conversion.
   delete jsonSchema.$schema;
   normalizeNode(jsonSchema, 0);
+  // Count the final wire tree after mixed literals and type arrays become unions.
+  enforceUnionLimit(jsonSchema);
   return jsonSchema;
 }
