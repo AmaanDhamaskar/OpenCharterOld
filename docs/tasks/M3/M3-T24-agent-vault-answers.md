@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T24-agent-vault-answers |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T12 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #264. Bind each source’s workspace before and after opening content. Count the continuation in the document window. Fix 1 queued for the next free executor.
 
 - changes_requested — Fix 1 assigned at 8b325c2. Require the authoritative workspace on every source before reading and before returning evidence. Bound the whole search window including the continuation and test both regressions.
+
+- in_review — PR #264 at 53bedaf. Hosted run 49685066044 passed. Independent review assigned. Round 2 verifies workspace checks before and after page reads and the search limit including continuation.
