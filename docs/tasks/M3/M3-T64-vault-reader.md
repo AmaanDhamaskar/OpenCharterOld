@@ -1,0 +1,42 @@
+# M3-T64 Read and rank audited agent vault evidence
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T64-vault-reader |
+| Base | milestone/M3 |
+| Depends on | T24, T63 |
+| Requirements | AG-1, AG-2, AG-6, ROLE-4, ROLE-5, REC-4, REC-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Supply T24 with authenticated page reviews and a ranked, audited search window for a single authorized workspace.
+
+## Scope
+
+apps/worker/src/agent/readers/vault, narrowly scoped reuse of existing private vault readers and docs/agent-vault-reader.md. No change to company-wide search behavior or public routes.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use T63 selection before opening each exact page or text derivative and recheck access on return. Verify successful audit and exact binding before decryption. Exclude privileged and sealed material. Reuse existing ranking and human decision contracts. Limit search to the T24 window, preserve partial coverage and exact citation positions, and fail closed on inconsistent reads.
+- [ ] Run the real T24 skill with synthetic worker fixtures. Verify the returned citations and decisions, audit denial before decryption, missing pages, stale versions, revocation, mixed scopes, untrusted text, cancellation and bounds. No model access, session persistence or content logs.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Keep the audited content path separate from workspace selection and general reader integration.
