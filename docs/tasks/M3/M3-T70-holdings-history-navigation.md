@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T70-holdings-history-navigation |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #286 at fb16c82. Hosted run 49714910175 passed. Independent review assigned. Round 1 repeats the real Chromium Back case with full privacy coverage.
 
 - in_review — APPROVE. Hosted run 49714910175 passed. Round 1 approved. Exact browser history traversal passed twice, preserving persisted private holdings and access-change assertions.
+
+- done — PR #286 squash-merged at 58de9c8. Round 1 approved. Exact browser history traversal passed twice, preserving persisted private holdings and access-change assertions.
