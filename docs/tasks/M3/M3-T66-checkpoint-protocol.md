@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T66-checkpoint-protocol |
 | Base | milestone/M3 |
 | Depends on | T01, T52 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate the graph protocol and tests from worker persistence. T27 binds this saver to T60 and tests real encrypted recovery.
 
 - in_progress — Implement only the internal graph saver and format over a private append and replay interface. Verify interrupt and restart with the pinned runtime. T27 owns encrypted storage integration and public exports.
+
+- in_review — PR #279 at ab501af. Hosted run 49707561381 passed. Independent review assigned. Verify pinned root-graph protocol, immutable parent and pending write order, plain data bounds, restart after failed appends and duplicate resume.
