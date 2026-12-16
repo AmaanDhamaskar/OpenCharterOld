@@ -356,7 +356,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T57](M3/M3-T57-sweep-facts.md) | Restrict sweep reads to current eligible evidence | todo | `task/M3-T57-sweep-facts` | 0 | T37 needs bounded service reads for sweeps with no user bearer. |
 | [M3-T58](M3/M3-T58-job-adapters.md) | Connect encrypted history and spend controls to fenced jobs | todo | `task/M3-T58-job-adapters` | 0 | Reuse interactive safety checks and avoid saving user sessions for background jobs. |
 | [M3-T59](M3/M3-T59-journal-manifest.md) | Discover committed journal entries for restart | done | `task/M3-T59-journal-manifest` | 1 | PR #269 squash-merged at 3edcf67. Round 1 approved. Snapshot paging and recovery tested against both an in-flight append and existing committed encrypted history. |
-| [M3-T60](M3/M3-T60-journal-recovery.md) | Verify complete history after worker restart | todo | `task/M3-T60-journal-recovery` | 0 | Supply a verified starting point to the graph and history viewer after restart. |
+| [M3-T60](M3/M3-T60-journal-recovery.md) | Verify complete history after worker restart | in_progress | `task/M3-T60-journal-recovery` | 0 | Use the T59 pinned head and T17 protected session to authenticate the complete prefix after restart. Reject stale or partial state. Keep the private transport reusable for the worker. |
 | [M3-T61](M3/M3-T61-openai-schemas.md) | Validate structured output schemas before OpenAI dispatch | in_progress | `task/M3-T61-openai-schemas` | 0 | Validate native and compatible OpenAI schema limits in the internal adapter, including final values and nesting. |
 
 ## Local verification environment
