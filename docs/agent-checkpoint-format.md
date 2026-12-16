@@ -54,16 +54,21 @@ failure. The journal revision guards storage against concurrent writers.
 3. Await `saver.resume(graph, checkpointId, interruptId, decision)` on the
    same saver used to compile the graph. This is the only supported resume
    path. It checks the current checkpoint and exact interrupt, then appends
-   the scalar decision in the null-task resume slot or confirms the exact
-   decision is already durable. After confirmation it invokes the graph
-   through the privacy guard with null input and the exact checkpoint ID.
-   The pinned runtime reads the answer from its pending writes.
+   a decision record bound to that checkpoint, task and interrupt, or
+   confirms the exact decision is already durable. After confirmation it
+   invokes the graph through the privacy guard with null input and the exact
+   checkpoint ID. During this invocation the saver supplies the scalar in
+   the selected task's pending `__resume__` array, which the pinned runtime
+   reads into that task's scratchpad.
 
 Use a fresh saver and graph after an append failure. Retry with the exact
 checkpoint, interrupt and decision if the pause is still current. If task
 output is already durable, LangGraph reapplies it without rerunning the
 task. A conflicting decision or stale checkpoint fails before node
-dispatch. The worker still owns authority checks and effect execution.
+dispatch. If an unfinished sibling interrupts during recovery, it can
+save its own pause. The checkpoint then has multiple interrupted tasks and
+fails the v1 single-task resume check. The worker owns authority checks and
+effect execution.
 
 ## Version 1 records
 
@@ -79,10 +84,13 @@ A write record contains the checkpoint and task IDs, the pinned serialized
 task path and the ordered channel/value pairs. Replay sorts by task path,
 task ID and pinned write index. Exact repeated checkpoint and write values
 are idempotent. Conflicting values and writes newly addressed to an earlier
-checkpoint fail. An interrupted task completes only with a matching
-task-level resume and an output in the same batch. A checkpoint with an
-unresolved interrupt cannot advance to a child. Unknown fields, malformed
-values and legacy or constructor formats fail. The inherited serializer
+checkpoint fail. A decision record contains the current checkpoint ID,
+the sole paused task's ID and path, the interrupt ID and the scalar answer.
+Only the private resume path appends it. An interrupted task completes
+only with a matching task-level resume and an output in the same batch.
+A checkpoint with an unresolved interrupt cannot advance to a child.
+Unknown fields, malformed values, checkpoint-wide resume writes and
+legacy or constructor formats fail. The inherited serializer
 and delta history operation fail closed. This format has no graph forks,
 deletion, filtered history,
 subgraphs, dynamic sends, error payloads or delta channels.
@@ -96,5 +104,6 @@ The pinned LangGraph 1.8.1, LangGraph Checkpoint 1.2.3 and Zod packages
 use MIT licences.
 
 [Pinned runtime loop](https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/pregel/loop.ts) ·
+[Pinned task scratchpad](https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/pregel/algo.ts#L1512) ·
 [Pinned saver interface](https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph-checkpoint%401.2.3/libs/checkpoint/src/base.ts) ·
 [Worker journal](agent-journal.md) · [Runtime privacy](agent-privacy.md)

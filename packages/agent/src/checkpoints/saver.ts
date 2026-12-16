@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Buffer } from "node:buffer";
 import { isDeepStrictEqual } from "node:util";
 import type { RunnableConfig } from "@langchain/core/runnables";
@@ -17,7 +18,6 @@ import {
   MAX_HISTORY_BYTES,
   MAX_RECORD_BYTES,
   MAX_RECORDS,
-  NULL_TASK,
   type RecordV1,
   runIdSchema,
   unsupported,
@@ -28,9 +28,11 @@ export interface CheckpointJournal {
   append(expectedRevision: number, payload: string): Promise<void>;
 }
 
+type Decision = Extract<RecordV1, { kind: "decision" }>;
 type Snapshot = {
   item: Extract<RecordV1, { kind: "checkpoint" }>;
   writes: Map<string, StoredWrite>;
+  decision?: Decision;
 };
 type StoredWrite = {
   path: string;
@@ -46,15 +48,10 @@ type ResumeGraph<Output> = {
   config?: RunnableConfig;
   invoke(input: null, options: InvocationConfig): Promise<Output>;
 };
-type AppendOptions = {
-  check?: (item: RecordV1, current: Snapshot | undefined) => void;
-  repeatOnly?: boolean;
-};
 
 // Pinned WRITES_IDX_MAP slots for the supported control channels.
 const resumeIndex = -4;
 const interruptIndex = -3;
-const decisionKey = `${NULL_TASK}:${resumeIndex}`;
 
 function interrupts(snapshot: Snapshot) {
   return [...snapshot.writes.values()].filter(
@@ -100,6 +97,28 @@ function accept(
   }
   const snapshot = history.get(item.checkpointId);
   if (!snapshot) invalid();
+  const pause = snapshot.writes.get(`${item.taskId}:${interruptIndex}`);
+  const answer = snapshot.decision;
+  if (item.kind === "decision") {
+    if (
+      snapshot !== current ||
+      interrupts(snapshot).length !== 1 ||
+      !pause ||
+      pause.path !== item.path ||
+      getInterruptId(pause.value[2]) !== item.interruptId
+    ) {
+      invalid();
+    }
+    if (answer) {
+      if (!isDeepStrictEqual(answer, { ...item, position: answer.position })) {
+        invalid();
+      }
+      return false;
+    }
+    snapshot.decision = item;
+    return true;
+  }
+
   const taskWrites = [...snapshot.writes.values()].filter(
     ({ value }) => value[0] === item.taskId,
   );
@@ -110,19 +129,15 @@ function accept(
   ).length;
   if (acknowledged > 0 && incoming > 0 && acknowledged !== incoming) invalid();
 
-  const answer = snapshot.writes.get(decisionKey);
-  const pause = snapshot.writes.get(`${item.taskId}:${interruptIndex}`);
   const resumed = item.writes.find(([channel]) => channel === "__resume__");
-  if (item.taskId === NULL_TASK) {
-    if (!answer && interrupts(snapshot).length !== 1) invalid();
-  } else if (item.writes[0][0] === "__interrupt__") {
-    if (!pause && (acknowledged > 0 || answer)) invalid();
+  if (item.writes[0][0] === "__interrupt__") {
+    if (!pause && acknowledged > 0) invalid();
   } else if (pause || resumed) {
     if (
       !pause ||
       !resumed ||
-      !answer ||
-      !isDeepStrictEqual(resumed[1], [answer.value[2]]) ||
+      answer?.taskId !== item.taskId ||
+      !isDeepStrictEqual(resumed[1], [answer.decision]) ||
       !item.writes.some(
         ([channel]) => channel !== "__resume__" && channel !== "__no_writes__",
       )
@@ -161,6 +176,7 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
   readonly #runId: string;
   readonly #journal: CheckpointJournal;
   readonly #format: ReturnType<typeof graphFormat>;
+  readonly #resuming = new AsyncLocalStorage<string>();
   #queue = Promise.resolve();
   #failed = false;
 
@@ -190,34 +206,32 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
     decision: unknown,
   ): Promise<Output> {
     if (graph.checkpointer !== this) invalid();
-    await this.#append(
-      this.#writeRecord(
+    await this.#commit((current) => {
+      if (!current || current.item.checkpoint.id !== checkpointId) invalid();
+      const pauses = interrupts(current);
+      if (pauses.length !== 1) invalid();
+      const [pause] = pauses;
+      return this.#format.validate({
+        version: 1,
+        position: 0,
+        kind: "decision",
+        thread: this.#runId,
+        namespace: "",
         checkpointId,
-        [["__resume__", decision]],
-        NULL_TASK,
-        "",
-      ),
-      {
-        check: (_item, current) => {
-          if (!current || current.item.checkpoint.id !== checkpointId) {
-            invalid();
-          }
-          const pauses = interrupts(current);
-          if (
-            pauses.length !== 1 ||
-            getInterruptId(pauses[0].value[2]) !== interruptId
-          ) {
-            invalid();
-          }
-        },
-      },
-    );
-    // At the current head, null input resumes using the durable pending writes.
-    // Supplying a Command would let its in-memory value override the journal.
-    return runWithAgentPrivacy(graph, "invoke", null, {
-      ...this.#config(checkpointId),
-      durability: "sync",
+        taskId: pause.value[0],
+        path: pause.path,
+        interruptId,
+        decision,
+      });
     });
+    // Null input replays the durable head. getTuple supplies the decision to
+    // the paused task during this invocation.
+    return this.#resuming.run(checkpointId, () =>
+      runWithAgentPrivacy(graph, "invoke", null, {
+        ...this.#config(checkpointId),
+        durability: "sync",
+      }),
+    );
   }
 
   #config(checkpointId?: string): RunnableConfig {
@@ -280,25 +294,26 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
     return { revision, history, current, count: records.length, bytes };
   }
 
-  #append(
-    input: unknown,
-    { check, repeatOnly }: AppendOptions = {},
-  ): Promise<RecordV1> {
+  #append(input: unknown, check?: (item: RecordV1) => void): Promise<RecordV1> {
     let item: RecordV1;
     try {
       item = this.#format.validate(input);
+      check?.(item);
     } catch (error) {
       this.#failed = true;
       throw error;
     }
+    return this.#commit(() => item);
+  }
+
+  #commit(prepare: (current: Snapshot | undefined) => RecordV1) {
     // LangGraph can schedule pending writes and the next put concurrently.
     const operation = this.#queue.then(async () => {
       if (this.#failed) throw new Error("AGENT_CHECKPOINT_UNAVAILABLE");
       try {
         const { revision, history, current, count, bytes } = await this.#read();
-        check?.(item, current);
-        if (!accept(history, current, item)) return;
-        if (repeatOnly) invalid();
+        const item = prepare(current);
+        if (!accept(history, current, item)) return item;
         const payload = JSON.stringify({ ...item, position: count });
         const size = Buffer.byteLength(payload);
         if (
@@ -312,17 +327,38 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
         await this.#journal.append(revision, payload).catch(() => {
           throw new Error("AGENT_CHECKPOINT_UNAVAILABLE");
         });
+        return item;
       } catch (error) {
         this.#failed = true;
         throw error;
       }
     });
-    this.#queue = operation.catch(() => {});
-    return operation.then(() => item);
+    this.#queue = operation.then(
+      () => {},
+      () => {},
+    );
+    return operation;
   }
 
-  #tuple({ item, writes }: Snapshot): CheckpointTuple {
-    const pendingWrites = [...writes.values()]
+  #tuple(
+    { item, writes, decision }: Snapshot,
+    resuming = false,
+  ): CheckpointTuple {
+    const entries = [...writes.values()];
+    if (
+      decision &&
+      resuming &&
+      !writes.has(`${decision.taskId}:${resumeIndex}`)
+    ) {
+      // This is scratchpad input only. The runtime must still record that
+      // the selected task consumed it together with that task's output.
+      entries.push({
+        index: resumeIndex,
+        path: decision.path,
+        value: [decision.taskId, "__resume__", [decision.decision]],
+      });
+    }
+    const pendingWrites = entries
       .sort(
         (a, b) =>
           compareAscii(a.path, b.path) ||
@@ -344,7 +380,13 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
     const id = this.#address(config);
     const { current } = await this.#read();
     if (id !== undefined && id !== current?.item.checkpoint.id) invalid();
-    return current && this.#tuple(current);
+    return (
+      current &&
+      this.#tuple(
+        current,
+        this.#resuming.getStore() === current.item.checkpoint.id,
+      )
+    );
   }
 
   async *list(
@@ -385,19 +427,17 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
         checkpoint,
         metadata,
       },
-      {
-        check: (item) => {
-          if (
-            item.kind !== "checkpoint" ||
-            Object.entries(newVersions).some(
-              ([key, version]) =>
-                !Object.hasOwn(item.checkpoint.channel_versions, key) ||
-                item.checkpoint.channel_versions[key] !== version,
-            )
-          ) {
-            invalid();
-          }
-        },
+      (item) => {
+        if (
+          item.kind !== "checkpoint" ||
+          Object.entries(newVersions).some(
+            ([key, version]) =>
+              !Object.hasOwn(item.checkpoint.channel_versions, key) ||
+              item.checkpoint.channel_versions[key] !== version,
+          )
+        ) {
+          invalid();
+        }
       },
     );
     return item.kind === "checkpoint"
@@ -411,29 +451,17 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
     taskId: string,
     path = "",
   ) {
-    await this.#append(
-      this.#writeRecord(this.#address(config), writes, taskId, path),
-      { repeatOnly: taskId === NULL_TASK },
-    );
-  }
-
-  #writeRecord(
-    checkpointId: string | undefined,
-    writes: PutWrites[1],
-    taskId: string,
-    path: string,
-  ) {
-    return {
+    await this.#append({
       version: 1,
       position: 0,
       kind: "writes",
       thread: this.#runId,
       namespace: "",
-      checkpointId,
+      checkpointId: this.#address(config),
       taskId,
       path,
       writes,
-    };
+    });
   }
 
   async deleteThread(): Promise<void> {

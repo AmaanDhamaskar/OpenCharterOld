@@ -2,17 +2,13 @@ import { END, interrupt, START, StateGraph } from "@langchain/langgraph";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { runWithAgentPrivacy } from "../privacy/runtime.ts";
-import {
-  getInterruptId,
-  MAX_RECORD_BYTES,
-  NULL_TASK,
-  type RecordV1,
-} from "./format.ts";
+import { getInterruptId, MAX_RECORD_BYTES, type RecordV1 } from "./format.ts";
 import { type CheckpointJournal, JournalCheckpointSaver } from "./saver.ts";
 
 const runId = "6ec430d5-738c-41f2-a32f-1da78b6e76bb";
 const otherRun = "9d00c3be-a469-476e-a3f4-72be82a10621";
 const taskId = "3aba622b-7924-5aec-8758-54d57d3c026e";
+const nullTask = "00000000-0000-0000-0000-000000000000";
 const path = "~__pregel_pull, approval";
 const state = z.strictObject({
   topic: z.string(),
@@ -37,10 +33,14 @@ function deferred() {
 
 function memory() {
   const records: string[] = [];
-  const flags = {
+  const flags: {
+    authorized: boolean;
+    failAt: number;
+    beforeAppend(payload: string): Promise<void>;
+  } = {
     authorized: true,
     failAt: -1,
-    beforeAppend: async () => {},
+    async beforeAppend() {},
   };
   const journal: CheckpointJournal = {
     async read() {
@@ -48,7 +48,7 @@ function memory() {
       return { revision: records.length, records: [...records] };
     },
     async append(revision, payload) {
-      await flags.beforeAppend();
+      await flags.beforeAppend(payload);
       if (
         !flags.authorized ||
         revision === flags.failAt ||
@@ -83,6 +83,36 @@ function compile(
     })
     .addNode("summarize", () => {
       summarize();
+      return { summary: "Fictional summary" };
+    })
+    .addEdge(START, "approval")
+    .addEdge(START, "summarize")
+    .addEdge("approval", END)
+    .addEdge("summarize", END)
+    .compile({ checkpointer: saver });
+}
+
+function compileSiblingPauses(
+  saver: JournalCheckpointSaver,
+  approved: (decision: boolean) => void,
+  siblingAnswer: (decision: boolean) => void,
+  firstPauseStored: Promise<void>,
+) {
+  return new StateGraph(state)
+    .addNode("approval", () => {
+      const decision = interrupt<{ action: "fictional draft" }, boolean>({
+        action: "fictional draft",
+      });
+      approved(decision);
+      return { approved: decision };
+    })
+    .addNode("summarize", async () => {
+      await firstPauseStored;
+      siblingAnswer(
+        interrupt<{ action: "fictional draft" }, boolean>({
+          action: "fictional draft",
+        }),
+      );
       return { summary: "Fictional summary" };
     })
     .addEdge(START, "approval")
@@ -249,13 +279,92 @@ describe("journal checkpoint saver", () => {
 
     const fresh = store.saver();
     const saved = await fresh.getTuple(tuple.config);
-    const decision = [NULL_TASK, "__resume__", true];
-    expect(saved?.pendingWrites).toContainEqual(decision);
+    const selectedTask = tuple.pendingWrites?.find(
+      ([, channel]) => channel === "__interrupt__",
+    )?.[0];
+    expect(JSON.parse(store.records[count])).toMatchObject({
+      kind: "decision",
+      checkpointId,
+      interruptId,
+      taskId: selectedTask,
+      path,
+      decision: true,
+    });
+    const outputResume = [selectedTask, "__resume__", [true]];
+    if (offset === 1) {
+      expect(saved?.pendingWrites).not.toContainEqual(outputResume);
+    } else {
+      expect(saved?.pendingWrites).toContainEqual(outputResume);
+    }
     const retry = compile(fresh, vi.fn(), approve);
     await expect(
       fresh.resume(retry, checkpointId, interruptId, true),
     ).resolves.toMatchObject({ approved: true });
     expect(approve).toHaveBeenCalledTimes(calls);
+  });
+
+  it("delivers a recovered decision only to the task whose pause was saved", async () => {
+    const store = memory();
+    const firstPauseStored = deferred();
+    store.flags.beforeAppend = async (payload) => {
+      const record: RecordV1 = JSON.parse(payload);
+      if (record.kind !== "writes" || record.writes[0][0] !== "__interrupt__")
+        return;
+      if (record.path !== path) throw new Error("sibling append refused");
+      firstPauseStored.resolve();
+    };
+    const approved = vi.fn();
+    const siblingAnswer = vi.fn();
+    const first = store.saver();
+    const initial = compileSiblingPauses(
+      first,
+      approved,
+      siblingAnswer,
+      firstPauseStored.promise,
+    );
+    await expect(
+      runWithAgentPrivacy(initial, "invoke", input, first.invocationConfig()),
+    ).rejects.toThrow("AGENT_CHECKPOINT_UNAVAILABLE");
+    expect(approved).not.toHaveBeenCalled();
+    expect(siblingAnswer).not.toHaveBeenCalled();
+
+    const fresh = store.saver();
+    const tuple = await fresh.getTuple(fresh.invocationConfig());
+    if (!tuple) throw new Error("Expected paused checkpoint");
+    expect(tuple.pendingWrites?.map(([, channel]) => channel)).toEqual([
+      "__interrupt__",
+    ]);
+    const checkpointId = tuple.checkpoint.id;
+    const interruptId = pauseId(tuple);
+    store.flags.beforeAppend = async () => {};
+    const graph = compileSiblingPauses(
+      fresh,
+      approved,
+      siblingAnswer,
+      firstPauseStored.promise,
+    );
+    await expect(
+      fresh.resume(graph, checkpointId, interruptId, true),
+    ).resolves.toMatchObject({
+      __interrupt__: [{ id: expect.any(String) }],
+    });
+    expect(approved.mock.calls).toEqual([[true]]);
+    expect(siblingAnswer).not.toHaveBeenCalled();
+
+    const recovered = await fresh.getTuple(tuple.config);
+    const siblingPause = recovered?.pendingWrites?.find(
+      ([, channel, value]) =>
+        channel === "__interrupt__" && getInterruptId(value) !== interruptId,
+    );
+    if (!siblingPause) throw new Error("Expected sibling pause");
+    const count = store.records.length;
+    approved.mockClear();
+    await expect(
+      fresh.resume(graph, checkpointId, getInterruptId(siblingPause[2]), true),
+    ).rejects.toThrow("AGENT_CHECKPOINT_INVALID");
+    expect(approved).not.toHaveBeenCalled();
+    expect(siblingAnswer).not.toHaveBeenCalled();
+    expect(store.records).toHaveLength(count);
   });
 
   it("rejects revoked reads, writes and resume dispatch", async () => {
@@ -288,8 +397,23 @@ describe("journal checkpoint saver", () => {
     await expect(
       saver.resume(graph, tuple.checkpoint.id, "0".repeat(32), true),
     ).rejects.toThrow("AGENT_CHECKPOINT_INVALID");
+    const [pausedTask] = tuple.pendingWrites?.find(
+      ([, channel]) => channel === "__interrupt__",
+    ) ?? [];
+    if (!pausedTask) throw new Error("Expected paused task");
     await expect(
-      store.saver().putWrites(tuple.config, [["__resume__", true]], NULL_TASK),
+      store.saver().putWrites(tuple.config, [["__resume__", true]], nullTask),
+    ).rejects.toThrow("AGENT_CHECKPOINT_INVALID");
+    await expect(
+      store.saver().putWrites(
+        tuple.config,
+        [
+          ["__resume__", [true]],
+          ["approved", true],
+        ],
+        pausedTask,
+        path,
+      ),
     ).rejects.toThrow("AGENT_CHECKPOINT_INVALID");
     expect(approve).not.toHaveBeenCalled();
     expect(store.records).toHaveLength(count);
@@ -310,12 +434,8 @@ describe("journal checkpoint saver", () => {
     const records: RecordV1[] = store.records
       .slice(count)
       .map((payload) => JSON.parse(payload));
-    const decision = records.find(
-      (record) => record.kind === "writes" && record.taskId === NULL_TASK,
-    );
-    const output = records.find(
-      (record) => record.kind === "writes" && record.taskId !== NULL_TASK,
-    );
+    const decision = records.find((record) => record.kind === "decision");
+    const output = records.find((record) => record.kind === "writes");
     const child = records.find((record) => record.kind === "checkpoint");
     if (!decision || output?.kind !== "writes" || !child)
       throw new Error("Expected complete resume history");
@@ -341,6 +461,26 @@ describe("journal checkpoint saver", () => {
       runWithAgentPrivacy(restored, "getState", fresh.invocationConfig()),
     ).rejects.toThrow("AGENT_CHECKPOINT_INVALID");
     expect(approve).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["task", { taskId }],
+    ["path", { path: "~__pregel_pull, summarize" }],
+    ["interrupt", { interruptId: "0".repeat(32) }],
+  ] as const)("rejects a decision bound to the wrong %s", async (_, change) => {
+    const store = memory();
+    const tuple = await pause(store);
+    const count = store.records.length;
+    const saver = store.saver();
+    await saver.resume(compile(saver), tuple.checkpoint.id, pauseId(tuple), true);
+    const decision: RecordV1 = JSON.parse(store.records[count]);
+    expect(decision.kind).toBe("decision");
+    store.records.length = count;
+    store.records.push(JSON.stringify({ ...decision, ...change }));
+    const fresh = store.saver();
+    await expect(fresh.getTuple(tuple.config)).rejects.toThrow(
+      "AGENT_CHECKPOINT_INVALID",
+    );
   });
 
   it("rejects unrelated addresses, unsupported operations and conflicting writes", async () => {

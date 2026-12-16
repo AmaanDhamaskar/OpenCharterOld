@@ -67,8 +67,7 @@ const interruptId = z.string().regex(/^[a-f0-9]{32}$/);
 const interruptWrite = z.tuple([
   z.strictObject({ id: interruptId, value: z.unknown() }),
 ]);
-export const NULL_TASK = "00000000-0000-0000-0000-000000000000";
-const taskId = z.union([z.uuid({ version: "v5" }), z.literal(NULL_TASK)]);
+const taskId = z.uuidv5();
 const path = z.string().max(80);
 const scalar = z.union([z.string(), z.number(), z.boolean()]);
 const number = z.int().positive();
@@ -108,6 +107,15 @@ const record = z.discriminatedUnion("kind", [
     taskId,
     path,
     writes: z.array(write).min(1).max(32),
+  }),
+  z.strictObject({
+    ...envelope,
+    kind: z.literal("decision"),
+    checkpointId: checkpointIdSchema,
+    taskId,
+    path,
+    interruptId,
+    decision: scalar,
   }),
 ]);
 
@@ -212,19 +220,11 @@ export function graphFormat(data: GraphData) {
           }
         }
       }
+    } else if (!paths.has(item.path)) {
+      invalid();
+    } else if (item.kind === "decision") {
+      validateValue(resume, item.decision);
     } else {
-      const nullTask = item.taskId === NULL_TASK;
-      if (nullTask) {
-        if (
-          item.path !== "" ||
-          item.writes.length !== 1 ||
-          item.writes[0][0] !== "__resume__"
-        ) {
-          invalid();
-        }
-      } else if (!paths.has(item.path)) {
-        invalid();
-      }
       let resumed = false;
       for (const [key, val] of item.writes) {
         if (key === "__interrupt__") {
@@ -232,10 +232,9 @@ export function graphFormat(data: GraphData) {
           const [event] = parsed(interruptWrite, val);
           validateValue(interrupt, event.value);
         } else if (key === "__resume__") {
-          if (resumed || (!nullTask && item.writes.length === 1)) invalid();
+          if (resumed || item.writes.length === 1) invalid();
           resumed = true;
-          const answer = nullTask ? val : parsed(z.tuple([scalar]), val)[0];
-          validateValue(scalar, answer);
+          const [answer] = parsed(z.tuple([scalar]), val);
           validateValue(resume, answer);
         } else if (key === "__no_writes__") {
           if (val !== null) invalid();
