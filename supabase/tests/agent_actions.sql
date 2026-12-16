@@ -1,8 +1,8 @@
 -- The database runner rolls back all fictional data and temporary grants in this suite.
 create temporary table agent_action_test_marker (unused boolean);
-do $ begin
+do $$ begin
   perform set_config('opencharter.agent_action_test', gen_random_uuid()::text, true);
-end; $;
+end; $$;
 
 create function pg_temp.action_id(p_label text)
 returns uuid language sql stable as $$
