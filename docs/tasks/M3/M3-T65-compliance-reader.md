@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T65-compliance-reader |
 | Base | milestone/M3 |
 | Depends on | T17, T34 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Build the bounded manual-obligation reader for T36. Use only the live original grant, explicit company and current revision. Return verified facts or an explicit gap.
 
 - in_review — PR #281 at fc1d4e2. Hosted run 49707870472 passed. Independent review assigned. Verify the actual Supabase contracts, pagination, exact revision, current authority and partial coverage.
+
+- changes_requested — Round 1 on PR #281. Unacknowledged or estimated counts can label incomplete evidence complete.
