@@ -273,10 +273,7 @@ test.each([
     classification: { mediaType: "application/pkcs7-mime" },
     status: "incomplete",
   },
-])("cites authorized sources with $classification", async ({
-  classification,
-  status,
-}) => {
+])("cites the authorized document", async ({ classification, status }) => {
   const other = { ...document(12), ...classification };
   const f = await fixture([document(11), other]);
   const result = await answerVaultQuestion(f.readers, f.grant, call);
