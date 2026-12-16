@@ -90,7 +90,7 @@ type Reply = {
 
 export async function fixture(
   documents = [document(11)],
-  { returnUnfilteredDocuments = false } = {},
+  { returnUnfilteredDocuments = false, documentCap = 3 } = {},
 ) {
   const companyKey = generateCompanyKey();
   const master = generateCompanyKey();
@@ -106,7 +106,7 @@ export async function fixture(
   const wrappedKey = keys.wrapCompanyKey(scope.companyId, companyKey);
   const audits: Call[] = [];
   const calls: Call[] = [];
-  const state = { revoked: false, corrected: false };
+  const state = { revoked: false, corrected: false, runEnded: false };
   const unwrapCompanyKey = vi.fn(keys.unwrapCompanyKey);
   let intercept: ((call: Call, reply: Reply) => Reply | void) | undefined;
 
@@ -207,6 +207,8 @@ export async function fixture(
     return { body: { code: "22023" }, status: 400 };
   }
 
+  const originalSessionId = id(601);
+  const runId = id(602);
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "", "http://127.0.0.1");
     const send = ({
@@ -244,24 +246,28 @@ export async function fixture(
             privileged !== `eq.${doc.privileged}`)
         )
           return false;
+        if (filter?.startsWith("gt."))
+          return doc.source.documentId > filter.slice(3);
         if (filter?.startsWith("in.("))
           return filter.slice(4, -1).split(",").includes(doc.source.documentId);
         return true;
       });
-      const rows = matching.slice(0, Number(limit)).map((doc) => ({
-        id: doc.source.documentId,
-        company_id: doc.source.companyId,
-        workspace_scope: doc.workspace,
-        privileged: doc.privileged,
-        head: [
-          {
-            id: doc.source.versionId,
-            company_id: doc.source.companyId,
-            document_id: doc.source.documentId,
-            media_type: doc.mediaType,
-          },
-        ],
-      }));
+      const rows = matching
+        .slice(0, Math.min(documentCap, Number(limit)))
+        .map((doc) => ({
+          id: doc.source.documentId,
+          company_id: doc.source.companyId,
+          workspace_scope: doc.workspace,
+          privileged: doc.privileged,
+          head: [
+            {
+              id: doc.source.versionId,
+              company_id: doc.source.companyId,
+              document_id: doc.source.documentId,
+              media_type: doc.mediaType,
+            },
+          ],
+        }));
       const company = { id: scope.companyId, documents: rows };
       return send({ body: [{ ...member, company }] });
     }
@@ -272,6 +278,32 @@ export async function fixture(
       args: JSON.parse(Buffer.concat(chunks).toString()) as Call["args"],
     };
     calls.push(call);
+    if (call.procedure === "read_agent_run") {
+      if (
+        request.headers.authorization !== `Bearer ${token}` ||
+        request.headers.apikey !== env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+        call.args.p_company_id !== scope.companyId ||
+        call.args.p_actor_id !== scope.userId ||
+        call.args.p_membership_id !== scope.membershipId ||
+        call.args.p_membership_updated_at !== scope.membershipUpdatedAt ||
+        call.args.p_run_id !== runId ||
+        call.args.p_task !== "vault_read" ||
+        call.args.p_workspace_scope !== "legal"
+      ) {
+        return send({ status: 403, body: {} });
+      }
+      return send({
+        body: [
+          {
+            run_id: runId,
+            workspace_scope: scope.workspace,
+            task: "vault_read",
+            status: state.runEnded ? "cancelled" : "running",
+            created_at: "2026-12-01T00:00:00Z",
+          },
+        ],
+      });
+    }
     const initial = reply(call);
     const result = intercept?.(call, initial) ?? initial;
     if (
@@ -300,13 +332,17 @@ export async function fixture(
   };
   const token = jwt({
     role: "authenticated",
+    sub: scope.userId,
+    session_id: originalSessionId,
+    is_anonymous: false,
     exp: Math.floor(Date.now() / 1000) + 120,
   });
-  const grant = deriveAgentRunGrant(authority, {
+  const run = {
     ...scope,
     task: "vault_read",
     kind: "interactive",
-  })!;
+  } as const;
+  const grant = deriveAgentRunGrant(authority, run)!;
   function createReaders(verifiedGateway: string | undefined) {
     return createVaultAnswerReaders(
       { ...env, AGENT_VAULT_COMMIT_ONLY_GATEWAY: verifiedGateway },
@@ -318,6 +354,12 @@ export async function fixture(
   return {
     readers: createReaders(env.NEXT_PUBLIC_SUPABASE_URL)!,
     createReaders,
+    env: {
+      ...env,
+      AGENT_VAULT_COMMIT_ONLY_GATEWAY: env.NEXT_PUBLIC_SUPABASE_URL,
+    },
+    session: { run, runId, accessToken: token },
+    originalSessionId,
     grant,
     state,
     calls,
