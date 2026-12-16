@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T30-agent-queue |
 | Base | milestone/M3 |
 | Depends on | T07, T15 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #283 at aa2b6a5. Hosted run 49712916532 passed. Independent review assigned. Round 2 covers the full queue, fourth lease expiry without settlement, loss of reviewer authority and architecture decision 0021.
 
 - in_review — APPROVE. Hosted run 49712916532 passed. Round 2 approved. Migration 04600 binds tenant, run and current grants to expiring leases. T67 tests concurrent claims. T68 fences effects. T71 handles enrollment before T31.
+
+- done — PR #283 squash-merged at f965da0. Round 2 approved. Migration 04600 binds tenant, run and current grants to expiring leases. T67 tests concurrent claims. T68 fences effects. T71 handles enrollment before T31.
