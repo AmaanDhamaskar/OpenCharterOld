@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T33-integrity-detector |
 | Base | milestone/M3 |
 | Depends on | T23, T24 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #270 at 60eaa85. Hosted run 49694577109 passed. Independent review assigned. Round 2 verifies purchase amount extraction against whitespace and Unicode separators.
 
 - in_review — APPROVE. Hosted run 49694577109 passed. Round 2 approved. Confirmed a one-cent difference with exact arithmetic and matched vault separators without counting generic Amount labels.
+
+- done — PR #270 squash-merged at c8bf573. Round 2 approved. Confirmed a one-cent difference with exact arithmetic and matched vault separators without counting generic Amount labels.
