@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Validate both sides before implementing streaming.
+
+- in_progress — Match the verified read and draft contracts with strict versioned requests and ordered, bounded frames. Preserve one task per run and distinguish deliberate selection from model suggestions.
