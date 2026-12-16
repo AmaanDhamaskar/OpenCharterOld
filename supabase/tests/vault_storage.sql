@@ -272,10 +272,14 @@ begin
     home), '55000', 'append-only trigger rejects version updates');
   perform pg_temp.vault_denied(format('delete from public.document_versions where company_id = %L', home),
     '55000', 'append-only trigger rejects version deletion');
-  -- Include referencing tables so PostgreSQL reaches the append-only trigger.
-  perform pg_temp.vault_denied('truncate public.document_versions, public.company_profiles,
-    public.document_extraction_jobs, public.document_extraction_results, public.document_term_decisions, public.obligations',
-    '55000', 'append-only trigger rejects version truncation');
+  -- Verify the guard independently of tables that reference document versions.
+  perform pg_temp.vault_require(exists (
+    select 1 from pg_catalog.pg_trigger as t
+    where t.tgrelid = 'public.document_versions'::regclass and t.tgname = 'document_versions_append_only'
+      and (t.tgtype & 35) = 34 and t.tgenabled = 'O' and not t.tgisinternal
+      and t.tgqual is null and t.tgnargs = 0
+      and t.tgfoid = 'opencharter_private.reject_history_mutation()'::regprocedure
+  ), 'versions have an unconditional before truncate guard');
 
   delete from public.memberships where company_id = home and user_id = pg_temp.vault_id('counsel');
   perform set_config('request.jwt.claim.sub', pg_temp.vault_id('counsel')::text, true);
