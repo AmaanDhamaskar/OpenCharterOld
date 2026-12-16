@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T36-worker-run-inputs |
 | Base | milestone/M3 |
-| Depends on | T17, T23, T24, T25, T63, T64 |
+| Depends on | T17, T23, T24, T25, T63, T64, T65 |
 | Requirements | AG-1, AG-2, AG-6, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T63. T24 requires the authoritative workspace before the audited content read. Company-wide search on its own cannot provide that guarantee.
 
 - todo — Also depends on M3-T64. Keep the audited content path separate from workspace selection and general reader integration.
+
+- todo — Also depends on M3-T65. Give Compliance its own bounded reader before composing the Equity and vault tools.
