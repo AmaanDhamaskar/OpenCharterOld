@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T20-anthropic-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Use T05 prepared turns, T11 and T53 transport, T52 private invocation and T54 evidence. Prepare one attempt and expose its verified usage separately from the strict result as in T19. Keep model instances private.
 
 - in_review — PR #266 at 3a4ed54. Hosted run 49684045317 passed. Independent review assigned. Review explicit Anthropic version, isolated message roles, exact cached usage and guarded single invocation.
+
+- changes_requested — Round 1 on PR #266. Unsupported nested Zod schemas reach the provider.
