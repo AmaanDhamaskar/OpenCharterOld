@@ -402,7 +402,10 @@ describe("vault answers", () => {
     expect(await run()).toMatchObject({
       status: "incomplete",
       message: "The document search was partial.",
-      original: [{ ...target, quote }, { ...second, quote }],
+      original: [
+        { ...target, quote },
+        { ...second, quote },
+      ],
     });
     expect(readers.readPage).toHaveBeenCalledTimes(2);
 
