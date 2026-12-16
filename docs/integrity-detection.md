@@ -25,15 +25,17 @@ use null. PDF content, extraction state and ledger posting approval convey no si
 Null Equity links produce independent missing consent and missing instrument findings. An absent
 or ineligible vault projection yields unavailable instrument evidence without a document link.
 An eligible instrument without signature evidence yields a separate finding. A source must have an
-explicit verified unsigned status for an unsigned finding. Conflicting source receipts and stale
-audited page receipts fail with the same fixed error.
+explicit verified unsigned status for an unsigned finding. Conflicting source receipts throw a fixed
+error.
 
 Term comparison uses confirmed or corrected human reviews with exact page citations. It
 compares a convertible issuance's investment amount with a reviewed Purchase Amount and a single
-conversion trigger's recorded valuation cap with a reviewed Valuation Cap. Shared instrument
-versions, unresolved fields and conflicting reviewed values yield no term mismatch. Currency
-and decimal equality use the existing Equity exact-value API. Decision locators, reviewed values
-and ledger identifiers are data. Resolve links through current authorization and render data as text.
+conversion trigger's recorded valuation cap with a reviewed Valuation Cap. The detector skips
+term comparison for non-convertible transactions and instrument versions linked to multiple
+transactions. Stale audited page receipts throw a fixed error when examined for term comparison.
+Unresolved fields and conflicting reviewed values yield no term mismatch. Currency and decimal
+equality use the existing Equity exact-value API. Decision locators, reviewed values and ledger
+identifiers are data. Resolve links through current authorization and render data as text.
 
 Results follow ledger order, with a fixed order within each transaction. Stable fact keys identify
 the transaction and finding type, including the field for a term mismatch. Fact versions bind

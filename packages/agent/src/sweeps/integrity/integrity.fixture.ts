@@ -107,11 +107,12 @@ export function reviewPage(
     action?: "confirm" | "correct" | "dismiss";
     correction?: string;
   }[],
+  separator = "\n",
 ) {
   let pageText = "";
   const proposals = lines.map(({ field, label, value }) => {
     const start = pageText.length + label.length + 2;
-    pageText += `${label}: ${value}\n`;
+    pageText += `${label}: ${value}${separator}`;
     return {
       field,
       value,

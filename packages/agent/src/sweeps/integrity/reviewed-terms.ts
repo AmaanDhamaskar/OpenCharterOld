@@ -7,6 +7,10 @@ import {
 import { ExactValue } from "@opencharter/equity";
 import { z } from "zod";
 
+// Match the vault extractor's scalar separators and label whitespace.
+const purchaseAmountLabel =
+  /(?:^|[\r\n\f\v\u0085\u2028\u2029])[ \t]*Purchase Amount[ \t]*:[^\S\r\n\f\v\u2028\u2029]*$/iu;
+
 const fields = ["amount", "valuationCap"] as const;
 type Field = (typeof fields)[number];
 const money = z.strictObject({
@@ -134,9 +138,7 @@ export function matchReviewedTerms(
       // A generic amount can refer to a fee or another clause of the instrument.
       if (
         field === "amount" &&
-        !/(?:^|[\r\n])[\t ]*Purchase Amount:[\t ]*$/iu.test(
-          text.slice(0, start),
-        )
+        !purchaseAmountLabel.test(text.slice(0, start))
       ) {
         continue;
       }

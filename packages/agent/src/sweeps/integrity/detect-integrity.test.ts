@@ -101,6 +101,33 @@ it("compares exact posted amounts and caps to confirmed and corrected fields", (
   expect(detectIntegrity(input).findings.slice(2)).toEqual(terms);
 });
 
+it.each(["\f", "\u2028", "\u2029", "\v", "\u0085"])(
+  "compares the confirmed purchase amount after a vault separator %#",
+  (separator) => {
+    const input = scan();
+    const review = reviewPage(
+      [
+        { ...mismatch, label: "Amount \t", value: "USD 1" },
+        { ...mismatch, label: "\tPurchase Amount \t" },
+      ],
+      separator,
+    );
+    input.vaultSources = [source([review])];
+    const { page, start, end } = review.proposals[1].source;
+    const terms = detectIntegrity(input).findings.filter(
+      ({ kind }) => kind === "instrument_term_mismatch",
+    );
+    expect(terms).toHaveLength(1);
+    expect(terms[0].source.term).toMatchObject({
+      field: "amount",
+      reviewedValue: { amount: "9007199254740993.06", currency: "USD" },
+      citations: [
+        { decisionId: review.decisions[1].decisionId, page, start, end },
+      ],
+    });
+  },
+);
+
 it("ignores equal exact values, ambiguous, dismissed and unreviewed terms and injected text", () => {
   const input = scan();
   const review = reviewPage([
