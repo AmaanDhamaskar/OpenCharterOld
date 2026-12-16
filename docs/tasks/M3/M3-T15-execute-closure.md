@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T15-execute-closure |
 | Base | milestone/M3 |
 | Depends on | T14 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Provide a database-enforced exit test target independent of UI or model behavior.
 
 - in_progress — Exclusive migration 04500. Enforce one execution per exact approval with fresh checks under lock, durable evidence and a committed retry receipt. Include the related docs/agent-decisions.md clarification from the T14 review about stale retries.
+
+- in_review — PR #278 at 05b0638. Hosted run 49705314418 passed. Independent review assigned. Check authorization under locks, expiry, time of use, effect and event atomicity, receipts, direct denials and journal RLS.
