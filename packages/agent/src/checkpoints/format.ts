@@ -67,7 +67,7 @@ const interruptId = z.string().regex(/^[a-f0-9]{32}$/);
 const interruptWrite = z.tuple([
   z.strictObject({ id: interruptId, value: z.unknown() }),
 ]);
-const taskId = z.uuidv5();
+const taskId = z.uuid({ version: "v5" });
 const path = z.string().max(80);
 const scalar = z.union([z.string(), z.number(), z.boolean()]);
 const number = z.int().positive();

@@ -136,7 +136,8 @@ function accept(
     if (
       !pause ||
       !resumed ||
-      answer?.taskId !== item.taskId ||
+      !answer ||
+      answer.taskId !== item.taskId ||
       !isDeepStrictEqual(resumed[1], [answer.decision]) ||
       !item.writes.some(
         ([channel]) => channel !== "__resume__" && channel !== "__no_writes__",
