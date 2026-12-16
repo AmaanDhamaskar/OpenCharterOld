@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T23-agent-ledger-answers |
 | Base | milestone/M3 |
 | Depends on | T02, T12 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Implement deterministic ledger answers with verified revision, grants and OCF line citations. Reuse the equity engine without new arithmetic.
 
 - in_review — PR #261 at ff1d17c. Hosted run 49678855269 passed. Independent review assigned. Review engine-only answers, exact citations, date selection and incomplete reads.
+
+- changes_requested — Round 1 on PR #261. Cited rows can omit replay dependencies. The former bridge holder has a verified zero balance. Fix 1 queued for the next free executor.
