@@ -53,7 +53,11 @@ function prefixMatches(prefix: string, text: string) {
 const knownMatch = 1;
 const mismatch = 2;
 
-function possibleStarts(quote: string, lastStart: number, ranges: KnownText[]) {
+function possibleStarts(
+  quote: string,
+  lastStart: number,
+  ranges: readonly KnownText[],
+) {
   // Unseen code units can still complete a match unless known text disagrees.
   const starts = new Uint8Array(lastStart + 1);
   for (const { start, text } of ranges) {
@@ -82,28 +86,137 @@ function possibleStarts(quote: string, lastStart: number, ranges: KnownText[]) {
   return starts;
 }
 
+type PeriodRange = { first: number; last: number; step: number };
+
+function overlapPeriods(quote: string, lastStart: number) {
+  // A shift smaller than the quote is compatible exactly when the overlap
+  // is a proper prefix that is also a suffix. Compute those lengths with KMP.
+  const prefixLengths = new Uint16Array(quote.length);
+  for (let offset = 1; offset < quote.length; offset++) {
+    let length = prefixLengths[offset - 1];
+    while (length > 0 && quote[offset] !== quote[length]) {
+      length = prefixLengths[length - 1];
+    }
+    prefixLengths[offset] = length + Number(quote[offset] === quote[length]);
+  }
+  const periods: number[] = [];
+  for (
+    let length = prefixLengths[quote.length - 1];
+    length > 0;
+    length = prefixLengths[length - 1]
+  ) {
+    const shift = quote.length - length;
+    if (shift > lastStart) break;
+    periods.push(shift);
+  }
+
+  const ranges: PeriodRange[] = [];
+  for (let index = 0; index < periods.length; ) {
+    const first = periods[index++];
+    let last = first;
+    const step = index < periods.length ? periods[index] - first : 1;
+    while (index < periods.length && periods[index] === last + step) {
+      last = periods[index++];
+    }
+    ranges.push({ first, last, step });
+  }
+  return ranges;
+}
+
+function overlapMaximum(
+  { first, last, step }: PeriodRange,
+  maximum: Uint32Array,
+) {
+  if (first === last) {
+    return (start: number) => maximum[start - first] ?? 0;
+  }
+  // Keep a sliding maximum for each residue modulo step. The queues share
+  // one array, with the entries for each residue spaced step slots apart.
+  const heads = new Uint32Array(step);
+  const tails = new Uint32Array(step);
+  const queue = new Uint32Array(maximum.length);
+  return (start: number) => {
+    const candidate = start - first;
+    if (candidate < 0) return 0;
+    const residue = candidate % step;
+    let head = heads[residue];
+    let tail = tails[residue];
+    while (head < tail && queue[residue + head * step] < start - last) {
+      head++;
+    }
+    const count = maximum[candidate];
+    if (count > 0) {
+      while (
+        head < tail &&
+        maximum[queue[residue + (tail - 1) * step]] <= count
+      ) {
+        tail--;
+      }
+      queue[residue + tail * step] = candidate;
+      tail++;
+    }
+    heads[residue] = head;
+    tails[residue] = tail;
+    return head < tail ? maximum[queue[residue + head * step]] : 0;
+  };
+}
+
+export function countQuoteOccurrences(
+  quote: string,
+  lastStart: number,
+  ranges: readonly KnownText[],
+) {
+  const starts = possibleStarts(quote, lastStart, ranges);
+  const minimum = new Uint32Array(starts.length);
+  const maximum = new Uint32Array(starts.length);
+  const overlapMaxima = overlapPeriods(quote, lastStart).map((range) =>
+    overlapMaximum(range, maximum),
+  );
+
+  let forced = 0;
+  let disjoint = 0;
+  for (let start = 0; start <= lastStart; start++) {
+    forced += Number(starts[start] === knownMatch);
+    minimum[start] = forced;
+
+    // In increasing start order, any overlap of non-neighbors lies inside
+    // every intervening match. Agreeing with the last match is sufficient.
+    disjoint = Math.max(disjoint, maximum[start - quote.length] ?? 0);
+    let best = disjoint;
+    for (const overlap of overlapMaxima) {
+      best = Math.max(best, overlap(start));
+    }
+    if (starts[start] !== mismatch) maximum[start] = best + 1;
+  }
+  return { minimum, maximum };
+}
+
 function validQuoteOccurrences(
   quote: string,
   citations: Citation[],
   ranges: KnownText[],
 ) {
   citations.sort((a, b) => a.start - b.start);
-  // The wire caps quotes, covered text and page offsets. Classify each
-  // possible start once per distinct quote, then scan up to the last citation.
-  const starts = possibleStarts(quote, citations.at(-1)!.start, ranges);
-  let nextStart = 0;
+  const { minimum, maximum } = countQuoteOccurrences(
+    quote,
+    citations.at(-1)!.start,
+    ranges,
+  );
+  let previousMinimum = 0;
+  let previousMaximum = 0;
   let previousOccurrence = 0;
   for (const { start, occurrence } of citations) {
-    let minimum = 0;
-    let maximum = 0;
-    // Count candidate starts one code unit at a time, including overlapping
-    // matches. Identical citation offsets do not advance the count.
-    for (; nextStart <= start; nextStart++) {
-      if (starts[nextStart] === knownMatch) minimum++;
-      if (starts[nextStart] !== mismatch) maximum++;
-    }
     const increment = occurrence - previousOccurrence;
-    if (increment < minimum || increment > maximum) return false;
+    // Every possible match agrees with the known anchor at a cited start.
+    // Matches on either side can therefore be maximized independently.
+    if (
+      increment < minimum[start] - previousMinimum ||
+      increment > maximum[start] - previousMaximum
+    ) {
+      return false;
+    }
+    previousMinimum = minimum[start];
+    previousMaximum = maximum[start];
     previousOccurrence = occurrence;
   }
   return true;

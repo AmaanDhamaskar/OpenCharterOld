@@ -350,6 +350,31 @@ async function repeatedVault(request: AgentWireRequest) {
   return readVault(request, [{ hit, review: audited }], hits, "🦉");
 }
 
+async function gappedVault(request: AgentWireRequest, pageText: string) {
+  const { hit, review } = reviewedPage(6);
+  const quote = "ab";
+  const hits = [0, 5].map((start) => ({
+    ...hit,
+    source: { ...hit.source, start, end: start + quote.length },
+    snippet: quote,
+    snippetStart: start,
+  }));
+  const audited = {
+    ...review,
+    pageText,
+    proposalCount: 1,
+    proposals: [
+      {
+        field: "amount",
+        value: "USD 1",
+        source: { page: 1, start: 5, end: 7, quote },
+      },
+    ],
+    decisions: review.decisions.slice(0, 1),
+  };
+  return readVault(request, [{ hit, review: audited }], hits, quote);
+}
+
 function vaultEvent(
   output: "answer" | "record_summary",
   vault: Awaited<ReturnType<typeof readVault>>,
@@ -510,6 +535,33 @@ describe.each(["answer", "record_summary"] as const)(
         event({
           ...vault,
           reviewed: [reviewedEarly, { ...reviewedLate, occurrence: 3 }],
+        }),
+      );
+    });
+
+    it("rejects mutually incompatible starts in a gap between citations", async () => {
+      const request = {
+        version: 1,
+        binding: bind("vault_read"),
+        command: { task: "vault_read", question: "ab", output },
+      } satisfies AgentWireRequest;
+      const sparse = await gappedVault(request, "abXXXab");
+      const dense = await gappedVault(request, "abXabab");
+      const sparseCounts = sparse.original.map(({ occurrence }) => occurrence);
+      const denseCounts = dense.original.map(({ occurrence }) => occurrence);
+      expect(sparseCounts).toEqual([1, 2]);
+      expect(denseCounts).toEqual([1, 3]);
+      await roundTrip(request, vaultEvent(output, sparse));
+      await roundTrip(request, vaultEvent(output, dense));
+
+      const [first, last] = dense.original;
+      const [review] = dense.reviewed;
+      // Starts 2 and 3 are each plausible but assign conflicting text at 3.
+      await rejectFrame(
+        request,
+        vaultEvent(output, {
+          original: [first, { ...last, occurrence: 4 }],
+          reviewed: [{ ...review, occurrence: 4 }],
         }),
       );
     });

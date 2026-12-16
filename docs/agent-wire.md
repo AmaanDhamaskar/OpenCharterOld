@@ -63,9 +63,26 @@ with gaps allowed for cutoff filtering. Original spans that overlap on the same 
 document version must agree at each shared UTF-16 offset. Occurrence numbers count
 overlapping exact matches from the beginning of that page. Original and reviewed spans
 with the same quote and offset must have the same occurrence. Later offsets for that
-quote must have higher occurrences. The decoder checks how many matches the supplied
-text confirms or makes possible, including across adjacent excerpts. Gaps may contain
-additional matches. The frame byte limit still applies to all evidence. Route deadlines,
+quote must have higher occurrences. The decoder bounds each count increase by the
+matches confirmed by supplied text and the maximum number of starts that can coexist.
+Starts in a gap can contribute when they agree with supplied text and with each other
+where they overlap. The decoder applies these bounds per quote and leaves evidence
+provenance to the audited reader.
+
+Per quote, the decoder classifies candidate starts against known text using linear
+prefix comparisons. The count scan uses a running maximum for disjoint matches and
+sliding maxima for compatible overlapping shifts. For a quote of length L, its
+overlapping shifts form O(log(L + 1)) groups of evenly spaced shifts. To see the
+bound, take a prefix that is also a suffix of the quote and let p be its shortest
+period. If p exceeds half the prefix length, its longest proper matching suffix has
+less than half the length. Otherwise, the Fine–Wilf theorem implies that its periods
+up to the prefix length minus p are exactly the multiples of p. These give one group
+and leave only shorter prefixes of length less than p. Greedily grouping shifts by
+spacing uses at most two groups per such group. Each start enters and leaves a sliding
+maximum at most once per group, so the count scan takes O(P log(L + 1)) time and
+space for P starts. A page has at most 65,536 starts, quotes have at most 2,048 UTF-16
+code units and reviewed spans lie inside original excerpts. The frame byte limit
+caps the total evidence. Route deadlines,
 transport authentication and access checks are configured in the integrations. This module
 adds no settings, dependencies or credentials. It uses standard Node.js 24 and browser
 UTF-8 and stream APIs and existing Zod 4.6.7 (MIT). OpenCharter code uses AGPL-3.0-or-later.
