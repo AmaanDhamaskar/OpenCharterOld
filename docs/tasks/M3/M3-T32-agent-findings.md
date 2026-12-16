@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T32-agent-findings |
 | Base | milestone/M3 |
-| Depends on | T31 |
+| Depends on | T31, T72 |
 | Requirements | AG-3, AG-4, AG-9, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Give inboxes stable, source-backed rows.
+
+- todo — Also depends on M3-T72. Separate event handling from periodic ticks and keep all target metadata tenant-scoped.

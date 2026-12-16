@@ -1,0 +1,42 @@
+# M3-T71 Authorize workspace sweep enrollment and pause
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T71-sweep-enrollment |
+| Base | milestone/M3 |
+| Depends on | T30, T68 |
+| Requirements | AG-3, AG-6, AG-9, AG-10 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give an admin explicit control over the first two detectors and a means of invalidating outstanding scheduled work.
+
+## Scope
+
+Migration 04655, rollback tests and docs/sweep-enrollment.md. No tick dispatch, change hooks, web work or new job claims.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Create company-scoped sweep_schedules with RLS policies tested for all operations and roles. Permit only active admins to explicitly enroll, pause and change cadence for supported workspace and detector pairs. Start disabled. Validate exact current authority, retain the enrollment grant, scope and version, and audit changes. Never store a session credential.
+- [ ] Supply a private validation path for T31 and leased work to check the exact active enrollment, including after waits. Test forgery, cross-company isolation, revocation, suspension, re-enrollment, rescheduling, stale versions and denied direct writes. Document the authorized operator calls.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Separate schedule control and RLS from dispatch so the authority model receives its own review.

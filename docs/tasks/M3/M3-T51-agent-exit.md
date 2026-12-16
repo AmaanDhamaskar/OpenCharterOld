@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T51-agent-exit |
 | Base | milestone/M3 |
-| Depends on | T16, T38, T43, T45, T46, T47, T48, T49, T50, T70 |
+| Depends on | T16, T38, T43, T45, T46, T47, T48, T49, T50, T70, T73 |
 | Requirements | AG-1, AG-2, AG-3, AG-4, AG-5, AG-6, AG-7, AG-8, AG-9, EQ-14, EQ-16 |
 | Security-sensitive | yes |
 
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Repeat the exit evidence on the integrated head during milestone review.
 
 - todo — Also depends on M3-T70. Runs 49704141062 and 49711242237 both failed at the persisted holdings test line 536 when navigation destroyed the context of page.evaluate. The first later passed unchanged. Isolate this repeated browser failure before M3 exit.
+
+- todo — Also depends on M3-T73. Verify overlapping schedule and event transactions after both producers land.

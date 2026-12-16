@@ -6,17 +6,17 @@
 | State | todo |
 | Branch | task/M3-T31-agent-schedules |
 | Base | milestone/M3 |
-| Depends on | T30, T68 |
+| Depends on | T30, T68, T71 |
 | Requirements | AG-3, AG-6, AG-9, AG-10 |
 | Security-sensitive | yes |
 
 ## Goal
 
-Schedule record integrity and Compliance sweeps and coalesce relevant record changes into bounded work.
+Dispatch due record-integrity and Compliance sweeps from a current T71 enrollment.
 
 ## Scope
 
-Migration 04700, database and race tests and docs/sweep-schedules.md. Use supported pg_cron scheduling and T30 job contracts. No external calls or finding implementation.
+Migration 04700, rollback tests and docs/sweep-schedules.md. Use supported pg_cron scheduling and T30 job contracts. No external calls or finding implementation.
 
 ## May touch
 
@@ -28,8 +28,8 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
-- [ ] Create RLS-tested company-scoped sweep_schedules with admin-only explicit enrollment, valid workspace and current authority. Support pause, cadence and bounded UTC dispatch. Hook relevant Equity postings, evidence and obligation changes transactionally. Handle duplicate events, missed ticks and scheduled versus event overlap. Keep targets scoped and content-free. No global service data reads exposed to users.
-- [ ] Test every role and operation, concurrent scheduling, no activation before enrollment, privilege exclusion, disabled or revoked scope and cross-tenant event isolation. Exercise actual scheduling function in disposable database and document extension availability, degraded behavior and activation.
+- [ ] Implement bounded UTC tick dispatch using the authorized T71 schedule and T30 queue. Bind each run to an exact enrollment, verified active grant and scoped workspace. Support missed ticks and idempotent dispatch, with a shared private enqueue path suitable for T72. Never expose global service data to users.
+- [ ] Exercise real dispatch, cross-company isolation, duplicate ticks, pause, invalid authorization, failed enqueue and retries in disposable database tests. Test RLS by role and operation for new storage. Document pg_cron availability, degraded behavior and activation. T72 owns record triggers and T73 owns synchronized race tests.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
 - [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
 
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Make both scheduled and relevant-event detection durable.
 
 - todo — Also depends on M3-T68. The user session may end before the worker resumes. A committed decision must be recoverable independently of the browser. Keep the effect behind the exact T15 approval.
+
+- todo — Also depends on M3-T71. Separate schedule control and RLS from dispatch so the authority model receives its own review.
