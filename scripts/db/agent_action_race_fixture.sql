@@ -2,20 +2,20 @@
 create schema action_race;
 revoke all on schema action_race from public, anon, authenticated, service_role;
 
-create table action_race.cases (
-  company_id uuid not null references public.companies (id) check (company_id = md5('tenant')::uuid),
-  name text not null,
-  obligation_id uuid not null,
-  run_id uuid not null,
-  action_id uuid not null,
-  review_id uuid not null,
-  decision_id uuid,
-  primary key (company_id, name)
-);
-alter table action_race.cases enable row level security;
+-- Derive case IDs from the real, tenant-bound action journals.
+create view action_race.cases with (security_invoker = true) as
+select a.company_id, fixture.name, a.obligation_id, a.run_id, a.id as action_id,
+  r.id as review_id, d.id as decision_id
+from (values ('repeat'), ('human'), ('rejected'), ('expiry'), ('revoked')) as fixture(name)
+join opencharter_private.agent_actions as a
+  on a.company_id = md5('tenant')::uuid and a.obligation_id = md5(fixture.name || '-obligation')::uuid
+join opencharter_private.agent_action_reviews as r
+  on r.company_id = a.company_id and r.action_id = a.id
+left join opencharter_private.agent_action_decisions as d
+  on d.company_id = a.company_id and d.action_id = a.id and d.review_id = r.id;
 revoke all on action_race.cases from public, anon, authenticated, service_role;
 
-do $
+do $fixture_access$
 declare
   caller text;
 begin
@@ -29,7 +29,7 @@ begin
     reset role;
   end loop;
 end;
-$;
+$fixture_access$;
 
 insert into auth.users (id, email_confirmed_at) values (md5('closer')::uuid, now());
 insert into auth.sessions (id, user_id) values (md5('closer-session')::uuid, md5('closer')::uuid);
@@ -85,7 +85,6 @@ declare
   run_id uuid;
   action_id uuid;
   review_id uuid;
-  decision_id uuid;
   expiry timestamptz;
 begin
   perform set_config('request.jwt.claims', action_race.claims('admin')::text, true);
@@ -112,10 +111,10 @@ begin
       (company_id, action_id, actor_id, membership_id, membership_updated_at, session_id, reviewed_at)
     values (tenant, action_id, approver, md5('admin-grant')::uuid, grant_version, md5('admin-session')::uuid,
       expiry - interval '2 minutes') returning r.id into strict review_id;
-    insert into opencharter_private.agent_action_decisions as d
+    insert into opencharter_private.agent_action_decisions
       (company_id, action_id, review_id, decided_by, decision, decided_at)
     values (tenant, action_id, review_id, approver, 'approve',
-      expiry - interval '1 minute') returning d.id into strict decision_id;
+      expiry - interval '1 minute');
   else
     set local role service_role;
     select a.action_id into strict action_id from public.propose_obligation_closure(tenant, proposer,
@@ -127,11 +126,9 @@ begin
       action_id) ->> 'review_id')::uuid;
     reset role;
     if p_name <> 'rejected' then
-      decision_id := action_race.decide(action_id, review_id, 'approve');
+      perform action_race.decide(action_id, review_id, 'approve');
     end if;
   end if;
-
-  insert into action_race.cases values (tenant, p_name, target, run_id, action_id, review_id, decision_id);
 end;
 $$;
 
