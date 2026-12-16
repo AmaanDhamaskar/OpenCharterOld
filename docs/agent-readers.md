@@ -14,8 +14,10 @@ terminal run cannot release evidence.
   revision when building the readers. The actual call can set a civil cutoff.
   Identify holders and classes from authorized UI or worker context. The bound
   Equity reader uses RLS and verifies every page, the complete immutable
-  revision and the exact live grant. The skill uses Equity's deterministic
-  totals and derives citations from the verified rows.
+  revision and the exact live grant. After the final head and membership
+  confirmation, the worker rechecks the exact run under the same deadline and
+  cancellation signal before releasing the snapshot. The skill uses Equity's
+  deterministic totals and derives citations from the verified rows.
   [Ledger answers](agent-ledger-answers.md)
 - For `answerVaultQuestion`, pass `vaultReaders` and the bound grant. Supply
   the worker's configured company key wrapper when creating the readers. The

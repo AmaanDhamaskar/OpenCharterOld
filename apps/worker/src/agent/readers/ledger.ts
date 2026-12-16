@@ -120,12 +120,15 @@ export function createAgentLedgerReader(
             verifyBearer: () => checkRun(readSignal),
           };
         },
-        ({ snapshot, selection }) => ({
-          snapshot,
-          selection,
-          complete: true,
-          asOf,
-        }),
+        async ({ snapshot, selection }, { signal: readSignal }) => {
+          await checkRun(readSignal);
+          return {
+            snapshot,
+            selection,
+            complete: true,
+            asOf,
+          };
+        },
         signal,
       );
     } catch (error) {

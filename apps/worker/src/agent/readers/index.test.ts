@@ -103,7 +103,8 @@ async function equityFixture(
     | "duplicate"
     | "omit"
     | "cancel"
-    | "end",
+    | "end"
+    | "end_during_final_confirmation",
 ) {
   const rows = lumenRows();
   const controller = new AbortController();
@@ -117,7 +118,9 @@ async function equityFixture(
     }),
   ).toString("base64url")}.fixture`;
   let pages = 0;
+  let heads = 0;
   let requests = 0;
+  let runEnded = false;
   const server = createServer(async (request, response) => {
     requests++;
     const send = (body: unknown, status = 200) => {
@@ -159,7 +162,7 @@ async function equityFixture(
           run_id: runId,
           workspace_scope: run.workspace,
           task: run.task,
-          status: change === "end" && pages ? "cancelled" : "running",
+          status: runEnded ? "cancelled" : "running",
           created_at: "2026-12-01T00:00:00Z",
         },
       ]);
@@ -181,6 +184,10 @@ async function equityFixture(
       url.pathname === "/rest/v1/memberships" &&
       query.get("user_id") === `eq.${run.userId}`
     ) {
+      // Core confirms the head and membership on both sides of the run check.
+      if (change === "end_during_final_confirmation" && heads === 3) {
+        runEnded = true;
+      }
       const current = {
         ...membership,
         ...(change === "grant" &&
@@ -198,6 +205,7 @@ async function equityFixture(
       return;
     }
     if (query.get("limit") === "1") {
+      heads++;
       const last = rows.at(-1)!;
       const advanced =
         change === "revision" || (change === "late_revision" && pages);
@@ -222,6 +230,7 @@ async function equityFixture(
       return;
     }
     pages++;
+    if (change === "end") runEnded = true;
     if (change === "cancel") controller.abort("private reason");
     const results =
       change === "omit"
@@ -305,6 +314,7 @@ test.each([
   ["omit", "incomplete", 1],
   ["cancel", "incomplete", 1],
   ["end", "denied", 1],
+  ["end_during_final_confirmation", "denied", 1],
 ] as const)("withholds evidence after %s", async (change, status, pages) => {
   const f = await equityFixture(change);
   const result = await answerLedger(
