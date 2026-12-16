@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 24da25d. Treat usage validation exceptions as invalid for settlement and local halt. Contain result access and check cancellation and deadline last, with regressions.
 
 - in_review — PR #274 at 72fa5de. Hosted run 49702323408 passed. Independent review assigned. Round 2 covers unreadable usage, local halt and last-moment result cancellation.
+
+- in_review — APPROVE. Hosted run 49702323408 passed. Round 2 approved. Unreadable usage triggers invalid settlement and a local halt. The guard checks the deadline and cancellation after reading the result. T62 binds the production RPCs.
