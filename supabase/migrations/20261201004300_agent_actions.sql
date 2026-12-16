@@ -22,7 +22,6 @@ create table opencharter_private.agent_actions (
   foreign key (company_id, run_id) references opencharter_private.agent_runs (company_id, id),
   foreign key (company_id, membership_id)
     references opencharter_private.used_membership_ids (company_id, id),
-  foreign key (company_id, obligation_id) references public.obligations (company_id, id),
   foreign key (company_id, evidence_document_id) references public.documents (company_id, id),
   foreign key (company_id, evidence_document_version_id)
     references public.document_versions (company_id, id)
@@ -78,6 +77,8 @@ begin
     raise exception 'Invalid closure proposal selection' using errcode = '22023';
   end if;
 
+  -- The obligation's own history guard retains the checked row. Keep its
+  -- existing deletion and truncation guards authoritative for retention.
   target := opencharter_private.lock_open_obligation(
     p_company_id, p_obligation_id, p_obligation_revision
   );
