@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T21-google-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T54. T06 configures run limits. T09 requires independent worst-case billing evidence for a single provider attempt.
 
 - in_progress — Use prepared turns, guarded transport, exact usage decoding, private invocation and verified ceilings. Preserve billing evidence independently of response validation. Deny unsupported schema shapes before dispatch.
+
+- in_review — PR #267 at 9de817a. Hosted run 49688400505 passed. Independent review assigned. Verify Google safety states, exact cached and hidden usage, supported schemas and one-shot billing.
