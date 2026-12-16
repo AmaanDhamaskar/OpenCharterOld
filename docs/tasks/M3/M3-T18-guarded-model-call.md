@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T18-guarded-model-call |
 | Base | milestone/M3 |
 | Depends on | T10, T12, T54 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Make billing enforcement independent of the graph and provider.
 
 - todo — Also depends on M3-T54. T06 configures run limits. T09 requires independent worst-case billing evidence for a single provider attempt.
+
+- in_progress — Implement the T10 reservation and settlement protocol against an injected private database interface with exact receipt validation. T62 supplies authenticated HTTP. Map invalid reports to halted, preserve usage on denied output and require T54 evidence.
