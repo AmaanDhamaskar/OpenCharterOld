@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T16-action-races |
 | Base | milestone/M3 |
 | Depends on | T15 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #284 at 9e5d2b8. Hosted run 49711242237 passed. Independent review assigned. Round 1 checks real competition, rollback, expiry and revocation. The unchanged rerun passed including the T70 browser case.
 
 - in_review — APPROVE. Hosted run 49711242237 passed. Round 1 approved. Competing workers committed one closure and receipt. Rejection, expiry and revocation blocked execution. T67 to document GNU timeout.
+
+- done — PR #284 squash-merged at b376658. Round 1 approved. Competing workers committed one closure and receipt. Rejection, expiry and revocation blocked execution. T67 to document GNU timeout.
