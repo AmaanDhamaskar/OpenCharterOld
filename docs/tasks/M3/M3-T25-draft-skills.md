@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T25-draft-skills |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T12 |
@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at f77b253. Require the active issued grant on each source. Keep denied evidence out of drafts, mark gaps and test both directions of cross-task access.
 
 - changes_requested — Executor resumed on PR #268 at 5d1c88b after the workspace interruption. Verify hosted checks before independent review.
+
+- in_review — PR #268 at 5d1c88b. Hosted run 49691862014 passed. Independent review assigned. Round 2 verifies exact grant checks for each source and cross-task denials in the same workspace.
