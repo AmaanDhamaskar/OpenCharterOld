@@ -56,13 +56,20 @@ type Row = AgentJournalReceipt & { envelope: PreparedAgentEvent["envelope"] };
 const cleanups: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const close of cleanups.splice(0)) await close();
   vi.unstubAllEnvs();
 });
 
-function reply(response: ServerResponse, status: number, body: unknown) {
+function reply(
+  response: ServerResponse,
+  status: number,
+  body: unknown,
+  transform?: (json: string) => string,
+) {
   response.writeHead(status, { "Content-Type": "application/json" });
-  response.end(JSON.stringify(body));
+  const json = JSON.stringify(body);
+  response.end(transform ? transform(json) : json);
 }
 
 async function fixture(timeoutMs?: number) {
@@ -82,6 +89,8 @@ async function fixture(timeoutMs?: number) {
     uncommitted: false,
     changedReceipt: false,
     transformPage: (page: Row[]) => page,
+    transformReceiptJson: (json: string) => json,
+    transformHistoryJson: (json: string) => json,
     appends: 0,
     authReads: 0,
   };
@@ -128,10 +137,12 @@ async function fixture(timeoutMs?: number) {
       const page = rows
         .filter(({ sequence }) => sequence > after)
         .slice(0, args.p_limit);
+      if (after === maxSequence) return reply(response, 200, page);
       return reply(
         response,
         200,
-        after === maxSequence ? page : state.transformPage(page),
+        state.transformPage(page),
+        state.transformHistoryJson,
       );
     }
     if (request.url !== "/rest/v1/rpc/append_agent_run_event") {
@@ -173,14 +184,15 @@ async function fixture(timeoutMs?: number) {
       purpose: saved.purpose,
       created_at: saved.created_at,
     };
-    return reply(response, 200, [
-      {
-        ...receipt,
-        created_at: state.changedReceipt
-          ? "2026-12-01T00:00:00.000003+00:00"
-          : receipt.created_at,
-      },
-    ]);
+    const createdTime = state.changedReceipt
+      ? "2026-12-01T00:00:00.000003+00:00"
+      : receipt.created_at;
+    return reply(
+      response,
+      200,
+      [{ ...receipt, created_at: createdTime }],
+      state.transformReceiptJson,
+    );
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -299,6 +311,69 @@ describe("interactive agent journal", () => {
         code: "unavailable",
       });
       expect(state.appends).toBe(1);
+    },
+  );
+
+  it.each([
+    ["duplicate members", '"sequence":2,"sequence":1'],
+    ["escaped duplicate members", '"sequ\\u0065nce":2,"sequence":1'],
+    ["a rounded fraction", '"sequence":1.00000000000000001'],
+    ["a rounded exponent", '"sequence":100000000000000001e-17'],
+  ])("rejects %s in receipts and history", async (_description, sequence) => {
+    const { journal, rows, state } = await fixture();
+    const event = await journal.prepare(session, input, plaintext, signal());
+    const corrupt = (json: string) => json.replace('"sequence":1', sequence);
+    state.transformReceiptJson = corrupt;
+    const appending = journal.append(session, event, signal());
+    await expect(appending).rejects.toMatchObject({ code: "unavailable" });
+    expect(rows).toHaveLength(1);
+
+    state.transformHistoryJson = corrupt;
+    await expect(
+      journal.read(session, [reference(event)], signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+  });
+
+  it("rejects duplicate members in a nested history envelope", async () => {
+    const { journal, state } = await fixture();
+    const event = await journal.prepare(session, input, plaintext, signal());
+    await journal.append(session, event, signal());
+    state.transformHistoryJson = (json) =>
+      json.replace('"formatVersion":1', '"formatVersion":2,"formatVersion":1');
+    await expect(
+      journal.read(session, [reference(event)], signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+  });
+
+  it.each(["timeout", "denied"] as const)(
+    "sends no append when serialization causes %s",
+    async (code) => {
+      const { journal, state } = await fixture();
+      const event = await journal.prepare(session, input, plaintext, signal());
+      const monotonicClock = vi.spyOn(performance, "now").mockReturnValue(0);
+      const now = Date.now();
+      const wallClock = vi.spyOn(Date, "now").mockReturnValue(now);
+      const stringify = JSON.stringify;
+      let serialized = false;
+      vi.spyOn(JSON, "stringify").mockImplementation((...args) => {
+        const json = stringify(...args);
+        const [value] = args;
+        if (
+          typeof value === "object" &&
+          value !== null &&
+          Object.hasOwn(value, "p_envelope")
+        ) {
+          serialized = true;
+          if (code === "timeout") monotonicClock.mockReturnValue(10_001);
+          else wallClock.mockReturnValue(4_000_000_000_000);
+        }
+        return json;
+      });
+
+      const appending = journal.append(session, event, signal());
+      await expect(appending).rejects.toMatchObject({ code });
+      expect(serialized).toBe(true);
+      expect(state.appends).toBe(0);
     },
   );
 

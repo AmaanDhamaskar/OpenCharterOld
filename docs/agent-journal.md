@@ -39,8 +39,10 @@ returned plaintext buffers and clear them after use.
 2. Keep the returned sealed record in the trusted caller's durable recovery
    state before calling `append`. Treat this record as private. Keep the
    user's access token, company key and original plaintext out of recovery
-   state. The worker checks the seal before dispatch and accepts a receipt only
-   after a separate read returns the same event, ciphertext and creation time.
+   state. The worker checks the seal, then checks bearer expiry and the
+   operation deadline again after serializing the request and before opening
+   the connection. A receipt is accepted only after a separate read returns
+   the same event, ciphertext and creation time.
 3. After an ambiguous response or a process crash, retry the same sealed record
    under the same live grant. For a terminal run or read-only recovery, call
    `confirm` with the same sealed record. It checks that this exact event is
@@ -53,9 +55,11 @@ returned plaintext buffers and clear them after use.
 
 Pass `read` one to four contiguous expected references from the trusted
 caller's recorded history. Each reference has `sequence`, `payloadId` and
-`purpose`. An omitted, extra or reordered row fails the entire page. The
-adapter uses the caller's expected purpose and payload ID with the verified
-company and run to authenticate each payload. A fresh exact grant check
+`purpose`. An omitted, extra or reordered row fails the entire page. The worker
+rejects duplicate JSON members at any level in RPC receipts and history. It
+checks that each wire number is written as a safe decimal integer before
+parsing. The adapter uses the caller's expected purpose and payload ID with the
+verified company and run to authenticate each payload. A fresh exact grant check
 precedes returning plaintext. The server caller checks current source
 permissions before using the contents or disclosing them to a user.
 

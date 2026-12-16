@@ -237,6 +237,7 @@ export function createAgentJournal({
       { ...session.args, p_after_sequence: sequence, p_limit: limit },
       limit,
       activity.signal,
+      session.check,
     );
     session.check();
     return rows;
@@ -382,6 +383,7 @@ export function createAgentJournal({
           },
           1,
           activity.signal,
+          session.check,
         );
         session.check();
         if (rows.length !== 1) throw new Error();

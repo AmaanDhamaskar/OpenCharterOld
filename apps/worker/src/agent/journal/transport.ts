@@ -10,6 +10,7 @@ import {
   isServiceCredential,
   jwtPayload,
 } from "../../holder-replay/transport.ts";
+import { decodeIntegerRpcJson } from "./rpc-json.ts";
 import { maxCiphertextChars, maxPageSize } from "./schema.ts";
 
 const rowLimit = maxCiphertextChars + 1024;
@@ -73,7 +74,7 @@ async function readRows(response: IncomingMessage, limit: number) {
     throw new Error();
   }
 
-  const rows: unknown = JSON.parse(utf8.decode(bytes.subarray(0, size)));
+  const rows = decodeIntegerRpcJson(utf8.decode(bytes.subarray(0, size)));
   if (!Array.isArray(rows)) throw new Error();
   const contentRange = rows.length === 0 ? "*" : `0-${rows.length - 1}`;
   if (
@@ -140,6 +141,7 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
       args: object,
       maxRows: number,
       signal: AbortSignal,
+      checkAuthority: () => void,
     ) {
       if (maxRows < 1 || maxRows > maxPageSize) throw new Error();
       const url = new URL(`/rest/v1/rpc/${procedures[operation]}`, origin);
@@ -152,8 +154,8 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
       ) {
         throw new Error();
       }
-      signal.throwIfAborted();
       const send = url.protocol === "https:" ? requestHttps : requestHttp;
+      checkAuthority();
       const outgoing = send(url, {
         method: "POST",
         agent: false,
