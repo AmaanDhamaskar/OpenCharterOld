@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #261 at ff1d17c. Hosted run 49678855269 passed. Independent review assigned. Review engine-only answers, exact citations, date selection and incomplete reads.
 
 - changes_requested — Round 1 on PR #261. Cited rows can omit replay dependencies. The former bridge holder has a verified zero balance. Fix 1 queued for the next free executor.
+
+- changes_requested — Fix 1 assigned at ff1d17c. Check replay of cited records with the original Equity engine at the cutoff. Verify zero outstanding for a known stakeholder after the final repurchase, with before and after tests and no arithmetic outside Equity.
