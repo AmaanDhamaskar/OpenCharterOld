@@ -125,6 +125,9 @@ async function fixture(timeoutMs?: number) {
     }
 
     state.rpcRequests++;
+    if (request.url === "/rest/v1/rpc/read_agent_run_manifest") {
+      state.manifestReads++;
+    }
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
     const raw = Buffer.concat(chunks).toString("utf8");
@@ -151,7 +154,6 @@ async function fixture(timeoutMs?: number) {
     }
 
     if (request.url === "/rest/v1/rpc/read_agent_run_manifest") {
-      state.manifestReads++;
       const head = rows.length;
       const after = args.p_after_sequence;
       const through = args.p_through_sequence ?? head;
@@ -724,6 +726,7 @@ describe("agent journal recovery", () => {
   it("rejects incomplete and substituted descriptors", async () => {
     const { journal, options, state } = await fixture();
     await appendHistory(journal, 5);
+    state.historyReads = 0;
     const fresh = createAgentJournal(options)!;
     const mutations = [
       () => [],
@@ -777,6 +780,7 @@ describe("agent journal recovery", () => {
   it("rejects a self-consistent but truncated prefix", async () => {
     const { journal, options, state } = await fixture();
     await appendHistory(journal, 2);
+    state.historyReads = 0;
     state.transformManifest = (page) =>
       state.manifestReads === 1
         ? [
