@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T24-agent-vault-answers |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T12 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Preserve the audited source chain from M1.
 
 - in_progress — Implement authorized exact version and occurrence citations with live post-read checks. Keep untrusted source text and human corrections distinct.
+
+- in_review — PR #264 at 8b325c2. Hosted run 49681492222 passed. Independent review assigned. Verify page and occurrence bindings, reviewed corrections, scope changes and incomplete search handling.
