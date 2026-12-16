@@ -53,3 +53,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #285 at 98a7fe7. Hosted run 49715221705 passed. Independent review assigned. Round 1 covers all four mocked routes, budget and authorization checks and privacy during initial and resumed dispatch.
 
 - changes_requested — Round 1 on PR #285. An exported factory exposes the invokable attempt. The local usage halt is limited to one route.
+
+- changes_requested — Fix 1 assigned at 98a7fe7. Remove alternate dispatch through injectable public guards. Require real authenticated T18/T62 before provider I/O. Share the fallback halt across routes and schema instances for the same run. May also touch worker budget and narrow import-boundary enforcement with tests preserving prior protections.
