@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T65-compliance-reader |
 | Base | milestone/M3 |
 | Depends on | T17, T34 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Give Compliance its own bounded reader before composing the Equity and vault tools.
+
+- in_progress — Build the bounded manual-obligation reader for T36. Use only the live original grant, explicit company and current revision. Return verified facts or an explicit gap.
