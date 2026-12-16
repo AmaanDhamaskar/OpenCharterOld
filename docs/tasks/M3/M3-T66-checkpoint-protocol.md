@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T66-checkpoint-protocol |
 | Base | milestone/M3 |
 | Depends on | T01, T52 |
@@ -66,3 +66,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #279 at 41b815d. Hosted run 49718758992 passed. Independent review assigned. Round 4 reviews the immutable ordered completion batch, its replay and previously verified dispatch safeguards.
 
 - in_review — APPROVE. Hosted run 49718758992 passed. Round 4 approved. A durable decision is delivered only to the exact paused task and completion retries must match the full batch. T74 and T27 bind and serialize recovery.
+
+- done — PR #279 squash-merged at 11dd230. Round 4 approved. A durable decision is delivered only to the exact paused task and completion retries must match the full batch. T74 and T27 bind and serialize recovery.
