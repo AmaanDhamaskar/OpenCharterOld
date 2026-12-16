@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T62-budget-rpc |
 | Base | milestone/M3 |
 | Depends on | T10, T17, T18, T60 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #280 at fb48cf4. Hosted run 49706814312 passed. Independent review assigned. Verify real T10 receipt compatibility, live authority, definitive settlement and no provider I/O on ambiguous retries.
 
 - in_review — APPROVE. Hosted run 49706814312 passed. Round 1 approved. Production adapter rechecks live actor and exact committed reservation before dispatch and settlement before output. Loopback tests covered lost or ambiguous replies.
+
+- done — PR #280 squash-merged at 7f17099. Round 1 approved. Production adapter rechecks live actor and exact committed reservation before dispatch and settlement before output. Loopback tests covered lost or ambiguous replies.
