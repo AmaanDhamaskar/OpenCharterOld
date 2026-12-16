@@ -1,14 +1,35 @@
 -- These fixtures live only in the disposable PostgreSQL harness.
 create schema action_race;
+revoke all on schema action_race from public, anon, authenticated, service_role;
 
 create table action_race.cases (
-  name text primary key,
+  company_id uuid not null references public.companies (id) check (company_id = md5('tenant')::uuid),
+  name text not null,
   obligation_id uuid not null,
   run_id uuid not null,
   action_id uuid not null,
   review_id uuid not null,
-  decision_id uuid
+  decision_id uuid,
+  primary key (company_id, name)
 );
+alter table action_race.cases enable row level security;
+revoke all on action_race.cases from public, anon, authenticated, service_role;
+
+do $
+declare
+  caller text;
+begin
+  foreach caller in array array['anon', 'authenticated', 'service_role'] loop
+    execute format('set local role %I', caller);
+    begin
+      perform name from action_race.cases;
+      raise exception 'Fixture data must remain private';
+    exception when insufficient_privilege then null;
+    end;
+    reset role;
+  end loop;
+end;
+$;
 
 insert into auth.users (id, email_confirmed_at) values (md5('closer')::uuid, now());
 insert into auth.sessions (id, user_id) values (md5('closer-session')::uuid, md5('closer')::uuid);
@@ -110,7 +131,7 @@ begin
     end if;
   end if;
 
-  insert into action_race.cases values (p_name, target, run_id, action_id, review_id, decision_id);
+  insert into action_race.cases values (tenant, p_name, target, run_id, action_id, review_id, decision_id);
 end;
 $$;
 
@@ -120,9 +141,9 @@ declare
   fixture action_race.cases;
   receipt jsonb;
 begin
-  select * into strict fixture from action_race.cases where name = p_name;
+  select * into strict fixture from action_race.cases where company_id = md5('tenant')::uuid and name = p_name;
   set local role service_role;
-  receipt := public.execute_obligation_closure(md5('tenant')::uuid, fixture.run_id, fixture.action_id,
+  receipt := public.execute_obligation_closure(fixture.company_id, fixture.run_id, fixture.action_id,
     coalesce(p_decision, fixture.decision_id));
   reset role;
   return receipt;
