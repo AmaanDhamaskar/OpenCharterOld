@@ -44,11 +44,11 @@ const completionSchema = z.object({
         "tool_calls",
         "function_call",
       ]),
-      message: z.unknown(),
+      message: z.unknown().optional(),
       delta: z.never().optional(),
     }),
   ]),
-  usage: z.unknown(),
+  usage: z.unknown().optional(),
 });
 
 const assistantMessageSchema = z.strictObject({

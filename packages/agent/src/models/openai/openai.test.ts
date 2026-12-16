@@ -256,8 +256,8 @@ describe("OpenAI chat over guarded transport", () => {
       charge: { inputTokens: 20, outputTokens: 9, costUsdMicros: 38 },
     });
 
-    expect(wire.resolve4.mock.calls).toEqual([[host]]);
-    expect(wire.resolve6.mock.calls).toEqual([[host]]);
+    expect(wire.resolve4.mock.calls).toEqual([[host + "."]]);
+    expect(wire.resolve6.mock.calls).toEqual([[host + "."]]);
     expect(wire.request).toHaveBeenCalledTimes(1);
     expect(wire.request.mock.calls[0][0]).toMatchObject({
       hostname: address,
