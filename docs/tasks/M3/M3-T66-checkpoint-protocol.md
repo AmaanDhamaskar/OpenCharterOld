@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T66-checkpoint-protocol |
 | Base | milestone/M3 |
 | Depends on | T01, T52 |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 6d8f42c. Restrict resume delivery to the exact paused task before node dispatch. Exercise real graph recovery from failed sibling append. Keep the durable decision, replay and single-task checks.
 
 - in_review — PR #279 at 24dfa1c. Hosted run 49714513072 passed. Independent review assigned. Round 3 checks task-specific delivery during recovery after a failed sibling append.
+
+- changes_requested — Round 3 on PR #279. Reordering the resume entry lets conflicting output evade duplicate detection. Rewrite required.
