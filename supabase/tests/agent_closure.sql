@@ -22,7 +22,7 @@ create function pg_temp.execute_closure_fixture_denied(p_sql text, p_code text, 
 returns void language plpgsql as $$
 begin
   execute p_sql;
-  raise exception 'Agent closure unexpectedly succeeded: %', p_label;
+  raise exception 'Agent closure unexpectedly succeeded: %', p_label using errcode = 'OC014';
 exception when others then
   if sqlstate <> p_code then
     raise exception 'Agent closure test failed: % (expected %, got %)', p_label, p_code, sqlstate;
@@ -108,7 +108,7 @@ create function pg_temp.fail_closure_audit()
 returns trigger language plpgsql as $$
 begin
   if current_setting('opencharter.closure_audit_failure', true) = 'on' then
-    raise exception 'Fictional audit write failure';
+    raise exception 'Fictional audit write failure' using errcode = 'OC016';
   end if;
   return new;
 end;
@@ -117,7 +117,8 @@ $$;
 create trigger closure_test_audit_failure before insert on public.audit_log
 for each row when (new.action = 'agent.action.execute') execute function pg_temp.fail_closure_audit();
 
-do $$
+do $
+<<fixture>>
 declare
   home uuid := pg_temp.execute_closure_fixture_id('home');
   foreign_company uuid := pg_temp.execute_closure_fixture_id('foreign');
@@ -302,7 +303,7 @@ begin
   -- A failed audit must roll back the preceding receipt, record and event.
   perform set_config('opencharter.closure_audit_failure', 'on', true);
   set local role service_role;
-  perform pg_temp.execute_closure_fixture_denied(sql, 'P0001', 'injected audit rollback');
+  perform pg_temp.execute_closure_fixture_denied(sql, 'OC016', 'injected audit rollback');
   set local role none;
   perform set_config('opencharter.closure_audit_failure', 'off', true);
   perform pg_temp.execute_closure_fixture_assert(
@@ -349,8 +350,8 @@ begin
     from public.audit_log as l where l.company_id = home and l.action = 'agent.action.execute'
       and l.resource_type = 'agent_action' and l.resource_id = action_id), 'one audit with the exact execution identity');
   perform pg_temp.execute_closure_fixture_assert((select count(*) = 1 and bool_and(
-    e.id = (receipt ->> 'execution_id')::uuid and e.executed_at = executed_at)
-    from opencharter_private.agent_action_executions as e where e.company_id = home and e.action_id = action_id),
+    e.id = (receipt ->> 'execution_id')::uuid and e.executed_at = fixture.executed_at)
+    from opencharter_private.agent_action_executions as e where e.company_id = home and e.action_id = fixture.action_id),
     'one immutable execution record');
   perform pg_temp.execute_closure_fixture_assert((select count(*) = 1 and bool_and(
     e.created_by = admin_id and e.payload #>> '{source,document_version_id}' = newer::text)
