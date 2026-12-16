@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T59-journal-manifest |
 | Base | milestone/M3 |
 | Depends on | T08, T10 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — The T08 encrypted event reader cannot establish the last expected sequence after process loss. T17 requires independently verified descriptors for omission checks.
+
+- in_progress — Exclusive migration 04250 for interactive journal recovery. Reuse T08 authority checks and verify snapshot consistency, paging and rollback. No reset, drop or truncate.
