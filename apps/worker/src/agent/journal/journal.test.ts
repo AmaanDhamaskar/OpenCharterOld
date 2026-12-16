@@ -4,11 +4,18 @@ import { loadMasterKey, type WrappedCompanyKey } from "@opencharter/signing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createAgentJournal,
+  maxPlaintextBytes,
   type AgentJournalReceipt,
   type AgentJournalSession,
   type PreparedAgentEvent,
 } from "./index.ts";
-import { maxSequence, rowSchema, sequenceBytes } from "./schema.ts";
+import * as rpcJson from "./rpc-json.ts";
+import {
+  manifestPageSchema,
+  maxSequence,
+  rowSchema,
+  sequenceBytes,
+} from "./schema.ts";
 
 const companyId = "00000000-0000-4000-8000-000000000001";
 const actorId = "00000000-0000-4000-8000-000000000002";
@@ -53,6 +60,7 @@ const session: AgentJournalSession = {
 };
 
 type Row = AgentJournalReceipt & { envelope: PreparedAgentEvent["envelope"] };
+type ManifestPage = ReturnType<typeof manifestPageSchema.parse>[0];
 const cleanups: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
@@ -90,6 +98,10 @@ async function fixture(timeoutMs?: number) {
     changedReceipt: false,
     transformAuthJson: (json: string) => json,
     transformPage: (page: Row[]) => page,
+    transformManifest: (page: ManifestPage) => [page],
+    transformManifestJson: (json: string) => json,
+    manifestReads: 0,
+    historyReads: 0,
     transformReceiptJson: (json: string) => json,
     transformHistoryJson: (json: string) => json,
     appends: 0,
@@ -115,6 +127,9 @@ async function fixture(timeoutMs?: number) {
     }
 
     state.rpcRequests++;
+    if (request.url === "/rest/v1/rpc/read_agent_run_manifest") {
+      state.manifestReads++;
+    }
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
     const raw = Buffer.concat(chunks).toString("utf8");
@@ -140,12 +155,41 @@ async function fixture(timeoutMs?: number) {
       return reply(response, 403, {});
     }
 
+    if (request.url === "/rest/v1/rpc/read_agent_run_manifest") {
+      const head = rows.length;
+      const after = args.p_after_sequence;
+      const through = args.p_through_sequence ?? head;
+      const last = Math.min(through, after + args.p_limit);
+      const entries = rows
+        .slice(after, last)
+        .map(({ sequence, payload_id, purpose }) => ({
+          sequence,
+          payload_id,
+          purpose,
+        }));
+      return reply(
+        response,
+        200,
+        state.transformManifest({
+          company_id: companyId,
+          run_id: runId,
+          run_status: state.terminal ? "succeeded" : "running",
+          committed_last_sequence: head,
+          through_sequence: through,
+          next_after_sequence: last < through ? last : null,
+          entries,
+        }),
+        state.transformManifestJson,
+      );
+    }
+
     if (request.url === "/rest/v1/rpc/read_agent_run_events") {
       const after = args.p_after_sequence;
       const page = rows
         .filter(({ sequence }) => sequence > after)
         .slice(0, args.p_limit);
       if (after === maxSequence) return reply(response, 200, page);
+      state.historyReads++;
       return reply(
         response,
         200,
@@ -607,5 +651,339 @@ describe("interactive agent journal", () => {
     expect(wrapped).toHaveBeenCalledOnce();
     expect(wrapped.mock.calls[0]?.[1].aborted).toBe(true);
     expect(state.appends).toBe(0);
+  });
+});
+
+describe("agent journal recovery", () => {
+  async function appendHistory(
+    journal: NonNullable<ReturnType<typeof createAgentJournal>>,
+    count: number,
+  ) {
+    for (let sequence = 1; sequence <= count; sequence++) {
+      const purpose = sequence === 1 ? "input" : "checkpoint";
+      const event = await journal.prepare(
+        session,
+        { sequence, purpose },
+        plaintext,
+        signal(),
+      );
+      await journal.append(session, event, signal());
+    }
+  }
+
+  it("verifies empty terminal history without loading a key", async () => {
+    const { options, state, wrapped } = await fixture();
+    state.terminal = true;
+
+    await expect(
+      createAgentJournal(options)!.recover(session, signal()),
+    ).resolves.toEqual({
+      committedLastSequence: 0,
+      runStatus: "succeeded",
+      references: [],
+    });
+    expect(state.manifestReads).toBe(2);
+    expect(state.historyReads).toBe(0);
+    expect(wrapped).not.toHaveBeenCalled();
+  });
+
+  it("recovers all references after losing an append response", async () => {
+    const { journal, options, state, rows } = await fixture();
+    await appendHistory(journal, 4);
+    const checkpoint = await journal.prepare(
+      session,
+      { sequence: 5, purpose: "checkpoint" },
+      plaintext,
+      signal(),
+    );
+    state.dropAppend = true;
+    await expect(
+      journal.append(session, checkpoint, signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    state.terminal = true;
+    state.historyReads = 0;
+
+    const fresh = createAgentJournal(options)!;
+    const recovered = await fresh.recover(session, signal());
+    expect(recovered).toEqual({
+      committedLastSequence: 5,
+      runStatus: "succeeded",
+      references: rows.map(({ sequence, payload_id, purpose }) => ({
+        sequence,
+        payloadId: payload_id,
+        purpose,
+      })),
+    });
+    expect(state.manifestReads).toBe(3);
+    expect(state.historyReads).toBe(2);
+    const [loaded] = await fresh.read(
+      session,
+      recovered.references.slice(-1),
+      signal(),
+    );
+    expect(loaded.plaintext).toEqual(plaintext);
+    loaded.plaintext.fill(0);
+  });
+
+  it("stops reading a page that exceeds the remaining ciphertext allowance", async () => {
+    const { journal, options, state, rows, wrapped } = await fixture();
+    const bytes = Buffer.alloc(maxPlaintextBytes);
+    for (let sequence = 1; sequence <= 7; sequence++) {
+      const event = await journal.prepare(
+        session,
+        { sequence, purpose: "checkpoint" },
+        bytes,
+        signal(),
+      );
+      rows.push({
+        company_id: companyId,
+        run_id: runId,
+        actor_id: actorId,
+        sequence,
+        purpose: event.purpose,
+        payload_id: event.payloadId,
+        envelope: event.envelope,
+        created_at: createdAt,
+      });
+    }
+    wrapped.mockClear();
+    const decode = vi.spyOn(rpcJson, "decodeIntegerRpcJson");
+
+    await expect(
+      createAgentJournal(options)!.recover(session, signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    expect(state.historyReads).toBe(2);
+    expect(state.manifestReads).toBe(2);
+    // Only the two manifests and the first history page reach the decoder.
+    expect(decode).toHaveBeenCalledTimes(3);
+    expect(wrapped).toHaveBeenCalledOnce();
+  }, 15_000);
+
+  it("rejects history JSON that exceeds the envelope allowance", async () => {
+    const { journal, options, state, wrapped } = await fixture();
+    await appendHistory(journal, 1);
+    state.historyReads = 0;
+    wrapped.mockClear();
+    state.transformHistoryJson = (json) => " ".repeat(1024) + json;
+
+    await expect(
+      createAgentJournal(options)!.recover(session, signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    expect(state.historyReads).toBe(1);
+    expect(wrapped).not.toHaveBeenCalled();
+  });
+
+  it("rejects incomplete and substituted descriptors", async () => {
+    const { journal, options, state } = await fixture();
+    await appendHistory(journal, 5);
+    state.historyReads = 0;
+    const fresh = createAgentJournal(options)!;
+    const mutations = [
+      () => [],
+      (page: ManifestPage) => [{ ...page, company_id: otherId }],
+      (page: ManifestPage) => [{ ...page, run_id: otherId }],
+      (page: ManifestPage) => [{ ...page, through_sequence: 4 }],
+      (page: ManifestPage) => [{ ...page, next_after_sequence: null }],
+      (page: ManifestPage) => [{ ...page, entries: page.entries.slice(1) }],
+      (page: ManifestPage) => [{ ...page, entries: page.entries.reverse() }],
+      (page: ManifestPage) => [
+        { ...page, committed_last_sequence: 257, through_sequence: 257 },
+      ],
+    ];
+    for (const mutate of mutations) {
+      state.transformManifest = mutate;
+      await expect(fresh.recover(session, signal())).rejects.toMatchObject({
+        code: "unavailable",
+      });
+    }
+    expect(state.historyReads).toBe(0);
+
+    let firstPage: ManifestPage | undefined;
+    state.transformManifest = (page) => {
+      firstPage ??= page;
+      return [firstPage];
+    };
+    await expect(fresh.recover(session, signal())).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    expect(state.historyReads).toBe(1);
+
+    state.transformManifest = (page) => {
+      return [
+        {
+          ...page,
+          entries: page.entries.map((entry) =>
+            entry.sequence === 5
+              ? { ...entry, payload_id: firstPage!.entries[0].payload_id }
+              : entry,
+          ),
+        },
+      ];
+    };
+    state.historyReads = 0;
+    await expect(fresh.recover(session, signal())).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    expect(state.historyReads).toBe(1);
+  });
+
+  it("rejects a self-consistent but truncated prefix", async () => {
+    const { journal, options, state } = await fixture();
+    await appendHistory(journal, 2);
+    state.historyReads = 0;
+    state.transformManifest = (page) =>
+      state.manifestReads === 1
+        ? [
+            {
+              ...page,
+              committed_last_sequence: 1,
+              through_sequence: 1,
+              entries: page.entries.slice(0, 1),
+            },
+          ]
+        : [page];
+
+    await expect(
+      createAgentJournal(options)!.recover(session, signal()),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    expect(state.historyReads).toBe(1);
+    expect(state.manifestReads).toBe(2);
+  });
+
+  it.each([1, 5])(
+    "rejects an append during recovery of %i events",
+    async (count) => {
+      const { journal, options, state, rows } = await fixture();
+      await appendHistory(journal, count);
+      const next = await journal.prepare(
+        session,
+        { sequence: count + 1, purpose: "checkpoint" },
+        plaintext,
+        signal(),
+      );
+      state.transformPage = (page) => {
+        rows.push({
+          ...rows[0],
+          sequence: next.sequence,
+          payload_id: next.payloadId,
+          purpose: next.purpose,
+          envelope: next.envelope,
+        });
+        return page;
+      };
+      const fresh = createAgentJournal(options)!;
+
+      await expect(fresh.recover(session, signal())).rejects.toMatchObject({
+        code: "unavailable",
+      });
+      expect(state.manifestReads).toBe(2);
+      state.transformPage = (page) => page;
+      await expect(fresh.recover(session, signal())).resolves.toMatchObject({
+        committedLastSequence: count + 1,
+      });
+    },
+  );
+
+  it("rejects missing rows, swapped seals and wrong keys", async () => {
+    const { journal, options, state, companyKeys, wrapped } = await fixture();
+    await appendHistory(journal, 2);
+    const fresh = createAgentJournal(options)!;
+    const mutations = [
+      (rows: Row[]) => rows.slice(1),
+      ([first, second]: Row[]) => [
+        { ...first, envelope: second.envelope },
+        second,
+      ],
+    ];
+    for (const mutate of mutations) {
+      state.transformPage = mutate;
+      await expect(fresh.recover(session, signal())).rejects.toMatchObject({
+        code: "unavailable",
+      });
+    }
+    state.transformPage = (rows) => rows;
+    wrapped.mockResolvedValue(
+      companyKeys.wrapCompanyKey(companyId, Buffer.alloc(32, 3)),
+    );
+    await expect(fresh.recover(session, signal())).rejects.toMatchObject({
+      code: "unavailable",
+    });
+  });
+
+  it.each([
+    '"through_sequence":1,"through_sequence":0',
+    '"through_sequence":0.0',
+  ])("rejects ambiguous manifest JSON (%s)", async (replacement) => {
+    const { journal, state, wrapped } = await fixture();
+    state.transformManifestJson = (json) =>
+      json.replace('"through_sequence":0', replacement);
+
+    await expect(journal.recover(session, signal())).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    expect(state.manifestReads).toBe(1);
+    expect(wrapped).not.toHaveBeenCalled();
+  });
+
+  it("rechecks live authority after authenticating the history", async () => {
+    const { journal, options, state, wrapped } = await fixture();
+    await appendHistory(journal, 1);
+    const key = await wrapped(companyId, signal());
+    wrapped.mockImplementation(async () => {
+      state.revoked = true;
+      return key;
+    });
+
+    await expect(
+      createAgentJournal(options)!.recover(session, signal()),
+    ).rejects.toMatchObject({ code: "denied" });
+    expect(state.manifestReads).toBe(2);
+  });
+
+  it.each(["timeout", "denied"] as const)(
+    "withholds the result when final manifest validation causes %s",
+    async (code) => {
+      const { journal, state } = await fixture();
+      const monotonic = vi.spyOn(performance, "now").mockReturnValue(0);
+      const wall = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+      const parse = manifestPageSchema.parse.bind(manifestPageSchema);
+      vi.spyOn(manifestPageSchema, "parse").mockImplementation((...args) => {
+        const page = parse(...args);
+        if (state.manifestReads === 2) {
+          if (code === "timeout") monotonic.mockReturnValue(10_001);
+          else wall.mockReturnValue(4_000_000_000_000);
+        }
+        return page;
+      });
+
+      await expect(journal.recover(session, signal())).rejects.toMatchObject({
+        code,
+      });
+      expect(state.manifestReads).toBe(2);
+    },
+  );
+
+  it("bounds recovery when key resolution stalls or is cancelled", async () => {
+    const { journal, options, state, wrapped } = await fixture();
+    await appendHistory(journal, 1);
+    const fresh = createAgentJournal({ ...options, timeoutMs: 500 })!;
+    wrapped.mockClear();
+    wrapped.mockImplementation(() => new Promise(() => {}));
+
+    await expect(fresh.recover(session, signal())).rejects.toMatchObject({
+      code: "timeout",
+    });
+    expect(wrapped.mock.calls[0]?.[1].aborted).toBe(true);
+    expect(state.manifestReads).toBe(1);
+
+    const controller = new AbortController();
+    wrapped.mockImplementation(() => {
+      controller.abort();
+      return new Promise(() => {});
+    });
+    await expect(
+      fresh.recover(session, controller.signal),
+    ).rejects.toMatchObject({ code: "cancelled" });
+    expect(state.manifestReads).toBe(2);
   });
 });

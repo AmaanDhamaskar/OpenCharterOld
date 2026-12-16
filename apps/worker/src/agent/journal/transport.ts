@@ -13,12 +13,14 @@ import {
 import { decodeIntegerRpcJson, decodeUniqueJson } from "./rpc-json.ts";
 import { maxCiphertextChars, maxPageSize } from "./schema.ts";
 
-const rowLimit = maxCiphertextChars + 1024;
+export const rowOverheadBytes = 1024;
+const rowLimit = maxCiphertextChars + rowOverheadBytes;
 const jsonType =
   /^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu;
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const procedures = {
   append: "append_agent_run_event",
+  manifest: "read_agent_run_manifest",
   read: "read_agent_run_events",
 } as const;
 
@@ -84,7 +86,7 @@ async function readRows(response: IncomingMessage, limit: number) {
   ) {
     throw new Error();
   }
-  return rows as unknown[];
+  return { rows: rows as unknown[], bodyBytes: size };
 }
 
 export function createJournalTransport(env: NodeJS.ProcessEnv) {
@@ -140,6 +142,7 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
       maxRows: number,
       signal: AbortSignal,
       checkAuthority: () => void,
+      ciphertextAllowance = maxRows * maxCiphertextChars,
     ) {
       if (maxRows < 1 || maxRows > maxPageSize) throw new Error();
       const url = new URL(`/rest/v1/rpc/${procedures[operation]}`, origin);
@@ -184,7 +187,13 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
         if (response.statusCode === 401 || response.statusCode === 403) {
           throw new AgentJournalDenied();
         }
-        const limit = operation === "append" ? 1024 : maxRows * rowLimit;
+        const limit = {
+          append: 1024,
+          manifest: 2048,
+          read:
+            Math.min(ciphertextAllowance, maxRows * maxCiphertextChars) +
+            maxRows * rowOverheadBytes,
+        }[operation];
         return await readRows(response, limit);
       } finally {
         response?.destroy();
