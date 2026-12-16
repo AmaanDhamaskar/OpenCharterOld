@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T64-vault-reader |
 | Base | milestone/M3 |
 | Depends on | T24, T63 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #282 at e618b1e. Hosted run 49711795323 passed. Independent review assigned. Round 2 checks verified gateway configuration, transaction replies and evidence filtering on all audited paths.
 
 - in_review — APPROVE. Hosted run 49711795323 passed. Round 2 approved. All four audited paths require a verified commit-only gateway. T69 checks audit persistence and T43 the browser path.
+
+- done — PR #282 squash-merged at 47ca970. Round 2 approved. All four audited paths require a verified commit-only gateway. T69 checks audit persistence and T43 the browser path.
