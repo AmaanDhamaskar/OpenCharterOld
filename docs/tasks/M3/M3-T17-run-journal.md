@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T17-run-journal |
 | Base | milestone/M3 |
 | Depends on | T08, T12 |
@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at c7bf80d. Reject ambiguous wire JSON and inexact numeric bindings with bounded checks. Recheck the bearer and deadline after serialization before opening the connection. Exercise both regressions through HTTP.
 
 - in_review — PR #263 at 2b73718. Hosted run 49685403998 passed. Independent review assigned. Round 2 checks exact wire values and final session validation before dispatch.
+
+- changes_requested — Round 2 on PR #263. Ambiguous Auth identity and expiry during receipt confirmation remain possible. Fix 2 queued for the next free executor.
