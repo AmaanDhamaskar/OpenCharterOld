@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at a01fdf1. Restrict the shared OpenAI schema subset and prove denial before dispatch on both routes for each reported case.
 
 - in_review — PR #272 at 4b9d870. Hosted run 49702452687 passed. Independent review assigned. Round 2 covers Unicode, array size and exact numeric constraints before reservation and dispatch on both routes.
+
+- in_review — APPROVE. Hosted run 49702452687 passed. Round 2 approved. OpenAI and compatible routes reject malformed Unicode, impossible required response sizes and incompatible numeric bounds before reservation.
