@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T14-action-decisions |
 | Base | milestone/M3 |
 | Depends on | T13 |
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Keep decisions separate from proposals and execution.
 
 - in_progress — Exclusive migration 04400. Require deliberate human administrator review, immutable decisions and fresh binding checks. Edited proposals remain pending. No execution.
+
+- in_review — PR #275 at cf93da8. Hosted run 49700288499 passed. Independent review assigned. Verify the exact evidence and decision binding, authority and retry handling, concurrent changes and RLS independent of grants and history triggers.
