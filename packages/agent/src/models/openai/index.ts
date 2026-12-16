@@ -160,7 +160,7 @@ export function prepareOpenAIChat<T>(
     body = JSON.stringify({
       model: route.model,
       messages,
-      n: 1,
+      n: route.provider === "openai-compatible" ? 1 : undefined,
       stream: false,
       store: false,
       max_completion_tokens: bounds.output.tokens,

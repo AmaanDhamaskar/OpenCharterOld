@@ -270,7 +270,7 @@ describe("OpenAI chat over guarded transport", () => {
     expect(JSON.parse(body)).toEqual({
       model: "fixture-chat",
       messages: preparedTurn.messages,
-      n: 1,
+      ...(provider === "openai-compatible" ? { n: 1 } : {}),
       stream: false,
       store: false,
       max_completion_tokens: 50,
@@ -379,26 +379,76 @@ describe("OpenAI chat over guarded transport", () => {
     });
   });
 
-  it("forwards overrun counts so the guard can halt the run", async () => {
-    const value = completion();
-    value.usage.prompt_tokens = 91;
-    value.usage.total_tokens = 100;
-    respondJson(value);
-    await expect(prepare().invoke()).resolves.toEqual({
-      kind: "complete",
-      usage: { ...billingUsage, inputTokens: 91, totalTokens: 100 },
-      output: { ok: false, code: "usage_overrun" },
-    });
-  });
+  it.each([1, 2])(
+    "denies output and halts T09 on excess usage with %i choices",
+    async (choiceCount) => {
+      const config = settings();
+      const attempt = prepareOpenAIChat(config, "default", turn(), schema);
+      if (attempt.kind !== "prepared") throw new Error("Expected chat");
+      const reservation = reserveModelUsage(
+        config,
+        "default",
+        attempt.evidence,
+        {
+          runInputTokens: 100,
+          runOutputTokens: 100,
+          runUsdMicros: 1000,
+          monthlyUsdMicros: 1000,
+        },
+      );
+      if (reservation.kind !== "reserved") {
+        throw new Error("Expected reservation");
+      }
 
-  it("denies missing usage and ambiguous choices", async () => {
+      const value = completion();
+      const choices = Array.from({ length: choiceCount }, (_, index) => ({
+        ...value.choices[0],
+        index,
+      }));
+      respondJson({
+        ...value,
+        choices,
+        usage: { ...value.usage, completion_tokens: 51, total_tokens: 71 },
+      });
+      const result = await attempt.invoke();
+      expect(result).toEqual({
+        kind: "complete",
+        usage: { ...billingUsage, outputTokens: 51, totalTokens: 71 },
+        output: { ok: false, code: "usage_overrun" },
+      });
+      if (result.kind !== "complete") throw new Error("Expected exact usage");
+      expect(settleModelUsage(reservation.reservation, result)).toEqual({
+        kind: "halt",
+        charge: reservation.reservation.maximum,
+        reason: "usage-overrun",
+      });
+      expect(wire.request).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("denies missing usage", async () => {
     respondJson({ ...completion(), usage: undefined });
     await expect(prepare().invoke()).resolves.toEqual({
       kind: "missing-usage",
       code: "missing_usage",
     });
+  });
+
+  it("denies multiple choices and preserves final usage", async () => {
     const value = completion();
-    respondJson({ ...value, choices: [...value.choices, ...value.choices] });
+    respondJson({
+      ...value,
+      choices: [...value.choices, { ...value.choices[0], index: 1 }],
+    });
+    await expect(prepare().invoke()).resolves.toEqual({
+      kind: "complete",
+      usage: billingUsage,
+      output: { ok: false, code: "invalid_reply" },
+    });
+  });
+
+  it("requires a final completion envelope for billing evidence", async () => {
+    respondJson({ ...completion(), object: "chat.completion.chunk" });
     await expect(prepare().invoke()).resolves.toEqual({
       kind: "ambiguous",
       code: "invalid_reply",

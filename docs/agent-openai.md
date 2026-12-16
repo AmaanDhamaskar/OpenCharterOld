@@ -18,14 +18,17 @@ and zero retries. It uses no provider SDK. The credential stays in the
 ## Protocol
 
 The request uses one non-streaming Chat Completions choice, a strict `json_schema` response
-format and `max_completion_tokens` set to the verified output ceiling. The ceiling covers
-visible and hidden tokens, including reasoning. `store: false` opts out of storage for
-distillation and evaluation when the provider supports the OpenAI flag. The deployer must
-verify the endpoint's data handling and billing for the configured model and account.
+format and `max_completion_tokens` set to the verified output ceiling. OpenAI defaults to one
+choice when `n` is omitted, as newer models require. Compatible endpoints receive `n: 1`.
+The ceiling covers visible and hidden tokens, including reasoning. `store: false` opts out
+of storage for distillation and evaluation when the provider supports the OpenAI flag. The
+deployer must verify the endpoint's data handling and billing for the configured model and account.
 
 System instructions and each ordered untrusted user envelope retain their original text and
-roles. The request disables parallel tool calls and sends no native tool declarations. Use a
-schema that describes the allowed result. For a read or draft proposal, describe the relevant
+roles. Configure a model that accepts server instructions in the `system` role. Models that
+require the `developer` role for these instructions are outside the supported dialect.
+The request disables parallel tool calls and sends no native tool declarations. Use a schema
+that describes the allowed result. For a read or draft proposal, describe the relevant
 tool intents in the trusted schema and validate the proposal with the same prepared turn's
 `parseIntent` before dispatch. The schema does not grant authority. All native tool and legacy
 function calls receive a denial.
@@ -47,8 +50,9 @@ contract cannot be verified. The adapter sends one request and has no downgrade 
 ## Usage for the budget guard
 
 - `complete` carries the exact normalized [T09 usage](agent-usage.md) from the final response and
-  an independent `output` result. Refusal, truncation, invalid output and usage overrun may all
-  carry verified counts. Apply settlement first, including its halt decision, before using output.
+  an independent `output` result. The adapter verifies billing for a final completion even if
+  its choice count, finish reason, assistant message or structured result fails validation.
+  Apply settlement first, including its halt decision on reported overruns, before using output.
 - `invalid-usage` indicates inconsistent or unsupported reported billing fields. Retain the full
   reservation and halt the run through the worker guard.
 - `missing-usage`, `timeout` and `ambiguous` retain the reservation. These include cancellation,

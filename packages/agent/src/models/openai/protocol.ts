@@ -34,22 +34,24 @@ const completionSchema = z.object({
   model: z.string().min(1),
   error: z.never().optional(),
   usageMetadata: z.never().optional(),
-  choices: z.tuple([
-    z.object({
-      index: z.literal(0),
-      finish_reason: z.enum([
-        "stop",
-        "length",
-        "content_filter",
-        "tool_calls",
-        "function_call",
-      ]),
-      message: z.unknown().optional(),
-      delta: z.never().optional(),
-    }),
-  ]),
+  choices: z.unknown().optional(),
   usage: z.unknown().optional(),
 });
+
+const singleChoiceSchema = z.tuple([
+  z.object({
+    index: z.literal(0),
+    finish_reason: z.enum([
+      "stop",
+      "length",
+      "content_filter",
+      "tool_calls",
+      "function_call",
+    ]),
+    message: z.unknown().optional(),
+    delta: z.never().optional(),
+  }),
+]);
 
 const assistantMessageSchema = z.strictObject({
   role: z.literal("assistant"),
@@ -119,10 +121,7 @@ export function decodeOpenAIReply(
   const parsed = completionSchema.safeParse(value);
   if (!parsed.success) return { kind: "ambiguous", code: "invalid_reply" };
 
-  const {
-    choices: [choice],
-    usage: rawUsage,
-  } = parsed.data;
+  const { usage: rawUsage } = parsed.data;
   if (rawUsage === undefined || rawUsage === null) {
     return { kind: "missing-usage", code: "missing_usage" };
   }
@@ -136,6 +135,11 @@ export function decodeOpenAIReply(
     return { kind: "complete", usage, ok: false, code: "usage_overrun" };
   }
 
+  const choices = singleChoiceSchema.safeParse(parsed.data.choices);
+  if (!choices.success) {
+    return { kind: "complete", usage, ok: false, code: "invalid_reply" };
+  }
+  const [choice] = choices.data;
   const assistant = assistantMessageSchema.safeParse(choice.message);
   if (choice.finish_reason !== "stop" || !assistant.success) {
     return { kind: "complete", usage, ok: false, code: "invalid_reply" };
