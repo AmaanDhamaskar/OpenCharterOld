@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #276. The protocol rejects valid equity fractions and larger review lists and admits mixed vault versions or excessive sources.
 
 - changes_requested — Fix 1 assigned at 881ab5a. Match T23 and T24 for exact fraction strings, reviewed terms, unique citations and document versions. Keep wire limits and test both final answers and drafts.
+
+- in_review — PR #276 at f1d6615. Hosted run 49705425447 passed. Independent review assigned. Round 2 verifies exact fractional answers, reviewed term counts and vault source identity across answers and drafts.
