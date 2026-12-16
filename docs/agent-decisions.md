@@ -34,7 +34,8 @@ evidence is unavailable, the database reports the action as unavailable before c
 The company-scoped journals retain the review and the decision. The decision and audit entry
 share the verified administrator and database timestamp. Direct table access is denied for
 every operation. The proposal, review, edit and decision leave the obligation and its evidence
-and event history unchanged. Effect execution is handled separately.
+and event history unchanged. Migration 04650 commits a continuation job with each decision.
+[Worker continuation](agent-decision-jobs.md)
 
 The rollback suite runs with `pnpm test:db`. This migration adds no deployment configuration
 or dependencies and uses the repository's AGPL-3.0-or-later licence.
