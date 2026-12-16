@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #264 at 8b325c2. Hosted run 49681492222 passed. Independent review assigned. Verify page and occurrence bindings, reviewed corrections, scope changes and incomplete search handling.
 
 - changes_requested — Round 1 on PR #264. Bind each source’s workspace before and after opening content. Count the continuation in the document window. Fix 1 queued for the next free executor.
+
+- changes_requested — Fix 1 assigned at 8b325c2. Require the authoritative workspace on every source before reading and before returning evidence. Bound the whole search window including the continuation and test both regressions.
