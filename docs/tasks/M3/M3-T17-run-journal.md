@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #263 at c7bf80d. Hosted run 49681415124 passed. Independent review assigned. Check verified interactive grants, scoped encryption, committed receipts and readback with expected references. T59 and T60 cover cold starts.
 
 - changes_requested — Round 1 on PR #263. Reject duplicate keys and inexact numeric bindings before parsing. Check expiry and deadline immediately before dispatch. Fix 1 queued behind T24.
+
+- changes_requested — Fix 1 assigned at c7bf80d. Reject ambiguous wire JSON and inexact numeric bindings with bounded checks. Recheck the bearer and deadline after serialization before opening the connection. Exercise both regressions through HTTP.
