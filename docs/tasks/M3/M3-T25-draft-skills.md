@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T25-draft-skills |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T12 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #268 at 5d1c88b. Hosted run 49691862014 passed. Independent review assigned. Round 2 verifies exact grant checks for each source and cross-task denials in the same workspace.
 
 - in_review — APPROVE. Hosted run 49691862014 passed. Round 2 approved. Each draft source requires the active task grant. Financing stays within confirmed terms and requires confirmation before calculation.
+
+- done — PR #268 squash-merged at 17ff6c4. Round 2 approved. Each draft source requires the active task grant. Financing stays within confirmed terms and requires confirmation before calculation.
