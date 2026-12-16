@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T25-draft-skills |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T12 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Use the verified ledger and vault evidence shapes. Keep the draft and financing proposal inert, bounded and tied to confirmed input.
 
 - in_review — PR #268 at f77b253. Hosted run 49688928992 passed. Independent review assigned. Verify exact task authority for each source, proposal semantics, citations and confirmation.
+
+- changes_requested — Round 1 on PR #268. A single task can include evidence authorized by a different task in the same workspace.
