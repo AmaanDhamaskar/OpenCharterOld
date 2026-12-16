@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T33-integrity-detector |
 | Base | milestone/M3 |
 | Depends on | T23, T24 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Executor resumed on PR #270 at 69384a5 after the workspace interruption. Verify hosted checks before independent review.
 
 - in_review — PR #270 at 69384a5. Hosted run 49691322954 passed. Independent review assigned. Verify authorized revision and evidence matching, signature distinctions, denial paths and source citations.
+
+- changes_requested — Round 1 on PR #270. Purchase amount label matching differs from the vault extractor.
