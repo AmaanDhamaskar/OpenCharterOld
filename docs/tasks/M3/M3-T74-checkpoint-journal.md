@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate encrypted persistence from T27’s graph invocation, per-run serialization across workers and graph restart proof.
 
 - in_progress — Implement authenticated encrypted storage for T66 using T17 and T60. Keep package API changes and graph serialization for T27.
+
+- in_progress — PR #291 in implementation. Verify both T60 recovery caps before committing the next checkpoint, including interleaved non-checkpoint events. May extend worker journal/index.ts narrowly to enforce the limits while preserving existing callers.
