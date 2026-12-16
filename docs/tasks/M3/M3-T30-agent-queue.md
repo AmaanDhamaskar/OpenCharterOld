@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #283 at f4062d1. Hosted run 49709147840 passed. Independent review assigned. Verify queue leasing, role-based RLS, deadlock and expiry handling, claim recovery and exact decision binding. T67 supplies concurrent CI.
 
 - changes_requested — Round 1 on PR #283. Fix 1 queued for expired fourth lease and revocation of the distinct approver after claim. Align the queue description with decision 0021.
+
+- changes_requested — Fix 1 assigned at f4062d1. Add rollback regressions for unacknowledged fourth expiry and loss of the distinct reviewer's grant. Link decision 0021 in both related docs/ARCHITECTURE.md passages.
