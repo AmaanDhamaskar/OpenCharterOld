@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T22-model-registry |
 | Base | milestone/M3 |
 | Depends on | T18, T19, T20, T21, T52, T61, T62 |
@@ -59,3 +59,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #285 at 63073d2. Hosted run 49718677051 passed. Independent review assigned. Round 2 checks the mandatory worker guard, restricted bridge, reservation proof and shared halt across all routes for the same company and run.
 
 - in_review — APPROVE. Hosted run 49718677051 passed. Round 2 approved. The worker guard is mandatory and process-local usage halts cover all model handles for a company and run, even after failed settlement.
+
+- done — PR #285 squash-merged at 45ee8c3. Round 2 approved. The worker guard is mandatory and process-local usage halts cover all model handles for a company and run, even after failed settlement.
