@@ -194,8 +194,8 @@ function providerSettings(provider: (typeof providers)[number]) {
 }
 
 function nestedResult(levels: number) {
-  let items: z.ZodType = z.strictObject({});
-  let value: unknown = {};
+  let items: z.ZodType = z.string();
+  let value: unknown = "fictional-record";
   for (let level = 2; level < levels; level++) {
     items = z.array(items);
     value = [value];
@@ -474,6 +474,88 @@ describe("OpenAI chat over guarded transport", () => {
       }
       expect(invoke).not.toHaveBeenCalled();
       expectNoDispatch();
+    },
+  );
+
+  it.each(providers)(
+    "denies malformed or impossible nested schemas before dispatch on %s",
+    (provider) => {
+      const config = providerSettings(provider);
+      const preparedTurn = turn();
+      const invoke = vi.spyOn(BaseChatModel.prototype, "invoke");
+      const cases = {
+        description: z.array(z.string().describe("\uD800A")),
+        title: z.array(z.string().meta({ title: "A\uDC00" })),
+        propertyName: z.array(z.strictObject({ "\uD800": z.string() })),
+        constant: z.array(z.literal("\uD800")),
+        enumValue: z.array(z.enum(["ready", "\uDC00"])),
+        arrayMinimum: z.array(z.number()).min(4_194_304),
+        nestedArrayMinima: z.array(z.array(z.number()).min(2048)).min(2048),
+        combinedArrayMinima: z.strictObject({
+          first: z.array(z.number()).min(1_100_000),
+          second: z.array(z.number()).min(1_100_000),
+        }),
+        escapedContent: z.array(z.literal('"')).min(600_000),
+        numericLiteralContent: z.array(z.literal(123_456_789)).min(450_000),
+        boundedMultiple: z.array(z.number().min(1).max(1).multipleOf(2)),
+        exclusivelyBoundedMultiple: z.array(z.number().gt(0).multipleOf(2)),
+      };
+
+      for (const [name, field] of Object.entries(cases)) {
+        const result = prepareOpenAIChat(
+          config,
+          "default",
+          preparedTurn,
+          z.strictObject({ value: field }),
+        );
+        expect(result, name).toEqual({ kind: "denied", code: "invalid_schema" });
+      }
+      expect(invoke).not.toHaveBeenCalled();
+      expectNoDispatch();
+    },
+  );
+
+  it.each(providers)(
+    "accepts valid Unicode and compact alternatives on %s",
+    async (provider) => {
+      const largeArray = z.array(z.number()).min(4_194_304);
+      const resultSchema = z.strictObject({
+        "record 🧪": z
+          .array(z.enum(["ready 🧪", "waiting"]))
+          .min(1)
+          .max(2)
+          .describe("Fictional record 🧪"),
+        exact: z.literal("🧪").meta({ title: "Status 🧪" }),
+        step: z.number().multipleOf(0.5),
+        bounded: z.number().min(1).lt(2),
+        alternative: z.union([largeArray, z.literal("empty")]),
+        nullable: z.array(z.number()).min(4_194_304).nullable(),
+      });
+      const value = {
+        "record 🧪": ["ready 🧪"],
+        exact: "🧪",
+        step: 2.5,
+        bounded: 1,
+        alternative: "empty",
+        nullable: null,
+      };
+      const attempt = prepareOpenAIChat(
+        providerSettings(provider),
+        "default",
+        turn(),
+        resultSchema,
+      );
+      if (attempt.kind !== "prepared") throw new Error("Expected chat");
+      expectNoDispatch();
+
+      const reply = completion();
+      reply.choices[0].message.content = JSON.stringify(value);
+      respondJson(reply);
+      await expect(attempt.invoke()).resolves.toEqual({
+        kind: "complete",
+        usage: billingUsage,
+        output: { ok: true, value },
+      });
     },
   );
 

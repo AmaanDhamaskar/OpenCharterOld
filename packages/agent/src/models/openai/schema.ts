@@ -1,3 +1,5 @@
+/// <reference lib="es2024.string" />
+
 import { z } from "zod";
 
 const maxSchemaDepth = 10;
@@ -7,6 +9,10 @@ const maxStringUnits = 120_000;
 const largeEnumThreshold = 250;
 const maxLargeEnumStringUnits = 15_000;
 const maxSchemaBytes = 256 * 1024;
+// The transport caps the whole body at 4 MiB. Allow space for the completion envelope.
+const maxRequiredContentBytes = 4 * 1024 * 1024 - 1024;
+// A finite JavaScript number's compact JSON spelling fits in 32 bytes.
+const numericContentBytes = 32;
 
 const numericKeywords = [
   "minimum",
@@ -47,7 +53,7 @@ function isType(value: unknown): value is SchemaType {
 function assertKeys(node: SchemaNode, allowed: readonly string[]) {
   for (const [key, value] of Object.entries(node)) {
     if (key === "title" || key === "description") {
-      if (typeof value !== "string") invalid();
+      if (typeof value !== "string" || !value.isWellFormed()) invalid();
     } else if (!allowed.includes(key)) {
       invalid();
     }
@@ -85,7 +91,12 @@ function checkNumbers(node: SchemaNode, type: SchemaType) {
   if (
     (minimum !== undefined && exclusiveMin !== undefined) ||
     (maximum !== undefined && exclusiveMax !== undefined) ||
-    (multipleOf !== undefined && multipleOf <= 0)
+    (multipleOf !== undefined &&
+      (multipleOf <= 0 ||
+        minimum !== undefined ||
+        maximum !== undefined ||
+        exclusiveMin !== undefined ||
+        exclusiveMax !== undefined))
   ) {
     invalid();
   }
@@ -118,6 +129,18 @@ function checkArrayBounds(node: SchemaNode) {
   ) {
     invalid();
   }
+  return min;
+}
+
+// The completion carries the result JSON inside a string. Count the escaped
+// content without the outer string's quotes, which belong to the envelope.
+function stringContentBytes(value: string) {
+  return Buffer.byteLength(JSON.stringify(JSON.stringify(value))) - 2;
+}
+
+function literalContentBytes(value: Literal) {
+  if (typeof value === "string") return stringContentBytes(value);
+  return JSON.stringify(value).length;
 }
 
 function checkSchema(schema: unknown) {
@@ -126,6 +149,7 @@ function checkSchema(schema: unknown) {
   let stringUnits = 0;
 
   function countString(value: string) {
+    if (!value.isWellFormed()) invalid();
     stringUnits += value.length;
     if (stringUnits > maxStringUnits) invalid();
   }
@@ -143,7 +167,7 @@ function checkSchema(schema: unknown) {
     if (hasConst) {
       if (hasEnum || nullable || !isLiteral(node.const, type, false)) invalid();
       if (typeof node.const === "string") countString(node.const);
-      return;
+      return literalContentBytes(node.const);
     }
 
     const values: unknown = node.enum;
@@ -153,6 +177,7 @@ function checkSchema(schema: unknown) {
 
     const seen = new Set<Literal>();
     let units = 0;
+    let minBytes = Infinity;
     for (const value of values) {
       if (!isLiteral(value, type, nullable) || seen.has(value)) invalid();
       seen.add(value);
@@ -160,6 +185,7 @@ function checkSchema(schema: unknown) {
         units += value.length;
         countString(value);
       }
+      minBytes = Math.min(minBytes, literalContentBytes(value));
     }
     if (
       (nullable && (!seen.has(null) || seen.size === 1)) ||
@@ -167,9 +193,10 @@ function checkSchema(schema: unknown) {
     ) {
       invalid();
     }
+    return minBytes;
   }
 
-  function visit(value: unknown, depth: number) {
+  function visit(value: unknown, depth: number): number {
     // Each result container needs a schema level, and anyOf can only add levels.
     // With the outer array in validateOutput, the decoder sees at most 11 of 64.
     if (depth > maxSchemaDepth || !isRecord(value)) invalid();
@@ -179,8 +206,11 @@ function checkSchema(schema: unknown) {
       const branches: unknown = value.anyOf;
       assertKeys(value, ["anyOf"]);
       if (!Array.isArray(branches) || branches.length < 2) invalid();
-      for (const branch of branches) visit(branch, depth + 1);
-      return;
+      let minBytes = Infinity;
+      for (const branch of branches) {
+        minBytes = Math.min(minBytes, visit(branch, depth + 1));
+      }
+      return minBytes;
     }
 
     let type = value.type;
@@ -193,6 +223,7 @@ function checkSchema(schema: unknown) {
     if (!isType(type)) invalid();
     assertKeys(value, ["type", ...typeKeywords[type]]);
 
+    let minBytes: number;
     if (type === "object") {
       const fields = value.properties;
       const required: unknown = value.required;
@@ -218,20 +249,29 @@ function checkSchema(schema: unknown) {
       ) {
         invalid();
       }
+      minBytes = 2 + Math.max(0, entries.length - 1);
       for (const [key, child] of entries) {
         countString(key);
-        visit(child, depth + 1);
+        minBytes += stringContentBytes(key) + 1 + visit(child, depth + 1);
       }
     } else if (type === "array") {
-      checkArrayBounds(value);
-      visit(value.items, depth + 1);
+      const minItems = checkArrayBounds(value);
+      const itemBytes = visit(value.items, depth + 1);
+      minBytes = 2 + minItems * itemBytes + Math.max(0, minItems - 1);
     } else {
-      checkLiterals(value, type, nullable);
-      if (type === "number" || type === "integer") checkNumbers(value, type);
+      const literalBytes = checkLiterals(value, type, nullable);
+      if (type === "number" || type === "integer") {
+        checkNumbers(value, type);
+        minBytes = literalBytes ?? numericContentBytes;
+      } else {
+        // The shortest plain string (escaped quotes), boolean and null each take 4 bytes.
+        minBytes = literalBytes ?? 4;
+      }
     }
+    return nullable ? Math.min(minBytes, 4) : minBytes;
   }
 
-  visit(schema, 1);
+  if (visit(schema, 1) > maxRequiredContentBytes) invalid();
 }
 
 export function responseSchema(schema: z.ZodType) {

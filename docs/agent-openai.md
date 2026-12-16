@@ -28,10 +28,11 @@ Both routes validate the final Zod input JSON Schema against the same inline sub
   Type arrays pair exactly one supported type with null.
 - Use string titles and descriptions, distinct scalar enum values or one scalar const
   matching the node's type. A nullable type array with an enum includes null and at least
-  one non-null value. Use safe integers for integer literals.
+  one non-null value. Use safe integers for integer literals. Annotations, property names,
+  and string literals must be well-formed Unicode.
 - Arrays may have nonnegative integer `minItems` and `maxItems`. Numeric nodes may
-  have finite inclusive or exclusive bounds and a positive `multipleOf`.
-  Literal nodes and numeric bounds are separate forms in the subset.
+  have finite inclusive or exclusive bounds or a positive `multipleOf`. Use bounds,
+  `multipleOf`, and scalar literals as separate schema forms.
 - Use local Zod refinements for checks outside this subset, including string lengths
   and patterns. Optional keys, tuples, untyped values, references, definitions,
   `oneOf`, formats and other keywords are rejected when emitted.
@@ -42,6 +43,11 @@ decoder's 64 object or array levels. The adapter allows up to 5,000 properties a
 enum values across the entire schema. Property names, string enum values and string
 constants share a budget of 120,000 UTF-16 code units. An enum with more than 250
 values may use at most 15,000 units. The serialized schema is capped at 256 KiB.
+Preparation budgets space for a compact result embedded in the completion's JSON string.
+The check adds all required fields, multiplies nested array minima, and takes the
+smallest budget among alternatives. It counts string escapes and budgets 32 bytes for
+each number without a literal constraint. The limit is 4 MiB minus 1 KiB of headroom
+for the response envelope.
 
 Select a model that accepts the keywords used by the result schema. Fine-tuned models
 and compatible endpoints can have additional restrictions. Configuration continues to use
