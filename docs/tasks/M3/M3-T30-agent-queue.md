@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T30-agent-queue |
 | Base | milestone/M3 |
 | Depends on | T07, T15 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Exclusive migration 04600. Provide tenant-scoped claimed jobs, locked validation and terminal records. Keep two-claimant simulations in SQL. T67 owns concurrent CI and T68 owns approval enqueue and fenced execution.
 
 - in_review — PR #283 at f4062d1. Hosted run 49709147840 passed. Independent review assigned. Verify queue leasing, role-based RLS, deadlock and expiry handling, claim recovery and exact decision binding. T67 supplies concurrent CI.
+
+- changes_requested — Round 1 on PR #283. Fix 1 queued for expired fourth lease and revocation of the distinct approver after claim. Align the queue description with decision 0021.
