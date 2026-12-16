@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify the original grant and current document versions in the selected workspace before any vault content read. Keep the T24 two-document bound including continuation.
 
 - in_review — PR #277 at ddc98a0. Hosted run 49704214686 passed. Independent review assigned. Check the exact PostgREST projection and workspace and version invariants. Revisit seal exclusions before enabling M4 envelopes.
+
+- in_review — APPROVE. Hosted run 49704214686 passed. Round 1 approved. RLS metadata and version checks cover a two-document window. Verify the full PostgREST projection in the T43 integrated browser path. M4 must exclude sealed versions explicitly when introducing seals.
