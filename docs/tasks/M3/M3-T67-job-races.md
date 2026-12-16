@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T67-job-races |
 | Base | milestone/M3 |
 | Depends on | T16, T30 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Move the concurrent queue checks out of T30 so its migration and rollback tests can proceed in parallel with T16. Keep CI edits serialized.
 
 - in_progress — Use T16’s isolated harness up through migration 04600. Own the CI concurrency step. List GNU timeout in docs/agent-races.md and the new guide. T68 owns the subsequent migration and related rollback tests.
+
+- in_review — PR #289 at c7900c9. Hosted run 49719091024 passed. Independent review assigned. Round 1 checks queue contention, recovery, revocation and isolated fixture RLS.
