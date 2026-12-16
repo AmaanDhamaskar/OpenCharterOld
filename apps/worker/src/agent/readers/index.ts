@@ -47,7 +47,9 @@ function bindVaultReaders(
     checkAccess: (scope, pages, signal) =>
       checked(signal, (bounded) => readers.checkAccess(scope, pages, bounded)),
     search: (scope, query, budget, signal) =>
-      checked(signal, (bounded) => readers.search(scope, query, budget, bounded)),
+      checked(signal, (bounded) =>
+        readers.search(scope, query, budget, bounded),
+      ),
     readPage: (scope, page, signal) =>
       checked(signal, (bounded) => readers.readPage(scope, page, bounded)),
   };

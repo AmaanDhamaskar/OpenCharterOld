@@ -276,7 +276,7 @@ test("binds the Equity skill to a complete exact revision and its citation rows"
     value: { shares: "10000000" },
     evidence: { companyId: run.companyId, revision: "1", asOf },
   });
-  if (result.status !== "answered") throw new Error("Expected a verified answer");
+  if (result.status !== "answered") throw new Error("Expected an answer");
   for (const line of result.evidence.lines) {
     expect(rows[line.position - 1]).toMatchObject({
       id: line.rowId,
@@ -305,7 +305,7 @@ test.each([
   ["omit", "incomplete", 1],
   ["cancel", "incomplete", 1],
   ["end", "denied", 1],
-] as const)("withholds ledger evidence after %s", async (change, status, pages) => {
+] as const)("withholds evidence after %s", async (change, status, pages) => {
   const f = await equityFixture(change);
   const result = await answerLedger(
     grant,
@@ -354,7 +354,7 @@ test("uses audited page evidence and detects omitted vault lookahead under a row
     ...f,
     companyKeys: { unwrapCompanyKey: f.unwrapCompanyKey },
   });
-  if (!readers?.vaultReaders) throw new Error("Expected a fixture vault reader");
+  if (!readers?.vaultReaders) throw new Error("Expected a vault reader");
   expect(readers.readLedger).toBeNull();
   const answer = await answerVaultQuestion(
     readers.vaultReaders,
