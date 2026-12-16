@@ -249,7 +249,7 @@ export function responseSchema(schema: z.ZodType) {
       ) {
         jsonSchema.required = [];
       }
-      if (zodSchema === schema) beforeSerialization = jsonSchema;
+      if (Object.is(zodSchema, schema)) beforeSerialization = jsonSchema;
     },
   });
   // Zod JSON-round-trips the result, which can turn non-finite literals into

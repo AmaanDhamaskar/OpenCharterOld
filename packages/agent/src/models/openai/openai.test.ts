@@ -426,7 +426,7 @@ describe("OpenAI chat over guarded transport", () => {
       const config = providerSettings(provider);
       const preparedTurn = turn();
       const invoke = vi.spyOn(BaseChatModel.prototype, "invoke");
-      const examples = [
+      const examples: z.ZodType[] = [
         nestedResult(11).schema,
         z.strictObject({ value: z.tuple([z.string(), z.number()]) }),
         z.strictObject({ value: z.array(z.unknown()) }),
