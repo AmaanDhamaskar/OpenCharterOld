@@ -176,7 +176,8 @@ declare
   away_run opencharter_private.agent_runs := pg_temp.agent_budget_fixture('admin', 'record');
   claims jsonb := pg_temp.agent_budget_claims(first_run.actor_id);
   binding text := pg_temp.agent_budget_binding(first_run, claims);
-  other_binding text := pg_temp.agent_budget_binding(other_run, pg_temp.agent_budget_claims(other_run.actor_id));
+  other_claims jsonb := pg_temp.agent_budget_claims(other_run.actor_id);
+  other_binding text := pg_temp.agent_budget_binding(other_run, other_claims);
   away_binding text := pg_temp.agent_budget_binding(away_run, pg_temp.agent_budget_claims(away_run.actor_id));
   wrong_run opencharter_private.agent_runs := first_run;
   call uuid := gen_random_uuid();
@@ -247,7 +248,7 @@ begin
   perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(
     pg_temp.agent_budget_binding(wrong_run, claims), extra_call, 1, 1, 1), '42501', 'swapped task binding');
   perform pg_temp.agent_budget_denied(pg_temp.agent_budget_reserve(
-    pg_temp.agent_budget_binding(first_run, pg_temp.agent_budget_claims(other_run.actor_id)), extra_call, 1, 1, 1),
+    pg_temp.agent_budget_binding(first_run, other_claims), extra_call, 1, 1, 1),
     '42501', 'different verified actor claims');
   reset role;
 
