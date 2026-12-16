@@ -20,8 +20,10 @@ and event references still match. Any failure discards the result.
 The T66 saver validates record contents, thread, lineage and pending writes.
 [Checkpoint format and limits](agent-checkpoint-format.md)
 
-An append checks the entire revision and the count and byte limits, seals the
-payload at the exact next sequence under the checkpoint purpose, and clears
+An append checks the entire revision and the count and byte limits. It reserves
+space for the new event within T60's full-history limits of 256 events and
+64 MiB of ciphertext characters, including interleaved audit events. It seals
+the payload at the exact next sequence under the checkpoint purpose and clears
 the UTF-8 buffer before dispatch. The database sequence check allows one writer
 to commit at that sequence. The worker verifies the committed sealed receipt
 before returning. After an unavailable reply, it recovers authenticated
@@ -42,6 +44,8 @@ confirm, recover and read operations already bound to an exact live job lease.
 The interactive constructor uses T17's session verification for its own
 operations. The shared checkpoint binding requires each backend to enforce
 its grant, stable authenticated recovery and durable append confirmation.
+For an append, recovery accepts the prospective plaintext byte count and checks
+that one more sealed event of that size fits in the recoverable history.
 An ambiguous dispatch is represented by the journal's `unavailable` error.
 
 No new configuration variables or dependencies are required. The worker and

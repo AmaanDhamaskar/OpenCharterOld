@@ -1,12 +1,6 @@
 import { Buffer } from "node:buffer";
 import { isDeepStrictEqual, TextDecoder } from "node:util";
 import {
-  MAX_HISTORY_BYTES,
-  MAX_RECORD_BYTES,
-  MAX_RECORDS,
-} from "../../../../../packages/agent/src/checkpoints/format.ts";
-import type { CheckpointJournal } from "../../../../../packages/agent/src/checkpoints/saver.ts";
-import {
   AgentJournalError,
   type AgentJournalSession,
   type createAgentJournal,
@@ -30,6 +24,10 @@ type Activity = { signal: AbortSignal; check: () => void };
 type Recovery = Awaited<ReturnType<BoundAgentJournal["recover"]>>;
 type Reference = Recovery["references"][number];
 
+// T66's internal format stays behind the agent package boundary.
+const maxRecords = 128;
+const maxRecordBytes = 64 * 1024;
+const maxHistoryBytes = 2 * 1024 * 1024;
 const deadlineMs = 10_000;
 const checkpoint = "checkpoint";
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -53,14 +51,18 @@ function conflict(): never {
   throw new Error("AGENT_CHECKPOINT_JOURNAL_CONFLICT");
 }
 
-async function collect(journal: BoundAgentJournal, activity: Activity) {
+async function collect(
+  journal: BoundAgentJournal,
+  activity: Activity,
+  nextPlaintextBytes?: number,
+) {
   const { signal, check } = activity;
   check();
-  const snapshot = await journal.recover(signal);
+  const snapshot = await journal.recover(signal, nextPlaintextBytes);
   const checkpoints = snapshot.references.filter(
     ({ purpose }) => purpose === checkpoint,
   );
-  if (checkpoints.length > MAX_RECORDS) throw new AgentJournalError("invalid");
+  if (checkpoints.length > maxRecords) throw new AgentJournalError("invalid");
 
   const records: string[] = [];
   let size = 0;
@@ -81,8 +83,8 @@ async function collect(journal: BoundAgentJournal, activity: Activity) {
         check();
         size += plaintext.byteLength;
         if (
-          plaintext.byteLength > MAX_RECORD_BYTES ||
-          size > MAX_HISTORY_BYTES
+          plaintext.byteLength > maxRecordBytes ||
+          size > maxHistoryBytes
         ) {
           throw new AgentJournalError("invalid");
         }
@@ -95,7 +97,7 @@ async function collect(journal: BoundAgentJournal, activity: Activity) {
 
   if (checkpoints.length > 0) {
     check();
-    const final = await journal.recover(signal);
+    const final = await journal.recover(signal, nextPlaintextBytes);
     if (!samePrefix(snapshot, final)) conflict();
   }
   check();
@@ -105,7 +107,7 @@ async function collect(journal: BoundAgentJournal, activity: Activity) {
 export function createCheckpointJournal(
   journal: BoundAgentJournal,
   cancellation: AbortSignal,
-): CheckpointJournal {
+) {
   async function run<Result>(
     work: (activity: Activity) => Promise<Result>,
   ): Promise<Result> {
@@ -131,27 +133,27 @@ export function createCheckpointJournal(
       });
     },
 
-    append(expectedRevision, payload) {
+    append(expectedRevision: number, payload: string) {
       return run(async (activity) => {
         if (
           !Number.isSafeInteger(expectedRevision) ||
           expectedRevision < 0 ||
           expectedRevision >= maxSequence ||
           typeof payload !== "string" ||
-          payload.length > MAX_RECORD_BYTES
+          payload.length > maxRecordBytes
         ) {
           throw new AgentJournalError("invalid");
         }
         const size = Buffer.byteLength(payload, "utf8");
-        if (size > MAX_RECORD_BYTES) throw new AgentJournalError("invalid");
+        if (size > maxRecordBytes) throw new AgentJournalError("invalid");
 
         const { signal, check } = activity;
-        const current = await collect(journal, activity);
+        const current = await collect(journal, activity, size);
         if (current.snapshot.committedLastSequence !== expectedRevision)
           conflict();
         if (
-          current.records.length >= MAX_RECORDS ||
-          current.size + size > MAX_HISTORY_BYTES
+          current.records.length >= maxRecords ||
+          current.size + size > maxHistoryBytes
         ) {
           throw new AgentJournalError("invalid");
         }
@@ -209,7 +211,7 @@ export function createInteractiveCheckpointJournal(
   journal: InteractiveJournal,
   session: AgentJournalSession,
   signal: AbortSignal,
-): CheckpointJournal {
+) {
   const parsed = sessionSchema.safeParse(session);
   if (!parsed.success || parsed.data.run.kind !== "interactive")
     throw new AgentJournalError("invalid");
@@ -221,7 +223,8 @@ export function createInteractiveCheckpointJournal(
       prepare: (event, bytes, signal) =>
         journal.prepare(binding, event, bytes, signal),
       read: (references, signal) => journal.read(binding, references, signal),
-      recover: (signal) => journal.recover(binding, signal),
+      recover: (signal, nextPlaintextBytes) =>
+        journal.recover(binding, signal, nextPlaintextBytes),
     },
     signal,
   );

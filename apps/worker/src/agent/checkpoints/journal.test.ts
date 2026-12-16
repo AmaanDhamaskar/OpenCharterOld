@@ -4,7 +4,14 @@ import { createServer, type ServerResponse } from "node:http";
 import { loadMasterKey } from "@opencharter/signing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  MAX_HISTORY_BYTES,
+  MAX_RECORD_BYTES,
+  MAX_RECORDS,
+} from "../../../../../packages/agent/src/checkpoints/format.ts";
+import type { CheckpointJournal } from "../../../../../packages/agent/src/checkpoints/saver.ts";
+import {
   createAgentJournal,
+  maxPlaintextBytes,
   type AgentJournalReceipt,
   type AgentJournalSession,
   type PreparedAgentEvent,
@@ -224,7 +231,7 @@ async function fixture() {
   const journal = newJournal();
   const cancellation = new AbortController();
   const { signal } = cancellation;
-  const bind = (input = session) =>
+  const bind = (input = session): CheckpointJournal =>
     createInteractiveCheckpointJournal(newJournal(), input, signal);
   const prepare = (
     sequence: number,
@@ -364,19 +371,24 @@ describe("encrypted checkpoint journal", () => {
 
   it("enforces the count, aggregate byte and record byte limits", async () => {
     const { bind, rows, seed, state } = await fixture();
-    await seed(Array.from({ length: 129 }, () => ({ payload: "x" })));
+    await seed(
+      Array.from({ length: MAX_RECORDS + 1 }, () => ({ payload: "x" })),
+    );
     await expect(bind().read()).rejects.toMatchObject({ code: "invalid" });
     rows.pop();
-    await expect(bind().append(128, "x")).rejects.toMatchObject({
+    expect((await bind().read()).records).toHaveLength(MAX_RECORDS);
+    await expect(bind().append(MAX_RECORDS, "x")).rejects.toMatchObject({
       code: "invalid",
     });
 
     rows.length = 0;
-    const payload = "é".repeat(32 * 1024);
-    await seed(Array.from({ length: 33 }, () => ({ payload })));
+    const payload = "é".repeat(MAX_RECORD_BYTES / 2);
+    const fullHistory = MAX_HISTORY_BYTES / MAX_RECORD_BYTES;
+    await seed(Array.from({ length: fullHistory + 1 }, () => ({ payload })));
     await expect(bind().read()).rejects.toMatchObject({ code: "invalid" });
     rows.pop();
-    await expect(bind().append(32, "x")).rejects.toMatchObject({
+    expect((await bind().read()).records).toHaveLength(fullHistory);
+    await expect(bind().append(fullHistory, "x")).rejects.toMatchObject({
       code: "invalid",
     });
 
@@ -385,6 +397,43 @@ describe("encrypted checkpoint journal", () => {
     await expect(bind().read()).rejects.toMatchObject({ code: "invalid" });
     await expect(bind().append(1, `${payload}x`)).rejects.toMatchObject({
       code: "invalid",
+    });
+    expect(state.appends).toHaveLength(0);
+  }, 30_000);
+
+  it("reserves one recovery slot in a run that is mostly audit events", async () => {
+    const { bind, rows, seed, state } = await fixture();
+    await seed([
+      { purpose: "input", payload: "synthetic input" },
+      ...Array.from({ length: 254 }, () => ({
+        purpose: "tool-result" as const,
+        payload: "synthetic result",
+      })),
+    ]);
+    await bind().append(255, "last recoverable checkpoint");
+    await expect(bind().append(256, "excess")).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    expect(state.appends).toHaveLength(1);
+    expect(rows).toHaveLength(256);
+    await expect(bind().read()).resolves.toEqual({
+      revision: 256,
+      records: ["last recoverable checkpoint"],
+    });
+  }, 30_000);
+
+  it("reserves ciphertext within the recovery budget", async () => {
+    const { bind, prepare, rows, state } = await fixture();
+    const bytes = Buffer.alloc(maxPlaintextBytes);
+    for (let sequence = 1; sequence < 6; sequence++) {
+      rows.push(row(await prepare(sequence, bytes, "tool-result")));
+    }
+    // Six max-size frames would exceed the 64 MiB Base64url budget by two.
+    const last = bytes.subarray(0, bytes.length - 3);
+    rows.push(row(await prepare(6, last, "tool-result")));
+    await expect(bind().read()).resolves.toEqual({ revision: 6, records: [] });
+    await expect(bind().append(6, "x")).rejects.toMatchObject({
+      code: "unavailable",
     });
     expect(state.appends).toHaveLength(0);
   }, 30_000);

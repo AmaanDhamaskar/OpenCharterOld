@@ -472,8 +472,26 @@ export function createAgentJournal({
       });
     },
 
-    recover(input: AgentJournalSession, signal: AbortSignal) {
+    recover(
+      input: AgentJournalSession,
+      signal: AbortSignal,
+      nextPlaintextBytes?: number,
+    ) {
       return run(signal, async (activity, rpc) => {
+        let remainingCiphertextChars = maxRecoveryCiphertextChars;
+        if (nextPlaintextBytes !== undefined) {
+          if (
+            !Number.isInteger(nextPlaintextBytes) ||
+            nextPlaintextBytes < 0 ||
+            nextPlaintextBytes > maxPlaintextBytes
+          ) {
+            throw new AgentJournalError("invalid");
+          }
+          // The prospective event also carries the authenticated sequence prefix.
+          remainingCiphertextChars -= Math.ceil(
+            ((nextPlaintextBytes + sequenceBytes) * 4) / 3,
+          );
+        }
         const session = await resolveSession(input, rpc, activity);
         let page = await readManifest(
           rpc,
@@ -484,9 +502,11 @@ export function createAgentJournal({
           activity,
         );
         const head = page.through_sequence;
+        if (nextPlaintextBytes !== undefined && head >= maxRecoveryEvents) {
+          throw new Error();
+        }
         const references: AgentJournalReference[] = [];
         const payloads = new Set<string>();
-        let remainingCiphertextChars = maxRecoveryCiphertextChars;
 
         while (page.entries.length > 0) {
           const expected = page.entries.map(
