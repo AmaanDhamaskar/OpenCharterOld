@@ -1,0 +1,217 @@
+import {
+  assessModelUsage,
+  readModelBillingEvidence,
+  reserveModelUsage,
+  type ModelSettings,
+  type ModelTask,
+} from "@opencharter/agent";
+import {
+  id,
+  matches,
+  reservationRows,
+  scopeSchema,
+  settlementRows,
+  type BudgetDatabase,
+  type SettleArgs,
+} from "./rpc.ts";
+
+const maxTimeoutMs = 10_000;
+const maxDatabaseInteger = 9_223_372_036_854_775_807n;
+type Evidence = NonNullable<ReturnType<typeof readModelBillingEvidence>>;
+type ProviderOutcome<T> =
+  | {
+      kind: "complete";
+      usage: unknown;
+      output: { ok: true; value: T } | { ok: false };
+    }
+  | { kind: "invalid-usage" | "missing-usage" | "ambiguous" | "timeout" };
+type PreparedAttempt<T> = {
+  kind: "prepared";
+  evidence: Evidence;
+  invoke: (signal: AbortSignal) => Promise<ProviderOutcome<T>>;
+};
+
+async function bounded<T>(
+  deadline: number,
+  work: (signal: AbortSignal) => Promise<T>,
+  cancellation?: AbortSignal,
+): Promise<T | undefined> {
+  const remaining = deadline - performance.now();
+  if (remaining <= 0 || cancellation?.aborted) return undefined;
+  const controller = new AbortController();
+  const signal = cancellation
+    ? AbortSignal.any([cancellation, controller.signal])
+    : controller.signal;
+  const timer = setTimeout(() => controller.abort(), Math.ceil(remaining));
+  let onAbort: (() => void) | undefined;
+  try {
+    const interrupted = new Promise<undefined>((resolve) => {
+      onAbort = () => resolve(undefined);
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    const result = await Promise.race([interrupted, work(signal)]);
+    if (performance.now() >= deadline) controller.abort();
+    return result;
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
+}
+
+export function createGuardedModelCall({
+  database,
+  scope,
+  settings,
+  task,
+  timeoutMs = maxTimeoutMs,
+}: {
+  database: BudgetDatabase;
+  scope: unknown;
+  settings: ModelSettings;
+  task: ModelTask;
+  timeoutMs?: number;
+}) {
+  const parsed = scopeSchema.safeParse(scope);
+  const evidence = readModelBillingEvidence(settings, task);
+  if (
+    !parsed.success ||
+    parsed.data.run.kind !== "interactive" ||
+    parsed.data.claims.sub !== parsed.data.run.userId ||
+    !settings.enabled ||
+    !evidence ||
+    !Number.isInteger(timeoutMs) ||
+    timeoutMs < 1 ||
+    timeoutMs > maxTimeoutMs
+  ) {
+    return undefined;
+  }
+  const { run, runId, claims } = parsed.data;
+  const available = {
+    runInputTokens: settings.maxInputTokens,
+    runOutputTokens: settings.maxOutputTokens,
+    runUsdMicros: settings.perRunUsdMicros,
+    monthlyUsdMicros: settings.monthlyUsdMicros,
+  };
+  // These are configured ceilings. The locked T10 RPC checks durable balances.
+  const planned = reserveModelUsage(settings, task, evidence, available);
+  if (planned.kind !== "reserved") return undefined;
+
+  const { reservation } = planned;
+  const { maximum } = reservation;
+  const denied = Object.freeze({ ok: false as const });
+  return async function call<T>(
+    callId: string,
+    attempt: PreparedAttempt<T>,
+    cancellation?: AbortSignal,
+  ): Promise<{ ok: true; value: T } | typeof denied> {
+    const deadline = performance.now() + timeoutMs;
+    const { evidence: selected, invoke } = attempt;
+    if (
+      !id.safeParse(callId).success ||
+      attempt.kind !== "prepared" ||
+      selected.task !== task ||
+      selected.route !== evidence.route ||
+      selected.bounds !== evidence.bounds
+    ) {
+      return denied;
+    }
+
+    const identity = {
+      p_company_id: run.companyId,
+      p_actor_id: run.userId,
+      p_membership_id: run.membershipId,
+      p_membership_updated_at: run.membershipUpdatedAt,
+      p_workspace_scope: run.workspace,
+      p_task: run.task,
+      p_run_id: runId,
+      p_verified_claims: Object.freeze(claims),
+      p_call_id: callId,
+    };
+    const reserve = Object.freeze({
+      ...identity,
+      p_input_tokens: maximum.inputTokens,
+      p_output_tokens: maximum.outputTokens,
+      p_cost_usd_micros: maximum.costUsdMicros,
+      p_input_token_limit: available.runInputTokens,
+      p_output_token_limit: available.runOutputTokens,
+      p_run_cost_limit_usd_micros: available.runUsdMicros,
+      p_monthly_ceiling_usd_micros: available.monthlyUsdMicros,
+    });
+    const rows = await bounded(
+      deadline,
+      (signal) => database.rpc("reserve_agent_model_call", reserve, signal),
+      cancellation,
+    );
+    const received = reservationRows.safeParse(rows);
+    if (!received.success) return denied;
+    const [receipt] = received.data;
+    if (
+      !matches(receipt, identity) ||
+      receipt.month_start !== receipt.reserved_at.month ||
+      receipt.reserved_input_tokens !== maximum.inputTokens ||
+      receipt.reserved_output_tokens !== maximum.outputTokens ||
+      receipt.reserved_cost_usd_micros !== maximum.costUsdMicros
+    ) {
+      return denied;
+    }
+
+    const result = await bounded(deadline, invoke, cancellation);
+    const usage =
+      result?.kind === "complete" ? result : { kind: "ambiguous" as const };
+    const { settlement, reported } = assessModelUsage(reservation, usage);
+    const report =
+      reported && reported.costUsdMicros <= maxDatabaseInteger
+        ? reported
+        : undefined;
+    const outcome = report
+      ? "reported"
+      : result?.kind === "invalid-usage" || settlement.kind === "halt"
+        ? "invalid"
+        : "uncertain";
+    const settle: SettleArgs = Object.freeze({
+      ...identity,
+      p_outcome: outcome,
+      p_reported_input_tokens: report?.inputTokens ?? null,
+      p_reported_output_tokens: report?.outputTokens ?? null,
+      p_reported_cost_usd_micros: report
+        ? report.costUsdMicros <= BigInt(Number.MAX_SAFE_INTEGER)
+          ? Number(report.costUsdMicros)
+          : report.costUsdMicros.toString()
+        : null,
+    });
+
+    // Keep accounting possible after cancellation. T10 makes exact retries
+    // idempotent when the first settlement committed but its reply was lost.
+    const settleOnce = () =>
+      bounded(performance.now() + timeoutMs, (signal) =>
+        database.rpc("settle_agent_model_call", settle, signal),
+      );
+    const settledRows = (await settleOnce()) ?? (await settleOnce());
+    const confirmed = settlementRows.safeParse(settledRows);
+    if (!confirmed.success) return denied;
+    const [saved] = confirmed.data;
+    const state =
+      outcome === "invalid" || settlement.kind === "halt"
+        ? "halted"
+        : settlement.kind;
+    if (
+      !matches(saved, identity) ||
+      saved.month_start !== receipt.month_start ||
+      saved.settled_at.micros < receipt.reserved_at.micros ||
+      saved.state !== state ||
+      saved.charged_input_tokens !== settlement.charge.inputTokens ||
+      saved.charged_output_tokens !== settlement.charge.outputTokens ||
+      saved.charged_cost_usd_micros !== settlement.charge.costUsdMicros ||
+      state !== "settled" ||
+      cancellation?.aborted ||
+      performance.now() >= deadline ||
+      result?.kind !== "complete" ||
+      !result.output.ok
+    ) {
+      return denied;
+    }
+    return { ok: true, value: result.output.value };
+  };
+}

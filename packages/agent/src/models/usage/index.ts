@@ -126,49 +126,63 @@ export function reserveModelUsage(
   return { kind: "reserved", reservation: Object.freeze({ maximum, rates }) };
 }
 
-export function settleModelUsage(
+export function assessModelUsage(
   { maximum, rates }: Reservation,
   outcome: AttemptOutcome,
-): Settlement {
+): {
+  settlement: Settlement;
+  reported?: TokenTotals & { costUsdMicros: bigint };
+} {
   if (outcome.kind !== "complete") {
-    return { kind: "retained", charge: maximum, reason: outcome.kind };
+    return {
+      settlement: { kind: "retained", charge: maximum, reason: outcome.kind },
+    };
   }
   if (outcome.usage === undefined || outcome.usage === null) {
-    return { kind: "retained", charge: maximum, reason: "missing-usage" };
+    return {
+      settlement: { kind: "retained", charge: maximum, reason: "missing-usage" },
+    };
   }
 
   const parsed = providerUsage.safeParse(outcome.usage);
-  if (!parsed.success) {
-    return { kind: "halt", charge: maximum, reason: "invalid-usage" };
+  if (
+    !parsed.success ||
+    parsed.data.cachedInputTokens > parsed.data.inputTokens ||
+    parsed.data.reasoningOutputTokens > parsed.data.outputTokens ||
+    parsed.data.totalTokens - parsed.data.inputTokens !==
+      parsed.data.outputTokens
+  ) {
+    return {
+      settlement: { kind: "halt", charge: maximum, reason: "invalid-usage" },
+    };
   }
 
-  const usage = parsed.data;
-  if (
-    usage.inputTokens > maximum.inputTokens ||
-    usage.outputTokens > maximum.outputTokens
-  ) {
-    return { kind: "halt", charge: maximum, reason: "usage-overrun" };
-  }
-  if (
-    usage.cachedInputTokens > usage.inputTokens ||
-    usage.reasoningOutputTokens > usage.outputTokens ||
-    usage.totalTokens !== usage.inputTokens + usage.outputTokens
-  ) {
-    return { kind: "halt", charge: maximum, reason: "invalid-usage" };
-  }
-
-  const cost = costFor(usage, rates);
-  const reportedCost = BigInt(usage.reportedCostUsdMicros ?? 0);
-  const charge = cost > reportedCost ? cost : reportedCost;
-  if (charge > BigInt(maximum.costUsdMicros)) {
-    return { kind: "halt", charge: maximum, reason: "cost-overrun" };
+  const { inputTokens, outputTokens, reportedCostUsdMicros } = parsed.data;
+  const cost = costFor(parsed.data, rates);
+  const providerCost = BigInt(reportedCostUsdMicros ?? 0);
+  const charge = cost > providerCost ? cost : providerCost;
+  const reported = { inputTokens, outputTokens, costUsdMicros: charge };
+  const reason =
+    inputTokens > maximum.inputTokens || outputTokens > maximum.outputTokens
+      ? "usage-overrun"
+      : charge > BigInt(maximum.costUsdMicros)
+        ? "cost-overrun"
+        : undefined;
+  if (reason) {
+    return { settlement: { kind: "halt", charge: maximum, reason }, reported };
   }
   return {
-    kind: "settled",
-    charge: {
-      inputTokens: usage.inputTokens,
-      outputTokens: usage.outputTokens,
-      costUsdMicros: Number(charge),
+    settlement: {
+      kind: "settled",
+      charge: { inputTokens, outputTokens, costUsdMicros: Number(charge) },
     },
+    reported,
   };
+}
+
+export function settleModelUsage(
+  reservation: Reservation,
+  outcome: AttemptOutcome,
+): Settlement {
+  return assessModelUsage(reservation, outcome).settlement;
 }
