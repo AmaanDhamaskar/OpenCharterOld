@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T16-action-races |
 | Base | milestone/M3 |
 | Depends on | T15 |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Validate exactly-once behavior beyond single-transaction tests.
+
+- in_progress — Prove T15 exactly-once closure, human competition and revocation and expiry under real lock waits. Own the isolated concurrency harness and CI registration. No migration or production change.
