@@ -1,6 +1,5 @@
 import { parseAgentToolCall, type AgentRunGrant } from "@opencharter/core";
 import type { CompanyKeyWrapper } from "@opencharter/signing";
-import type { VaultAnswerReaders } from "../../../../../packages/agent/src/skills/vault/answer.ts";
 import type { AgentJournalSession } from "../journal/schema.ts";
 import {
   createComplianceReader,
@@ -24,10 +23,12 @@ type ReadInputs = Readonly<{
   companyKeys?: Pick<CompanyKeyWrapper, "unwrapCompanyKey">;
 }>;
 
+type VaultReaders = NonNullable<ReturnType<typeof createVaultAnswerReaders>>;
+
 function bindVaultReaders(
-  readers: NonNullable<ReturnType<typeof createVaultAnswerReaders>>,
+  readers: VaultReaders,
   active: BoundAgentReadSession,
-): VaultAnswerReaders {
+): VaultReaders {
   async function checked<T>(
     signal: AbortSignal,
     operation: (bounded: AbortSignal) => Promise<T>,

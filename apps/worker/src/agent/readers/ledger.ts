@@ -7,18 +7,24 @@ import {
   EquityLedgerReadError,
   readBoundEquityLedgerSnapshot,
 } from "@opencharter/core/server/equity-ledger";
-import type { ReadLedger } from "../../../../../packages/agent/src/skills/ledger/answer.ts";
 import { createSupabaseEquityAuthorizer } from "../../equity-auth.ts";
 import { getVaultSessionTransport } from "../../vault-auth.ts";
 import { AccessDenied } from "./compliance/transport.ts";
 import type { BoundAgentReadSession } from "./run-session.ts";
+
+type LedgerScope = Readonly<
+  Pick<
+    AgentRunGrant,
+    "companyId" | "userId" | "membershipId" | "membershipUpdatedAt"
+  > & { revision: string; asOf: string }
+>;
 
 export function createAgentLedgerReader(
   env: NodeJS.ProcessEnv,
   grant: AgentRunGrant,
   active: BoundAgentReadSession,
   revision: string,
-): ReadLedger | null {
+) {
   const authorize = createSupabaseEquityAuthorizer(env);
   const transport = getVaultSessionTransport(env);
   if (!authorize || !transport) return null;
@@ -34,7 +40,7 @@ export function createAgentLedgerReader(
     }
   }
 
-  return async (scope, parentSignal) => {
+  return async (scope: LedgerScope, parentSignal?: AbortSignal) => {
     const timeout = AbortSignal.timeout(10_000);
     const signal = parentSignal
       ? AbortSignal.any([parentSignal, timeout])
