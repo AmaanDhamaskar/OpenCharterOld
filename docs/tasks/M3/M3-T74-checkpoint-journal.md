@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — PR #291 in implementation. Verify both T60 recovery caps before committing the next checkpoint, including interleaved non-checkpoint events. May extend worker journal/index.ts narrowly to enforce the limits while preserving existing callers.
 
 - in_review — PR #291 at 469290a. Hosted run 49722948407 passed. Independent review assigned. Round 1 covers stable authenticated recovery, identical sealed retry and full-journal limits before append.
+
+- in_review — APPROVE. Hosted run 49722948407 passed. Round 1 approved. Recovery validates the full authenticated prefix and bounds before append. An ambiguous dispatch retries only the identical seal. Delegated timeouts can surface as cancellations.
