@@ -29,9 +29,11 @@ The adapter sends the input boundary's fixed instructions as `systemInstruction`
 untrusted sources in order as text parts of the user turn. It requests `application/json` using
 `responseJsonSchema` and validates the returned JSON again against the original Zod schema.
 The supported schema starts with a strict object and uses strict nested objects, arrays, primitives,
-string and numeric enums, unions, nullable values, optional properties, numeric ranges and array
-length bounds. Unsupported constructs such as open objects, tuples, recursion and string patterns
-are refused before dispatch.
+single-type string or finite numeric enums, unions, nullable values, optional properties, finite
+numeric ranges and nonnegative safe-integer array length bounds. Minimums must not exceed
+maximums. The adapter allows up to 63 nested object, array or union schema nodes along each
+path, reserving one level for the decoder's outer array. Unsupported constructs such as open
+objects, tuples, recursion and string patterns are refused before dispatch.
 
 Replies require one stopped model candidate with nonempty text and no safety block. Text parts
 are concatenated in order. Thought text, tool calls, unrequested tool output and non-text parts
@@ -41,10 +43,12 @@ can leave the adapter as a successful answer.
 Billing uses exact top-level `usageMetadata`. The reported total must match prompt tokens,
 candidate tokens, tool-use prompt tokens and hidden thought tokens. Cached tokens are a subset
 of prompt tokens, and thought tokens count toward output. The adapter preserves verified usage
-independently of the answer, including blocked, incomplete and malformed completions. Verified
-overruns are passed to the spend guard even when the answer is denied. Missing, inconsistent or
-unsupported billing metadata cannot authorize an answer. Transport and validation failures
-return fixed error codes.
+independently of the answer, including blocked, incomplete and malformed completions.
+Reported per-candidate counts must agree with the aggregate candidate count when all are present. A partial set must fit within
+the aggregate. Contradictory counts return invalid usage and cannot reduce a reservation.
+Verified overruns are passed to the spend guard even when the answer is denied. Missing,
+inconsistent or unsupported billing metadata cannot authorize an answer. Transport and
+validation failures return fixed error codes.
 
 The adapter uses the existing MIT-licensed LangChain Core and Zod dependencies and Node.js
 built-ins. It adds no dependencies. Tests use fictional data and mocked DNS and HTTPS.

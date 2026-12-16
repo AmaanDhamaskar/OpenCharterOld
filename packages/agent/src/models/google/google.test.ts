@@ -167,7 +167,12 @@ beforeEach(() => {
   );
   wire.resolve4.mockResolvedValue(["11.22.33.44"]);
   wire.resolve6.mockResolvedValue(["2600::12"]);
-  reply(JSON.stringify({ candidates: [candidate], usageMetadata }));
+  reply(
+    JSON.stringify({
+      candidates: [{ ...candidate, tokenCount: 4 }],
+      usageMetadata,
+    }),
+  );
 });
 
 afterEach(() => {
@@ -298,12 +303,60 @@ describe("Google chat", () => {
     z.strictObject({ answer: z.string().regex(/fixture/) }),
     z.strictObject({ answer: z.unknown() }),
     z.strictObject({ answer: z.tuple([z.string()]) }),
+    z.strictObject({ answer: z.array(z.string()).min(1.5) }),
+    z.strictObject({ answer: z.array(z.string()).max(-1) }),
+    z.strictObject({ answer: z.array(z.string()).min(2).max(1) }),
+    z.strictObject({ answer: z.literal([1, Infinity]) }),
+    z.strictObject({ answer: z.literal(NaN) }),
+    z.strictObject({ answer: z.literal([1, "draft"]) }),
+    z.strictObject({ answer: z.number().meta({ minimum: "0" }) }),
+    z.strictObject({ answer: z.string().meta({ minItems: 1 }) }),
   ];
   it.each(unsupportedSchemas)("denies schema %j before DNS", (unsupported) => {
     const config = settings();
     const prepared = prepareGoogleChat(config, "default", turn(), unsupported);
     expect(prepared).toEqual({ kind: "denied", code: "invalid_schema" });
     expect(wire.resolve4).not.toHaveBeenCalled();
+    expect(wire.resolve6).not.toHaveBeenCalled();
+    expect(wire.request).not.toHaveBeenCalled();
+  });
+
+  it("accounts for the wrapper at the maximum response depth", async () => {
+    let atLimit: z.ZodType = z.string();
+    let value: unknown = "fictional answer";
+    for (let depth = 0; depth < 63; depth++) {
+      atLimit = z.strictObject({ nested: atLimit });
+      value = { nested: value };
+    }
+    const config = settings();
+    const input = turn();
+    const tooDeep = z.strictObject({ nested: atLimit });
+    expect(prepareGoogleChat(config, "default", input, tooDeep)).toEqual({
+      kind: "denied",
+      code: "invalid_schema",
+    });
+    expect(wire.resolve4).not.toHaveBeenCalled();
+    expect(wire.resolve6).not.toHaveBeenCalled();
+    expect(wire.request).not.toHaveBeenCalled();
+
+    reply(
+      JSON.stringify({
+        candidates: [
+          {
+            ...candidate,
+            content: { ...content, parts: [{ text: JSON.stringify(value) }] },
+          },
+        ],
+        usageMetadata,
+      }),
+    );
+    const prepared = prepareGoogleChat(config, "default", input, atLimit);
+    if (prepared.kind !== "prepared") throw new Error("Expected attempt");
+    expect(await prepared.invoke()).toEqual({
+      kind: "complete",
+      usage,
+      output: { ok: true, value },
+    });
   });
 
   it("accepts supported nested schemas", async () => {
@@ -453,6 +506,50 @@ describe("Google chat", () => {
       kind: "invalid-usage",
       code: "invalid_usage",
     });
+  });
+
+  it.each([
+    {
+      candidates: [{ ...candidate, tokenCount: 4 }],
+      usageMetadata: { promptTokenCount: 12, totalTokenCount: 12 },
+    },
+    { candidates: [{ ...candidate, tokenCount: 3 }], usageMetadata },
+    {
+      candidates: [{ ...candidate, finishReason: "SAFETY", tokenCount: 5 }],
+      usageMetadata,
+    },
+    {
+      candidates: [
+        { ...candidate, tokenCount: 3 },
+        { ...candidate, tokenCount: 2 },
+      ],
+      usageMetadata,
+    },
+    { candidates: [{ ...candidate, tokenCount: "4" }], usageMetadata },
+  ])("halts settlement for contradictory candidate counts", async (body) => {
+    const config = settings();
+    const prepared = attempt(config);
+    const reserved = reserveModelUsage(config, "default", prepared.evidence, {
+      runInputTokens: 100,
+      runOutputTokens: 100,
+      runUsdMicros: 1_000,
+      monthlyUsdMicros: 1_000,
+    });
+    if (reserved.kind !== "reserved") throw new Error("Expected reservation");
+
+    reply(JSON.stringify(body));
+    const result = await prepared.invoke();
+    // Exercise T09 with the adapter's invalid billing classification.
+    const outcome =
+      result.kind === "invalid-usage"
+        ? { kind: "complete" as const, usage: result }
+        : result;
+    expect(settleModelUsage(reserved.reservation, outcome)).toEqual({
+      kind: "halt",
+      charge: reserved.reservation.maximum,
+      reason: "invalid-usage",
+    });
+    expect(result).toEqual({ kind: "invalid-usage", code: "invalid_usage" });
   });
 
   it("keeps billing for a denied tool prompt", async () => {

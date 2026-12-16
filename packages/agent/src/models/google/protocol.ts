@@ -27,9 +27,12 @@ const usageSchema = z.strictObject({
 
 const usageEnvelope = z.object({
   usageMetadata: z.unknown().optional(),
+  candidates: z.unknown().optional(),
   error: z.never().optional(),
   usage: z.never().optional(),
 });
+
+const candidateUsage = z.object({ tokenCount: z.unknown().optional() });
 
 const safetyRatings = z
   .array(
@@ -84,6 +87,27 @@ function matchesDetails(
   tokens: number,
 ): boolean {
   return details === undefined || (details[0]?.tokenCount ?? 0) === tokens;
+}
+
+function matchesCandidateCounts(
+  candidates: unknown,
+  candidateTokens: number,
+): boolean {
+  if (!Array.isArray(candidates) || candidates.length === 0) return true;
+
+  let remaining = candidateTokens;
+  let reported = 0;
+  for (const candidate of candidates) {
+    const result = candidateUsage.safeParse(candidate);
+    if (!result.success || result.data.tokenCount === undefined) continue;
+
+    const tokens = count.safeParse(result.data.tokenCount);
+    if (!tokens.success || tokens.data > remaining) return false;
+    remaining -= tokens.data;
+    reported++;
+  }
+  // A partial report can only establish a lower bound on the aggregate.
+  return reported < candidates.length || remaining === 0;
 }
 
 function readUsage(value: unknown) {
@@ -157,17 +181,15 @@ export function decodeGoogleReply(
     return { kind: "complete", usage, ok: false, code: "usage_overrun" };
   }
 
+  if (!matchesCandidateCounts(envelope.data.candidates, candidateTokens)) {
+    return { kind: "invalid-usage", code: "invalid_usage" };
+  }
+
   const reply = completionSchema.safeParse(value);
   if (!reply.success || toolPromptTokens > 0 || candidateTokens === 0) {
     return { kind: "complete", usage, ok: false, code: "invalid_reply" };
   }
   const [candidate] = reply.data.candidates;
-  if (
-    candidate.tokenCount !== undefined &&
-    candidate.tokenCount !== candidateTokens
-  ) {
-    return { kind: "complete", usage, ok: false, code: "invalid_reply" };
-  }
   const content = candidate.content.parts.map(({ text }) => text).join("");
   if (!content.trim()) {
     return { kind: "complete", usage, ok: false, code: "invalid_reply" };
