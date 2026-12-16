@@ -29,15 +29,16 @@ export interface CheckpointJournal {
 }
 
 type Decision = Extract<RecordV1, { kind: "decision" }>;
+type WriteBatch = Extract<RecordV1, { kind: "writes" }>["writes"];
+type TaskWrites = {
+  path: string;
+  pause?: WriteBatch;
+  completion?: WriteBatch;
+};
 type Snapshot = {
   item: Extract<RecordV1, { kind: "checkpoint" }>;
-  writes: Map<string, StoredWrite>;
+  tasks: Map<string, TaskWrites>;
   decision?: Decision;
-};
-type StoredWrite = {
-  path: string;
-  index: number;
-  value: NonNullable<CheckpointTuple["pendingWrites"]>[number];
 };
 type History = Map<string, Snapshot>;
 type PutWrites = Parameters<BaseCheckpointSaver["putWrites"]>;
@@ -49,14 +50,8 @@ type ResumeGraph<Output> = {
   invoke(input: null, options: InvocationConfig): Promise<Output>;
 };
 
-// Pinned WRITES_IDX_MAP slots for the supported control channels.
-const resumeIndex = -4;
-const interruptIndex = -3;
-
 function interrupts(snapshot: Snapshot) {
-  return [...snapshot.writes.values()].filter(
-    ({ index }) => index === interruptIndex,
-  );
+  return [...snapshot.tasks.entries()].filter(([, task]) => task.pause);
 }
 
 function compareAscii(left: string, right: string) {
@@ -85,27 +80,25 @@ function accept(
       item.parent !== (current?.item.checkpoint.id ?? null) ||
       item.metadata.step !== (current?.item.metadata.step ?? -2) + 1 ||
       item.metadata.source !== (current ? "loop" : "input") ||
-      (current &&
-        interrupts(current).some(
-          ({ value: [task] }) => !current.writes.has(`${task}:${resumeIndex}`),
-        ))
+      (current && interrupts(current).some(([, task]) => !task.completion))
     ) {
       invalid();
     }
-    history.set(item.checkpoint.id, { item, writes: new Map() });
+    history.set(item.checkpoint.id, { item, tasks: new Map() });
     return true;
   }
   const snapshot = history.get(item.checkpointId);
   if (!snapshot) invalid();
-  const pause = snapshot.writes.get(`${item.taskId}:${interruptIndex}`);
+  const task = snapshot.tasks.get(item.taskId);
+  const pause = task?.pause;
   const answer = snapshot.decision;
   if (item.kind === "decision") {
     if (
       snapshot !== current ||
       interrupts(snapshot).length !== 1 ||
       !pause ||
-      pause.path !== item.path ||
-      getInterruptId(pause.value[2]) !== item.interruptId
+      task?.path !== item.path ||
+      getInterruptId(pause[0][1]) !== item.interruptId
     ) {
       invalid();
     }
@@ -119,58 +112,39 @@ function accept(
     return true;
   }
 
-  const taskWrites = [...snapshot.writes.values()].filter(
-    ({ value }) => value[0] === item.taskId,
-  );
-  if (taskWrites.some((write) => write.path !== item.path)) invalid();
-  const acknowledged = taskWrites.filter((write) => write.index >= 0).length;
-  const incoming = item.writes.filter(
-    ([channel]) => channel !== "__interrupt__" && channel !== "__resume__",
-  ).length;
-  if (acknowledged > 0 && incoming > 0 && acknowledged !== incoming) invalid();
-
-  const resumed = item.writes.find(([channel]) => channel === "__resume__");
-  if (item.writes[0][0] === "__interrupt__") {
-    if (!pause && acknowledged > 0) invalid();
-  } else if (pause || resumed) {
-    if (
-      !pause ||
-      !resumed ||
-      !answer ||
-      answer.taskId !== item.taskId ||
-      !isDeepStrictEqual(resumed[1], [answer.decision]) ||
-      !item.writes.some(
-        ([channel]) => channel !== "__resume__" && channel !== "__no_writes__",
-      )
-    ) {
-      invalid();
-    }
+  if (task && task.path !== item.path) invalid();
+  const isPause = item.writes[0][0] === "__interrupt__";
+  const previous = isPause ? pause : task?.completion;
+  if (previous) {
+    // Match the entire ordered batch before projecting writes for LangGraph.
+    if (!isDeepStrictEqual(previous, item.writes)) invalid();
+    return false;
   }
+  if (snapshot !== current) invalid();
 
-  let changed = false;
-  for (const [offset, [channel, value]] of item.writes.entries()) {
-    const index =
-      channel === "__resume__"
-        ? resumeIndex
-        : channel === "__interrupt__"
-          ? interruptIndex
-          : offset;
-    const id = `${item.taskId}:${index}`;
-    const entry: StoredWrite = {
-      index,
+  if (isPause) {
+    if (task?.completion) invalid();
+    snapshot.tasks.set(item.taskId, { path: item.path, pause: item.writes });
+  } else {
+    const resumed = item.writes.find(([channel]) => channel === "__resume__");
+    if (pause || resumed) {
+      if (
+        !pause ||
+        !resumed ||
+        !answer ||
+        answer.taskId !== item.taskId ||
+        !isDeepStrictEqual(resumed[1], [answer.decision])
+      ) {
+        invalid();
+      }
+    }
+    snapshot.tasks.set(item.taskId, {
       path: item.path,
-      value: [item.taskId, channel, value],
-    };
-    const previous = snapshot.writes.get(id);
-    if (previous) {
-      if (!isDeepStrictEqual(previous, entry)) invalid();
-      continue;
-    }
-    if (snapshot !== current) invalid();
-    snapshot.writes.set(id, entry);
-    changed = true;
+      pause,
+      completion: item.writes,
+    });
   }
-  return changed;
+  return true;
 }
 
 export class JournalCheckpointSaver extends BaseCheckpointSaver {
@@ -211,7 +185,7 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
       if (!current || current.item.checkpoint.id !== checkpointId) invalid();
       const pauses = interrupts(current);
       if (pauses.length !== 1) invalid();
-      const [pause] = pauses;
+      const [[taskId, { path }]] = pauses;
       return this.#format.validate({
         version: 1,
         position: 0,
@@ -219,8 +193,8 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
         thread: this.#runId,
         namespace: "",
         checkpointId,
-        taskId: pause.value[0],
-        path: pause.path,
+        taskId,
+        path,
         interruptId,
         decision,
       });
@@ -342,31 +316,30 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
   }
 
   #tuple(
-    { item, writes, decision }: Snapshot,
+    { item, tasks, decision }: Snapshot,
     resuming = false,
   ): CheckpointTuple {
-    const entries = [...writes.values()];
-    if (
-      decision &&
-      resuming &&
-      !writes.has(`${decision.taskId}:${resumeIndex}`)
-    ) {
-      // This is scratchpad input only. The runtime must still record that
-      // the selected task consumed it together with that task's output.
-      entries.push({
-        index: resumeIndex,
-        path: decision.path,
-        value: [decision.taskId, "__resume__", [decision.decision]],
-      });
+    const orderedTasks = [...tasks.entries()].sort(
+      ([leftId, left], [rightId, right]) =>
+        compareAscii(left.path, right.path) || compareAscii(leftId, rightId),
+    );
+    const pendingWrites: NonNullable<CheckpointTuple["pendingWrites"]> = [];
+    for (const [taskId, { pause, completion }] of orderedTasks) {
+      // The pinned saver sorts resume (-4) and interrupt (-3) before outputs.
+      const resumed = completion?.find(([channel]) => channel === "__resume__");
+      if (resumed) {
+        pendingWrites.push([taskId, ...resumed]);
+      } else if (resuming && decision?.taskId === taskId) {
+        // Scratchpad input stays separate until the task saves its full batch.
+        pendingWrites.push([taskId, "__resume__", [decision.decision]]);
+      }
+      if (pause) pendingWrites.push([taskId, ...pause[0]]);
+      for (const [channel, value] of completion ?? []) {
+        if (channel !== "__resume__") {
+          pendingWrites.push([taskId, channel, value]);
+        }
+      }
     }
-    const pendingWrites = entries
-      .sort(
-        (a, b) =>
-          compareAscii(a.path, b.path) ||
-          compareAscii(a.value[0], b.value[0]) ||
-          a.index - b.index,
-      )
-      .map(({ value }) => value);
     return {
       config: this.#config(item.checkpoint.id),
       checkpoint: item.checkpoint,

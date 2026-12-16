@@ -19,7 +19,7 @@ least one state or branch write when it consumes the decision. The task can
 run again from its beginning after an interrupt. Keep effects behind live
 approval and authority checks.
 
-## Encrypted journal binding for T27
+## Encrypted journal binding for T27 and T74
 
 Supply a private `CheckpointJournal` bound to the same exact company, run
 and grant as the saver. The two methods have the following contract.
@@ -81,14 +81,26 @@ skew. The saver reads only the current checkpoint by ID and lists history
 newest first with parent pointers.
 
 A write record contains the checkpoint and task IDs, the pinned serialized
-task path and the ordered channel/value pairs. Replay sorts by task path,
-task ID and pinned write index. Exact repeated checkpoint and write values
-are idempotent. Conflicting values and writes newly addressed to an earlier
-checkpoint fail. A decision record contains the current checkpoint ID,
-the sole paused task's ID and path, the interrupt ID and the scalar answer.
-Only the private resume path appends it. An interrupted task completes
-only with a matching task-level resume and an output in the same batch.
+task path and the ordered channel/value pairs from one `putWrites` call.
+Each checkpoint and task can have one interrupt record followed by one
+completion batch, or a completion batch without an interrupt. A completion
+includes the entire ordered array of ordinary and control writes and is
+immutable. An exact append retry matches the path and every ordered pair,
+including the position of `__resume__`. It returns without adding a record
+or output. Changed values, a moved resume, reordered, missing or extra
+pairs, and new writes to an earlier checkpoint fail. Replay applies the same
+validation and requires a prefix with one stored record for each accepted
+append.
+
+A decision record contains the current checkpoint ID, the sole paused task's
+ID and path, the interrupt ID and the scalar answer. Only the private resume
+path appends it. An interrupted task completes only with a matching
+task-level resume and a state or branch write in the same batch. An
+uninterrupted task with no output can save the single `__no_writes__` marker.
 A checkpoint with an unresolved interrupt cannot advance to a child.
+When building tuples, the saver orders tasks by path and task ID and places
+resume and interrupt controls before each task's ordinary outputs, which
+retain their recorded order.
 Unknown fields, malformed values, checkpoint-wide resume writes and
 legacy or constructor formats fail. The inherited serializer
 and delta history operation fail closed. This format has no graph forks,

@@ -524,6 +524,79 @@ describe("journal checkpoint saver", () => {
     expect(store.records).toHaveLength(count);
   });
 
+  it("rejects divergent completion batches on append and replay", async () => {
+    const store = memory();
+    const tuple = await pause(store);
+    const pausedTask = tuple.pendingWrites?.find(
+      ([, channel]) => channel === "__interrupt__",
+    );
+    if (!pausedTask) throw new Error("Expected paused task");
+    const [selectedTask, , pauseValue] = pausedTask;
+
+    // Leave a durable decision but no completion from the compiled graph.
+    store.flags.failAt = store.records.length + 1;
+    const first = store.saver();
+    const graph = compile(first);
+    await expect(
+      first.resume(graph, tuple.checkpoint.id, pauseId(tuple), true),
+    ).rejects.toThrow("AGENT_CHECKPOINT_UNAVAILABLE");
+    store.flags.failAt = -1;
+
+    type Writes = Parameters<JournalCheckpointSaver["putWrites"]>[1];
+    const completion: Writes = [
+      ["__resume__", [true]],
+      ["approved", true],
+      ["details", { status: "Fictional details" }],
+    ];
+    await store.saver().putWrites(tuple.config, completion, selectedTask, path);
+    const count = store.records.length;
+    const record: RecordV1 = JSON.parse(store.records[count - 1]);
+    expect(record.kind).toBe("writes");
+
+    await store.saver().putWrites(tuple.config, completion, selectedTask, path);
+    expect(store.records).toHaveLength(count);
+    const restored = await store.saver().getTuple(tuple.config);
+    expect(
+      restored?.pendingWrites?.filter(([task]) => task === selectedTask),
+    ).toEqual([
+      [selectedTask, "__resume__", [true]],
+      [selectedTask, "__interrupt__", pauseValue],
+      [selectedTask, "approved", true],
+      [selectedTask, "details", { status: "Fictional details" }],
+    ]);
+
+    const [resume, approval, details] = completion;
+    const conflicts: [string, Writes, string?][] = [
+      [
+        "moved resume and changed output",
+        [["approved", false], resume, details],
+      ],
+      ["moved resume", [approval, resume, details]],
+      ["changed output", [resume, ["approved", false], details]],
+      ["changed decision", [["__resume__", [false]], approval, details]],
+      ["reordered outputs", [resume, details, approval]],
+      ["partial batch", [resume, approval]],
+      ["extra output", [...completion, ["summary", "Fictional extra output"]]],
+      ["different path", completion, "~__pregel_pull, summarize"],
+      ["mixed no-writes marker", [...completion, ["__no_writes__", null]]],
+    ];
+    for (const [label, writes, retryPath = path] of conflicts) {
+      await expect(
+        store.saver().putWrites(tuple.config, writes, selectedTask, retryPath),
+        label,
+      ).rejects.toThrow("AGENT_CHECKPOINT_INVALID");
+      expect(store.records).toHaveLength(count);
+
+      store.records.push(
+        JSON.stringify({ ...record, path: retryPath, writes, position: count }),
+      );
+      await expect(store.saver().getTuple(tuple.config), label).rejects.toThrow(
+        "AGENT_CHECKPOINT_INVALID",
+      );
+      store.records.pop();
+    }
+  });
+
   it.each([
     [
       "version",

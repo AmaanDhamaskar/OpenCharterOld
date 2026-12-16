@@ -237,7 +237,7 @@ export function graphFormat(data: GraphData) {
           const [answer] = parsed(z.tuple([scalar]), val);
           validateValue(resume, answer);
         } else if (key === "__no_writes__") {
-          if (val !== null) invalid();
+          if (val !== null || item.writes.length !== 1) invalid();
         } else {
           validateChannel(key, val);
         }
