@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T19-openai-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Implement the internal adapter with T05 input, T11 and T53 transport, T52 private invocation and T54 evidence. Support strict caller-supplied result validation for T22. Keep raw model instances internal.
 
 - in_review — PR #265 at 5abf4e4. Hosted run 49683120104 passed. Independent review assigned. Check protocol compatibility, single attempt enforcement, authorization and exact usage handling.
+
+- changes_requested — Round 1 on PR #265. Newer OpenAI models reject explicit n. A rejected choice can hide an overrun.
