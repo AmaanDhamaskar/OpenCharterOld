@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T22-model-registry |
 | Base | milestone/M3 |
 | Depends on | T18, T19, T20, T21, T52, T61, T62 |
@@ -51,3 +51,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Integrate the guarded model registry with the worker. Own the package exports while T66 stays inside the checkpoint module. Mock all provider calls.
 
 - in_review — PR #285 at 98a7fe7. Hosted run 49715221705 passed. Independent review assigned. Round 1 covers all four mocked routes, budget and authorization checks and privacy during initial and resumed dispatch.
+
+- changes_requested — Round 1 on PR #285. An exported factory exposes the invokable attempt. The local usage halt is limited to one route.
