@@ -196,11 +196,26 @@ test.each([
   const f = await fixture([document(11), other]);
   const result = await answerVaultQuestion(f.readers, f.grant, call);
   expect(result.status).toBe("incomplete");
-  expect(
-    result.original.every(({ documentId }) => documentId === id(11)),
-  ).toBe(true);
+  const cited = result.original.map(({ documentId }) => documentId);
+  expect(cited.every((documentId) => documentId === id(11))).toBe(true);
   const reviewed = f.audits.map(({ args }) => args.p_document_id);
   expect(reviewed.every((documentId) => documentId === id(11))).toBe(true);
+});
+
+test("preserves citation offsets and marks skipped segments partial", async () => {
+  const longWord = "q".repeat(2049);
+  const suffix = " " + text;
+  const f = await fixture([document(11, [longWord + suffix])]);
+  const result = await answerVaultQuestion(f.readers, f.grant, call);
+  expect(result.status).toBe("incomplete");
+  expect(result.original).toMatchObject([
+    {
+      page: 1,
+      start: longWord.length,
+      end: longWord.length + suffix.length,
+      quote: suffix,
+    },
+  ]);
 });
 
 test("honors cancellation during an audited derivative read", async () => {
