@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T60-journal-recovery |
 | Base | milestone/M3 |
 | Depends on | T17, T59 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #273. The ciphertext cap is checked after reading and parsing a full page.
 
 - changes_requested — Fix 1 assigned at 318c17d. Bound the transport read with the remaining allowance, clarify response overhead separately and exercise cumulative multipage overflow with no references released.
+
+- in_review — PR #273 at d394c86. Hosted run 49701537937 passed. Independent review assigned. Round 2 checks cumulative ciphertext and envelope bounds at the transport, complete recovery and authority before releasing references.
