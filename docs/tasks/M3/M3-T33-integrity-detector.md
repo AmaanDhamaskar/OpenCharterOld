@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T33-integrity-detector |
 | Base | milestone/M3 |
 | Depends on | T23, T24 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Use authorized Equity and vault evidence and the T34 detector conventions. Distinguish missing evidence from confirmed unsigned instruments without extrapolating beyond current reviewed facts.
 
 - in_progress — Executor resumed on PR #270 at 69384a5 after the workspace interruption. Verify hosted checks before independent review.
+
+- in_review — PR #270 at 69384a5. Hosted run 49691322954 passed. Independent review assigned. Verify authorized revision and evidence matching, signature distinctions, denial paths and source citations.
