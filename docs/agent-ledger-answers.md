@@ -19,19 +19,22 @@ The skill returns exact strings supplied by [the cap table engine](cap-table.md)
 Outstanding counts are native shares. Fully diluted counts use the engine's
 common-equivalent reporting basis when present and include available reserves.
 Unpriced convertibles contribute no assumed shares. An issuer-only ledger can
-prove zero outstanding and fully diluted shares. Missing holders, an empty
-revision, an unavailable dilution
-total and excess or unbound evidence produce an incomplete result with no amount.
+prove zero outstanding and fully diluted shares. A verified stakeholder with
+no outstanding positions has zero outstanding shares. An unknown holder, an
+empty revision, an unavailable dilution total and excess or unbound evidence
+produce an incomplete result with no amount.
 
 Each evidence bundle binds the company, snapshot revision and cutoff to ordered,
 immutable row references with OCF ID, object type, posting revision and position.
 Lines marked `answer` come from the engine's sources for the selected amount, the
 issuer or the identified subject and reporting basis. Lines marked `replay` carry
-the rest of the inclusive replay input. They let a reviewer verify the effect of
-earlier transfers, cancellations and other changes missing from current-position
-source IDs. Evidence contains up to 128 lines under the existing ledger read limits.
-ID lengths are capped for returned row and OCF IDs. An over-limit read is incomplete
-so that a recipient always has the full replay evidence for an answered result.
+the remaining input, including earlier transfers, cancellations and repurchases.
+The skill checks whether records visible at the cutoff reproduce the answer in
+Equity. If they do not, it cites the full verified revision because Equity checks
+references before applying the date. Later rows in that bundle support validation
+and the same inclusive cutoff still applies to the calculation. Evidence contains
+up to 128 lines under the existing ledger read limits. ID lengths are capped for
+returned row and OCF IDs. A read that needs more evidence returns incomplete.
 
 Keep evidence on the authorized server path and resolve the immutable row references
 under the same tenant scope. Optional display names are copied into a separate,

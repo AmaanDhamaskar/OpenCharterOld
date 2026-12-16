@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { deriveAgentRunGrant, type AgentAuthority } from "@opencharter/core";
 import { EquityLedgerReadError } from "@opencharter/core/server/equity-ledger";
+import { buildCapTable } from "@opencharter/equity/server";
 import { describe, expect, it, vi } from "vitest";
 import {
   answerLedger,
@@ -242,6 +243,91 @@ describe("verified ledger answers", () => {
       reader(),
     );
     expect(dayBefore).toMatchObject({ value: { shares: "9306000" } });
+  });
+
+  it("cites the later class required to replay a visible plan", async () => {
+    const records = lumen
+      .filter(({ id }) =>
+        ["lumen-issuer", "lumen-plan", "lumen-common"].includes(id),
+      )
+      .map((row) =>
+        row.id === "lumen-common"
+          ? { ...row, board_approval_date: "2026-01-01" }
+          : row,
+      );
+    const ledger = snapshot(records);
+    const result = await answerLedger(
+      grant,
+      capTableCall,
+      total,
+      reader(ledger),
+    );
+    if (result.status !== "answered") {
+      throw new Error("Expected a replayable answer");
+    }
+    expect(result.value).toEqual({ unit: "shares", shares: "0" });
+    expect(result.evidence.lines).toContainEqual(
+      expect.objectContaining({ ocfId: "lumen-common", kind: "replay" }),
+    );
+    const cited = result.evidence.lines.map((line) => {
+      const row = ledger.objects.find(({ id }) => id === line.rowId);
+      if (!row) throw new Error("Expected an immutable cited row");
+      return row.payload;
+    });
+    expect(
+      buildCapTable(cited, result.evidence.asOf, "include-available-reserves"),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        outstanding: { totalShares: result.value.shares },
+        stockClasses: [],
+      },
+    });
+
+    const futureClass = records.find(({ id }) => id === "lumen-common");
+    if (!futureClass) throw new Error("Expected the synthetic future class");
+    const oversized = snapshot([
+      ...records,
+      ...Array.from({ length: 126 }, (_, index) => ({
+        ...futureClass,
+        id: `synthetic-future-class-${index}`,
+        default_id_prefix: `S${index}-`,
+      })),
+    ]);
+    expect(
+      await answerLedger(grant, capTableCall, total, reader(oversized)),
+    ).toEqual({ status: "incomplete", reason: "insufficient_evidence" });
+  });
+
+  it.each([
+    ["2025-04-30", "106000"],
+    ["2025-05-01", "0"],
+  ])("answers the Lumen bridge holder on %s", async (cutoff, shares) => {
+    const id = "lumen-holder-bridge";
+    const result = await answerLedger(
+      grant,
+      capTableCall,
+      { ...total, asOf: cutoff, question: { kind: "holder", id } },
+      reader(),
+    );
+    if (result.status !== "answered") {
+      throw new Error("Expected verified bridge holder shares");
+    }
+
+    expect(result.value).toEqual({ unit: "shares", shares });
+    expect(result.evidence.lines).toContainEqual(
+      expect.objectContaining({ ocfId: id, kind: "answer" }),
+    );
+    expect(
+      result.evidence.lines.find(
+        ({ ocfId }) => ocfId === "lumen-tx-issue-bridge-preferred",
+      )?.kind,
+    ).toBe(shares === "0" ? "replay" : "answer");
+    expect(
+      result.evidence.lines.find(
+        ({ ocfId }) => ocfId === "lumen-tx-repurchase-preferred",
+      )?.kind,
+    ).toBe(shares === "0" ? "replay" : undefined);
   });
 
   it("labels hostile names as untrusted presentation", async () => {

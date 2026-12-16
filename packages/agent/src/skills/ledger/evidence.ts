@@ -1,4 +1,8 @@
-import { buildOcfIndex, type CapTable } from "@opencharter/equity/server";
+import {
+  buildCapTable,
+  buildOcfIndex,
+  type CapTable,
+} from "@opencharter/equity/server";
 import type { LedgerSelection, LedgerSnapshot } from "./answer.ts";
 
 const maxLines = 128;
@@ -50,21 +54,26 @@ export function selectShares(
   }
 
   const { outstanding } = table;
-  const group =
-    question.kind === "holder"
-      ? outstanding.byHolder.find(({ id }) => id === question.id)
-      : question.kind === "class"
-        ? outstanding.byClass.find(({ id }) => id === question.id)
-        : undefined;
-  if ("id" in question && !group) return undefined;
-  const label =
-    question.kind === "holder"
-      ? table.stakeholders.find(({ id }) => id === question.id)?.legalName
-      : question.kind === "class"
-        ? table.stockClasses.find(({ id }) => id === question.id)?.name
-        : undefined;
+  let shares = outstanding.totalShares;
+  let label: string | undefined;
   const sources = new Set<string>();
-  if (group) sources.add(group.id);
+  if (question.kind === "holder") {
+    const holder = table.stakeholders.find(({ id }) => id === question.id);
+    if (!holder) return undefined;
+
+    // The engine lists a holder in byHolder only when a position remains.
+    shares =
+      outstanding.byHolder.find(({ id }) => id === holder.id)?.shares ?? "0";
+    label = holder.legalName;
+    sources.add(holder.id);
+  } else if (question.kind === "class") {
+    const group = outstanding.byClass.find(({ id }) => id === question.id);
+    if (!group) return undefined;
+
+    shares = group.shares;
+    label = table.stockClasses.find(({ id }) => id === group.id)?.name;
+    sources.add(group.id);
+  }
   for (const entry of outstanding.entries) {
     if (question.kind === "holder" && entry.holderId !== question.id) continue;
     if (question.kind === "class" && entry.stockClassId !== question.id)
@@ -72,18 +81,40 @@ export function selectShares(
     for (const id of entry.sourceIds) sources.add(id);
   }
   return {
-    value: { unit: "shares", shares: group?.shares ?? outstanding.totalShares },
+    value: { unit: "shares", shares },
     sources,
     label: label?.slice(0, maxLabelLength),
   };
+}
+
+function replaysAnswer(
+  rows: LedgerSnapshot["objects"],
+  asOf: string,
+  question: LedgerSelection["question"],
+  answer: Answer,
+) {
+  const replay = buildCapTable(
+    rows.map(({ payload }) => payload),
+    asOf,
+    "include-available-reserves",
+  );
+  const selected = replay.ok ? selectShares(replay.value, question) : undefined;
+  return (
+    selected !== undefined &&
+    JSON.stringify(selected.value) === JSON.stringify(answer.value) &&
+    selected.sources.size === answer.sources.size &&
+    [...selected.sources].every((id) => answer.sources.has(id))
+  );
 }
 
 export function citeLedger(
   snapshot: LedgerSnapshot,
   asOf: string,
   records: unknown,
-  sources: ReadonlySet<string>,
+  question: LedgerSelection["question"],
+  answer: Answer,
 ) {
+  const { sources } = answer;
   const indexed = buildOcfIndex(records, asOf);
   if (!indexed.ok || !indexed.value.issuer) return undefined;
   const visible = new Set<string>(indexed.value.records.map(({ id }) => id));
@@ -91,8 +122,21 @@ export function citeLedger(
     return undefined;
   }
 
-  // A current position's sources omit older replay steps, including retired lots.
-  // Carry the complete inclusive replay input with the direct sources marked.
+  // Always carry the dated rows, including history for retired positions.
+  const datedRows = snapshot.objects.filter(({ ocf_id }) =>
+    visible.has(ocf_id),
+  );
+  let included = visible;
+  if (
+    datedRows.length !== snapshot.objects.length &&
+    !replaysAnswer(datedRows, asOf, question, answer)
+  ) {
+    // Equity checks references across the revision before applying the cutoff.
+    // Use the full verified input when the dated rows alone cannot replay.
+    if (snapshot.objects.length > maxLines) return undefined;
+    included = new Set(snapshot.objects.map(({ payload }) => payload.id));
+  }
+
   const lines = [];
   const rowIds = new Set<string>();
   for (const row of snapshot.objects) {
@@ -109,7 +153,7 @@ export function citeLedger(
       return undefined;
     }
     rowIds.add(id);
-    if (!visible.delete(ocf_id)) continue;
+    if (!included.delete(ocf_id)) continue;
     if (id.length > maxIdLength || ocf_id.length > maxIdLength) {
       return undefined;
     }
@@ -125,5 +169,5 @@ export function citeLedger(
           : ("replay" as const),
     });
   }
-  return visible.size === 0 ? lines : undefined;
+  return included.size === 0 ? lines : undefined;
 }

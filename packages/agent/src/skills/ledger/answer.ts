@@ -135,7 +135,7 @@ export async function answerLedger(
     }
     const answer = selectShares(calculated.value, question);
     const citations =
-      answer && citeLedger(snapshot, asOf, records, answer.sources);
+      answer && citeLedger(snapshot, asOf, records, question, answer);
     if (!answer || !citations) {
       return { status: "incomplete", reason: "insufficient_evidence" } as const;
     }
