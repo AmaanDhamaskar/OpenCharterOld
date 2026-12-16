@@ -231,9 +231,8 @@ export async function fixture(documents = [document(11)]) {
           },
         ],
       }));
-      return send({
-        body: [{ ...member, company: { id: scope.companyId, documents: rows } }],
-      });
+      const company = { id: scope.companyId, documents: rows };
+      return send({ body: [{ ...member, company }] });
     }
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk);

@@ -126,9 +126,8 @@ test.each([
     const f = await fixture();
     f.intercept(({ args }, reply) => {
       if (args.p_purpose === "search") {
-        return {
-          body: { ...reply.body, [field]: field === "page_count" ? 2 : id(999) },
-        };
+        const value = field === "page_count" ? 2 : id(999);
+        return { body: { ...reply.body, [field]: value } };
       }
     });
     expect(await answerVaultQuestion(f.readers, f.grant, call)).toMatchObject(
@@ -192,14 +191,16 @@ test.each([
   { workspace: "equity" },
   { privileged: true },
   { mediaType: "application/pkcs7-mime" },
-])("withholds evidence from an ineligible source %o", async (classification) => {
-  const f = await fixture([document(11), { ...document(12), ...classification }]);
+])("excludes ineligible sources %o", async (classification) => {
+  const other = { ...document(12), ...classification };
+  const f = await fixture([document(11), other]);
   const result = await answerVaultQuestion(f.readers, f.grant, call);
   expect(result.status).toBe("incomplete");
   expect(
     result.original.every(({ documentId }) => documentId === id(11)),
   ).toBe(true);
-  expect(f.audits.every(({ args }) => args.p_document_id === id(11))).toBe(true);
+  const reviewed = f.audits.map(({ args }) => args.p_document_id);
+  expect(reviewed.every((documentId) => documentId === id(11))).toBe(true);
 });
 
 test("honors cancellation during an audited derivative read", async () => {
