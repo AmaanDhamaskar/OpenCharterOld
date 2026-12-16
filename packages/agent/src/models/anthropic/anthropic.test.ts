@@ -345,6 +345,29 @@ describe("Anthropic chat over guarded transport", () => {
     { name: "unknown array items", value: z.array(z.unknown()) },
     { name: "unknown union branch", value: z.string().or(z.unknown()) },
     { name: "record", value: z.record(z.string(), z.string()) },
+    { name: "fractional array minimum", value: z.array(z.string()).min(0.5) },
+    { name: "negative array minimum", value: z.array(z.string()).min(-1) },
+    {
+      name: "non-finite array minimum",
+      value: z.array(z.string()).min(Infinity),
+    },
+    { name: "non-finite number literal", value: z.literal(Infinity) },
+    { name: "non-finite mixed enum", value: z.literal(["record", Infinity]) },
+    {
+      name: "mismatched literal type",
+      value: z.number().meta({ const: null }),
+    },
+    { name: "mismatched enum member", value: z.string().meta({ enum: [1] }) },
+    {
+      name: "fractional integer literal",
+      value: z.number().int().meta({ const: 0.5 }),
+    },
+    { name: "empty enum", value: z.string().meta({ enum: [] }) },
+    { name: "non-string pattern", value: z.string().meta({ pattern: 1 }) },
+    {
+      name: "array keyword on string",
+      value: z.string().meta({ minItems: 0 }),
+    },
   ])("denies a nested $name before I/O", ({ value }) => {
     expect(
       prepareAnthropicChat(
@@ -358,6 +381,88 @@ describe("Anthropic chat over guarded transport", () => {
     expect(wire.resolve6).not.toHaveBeenCalled();
     expect(wire.request).not.toHaveBeenCalled();
   });
+
+  it.each([0, 1, 2])(
+    "preserves supported array minima and validates the original minimum %i",
+    async (minItems) => {
+      const value = { answers: ["Fictional record"] };
+      const resultSchema = z.strictObject({
+        answers: z.array(z.string()).min(minItems),
+      });
+      const attempt = prepareAnthropicChat(
+        settings(),
+        "default",
+        turn(),
+        resultSchema,
+      );
+      if (attempt.kind !== "prepared") {
+        throw new Error("Expected prepared chat");
+      }
+
+      const sent = respondJson(message(JSON.stringify(value)));
+      await expect(attempt.invoke()).resolves.toEqual({
+        kind: "complete",
+        usage: billingUsage,
+        output:
+          minItems <= 1
+            ? { ok: true, value }
+            : { ok: false, code: "invalid_output" },
+      });
+      const [body] = sent.mock.calls[0] as [string];
+      expect(
+        JSON.parse(body).output_config.format.schema.properties.answers,
+      ).toEqual({
+        type: "array",
+        items: { type: "string" },
+        ...(minItems <= 1 ? { minItems } : {}),
+      });
+    },
+  );
+
+  it.each([false, true])(
+    "accepts 63 answer containers and denies the 64th before I/O (array: %s)",
+    async (useArray) => {
+      let value: unknown = useArray ? ["Fictional record"] : "Fictional record";
+      let nested: z.ZodType = useArray
+        ? z.array(z.string()).nullable()
+        : z.string().nullable();
+      for (let depth = useArray ? 1 : 0; depth < 63; depth++) {
+        value = { nested: value };
+        nested = z.strictObject({ nested });
+      }
+
+      const config = settings();
+      const inputTurn = turn();
+      expect(
+        prepareAnthropicChat(
+          config,
+          "default",
+          inputTurn,
+          z.strictObject({ nested }),
+        ),
+      ).toEqual({ kind: "denied", code: "invalid_schema" });
+      expect(wire.resolve4).not.toHaveBeenCalled();
+      expect(wire.resolve6).not.toHaveBeenCalled();
+      expect(wire.request).not.toHaveBeenCalled();
+
+      const attempt = prepareAnthropicChat(
+        config,
+        "default",
+        inputTurn,
+        nested,
+      );
+      if (attempt.kind !== "prepared") {
+        throw new Error("Expected prepared chat");
+      }
+      respondJson(message(JSON.stringify(value)));
+      await expect(attempt.invoke()).resolves.toEqual({
+        kind: "complete",
+        usage: billingUsage,
+        output: { ok: true, value },
+      });
+      expect(wire.request).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it.each(["Fictional record", ""])(
     "validates local bounds on a supported nested schema %#",
@@ -401,7 +506,12 @@ describe("Anthropic chat over guarded transport", () => {
               properties: {
                 answer: { type: "string" },
                 note: { anyOf: [{ type: "string" }, { type: "null" }] },
-                source: { enum: ["record", 1] },
+                source: {
+                  anyOf: [
+                    { type: "string", enum: ["record"] },
+                    { type: "number", enum: [1] },
+                  ],
+                },
               },
               required: ["answer", "note", "source"],
               additionalProperties: false,

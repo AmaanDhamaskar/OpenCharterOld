@@ -35,11 +35,18 @@ The adapter sends trusted instructions in the top-level `system` field. It keeps
 ordered, labelled data envelope in a `user` message and requires at least one such message.
 The request has no tools, media, caching directives or stop sequences. Use a strict object
 schema with required properties and strict nested objects. The adapter accepts primitives,
-scalar literals and enums, homogeneous arrays and unions of supported shapes. Use nullable
-fields to represent absent values. Tuples, unconstrained values, open records, schema
-references and other shapes outside the adapter's subset return `invalid_schema` during
-preparation, before DNS or HTTP. The request passes the supported JSON Schema to
-`output_config.format`. Common string, number and array bounds stay in local validation.
+scalar literals and enums, homogeneous arrays and unions of supported shapes. Literal and
+enum values must match the declared scalar type, and numbers must be finite. Mixed enums
+are written as unions of typed enums. Use nullable fields to represent absent values.
+
+A schema path may contain up to 63 objects and arrays combined, counting the root object.
+Union alternatives share their parent's depth. The decoder uses one additional array level
+around the answer. Tuples, unconstrained values, open records, schema references and
+invalid keyword values return `invalid_schema` during preparation, before DNS or HTTP.
+
+The request passes the supported JSON Schema to `output_config.format`. Array size bounds
+must be nonnegative safe integers. Only `minItems` values of 0 or 1 go to the provider.
+Larger minima, array maxima and common string and number constraints stay in local validation.
 
 The reply must be a final assistant message stopped by `end_turn` with exactly one text
 block containing a single JSON value. Tool blocks, citations, incomplete stops, refusals,
@@ -74,6 +81,7 @@ Tests mock the network and diagnostics with synthetic data. This task adds no de
 
 - [Anthropic Messages reference](https://platform.claude.com/docs/en/api/messages/create)
 - [Anthropic structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
+- [Anthropic TypeScript SDK schema transformer](https://github.com/anthropics/anthropic-sdk-typescript/blob/sdk-v0.137.0/src/lib/transform-json-schema.ts)
 - [Anthropic prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
 - [Anthropic Messages types for the pinned API version](https://github.com/anthropics/anthropic-sdk-typescript/blob/sdk-v0.137.0/src/resources/messages/messages.ts)
 - [Anthropic client version header](https://github.com/anthropics/anthropic-sdk-typescript/blob/sdk-v0.137.0/src/client.ts#L1952)
