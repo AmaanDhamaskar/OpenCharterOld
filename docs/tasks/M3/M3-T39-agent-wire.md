@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 2 on PR #276. Fix 2 queued. Cover valid native share aggregates longer than one issuance and require shared text consistency across overlapping citations.
 
 - changes_requested — Fix 2 assigned at f1d6615. Support large native share aggregates without changing Equity arithmetic and require all overlapping excerpts from a page to agree. Verify through T23 and T24 and both stream output modes.
+
+- in_review — PR #276 at 4fa603f. Hosted run 49709161450 passed. Independent review assigned. Round 3 covers large native aggregates and overlapping text consistency in addition to prior fixes.
