@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #281 at fc1d4e2. Hosted run 49707870472 passed. Independent review assigned. Verify the actual Supabase contracts, pagination, exact revision, current authority and partial coverage.
 
 - changes_requested — Round 1 on PR #281. Unacknowledged or estimated counts can label incomplete evidence complete.
+
+- changes_requested — Fix 1 assigned at fc1d4e2. Require the exact PostgREST count acknowledgement on every page of both passes. Cover undercounts and absent, estimated and conflicting acknowledgements.
