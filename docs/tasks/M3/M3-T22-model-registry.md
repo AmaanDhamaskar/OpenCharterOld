@@ -57,3 +57,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 98a7fe7. Remove alternate dispatch through injectable public guards. Require real authenticated T18/T62 before provider I/O. Share the fallback halt across routes and schema instances for the same run. May also touch worker budget and narrow import-boundary enforcement with tests preserving prior protections.
 
 - in_review — PR #285 at 63073d2. Hosted run 49718677051 passed. Independent review assigned. Round 2 checks the mandatory worker guard, restricted bridge, reservation proof and shared halt across all routes for the same company and run.
+
+- in_review — APPROVE. Hosted run 49718677051 passed. Round 2 approved. The worker guard is mandatory and process-local usage halts cover all model handles for a company and run, even after failed settlement.
