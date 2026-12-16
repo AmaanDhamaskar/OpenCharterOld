@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T10-agent-budget |
 | Base | milestone/M3 |
 | Depends on | T07, T09 |
@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #262 at 88ea5e9. Hosted run 49684426999 passed. Independent review assigned. Round 2 verifies company-month halts for overrun and invalid usage, independent recovery, rollover and isolation.
 
 - in_review — APPROVE. Hosted run 49684426999 passed. Round 2 approved. Invalid usage and overruns halt new reservations in the original company UTC month. Recovery, prior settlement and other tenants remain available.
+
+- done — PR #262 squash-merged at 9fce0a8. Round 2 approved. Invalid usage and overruns halt new reservations in the original company UTC month. Recovery, prior settlement and other tenants remain available.
