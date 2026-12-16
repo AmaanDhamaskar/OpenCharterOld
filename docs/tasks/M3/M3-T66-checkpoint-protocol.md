@@ -64,3 +64,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I read the full diff and confirmed that counting ordinary writes cannot prevent index shifting. Rewrite completion identity on PR #279 at 24dfa1c before binding encrypted recovery.
 
 - in_review — PR #279 at 41b815d. Hosted run 49718758992 passed. Independent review assigned. Round 4 reviews the immutable ordered completion batch, its replay and previously verified dispatch safeguards.
+
+- in_review — APPROVE. Hosted run 49718758992 passed. Round 4 approved. A durable decision is delivered only to the exact paused task and completion retries must match the full batch. T74 and T27 bind and serialize recovery.
