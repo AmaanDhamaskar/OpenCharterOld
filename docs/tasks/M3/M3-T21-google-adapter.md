@@ -18,7 +18,7 @@ Connect configured Google generative chat through the same bounded model contrac
 
 Internal packages/agent/src/models/google modules, mocked tests and docs/agent-google.md. No public API, manifest or live calls.
 
-Also includes packages/agent/src/models/transport/json.ts and its tests only for exact wire validation of Google candidates[].tokenCount. Retain unrelated decimal values, including model answers. Keep all transport APIs unchanged.
+Also includes packages/agent/src/models/transport/json.ts and its tests only for exact wire validation of Google candidates[].tokenCount. Retain unrelated decimal values, including model answers. Use the trusted route in packages/agent/src/models/transport/index.ts and pass it to the private decoder as needed. Keep public APIs unchanged.
 
 ## May touch
 
@@ -70,3 +70,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 3 on PR #267. Partial counts, mixed visible and thought output and cross-provider metadata require corrections.
 
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I verified at 7598a89 that the fallback uses the entire candidate total, thought checks depend on visible usage and the scanner has no provider context. Queue revised accounting on PR #267. Scope also permits packages/agent/src/models/transport/index.ts and a private optional decoder parameter to identify the route. No public API changes.
+
+- changes_requested — Revised task assigned on PR #267 at 7598a89. Reconcile partial and thought counts independently and apply Google-specific checks only on the configured Google route.
