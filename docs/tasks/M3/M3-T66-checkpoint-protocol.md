@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Enforce one immutable ordered completion batch per checkpoint and task, including the path, ordinary outputs and control writes. Accept an exact retry without more output. Keep the earlier interrupt and decision as separate, verified steps. Never combine writes from two different completions.
+- [ ] On both append and replay reject moved resume entries, changed values, reordered outputs, partial batches and extra outputs. Test exact retries and preserve all previous compiled graph and recovery regressions.
 - [ ] Verify the pinned saver lifecycle using the actual compiled graph behind T52, including interrupt, fresh-instance restore, pending writes, parent order and current checkpoint selection. Derive thread and namespace from trusted run context and fail closed for unsupported operations. Document the exact interface T27 must bind to the encrypted journal.
 - [ ] Use a strict versioned and bounded data format. Only retain the plain state required by the graph. Never persist caller configuration, sessions, capabilities, callbacks or credentials. Reject unknown or malformed data, invalid ordering, conflicting writes, unrelated threads and any constructor or dynamic deserialization. Test these cases, loss of authority, failed append and duplicate resume with a synthetic in-memory store. Keep execution effects out of this protocol.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -58,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #279 at 24dfa1c. Hosted run 49714513072 passed. Independent review assigned. Round 3 checks task-specific delivery during recovery after a failed sibling append.
 
 - changes_requested — Round 3 on PR #279. Reordering the resume entry lets conflicting output evade duplicate detection. Rewrite required.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I read the full diff and confirmed that counting ordinary writes cannot prevent index shifting. Rewrite completion identity on PR #279 at 24dfa1c before binding encrypted recovery.
