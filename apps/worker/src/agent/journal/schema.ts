@@ -25,23 +25,25 @@ export const sessionSchema = z.strictObject({
   runId: id,
   accessToken: z.string().max(8192),
 });
+const maxExpiry = Math.floor(Number.MAX_SAFE_INTEGER / 1000);
 export const claimsSchema = z.object({
   sub: id,
   role: z.literal("authenticated"),
   is_anonymous: z.literal(false),
   session_id: id,
-  exp: z.int().positive().max(Math.floor(Number.MAX_SAFE_INTEGER / 1000)),
+  exp: z.int().positive().max(maxExpiry),
 });
 
 const reference = { sequence, payloadId: id, purpose };
 export const prepareSchema = z.strictObject({ sequence, purpose });
 const eventReference = z.strictObject(reference);
 export const pageSchema = z.array(eventReference).min(1).max(maxPageSize);
+const base64url = /^[A-Za-z0-9_-]+$/u;
 const envelope = z.strictObject({
   formatVersion: z.literal(1),
-  nonce: z.string().length(16).regex(/^[A-Za-z0-9_-]+$/u),
+  nonce: z.string().length(16).regex(base64url),
   ciphertext: z.string().max(maxCiphertextChars),
-  tag: z.string().length(22).regex(/^[A-Za-z0-9_-]+$/u),
+  tag: z.string().length(22).regex(base64url),
 });
 export const preparedSchema = z.strictObject({
   ...reference,
