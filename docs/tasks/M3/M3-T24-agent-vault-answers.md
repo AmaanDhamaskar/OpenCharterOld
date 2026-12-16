@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 8b325c2. Require the authoritative workspace on every source before reading and before returning evidence. Bound the whole search window including the continuation and test both regressions.
 
 - in_review — PR #264 at 53bedaf. Hosted run 49685066044 passed. Independent review assigned. Round 2 verifies workspace checks before and after page reads and the search limit including continuation.
+
+- in_review — APPROVE. Hosted run 49685066044 passed. Round 2 approved. Verifies the workspace on each audited page and includes continuation in the two-document search limit.
