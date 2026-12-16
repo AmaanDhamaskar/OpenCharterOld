@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T67-job-races |
 | Base | milestone/M3 |
 | Depends on | T16, T30 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #289 at c7900c9. Hosted run 49719091024 passed. Independent review assigned. Round 1 checks queue contention, recovery, revocation and isolated fixture RLS.
 
 - in_review — APPROVE. Hosted run 49719091024 passed. Round 1 approved. Concurrent claims and crash recovery preserved one live lease and a single terminal result. The fourth race suite is part of hosted verification.
+
+- done — PR #289 squash-merged at bf3c071. Round 1 approved. Concurrent claims and crash recovery preserved one live lease and a single terminal result. The fourth race suite is part of hosted verification.
