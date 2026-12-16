@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at f1d6615. Hosted run 49705425447 passed. Independent review assigned. Round 2 verifies exact fractional answers, reviewed term counts and vault source identity across answers and drafts.
 
 - changes_requested — Round 2 on PR #276. Fix 2 queued. Cover valid native share aggregates longer than one issuance and require shared text consistency across overlapping citations.
+
+- changes_requested — Fix 2 assigned at f1d6615. Support large native share aggregates without changing Equity arithmetic and require all overlapping excerpts from a page to agree. Verify through T23 and T24 and both stream output modes.
