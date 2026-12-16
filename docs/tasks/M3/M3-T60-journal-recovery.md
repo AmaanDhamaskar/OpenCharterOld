@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 318c17d. Bound the transport read with the remaining allowance, clarify response overhead separately and exercise cumulative multipage overflow with no references released.
 
 - in_review — PR #273 at d394c86. Hosted run 49701537937 passed. Independent review assigned. Round 2 checks cumulative ciphertext and envelope bounds at the transport, complete recovery and authority before releasing references.
+
+- in_review — APPROVE. Hosted run 49701537937 passed. Round 2 approved. Verified committed snapshot, live authority and every envelope. The multipage regression proves excess history is refused before decoding.
