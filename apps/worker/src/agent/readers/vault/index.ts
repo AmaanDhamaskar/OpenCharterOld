@@ -9,7 +9,6 @@ import {
 } from "@opencharter/core";
 import type { CompanyKeyWrapper } from "@opencharter/signing";
 import { setImmediate } from "node:timers/promises";
-import type { VaultAnswerReaders } from "../../../../../../packages/agent/src/skills/vault/answer.ts";
 import {
   rankingLimits,
   rankingWords,
@@ -29,6 +28,9 @@ import {
 } from "../../../documents/vault-search.ts";
 import { createVaultSelection } from "../vault-selection/index.ts";
 
+type Selection = NonNullable<ReturnType<typeof createVaultSelection>>;
+type Scope = Parameters<Selection["checkAccess"]>[0];
+
 function unavailable() {
   return new Error("Vault evidence is unavailable.");
 }
@@ -39,7 +41,7 @@ export function createVaultAnswerReaders(
   grant: AgentRunGrant,
   accessToken: string,
   companyKeys: Pick<CompanyKeyWrapper, "unwrapCompanyKey">,
-): VaultAnswerReaders | null {
+) {
   const selection = createVaultSelection(env, grant, accessToken);
   const rpc = createVaultServiceRpc(env);
   if (!selection || !rpc) return null;
@@ -52,7 +54,7 @@ export function createVaultAnswerReaders(
 
   return {
     checkAccess: selection.checkAccess,
-    async readPage(scope, input, signal) {
+    async readPage(scope: Scope, input: ReviewRequest, signal: AbortSignal) {
       try {
         const page = reviewRequestSchema.parse(input);
         const before = await selection.checkAccess(scope, [page], signal);
@@ -80,11 +82,17 @@ export function createVaultAnswerReaders(
         throw unavailable();
       }
     },
-    async search(scope, query, budget, signal) {
+    async search(
+      scope: Scope,
+      query: string,
+      budget: Readonly<{ documents: number; hits: number }>,
+      signal: AbortSignal,
+    ) {
       try {
+        const { documents, hits } = budget;
         if (
-          budget.documents !== vaultSearchLimits.documents ||
-          budget.hits !== 8 ||
+          documents !== vaultSearchLimits.documents ||
+          hits !== 8 ||
           !vaultSearchRequestSchema.safeParse({ query }).success ||
           rankingWords(query).next().done
         ) {
@@ -131,9 +139,9 @@ export function createVaultAnswerReaders(
               results.push(toSearchResult(passage, receipt.title));
             }
             results.sort(compareRankedPassages);
-            if (results.length > budget.hits) {
+            if (results.length > hits) {
               partial = true;
-              results.length = budget.hits;
+              results.length = hits;
             }
             batch = [];
           }
