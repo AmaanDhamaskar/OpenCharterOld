@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T22-model-registry |
 | Base | milestone/M3 |
 | Depends on | T18, T19, T20, T21, T52, T61, T62 |
@@ -49,3 +49,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T62. Separate the T18 reservation logic from its authenticated HTTP adapter so T60 can extend the shared journal transport safely.
 
 - in_progress — Integrate the guarded model registry with the worker. Own the package exports while T66 stays inside the checkpoint module. Mock all provider calls.
+
+- in_review — PR #285 at 98a7fe7. Hosted run 49715221705 passed. Independent review assigned. Round 1 covers all four mocked routes, budget and authorization checks and privacy during initial and resumed dispatch.
