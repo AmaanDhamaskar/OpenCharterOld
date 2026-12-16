@@ -37,8 +37,10 @@ denies output. Missing usage, disconnects and timeouts use `uncertain` and keep 
 reserve. Invalid usage, including reports that throw during validation, uses `invalid`
 and halts further reservations for the run and its original company UTC month. A valid
 overrun sends the exact actual charge to let T10 apply the same halt. The guard also
-halts locally if an invalid or overrun settlement cannot be confirmed. Values outside
-PostgreSQL's integer range use `invalid`.
+halts locally as soon as it detects invalid usage or an overrun. The authenticated worker
+shares this halt across model tasks and schema bindings for the same company and run for
+the life of the process, including when settlement fails. Values outside PostgreSQL's
+integer range use `invalid`.
 A matching settlement and a final exact reservation replay must confirm the settled
 state and current authority before releasing output. The guard denies unreadable
 output and checks bearer expiry, cancellation and the deadline before releasing it. A lost

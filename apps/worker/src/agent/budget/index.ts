@@ -33,6 +33,21 @@ type PreparedAttempt<T> = {
   invoke: (signal: AbortSignal) => Promise<ProviderOutcome<T>>;
 };
 
+type RunHalt = {
+  isHalted(): boolean;
+  halt(): void;
+};
+
+function localRunHalt(): RunHalt {
+  let halted = false;
+  return {
+    isHalted: () => halted,
+    halt: () => {
+      halted = true;
+    },
+  };
+}
+
 async function bounded<T>(
   deadline: number,
   work: (activity: BudgetActivity) => Promise<T>,
@@ -73,12 +88,14 @@ export function createGuardedModelCall({
   settings,
   task,
   timeoutMs = maxTimeoutMs,
+  runHalt = localRunHalt(),
 }: {
   database: BudgetDatabase;
   scope: unknown;
   settings: ModelSettings;
   task: ModelTask;
   timeoutMs?: number;
+  runHalt?: RunHalt;
 }) {
   const parsed = scopeSchema.safeParse(scope);
   const evidence = readModelBillingEvidence(settings, task);
@@ -108,14 +125,13 @@ export function createGuardedModelCall({
   const { reservation } = planned;
   const { maximum } = reservation;
   const denied = Object.freeze({ ok: false as const });
-  let halted = false;
   return async function call<T>(
     callId: string,
     attempt: PreparedAttempt<T> | { kind: "denied" },
     cancellation?: AbortSignal,
   ): Promise<{ ok: true; value: T } | typeof denied> {
     const deadline = performance.now() + timeoutMs;
-    if (halted || attempt.kind !== "prepared") return denied;
+    if (runHalt.isHalted() || attempt.kind !== "prepared") return denied;
     const { evidence: selected, invoke } = attempt;
     if (
       !id.safeParse(callId).success ||
@@ -166,11 +182,11 @@ export function createGuardedModelCall({
     const result = await bounded(
       deadline,
       async (activity) => {
-        if (halted) return undefined;
+        if (runHalt.isHalted()) return undefined;
         await database.confirm(reserve, receipt, "reserved", activity);
         database.checkSession();
         activity.check();
-        if (halted) return undefined;
+        if (runHalt.isHalted()) return undefined;
         return invoke(activity.signal);
       },
       cancellation,
@@ -206,7 +222,7 @@ export function createGuardedModelCall({
       : settlement.kind === "halt"
         ? "invalid"
         : "uncertain";
-    if (settlement.kind === "halt") halted = true;
+    if (settlement.kind === "halt") runHalt.halt();
     const settle: SettleArgs = Object.freeze({
       ...identity,
       p_outcome: outcome,
