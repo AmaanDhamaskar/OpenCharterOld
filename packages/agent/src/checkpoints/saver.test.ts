@@ -18,6 +18,7 @@ const state = z.strictObject({
   topic: z.string(),
   summary: z.string().optional(),
   approved: z.boolean().optional(),
+  details: z.record(z.string(), z.string()).optional(),
 });
 const shape = {
   channels: state.shape,
@@ -35,7 +36,11 @@ function memory() {
       return { revision: records.length, records: [...records] };
     },
     async append(revision, payload) {
-      if (!flags.authorized || flags.failAppend || revision !== records.length) {
+      if (
+        !flags.authorized ||
+        flags.failAppend ||
+        revision !== records.length
+      ) {
         throw new Error("append refused");
       }
       records.push(payload);
@@ -262,6 +267,18 @@ describe("journal checkpoint saver", () => {
       (payload: string) => payload.replace('"position":0', '"position":2'),
     ],
     ["oversize record", () => " ".repeat(MAX_RECORD_BYTES + 1)],
+    [
+      "excess object members",
+      (payload: string) => {
+        const details = Object.fromEntries(
+          Array.from({ length: 129 }, (_, index) => [`field${index}`, "value"]),
+        );
+        return payload.replace(
+          '"topic":"Fictional topic"',
+          `"topic":"Fictional topic","details":${JSON.stringify(details)}`,
+        );
+      },
+    ],
     [
       "constructor",
       (payload: string) =>

@@ -76,8 +76,8 @@ members per collection, 8,192 UTF-16 code units per string value and 32
 writes per batch. The prefix is limited to 128 records and 2 MiB of UTF-8.
 Excess history fails recovery, including when the current checkpoint alone
 would fit. No environment variables or dependencies were added.
-The existing LangGraph 1.8.1, LangGraph Checkpoint 1.2.3 and Zod packages
-retain their existing licences.
+The pinned LangGraph 1.8.1, LangGraph Checkpoint 1.2.3 and Zod packages
+use MIT licences.
 
 [Pinned runtime loop](https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/pregel/loop.ts) ·
 [Pinned saver interface](https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph-checkpoint%401.2.3/libs/checkpoint/src/base.ts) ·

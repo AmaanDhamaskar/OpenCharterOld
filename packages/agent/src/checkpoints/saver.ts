@@ -94,7 +94,9 @@ function accept(
       if (item.taskId === NULL_TASK) {
         const writes = [...snapshot.writes.values()];
         const finished = new Set(
-          writes.filter((write) => write.index >= 0).map((write) => write.value[0]),
+          writes
+            .filter((write) => write.index >= 0)
+            .map((write) => write.value[0]),
         );
         const pending = writes.filter(
           (write) => write.index === -3 && !finished.has(write.value[0]),
@@ -106,8 +108,9 @@ function accept(
           !snapshot.writes.has(`${item.taskId}:-3`) ||
           !answer ||
           !isDeepStrictEqual(value, [answer.value[2]])
-        )
+        ) {
           invalid();
+        }
       }
     }
     snapshot.writes.set(id, entry);
@@ -171,8 +174,9 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
       settings?.thread_id !== this.#runId ||
       (settings.checkpoint_ns !== undefined && settings.checkpoint_ns !== "") ||
       settings.thread_ts !== undefined
-    )
+    ) {
       invalid();
+    }
     const id: unknown = settings.checkpoint_id;
     if (id === undefined) return undefined;
     const parsed = checkpointIdSchema.safeParse(id);
@@ -206,14 +210,15 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
         item.thread !== this.#runId ||
         item.position !== position ||
         !accept(history, current, item)
-      )
+      ) {
         invalid();
+      }
       if (item.kind === "checkpoint") current = history.get(item.checkpoint.id);
     }
     return { revision, history, current, count: records.length, bytes };
   }
 
-  #append(input: unknown, check?: (item: RecordV1) => void): Promise<void> {
+  #append(input: unknown, check?: (item: RecordV1) => void): Promise<RecordV1> {
     let item: RecordV1;
     try {
       item = this.#format.validate(input);
@@ -247,7 +252,7 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
       }
     });
     this.#queue = operation.catch(() => {});
-    return operation;
+    return operation.then(() => item);
   }
 
   #tuple({ item, writes }: Snapshot): CheckpointTuple {
@@ -283,8 +288,9 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
       this.#address(config) !== undefined ||
       options?.before !== undefined ||
       options?.filter !== undefined
-    )
+    ) {
       unsupported();
+    }
     const limit = options?.limit ?? MAX_RECORDS;
     if (!Number.isSafeInteger(limit) || limit < 0 || limit > MAX_RECORDS)
       invalid();
@@ -301,8 +307,7 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
     newVersions: Parameters<BaseCheckpointSaver["put"]>[3],
   ): Promise<RunnableConfig> {
     const parent = this.#address(config) ?? null;
-    const id = checkpoint.id;
-    await this.#append(
+    const item = await this.#append(
       {
         version: 1,
         position: 0,
@@ -321,11 +326,14 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
               !Object.hasOwn(item.checkpoint.channel_versions, key) ||
               item.checkpoint.channel_versions[key] !== version,
           )
-        )
+        ) {
           invalid();
+        }
       },
     );
-    return this.#config(id);
+    return item.kind === "checkpoint"
+      ? this.#config(item.checkpoint.id)
+      : invalid();
   }
 
   async putWrites(

@@ -32,14 +32,11 @@ function plain(value: unknown, budget = { nodes: 4096 }, depth = 0): unknown {
 
   const proto = Object.getPrototypeOf(value);
   const array = Array.isArray(value);
-  if (
-    array ? proto !== Array.prototype : proto !== Object.prototype && proto !== null
-  ) {
-    invalid();
-  }
+  const plainPrototype = proto === Object.prototype || proto === null;
+  if (array ? proto !== Array.prototype : !plainPrototype) invalid();
   const keys = Reflect.ownKeys(value);
-  if (keys.length > 129 || (array && keys.length !== value.length + 1))
-    invalid();
+  const members = array ? value.length : keys.length;
+  if (members > 128 || (array && keys.length !== members + 1)) invalid();
   const result: Record<string, unknown> = {};
   for (const [index, key] of keys.entries()) {
     if (array && key === "length") continue;
@@ -128,6 +125,9 @@ function validateValue(schema: z.ZodType, value: unknown) {
 export function graphFormat(data: GraphData) {
   const channels = new Map(Object.entries(data.channels));
   const nodes = new Set(data.nodes);
+  const paths = new Set(
+    ["__start__", ...nodes].map((node) => `~__pregel_pull, ${node}`),
+  );
   const { interrupt, resume } = data;
   for (const key of [...channels.keys(), ...nodes]) {
     if (!name.safeParse(key).success || unsafeKeys.has(key)) invalid();
@@ -183,8 +183,9 @@ export function graphFormat(data: GraphData) {
           if (
             !Object.hasOwn(channel_versions, key) ||
             version > channel_versions[key]
-          )
+          ) {
             invalid();
+          }
         }
       }
     } else {
@@ -197,18 +198,13 @@ export function graphFormat(data: GraphData) {
         ) {
           invalid();
         }
-      } else if (
-        item.path !== "~__pregel_pull, __start__" &&
-        ![...nodes].some((node) => item.path === `~__pregel_pull, ${node}`)
-      ) {
+      } else if (!paths.has(item.path)) {
         invalid();
       }
       for (const [key, val] of item.writes) {
         if (key === "__interrupt__") {
           const [event] = parsed(
-            z.tuple([
-              z.strictObject({ id: interruptId, value: z.unknown() }),
-            ]),
+            z.tuple([z.strictObject({ id: interruptId, value: z.unknown() })]),
             val,
           );
           validateValue(interrupt, event.value);
