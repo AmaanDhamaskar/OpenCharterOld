@@ -1,7 +1,7 @@
 # Agent action concurrency tests
 
 The hosted `verify` workflow runs the action races after the holder and run authority
-races. To run the same check, make the existing pinned image
+races. To run the same check, install GNU `timeout`, make the existing pinned image
 `public.ecr.aws/supabase/postgres:17.12.0.006` available on the local Docker daemon
 and run `bash scripts/db/agent_run_authority_race.sh --actions` from the repository root.
 

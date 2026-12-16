@@ -61,6 +61,9 @@ jobs:
       - name: Test concurrent action execution and authority changes
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --actions
+      - name: Test concurrent agent job claims and recovery
+        timeout-minutes: 4
+        run: bash scripts/db/agent_run_authority_race.sh --jobs
 
   secrets:
     runs-on: ubuntu-24.04
