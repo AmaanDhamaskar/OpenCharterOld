@@ -291,14 +291,15 @@ describe("Google chat", () => {
     expect(wire.resolve4).not.toHaveBeenCalled();
   });
 
-  it.each([
+  const unsupportedSchemas: z.ZodType[] = [
     z.array(z.string()),
     z.object({ answer: z.string() }),
     z.strictObject({ nested: z.object({ answer: z.string() }) }),
     z.strictObject({ answer: z.string().regex(/fixture/) }),
     z.strictObject({ answer: z.unknown() }),
     z.strictObject({ answer: z.tuple([z.string()]) }),
-  ])("denies unsupported schema %j before DNS", (unsupported) => {
+  ];
+  it.each(unsupportedSchemas)("denies schema %j before DNS", (unsupported) => {
     const config = settings();
     const prepared = prepareGoogleChat(config, "default", turn(), unsupported);
     expect(prepared).toEqual({ kind: "denied", code: "invalid_schema" });
