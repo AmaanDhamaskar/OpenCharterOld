@@ -200,6 +200,29 @@ SQL
 [[ "$history_run" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
   fail 'The history run did not return a single run UUID.'
 
+# Install the manifest only within the observer transaction. The second call
+# exercises migration over the event already persisted by T08.
+check_manifest() {
+  local expected_sequence=$1 observed
+  observed=$(
+    {
+      printf '%s\n' 'begin;'
+      cat supabase/migrations/20261201004250_agent_journal_manifest.sql || exit 1
+      cat <<SQL
+set local role service_role;
+select run_status = 'queued' and committed_last_sequence = $expected_sequence
+  and through_sequence = $expected_sequence and next_after_sequence is null
+  and entries = case when $expected_sequence = 0 then '[]'::jsonb else jsonb_build_array(
+    jsonb_build_object('sequence', 1, 'payload_id', md5('history-payload')::uuid, 'purpose', 'checkpoint')
+  ) end
+from public.read_agent_run_manifest($admin_grant, '$history_run', $admin_claims, 0, null, 1);
+rollback;
+SQL
+    } | sql observer 3>&- 2>/dev/null
+  ) || fail 'The rollback-only manifest observer failed.'
+  [[ "$observed" == 't' ]] || fail 'The manifest did not match the committed history snapshot.'
+}
+
 append_event="set local role service_role;
 select * from public.append_agent_run_event($admin_grant, '$history_run', $admin_claims,
   1, md5('history-payload')::uuid, 'checkpoint',
@@ -214,6 +237,7 @@ commit;
 SQL
 contender_pid=$!
 wait_for_blocker retry appender 'The exact history retry did not wait behind the original append.'
+check_manifest 0
 
 printf '%s\n' 'commit;' '\q' >&3
 exec 3>&-
@@ -238,6 +262,8 @@ SQL
 [[ "$stored_receipt" == "${appender_output[0]}" ]] ||
   fail 'The history run did not retain exactly one event matching the original receipt.'
 echo 'The overlapping history append returned the original receipt and retained one event.'
+check_manifest 1
+echo 'The journal manifest excluded the in-flight append and discovered the existing event after rollout.'
 
 budget_run=$(sql setup 2>/dev/null <<SQL
 begin;
