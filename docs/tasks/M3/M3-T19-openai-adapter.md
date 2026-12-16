@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T19-openai-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T54. T06 configures run limits. T09 requires independent worst-case billing evidence for a single provider attempt.
 
 - in_progress — Implement the internal adapter with T05 input, T11 and T53 transport, T52 private invocation and T54 evidence. Support strict caller-supplied result validation for T22. Keep raw model instances internal.
+
+- in_review — PR #265 at 5abf4e4. Hosted run 49683120104 passed. Independent review assigned. Check protocol compatibility, single attempt enforcement, authorization and exact usage handling.
