@@ -27,6 +27,14 @@ const shape = {
   resume: z.boolean(),
 };
 
+function deferred() {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 function memory() {
   const records: string[] = [];
   const flags = {
@@ -189,8 +197,8 @@ describe("journal checkpoint saver", () => {
     const store = memory();
     const tuple = await pause(store);
     const count = store.records.length;
-    const started = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
+    const started = deferred();
+    const release = deferred();
     store.flags.failAt = count;
     store.flags.beforeAppend = async () => {
       started.resolve();
