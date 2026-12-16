@@ -47,3 +47,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Exclusive migration 04300. Bind immutable actions to trusted selection, live compliance_close authority and an exact open obligation and evidence version. No decision or effect.
 
 - in_review — PR #271 at c5847f3. Hosted run 49695352700 passed. Independent review assigned. Check selection provenance, tenant-scoped evidence and obligation bindings, immutable history, RLS and expiry.
+
+- in_review — APPROVE. Hosted run 49695352700 passed. Round 1 approved. The service-only proposal binds a deliberate selection to the exact revision and evidence version with a 24-hour expiry and no execution.
