@@ -119,10 +119,7 @@ function responseSchema(schema: z.ZodType) {
   return jsonSchema;
 }
 
-function validateOutput<T>(
-  content: unknown,
-  schema: z.ZodType<T>,
-): Output<T> {
+function validateOutput<T>(content: unknown, schema: z.ZodType<T>): Output<T> {
   if (typeof content === "string") {
     try {
       // Use the bounded duplicate-key scanner without treating answer fields
@@ -227,11 +224,11 @@ export function prepareOpenAIChat<T>(
       if (!exchange) return { kind: "ambiguous", code: "runtime_denied" };
       if (exchange.kind !== "complete") return exchange;
 
-      const output = signal?.aborted
-        ? ({ ok: false, code: "aborted" } as const)
+      const output: Output<T> = signal?.aborted
+        ? { ok: false, code: "aborted" }
         : exchange.ok
           ? validateOutput(content, schema)
-          : ({ ok: false, code: exchange.code } as const);
+          : { ok: false, code: exchange.code };
       return { kind: "complete", usage: exchange.usage, output };
     },
   };
