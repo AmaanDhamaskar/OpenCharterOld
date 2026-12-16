@@ -30,6 +30,8 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] Account for reported counts first and require sufficient remainder for all uncounted candidates with generated output in any order. Validate nonempty thought output independently of visible output. Preserve prompt-only blocks and full reservation on contradictions. Test both candidate orders, missing and contradictory counts, mixed parts and correct usage through mocked settlement.
+- [ ] Use trusted Google route context for candidates[].tokenCount checks. Prove that Google still rejects malformed count literals while the compatible provider accepts unrelated decimal metadata. Preserve the shared top-level usage checks.
 - [ ] Check current official API and LangChain chat conventions. Preserve trusted instructions, labelled untrusted parts and bounded structured answers. Use the appropriate credential header and no key-bearing URL. Validate model path segments, completion, safety state, thoughts and usage. Reject unrequested tools, blocked outputs, ambiguous candidates or missing billing data. No implicit network calls or retries.
 - [ ] Mock successful and hostile responses and verify request shape, origin binding, redaction, cancellation and provider model overrides. Document supported Google settings.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
@@ -66,3 +68,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #267 at 7598a89. Hosted run 49695180407 passed. Independent review assigned. Round 3 verifies wire token syntax, settlement on unbilled output and prompt-only safety blocks.
 
 - changes_requested — Round 3 on PR #267. Partial counts, mixed visible and thought output and cross-provider metadata require corrections.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I verified at 7598a89 that the fallback uses the entire candidate total, thought checks depend on visible usage and the scanner has no provider context. Queue revised accounting on PR #267. Scope also permits packages/agent/src/models/transport/index.ts and a private optional decoder parameter to identify the route. No public API changes.
