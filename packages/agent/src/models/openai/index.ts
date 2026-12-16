@@ -33,6 +33,11 @@ type Exchange =
       code: Exclude<TransportError, "timeout"> | "runtime_denied";
     };
 type CompleteReply = Extract<Exchange, { kind: "complete" }>;
+type OutputError =
+  | "invalid_reply"
+  | "invalid_output"
+  | "usage_overrun"
+  | "aborted";
 type ChatOutcome<T> =
   | Exclude<Exchange, { kind: "complete" }>
   | {
@@ -40,14 +45,7 @@ type ChatOutcome<T> =
       usage: CompleteReply["usage"];
       output:
         | { ok: true; value: T }
-        | {
-            ok: false;
-            code:
-              | "invalid_reply"
-              | "invalid_output"
-              | "usage_overrun"
-              | "aborted";
-          };
+        | { ok: false; code: OutputError };
     };
 type PreparedChat<T> =
   | { kind: "denied"; code: "route_unavailable" | "invalid_schema" }
@@ -163,7 +161,7 @@ export function prepareOpenAIChat<T>(
   }
 
   const { route, bounds } = evidence;
-  const messages = turn.messages.map(({ role, content }) => ({ role, content }));
+  const { messages } = turn;
   let body: string;
   try {
     body = JSON.stringify({
@@ -214,9 +212,10 @@ export function prepareOpenAIChat<T>(
           ? { kind: "timeout", code: result.code }
           : { kind: "ambiguous", code: result.code };
       });
-      const input = messages.map(({ role, content }) =>
-        role === "system" ? new SystemMessage(content) : new HumanMessage(content),
-      );
+      const input = messages.map(({ role, content }) => {
+        const Message = role === "system" ? SystemMessage : HumanMessage;
+        return new Message(content);
+      });
 
       let content: unknown;
       try {
