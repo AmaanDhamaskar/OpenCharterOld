@@ -372,7 +372,7 @@ describe("interactive agent journal", () => {
           this.subarray(sequenceBytes).equals(plaintext);
         Reflect.apply(fill, this, args);
         if (isFrame) {
-          clearedFrame = this;
+          clearedFrame = Buffer.from(this);
           if (code === "timeout") monotonicClock.mockReturnValue(10_001);
           else wallClock.mockReturnValue(4_000_000_000_000);
         }
