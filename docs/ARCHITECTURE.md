@@ -24,7 +24,10 @@ orchestrator records the choice in `docs/decisions/`.
   on the queue, executed by the worker.
 - Extraction uses a [PostgreSQL work table](decisions/0010-extraction-jobs.md) with one job per
   eligible version. Tenant policies, leases and retry state apply to the same row. The worker polls
-  for its configured company. The pgmq design for agent runs and scheduled sweeps belongs to M3.
+  for its configured company.
+- Interactive agent runs, action continuations and sweeps use a [private PostgreSQL job table](decisions/0021-agent-queue.md)
+  that binds each job to its company and run. Workers claim time-limited leases and must present the
+  current lease token to settle a job.
 - The worker is the only place that holds long-lived service credentials. Every query it makes is
   scoped by `company_id` taken from the job, never from model output.
 
@@ -242,9 +245,9 @@ No tool sends email directly. Outbound investor email exists only as a Gmail dra
 
 ### Scheduling
 
-- `sweep_schedules` rows define cadence per sweep. `pg_cron` enqueues jobs to `pgmq`; the worker
-  consumes them. Record changes also enqueue targeted sweeps (for example, a new transaction triggers
-  the record-integrity sweep for that transaction).
+- `sweep_schedules` rows define cadence per sweep. Scheduled and record-triggered sweeps use the
+  [tenant-scoped PostgreSQL agent queue](decisions/0021-agent-queue.md). The worker claims leases
+  for its configured company. A new transaction, for example, can trigger a targeted record-integrity sweep.
 
 ## 8. Rules (`packages/rules`, `rules/`)
 

@@ -55,6 +55,7 @@ declare
   run_id uuid := pg_temp.agent_job_fixture('interactive');
   sweep_id uuid := pg_temp.agent_job_fixture('sweep');
   other_run uuid := pg_temp.agent_job_fixture('another');
+  crash_run uuid := pg_temp.agent_job_fixture('crash');
   job_id uuid;
   first_claim jsonb;
   claim jsonb;
@@ -73,6 +74,7 @@ begin
   select home, f.id, f.scope, f.kind, f.task, f.request_id, m.user_id, m.id, m.updated_at
   from (values (run_id, 'compliance', 'interactive', 'compliance_close', gen_random_uuid(), actor),
     (other_run, 'compliance', 'interactive', 'compliance_close', gen_random_uuid(), actor),
+    (crash_run, 'compliance', 'interactive', 'compliance_close', gen_random_uuid(), actor),
     (sweep_id, 'equity', 'record_integrity_sweep', 'record_integrity', null, pg_temp.agent_job_fixture('admin'))
   ) as f(id, scope, kind, task, request_id, owner_id)
   join public.memberships as m on m.company_id = home and m.user_id = f.owner_id;
@@ -217,6 +219,27 @@ begin
     where j.company_id = home and j.id = job_id and j.status = 'queued';
   end loop;
 
+  -- A worker can lose every lease without reporting an outcome.
+  job_id := opencharter_private.enqueue_agent_job(home, crash_run, 'interactive');
+  for attempt_number in 1..4 loop
+    set local role service_role;
+    claim := public.claim_agent_job(home);
+    perform pg_temp.agent_job_assert(claim @> jsonb_build_object('job_id', job_id, 'attempt', attempt_number),
+      'each expired lease consumes an attempt');
+    reset role;
+    update opencharter_private.agent_jobs as j set lease_expires_at = clock_timestamp() - interval '1 second'
+    where j.company_id = home and j.id = job_id;
+  end loop;
+  for poll_number in 1..2 loop
+    set local role service_role;
+    perform pg_temp.agent_job_assert(public.claim_agent_job(home) is null, 'fourth expiry cannot issue a lease');
+    reset role;
+    perform pg_temp.agent_job_assert((select j.status = 'failed' and j.terminal_code = 'attempts_exhausted'
+      and j.attempt = 4 and j.lease_expires_at is null and j.lease_digest is null and j.finished_at is not null
+      from opencharter_private.agent_jobs as j where j.company_id = home and j.id = job_id),
+      'fourth expiry stays terminal with its lease fence cleared');
+  end loop;
+
   job_id := opencharter_private.enqueue_agent_job(home, sweep_id, 'record_integrity_sweep');
   set local role service_role;
   claim := public.claim_agent_job(home);
@@ -251,6 +274,9 @@ declare
   action_id uuid := pg_temp.agent_job_fixture('action');
   review_id uuid := pg_temp.agent_job_fixture('review');
   decision_id uuid := pg_temp.agent_job_fixture('decision');
+  revoke_action_id uuid := pg_temp.agent_job_fixture('revoke-action');
+  revoke_review_id uuid := pg_temp.agent_job_fixture('revoke-review');
+  revoke_decision_id uuid := pg_temp.agent_job_fixture('revoke-decision');
   obligation_id uuid := pg_temp.agent_job_fixture('obligation');
   document_id uuid := pg_temp.agent_job_fixture('document');
   version_id uuid := pg_temp.agent_job_fixture('version');
@@ -280,16 +306,22 @@ begin
   insert into opencharter_private.agent_actions (company_id, id, run_id, request_id, actor_id,
     membership_id, membership_updated_at, obligation_id, obligation_revision, evidence_document_id,
     evidence_document_version_id, proposed_at, expires_at)
-  select home, action_id, run_id, gen_random_uuid(), actor, m.id, m.updated_at,
+  select home, f.action_id, f.run_id, gen_random_uuid(), actor, m.id, m.updated_at,
     obligation_id, 1, document_id, version_id, happened_at, happened_at + interval '24 hours'
-  from public.memberships as m where m.company_id = home and m.user_id = actor;
+  from public.memberships as m
+  cross join (values (action_id, run_id), (revoke_action_id, other_run)) as f(action_id, run_id)
+  where m.company_id = home and m.user_id = actor;
   insert into opencharter_private.agent_action_reviews
     (company_id, action_id, id, actor_id, membership_id, membership_updated_at, session_id, reviewed_at)
-  select home, action_id, review_id, admin, m.id, m.updated_at, pg_temp.agent_job_fixture('admin-session'), happened_at
-  from public.memberships as m where m.company_id = home and m.user_id = admin;
+  select home, f.action_id, f.review_id, admin, m.id, m.updated_at,
+    pg_temp.agent_job_fixture('admin-session'), happened_at
+  from public.memberships as m
+  cross join (values (action_id, review_id), (revoke_action_id, revoke_review_id)) as f(action_id, review_id)
+  where m.company_id = home and m.user_id = admin;
   insert into opencharter_private.agent_action_decisions
     (company_id, action_id, id, review_id, decided_by, decision, decided_at)
-  values (home, action_id, decision_id, review_id, admin, 'approve', happened_at);
+  values (home, action_id, decision_id, review_id, admin, 'approve', happened_at),
+    (home, revoke_action_id, revoke_decision_id, revoke_review_id, admin, 'approve', happened_at);
 
   perform pg_temp.agent_job_denied(format('select opencharter_private.enqueue_agent_job(%L, %L, %L, %L)',
     away, run_id, 'action_resume', decision_id), '42501');
@@ -310,5 +342,33 @@ begin
   perform pg_temp.agent_job_assert(receipt @> jsonb_build_object('status', 'failed', 'terminal_code', 'worker_failed'),
     'explicit permanent failure is terminal');
   reset role;
+
+  job_id := opencharter_private.enqueue_agent_job(home, other_run, 'action_resume', revoke_decision_id);
+  set local role service_role;
+  claim := public.claim_agent_job(home);
+  perform pg_temp.agent_job_assert(claim @> jsonb_build_object('job_id', job_id, 'kind', 'action_resume',
+    'decision_id', revoke_decision_id, 'run_id', other_run, 'attempt', 1),
+    'continuation can be claimed with the distinct reviewer grant');
+  reset role;
+
+  -- Revoke the reviewer's admin grant while the run actor keeps their grant.
+  update public.memberships set role = 'member', workspace_scopes = array['compliance']
+  where company_id = home and user_id = admin;
+  perform pg_temp.agent_job_assert(opencharter_private.lock_agent_job_authority(home, other_run, 'interactive', null),
+    'the run actor still has authority');
+  set local role service_role;
+  perform pg_temp.agent_job_denied(format('select public.finish_agent_job(%L, %L, %L, %L, ''complete'')',
+    home, other_run, job_id, (claim ->> 'lease_token')::uuid), 'P0002');
+  reset role;
+
+  update opencharter_private.agent_jobs as j set lease_expires_at = clock_timestamp() - interval '1 second'
+  where j.company_id = home and j.id = job_id;
+  set local role service_role;
+  perform pg_temp.agent_job_assert(public.claim_agent_job(home) is null, 'revoked reviewer grant prevents recovery');
+  reset role;
+  perform pg_temp.agent_job_assert((select j.status = 'cancelled' and j.terminal_code = 'authority_revoked'
+    and j.attempt = 1 and j.lease_expires_at is null and j.lease_digest is null
+    from opencharter_private.agent_jobs as j where j.company_id = home and j.id = job_id),
+    'poll cancels the continuation and clears its lease fence');
 end;
-$$;
+$;
