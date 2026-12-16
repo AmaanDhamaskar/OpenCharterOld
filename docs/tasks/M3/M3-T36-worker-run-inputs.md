@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T36-worker-run-inputs |
 | Base | milestone/M3 |
 | Depends on | T17, T23, T24, T25, T63, T64, T65 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T64. Keep the audited content path separate from workspace selection and general reader integration.
 
 - todo — Also depends on M3-T65. Give Compliance its own bounded reader before composing the Equity and vault tools.
+
+- in_progress — Bind scoped Equity reads, T64 and T65 for interactive skills. Keep to worker readers without changing package exports. Use type-only contracts and exercise actual skills in tests. T75 owns the independent real Compliance gateway run.
