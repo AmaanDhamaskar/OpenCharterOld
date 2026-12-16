@@ -92,24 +92,28 @@ async function rejectFrame(request: AgentWireRequest, event: AgentWireEvent) {
 
 type Payload = LedgerSnapshot["objects"][number]["payload"];
 
-async function dilutedLedger(request: AgentWireRequest) {
+async function readLedger(
+  request: AgentWireRequest,
+  quantities: readonly string[],
+) {
   // Reuse the Equity class fixture's original 3:2 conversion right.
   const asOf = "2024-03-01";
   // Imported JSON's inferred union adds optional undefined keys. Equity validates
   // the actual OCF objects when the skill reads the fixture.
   const classRecords = classes.records.slice(0, 3) as unknown as Payload[];
   const payloads: Payload[] = [
-    ...classRecords,
+    ...classRecords.map((record) =>
+      record.id === "common"
+        ? { ...record, initial_shares_authorized: "UNLIMITED" }
+        : record,
+    ),
     {
       id: "holder",
       object_type: "STAKEHOLDER",
       stakeholder_type: "INSTITUTION",
       name: { legal_name: "Fictional holder" },
     },
-    ...[
-      { stockClass: "common", quantity: "10" },
-      { stockClass: "preferred", quantity: "3" },
-    ].map(({ stockClass, quantity }) => ({
+    ...["common", "preferred"].map((stockClass, index) => ({
       id: `issue-${stockClass}`,
       object_type: "TX_STOCK_ISSUANCE",
       security_id: stockClass + "-lot",
@@ -117,7 +121,7 @@ async function dilutedLedger(request: AgentWireRequest) {
       stakeholder_id: "holder",
       stock_class_id: stockClass,
       date: asOf,
-      quantity,
+      quantity: quantities[index],
       share_price: { amount: "1", currency: "USD" },
       security_law_exemptions: [],
       stock_legend_ids: [],
@@ -174,7 +178,7 @@ function reviewedPage(document: number) {
     page: 1,
   };
   const terms = Array.from({ length: 128 }, (_, index) => {
-    const quote = `Fee ${String(index).padStart(3, "0")}`;
+    const quote = `Fee 🦉${document}-${String(index).padStart(3, "0")}`;
     const start = index * (quote.length + 1);
     return { page: source.page, start, end: start + quote.length, quote };
   });
@@ -216,6 +220,13 @@ function reviewedPage(document: number) {
 
 async function reviewedVault(request: AgentWireRequest) {
   const pages = [reviewedPage(6), reviewedPage(7)];
+  const [{ hit, review }] = pages;
+  const start = review.pageText.indexOf("Fee", 1);
+  const overlap = {
+    ...hit,
+    source: { ...hit.source, start },
+    snippetStart: start,
+  };
   const classification = {
     workspace: "equity",
     privileged: false,
@@ -241,7 +252,7 @@ async function reviewedVault(request: AgentWireRequest) {
         userId: scope.userId,
         afterDocumentId: null,
         nextAfterDocumentId: null,
-        results: pages.map(({ hit }) => hit),
+        results: [hit, overlap, pages[1].hit],
       },
     }),
     readPage: async (scope, target) => ({
@@ -258,6 +269,7 @@ async function reviewedVault(request: AgentWireRequest) {
     { tool: "read_vault", input: { query: "Fee" } },
   );
   expect(status).toBe("grounded");
+  expect(original).toHaveLength(3);
   expect(reviewed).toHaveLength(256);
   return { original, reviewed };
 }
@@ -265,48 +277,61 @@ async function reviewedVault(request: AgentWireRequest) {
 describe.each(["answer", "record_summary"] as const)(
   "%s wire contract",
   (output) => {
-    it("round-trips the fully diluted fraction from T23", async () => {
-      const request = {
-        version: 1,
-        binding: bind("equity_cap_table"),
-        command: {
-          task: "equity_cap_table",
-          output,
-          revision: "1",
-          asOf: "2024-03-01",
-          question: { kind: "fully_diluted" },
+    it.each([
+      {
+        kind: "fully_diluted",
+        quantities: ["10", "3"],
+        value: {
+          unit: "common-equivalent shares",
+          shares: "29/2",
+          basisClassId: "common",
         },
-      } satisfies AgentWireRequest;
-      const ledger = await dilutedLedger(request);
-      expect(ledger.value).toEqual({
-        unit: "common-equivalent shares",
-        shares: "29/2",
-        basisClassId: "common",
-      });
-      if (ledger.value.unit !== "common-equivalent shares") {
-        throw new Error("Expected common-equivalent shares");
-      }
+        invalidShares: ["29/0", "29/02", "29/-2", `${"1".repeat(513)}/2`],
+      },
+      {
+        kind: "outstanding",
+        quantities: ["5" + "0".repeat(127), "5" + "0".repeat(127)],
+        value: { unit: "shares", shares: "1" + "0".repeat(128) },
+        invalidShares: ["01", "1.0", "1/2", "-1", "1e5", "1".repeat(516)],
+      },
+    ] as const)(
+      "round-trips the T23 $kind share count",
+      async ({ kind, quantities, value, invalidShares }) => {
+        const request = {
+          version: 1,
+          binding: bind("equity_cap_table"),
+          command: {
+            task: "equity_cap_table",
+            output,
+            revision: "1",
+            asOf: "2024-03-01",
+            question: { kind },
+          },
+        } satisfies AgentWireRequest;
+        const ledger = await readLedger(request, quantities);
+        expect(ledger.value).toEqual(value);
 
-      const event = (value: typeof ledger.value): AgentWireEvent => {
-        const evidence = { ...ledger, value };
-        return {
-          type: "final",
-          result:
-            output === "answer"
-              ? { kind: "ledger_answer", ledger: evidence }
-              : {
-                  kind: "record_draft",
-                  ledger: evidence,
-                  vault: null,
-                  partialSearch: false,
-                },
+        const event = (value: typeof ledger.value): AgentWireEvent => {
+          const evidence = { ...ledger, value };
+          return {
+            type: "final",
+            result:
+              output === "answer"
+                ? { kind: "ledger_answer", ledger: evidence }
+                : {
+                    kind: "record_draft",
+                    ledger: evidence,
+                    vault: null,
+                    partialSearch: false,
+                  },
+          };
         };
-      };
-      await roundTrip(request, event(ledger.value));
-      for (const shares of ["29/0", "29/02", "29/-2", `${"1".repeat(513)}/2`]) {
-        await rejectFrame(request, event({ ...ledger.value, shares }));
-      }
-    });
+        await roundTrip(request, event(ledger.value));
+        for (const shares of invalidShares) {
+          await rejectFrame(request, event({ ...ledger.value, shares }));
+        }
+      },
+    );
 
     it("round-trips T24 reviews and rejects forged evidence", async () => {
       const request = {
@@ -331,7 +356,19 @@ describe.each(["answer", "record_summary"] as const)(
       });
       await roundTrip(request, event(vault));
 
-      const [first, second] = vault.original;
+      const [first, overlapping, second] = vault.original;
+      await rejectFrame(
+        request,
+        event({
+          ...vault,
+          original: [
+            first,
+            // Keep the reviewed term quotes and change the separator between them.
+            { ...overlapping, quote: overlapping.quote.replace("\n", " ") },
+            second,
+          ],
+        }),
+      );
       for (const source of [
         { ...first, documentId: id(8), versionId: id(18) },
         { ...first, versionId: id(18) },

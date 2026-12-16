@@ -111,10 +111,12 @@ const ledgerEvidence = z
   );
 
 const amount = z.string().regex(/^(?:0|[1-9][0-9]{0,29})(?:\.[0-9]{1,12})?$/u);
-const shares = text(128).regex(/^[0-9]+(?:\.[0-9]+)?$/u);
+// T23 cites at most 128 rows. Each position can grow to 512 digits through
+// stock splits in Equity. Summing the positions can add up to three digits.
+const shares = z.string().regex(/^(?:0|[1-9][0-9]{0,514})$/u);
 // Equity serializes exact integers and ratios with up to 512 digits per component.
 const equivalentShares = z.union([
-  shares,
+  text(128).regex(/^[0-9]+(?:\.[0-9]+)?$/u),
   z.string().regex(/^[1-9][0-9]{0,511}(?:\/(?:[2-9]|[1-9][0-9]{1,511}))?$/u),
 ]);
 const ledger = z.strictObject({
@@ -149,6 +151,23 @@ function exactSpan(span: z.infer<typeof citation>) {
 
 type Citation = z.infer<typeof citation>;
 
+function agreesOnOverlap(left: Citation, right: Citation) {
+  if (
+    left.documentId !== right.documentId ||
+    left.versionId !== right.versionId ||
+    left.page !== right.page
+  ) {
+    return true;
+  }
+  const start = Math.max(left.start, right.start);
+  const end = Math.min(left.end, right.end);
+  return (
+    start >= end ||
+    left.quote.slice(start - left.start, end - left.start) ===
+      right.quote.slice(start - right.start, end - right.start)
+  );
+}
+
 function validOriginalCitations(original: readonly Citation[]) {
   const byDocument = new Map<string, Citation>();
   const documentsByVersion = new Map<string, string>();
@@ -170,7 +189,12 @@ function validOriginalCitations(original: readonly Citation[]) {
     documentsByVersion.set(versionId, documentId);
     spans.add(span);
   }
-  return byDocument.size <= vaultSearchLimits.documents;
+  return (
+    byDocument.size <= vaultSearchLimits.documents &&
+    original.every((source, index) =>
+      original.slice(0, index).every((other) => agreesOnOverlap(source, other)),
+    )
+  );
 }
 
 // Term review permits up to 128 decisions for an entire version.
@@ -180,7 +204,7 @@ const vault = z
     original: z
       .array(citation.refine(exactSpan))
       .min(1)
-      .max(8)
+      .max(8, { abort: true })
       .refine(validOriginalCitations),
     reviewed: z
       .array(

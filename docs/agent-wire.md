@@ -53,11 +53,13 @@ verify sender identity, evidence and receipt provenance.
 
 The request limit is 8 KiB, each frame allows 128 KiB before LF, and the entire stream
 allows 256 KiB including delimiters. The frame count and evidence lists also have fixed
-bounds. Fully diluted amounts preserve Equity's exact common-equivalent strings, including
+bounds. Native share totals are exact, unsigned whole-number strings of up to 515 digits.
+Fully diluted amounts preserve Equity's exact common-equivalent strings, including
 `numerator/denominator` fractions. Vault answers and record summaries can carry up to eight
 unique original spans across two documents, with one version per document and up to 128
-reviewed terms per document. The frame byte limit still applies to all evidence. Route
-deadlines, transport authentication and access checks are configured in the
-integrations. This module adds no settings, dependencies or credentials. It uses standard
+reviewed terms per document. Original spans that overlap on the same page of a document
+version must agree at each shared UTF-16 offset. The frame byte limit still applies to all
+evidence. Route deadlines, transport authentication and access checks are configured in
+the integrations. This module adds no settings, dependencies or credentials. It uses standard
 Node.js 24 and browser UTF-8 and stream APIs and existing Zod 4.6.7 (MIT). OpenCharter code
 uses AGPL-3.0-or-later. Tests use fictional data and no providers.
