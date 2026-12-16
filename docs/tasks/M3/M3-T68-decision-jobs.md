@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T68-decision-jobs |
 | Base | milestone/M3 |
 | Depends on | T14, T15, T30 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #288 at bad7539. Hosted run 49720820727 passed. Independent review assigned. Round 2 checks upgrade coverage for five existing decisions, no duplicate effect, and preserved rollback and direct access tests.
 
 - in_review — APPROVE. Hosted run 49720820727 passed. Round 2 approved. Migration 04650 requires the current job lease and exact decision. Five pre-upgrade decisions retained one job each and T15 receipt replay had no duplicate effect.
+
+- done — PR #288 squash-merged at ca30d54. Round 2 approved. Migration 04650 requires the current job lease and exact decision. Five pre-upgrade decisions retained one job each and T15 receipt replay had no duplicate effect.
