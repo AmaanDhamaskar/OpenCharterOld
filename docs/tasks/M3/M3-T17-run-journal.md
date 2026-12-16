@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T17-run-journal |
 | Base | milestone/M3 |
 | Depends on | T08, T12 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 2 on PR #263. Ambiguous Auth identity and expiry during receipt confirmation remain possible. Fix 2 queued for the next free executor.
 
 - changes_requested — Fix 2 assigned at 2b73718. Reject ambiguous Auth replies before RPC or key access. Recheck expiry and deadline after final confirmation before releasing the receipt. Add HTTP and clock regressions.
+
+- in_review — PR #263 at 483774a. Hosted run 49689559045 passed. Independent review assigned. Round 3 checks ambiguous Auth responses and expiry while processing the final confirmation.
