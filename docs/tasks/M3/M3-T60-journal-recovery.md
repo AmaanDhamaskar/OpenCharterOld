@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T60-journal-recovery |
 | Base | milestone/M3 |
 | Depends on | T17, T59 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Supply a verified starting point to the graph and history viewer after restart.
 
 - in_progress — Use the T59 pinned head and T17 protected session to authenticate the complete prefix after restart. Reject stale or partial state. Keep the private transport reusable for the worker.
+
+- in_review — PR #273 at 318c17d. Hosted run 49697935689 passed. Independent review assigned. Verify pinned history, authenticated references, restart caps and authority through the final snapshot.
