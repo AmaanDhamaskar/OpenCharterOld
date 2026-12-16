@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T61-openai-schemas |
 | Base | milestone/M3 |
 | Depends on | T19 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #272 at 4b9d870. Hosted run 49702452687 passed. Independent review assigned. Round 2 covers Unicode, array size and exact numeric constraints before reservation and dispatch on both routes.
 
 - in_review — APPROVE. Hosted run 49702452687 passed. Round 2 approved. OpenAI and compatible routes reject malformed Unicode, impossible required response sizes and incompatible numeric bounds before reservation.
+
+- done — PR #272 squash-merged at af1e595. Round 2 approved. OpenAI and compatible routes reject malformed Unicode, impossible required response sizes and incompatible numeric bounds before reservation.
