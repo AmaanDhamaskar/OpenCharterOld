@@ -79,3 +79,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at 2945922. Hosted run 49720497143 passed. Independent review assigned. Round 6 checks the strict wire projection for exact UTF-16 spans, with occurrence limited to T24. Both previous gap cases passed.
 
 - changes_requested — Round 6 on PR #276. T24 limits reviewed quotes to 512 UTF-16 units. The wire currently accepts longer reviews.
+
+- changes_requested — Rewritten task fix 1 assigned at 2945922. Align reviewed quotes with the T24 term proposal contract. Prove acceptance at 512 and rejection at 513 in both streams and projection. Compare other bounds with the actual producers and preserve all prior tests.
