@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at 881ab5a. Hosted run 49701467429 passed. Independent review assigned. Check strict correlation, task and citation compatibility, cancellation and terminal framing against the actual tool outputs.
 
 - changes_requested — Round 1 on PR #276. The protocol rejects valid equity fractions and larger review lists and admits mixed vault versions or excessive sources.
+
+- changes_requested — Fix 1 assigned at 881ab5a. Match T23 and T24 for exact fraction strings, reviewed terms, unique citations and document versions. Keep wire limits and test both final answers and drafts.
