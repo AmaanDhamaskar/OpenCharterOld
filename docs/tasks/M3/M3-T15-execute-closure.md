@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T15-execute-closure |
 | Base | milestone/M3 |
 | Depends on | T14 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #278 at 05b0638. Hosted run 49705314418 passed. Independent review assigned. Check authorization under locks, expiry, time of use, effect and event atomicity, receipts, direct denials and journal RLS.
 
 - in_review — APPROVE. Hosted run 49705314418 passed. Round 1 approved. Migration 04500 passed direct denials and rollback tests. Exact retries return the original execution receipt without another closure. T16 exercises contention.
+
+- done — PR #278 squash-merged at 99f8a93. Round 1 approved. Migration 04500 passed direct denials and rollback tests. Exact retries return the original execution receipt without another closure. T16 exercises contention.
