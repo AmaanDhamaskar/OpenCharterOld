@@ -117,7 +117,7 @@ $$;
 create trigger closure_test_audit_failure before insert on public.audit_log
 for each row when (new.action = 'agent.action.execute') execute function pg_temp.fail_closure_audit();
 
-do $
+do $$
 <<fixture>>
 declare
   home uuid := pg_temp.execute_closure_fixture_id('home');
