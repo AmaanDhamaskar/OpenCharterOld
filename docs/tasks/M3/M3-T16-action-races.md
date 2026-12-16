@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Prove T15 exactly-once closure, human competition and revocation and expiry under real lock waits. Own the isolated concurrency harness and CI registration. No migration or production change.
 
 - in_review — PR #284 at 9e5d2b8. Hosted run 49711242237 passed. Independent review assigned. Round 1 checks real competition, rollback, expiry and revocation. The unchanged rerun passed including the T70 browser case.
+
+- in_review — APPROVE. Hosted run 49711242237 passed. Round 1 approved. Competing workers committed one closure and receipt. Rejection, expiry and revocation blocked execution. T67 to document GNU timeout.
