@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T69-vault-commit-check |
 | Base | milestone/M3 |
 | Depends on | T63, T64 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — The gateway can return a successful read even if its transaction rolls back. Prove durable audit behavior separately from the browser assertions in T43.
 
 - in_progress — Verify durable audits through the actual disposable gateway. Use existing suite discovery without workflow edits to keep T67 independent.
+
+- in_review — PR #287 at 2e0b475. Hosted run 49716521699 passed. Independent review assigned. Round 1 repeats eight successful audited reads and eight failed reads with deliberately suppressed audit inserts on disposable infrastructure.
