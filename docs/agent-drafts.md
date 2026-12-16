@@ -2,22 +2,23 @@
 
 ## Internal record summary
 
-Call `draftRecordSummary` within an authorized server run with an issued Equity
-ledger or vault read grant. Keep the original grant with each read result and
-supply the current authorized selection independently. Use the ledger revision
-and cutoff for the selected company total, and each document's current version
-for the audited excerpts. All grants must bind the same company, user,
-membership version and workspace. Confirm live authority and source freshness
-before passing results to the skill and again before displaying a stored or
-resumed draft.
+Call `draftRecordSummary` within an authorized interactive server run whose
+issued grant permits ledger or vault reads. Attach the same issued grant object
+to each result read in that run and supply the current authorized selection
+independently. Use the ledger revision and cutoff for the selected company total,
+and each document's current version for the audited excerpts. Confirm live
+authority and source freshness before passing results to the skill and again
+before displaying a stored or resumed draft.
 
 The fixed internal template carries an exact capitalization value with its
 [T23 ledger evidence](agent-ledger-answers.md), and original excerpts and
-recorded reviews with [T24 vault citations](agent-vault-answers.md). It marks
-missing or changed sources and partial searches as gaps. Treat the document
-strings as untrusted text and render them in escaped text nodes. Resolve
-citation navigation through authorized server routes. The summary uses no
-model and no free-form assertions.
+recorded reviews with [T24 vault citations](agent-vault-answers.md) when the active
+grant permits the corresponding reads. It marks unauthorized, missing or changed
+sources and partial searches as gaps. A ledger run shows a vault gap and a vault
+run shows a capitalization gap, even when both runs use the same workspace.
+Treat the document strings as untrusted text and render them in escaped text
+nodes. Resolve citation navigation through authorized server routes. The summary
+uses no model and no free-form assertions.
 
 ## Financing question
 

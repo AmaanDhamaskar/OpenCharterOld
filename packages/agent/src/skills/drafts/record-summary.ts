@@ -5,8 +5,8 @@ import type { answerVaultQuestion } from "../vault/answer.ts";
 type LedgerAnswer = Awaited<ReturnType<typeof answerLedger>>;
 type VaultAnswer = Awaited<ReturnType<typeof answerVaultQuestion>>;
 
-// Keep the exact read grant alongside each result. Pins come from the current
-// authorized record selection, independently of the answer being summarized.
+// Keep the active run's issued grant alongside each result. Pins come from the
+// current authorized selection, independently of the answer being summarized.
 type RecordFacts = Readonly<{
   ledger?: {
     grant: AgentRunGrant;
@@ -32,18 +32,8 @@ function canReadVault(grant: AgentRunGrant) {
   });
 }
 
-function sameScope(a: AgentRunGrant, b: AgentRunGrant) {
-  return (
-    a.companyId === b.companyId &&
-    a.userId === b.userId &&
-    a.membershipId === b.membershipId &&
-    a.membershipUpdatedAt === b.membershipUpdatedAt &&
-    a.workspace === b.workspace
-  );
-}
-
 function capitalization(grant: AgentRunGrant, fact: RecordFacts["ledger"]) {
-  if (!fact || !sameScope(grant, fact.grant) || !canReadLedger(fact.grant)) {
+  if (!fact || fact.grant !== grant) {
     return null;
   }
   const { answer, revision, asOf } = fact;
@@ -66,7 +56,7 @@ function capitalization(grant: AgentRunGrant, fact: RecordFacts["ledger"]) {
 }
 
 function documentEvidence(grant: AgentRunGrant, fact: RecordFacts["vault"]) {
-  if (!fact || !sameScope(grant, fact.grant) || !canReadVault(fact.grant)) {
+  if (!fact || fact.grant !== grant) {
     return null;
   }
   const { answer, currentVersions } = fact;
@@ -91,15 +81,14 @@ function documentEvidence(grant: AgentRunGrant, fact: RecordFacts["vault"]) {
 
 /** Assemble a plain-text template from trusted, currently scoped read results. */
 export function draftRecordSummary(grant: AgentRunGrant, facts: RecordFacts) {
-  if (
-    grant.kind !== "interactive" ||
-    (!canReadLedger(grant) && !canReadVault(grant))
-  ) {
+  const ledgerAllowed = canReadLedger(grant);
+  const vaultAllowed = canReadVault(grant);
+  if (grant.kind !== "interactive" || (!ledgerAllowed && !vaultAllowed)) {
     return { status: "denied" } as const;
   }
 
-  const shares = capitalization(grant, facts.ledger);
-  const documents = documentEvidence(grant, facts.vault);
+  const shares = ledgerAllowed ? capitalization(grant, facts.ledger) : null;
+  const documents = vaultAllowed ? documentEvidence(grant, facts.vault) : null;
   const gaps: string[] = [];
   if (!shares)
     gaps.push("No verified capitalization total for this selection.");

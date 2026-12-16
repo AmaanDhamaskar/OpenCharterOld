@@ -107,7 +107,7 @@ const vault = {
   },
 } satisfies NonNullable<Facts["vault"]>;
 
-it("assembles a fixed internal template with the original citations", () => {
+it("keeps ledger citations and omits vault facts in a ledger run", () => {
   expect(draftRecordSummary(ledgerGrant, { ledger, vault })).toEqual({
     status: "draft",
     title: "Internal draft — Record summary",
@@ -117,13 +117,24 @@ it("assembles a fixed internal template with the original citations", () => {
       value: ledger.answer.value,
       citation: ledger.answer.evidence,
     },
+    documents: null,
+    gaps: ["No verified excerpts for the selected versions."],
+  });
+});
+
+it("keeps vault citations and omits ledger facts in a vault run", () => {
+  expect(draftRecordSummary(vaultGrant, { ledger, vault })).toEqual({
+    status: "draft",
+    title: "Internal draft — Record summary",
+    format: "plain_text",
+    capitalization: null,
     documents: {
       trust: "untrusted_text",
       coverage: "matching_excerpts",
       original: [citation],
       reviewed: vault.answer.reviewed,
     },
-    gaps: [],
+    gaps: ["No verified capitalization total for this selection."],
   });
 });
 
@@ -139,17 +150,39 @@ it("shows the gaps when facts are missing or have changed", () => {
     ],
   });
   expect(
+    draftRecordSummary(ledgerGrant, { ledger: { ...ledger, revision: "2" } }),
+  ).toEqual(missing);
+  expect(
     draftRecordSummary(ledgerGrant, {
-      ledger: { ...ledger, revision: "2" },
+      ledger: { ...ledger, asOf: "2026-12-02" },
+    }),
+  ).toEqual(missing);
+  expect(
+    draftRecordSummary(vaultGrant, {
       vault: {
         ...vault,
         currentVersions: new Map([[citation.documentId, "second-version"]]),
       },
     }),
   ).toEqual(missing);
+});
+
+it("requires each fact to carry the active issued grant", () => {
+  const missing = draftRecordSummary(ledgerGrant, {});
   expect(
     draftRecordSummary(ledgerGrant, {
-      ledger: { ...ledger, asOf: "2026-12-02" },
+      ledger: { ...ledger, grant: grantFor("equity_cap_table") },
+      vault: { ...vault, grant: ledgerGrant },
+    }),
+  ).toEqual(missing);
+  expect(
+    draftRecordSummary(vaultGrant, {
+      ledger: { ...ledger, grant: vaultGrant },
+      vault: { ...vault, grant: grantFor("vault_read") },
+    }),
+  ).toEqual(missing);
+  expect(
+    draftRecordSummary(vaultGrant, {
       vault: { ...vault, grant: grantFor("vault_read", "legal") },
     }),
   ).toEqual(missing);
