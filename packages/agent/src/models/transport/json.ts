@@ -6,7 +6,10 @@ function invalidJson(): never {
   throw new SyntaxError("invalid_json");
 }
 
-export function decodeProviderJson(text: string): unknown {
+export function decodeProviderJson(
+  text: string,
+  googleResponse = false,
+): unknown {
   let offset = 0;
   const whitespace = /[\t\n\r ]*/y;
   const primitive =
@@ -59,7 +62,9 @@ export function decodeProviderJson(text: string): unknown {
       } else {
         scanValue(
           depth,
-          depth === 1 && key === "candidates" ? "candidates" : undefined,
+          googleResponse && depth === 1 && key === "candidates"
+            ? "candidates"
+            : undefined,
         );
       }
     } while (consume(","));

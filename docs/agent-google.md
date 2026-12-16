@@ -45,9 +45,11 @@ candidate tokens, tool-use prompt tokens and hidden thought tokens. Cached token
 of prompt tokens, and thought tokens count toward output. The adapter preserves verified usage
 independently of the answer, including blocked, incomplete and malformed completions.
 Reported per-candidate counts use exact unsigned integer JSON syntax and must agree with the
-aggregate candidate count when all are present. A partial set must fit within the aggregate.
-Generated content requires a corresponding positive count. Contradictory counts cannot reduce a
-reservation. A prompt-only safety block can settle from verified prompt usage.
+aggregate candidate count when all are present. For partial reports, subtract the reported counts
+first. Every uncounted candidate with visible text or non-text output needs at least one token in
+the remainder. Every candidate with nonempty thought text needs at least one token in the separate
+thought aggregate, including candidates that also contain visible output. Contradictory counts
+retain the full reservation. A prompt-only safety block can settle from verified prompt usage.
 Verified overruns are passed to the spend guard even when the answer is denied. Missing,
 inconsistent or unsupported billing metadata cannot authorize an answer. Transport and
 validation failures return fixed error codes.

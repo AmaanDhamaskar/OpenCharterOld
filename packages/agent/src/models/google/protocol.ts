@@ -102,22 +102,26 @@ function matchesDetails(
   return details === undefined || (details[0]?.tokenCount ?? 0) === tokens;
 }
 
-function hasUnbilledOutput(value: unknown, thoughtTokens: number): boolean {
+function readCandidateOutput(value: unknown) {
   const content = candidateContent.safeParse(value);
-  if (!content.success) return false;
+  if (!content.success) return { visible: false, reasoning: false };
 
-  return content.data.parts.some((value) => {
+  let visible = false;
+  let reasoning = false;
+  for (const value of content.data.parts) {
     const part = candidatePart.safeParse(value);
-    if (!part.success) return false;
+    if (!part.success) continue;
 
     const { text, thought } = part.data;
-    return (
-      (typeof text === "string" &&
-        text.length > 0 &&
-        (thought !== true || thoughtTokens === 0)) ||
-      nonTextDataFields.some((field) => part.data[field] != null)
-    );
-  });
+    if (typeof text === "string" && text.length > 0) {
+      if (thought === true) reasoning = true;
+      else visible = true;
+    }
+    if (nonTextDataFields.some((field) => part.data[field] != null)) {
+      visible = true;
+    }
+  }
+  return { visible, reasoning };
 }
 
 function matchesCandidateCounts(
@@ -129,25 +133,35 @@ function matchesCandidateCounts(
 
   let remaining = candidateTokens;
   let reported = 0;
+  let uncountedWithOutput = 0;
+  let candidatesWithThoughts = 0;
   for (const candidate of candidates) {
     const result = candidateUsage.safeParse(candidate);
     if (!result.success) continue;
 
     const tokens = count.optional().safeParse(result.data.tokenCount);
     if (!tokens.success) return false;
-    if (
-      (tokens.data ?? candidateTokens) === 0 &&
-      hasUnbilledOutput(result.data.content, thoughtTokens)
-    ) {
+
+    const output = readCandidateOutput(result.data.content);
+    if (output.reasoning) candidatesWithThoughts++;
+    if (tokens.data === undefined) {
+      if (output.visible) uncountedWithOutput++;
+      continue;
+    }
+    if (tokens.data > remaining || (tokens.data === 0 && output.visible)) {
       return false;
     }
-    if (tokens.data === undefined) continue;
-    if (tokens.data > remaining) return false;
     remaining -= tokens.data;
     reported++;
   }
-  // A partial report can only establish a lower bound on the aggregate.
-  return reported < candidates.length || remaining === 0;
+
+  // The remainder must cover each uncounted candidate with visible output.
+  // The thought aggregate covers thought text independently.
+  return (
+    uncountedWithOutput <= remaining &&
+    candidatesWithThoughts <= thoughtTokens &&
+    (reported < candidates.length || remaining === 0)
+  );
 }
 
 function readUsage(value: unknown) {
@@ -215,13 +229,6 @@ export function decodeGoogleReply(
 
   const { usage, candidateTokens, toolPromptTokens } = billing;
   if (
-    usage.inputTokens > maxInputTokens ||
-    usage.outputTokens > maxOutputTokens
-  ) {
-    return { kind: "complete", usage, ok: false, code: "usage_overrun" };
-  }
-
-  if (
     !matchesCandidateCounts(
       envelope.data.candidates,
       candidateTokens,
@@ -229,6 +236,13 @@ export function decodeGoogleReply(
     )
   ) {
     return { kind: "invalid-usage", code: "invalid_usage" };
+  }
+
+  if (
+    usage.inputTokens > maxInputTokens ||
+    usage.outputTokens > maxOutputTokens
+  ) {
+    return { kind: "complete", usage, ok: false, code: "usage_overrun" };
   }
 
   const reply = completionSchema.safeParse(value);

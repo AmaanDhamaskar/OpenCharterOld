@@ -498,11 +498,6 @@ describe("provider JSON decoding", () => {
     '{"usage":{"prompt_tokens":1e309}}',
     '{"usageMetadata":{"promptTokensDetails":[{"tokenCount":1.0}]}}',
     '{"usageMetadata":{"promptTokensDetails":[{"tokenCount":2,"token\\u0043ount":1}]}}',
-    '{"candidates":[{"tokenCount":4.00000000000000001}]}',
-    '{"candidates":[{"tokenCount":-0}]}',
-    '{"candidates":[{"tokenCount":9007199254740993}]}',
-    '{"candidates":[{"tokenCount":4},{"tokenCount":1e-400}]}',
-    '{"candid\\u0061tes":[{"token\\u0043ount":4e0}]}',
     '{"candidates":[{"tokenCount":4,"token\\u0043ount":4}]}',
     '{"choices":[{"message":{"content":"first","content":"second"}}]}',
     '{"metadata":{"usage":{"rate":0.25,"r\\u0061te":0.5}},"usage":{"output_tokens":4}}',
@@ -514,6 +509,43 @@ describe("provider JSON decoding", () => {
     expect(await requestModelJson(settings(), "default", "{}")).toEqual({
       ok: false,
       code: "invalid_json",
+    });
+  });
+
+  it.each([
+    '{"candidates":[{"tokenCount":4.00000000000000001}]}',
+    '{"candidates":[{"tokenCount":-0}]}',
+    '{"candidates":[{"tokenCount":9007199254740993}]}',
+    '{"candidates":[{"tokenCount":4},{"tokenCount":1e-400}]}',
+    '{"candid\\u0061tes":[{"token\\u0043ount":4e0}]}',
+  ])("rejects malformed Google candidate counts in %s", async (body) => {
+    const config = settings({ LLM_PROVIDER: "google", LLM_BASE_URL: "" });
+    reply([Buffer.from(body)]);
+    expect(await requestModelJson(config, "default", "{}")).toEqual({
+      ok: false,
+      code: "invalid_json",
+    });
+  });
+
+  it("preserves unrelated candidate metadata for compatible chat", async () => {
+    const config = settings({
+      LLM_BASE_URL: "https://generativelanguage.googleapis.com/v1beta/",
+    });
+    const envelope = {
+      choices: [
+        {
+          index: 0,
+          message: { role: "assistant", content: "Fictional reply" },
+          finish_reason: "stop",
+        },
+      ],
+      usage: { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 },
+      candidates: [{ tokenCount: 4.25 }],
+    };
+    reply([Buffer.from(JSON.stringify(envelope))]);
+    expect(await requestModelJson(config, "default", "{}")).toEqual({
+      ok: true,
+      value: envelope,
     });
   });
 

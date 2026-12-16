@@ -61,6 +61,11 @@ const content = {
   parts: [{ text: JSON.stringify(fixture) }],
 };
 const candidate = { content, finishReason: "STOP", index: 0 };
+const thoughtPart = { text: "Fictional thought", thought: true };
+const mixedCandidate = {
+  ...candidate,
+  content: { ...content, parts: [...content.parts, thoughtPart] },
+};
 const promptOnlyUsage = { promptTokenCount: 12, totalTokenCount: 12 };
 
 function settings(overrides: Record<string, string> = {}) {
@@ -535,6 +540,55 @@ describe("Google chat", () => {
     },
     { candidates: [{ ...candidate, tokenCount: 3 }], usageMetadata },
     {
+      candidates: [{ ...candidate, tokenCount: 4 }, candidate],
+      usageMetadata,
+    },
+    {
+      candidates: [candidate, { ...candidate, tokenCount: 4 }],
+      usageMetadata,
+    },
+    {
+      candidates: [candidate, { ...candidate, tokenCount: 3 }, candidate],
+      usageMetadata,
+    },
+    {
+      candidates: [candidate, candidate],
+      usageMetadata: {
+        ...promptOnlyUsage,
+        candidatesTokenCount: 1,
+        totalTokenCount: 13,
+      },
+    },
+    {
+      candidates: [candidate, { ...candidate, tokenCount: 0 }],
+      usageMetadata,
+    },
+    {
+      candidates: [{ ...mixedCandidate, tokenCount: 4 }],
+      usageMetadata: {
+        ...promptOnlyUsage,
+        candidatesTokenCount: 4,
+        totalTokenCount: 16,
+      },
+    },
+    {
+      candidates: [mixedCandidate],
+      usageMetadata: {
+        ...promptOnlyUsage,
+        candidatesTokenCount: 4,
+        thoughtsTokenCount: 0,
+        totalTokenCount: 16,
+      },
+    },
+    {
+      candidates: [mixedCandidate, mixedCandidate],
+      usageMetadata: {
+        ...usageMetadata,
+        thoughtsTokenCount: 1,
+        totalTokenCount: 17,
+      },
+    },
+    {
       candidates: [{ ...candidate, finishReason: "SAFETY", tokenCount: 5 }],
       usageMetadata,
     },
@@ -600,6 +654,44 @@ describe("Google chat", () => {
     expect(result).toEqual({ kind: "invalid-usage", code: "invalid_usage" });
   });
 
+  it.each([
+    {
+      scenario: "the reported count comes first",
+      candidates: [{ ...candidate, tokenCount: 3 }, candidate],
+    },
+    {
+      scenario: "the reported count comes last",
+      candidates: [candidate, { ...candidate, tokenCount: 3 }],
+    },
+    {
+      scenario: "two uncounted candidates need the remainder",
+      candidates: [candidate, { ...candidate, tokenCount: 2 }, candidate],
+    },
+    {
+      scenario: "the uncounted candidate has no output",
+      candidates: [{ ...candidate, tokenCount: 4 }, { finishReason: "SAFETY" }],
+    },
+    {
+      scenario: "visible and thought output both have usage",
+      candidates: [{ ...mixedCandidate, tokenCount: 4 }],
+    },
+  ])("settles denied output when $scenario", async ({ candidates }) => {
+    const { prepared, reservation } = reservedAttempt();
+    reply(JSON.stringify({ candidates, usageMetadata }));
+
+    const result = await prepared.invoke();
+    expect(result).toEqual({
+      kind: "complete",
+      usage,
+      output: { ok: false, code: "invalid_reply" },
+    });
+    if (result.kind !== "complete") throw new Error("Missing verified usage");
+    expect(settleModelUsage(reservation, result)).toEqual({
+      kind: "settled",
+      charge: { inputTokens: 12, outputTokens: 7, costUsdMicros: 19 },
+    });
+  });
+
   it("retains the reservation for a candidate count that rounds on the wire", async () => {
     const { prepared, reservation } = reservedAttempt();
     const body = JSON.stringify({
@@ -626,7 +718,7 @@ describe("Google chat", () => {
             ...candidate,
             content: {
               ...content,
-              parts: [{ text: "Fictional thought", thought: true }],
+              parts: [thoughtPart],
             },
           },
         ],
