@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at ff1d17c. Check replay of cited records with the original Equity engine at the cutoff. Verify zero outstanding for a known stakeholder after the final repurchase, with before and after tests and no arithmetic outside Equity.
 
 - in_review — PR #261 at 19c406d. Hosted run 49683295168 passed. Independent review assigned. Round 2 checks citation replay, holder zero balances and the evidence cap.
+
+- in_review — APPROVE. Hosted run 49683295168 passed. Round 2 approved. Replayed cited rows, verified the former holder's zero balance after repurchase, reconciled 10M diluted shares and confirmed the evidence cap.
