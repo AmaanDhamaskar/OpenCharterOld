@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T34-compliance-detector |
 | Base | milestone/M3 |
 | Depends on | T02, T12 |
@@ -45,3 +45,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — T12 supplies the workspace link for the shared core date types and validation.
 
 - in_progress — Implement the internal manual-deadline detector with scoped stable facts, local calendar rules and synthetic tests.
+
+- in_review — PR #260 at 2ad3b28. Hosted run 49678242029 passed. Independent review assigned. Check jurisdictional day boundaries, eligible source projection, fact versions and filtering.
