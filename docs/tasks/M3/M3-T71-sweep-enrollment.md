@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T71-sweep-enrollment |
 | Base | milestone/M3 |
-| Depends on | T30, T68 |
+| Depends on | T30, T68, T76 |
 | Requirements | AG-3, AG-6, AG-9, AG-10 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate schedule control and RLS from dispatch so the authority model receives its own review.
+
+- todo — Also depends on M3-T76. T14 exposes review and decision calls only. T44 needs authorized enumeration and an independent committed receipt read. Serialize this migration before T71.

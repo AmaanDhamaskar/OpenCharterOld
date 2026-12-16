@@ -1,0 +1,43 @@
+# M3-T76 Read the authorized approvals inbox and committed decision receipts
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T76-action-inbox-reads |
+| Base | milestone/M3 |
+| Depends on | T14, T15, T68 |
+| Requirements | AG-5, AG-6, AG-9, ROLE-3, ROLE-4 |
+| Security-sensitive | yes |
+
+## Goal
+
+Let an authorized administrator discover pending proposals and verify the committed outcome after a lost decision response without another effect or decision.
+
+## Scope
+
+Migration 04652, rollback database tests and docs/agent-inbox-reads.md. T14 decides actions and T68 handles execution. No service-role delegation, broad table access, browser code or new effect paths.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Add narrow read-only RPCs for bounded, stable, tenant-scoped pagination of eligible pending actions and exact review or decision outcome lookup. Check the current authenticated account, session, exact admin grant and workspace and evidence access on every call. Never mint a review or change authority as part of listing. Keep session IDs, lease tokens, content and unrelated records private.
+- [ ] Support T44 lost-reply handling. Match company, original action, review, decision and actor. Report approval, rejection, edit and independently reviewed replacement, expiry and execution accurately as permitted by current access. Never substitute the newest action or infer that approval proves execution. Distinguish a missing or rolled-back decision from committed success.
+- [ ] Test every role and operation, cross-company access, wrong IDs, stale grant and session, changed or protected sources, keyset paging, expiration, committed approval before and after closure, rejection and edits. Prove the read path cannot decide or execute. Cover RLS for any new storage.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — T14 exposes review and decision calls only. T44 needs authorized enumeration and an independent committed receipt read. Serialize this migration before T71.

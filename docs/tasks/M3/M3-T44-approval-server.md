@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T44-approval-server |
 | Base | milestone/M3 |
-| Depends on | T14, T15, T39 |
+| Depends on | T14, T15, T39, T76 |
 | Requirements | AG-5, AG-6, AG-9, ROLE-3 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Keep all effect authorization outside the model path.
+
+- todo — Also depends on M3-T76. T14 exposes review and decision calls only. T44 needs authorized enumeration and an independent committed receipt read. Serialize this migration before T71.
