@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T21-google-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 9de817a. Classify contradictory usage independently of answer acceptance. Enforce schema value and depth limits before dispatch and add mocked settlement and boundary regressions.
 
 - changes_requested — Executor resumed on PR #267 at 7ffa011 after the workspace interruption. Verify hosted checks before independent review.
+
+- in_review — PR #267 at 7ffa011. Hosted run 49691637121 passed. Independent review assigned. Round 2 checks candidate count consistency, invalid settlement, schema values and depth.
