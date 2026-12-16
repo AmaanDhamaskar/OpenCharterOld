@@ -371,4 +371,4 @@ begin
     from opencharter_private.agent_jobs as j where j.company_id = home and j.id = job_id),
     'poll cancels the continuation and clears its lease fence');
 end;
-$;
+$$;
