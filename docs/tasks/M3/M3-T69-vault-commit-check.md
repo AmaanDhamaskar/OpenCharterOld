@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T69-vault-commit-check |
 | Base | milestone/M3 |
 | Depends on | T63, T64 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #287 at 2e0b475. Hosted run 49716521699 passed. Independent review assigned. Round 1 repeats eight successful audited reads and eight failed reads with deliberately suppressed audit inserts on disposable infrastructure.
 
 - in_review — APPROVE. Hosted run 49716521699 passed. Round 1 approved. Eight real gateway reads produced eight durable audits. All eight reads with audit inserts suppressed failed. Deployment verification remains required.
+
+- done — PR #287 squash-merged at 0177347. Round 1 approved. Eight real gateway reads produced eight durable audits. All eight reads with audit inserts suppressed failed. Deployment verification remains required.
