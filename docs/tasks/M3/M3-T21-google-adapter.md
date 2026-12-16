@@ -18,6 +18,8 @@ Connect configured Google generative chat through the same bounded model contrac
 
 Internal packages/agent/src/models/google modules, mocked tests and docs/agent-google.md. No public API, manifest or live calls.
 
+Also includes packages/agent/src/models/transport/json.ts and its tests only for exact wire validation of Google candidates[].tokenCount. Retain unrelated decimal values, including model answers. Keep all transport APIs unchanged.
+
 ## May touch
 
 Only the paths above, their tests and directly related documentation.
@@ -58,3 +60,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #267 at 7ffa011. Hosted run 49691637121 passed. Independent review assigned. Round 2 checks candidate count consistency, invalid settlement, schema values and depth.
 
 - changes_requested — Round 2 on PR #267. Candidate token counts may round before validation. Nonempty output can be reported with zero generated tokens.
+
+- changes_requested — Fix 2 assigned at 7ffa011. Validate candidate counts before numeric conversion and deny contradictory zero-output billing while preserving prompt-only blocks.
