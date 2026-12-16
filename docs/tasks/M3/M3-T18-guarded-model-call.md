@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T18-guarded-model-call |
 | Base | milestone/M3 |
 | Depends on | T10, T12, T54 |
@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #274. Usage access errors can escape settlement. Cancellation and deadlines can change while reading the result. Fix 1 queued.
 
 - changes_requested — Fix 1 assigned at 24da25d. Treat usage validation exceptions as invalid for settlement and local halt. Contain result access and check cancellation and deadline last, with regressions.
+
+- in_review — PR #274 at 72fa5de. Hosted run 49702323408 passed. Independent review assigned. Round 2 covers unreadable usage, local halt and last-moment result cancellation.
