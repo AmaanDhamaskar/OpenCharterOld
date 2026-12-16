@@ -28,6 +28,8 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] Check vault occurrence numbers across original and reviewed spans for the same document, version, page and quote. Require identical occurrence for identical offsets and increasing counts for later offsets, and validate counts where the supplied text proves them, including overlapping UTF-16 matches. Do not assume unseen gaps are empty. Bound the work.
+- [ ] Match T23 ledger identity and ordering. Require unique OCF IDs, row IDs and revision and position pairs, ascending by numeric revision then position. Allow gaps due to cutoff filters. Test rejection and valid gaps for answer and draft frames, including streaming, while preserving all prior regressions.
 - [ ] Use strict, versioned schemas for trusted run binding, typed questions or deliberate selection, progress, citations, incomplete answers, drafts, pending actions, final state and safe failures. Keep tenant, identity, grant and resource selections out of the model message. Do not allow raw HTML, tool execution requests, arbitrary links or leaked provider errors.
 - [ ] Guarantee ordering, byte and count bounds, exact terminal state and failure on missing, repeated or forged frames. Test Unicode streaming, cancellation, malformed JSON and mixed run or workspace, hostile suggestions and attempted authority escalation.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
@@ -58,3 +60,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at 4fa603f. Hosted run 49709161450 passed. Independent review assigned. Round 3 covers large native aggregates and overlapping text consistency in addition to prior fixes.
 
 - changes_requested — Round 3 on PR #276. Contradictory occurrence locators and duplicate or unordered ledger identities. Rewrite required after two fixes.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I read the full diff. The prior fixes work but the decoder still accepts inconsistent locators. A focused rewrite on PR #276 at 4fa603f is required before T42 can consume these citations.
