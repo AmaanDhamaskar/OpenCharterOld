@@ -8,9 +8,11 @@ import {
 import {
   id,
   matches,
+  matchesReservation,
   reservationRows,
   scopeSchema,
   settlementRows,
+  type BudgetActivity,
   type BudgetDatabase,
   type SettleArgs,
 } from "./rpc.ts";
@@ -33,7 +35,7 @@ type PreparedAttempt<T> = {
 
 async function bounded<T>(
   deadline: number,
-  work: (signal: AbortSignal) => Promise<T>,
+  work: (activity: BudgetActivity) => Promise<T>,
   cancellation?: AbortSignal,
 ): Promise<T | undefined> {
   const remaining = deadline - performance.now();
@@ -43,14 +45,19 @@ async function bounded<T>(
     ? AbortSignal.any([cancellation, controller.signal])
     : controller.signal;
   const timer = setTimeout(() => controller.abort(), Math.ceil(remaining));
+  const check = () => {
+    if (performance.now() >= deadline) controller.abort();
+    signal.throwIfAborted();
+  };
   let onAbort: (() => void) | undefined;
   try {
     const interrupted = new Promise<undefined>((resolve) => {
       onAbort = () => resolve(undefined);
       signal.addEventListener("abort", onAbort, { once: true });
     });
-    const result = await Promise.race([interrupted, work(signal)]);
-    if (performance.now() >= deadline) controller.abort();
+    check();
+    const result = await Promise.race([interrupted, work({ signal, check })]);
+    check();
     return result;
   } catch {
     return undefined;
@@ -142,25 +149,32 @@ export function createGuardedModelCall({
     });
     const rows = await bounded(
       deadline,
-      (signal) => database.rpc("reserve_agent_model_call", reserve, signal),
+      (activity) => database.rpc("reserve_agent_model_call", reserve, activity),
       cancellation,
     );
     const received = reservationRows.safeParse(rows);
     if (!received.success) return denied;
     const [receipt] = received.data;
     if (
-      !matches(receipt, identity) ||
-      receipt.month_start !== receipt.reserved_at.month ||
-      receipt.reserved_input_tokens !== maximum.inputTokens ||
-      receipt.reserved_output_tokens !== maximum.outputTokens ||
-      receipt.reserved_cost_usd_micros !== maximum.costUsdMicros
+      !receipt.created ||
+      receipt.state !== "reserved" ||
+      !matchesReservation(receipt, reserve)
     ) {
       return denied;
     }
 
-    const result = halted
-      ? undefined
-      : await bounded(deadline, invoke, cancellation);
+    const result = await bounded(
+      deadline,
+      async (activity) => {
+        if (halted) return undefined;
+        await database.confirm(reserve, receipt, "reserved", activity);
+        database.checkSession();
+        activity.check();
+        if (halted) return undefined;
+        return invoke(activity.signal);
+      },
+      cancellation,
+    );
     let complete: Extract<ProviderOutcome<T>, { kind: "complete" }> | undefined;
     let assessment: ReturnType<typeof assessModelUsage> = {
       settlement: { kind: "halt", charge: maximum, reason: "invalid-usage" },
@@ -208,8 +222,8 @@ export function createGuardedModelCall({
     // Keep accounting possible after cancellation. T10 makes exact retries
     // idempotent when the first settlement committed but its reply was lost.
     const settleOnce = () =>
-      bounded(performance.now() + timeoutMs, (signal) =>
-        database.rpc("settle_agent_model_call", settle, signal),
+      bounded(performance.now() + timeoutMs, (activity) =>
+        database.rpc("settle_agent_model_call", settle, activity),
       );
     const settledRows = (await settleOnce()) ?? (await settleOnce());
     const confirmed = settlementRows.safeParse(settledRows);
@@ -232,7 +246,17 @@ export function createGuardedModelCall({
       const output = complete?.output;
       if (output?.ok !== true) return denied;
       const value = output.value;
-      if (cancellation?.aborted || performance.now() >= deadline) return denied;
+      const verified = await bounded(
+        deadline,
+        async (activity) => {
+          await database.confirm(reserve, receipt, "settled", activity);
+          return true;
+        },
+        cancellation,
+      );
+      database.checkSession();
+      if (!verified || cancellation?.aborted || performance.now() >= deadline)
+        return denied;
       return { ok: true, value };
     } catch {
       return denied;

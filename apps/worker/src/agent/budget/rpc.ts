@@ -62,14 +62,25 @@ export type SettleArgs = IdentityArgs &
     p_reported_cost_usd_micros: number | string | null;
   }>;
 
-// The private adapter checks live authority and only resolves with all rows
-// from a successful, committed RPC, decoded without losing integer precision.
+export type BudgetActivity = {
+  signal: AbortSignal;
+  check: () => void;
+};
+
+// Only the private production adapter is used outside guard unit tests.
 export interface BudgetDatabase {
   rpc(
     ...request:
-      | ["reserve_agent_model_call", ReserveArgs, AbortSignal]
-      | ["settle_agent_model_call", SettleArgs, AbortSignal]
+      | ["reserve_agent_model_call", ReserveArgs, BudgetActivity]
+      | ["settle_agent_model_call", SettleArgs, BudgetActivity]
   ): Promise<unknown>;
+  confirm(
+    reserve: ReserveArgs,
+    receipt: ReservationReceipt,
+    state: "reserved" | "settled",
+    activity: BudgetActivity,
+  ): Promise<void>;
+  checkSession(): void;
 }
 
 const identity = {
@@ -86,10 +97,12 @@ export const reservationRows = z.tuple([
     reserved_input_tokens: count.positive(),
     reserved_output_tokens: count.positive(),
     reserved_cost_usd_micros: count.positive(),
-    state: z.literal("reserved"),
-    created: z.literal(true),
+    state: z.enum(["reserved", "settled", "retained", "halted"]),
+    created: z.boolean(),
   }),
 ]);
+export type ReservationReceipt = z.output<typeof reservationRows>[0];
+
 export const settlementRows = z.tuple([
   z.strictObject({
     ...identity,
@@ -109,5 +122,15 @@ export function matches(
     row.company_id === args.p_company_id &&
     row.run_id === args.p_run_id &&
     row.call_id === args.p_call_id
+  );
+}
+
+export function matchesReservation(row: ReservationReceipt, args: ReserveArgs) {
+  return (
+    matches(row, args) &&
+    row.month_start === row.reserved_at.month &&
+    row.reserved_input_tokens === args.p_input_tokens &&
+    row.reserved_output_tokens === args.p_output_tokens &&
+    row.reserved_cost_usd_micros === args.p_cost_usd_micros
   );
 }
