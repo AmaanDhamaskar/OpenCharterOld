@@ -9,9 +9,8 @@ export const sequenceBytes = 4;
 export const maxPlaintextBytes = MAX_AGENT_PAYLOAD_BYTES - sequenceBytes;
 
 const id = z.guid().refine((value) => value === value.toLowerCase());
-const timestamp = z
-  .iso.datetime({ offset: true })
-  .refine((value) => !/\.\d{7}/u.test(value));
+const offsetTimestamp = z.iso.datetime({ offset: true });
+const timestamp = offsetTimestamp.refine((value) => !/\.\d{7}/u.test(value));
 const sequence = z.int().min(1).max(maxSequence);
 const purpose = z.enum([
   "input",
@@ -36,10 +35,8 @@ export const claimsSchema = z.object({
 
 const reference = { sequence, payloadId: id, purpose };
 export const prepareSchema = z.strictObject({ sequence, purpose });
-export const pageSchema = z
-  .array(z.strictObject(reference))
-  .min(1)
-  .max(maxPageSize);
+const eventReference = z.strictObject(reference);
+export const pageSchema = z.array(eventReference).min(1).max(maxPageSize);
 const envelope = z.strictObject({
   formatVersion: z.literal(1),
   nonce: z.string().length(16).regex(/^[A-Za-z0-9_-]+$/u),
