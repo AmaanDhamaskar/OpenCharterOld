@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #270 at 69384a5. Hosted run 49691322954 passed. Independent review assigned. Verify authorized revision and evidence matching, signature distinctions, denial paths and source citations.
 
 - changes_requested — Round 1 on PR #270. Purchase amount label matching differs from the vault extractor.
+
+- changes_requested — Fix 1 assigned at 69384a5. Match the extractor whitespace and page separators. Test confirmed amounts with an audited receipt, preserve rejection of generic labels and clarify skipped comparisons.
