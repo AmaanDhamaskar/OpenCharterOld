@@ -85,7 +85,10 @@ const guidance = {
     "medium",
     "Ask counsel to verify signature evidence for this instrument version.",
   ],
-  instrument_unsigned: ["high", "Ask counsel to review the recorded unsigned status."],
+  instrument_unsigned: [
+    "high",
+    "Ask counsel to review the recorded unsigned status.",
+  ],
   instrument_term_mismatch: [
     "high",
     "Ask counsel to reconcile the reviewed instrument term with the posted transaction.",
@@ -106,7 +109,12 @@ export type IntegrityFinding = {
   factKey: string;
   factVersion: string;
   source: {
-    ledger: { rowId: string; ocfId: string; revision: string; position: number };
+    ledger: {
+      rowId: string;
+      ocfId: string;
+      revision: string;
+      position: number;
+    };
     instrument?: Instrument;
     signatureEvidenceId?: string;
     term?: Term & { trust: "untrusted" };

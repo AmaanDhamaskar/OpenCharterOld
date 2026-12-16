@@ -98,7 +98,11 @@ export function matchReviewedTerms(
       incomplete = true;
       continue;
     }
-    const key = JSON.stringify([page.pageCount, page.proposals, page.decisions]);
+    const key = JSON.stringify([
+      page.pageCount,
+      page.proposals,
+      page.decisions,
+    ]);
     const previousText = pageTexts.get(page.page);
     if (
       (manifest !== undefined && manifest !== key) ||

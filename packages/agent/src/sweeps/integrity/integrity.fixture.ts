@@ -128,14 +128,16 @@ export function reviewPage(
     pageCount: 1,
     proposalCount: proposals.length,
     proposals,
-    decisions: lines.map(({ action = "confirm", value, correction }, index) => ({
-      decisionId: id(String(20 + index)),
-      actorId: scope.userId,
-      createdAt: scope.membershipUpdatedAt,
-      proposalIndex: index,
-      action,
-      reviewedValue: action === "dismiss" ? null : correction ?? value,
-    })),
+    decisions: lines.map(
+      ({ action = "confirm", value, correction }, index) => ({
+        decisionId: id(String(20 + index)),
+        actorId: scope.userId,
+        createdAt: scope.membershipUpdatedAt,
+        proposalIndex: index,
+        action,
+        reviewedValue: action === "dismiss" ? null : (correction ?? value),
+      }),
+    ),
   };
 }
 
