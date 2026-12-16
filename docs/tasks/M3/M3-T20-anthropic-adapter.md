@@ -68,3 +68,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 3 on PR #266. The schema normalizer has no request-wide union cap.
 
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I checked f2cbe21. Nested and sibling unions have no shared counter, including unions generated from mixed literals. Queue a request-wide bound on PR #266. Direct access to provider docs was unavailable, so enforce 16 as a conservative adapter limit pending deployment verification.
+
+- changes_requested — Revised task assigned on PR #266 at f2cbe21. Enforce a total of at most 16 unions in the normalized request and test both sides of the limit.
