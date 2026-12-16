@@ -762,6 +762,7 @@ describe("agent journal recovery", () => {
   it("rejects history JSON that exceeds the envelope allowance", async () => {
     const { journal, options, state, wrapped } = await fixture();
     await appendHistory(journal, 1);
+    state.historyReads = 0;
     wrapped.mockClear();
     state.transformHistoryJson = (json) => " ".repeat(1024) + json;
 
