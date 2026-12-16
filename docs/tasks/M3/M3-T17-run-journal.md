@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T17-run-journal |
 | Base | milestone/M3 |
 | Depends on | T08, T12 |
@@ -68,3 +68,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #263 at a2af0d3. Hosted run 49693697832 passed. Independent review assigned. Round 4 on the revised task checks expiry during cleanup, zeroed temporary buffers and all prior regressions.
 
 - in_review — APPROVE. Hosted run 49693697832 passed. Round 4 approved. Rejects ambiguous identities and RPCs. Controlled clocks verify expiry during serialization, confirmation and cleanup. T60 handles restart.
+
+- done — PR #263 squash-merged at f49a17f. Round 4 approved. Rejects ambiguous identities and RPCs. Controlled clocks verify expiry during serialization, confirmation and cleanup. T60 handles restart.
