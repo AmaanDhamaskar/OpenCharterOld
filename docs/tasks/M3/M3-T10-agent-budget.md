@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #262 at 303a137. Hosted run 49681296119 passed. Independent review assigned. Verify worker-only accounting and positive reservations, rollover, conservative charges and the last-balance race.
 
 - changes_requested — Round 1 on PR #262. A cost overrun can leave the rest of the tenant monthly allowance available to a different run.
+
+- changes_requested — Fix 1 assigned at 303a137. Block new reservations under the shared lock in the original company-month for a verified overrun. Also cover invalid reports that can conceal overruns. Preserve recovery and settlement for earlier calls. Test two runs with nominal balance left, rollover and another tenant.
