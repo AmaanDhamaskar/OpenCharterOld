@@ -129,17 +129,26 @@ begin
   -- Prove RLS independently of the ACL, with temporary grants to non-bypass roles.
   grant usage on schema opencharter_private to anon;
   grant select, insert, update, delete on opencharter_private.agent_jobs to anon, authenticated;
-  foreach role_name in array array['anon', 'authenticated'] loop
-    execute format('set local role %I', role_name);
+  foreach test_actor in array array['admin', 'member', 'finance', 'counsel', 'advisor', 'nonmember', 'anon'] loop
+    if test_actor = 'anon' then
+      perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+      set local role anon;
+    else
+      perform set_config('request.jwt.claims', jsonb_build_object(
+        'sub', pg_temp.agent_job_fixture(test_actor), 'role', 'authenticated', 'is_anonymous', false,
+        'session_id', pg_temp.agent_job_fixture(test_actor || '-session'))::text, true);
+      set local role authenticated;
+    end if;
+    perform pg_temp.agent_job_assert(row_security_active('opencharter_private.agent_jobs'), 'queue RLS is active');
     perform pg_temp.agent_job_assert((select count(*) = 0 from opencharter_private.agent_jobs),
-      'RLS hides queue rows from ' || role_name);
+      'RLS hides queue rows from ' || test_actor);
     perform pg_temp.agent_job_denied(format(
       'insert into opencharter_private.agent_jobs (company_id, run_id, kind) values (%L, %L, %L)',
       home, other_run, 'interactive'), '42501');
     update opencharter_private.agent_jobs as j set available_at = now() where j.id = job_id;
-    perform pg_temp.agent_job_assert(not found, 'RLS hides updates from ' || role_name);
+    perform pg_temp.agent_job_assert(not found, 'RLS hides updates from ' || test_actor);
     delete from opencharter_private.agent_jobs as j where j.id = job_id;
-    perform pg_temp.agent_job_assert(not found, 'RLS hides deletes from ' || role_name);
+    perform pg_temp.agent_job_assert(not found, 'RLS hides deletes from ' || test_actor);
     reset role;
   end loop;
   revoke select, insert, update, delete on opencharter_private.agent_jobs from anon, authenticated;
@@ -263,9 +272,10 @@ begin
   values (version_id, home, document_id, 1, 'application/pdf', 0, repeat('0', 64),
     jsonb_build_object('formatVersion', 1, 'nonce', repeat('A', 16), 'ciphertext', '', 'tag', repeat('A', 22)), admin);
   insert into public.obligations
-    (id, company_id, title, kind, due_on, owner_id, rule_reference, source_citation, last_reviewed_on, created_by)
+    (id, company_id, title, kind, due_on, owner_id, rule_reference, source_citation, last_reviewed_on,
+     created_at, updated_at, created_by)
   values (obligation_id, home, 'Fictional filing', 'deadline', date '2028-06-01', admin, 'Example rule 1',
-    'Fictional handbook', date '2026-01-01', admin);
+    'Fictional handbook', date '2026-01-01', happened_at, happened_at, admin);
 
   insert into opencharter_private.agent_actions (company_id, id, run_id, request_id, actor_id,
     membership_id, membership_updated_at, obligation_id, obligation_revision, evidence_document_id,
