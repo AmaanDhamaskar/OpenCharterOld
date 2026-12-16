@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #279 at 6d8f42c. Hosted run 49711018312 passed. Independent review assigned. Round 2 checks durability before dispatch, refusal of inconsistent resume histories and recovery after partial appends.
 
 - changes_requested — Round 2 on PR #279. A checkpoint-wide decision may reach a sibling if a sibling interrupt append fails.
+
+- changes_requested — Fix 2 assigned at 6d8f42c. Restrict resume delivery to the exact paused task before node dispatch. Exercise real graph recovery from failed sibling append. Keep the durable decision, replay and single-task checks.
