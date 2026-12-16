@@ -66,9 +66,12 @@ export function encodeAgentFrame(
 }
 
 export class AgentWireStreamError extends Error {
-  constructor(readonly code: "invalid_stream" | "cancelled") {
+  readonly code: "invalid_stream" | "cancelled";
+
+  constructor(code: "invalid_stream" | "cancelled") {
     super(code);
     this.name = "AgentWireStreamError";
+    this.code = code;
   }
 }
 

@@ -255,10 +255,11 @@ const result = z.discriminatedUnion("kind", [
 ]);
 
 export const progressSteps = ["accepted", "working", "verifying"] as const;
+const lastSequence = agentWireLimits.frames - 1;
 export const agentWireFrameSchema = z.strictObject({
   version: z.literal(1),
   binding,
-  sequence: z.int().min(0).max(agentWireLimits.frames - 1),
+  sequence: z.int().min(0).max(lastSequence),
   event: z.discriminatedUnion("type", [
     z.strictObject({
       type: z.literal("progress"),
