@@ -1,0 +1,42 @@
+# M3-T78 Bind graph dispatch to verified database ownership
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T78-invocation-guard |
+| Base | milestone/M3 |
+| Depends on | T17, T27, T30, T77 |
+| Requirements | AG-1, AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Connect T27’s exclusive invocation contract to the T77 production checks for the web worker and the poller.
+
+## Scope
+
+Worker private invocation adapter under apps/worker/src/agent, tests and docs/agent-invocation-guard.md. No new database operations, startup changes, provider dispatch or browser routes.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Implement T27’s exclusive run ownership with T77. Bind the trusted company, run and interactive session or active job. Verify a committed grant in a separate request before dispatch. Keep tokens private. Honor hard deadlines, cancellation and current authority throughout execution. Refuse ambiguous grants, stale renewals, unverified cleanup and terminal replay. Never run two graph nodes for the same decision after competing resume attempts.
+- [ ] Test two independent adapter instances with competing inputs, a paused run, failed append, loss of grant, expiry during a callback, crash recovery, stale owner release and untrusted or rolled-back RPC replies. Verify only the current owner can finalize and resumptions still need T68 approval checks.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — T27 defines and tests the exclusive invocation contract around the graph. T78 binds it to T77 before any worker route or poller can invoke a graph.

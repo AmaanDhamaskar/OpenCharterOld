@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T40-worker-agent-route |
 | Base | milestone/M3 |
-| Depends on | T28, T29, T36, T39 |
+| Depends on | T28, T29, T36, T39, T78 |
 | Requirements | AG-1, AG-2, AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Keep model and service credentials in the worker.
+
+- todo — Also depends on M3-T78. T27 defines and tests the exclusive invocation contract around the graph. T78 binds it to T77 before any worker route or poller can invoke a graph.
