@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T24-agent-vault-answers |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T12 |
@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #264 at 53bedaf. Hosted run 49685066044 passed. Independent review assigned. Round 2 verifies workspace checks before and after page reads and the search limit including continuation.
 
 - in_review — APPROVE. Hosted run 49685066044 passed. Round 2 approved. Verifies the workspace on each audited page and includes continuation in the two-document search limit.
+
+- done — PR #264 squash-merged at 9dd0c4d. Round 2 approved. Verifies the workspace on each audited page and includes continuation in the two-document search limit.
