@@ -86,7 +86,7 @@ function fixture(
 ) {
   const rpc = vi.fn(handler);
   const call = createGuardedModelCall({
-    database: { rpc },
+    database: { rpc, confirm: async () => {}, checkSession: () => {} },
     scope,
     settings,
     task: "default",
@@ -147,7 +147,7 @@ it("denies disabled, copied, unbounded and over-budget settings before RPC", () 
   ]) {
     expect(
       createGuardedModelCall({
-        database: { rpc },
+        database: { rpc, confirm: async () => {}, checkSession: () => {} },
         scope,
         settings: model,
         task: "default",

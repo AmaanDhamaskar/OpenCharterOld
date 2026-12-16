@@ -22,6 +22,8 @@ const procedures = {
   append: "append_agent_run_event",
   manifest: "read_agent_run_manifest",
   read: "read_agent_run_events",
+  reserve: "reserve_agent_model_call",
+  settle: "settle_agent_model_call",
 } as const;
 
 export class AgentJournalDenied extends Error {
@@ -190,6 +192,8 @@ export function createJournalTransport(env: NodeJS.ProcessEnv) {
         const limit = {
           append: 1024,
           manifest: 2048,
+          reserve: 1024,
+          settle: 1024,
           read:
             Math.min(ciphertextAllowance, maxRows * maxCiphertextChars) +
             maxRows * rowOverheadBytes,
