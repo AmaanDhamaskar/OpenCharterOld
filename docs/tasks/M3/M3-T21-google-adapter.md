@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T21-google-adapter |
 | Base | milestone/M3 |
 | Depends on | T01, T05, T11, T53, T54 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Use prepared turns, guarded transport, exact usage decoding, private invocation and verified ceilings. Preserve billing evidence independently of response validation. Deny unsupported schema shapes before dispatch.
 
 - in_review — PR #267 at 9de817a. Hosted run 49688400505 passed. Independent review assigned. Verify Google safety states, exact cached and hidden usage, supported schemas and one-shot billing.
+
+- changes_requested — Round 1 on PR #267. Contradictory candidate counts permit undercharging. Schema values and depth need checks.
