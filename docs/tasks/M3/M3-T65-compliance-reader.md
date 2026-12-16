@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T65-compliance-reader |
 | Base | milestone/M3 |
 | Depends on | T17, T34 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #281 at 2d68ba9. Hosted run 49710773004 passed. Independent review assigned. Round 2 covers exact count acknowledgements in both passes, undercounts, denial behavior and grant checks.
 
 - in_review — APPROVE. Hosted run 49710773004 passed. Round 2 approved. Exact page counts checked in both passes. T36 to verify the Compliance read through the gateway.
+
+- done — PR #281 squash-merged at eaefa86. Round 2 approved. Exact page counts checked in both passes. T36 to verify the Compliance read through the gateway.
