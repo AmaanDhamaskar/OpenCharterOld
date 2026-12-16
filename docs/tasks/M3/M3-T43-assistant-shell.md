@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T43-assistant-shell |
 | Base | milestone/M3 |
-| Depends on | T41, T42, T69 |
+| Depends on | T41, T42, T69, T75 |
 | Requirements | AG-1, AG-2, AG-5, AG-9, ROLE-2 |
 | Security-sensitive | yes |
 
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Exercise the T63 and T64 path through the disposable Supabase gateway and real worker. Confirm a ready document in the selected workspace is returned, follow its exact citation, and verify a different workspace is excluded. This covers the nested PostgREST projection from the T63 review.
 
 - todo — Also depends on M3-T69. The gateway can return a successful read even if its transaction rolls back. Prove durable audit behavior separately from the browser assertions in T43.
+
+- todo — Also depends on M3-T75. Give T36’s real gateway exercise its own test change after T69. T36 owns worker composition, T75 verifies real pagination and authority.

@@ -371,6 +371,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T72](M3/M3-T72-sweep-events.md) | Coalesce relevant workspace changes into targeted sweeps | todo | `task/M3-T72-sweep-events` | 0 | Separate event handling from periodic ticks and keep all target metadata tenant-scoped. |
 | [M3-T73](M3/M3-T73-sweep-races.md) | Prove sweep dispatch under concurrent changes | todo | `task/M3-T73-sweep-races` | 0 | Verify overlapping schedule and event transactions after both producers land. |
 | [M3-T74](M3/M3-T74-checkpoint-journal.md) | Bind checkpoint records to encrypted worker history | todo | `task/M3-T74-checkpoint-journal` | 0 | Separate encrypted persistence from T27’s graph invocation, per-run serialization across workers and graph restart proof. |
+| [M3-T75](M3/M3-T75-compliance-gateway.md) | Verify interactive Compliance facts through the disposable gateway | todo | `task/M3-T75-compliance-gateway` | 0 | Give T36’s real gateway exercise its own test change after T69. T36 owns worker composition, T75 verifies real pagination and authority. |
 
 ## Local verification environment
 
