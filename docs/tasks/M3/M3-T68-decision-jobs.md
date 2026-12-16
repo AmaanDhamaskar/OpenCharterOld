@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T68-decision-jobs |
 | Base | milestone/M3 |
 | Depends on | T14, T15, T30 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — The user session may end before the worker resumes. A committed decision must be recoverable independently of the browser. Keep the effect behind the exact T15 approval.
 
 - in_progress — Own migration 04650. Bind queued decisions and execution to the exact current lease and review, preserve T15 receipts and direct denials. Update affected isolated fixtures for the new producer.
+
+- in_review — PR #288 at cfaa143. Hosted run 49717573289 passed. Independent review assigned. Round 1 checks decision linkage, revoked direct access to T15, lease expiry even during execution and durable retry under a fresh lease.
