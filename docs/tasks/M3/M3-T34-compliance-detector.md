@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T34-compliance-detector |
 | Base | milestone/M3 |
 | Depends on | T02, T12 |
@@ -49,3 +49,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #260 at 2ad3b28. Hosted run 49678242029 passed. Independent review assigned. Check jurisdictional day boundaries, eligible source projection, fact versions and filtering.
 
 - in_review — APPROVE. Hosted run 49678242029 passed. Round 1 approved. Verified deterministic civil-day deadlines, stable fact keys, exact revisions and untrusted evidence.
+
+- done — PR #260 squash-merged at fae08f5. Round 1 approved. Verified deterministic civil-day deadlines, stable fact keys, exact revisions and untrusted evidence.
