@@ -32,7 +32,20 @@ const usageEnvelope = z.object({
   usage: z.never().optional(),
 });
 
-const candidateUsage = z.object({ tokenCount: z.unknown().optional() });
+const candidateUsage = z.object({
+  tokenCount: z.unknown().optional(),
+  content: z.unknown().optional(),
+});
+const candidateContent = z.object({ parts: z.array(z.unknown()) });
+const candidatePart = z.record(z.string(), z.unknown());
+const nonTextDataFields = [
+  "inlineData",
+  "fileData",
+  "functionCall",
+  "functionResponse",
+  "executableCode",
+  "codeExecutionResult",
+];
 
 const safetyRatings = z
   .array(
@@ -89,9 +102,28 @@ function matchesDetails(
   return details === undefined || (details[0]?.tokenCount ?? 0) === tokens;
 }
 
+function hasUnbilledOutput(value: unknown, thoughtTokens: number): boolean {
+  const content = candidateContent.safeParse(value);
+  if (!content.success) return false;
+
+  return content.data.parts.some((value) => {
+    const part = candidatePart.safeParse(value);
+    if (!part.success) return false;
+
+    const { text, thought } = part.data;
+    return (
+      (typeof text === "string" &&
+        text.length > 0 &&
+        (thought !== true || thoughtTokens === 0)) ||
+      nonTextDataFields.some((field) => part.data[field] != null)
+    );
+  });
+}
+
 function matchesCandidateCounts(
   candidates: unknown,
   candidateTokens: number,
+  thoughtTokens: number,
 ): boolean {
   if (!Array.isArray(candidates) || candidates.length === 0) return true;
 
@@ -99,10 +131,18 @@ function matchesCandidateCounts(
   let reported = 0;
   for (const candidate of candidates) {
     const result = candidateUsage.safeParse(candidate);
-    if (!result.success || result.data.tokenCount === undefined) continue;
+    if (!result.success) continue;
 
-    const tokens = count.safeParse(result.data.tokenCount);
-    if (!tokens.success || tokens.data > remaining) return false;
+    const tokens = count.optional().safeParse(result.data.tokenCount);
+    if (!tokens.success) return false;
+    if (
+      (tokens.data ?? candidateTokens) === 0 &&
+      hasUnbilledOutput(result.data.content, thoughtTokens)
+    ) {
+      return false;
+    }
+    if (tokens.data === undefined) continue;
+    if (tokens.data > remaining) return false;
     remaining -= tokens.data;
     reported++;
   }
@@ -181,7 +221,13 @@ export function decodeGoogleReply(
     return { kind: "complete", usage, ok: false, code: "usage_overrun" };
   }
 
-  if (!matchesCandidateCounts(envelope.data.candidates, candidateTokens)) {
+  if (
+    !matchesCandidateCounts(
+      envelope.data.candidates,
+      candidateTokens,
+      usage.reasoningOutputTokens,
+    )
+  ) {
     return { kind: "invalid-usage", code: "invalid_usage" };
   }
 

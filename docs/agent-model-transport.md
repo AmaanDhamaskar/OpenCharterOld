@@ -42,11 +42,12 @@ the response bytes. The raw response and numeric tokens remain inside the transp
 
 In the top-level `usage` (OpenAI, compatible chat and Anthropic) and `usageMetadata` (Google)
 fields, every numeric value, including values in nested objects or arrays, must use unsigned
-integer JSON syntax and fit within JavaScript's safe integer range. Rejected forms include
-negative zero, fractions, scientific notation and integers above `Number.MAX_SAFE_INTEGER`.
-Decimals elsewhere decode normally, including in unrelated metadata with the same field
-names. Invalid JSON, duplicate keys, excessive nesting and invalid usage numbers all
-return `invalid_json`.
+integer JSON syntax and fit within JavaScript's safe integer range. The same rule applies to
+`tokenCount` on objects directly within the top-level Google `candidates` array. Rejected forms
+include negative zero, fractions, scientific notation and integers above
+`Number.MAX_SAFE_INTEGER`. Decimals elsewhere decode normally, including in unrelated metadata
+with the same field names. Invalid JSON, duplicate keys, excessive nesting and invalid usage
+numbers all return `invalid_json`.
 
 Adapters should validate authoritative usage in the provider's documented container using
 strict numeric fields. The transport preserves valid integers but leaves strings, null and

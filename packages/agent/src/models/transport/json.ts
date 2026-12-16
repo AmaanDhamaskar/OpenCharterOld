@@ -1,5 +1,7 @@
 const maxDepth = 64;
 
+type ScanContext = "usage" | "candidates" | "candidate";
+
 function invalidJson(): never {
   throw new SyntaxError("invalid_json");
 }
@@ -38,7 +40,7 @@ export function decodeProviderJson(text: string): unknown {
     invalidJson();
   }
 
-  function scanObject(depth: number, inUsage: boolean): void {
+  function scanObject(depth: number, context?: ScanContext): void {
     const keys = new Set<string>();
     if (consume("}")) return;
 
@@ -51,31 +53,45 @@ export function decodeProviderJson(text: string): unknown {
       expect(":");
       const isTopLevelUsage =
         depth === 1 && (key === "usage" || key === "usageMetadata");
-      scanValue(depth, inUsage || isTopLevelUsage);
+      const isCandidateCount = context === "candidate" && key === "tokenCount";
+      if (context === "usage" || isTopLevelUsage || isCandidateCount) {
+        scanValue(depth, "usage");
+      } else {
+        scanValue(
+          depth,
+          depth === 1 && key === "candidates" ? "candidates" : undefined,
+        );
+      }
     } while (consume(","));
     expect("}");
   }
 
-  function scanArray(depth: number, inUsage: boolean): void {
+  function scanArray(depth: number, context?: ScanContext): void {
     if (consume("]")) return;
 
+    const itemContext =
+      context === "candidates"
+        ? "candidate"
+        : context === "usage"
+          ? "usage"
+          : undefined;
     do {
-      scanValue(depth, inUsage);
+      scanValue(depth, itemContext);
     } while (consume(","));
     expect("]");
   }
 
-  function scanValue(depth: number, inUsage: boolean): void {
+  function scanValue(depth: number, context?: ScanContext): void {
     switch (peek()) {
       case "{":
         if (depth >= maxDepth) invalidJson();
         offset++;
-        scanObject(depth + 1, inUsage);
+        scanObject(depth + 1, context);
         return;
       case "[":
         if (depth >= maxDepth) invalidJson();
         offset++;
-        scanArray(depth + 1, inUsage);
+        scanArray(depth + 1, context);
         return;
       case '"':
         scanString();
@@ -88,7 +104,7 @@ export function decodeProviderJson(text: string): unknown {
 
     const numberToken = match[1];
     if (
-      inUsage &&
+      context === "usage" &&
       numberToken !== undefined &&
       (!/^\d{1,16}$/.test(numberToken) ||
         !Number.isSafeInteger(Number(numberToken)))
@@ -100,7 +116,7 @@ export function decodeProviderJson(text: string): unknown {
 
   // The scan bounds nesting and checks keys and usage tokens before conversion.
   // Native JSON parsing remains responsible for syntax and building the result.
-  scanValue(0, false);
+  scanValue(0);
   if (peek() !== undefined) invalidJson();
   return JSON.parse(text);
 }

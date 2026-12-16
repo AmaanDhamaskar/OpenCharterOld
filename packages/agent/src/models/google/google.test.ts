@@ -61,6 +61,7 @@ const content = {
   parts: [{ text: JSON.stringify(fixture) }],
 };
 const candidate = { content, finishReason: "STOP", index: 0 };
+const promptOnlyUsage = { promptTokenCount: 12, totalTokenCount: 12 };
 
 function settings(overrides: Record<string, string> = {}) {
   return readModelSettings({
@@ -128,6 +129,18 @@ function attempt(config = settings()) {
   const prepared = prepareGoogleChat(config, "default", turn(), schema);
   if (prepared.kind !== "prepared") throw new Error("Expected attempt");
   return prepared;
+}
+
+function reservedAttempt(config = settings()) {
+  const prepared = attempt(config);
+  const reserved = reserveModelUsage(config, "default", prepared.evidence, {
+    runInputTokens: 100,
+    runOutputTokens: 100,
+    runUsdMicros: 1_000,
+    monthlyUsdMicros: 1_000,
+  });
+  if (reserved.kind !== "reserved") throw new Error("Expected reservation");
+  return { prepared, reservation: reserved.reservation };
 }
 
 function reply(body: string | Readable, statusCode = 200) {
@@ -461,14 +474,16 @@ describe("Google chat", () => {
     },
   );
 
-  it("keeps exact usage from a prompt-only blocked attempt", async () => {
+  it("settles a prompt-only safety block at verified prompt usage", async () => {
+    const { prepared, reservation } = reservedAttempt();
     reply(
       JSON.stringify({
         promptFeedback: { blockReason: "SAFETY" },
-        usageMetadata: { promptTokenCount: 12, totalTokenCount: 12 },
+        usageMetadata: promptOnlyUsage,
       }),
     );
-    expect(await attempt().invoke()).toEqual({
+    const result = await prepared.invoke();
+    expect(result).toEqual({
       kind: "complete",
       usage: {
         inputTokens: 12,
@@ -478,6 +493,11 @@ describe("Google chat", () => {
         reasoningOutputTokens: 0,
       },
       output: { ok: false, code: "invalid_reply" },
+    });
+    if (result.kind !== "complete") throw new Error("Missing verified usage");
+    expect(settleModelUsage(reservation, result)).toEqual({
+      kind: "settled",
+      charge: { inputTokens: 12, outputTokens: 0, costUsdMicros: 12 },
     });
   });
 
@@ -511,7 +531,7 @@ describe("Google chat", () => {
   it.each([
     {
       candidates: [{ ...candidate, tokenCount: 4 }],
-      usageMetadata: { promptTokenCount: 12, totalTokenCount: 12 },
+      usageMetadata: promptOnlyUsage,
     },
     { candidates: [{ ...candidate, tokenCount: 3 }], usageMetadata },
     {
@@ -526,16 +546,44 @@ describe("Google chat", () => {
       usageMetadata,
     },
     { candidates: [{ ...candidate, tokenCount: "4" }], usageMetadata },
+    { candidates: [{ ...candidate, tokenCount: null }], usageMetadata },
+    { candidates: [candidate], usageMetadata: promptOnlyUsage },
+    {
+      candidates: [{ ...candidate, tokenCount: 0 }],
+      usageMetadata: { ...promptOnlyUsage, candidatesTokenCount: 0 },
+    },
+    {
+      candidates: [candidate],
+      usageMetadata: {
+        ...promptOnlyUsage,
+        thoughtsTokenCount: 3,
+        totalTokenCount: 15,
+      },
+    },
+    {
+      candidates: [
+        {
+          ...candidate,
+          finishReason: "SAFETY",
+          content: { ...content, parts: [{ text: " " }] },
+        },
+      ],
+      usageMetadata: promptOnlyUsage,
+    },
+    {
+      candidates: [
+        {
+          ...candidate,
+          content: {
+            ...content,
+            parts: [{ functionCall: { name: "fixture_tool" } }],
+          },
+        },
+      ],
+      usageMetadata: promptOnlyUsage,
+    },
   ])("halts settlement for contradictory candidate counts", async (body) => {
-    const config = settings();
-    const prepared = attempt(config);
-    const reserved = reserveModelUsage(config, "default", prepared.evidence, {
-      runInputTokens: 100,
-      runOutputTokens: 100,
-      runUsdMicros: 1_000,
-      monthlyUsdMicros: 1_000,
-    });
-    if (reserved.kind !== "reserved") throw new Error("Expected reservation");
+    const { prepared, reservation } = reservedAttempt();
 
     reply(JSON.stringify(body));
     const result = await prepared.invoke();
@@ -544,12 +592,61 @@ describe("Google chat", () => {
       result.kind === "invalid-usage"
         ? { kind: "complete" as const, usage: result }
         : result;
-    expect(settleModelUsage(reserved.reservation, outcome)).toEqual({
+    expect(settleModelUsage(reservation, outcome)).toEqual({
       kind: "halt",
-      charge: reserved.reservation.maximum,
+      charge: reservation.maximum,
       reason: "invalid-usage",
     });
     expect(result).toEqual({ kind: "invalid-usage", code: "invalid_usage" });
+  });
+
+  it("retains the reservation for a candidate count that rounds on the wire", async () => {
+    const { prepared, reservation } = reservedAttempt();
+    const body = JSON.stringify({
+      candidates: [{ ...candidate, tokenCount: 4 }],
+      usageMetadata,
+    });
+    reply(body.replace('"tokenCount":4', '"tokenCount":4.00000000000000001'));
+
+    const result = await prepared.invoke();
+    expect(result).toEqual({ kind: "ambiguous", code: "invalid_json" });
+    if (result.kind !== "ambiguous") throw new Error("Expected invalid JSON");
+    expect(settleModelUsage(reservation, result)).toEqual({
+      kind: "retained",
+      charge: reservation.maximum,
+      reason: "ambiguous",
+    });
+  });
+
+  it("keeps verified thought usage for a denied thought-only reply", async () => {
+    reply(
+      JSON.stringify({
+        candidates: [
+          {
+            ...candidate,
+            content: {
+              ...content,
+              parts: [{ text: "Fictional thought", thought: true }],
+            },
+          },
+        ],
+        usageMetadata: {
+          ...promptOnlyUsage,
+          thoughtsTokenCount: 3,
+          totalTokenCount: 15,
+        },
+      }),
+    );
+    expect(await attempt().invoke()).toEqual({
+      kind: "complete",
+      usage: {
+        ...usage,
+        outputTokens: 3,
+        totalTokens: 15,
+        cachedInputTokens: 0,
+      },
+      output: { ok: false, code: "invalid_reply" },
+    });
   });
 
   it("keeps billing for a denied tool prompt", async () => {
@@ -603,15 +700,9 @@ describe("Google chat", () => {
   );
 
   it("halts settlement for a denied output overrun", async () => {
-    const config = settings({ LLM_MAX_BILLABLE_OUTPUT_TOKENS: "6" });
-    const prepared = attempt(config);
-    const reserved = reserveModelUsage(config, "default", prepared.evidence, {
-      runInputTokens: 100,
-      runOutputTokens: 100,
-      runUsdMicros: 1_000,
-      monthlyUsdMicros: 1_000,
-    });
-    if (reserved.kind !== "reserved") throw new Error("Expected reservation");
+    const { prepared, reservation } = reservedAttempt(
+      settings({ LLM_MAX_BILLABLE_OUTPUT_TOKENS: "6" }),
+    );
     reply(JSON.stringify({ candidates: [], usageMetadata }));
     const result = await prepared.invoke();
     expect(result).toEqual({
@@ -620,9 +711,9 @@ describe("Google chat", () => {
       output: { ok: false, code: "usage_overrun" },
     });
     if (result.kind !== "complete") throw new Error("Missing verified usage");
-    expect(settleModelUsage(reserved.reservation, result)).toEqual({
+    expect(settleModelUsage(reservation, result)).toEqual({
       kind: "halt",
-      charge: reserved.reservation.maximum,
+      charge: reservation.maximum,
       reason: "usage-overrun",
     });
   });
