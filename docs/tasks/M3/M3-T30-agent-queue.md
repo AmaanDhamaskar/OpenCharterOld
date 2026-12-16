@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T30-agent-queue |
 | Base | milestone/M3 |
 | Depends on | T07, T15 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Keep this task to migration 04600, rollback tests and the decision record. Exercise the two claimants and expired lease recovery sequentially in SQL here. T67 owns synchronized concurrency checks and CI registration. T68 owns the decision queue producer and approval continuation, including the effect check. Provide its narrow internal enqueue and locked lease validation interfaces. Do not grant the worker arbitrary authority to manufacture a job. T31 will supply the sweep producer and enrollment checks.
 
 - in_progress — Exclusive migration 04600. Provide tenant-scoped claimed jobs, locked validation and terminal records. Keep two-claimant simulations in SQL. T67 owns concurrent CI and T68 owns approval enqueue and fenced execution.
+
+- in_review — PR #283 at f4062d1. Hosted run 49709147840 passed. Independent review assigned. Verify queue leasing, role-based RLS, deadlock and expiry handling, claim recovery and exact decision binding. T67 supplies concurrent CI.
