@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T69-vault-commit-check |
 | Base | milestone/M3 |
 | Depends on | T63, T64 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — The gateway can return a successful read even if its transaction rolls back. Prove durable audit behavior separately from the browser assertions in T43.
+
+- in_progress — Verify durable audits through the actual disposable gateway. Use existing suite discovery without workflow edits to keep T67 independent.
