@@ -33,6 +33,7 @@ const issuance = {
   id: "fictional-issuance",
   object_type: "TX_CONVERTIBLE_ISSUANCE",
   security_id: "fictional-security",
+  custom_id: "SAFE-1",
   stakeholder_id: holder.id,
   date: "2026-01-02",
   security_law_exemptions: [],
@@ -49,6 +50,7 @@ const issuance = {
         converts_to_future_round: true,
         conversion_mechanism: {
           type: "SAFE_CONVERSION",
+          conversion_mfn: false,
           conversion_timing: "POST_MONEY",
           conversion_valuation_cap: { amount: "4000000", currency: "USD" },
         },
@@ -60,6 +62,7 @@ const second = {
   ...issuance,
   id: "fictional-second-issuance",
   security_id: "fictional-second-security",
+  custom_id: "SAFE-2",
 };
 
 export function scan(multiple = false) {
