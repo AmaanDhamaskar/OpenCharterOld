@@ -1,0 +1,42 @@
+# M3-T66 Constrain the LangGraph saver to a bounded checkpoint format
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T66-checkpoint-protocol |
+| Base | milestone/M3 |
+| Depends on | T01, T52 |
+| Requirements | AG-1, AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Isolate LangGraph protocol handling from the encrypted worker storage binding in T27.
+
+## Scope
+
+Internal packages/agent/src/checkpoints modules, tests and docs/agent-checkpoint-format.md. Use only the pinned LangGraph interface and a narrow private append and replay interface. No public exports, worker, database, provider, dependency or tracing policy changes.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Verify the pinned saver lifecycle using the actual compiled graph behind T52, including interrupt, fresh-instance restore, pending writes, parent order and current checkpoint selection. Derive thread and namespace from trusted run context and fail closed for unsupported operations. Document the exact interface T27 must bind to the encrypted journal.
+- [ ] Use a strict versioned and bounded data format. Only retain the plain state required by the graph. Never persist caller configuration, sessions, capabilities, callbacks or credentials. Reject unknown or malformed data, invalid ordering, conflicting writes, unrelated threads and any constructor or dynamic deserialization. Test these cases, loss of authority, failed append and duplicate resume with a synthetic in-memory store. Keep execution effects out of this protocol.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Separate the graph protocol and tests from worker persistence. T27 binds this saver to T60 and tests real encrypted recovery.

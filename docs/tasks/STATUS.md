@@ -362,6 +362,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T63](M3/M3-T63-vault-selection.md) | Verify workspace and version before opening vault evidence | todo | `task/M3-T63-vault-selection` | 0 | T24 requires the authoritative workspace before the audited content read. Company-wide search on its own cannot provide that guarantee. |
 | [M3-T64](M3/M3-T64-vault-reader.md) | Read and rank audited agent vault evidence | todo | `task/M3-T64-vault-reader` | 0 | Keep the audited content path separate from workspace selection and general reader integration. |
 | [M3-T65](M3/M3-T65-compliance-reader.md) | Read verified manual obligations for interactive assistance | todo | `task/M3-T65-compliance-reader` | 0 | Give Compliance its own bounded reader before composing the Equity and vault tools. |
+| [M3-T66](M3/M3-T66-checkpoint-protocol.md) | Constrain the LangGraph saver to a bounded checkpoint format | todo | `task/M3-T66-checkpoint-protocol` | 0 | Separate the graph protocol and tests from worker persistence. T27 binds this saver to T60 and tests real encrypted recovery. |
 
 ## Local verification environment
 
