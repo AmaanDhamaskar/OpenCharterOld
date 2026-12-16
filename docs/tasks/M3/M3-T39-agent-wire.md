@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -77,3 +77,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Task rewritten after round 5 under protocol §4.5. After reading the diff and reproducing the gap issue, I am removing the redundant occurrence field from the private stream on PR #276 at 957dfb7. T24 remains authoritative for full-page counts. Exact version, page, offsets and quote identify the citation unambiguously. No product requirement calls for counts in the wire format. This supersedes the earlier count checks.
 
 - in_review — PR #276 at 2945922. Hosted run 49720497143 passed. Independent review assigned. Round 6 checks the strict wire projection for exact UTF-16 spans, with occurrence limited to T24. Both previous gap cases passed.
+
+- changes_requested — Round 6 on PR #276. T24 limits reviewed quotes to 512 UTF-16 units. The wire currently accepts longer reviews.
