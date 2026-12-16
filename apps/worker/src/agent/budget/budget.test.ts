@@ -268,6 +268,119 @@ it.each([
   },
 );
 
+it.each(["report", "field"])(
+  "settles an unreadable usage %s as invalid and halts further calls",
+  async (unreadable) => {
+    const { rpc, call } = fixture(async (...[method]) =>
+      method === "reserve_agent_model_call"
+        ? [receipt]
+        : [
+            {
+              ...settled,
+              state: "halted",
+              charged_input_tokens: 100,
+              charged_output_tokens: 20,
+              charged_cost_usd_micros: 351,
+            },
+          ],
+    );
+    const invoke = vi.fn(async () => ({
+      kind: "complete" as const,
+      get usage() {
+        if (unreadable === "report") throw new Error("Unreadable usage");
+        return {
+          ...usage,
+          get totalTokens(): number {
+            throw new Error("Unreadable token count");
+          },
+        };
+      },
+      output,
+    }));
+
+    expect(await call(callId, { ...attempt(), invoke })).toEqual({ ok: false });
+    expect(rpc.mock.calls[1][1]).toMatchObject({
+      p_outcome: "invalid",
+      p_reported_input_tokens: null,
+      p_reported_output_tokens: null,
+      p_reported_cost_usd_micros: null,
+    });
+    expect(await call(otherCallId, { ...attempt(), invoke })).toEqual({
+      ok: false,
+    });
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(rpc).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("denies unreadable output after settling verified usage", async () => {
+  const { rpc, call } = fixture();
+  const invoke = async () =>
+    ({
+      kind: "complete",
+      usage,
+      get output(): typeof output {
+        throw new Error("Unreadable output");
+      },
+    }) as const;
+
+  expect(await call(callId, { ...attempt(), invoke })).toEqual({ ok: false });
+  expect(rpc.mock.calls[1][1]).toMatchObject({
+    p_outcome: "reported",
+    p_reported_input_tokens: 80,
+    p_reported_output_tokens: 12,
+    p_reported_cost_usd_micros: 261,
+  });
+});
+
+it("denies output when reading its success flag cancels the call", async () => {
+  const { call } = fixture();
+  const controller = new AbortController();
+  const invoke = async () =>
+    ({
+      kind: "complete",
+      usage,
+      output: {
+        get ok(): true {
+          controller.abort();
+          return true;
+        },
+        value: output.value,
+      },
+    }) as const;
+
+  expect(
+    await call(callId, { ...attempt(), invoke }, controller.signal),
+  ).toEqual({ ok: false });
+  expect(controller.signal.aborted).toBe(true);
+});
+
+it("denies output when reading its value reaches the deadline", async () => {
+  const timeoutMs = 1_000;
+  const { call } = fixture(undefined, timeoutMs);
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const invoke = async () =>
+    ({
+      kind: "complete",
+      usage,
+      output: {
+        ok: true,
+        get value() {
+          now = timeoutMs;
+          return output.value;
+        },
+      },
+    }) as const;
+
+  try {
+    expect(await call(callId, { ...attempt(), invoke })).toEqual({ ok: false });
+    expect(now).toBe(timeoutMs);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 it("retains the charge after an exception or a provider ignoring its deadline", async () => {
   for (const hangs of [false, true]) {
     const { call, rpc } = fixture(undefined, 50);

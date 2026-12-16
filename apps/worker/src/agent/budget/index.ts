@@ -161,19 +161,38 @@ export function createGuardedModelCall({
     const result = halted
       ? undefined
       : await bounded(deadline, invoke, cancellation);
-    const usage =
-      result?.kind === "complete" ? result : { kind: "ambiguous" as const };
-    const { settlement, reported } = assessModelUsage(reservation, usage);
+    let complete: Extract<ProviderOutcome<T>, { kind: "complete" }> | undefined;
+    let assessment: ReturnType<typeof assessModelUsage> = {
+      settlement: { kind: "halt", charge: maximum, reason: "invalid-usage" },
+    };
+    try {
+      switch (result?.kind) {
+        case "complete":
+          complete = result;
+          assessment = assessModelUsage(reservation, {
+            kind: "complete",
+            usage: result.usage,
+          });
+          break;
+        case "invalid-usage":
+          break;
+        default:
+          assessment = assessModelUsage(reservation, { kind: "ambiguous" });
+      }
+    } catch {
+      // An unreadable report keeps the full charge and halts further calls.
+    }
+    const { settlement, reported } = assessment;
     const report =
       reported && reported.costUsdMicros <= maxDatabaseInteger
         ? reported
         : undefined;
     const outcome = report
       ? "reported"
-      : result?.kind === "invalid-usage" || settlement.kind === "halt"
+      : settlement.kind === "halt"
         ? "invalid"
         : "uncertain";
-    if (outcome === "invalid" || settlement.kind === "halt") halted = true;
+    if (settlement.kind === "halt") halted = true;
     const settle: SettleArgs = Object.freeze({
       ...identity,
       p_outcome: outcome,
@@ -196,10 +215,7 @@ export function createGuardedModelCall({
     const confirmed = settlementRows.safeParse(settledRows);
     if (!confirmed.success) return denied;
     const [saved] = confirmed.data;
-    const state =
-      outcome === "invalid" || settlement.kind === "halt"
-        ? "halted"
-        : settlement.kind;
+    const state = settlement.kind === "halt" ? "halted" : settlement.kind;
     if (
       !matches(saved, identity) ||
       saved.month_start !== receipt.month_start ||
@@ -208,14 +224,18 @@ export function createGuardedModelCall({
       saved.charged_input_tokens !== settlement.charge.inputTokens ||
       saved.charged_output_tokens !== settlement.charge.outputTokens ||
       saved.charged_cost_usd_micros !== settlement.charge.costUsdMicros ||
-      state !== "settled" ||
-      cancellation?.aborted ||
-      performance.now() >= deadline ||
-      result?.kind !== "complete" ||
-      !result.output.ok
+      state !== "settled"
     ) {
       return denied;
     }
-    return { ok: true, value: result.output.value };
+    try {
+      const output = complete?.output;
+      if (output?.ok !== true) return denied;
+      const value = output.value;
+      if (cancellation?.aborted || performance.now() >= deadline) return denied;
+      return { ok: true, value };
+    } catch {
+      return denied;
+    }
   };
 }

@@ -23,13 +23,15 @@ deadline, including after caller cancellation. The provider must honor its abort
 
 Final authoritative usage is settled even when a partial response or failed validation
 denies output. Missing usage, disconnects and timeouts use `uncertain` and keep the full
-reserve. Invalid usage uses `invalid` and halts further reservations for the run and its
-original company UTC month. A valid overrun sends the exact actual charge to let T10
-apply the same halt. The guard also halts locally if an invalid or overrun settlement
-cannot be confirmed. Values outside PostgreSQL's integer range use `invalid`.
-Only a matching committed settlement releases successful output. A lost settlement reply
-gets one retry with the same arguments, within a new bounded accounting window. If the
-settlement never commits, the outstanding maximum remains charged.
+reserve. Invalid usage, including reports that throw during validation, uses `invalid`
+and halts further reservations for the run and its original company UTC month. A valid
+overrun sends the exact actual charge to let T10 apply the same halt. The guard also
+halts locally if an invalid or overrun settlement cannot be confirmed. Values outside
+PostgreSQL's integer range use `invalid`.
+Only a matching committed settlement releases successful output. The guard denies
+unreadable output and checks cancellation and the deadline after reading it. A lost
+settlement reply gets one retry with the same arguments, within a new bounded accounting
+window. If the settlement never commits, the outstanding maximum remains charged.
 
 The guard returns opaque denials and does not log payloads. Prompts, provider credentials,
 provider replies and bearer tokens stay outside the accounting RPCs. Tests use synthetic
