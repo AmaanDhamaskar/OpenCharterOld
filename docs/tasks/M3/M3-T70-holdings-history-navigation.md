@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T70-holdings-history-navigation |
 | Base | milestone/M3 |
 | Depends on | none |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Runs 49704141062 and 49711242237 both failed at the persisted holdings test line 536 when navigation destroyed the context of page.evaluate. The first later passed unchanged. Isolate this repeated browser failure before M3 exit.
 
 - in_progress — Stabilize browser Back in the holdings privacy regression, preserving all access and BFCache assertions. PR #284 passed on an unchanged rerun.
+
+- in_review — PR #286 at fb16c82. Hosted run 49714910175 passed. Independent review assigned. Round 1 repeats the real Chromium Back case with full privacy coverage.
