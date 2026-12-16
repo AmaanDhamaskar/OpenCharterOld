@@ -66,3 +66,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at db120be. Hosted run 49713543073 passed. Independent review assigned. Round 4 reviews rewritten occurrence and ledger validation for streaming answers and drafts.
 
 - changes_requested — Round 4 on PR #276. The maximum count in unseen gaps includes mutually incompatible starts. Fix queued for the next executor slot.
+
+- changes_requested — Rewritten task fix 1 assigned at db120be. Resolve the incompatible-start upper bound from round 4. Verify valid overlap counts and sparse gaps, plus the ab counterexample for streamed answers and drafts. Preserve bounded time and space and test short inputs against an independent enumeration.
