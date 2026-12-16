@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #263 at 2b73718. Hosted run 49685403998 passed. Independent review assigned. Round 2 checks exact wire values and final session validation before dispatch.
 
 - changes_requested — Round 2 on PR #263. Ambiguous Auth identity and expiry during receipt confirmation remain possible. Fix 2 queued for the next free executor.
+
+- changes_requested — Fix 2 assigned at 2b73718. Reject ambiguous Auth replies before RPC or key access. Recheck expiry and deadline after final confirmation before releasing the receipt. Add HTTP and clock regressions.
