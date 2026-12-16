@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at cfaa143. Add a rollback-only upgrade test to the disposable T16 action cases using scripts/db/agent_action_race_cases.sh and a separate test SQL helper. Run after committed execution and before approver revocation. Use actual migration files 04600 and 04650. Preserve T16 coverage. No edits to workflow, shared runner or docs/agent-races.md.
 
 - in_review — PR #288 at bad7539. Hosted run 49720820727 passed. Independent review assigned. Round 2 checks upgrade coverage for five existing decisions, no duplicate effect, and preserved rollback and direct access tests.
+
+- in_review — APPROVE. Hosted run 49720820727 passed. Round 2 approved. Migration 04650 requires the current job lease and exact decision. Five pre-upgrade decisions retained one job each and T15 receipt replay had no duplicate effect.
