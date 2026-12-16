@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T33-integrity-detector |
 | Base | milestone/M3 |
 | Depends on | T23, T24 |
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Reconcile only facts that a reviewer can verify.
+
+- in_progress — Use authorized Equity and vault evidence and the T34 detector conventions. Distinguish missing evidence from confirmed unsigned instruments without extrapolating beyond current reviewed facts.
