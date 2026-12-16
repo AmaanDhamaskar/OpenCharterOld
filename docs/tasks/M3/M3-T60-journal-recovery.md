@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T60-journal-recovery |
 | Base | milestone/M3 |
 | Depends on | T17, T59 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #273 at d394c86. Hosted run 49701537937 passed. Independent review assigned. Round 2 checks cumulative ciphertext and envelope bounds at the transport, complete recovery and authority before releasing references.
 
 - in_review — APPROVE. Hosted run 49701537937 passed. Round 2 approved. Verified committed snapshot, live authority and every envelope. The multipage regression proves excess history is refused before decoding.
+
+- done — PR #273 squash-merged at 2060644. Round 2 approved. Verified committed snapshot, live authority and every envelope. The multipage regression proves excess history is refused before decoding.
