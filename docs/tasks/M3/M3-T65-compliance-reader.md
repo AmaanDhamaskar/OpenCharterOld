@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at fc1d4e2. Require the exact PostgREST count acknowledgement on every page of both passes. Cover undercounts and absent, estimated and conflicting acknowledgements.
 
 - in_review — PR #281 at 2d68ba9. Hosted run 49710773004 passed. Independent review assigned. Round 2 covers exact count acknowledgements in both passes, undercounts, denial behavior and grant checks.
+
+- in_review — APPROVE. Hosted run 49710773004 passed. Round 2 approved. Exact page counts checked in both passes. T36 to verify the Compliance read through the gateway.
