@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #273 at 318c17d. Hosted run 49697935689 passed. Independent review assigned. Verify pinned history, authenticated references, restart caps and authority through the final snapshot.
 
 - changes_requested — Round 1 on PR #273. The ciphertext cap is checked after reading and parsing a full page.
+
+- changes_requested — Fix 1 assigned at 318c17d. Bound the transport read with the remaining allowance, clarify response overhead separately and exercise cumulative multipage overflow with no references released.
