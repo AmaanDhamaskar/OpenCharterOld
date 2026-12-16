@@ -114,34 +114,89 @@ const localConstraints = [
   "maxItems",
 ] as const;
 
+const scalarKeywords = ["type", "const", "enum"];
+const schemaKeywords = {
+  object: ["type", "properties", "required", "additionalProperties"],
+  array: ["type", "items", "minItems"],
+  string: scalarKeywords,
+  number: scalarKeywords,
+  integer: scalarKeywords,
+  boolean: scalarKeywords,
+  null: scalarKeywords,
+  literal: ["const", "enum"],
+  union: ["anyOf"],
+};
+
+type JsonSchemaNode = z.core.JSONSchema._JSONSchema;
+
+function normalizeResponseNode(
+  node: JsonSchemaNode | JsonSchemaNode[] | undefined,
+): void {
+  const invalid = "ANTHROPIC_CHAT_INVALID_SCHEMA";
+  if (!node || typeof node !== "object" || Array.isArray(node)) {
+    throw new Error(invalid);
+  }
+
+  for (const key of localConstraints) delete node[key];
+  if ((node.minItems ?? 0) > 1) delete node.minItems;
+  if (node.oneOf && !node.anyOf) {
+    node.anyOf = node.oneOf;
+    delete node.oneOf;
+  }
+  // Zod can compact nullable primitives and unions into a list of types.
+  if (Array.isArray(node.type) && !node.anyOf) {
+    node.anyOf = node.type.map((type) => ({ type }));
+    delete node.type;
+  }
+
+  const kind = node.type ?? (node.anyOf ? "union" : "literal");
+  if (
+    typeof kind !== "string" ||
+    !Object.hasOwn(schemaKeywords, kind) ||
+    (kind === "literal" && node.const === undefined && !node.enum?.length) ||
+    Object.keys(node).some(
+      (key) =>
+        key !== "description" &&
+        key !== "title" &&
+        !schemaKeywords[kind].includes(key),
+    )
+  ) {
+    throw new Error(invalid);
+  }
+
+  if (kind === "union") {
+    if (!node.anyOf?.length) throw new Error(invalid);
+    for (const branch of node.anyOf) normalizeResponseNode(branch);
+  } else if (kind === "array") {
+    normalizeResponseNode(node.items);
+  } else if (kind === "object") {
+    const properties = Object.entries(node.properties ?? {});
+    const required = new Set(node.required);
+    if (
+      node.additionalProperties !== false ||
+      properties.length !== required.size ||
+      properties.some(([key]) => !required.has(key))
+    ) {
+      throw new Error(invalid);
+    }
+    node.required ??= [];
+    for (const [, child] of properties) normalizeResponseNode(child);
+  }
+}
+
 function responseSchema(schema: z.ZodType) {
   const jsonSchema = z.toJSONSchema(schema, {
     io: "input",
     target: "draft-2020-12",
     cycles: "throw",
-    override: ({ jsonSchema }) => {
-      for (const key of localConstraints) delete jsonSchema[key];
-      if ((jsonSchema.minItems ?? 0) > 1) delete jsonSchema.minItems;
-      if (jsonSchema.oneOf) {
-        jsonSchema.anyOf = jsonSchema.oneOf;
-        delete jsonSchema.oneOf;
-      }
-      if (jsonSchema.type !== "object") return;
-
-      const properties = Object.keys(jsonSchema.properties ?? {});
-      if (
-        jsonSchema.additionalProperties !== false ||
-        properties.length !== (jsonSchema.required?.length ?? 0)
-      ) {
-        throw new Error("ANTHROPIC_CHAT_INVALID_SCHEMA");
-      }
-      jsonSchema.required ??= [];
-    },
   });
   if (jsonSchema.type !== "object") {
     throw new Error("ANTHROPIC_CHAT_INVALID_SCHEMA");
   }
+
+  // Validate the final wire tree, including nodes synthesized during conversion.
   delete jsonSchema.$schema;
+  normalizeResponseNode(jsonSchema);
   return jsonSchema;
 }
 

@@ -34,9 +34,12 @@ codes without provider diagnostics. The adapter sends no beta headers and has no
 The adapter sends trusted instructions in the top-level `system` field. It keeps every
 ordered, labelled data envelope in a `user` message and requires at least one such message.
 The request has no tools, media, caching directives or stop sequences. Use a strict object
-schema with required properties and strict nested objects. Use nullable fields to represent
-absent values. The request passes a JSON Schema to `output_config.format`. Common string,
-number and array bounds that the provider grammar does not support stay in local validation.
+schema with required properties and strict nested objects. The adapter accepts primitives,
+scalar literals and enums, homogeneous arrays and unions of supported shapes. Use nullable
+fields to represent absent values. Tuples, unconstrained values, open records, schema
+references and other shapes outside the adapter's subset return `invalid_schema` during
+preparation, before DNS or HTTP. The request passes the supported JSON Schema to
+`output_config.format`. Common string, number and array bounds stay in local validation.
 
 The reply must be a final assistant message stopped by `end_turn` with exactly one text
 block containing a single JSON value. Tool blocks, citations, incomplete stops, refusals,

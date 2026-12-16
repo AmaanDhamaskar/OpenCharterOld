@@ -339,6 +339,82 @@ describe("Anthropic chat over guarded transport", () => {
   });
 
   it.each([
+    { name: "closed tuple", value: z.tuple([z.string(), z.number()]) },
+    { name: "tuple with rest", value: z.tuple([z.string()], z.number()) },
+    { name: "unknown property", value: z.unknown() },
+    { name: "unknown array items", value: z.array(z.unknown()) },
+    { name: "unknown union branch", value: z.string().or(z.unknown()) },
+    { name: "record", value: z.record(z.string(), z.string()) },
+  ])("denies a nested $name before I/O", ({ value }) => {
+    expect(
+      prepareAnthropicChat(
+        settings(),
+        "default",
+        turn(),
+        z.strictObject({ nested: z.strictObject({ value }) }),
+      ),
+    ).toEqual({ kind: "denied", code: "invalid_schema" });
+    expect(wire.resolve4).not.toHaveBeenCalled();
+    expect(wire.resolve6).not.toHaveBeenCalled();
+    expect(wire.request).not.toHaveBeenCalled();
+  });
+
+  it.each(["Fictional record", ""])(
+    "validates local bounds on a supported nested schema %#",
+    async (answer) => {
+      const resultSchema = z.strictObject({
+        answers: z.array(
+          z.strictObject({
+            answer: z.string().min(1),
+            note: z.string().nullable(),
+            source: z.literal(["record", 1]),
+          }),
+        ),
+      });
+      const attempt = prepareAnthropicChat(
+        settings(),
+        "default",
+        turn(),
+        resultSchema,
+      );
+      if (attempt.kind !== "prepared") {
+        throw new Error("Expected prepared chat");
+      }
+
+      const value = { answers: [{ answer, note: null, source: "record" }] };
+      const sent = respondJson(message(JSON.stringify(value)));
+      await expect(attempt.invoke()).resolves.toEqual({
+        kind: "complete",
+        usage: billingUsage,
+        output: answer
+          ? { ok: true, value }
+          : { ok: false, code: "invalid_output" },
+      });
+      const [body] = sent.mock.calls[0] as [string];
+      expect(JSON.parse(body).output_config.format.schema).toEqual({
+        type: "object",
+        properties: {
+          answers: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                answer: { type: "string" },
+                note: { anyOf: [{ type: "string" }, { type: "null" }] },
+                source: { enum: ["record", 1] },
+              },
+              required: ["answer", "note", "source"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["answers"],
+        additionalProperties: false,
+      });
+    },
+  );
+
+  it.each([
     { stop_reason: "max_tokens" },
     { stop_reason: "refusal" },
     { stop_reason: "pause_turn" },
