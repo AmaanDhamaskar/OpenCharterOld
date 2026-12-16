@@ -308,18 +308,18 @@ describe("encrypted checkpoint journal", () => {
     expect(state.appends).toHaveLength(0);
   });
 
-  it("rejects a head change during collection and honors cancellation", async () => {
-    const { journal, bind, prepare, rows, seed, cancellation } = await fixture();
+  it("rejects changed heads and honors cancellation", async () => {
+    const { journal, bind, prepare, rows, seed, cancellation } =
+      await fixture();
     await seed([{ payload: "synthetic checkpoint" }]);
     const audit = row(await prepare(2, "audit", "output"));
     const original = journal.read;
-    const read = vi
-      .spyOn(journal, "read")
-      .mockImplementationOnce(async (...args) => {
-        const result = await original(...args);
-        rows.push(audit);
-        return result;
-      });
+    const read = vi.spyOn(journal, "read");
+    read.mockImplementationOnce(async (...args) => {
+      const result = await original(...args);
+      rows.push(audit);
+      return result;
+    });
     const binding = createInteractiveCheckpointJournal(
       journal,
       session,
@@ -356,9 +356,8 @@ describe("encrypted checkpoint journal", () => {
     await expect(
       bind({ ...session, run: { ...session.run, companyId: otherId } }).read(),
     ).rejects.toMatchObject({ code: "denied" });
-    await expect(
-      bind({ ...session, runId: otherId }).read(),
-    ).rejects.toMatchObject({ code: "denied" });
+    const wrongRun = bind({ ...session, runId: otherId });
+    await expect(wrongRun.read()).rejects.toMatchObject({ code: "denied" });
     rows[0].envelope = rows[1].envelope;
     await expect(bind().read()).rejects.toMatchObject({ code: "unavailable" });
   });
@@ -391,7 +390,8 @@ describe("encrypted checkpoint journal", () => {
   }, 30_000);
 
   it("rejects invalid UTF-8 and lossy UTF-16 with cleanup", async () => {
-    const { journal, bind, prepare, rows, state, cancellation } = await fixture();
+    const { journal, bind, prepare, rows, state, cancellation } =
+      await fixture();
     await expect(bind().append(0, "\ud800")).rejects.toMatchObject({
       code: "invalid",
     });
@@ -413,8 +413,9 @@ describe("encrypted checkpoint journal", () => {
     );
     await expect(binding.read()).rejects.toMatchObject({ code: "invalid" });
     expect(opened).toHaveLength(2);
-    for (const bytes of opened)
+    for (const bytes of opened) {
       expect(bytes).toEqual(Buffer.alloc(bytes.length));
+    }
   });
 
   it("clears the input, rejects a refused append and recovers a lost reply", async () => {
@@ -440,8 +441,9 @@ describe("encrypted checkpoint journal", () => {
     expect(state.appends).toHaveLength(2);
     expect(rows).toHaveLength(1);
     expect(inputs).toHaveLength(2);
-    for (const bytes of inputs)
+    for (const bytes of inputs) {
       expect(bytes).toEqual(Buffer.alloc(bytes.length));
+    }
     await expect(bind().read()).resolves.toEqual({
       revision: 1,
       records: ["durable"],
