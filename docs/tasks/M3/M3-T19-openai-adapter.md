@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #265 at 5abf4e4. Hosted run 49683120104 passed. Independent review assigned. Check protocol compatibility, single attempt enforcement, authorization and exact usage handling.
 
 - changes_requested — Round 1 on PR #265. Newer OpenAI models reject explicit n. A rejected choice can hide an overrun.
+
+- changes_requested — Fix 1 assigned at 5abf4e4. Omit unsupported n, document system-role compatibility, and preserve authoritative usage and T09 halt independently of choice validation. Add mocked HTTP tests.
