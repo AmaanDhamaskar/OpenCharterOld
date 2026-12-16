@@ -47,7 +47,6 @@ const answer = {
           quote,
           start: 2,
           end: 2 + quote.length,
-          occurrence: 1,
         },
       ],
       reviewed: [],

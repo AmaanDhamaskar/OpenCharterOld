@@ -1,6 +1,7 @@
 /// <reference types="node" />
 
 import { describe, expect, it } from "vitest";
+import { draftRecordSummary } from "../../../agent/src/skills/drafts/record-summary.ts";
 import {
   answerLedger,
   type LedgerSnapshot,
@@ -13,6 +14,7 @@ import classes from "../../../equity/test/golden/class-history.json" with { type
 import {
   deriveAgentRunGrant,
   encodeAgentFrame,
+  projectVaultWireEvidence,
   readAgentStream,
   type AgentWireEvent,
   type AgentWireRequest,
@@ -289,17 +291,42 @@ async function readVault(
       scope,
       ...classification,
       review: pages.find(
-        ({ review }) => review.documentId === target.documentId,
+        ({ review }) =>
+          review.versionId === target.versionId && review.page === target.page,
       )?.review,
     }),
   };
-  const { status, original, reviewed } = await answerVaultQuestion(
-    readers,
-    issuedGrant(request),
-    { tool: "read_vault", input: { query } },
-  );
-  expect(status).toBe("grounded");
-  return { original, reviewed };
+  const grant = issuedGrant(request);
+  const answer = await answerVaultQuestion(readers, grant, {
+    tool: "read_vault",
+    input: { query },
+  });
+  expect(answer.status).toBe("grounded");
+  return { answer, grant };
+}
+
+function projectRead(
+  output: "answer" | "record_summary",
+  { answer, grant }: Awaited<ReturnType<typeof readVault>>,
+) {
+  let projected;
+  if (output === "record_summary") {
+    const currentVersions = new Map([
+      [id(6), id(16)],
+      [id(7), id(17)],
+    ]);
+    const draft = draftRecordSummary(grant, {
+      vault: { grant, answer, currentVersions },
+    });
+    if (draft.status !== "draft" || !draft.documents) {
+      throw new Error("Expected a T25 record draft with vault evidence");
+    }
+    projected = projectVaultWireEvidence(draft.documents);
+  } else {
+    projected = projectVaultWireEvidence(answer);
+  }
+  if (!projected) throw new Error("Expected valid wire evidence");
+  return projected;
 }
 
 async function reviewedVault(request: AgentWireRequest) {
@@ -311,15 +338,15 @@ async function reviewedVault(request: AgentWireRequest) {
     source: { ...hit.source, start },
     snippetStart: start,
   };
-  const vault = await readVault(
+  const read = await readVault(
     request,
     pages,
     [hit, overlap, pages[1].hit],
     "Fee",
   );
-  expect(vault.original).toHaveLength(3);
-  expect(vault.reviewed).toHaveLength(256);
-  return vault;
+  expect(read.answer.original).toHaveLength(3);
+  expect(read.answer.reviewed).toHaveLength(256);
+  return read;
 }
 
 async function repeatedVault(request: AgentWireRequest) {
@@ -328,6 +355,7 @@ async function repeatedVault(request: AgentWireRequest) {
   const pageText = "🦉🦉🦉|🦉🦉|🦉🦉";
   const hits = [
     { start: 0, end: 2 },
+    { start: 0, end: 4 },
     { start: 2, end: 6 },
     { start: 12, end: 16 },
   ].map(({ start, end }) => ({
@@ -338,6 +366,7 @@ async function repeatedVault(request: AgentWireRequest) {
   }));
   const audited = {
     ...review,
+    pageCount: 17,
     pageText,
     proposalCount: 2,
     proposals: [2, 12].map((start) => ({
@@ -345,15 +374,37 @@ async function repeatedVault(request: AgentWireRequest) {
       value: "USD 1",
       source: { page: 1, start, end: start + quote.length, quote },
     })),
-    decisions: review.decisions.slice(0, 2),
+    decisions: [
+      review.decisions[0],
+      { ...review.decisions[1], action: "correct", reviewedValue: "USD 2" },
+    ],
   };
-  return readVault(request, [{ hit, review: audited }], hits, "🦉");
+  const sparseHit = {
+    ...hit,
+    source: { ...hit.source, page: 17, start: 0, end: 3 },
+    snippet: "🦉",
+    snippetStart: 1,
+  };
+  const sparseReview = { ...audited, page: 17, pageText: "X🦉" };
+  return readVault(
+    request,
+    [
+      { hit, review: audited },
+      { hit: sparseHit, review: sparseReview },
+    ],
+    [...hits, sparseHit],
+    "🦉",
+  );
 }
 
-async function gappedVault(request: AgentWireRequest, pageText: string) {
+async function gappedVault(
+  request: AgentWireRequest,
+  quote: string,
+  pageText: string,
+) {
   const { hit, review } = reviewedPage(6);
-  const quote = "ab";
-  const hits = [0, 5].map((start) => ({
+  const last = pageText.lastIndexOf(quote);
+  const hits = [0, last].map((start) => ({
     ...hit,
     source: { ...hit.source, start, end: start + quote.length },
     snippet: quote,
@@ -367,7 +418,7 @@ async function gappedVault(request: AgentWireRequest, pageText: string) {
       {
         field: "amount",
         value: "USD 1",
-        source: { page: 1, start: 5, end: 7, quote },
+        source: { page: 1, start: last, end: last + quote.length, quote },
       },
     ],
     decisions: review.decisions.slice(0, 1),
@@ -377,7 +428,7 @@ async function gappedVault(request: AgentWireRequest, pageText: string) {
 
 function vaultEvent(
   output: "answer" | "record_summary",
-  vault: Awaited<ReturnType<typeof readVault>>,
+  vault: ReturnType<typeof projectRead>,
 ): AgentWireEvent {
   return {
     type: "final",
@@ -484,87 +535,88 @@ describe.each(["answer", "record_summary"] as const)(
       }
     });
 
-    it("checks T24 occurrences across overlapping and gapped text", async () => {
+    it("projects T24 Unicode spans across sparse pages", async () => {
       const request = {
         version: 1,
         binding: bind("vault_read"),
         command: { task: "vault_read", question: "🦉", output },
       } satisfies AgentWireRequest;
-      const vault = await repeatedVault(request);
-      const [prefix, early, late] = vault.original;
-      const [reviewedEarly, reviewedLate] = vault.reviewed;
-      const citations = [early, late, reviewedEarly, reviewedLate];
-      const occurrences = citations.map(({ occurrence }) => occurrence);
-      expect(occurrences).toEqual([2, 4, 2, 4]);
-      const event = (evidence: typeof vault) => vaultEvent(output, evidence);
-
-      // T24 counts the match spanning the adjacent excerpts and one in the gap.
-      await roundTrip(request, event(vault));
-      await roundTrip(
-        request,
-        event({
-          ...vault,
-          original: [
-            ...vault.original,
-            { ...late, page: 2, start: 0, end: 4, occurrence: 1 },
-          ],
+      const read = await repeatedVault(request);
+      const vault = projectRead(output, read);
+      expect(
+        vault.original.map(({ page, start, end, quote }) => [
+          page,
+          start,
+          end,
+          quote,
+        ]),
+      ).toEqual([
+        [1, 0, 2, "🦉"],
+        [1, 0, 4, "🦉🦉"],
+        [1, 2, 6, "🦉🦉"],
+        [1, 12, 16, "🦉🦉"],
+        [17, 0, 3, "X🦉"],
+      ]);
+      expect(vault.original).toEqual(
+        read.answer.original.map(({ occurrence, ...source }) => {
+          expect(occurrence).toBeGreaterThan(0);
+          return source;
         }),
       );
-      for (const occurrence of [1, 3]) {
-        // The lists agree with each other but disagree with the supplied text.
-        await rejectFrame(
-          request,
-          event({
-            original: [prefix, { ...early, occurrence }, late],
-            reviewed: [{ ...reviewedEarly, occurrence }, reviewedLate],
-          }),
-        );
-      }
-      for (const occurrence of [2, 9]) {
-        // The later span needs a larger count, within the available starts.
-        await rejectFrame(
-          request,
-          event({
-            original: [prefix, early, { ...late, occurrence }],
-            reviewed: [reviewedEarly, { ...reviewedLate, occurrence }],
-          }),
-        );
-      }
-      await rejectFrame(
-        request,
-        event({
-          ...vault,
-          reviewed: [reviewedEarly, { ...reviewedLate, occurrence: 3 }],
+      expect(vault.reviewed).toEqual(
+        read.answer.reviewed.map(({ occurrence, ...review }) => {
+          expect(occurrence).toBeGreaterThan(0);
+          return review;
         }),
       );
+      expect(vault.reviewed[1]).toMatchObject({
+        quote: "🦉🦉",
+        action: "correct",
+        reviewedValue: "USD 2",
+      });
+      await roundTrip(request, vaultEvent(output, vault));
     });
 
-    it("rejects mutually incompatible starts in a gap between citations", async () => {
-      const request = {
-        version: 1,
-        binding: bind("vault_read"),
-        command: { task: "vault_read", question: "ab", output },
-      } satisfies AgentWireRequest;
-      const sparse = await gappedVault(request, "abXXXab");
-      const dense = await gappedVault(request, "abXabab");
-      const sparseCounts = sparse.original.map(({ occurrence }) => occurrence);
-      const denseCounts = dense.original.map(({ occurrence }) => occurrence);
-      expect(sparseCounts).toEqual([1, 2]);
-      expect(denseCounts).toEqual([1, 3]);
-      await roundTrip(request, vaultEvent(output, sparse));
-      await roundTrip(request, vaultEvent(output, dense));
+    it.each([
+      { quote: "aa", pages: ["aaXaa", "aaaaa"], counts: [2, 4] },
+      { quote: "ab", pages: ["abXXXab", "abXabab"], counts: [2, 3] },
+    ])(
+      "projects the same $quote spans from pages with different counts",
+      async ({ quote, pages, counts }) => {
+        const request = {
+          version: 1,
+          binding: bind("vault_read"),
+          command: { task: "vault_read", question: quote, output },
+        } satisfies AgentWireRequest;
+        const sparse = await gappedVault(request, quote, pages[0]);
+        const dense = await gappedVault(request, quote, pages[1]);
+        for (const [index, { answer }] of [sparse, dense].entries()) {
+          expect(answer.original.map(({ occurrence }) => occurrence)).toEqual([
+            1,
+            counts[index],
+          ]);
+          expect(answer.reviewed.map(({ occurrence }) => occurrence)).toEqual([
+            counts[index],
+          ]);
+        }
 
-      const [first, last] = dense.original;
-      const [review] = dense.reviewed;
-      // Starts 2 and 3 are each plausible but assign conflicting text at 3.
-      await rejectFrame(
-        request,
-        vaultEvent(output, {
-          original: [first, { ...last, occurrence: 4 }],
-          reviewed: [{ ...review, occurrence: 4 }],
-        }),
-      );
-    });
+        const vault = projectRead(output, dense);
+        const sparseVault = projectRead(output, sparse);
+        expect(sparseVault).toEqual(vault);
+        await roundTrip(request, vaultEvent(output, sparseVault));
+        await roundTrip(request, vaultEvent(output, vault));
+
+        const [first, last] = vault.original;
+        const [term] = vault.reviewed;
+        const event = (evidence: typeof vault) => vaultEvent(output, evidence);
+        for (const occurrence of [1, 2, 3, 4, null, "2"]) {
+          const original = [first, { ...last, occurrence }];
+          const reviewed = [{ ...term, occurrence }];
+          await rejectFrame(request, event({ ...vault, original }));
+          await rejectFrame(request, event({ ...vault, reviewed }));
+        }
+      },
+    );
 
     it("round-trips T24 reviews and rejects forged evidence", async () => {
       const request = {
@@ -572,11 +624,17 @@ describe.each(["answer", "record_summary"] as const)(
         binding: bind("vault_read"),
         command: { task: "vault_read", question: "Fee", output },
       } satisfies AgentWireRequest;
-      const vault = await reviewedVault(request);
+      const vault = projectRead(output, await reviewedVault(request));
       const event = (evidence: typeof vault) => vaultEvent(output, evidence);
       await roundTrip(request, event(vault));
 
       const [first, overlapping, second] = vault.original;
+      const invalidSpan = {
+        ...vault,
+        original: [{ ...first, end: first.end + 1 }, overlapping, second],
+      };
+      expect(projectVaultWireEvidence(invalidSpan)).toBeUndefined();
+      await rejectFrame(request, event(invalidSpan));
       await rejectFrame(
         request,
         event({

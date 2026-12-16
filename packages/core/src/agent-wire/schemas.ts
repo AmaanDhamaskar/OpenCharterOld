@@ -3,7 +3,6 @@ import { agentRunRequestSchema } from "../agent-grants.ts";
 import { civilDateSchema, utcTimestampSchema } from "../company-record.ts";
 import { reviewResponseSchema } from "../term-review.ts";
 import { vaultSearchLimits } from "../vault-search.ts";
-import { validVaultOccurrences } from "./vault-occurrences.ts";
 
 export const agentWireLimits = Object.freeze({
   requestBytes: 8 * 1024,
@@ -161,15 +160,14 @@ const span = {
   quote: text(2048),
   start: z.int().min(0, { abort: true }).max(65535, { abort: true }),
   end: z.int().min(1, { abort: true }).max(65536, { abort: true }),
-  occurrence: z.int().min(1).max(65536, { abort: true }),
 };
 const citation = z.strictObject(span);
-function exactSpan(span: z.infer<typeof citation>) {
-  const { start, end, quote, occurrence } = span;
-  return end - start === quote.length && occurrence <= start + 1;
-}
 
 type Citation = z.infer<typeof citation>;
+
+function exactSpan({ start, end, quote }: Citation) {
+  return end - start === quote.length;
+}
 
 function agreesOnOverlap(left: Citation, right: Citation) {
   if (
@@ -217,14 +215,17 @@ function validOriginalCitations(original: readonly Citation[]) {
   );
 }
 
+const maxOriginalCitations = 8;
 // Term review permits up to 128 decisions for an entire version.
 const maxReviewedTermsPerDocument = 128;
+const maxReviewedTerms =
+  vaultSearchLimits.documents * maxReviewedTermsPerDocument;
 const vault = z
   .strictObject({
     original: z
       .array(citation.refine(exactSpan, { abort: true }))
       .min(1)
-      .max(8, { abort: true })
+      .max(maxOriginalCitations, { abort: true })
       .refine(validOriginalCitations, { abort: true }),
     reviewed: z
       .array(
@@ -238,14 +239,12 @@ const vault = z
           })
           .refine(exactSpan, { abort: true }),
       )
-      .max(vaultSearchLimits.documents * maxReviewedTermsPerDocument, {
-        abort: true,
-      }),
+      .max(maxReviewedTerms, { abort: true }),
   })
   .refine(({ original, reviewed }) => {
     const ids = new Set<string>();
     const counts = new Map<string, number>();
-    const validReviews = reviewed.every((review) => {
+    return reviewed.every((review) => {
       const count = (counts.get(review.documentId) ?? 0) + 1;
       if (count > maxReviewedTermsPerDocument || ids.has(review.decisionId)) {
         return false;
@@ -266,8 +265,46 @@ const vault = z
           ) === review.quote,
       );
     });
-    return validReviews && validVaultOccurrences(original, reviewed);
   });
+
+type VaultEvidence = z.infer<typeof vault>;
+
+function projectCitation({
+  documentId,
+  versionId,
+  title,
+  page,
+  start,
+  end,
+  quote,
+}: Citation): Citation {
+  return { documentId, versionId, title, page, start, end, quote };
+}
+
+/** Project evidence from a trusted, authorized T24 read or T25 draft. */
+export function projectVaultWireEvidence(evidence: {
+  readonly original: readonly Readonly<Citation>[];
+  readonly reviewed: readonly Readonly<VaultEvidence["reviewed"][number]>[];
+}): VaultEvidence | undefined {
+  if (
+    evidence.original.length > maxOriginalCitations ||
+    evidence.reviewed.length > maxReviewedTerms
+  ) {
+    return undefined;
+  }
+
+  const projected = vault.safeParse({
+    original: evidence.original.map(projectCitation),
+    reviewed: evidence.reviewed.map((review) => ({
+      ...projectCitation(review),
+      field: review.field,
+      decisionId: review.decisionId,
+      action: review.action,
+      reviewedValue: review.reviewedValue,
+    })),
+  });
+  return projected.success ? projected.data : undefined;
+}
 
 const timing = z.enum(["pre-money", "post-money"]);
 const positive = amount.refine((value) => /[1-9]/u.test(value));

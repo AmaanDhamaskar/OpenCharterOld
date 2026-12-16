@@ -136,7 +136,11 @@ export type {
   AgentToolName,
 } from "./agent-grants.ts";
 
-export { agentWireLimits, matchesAgentBinding } from "./agent-wire/schemas.ts";
+export {
+  agentWireLimits,
+  matchesAgentBinding,
+  projectVaultWireEvidence,
+} from "./agent-wire/schemas.ts";
 export type { AgentWireEvent, AgentWireRequest } from "./agent-wire/schemas.ts";
 export {
   AgentWireStreamError,
