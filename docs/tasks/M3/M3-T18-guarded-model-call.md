@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #274 at 24da25d. Hosted run 49698987895 passed. Independent review assigned. Verify T10 receipts and provider handling across timeouts, denials and invalid usage. T62 owns the production HTTP binding.
 
 - changes_requested — Round 1 on PR #274. Usage access errors can escape settlement. Cancellation and deadlines can change while reading the result. Fix 1 queued.
+
+- changes_requested — Fix 1 assigned at 24da25d. Treat usage validation exceptions as invalid for settlement and local halt. Contain result access and check cancellation and deadline last, with regressions.
