@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #268 at f77b253. Hosted run 49688928992 passed. Independent review assigned. Verify exact task authority for each source, proposal semantics, citations and confirmation.
 
 - changes_requested — Round 1 on PR #268. A single task can include evidence authorized by a different task in the same workspace.
+
+- changes_requested — Fix 1 assigned at f77b253. Require the active issued grant on each source. Keep denied evidence out of drafts, mark gaps and test both directions of cross-task access.
