@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Executor resumed on PR #268 at 5d1c88b after the workspace interruption. Verify hosted checks before independent review.
 
 - in_review — PR #268 at 5d1c88b. Hosted run 49691862014 passed. Independent review assigned. Round 2 verifies exact grant checks for each source and cross-task denials in the same workspace.
+
+- in_review — APPROVE. Hosted run 49691862014 passed. Round 2 approved. Each draft source requires the active task grant. Financing stays within confirmed terms and requires confirmation before calculation.
