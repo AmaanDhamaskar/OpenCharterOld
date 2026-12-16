@@ -62,3 +62,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 3 on PR #263. The plaintext wipe can finish after the operation deadline or token expiry.
 
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I verified at 483774a that prepare checks authority before its finally block clears the framed buffer. No timer can interrupt the wipe. Keep PR #263 open and queue a bounded change to enforce the same rule at all operation exits.
+
+- changes_requested — Rewritten task assigned on PR #263 at 483774a. Verify the final session and deadline after synchronous cleanup and test expiration during the wipe.
