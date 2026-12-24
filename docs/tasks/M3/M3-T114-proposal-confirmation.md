@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #336 at a77631e. Hosted run 51647424067 passed. Independent review assigned. Check proposer-only confirmation, active run, root request, pending status, exact versions and timestamp precision.
 
 - changes_requested — Round 1 on PR #336. Check session and proposal expiry after any read delay. Role fixtures currently also mismatch the actor.
+
+- changes_requested — Fix 1 assigned at a77631e. Recheck authority and expiry before releasing the receipt. Exercise both deadlines during a delayed read and disallowed roles with otherwise exact bindings.
