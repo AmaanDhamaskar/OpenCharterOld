@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T41-web-agent-route |
 | Base | milestone/M3 |
 | Depends on | T39, T40, T79, T82, T115 |
@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Use T114 through T115 to confirm the original proposer’s receipt independently of admin reviews. Verify the broker session supplied to T40 and recheck the live bearer after all evidence reads.
 
 - in_progress — Accept explicit T115 selections. Bind the original bearer to T40 and T79, verify all final evidence and recheck T82 before releasing results. Keep cancellation and deadlines active through clean EOF.
+
+- in_review — PR #343 at cc6a9de. Hosted run 51673552070 passed. Independent review assigned. Round 1 checks the broker, private worker transport, T115 and T82 rechecks under a 60-second deadline.
