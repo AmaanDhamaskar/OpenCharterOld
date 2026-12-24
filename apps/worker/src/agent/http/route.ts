@@ -220,11 +220,10 @@ export function createAgentRunRoute({
 
       let sequence = 0;
       for await (const event of readAgentStream(frames, registered, signal)) {
+        const frame = frameBytes(registered, sequence++, event);
         if (event.type === "final" && event.result.kind !== "failure") {
           await recheck(closure ? "running" : "succeeded");
         }
-        activity.checkDeadline();
-        const frame = frameBytes(registered, sequence++, event);
         activity.checkDeadline();
         if (!response.headersSent) {
           response.writeHead(200, {

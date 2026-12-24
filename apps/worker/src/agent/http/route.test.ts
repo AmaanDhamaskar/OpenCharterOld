@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHealthServer } from "../../health.ts";
 import { agentRunPath, type AgentRouteOptions } from "./route.ts";
 import { createAgentRouteSupabase } from "./supabase.ts";
+import { interpretFinancingOffline } from "./worker.ts";
 
 type Worker = NonNullable<AgentRouteOptions["worker"]>;
 const uuid = (suffix: number) =>
@@ -217,6 +218,21 @@ async function collect(response: Response, registered = request) {
 }
 
 describe("private agent run route", () => {
+  it("uses the offline simulator interpreter in the worker", async () => {
+    const result = await interpretFinancingOffline(
+      "raise $1m at $10m pre-money",
+      new AbortController().signal,
+    );
+    expect(result).toMatchObject({
+      status: "proposal",
+      proposal: {
+        cash: "1000000",
+        valuation: "10000000",
+        valuationBasis: "pre-money",
+      },
+    });
+  });
+
   it("checks exact registration and verifies the final grant", async () => {
     const { send, state, assistant } = await fixture();
     const response = await send();

@@ -1,9 +1,29 @@
 import { loadMasterKey } from "@opencharter/signing";
-import { interpretFinancingQuestion } from "../../../../web/lib/equity/simulator-question.ts";
 import { createWorkerAssistant } from "../assistant/index.ts";
 import { createWorkerClosure } from "../closure/index.ts";
 import { agentBrokerSecretPattern, type AgentRouteOptions } from "./route.ts";
 import { createAgentRouteSupabase } from "./supabase.ts";
+
+// The worker uses Node's native TypeScript loader for the pure M2 interpreter
+// in the web package. Keep the Next.js package outside the NodeNext typecheck.
+const financingModule = new URL(
+  "../../../../web/lib/equity/simulator-question.ts",
+  import.meta.url,
+);
+
+export async function interpretFinancingOffline(
+  question: string,
+  signal: AbortSignal,
+): Promise<unknown> {
+  signal.throwIfAborted();
+  const { interpretFinancingQuestion }: {
+    interpretFinancingQuestion(input: string): Promise<unknown>;
+  } = await import(financingModule.href);
+  signal.throwIfAborted();
+  const result = await interpretFinancingQuestion(question);
+  signal.throwIfAborted();
+  return result;
+}
 
 export function createWorkerAgentOptions(
   env: NodeJS.ProcessEnv,
@@ -27,12 +47,7 @@ export function createWorkerAgentOptions(
     };
     const assistant = createWorkerAssistant({
       ...options,
-      interpretFinancingOffline: async (question, signal) => {
-        signal.throwIfAborted();
-        const result = await interpretFinancingQuestion(question);
-        signal.throwIfAborted();
-        return result;
-      },
+      interpretFinancingOffline,
     });
     const closure = createWorkerClosure(options);
     if (!assistant || !closure) return {};

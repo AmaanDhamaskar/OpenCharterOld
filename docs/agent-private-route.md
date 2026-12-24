@@ -73,6 +73,8 @@ reads only the requested company's pre-provisioned wrapped key through the
 worker's existing service access to `company_keys`. The web server forwards
 the user's bearer and the transport secret. The master key, service-role key
 and any [model configuration](agent-model-settings.md) stay in the worker.
+Financing drafts use the existing offline M2 interpreter from the workspace
+checkout.
 
 Missing configuration leaves the route unavailable. Verify both denial and
 success with fictional data and mock providers before enabling the proxy path.
