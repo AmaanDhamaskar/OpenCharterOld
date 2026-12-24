@@ -87,9 +87,10 @@ type Authority =
 type Work<Result> = (ownership: RunInvocationOwnership) => Promise<Result>;
 type Finish<Result> = (result: Result) => RunStatus | undefined;
 type DurableDecision<Result> = (result: Result) => DecisionLineage | undefined;
-type Completion<Result> =
-  | { finish?: Finish<Result> }
-  | { durableResult: DurableDecision<Result> };
+type Completion<Result> = {
+  finish?: Finish<Result>;
+  durableResult?: DurableDecision<Result>;
+};
 
 function timestampMicros(value: string) {
   // After validation, Date.parse retains the whole milliseconds and any offset.
@@ -202,7 +203,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     async function bind() {
       if (authority.kind === "job") {
         const job = jobSchema.parse(authority.claim);
-        if ("durableResult" in completion && job.kind !== "action_resume") {
+        if (completion.durableResult !== undefined && job.kind !== "action_resume") {
           throw unavailable();
         }
         return {
@@ -512,7 +513,9 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
 
           async function resolvedAction(parent: AbortSignal) {
             const action = actionResolution.parse(
-              await whileOwned(parent, (signal) => resolveAction(lease, signal)),
+              await whileOwned(parent, (signal) =>
+                resolveAction(lease, signal),
+              ),
             );
             if (
               action.company_id !== lease.p_company_id ||
@@ -697,7 +700,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
           if (outstandingWork > 0) owner.abort();
         }
         check();
-        if ("durableResult" in completion) {
+        if (completion.durableResult !== undefined) {
           const durable = completion.durableResult(result);
           if (durable !== undefined) {
             if (!decisionJob) throw unavailable();

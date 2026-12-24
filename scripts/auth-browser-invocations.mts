@@ -190,10 +190,14 @@ export async function verifyInvocationGateway({
       p_membership_id: membershipId,
       p_membership_updated_at: membershipUpdatedAt,
     };
-    const scope = { ...decisionScope, p_workspace_scope: "compliance" } as const;
+    const scope = {
+      ...decisionScope,
+      p_workspace_scope: "compliance",
+    } as const;
 
+    type ComplianceTask = "compliance_obligations" | "compliance_close";
     async function interactive(
-      task: "compliance_obligations" | "compliance_close" = "compliance_obligations",
+      task: ComplianceTask = "compliance_obligations",
     ): Promise<Extract<Scenario, { kind: "interactive" }>> {
       const receipt = firstRow(
         await json(
@@ -933,7 +937,8 @@ export async function verifyInvocationGateway({
         ),
       );
       requireCheck(
-        typeof proposal?.action_id === "string" && uuid.test(proposal.action_id),
+        typeof proposal?.action_id === "string" &&
+          uuid.test(proposal.action_id),
         "The fictional decision proposal is invalid.",
       );
       const rootId: string = proposal.action_id;
@@ -960,7 +965,8 @@ export async function verifyInvocationGateway({
           },
         );
         requireCheck(
-          typeof decision?.decision_id === "string" && uuid.test(decision.decision_id),
+          typeof decision?.decision_id === "string" &&
+            uuid.test(decision.decision_id),
           "The fictional action decision is invalid.",
         );
         return decision;
@@ -1010,7 +1016,8 @@ export async function verifyInvocationGateway({
       const sibling = await claim(reverse ? rootDecision : replacementDecision);
       for (const [index, job] of [initial, sibling].entries()) {
         const remaining = index === 0;
-        const actionId = job.decision_id === rootDecision ? rootId : replacementId;
+        const isRoot = job.decision_id === rootDecision;
+        const actionId = isRoot ? rootId : replacementId;
         const expected = remaining ? "intermediate" : "succeeded";
 
         if (mode === "rollback") {
@@ -1027,7 +1034,10 @@ export async function verifyInvocationGateway({
             "Could not acquire the decision rollback probe.",
             acquisition,
           );
-          const owner = { ...acquisition, p_invocation_id: grant?.invocation_id };
+          const owner = {
+            ...acquisition,
+            p_invocation_id: grant?.invocation_id,
+          };
           const verifiedGrant = await json(
             "/rest/v1/rpc/verify_agent_invocation_timed",
             serviceKey,
@@ -1056,7 +1066,10 @@ export async function verifyInvocationGateway({
                 bearer,
                 input,
               );
-              requireCheck(!denied.ok, "The decision gateway accepted mixed authority.");
+              requireCheck(
+                !denied.ok,
+                "The decision gateway accepted mixed authority.",
+              );
               await denied.body?.cancel();
             }
           }
@@ -1074,7 +1087,7 @@ export async function verifyInvocationGateway({
               !response.headers.has("content-length") &&
               !response.headers.has("transfer-encoding") &&
               (await response.arrayBuffer()).byteLength === 0,
-            "The decision rollback probe returned an ambiguous acknowledgement.",
+            "The decision rollback acknowledgement was ambiguous.",
           );
         } else {
           const adapter = remaining ? first : second;
@@ -1082,23 +1095,28 @@ export async function verifyInvocationGateway({
             job,
             deadline,
             async (owner) => {
-              const lineage = await adapter.decisionLineage(owner, owner.signal);
+              const lineage = await adapter.decisionLineage(
+                owner,
+                owner.signal,
+              );
               requireCheck(
                 lineage.decision.decision_id === job.decision_id &&
                   lineage.decision.action_id === actionId &&
-                  lineage.decision.status === (actionId === rootId ? "edited" : "rejected") &&
+                  lineage.decision.status === (isRoot ? "edited" : "rejected") &&
                   lineage.root.action_id === rootId &&
                   lineage.root.request_id === requestId &&
                   lineage.root.evidence_document_version_id === versions[0] &&
-                  lineage.evidence_document_version_id === versions[actionId === rootId ? 0 : 1] &&
+                  lineage.evidence_document_version_id ===
+                    versions[isRoot ? 0 : 1] &&
                   lineage.has_remaining_decision_work === remaining &&
                   lineage.actor_id === userId &&
                   lineage.membership_id === membershipId &&
-                  Date.parse(lineage.membership_updated_at) === Date.parse(membershipUpdatedAt),
+                  Date.parse(lineage.membership_updated_at) ===
+                    Date.parse(membershipUpdatedAt),
                 "The worker returned the wrong fictional decision lineage.",
               );
               if (mode === "stale") {
-                // Simulate committed sibling cancellation between read and settlement.
+                // Commit sibling cancellation between read and settlement.
                 await query(
                   `update opencharter_private.agent_jobs
                     set status = 'cancelled', terminal_code = 'authority_revoked',
@@ -1116,16 +1134,21 @@ export async function verifyInvocationGateway({
             const unavailable = await settle.then(
               () => false,
               (error: unknown) =>
-                error instanceof Error && error.message === "AGENT_INVOCATION_UNAVAILABLE",
+                error instanceof Error &&
+                error.message === "AGENT_INVOCATION_UNAVAILABLE",
             );
             const committed = await state(scenario);
+            const current = committed.jobs.find(({ id }) => id === job.job_id);
+            const cancelled = committed.jobs.find(
+              ({ id }) => id === sibling.job_id,
+            );
             requireCheck(
               unavailable &&
                 committed.run?.status === "running" &&
                 committed.slot?.jobId === job.job_id &&
-                committed.jobs.some((item) => item.id === job.job_id && item.status === "leased") &&
-                committed.jobs.some((item) => item.id === sibling.job_id && item.status === "cancelled"),
-              "Stale decision settlement changed the committed invocation or current job.",
+                current?.status === "leased" &&
+                cancelled?.status === "cancelled",
+              "Stale decision settlement changed the current owner or job.",
             );
             return;
           }
@@ -1136,7 +1159,9 @@ export async function verifyInvocationGateway({
         }
         const committed = await state(scenario);
         const done = committed.jobs.find((item) => item.id === job.job_id);
-        const pending = committed.jobs.find((item) => item.id === sibling.job_id);
+        const pending = committed.jobs.find(
+          (item) => item.id === sibling.job_id,
+        );
         requireCheck(
           committed.run?.status === (remaining ? "running" : "succeeded") &&
             committed.slot === null &&
@@ -1144,7 +1169,7 @@ export async function verifyInvocationGateway({
             done.finished &&
             !done.hasLease &&
             pending?.status === (remaining ? "leased" : "succeeded"),
-          "Decision settlement did not commit the expected run, job and slot state.",
+          "Decision settlement committed an unexpected run, job or slot.",
         );
       }
     }
@@ -1155,7 +1180,13 @@ export async function verifyInvocationGateway({
       await rollbackPreference(await create(), "finish");
     }
     await reviewGateway();
-    for (const mode of ["root-first", "replacement-first", "rollback", "stale"] as const) {
+    const modes = [
+      "root-first",
+      "replacement-first",
+      "rollback",
+      "stale",
+    ] as const;
+    for (const mode of modes) {
       await decisionGateway(mode);
     }
     return;

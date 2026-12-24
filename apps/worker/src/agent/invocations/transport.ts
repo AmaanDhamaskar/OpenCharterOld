@@ -96,11 +96,8 @@ type DecisionCall =
       args: DecisionArgs & { p_outcome: DecisionOutcome };
     };
 
-type ScalarCall =
-  | InvocationCall
-  | DecisionCall
-  | SweepBudgetCall
-  | BoundSweepFactCall;
+type SweepCall = SweepBudgetCall | BoundSweepFactCall;
+type ScalarCall = InvocationCall | DecisionCall | SweepCall;
 
 type JobJournalCall = {
   operation: JobJournalOperation["operation"];
