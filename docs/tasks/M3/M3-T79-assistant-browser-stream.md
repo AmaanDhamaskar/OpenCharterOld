@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T79-assistant-browser-stream |
 | Base | milestone/M3 |
 | Depends on | T39 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — The private T39 binding contains grant and session context the panel does not need. Share a separately validated browser projection between T41 and T42.
+
+- in_progress — Use the T39 codec to build the bounded browser stream. Keep the authority binding private. T41 and T42 will use the result.
