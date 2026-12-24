@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T40-worker-agent-route |
 | Base | milestone/M3 |
 | Depends on | T28, T29, T36, T39, T78, T82, T84, T88, T91 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Implement the disabled-by-default private route using T88 and T91. Verify the exact registered command and recheck authority through final output.
 
 - in_review — PR #332 at aa4f4e7. Hosted run 51635665642 passed. Independent review assigned. Verify private authentication, exact run binding, cancellation, resource checks and final output.
+
+- changes_requested — Round 1 on PR #332. T07 replay can create a queued run for a mismatched request ID. Fix 1 waits for T116 read-only registration verification.
