@@ -103,7 +103,6 @@ function createLeasedAgentJournal(
         },
       };
     },
-    checkOwnership,
   );
   if (!operations) throw new AgentJournalError("invalid");
 

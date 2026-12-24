@@ -44,9 +44,10 @@ Exact retries prove the committed seal and use its existing space.
 
 Keep prepared envelopes and plaintext out of graph state. The worker clears
 temporary plaintext and unwrapped company keys. After cleanup it checks
-the operation deadline, caller cancellation and the owner's monotonic
-deadline before releasing a result. The worker also clears any plaintext
-it withholds. Callers clear the plaintext buffers they supply or receive.
+the operation deadline and caller cancellation, then checks the owner's
+monotonic deadline for leased jobs or bearer expiry for interactive runs.
+If any check fails, the worker clears withheld plaintext before rejecting
+the result. Callers clear the plaintext buffers they supply or receive.
 
 ## Configuration and verification
 

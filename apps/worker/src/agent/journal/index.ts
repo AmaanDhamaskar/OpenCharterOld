@@ -225,7 +225,6 @@ export function createJournalOperations<Binding>(
     timeoutMs = deadlineLimitMs,
   }: JournalKeyOptions,
   resolve: (input: Binding, activity: Activity) => Promise<VerifiedBinding>,
-  checkRelease?: () => void,
 ) {
   if (
     !Number.isInteger(timeoutMs) ||
@@ -240,7 +239,7 @@ export function createJournalOperations<Binding>(
     work: (
       activity: Activity,
       discardOnFailure: (discard: () => void) => void,
-    ) => Promise<Result>,
+    ) => Promise<{ session: VerifiedBinding; result: Result }>,
   ): Promise<Result> {
     if (cancellation.aborted) throw new AgentJournalError("cancelled");
     const deadline = performance.now() + timeoutMs;
@@ -251,49 +250,44 @@ export function createJournalOperations<Binding>(
       if (performance.now() >= deadline) timeout.abort();
       signal.throwIfAborted();
     };
-    const checkCancellation = () => {
+
+    let discard: (() => void) | undefined;
+    let onAbort: (() => void) | undefined;
+    try {
+      let completed: { session: VerifiedBinding; result: Result };
+      try {
+        const interrupted = new Promise<never>((_, reject) => {
+          onAbort = () => reject(new AgentJournalError("cancelled"));
+          signal.addEventListener("abort", onAbort, { once: true });
+        });
+        const pending = work({ signal, check }, (clear) => {
+          discard = clear;
+        });
+        completed = await Promise.race([interrupted, pending]);
+      } finally {
+        clearTimeout(timer);
+        if (onAbort) signal.removeEventListener("abort", onAbort);
+      }
+
+      // Recheck authority and timing after both operation and shared cleanup.
+      completed.session.check();
+      return completed.result;
+    } catch (error) {
+      discard?.();
       if (timeout.signal.aborted || performance.now() >= deadline) {
         throw new AgentJournalError("timeout");
       }
       if (cancellation.aborted) throw new AgentJournalError("cancelled");
-    };
-
-    let discard: (() => void) | undefined;
-    let onAbort: (() => void) | undefined;
-    let result: Result;
-    try {
-      const interrupted = new Promise<never>((_, reject) => {
-        onAbort = () => reject(new AgentJournalError("cancelled"));
-        signal.addEventListener("abort", onAbort, { once: true });
-      });
-      const pending = work({ signal, check }, (clear) => {
-        if (checkRelease) discard = clear;
-      });
-      result = await Promise.race([interrupted, pending]);
-    } catch (error) {
-      discard?.();
-      checkCancellation();
       if (error instanceof AgentJournalDenied)
         throw new AgentJournalError("denied");
-      if (error instanceof AgentJournalError && error.code === "invalid")
-        throw new AgentJournalError("invalid");
-      throw new AgentJournalError("unavailable");
-    } finally {
-      clearTimeout(timer);
-      if (onAbort) signal.removeEventListener("abort", onAbort);
-    }
-
-    if (checkRelease) {
-      try {
-        // Cleanup can cross either deadline before its timer fires.
-        checkCancellation();
-        checkRelease();
-      } catch (error) {
-        discard?.();
-        throw error;
+      if (
+        error instanceof AgentJournalError &&
+        (error.code === "invalid" || error.code === "cancelled")
+      ) {
+        throw new AgentJournalError(error.code);
       }
+      throw new AgentJournalError("unavailable");
     }
-    return result;
   }
 
   async function readAfter(
@@ -554,7 +548,7 @@ export function createJournalOperations<Binding>(
           activity.signal.removeEventListener("abort", clear);
         }
         session.check();
-        return prepared;
+        return { session, result: prepared };
       });
     },
 
@@ -608,7 +602,7 @@ export function createJournalOperations<Binding>(
         const committed = await confirm(session, event, activity);
         if (proposed.created_at !== committed.created_at) throw new Error();
         session.check();
-        return committed;
+        return { session, result: committed };
       });
     },
 
@@ -627,7 +621,7 @@ export function createJournalOperations<Binding>(
         });
         await checkGrant(session, activity);
         session.check();
-        return receipt;
+        return { session, result: receipt };
       });
     },
 
@@ -648,7 +642,12 @@ export function createJournalOperations<Binding>(
           );
         }
         const session = await resolve(input, activity);
-        return recoverBound(session, activity, reservedCiphertextChars);
+        const result = await recoverBound(
+          session,
+          activity,
+          reservedCiphertextChars,
+        );
+        return { session, result };
       });
     },
 
@@ -687,7 +686,7 @@ export function createJournalOperations<Binding>(
           });
           await checkGrant(session, activity);
           session.check();
-          return opened;
+          return { session, result: opened };
         } catch (error) {
           clear();
           throw error;

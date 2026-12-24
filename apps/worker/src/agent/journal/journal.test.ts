@@ -37,6 +37,7 @@ function token(claims: object) {
   ].join(".");
 }
 
+const bearerExpiry = 4_000_000_000;
 const claims = {
   sub: actorId,
   role: "authenticated",
@@ -56,7 +57,7 @@ const session: AgentJournalSession = {
     task: "equity_cap_table",
   },
   runId,
-  accessToken: token({ ...claims, exp: 4_000_000_000 }),
+  accessToken: token({ ...claims, exp: bearerExpiry }),
 };
 
 type Row = AgentJournalReceipt & { envelope: PreparedAgentEvent["envelope"] };
@@ -494,6 +495,94 @@ describe("interactive agent journal", () => {
         payload_id: event.payloadId,
       });
       expect(state.appends).toBe(1);
+    },
+  );
+
+  it.each([
+    { code: "denied", cleanup: "read" },
+    { code: "denied", cleanup: "operation" },
+    { code: "timeout", cleanup: "read" },
+    { code: "timeout", cleanup: "operation" },
+    { code: "cancelled", cleanup: "read" },
+    { code: "cancelled", cleanup: "operation" },
+  ])(
+    "clears withheld interactive plaintext on $code during $cleanup cleanup",
+    async ({ code, cleanup }) => {
+      const { journal, wrapped } = await fixture();
+      const event = await journal.prepare(session, input, plaintext, signal());
+      await journal.append(session, event, signal());
+      const references = [reference(event)];
+      const caller = new AbortController();
+      const monotonicClock = vi.spyOn(performance, "now").mockReturnValue(0);
+      const expiresAt = bearerExpiry * 1_000;
+      const wallClock = vi.spyOn(Date, "now").mockReturnValue(expiresAt - 1);
+
+      let withheld: Buffer | undefined;
+      const subarray = Buffer.prototype.subarray;
+      vi.spyOn(Buffer.prototype, "subarray").mockImplementation(function (
+        this: Buffer,
+        start,
+        end,
+      ) {
+        const view = subarray.call(this, start, end);
+        if (
+          start === sequenceBytes &&
+          this.length === sequenceBytes + plaintext.length &&
+          view.equals(plaintext)
+        ) {
+          withheld = view;
+        }
+        return view;
+      });
+
+      const key = await wrapped(companyId, signal());
+      const addListener = vi.spyOn(AbortSignal.prototype, "addEventListener");
+      let operationSignal: AbortSignal | undefined;
+      let handler: (typeof addListener.mock.calls)[number] | undefined;
+      wrapped.mockImplementationOnce(async (_companyId, readSignal) => {
+        operationSignal = readSignal;
+        const registrations = addListener.mock.calls.filter(
+          ([type], index) =>
+            type === "abort" && addListener.mock.contexts[index] === readSignal,
+        );
+        // The outer handler is installed first. The read installs its
+        // plaintext handler immediately before looking up the key.
+        expect(registrations.length).toBeGreaterThanOrEqual(2);
+        handler = cleanup === "read" ? registrations.at(-1) : registrations[0];
+        return key;
+      });
+      let cleaned = false;
+      const remove = AbortSignal.prototype.removeEventListener;
+      const removeSpy = vi.spyOn(AbortSignal.prototype, "removeEventListener");
+      removeSpy.mockImplementation(function (this: AbortSignal, ...args) {
+        Reflect.apply(remove, this, args);
+        if (this === operationSignal && args[1] === handler?.[1]) {
+          cleaned = true;
+          expect(withheld).toEqual(plaintext);
+          if (code === "denied") wallClock.mockReturnValue(expiresAt);
+          else if (code === "timeout") monotonicClock.mockReturnValue(10_000);
+          else caller.abort();
+        }
+      });
+
+      const fixedMessages = {
+        denied: "Agent journal access was denied.",
+        timeout: "The agent journal operation timed out.",
+        cancelled: "The agent journal operation was cancelled.",
+      };
+      await expect(
+        journal.read(session, references, caller.signal),
+      ).rejects.toMatchObject({ code, message: fixedMessages[code] });
+      expect(withheld).toEqual(Buffer.alloc(plaintext.length));
+      expect(cleaned).toBe(true);
+
+      removeSpy.mockRestore();
+      addListener.mockRestore();
+      monotonicClock.mockReturnValue(0);
+      wallClock.mockReturnValue(expiresAt - 1);
+      const [opened] = await journal.read(session, references, signal());
+      expect(opened.plaintext).toEqual(plaintext);
+      opened.plaintext.fill(0);
     },
   );
 
