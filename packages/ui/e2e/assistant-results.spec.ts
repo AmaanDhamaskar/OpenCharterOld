@@ -116,8 +116,10 @@ test("identifies document versions when stored titles are invisible", async ({
   expect(width).toBe(320);
 
   await page.goto(fixture("invisibleTitle"));
+  const originalButton = result.getByRole("button", { name: original });
+  await expect(originalButton).toBeVisible();
   await page.keyboard.press("Tab");
-  await expect(result.getByRole("button", { name: original })).toBeFocused();
+  await expect(originalButton).toBeFocused();
   await page.keyboard.press("Enter");
   await expectCitation(page, {
     kind: "document_span",
