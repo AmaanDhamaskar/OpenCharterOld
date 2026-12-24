@@ -39,9 +39,10 @@ retryable run available for recovery. A caller can supply a fourth argument,
 a trusted function that selects `succeeded`, `failed` or `cancelled` from
 the callback result. Select a terminal status only after the result and required
 journal events are durable. Finish atomically settles the exact job when the
-owner is job-backed. For a release, settle the job separately through T30
-after acknowledgement. Failed or cancelled finish can be denied if other
-decision jobs still need the run. A deadline, lost grant or unconfirmed cleanup
+owner is job-backed. Ordinary jobs use T30 for any independent queue
+settlement after an acknowledged release. Decision jobs use the dedicated
+handoff below. Failed or cancelled finish can be denied if other decision jobs
+still need the run. A deadline, lost grant or unconfirmed cleanup
 ends the operation with an error. Recover from durable state using fresh
 authority. An old owner cannot release or finish after replacement.
 
@@ -112,11 +113,10 @@ with the committed outcome. A selector that returns `undefined` yields
 the generic invocation finish selector.
 
 Await all protected requests before returning from the callback. On a stale
-snapshot or ambiguous settlement acknowledgement the guard reports
-`AGENT_INVOCATION_UNAVAILABLE` and never repeats the write. If the transaction
-committed, the job has already settled. Recover through committed state using
-fresh authority. If the transaction rolled back, the old invocation expires
-under the existing deadline and lease recovery rules.
+snapshot or ambiguous settlement acknowledgement, the guard reports
+`AGENT_INVOCATION_UNAVAILABLE` and ends local ownership. Recover the result
+through committed state using fresh authority. If the transaction rolled back,
+the old invocation expires under the existing deadline and lease recovery rules.
 [Decision lineage and settlement](decision-lineage.md)
 
 ## Disposable gateway coverage
