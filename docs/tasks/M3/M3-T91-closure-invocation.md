@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T91-closure-invocation |
 | Base | milestone/M3 |
 | Depends on | T29, T78, T80, T82 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Executor assigned the initial T29 interactive proposal and encrypted pause under original authority. Confirm release before returning the summary.
 
 - in_review — PR #329 at f122508. Hosted run 51625115722 passed. Independent review assigned. Check registration and selection, lost proposal replies, encrypted pauses and confirmed invocation release.
+
+- changes_requested — Round 1 on PR #329. Three tests stop before their intended checks for changed selections, substituted sessions and unconfirmed interrupts.
