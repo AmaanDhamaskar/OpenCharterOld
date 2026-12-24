@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T114-proposal-confirmation |
 | Base | milestone/M3 |
 | Depends on | T13, T14, T76, T77, T91, T100, T107, T116 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #336 at 42a1326. Hosted run 51651130696 passed. Independent review assigned. Round 2 verifies post-read grant, session and expiry checks, rollback-only delay probes and exact unauthorized role bindings.
 
 - in_review — APPROVE. Hosted run 51651130696 passed. Round 2 approved. Migration 05160 supports original proposer confirmation with full timestamp precision. Verified expiry during reads and independently matched role denials.
+
+- done — PR #336 squash-merged at 49c9e70. Round 2 approved. Migration 05160 supports original proposer confirmation with full timestamp precision. Verified expiry during reads and independently matched role denials.
