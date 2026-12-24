@@ -17,6 +17,9 @@ import {
 } from "./run/index.ts";
 
 const mediaType = "application/x-ndjson";
+const streamType =
+  /^application\/x-ndjson(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu;
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const maxExpiry = Math.floor(Number.MAX_SAFE_INTEGER / 1000);
 const claimsSchema = z.object({
   sub: id,
@@ -53,7 +56,6 @@ export function verifyAgentBrokerSession(
       const payload = bearerPattern.exec(bearer)?.[1];
       if (!payload) throw new Error();
       const bytes = Buffer.from(payload, "base64url");
-      const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
       const json: unknown = JSON.parse(decoder.decode(bytes));
       const claims = claimsSchema.parse(json);
       if (claims.sub === run.userId && claims.exp * 1000 === expiresAt)
@@ -76,9 +78,7 @@ function responseBody(response: IncomingMessage, signal: AbortSignal) {
   if (
     response.statusCode !== 200 ||
     response.httpVersion !== "1.1" ||
-    !/^application\/x-ndjson(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu.test(
-      header("content-type") ?? "",
-    ) ||
+    !streamType.test(header("content-type") ?? "") ||
     (header("content-encoding") ?? "identity").toLowerCase() !== "identity" ||
     header("cache-control")?.toLowerCase() !== "no-store" ||
     header("content-range") !== undefined ||
