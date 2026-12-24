@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T92-decision-continuation |
 | Base | milestone/M3 |
 | Depends on | T26, T29, T58, T68, T78, T91, T101, T108 |
@@ -60,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at d3bad05. Resolve expiry under verified ownership. Check the actual T29 approval task and terminal graph state. Test tampered anchors and expiry during refresh.
 
 - in_review — PR #346 at d149add. Hosted run 51686736052 passed. Independent review assigned. Round 2 checks approval task identity, terminal graph state and expiry between the two resolution reads.
+
+- changes_requested — Round 2 on PR #346. Graph checks resolved. The initial T58 lineage read still misses expiry between T68 and T101.
