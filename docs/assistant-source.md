@@ -47,7 +47,8 @@ share the same process memory. Process restarts, eviction, expiry and
 routing to a different process make the citation unavailable. Keep
 response headers and request bodies out of logs and disable caching,
 buffering and retries on both routes. The handoff uses no durable or
-shared storage.
+shared storage. See the
+[reference and bearer decision](decisions/0022-assistant-source-reference.md).
 
 Before opening a source and again before showing it, the reader verifies
 the original company, actor, bearer and exact live workspace grant. T82's

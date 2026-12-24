@@ -72,7 +72,9 @@ function response(
 
 async function collect(body: ReadableStream<Uint8Array>) {
   const events: AssistantBrowserEvent[] = [];
-  for await (const event of readAssistantBrowserStream(body)) events.push(event);
+  for await (const event of readAssistantBrowserStream(body)) {
+    events.push(event);
+  }
   return events;
 }
 
@@ -94,7 +96,8 @@ it.each([
 ] as const)(
   "delivers a fixed terminal denial for HTTP %s",
   async (status, code) => {
-    const fetch = vi.fn().mockResolvedValue(Response.json({ code }, { status }));
+    const denied = Response.json({ code }, { status });
+    const fetch = vi.fn().mockResolvedValue(denied);
     vi.stubGlobal("fetch", fetch);
     const { transport, loadSource } = createAssistantBrowserTransport();
 
@@ -161,10 +164,11 @@ it("publishes the reference only after the broker's clean EOF", async () => {
 });
 
 it("discards a prior reference as soon as a new submission starts", async () => {
+  const malformed = response(secondReference, { malformed: true });
   const fetch = vi
     .fn()
     .mockResolvedValueOnce(response().value)
-    .mockResolvedValueOnce(response(secondReference, { malformed: true }).value);
+    .mockResolvedValueOnce(malformed.value);
   vi.stubGlobal("fetch", fetch);
   const { transport, loadSource } = createAssistantBrowserTransport();
   await collect(await transport(submission, signal()));

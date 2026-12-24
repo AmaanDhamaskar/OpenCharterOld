@@ -66,7 +66,8 @@ export function projectAssistantBrowserStream(
     let sequence = 0;
     for await (const event of readAgentStream(upstream, expected, signal)) {
       if (event.type === "progress") {
-        yield { bytes: encodeAssistantBrowserFrame(streamId, sequence++, event) };
+        const bytes = encodeAssistantBrowserFrame(streamId, sequence++, event);
+        yield { bytes };
         continue;
       }
       if (event.result.kind === "failure") {

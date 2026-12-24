@@ -772,9 +772,12 @@ it.each(["actor", "company", "bearer", "grant", "revocation"] as const)(
     } else if (change === "company") {
       mocks.session.mockReturnValue({ ...current, companyId: otherTenant });
     } else if (change === "bearer") {
-      mocks.session.mockReturnValue(fixtureIdentity({ sessionId: otherTenant }));
+      const rotated = fixtureIdentity({ sessionId: otherTenant });
+      mocks.session.mockReturnValue(rotated);
     } else if (change === "grant") {
-      memberRows = [{ ...membership, updated_at: "2026-12-02T01:02:03.123456Z" }];
+      memberRows = [
+        { ...membership, updated_at: "2026-12-02T01:02:03.123456Z" },
+      ];
     } else {
       sessionRevoked = true;
     }
@@ -837,14 +840,19 @@ it("keeps two released results bound to their own locators", async () => {
   });
   expect(await browserEvents(response)).toEqual([
     accepted,
-    { type: "final", result: { kind: "obligations_answer", obligations: [next] } },
+    {
+      type: "final",
+      result: { kind: "obligations_answer", obligations: [next] },
+    },
   ]);
   const second = response.headers.get(assistantResultReferenceHeader);
   const nextLocator = { ...locator, revision: 4 };
   expect(second).not.toBe(first);
-  expect((await readSource(sourceRequest(first, nextLocator))).status).toBe(404);
+  const replay = await readSource(sourceRequest(first, nextLocator));
+  expect(replay.status).toBe(404);
   await expectUnavailable(second);
-  expect((await readSource(sourceRequest(second, nextLocator))).status).toBe(200);
+  const current = await readSource(sourceRequest(second, nextLocator));
+  expect(current.status).toBe(200);
 });
 
 it("denies an expired or evicted reference", async () => {

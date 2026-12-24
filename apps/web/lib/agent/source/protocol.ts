@@ -53,7 +53,12 @@ const documentSpan = z.strictObject({
 });
 
 export const citationLocator = z
-  .discriminatedUnion("kind", [ledger, obligation, documentVersion, documentSpan])
+  .discriminatedUnion("kind", [
+    ledger,
+    obligation,
+    documentVersion,
+    documentSpan,
+  ])
   .refine((value) => {
     if (value.kind === "ledger_line") {
       return BigInt(value.postedRevision) <= BigInt(value.revision);
