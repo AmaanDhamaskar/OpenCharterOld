@@ -154,7 +154,8 @@ export async function verifyLedger(
   }
 
   const { lines } = ledger.evidence;
-  const dated = new Set(index.value.records.map(({ id }) => id));
+  const dated = new Set<string>(index.value.records.map(({ id }) => id));
+  if ([...expected.sources].some((id) => !dated.has(id))) return false;
   const datedRows = snapshot.objects.filter(({ ocf_id }) => dated.has(ocf_id));
   const replay = buildCapTable(
     datedRows.map(({ payload }) => payload),
