@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T80-closure-proposer |
 | Base | milestone/M3 |
 | Depends on | T02, T12, T13, T17 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #294. Fix 1 queued. Accept unrelated fractional JWT metadata with strict duplicate rejection and exact integer expiry. Exercise T13’s actual privileged evidence error.
 
 - changes_requested — Fix 1 assigned at c768afc. Use duplicate-aware JWT decoding that accepts unrelated fractional metadata, while requiring unambiguous claims and integer expiry. Preserve RPC validation. Test real PostgREST P0002 evidence denial and stop without confirmation or error leakage.
+
+- in_review — PR #294 at 2310c5e. Hosted run 51520725785 passed. Independent review queued for the next slot. Round 2 verifies JWT metadata and T13 evidence denial.
