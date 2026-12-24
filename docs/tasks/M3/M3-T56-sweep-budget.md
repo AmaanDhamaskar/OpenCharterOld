@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T56-sweep-budget |
 | Base | milestone/M3 |
-| Depends on | T10, T31, T55 |
+| Depends on | T10, T31, T55, T101 |
 | Requirements | AG-3, AG-7, AG-9 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Explanation calls by scheduled workers must share T10 accounting without an interactive session.
+
+- todo — Also depends on M3-T101. Serialize 04910 before 05000.

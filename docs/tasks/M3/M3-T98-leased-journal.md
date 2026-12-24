@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T98-leased-journal |
 | Base | milestone/M3 |
-| Depends on | T17, T55, T60, T74, T78 |
+| Depends on | T17, T55, T60, T74, T78, T102 |
 | Requirements | AG-3, AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Review the T55 encrypted storage boundary independently of graph invocation and metering.
+
+- todo — Also depends on M3-T102. Use the job-bound transport without exposing the T78 fence.

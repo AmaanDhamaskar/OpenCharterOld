@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T92-decision-continuation |
 | Base | milestone/M3 |
-| Depends on | T26, T29, T58, T68, T78, T91 |
+| Depends on | T26, T29, T58, T68, T78, T91, T101 |
 | Requirements | AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T27 currently binds interactive sessions. T58 must supply the leased checkpoint path before wiring production continuation.
 
 - todo — Use the real T29 and T26 contracts. Include an approval that expires between the graph decision lookup and execution. Prove no effect and the correct terminal outcome, as requested by T29 review.
+
+- todo — Also depends on M3-T101. Verify the current decision against the authenticated root and exact edit chain. Release intermediate owners and settle only their jobs while another decision needs history.

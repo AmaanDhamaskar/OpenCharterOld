@@ -397,6 +397,8 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T98](M3/M3-T98-leased-journal.md) | Bind encrypted history and checkpoint storage to a verified job | todo | `task/M3-T98-leased-journal` | 0 | Review the T55 encrypted storage boundary independently of graph invocation and metering. |
 | [M3-T99](M3/M3-T99-sweep-budget.md) | Bind metered explanation calls to an authorized sweep job | todo | `task/M3-T99-sweep-budget` | 0 | Split T56 worker metering from T58 leased invocation so both receive focused security reviews. |
 | [M3-T100](M3/M3-T100-approval-snapshot.md) | Bind an approval receipt to original and replacement evidence | done | `task/M3-T100-approval-snapshot` | 2 | PR #317 squash-merged at d807408. Round 2 approved. Migration 04820 returns the exact original review, decision and eligible edit evidence. Both receipt paths verified across transaction boundaries. |
+| [M3-T101](M3/M3-T101-decision-lineage.md) | Verify replacement ancestry and remaining decision work under a lease | todo | `task/M3-T101-decision-lineage` | 0 | T68 resolves a single decision. T77 denies new invocations on succeeded runs. T92 needs exact ancestry and remaining work before selecting terminal status. |
+| [M3-T102](M3/M3-T102-owned-job-requests.md) | Keep leased journal requests inside the invocation guard | todo | `task/M3-T102-owned-job-requests` | 0 | T78 callbacks receive only a signal and verify function. T55 requires the invocation fence in the protected transaction. |
 
 ## Local verification environment
 
