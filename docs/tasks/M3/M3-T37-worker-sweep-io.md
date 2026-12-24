@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T37-worker-sweep-io |
 | Base | milestone/M3 |
 | Depends on | T32, T33, T34, T36, T56, T57, T58, T95, T111, T113 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T113. Use T112 verified authority and T113 readCurrent. Retain T32 operations and integrated graph tests.
 
 - todo — T37 owns verified preview, filing and receipts, integrated with both production detectors and job adapters.
+
+- in_progress — Compose T113 with both T35 sweep graphs and T58. Verify T32 preview and durable filing with current authority before T38 starts polling.
