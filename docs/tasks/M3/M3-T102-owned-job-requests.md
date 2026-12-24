@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at a549e2d. Validate append and reply encodings and withhold terminal settlement while an append remains ambiguous. Add both denial regressions.
 
 - in_review — PR #323 at 43b1383. Hosted run 51609879761 passed. Independent review assigned. Round 2 covers the full guard, canonical T08 envelopes and deliberate interruption before append confirmation.
+
+- in_review — APPROVE. Hosted run 51609879761 passed. Round 2 approved. Exact job ownership, canonical envelopes and settlement denial during outstanding writes verified.
