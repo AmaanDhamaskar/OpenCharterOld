@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { RunInvocationOwnership } from "../apps/worker/src/agent/checkpoints/invoke.ts";
+import { verifyDecisionGateway } from "../apps/worker/src/agent/invocations/decision-gateway-fixture.mts";
 import { createAgentInvocationGuard } from "../apps/worker/src/agent/invocations/index.ts";
 import {
   claimsSchema,
@@ -191,7 +192,10 @@ export async function verifyInvocationGateway({
       p_workspace_scope: "compliance",
     } as const;
 
-    async function interactive(): Promise<Scenario> {
+    type ComplianceTask = "compliance_obligations" | "compliance_close";
+    async function interactive(
+      task: ComplianceTask = "compliance_obligations",
+    ): Promise<Scenario> {
       const receipt = firstRow(
         await json(
           "/rest/v1/rpc/create_agent_run",
@@ -199,7 +203,7 @@ export async function verifyInvocationGateway({
           "Could not register the fictional interactive run.",
           {
             ...scope,
-            p_task: "compliance_obligations",
+            p_task: task,
             p_request_id: randomUUID(),
           },
         ),
@@ -221,7 +225,7 @@ export async function verifyInvocationGateway({
             membershipUpdatedAt,
             kind: "interactive",
             workspace: "compliance",
-            task: "compliance_obligations",
+            task,
           },
           runId: receipt.run_id,
           accessToken,
@@ -311,7 +315,7 @@ export async function verifyInvocationGateway({
       };
     }
 
-    async function state({ runId }: Scenario): Promise<State> {
+    async function state({ runId }: { runId: string }): Promise<State> {
       // Each query uses a new connection. Session identifiers and lease tokens
       // never enter SQL arguments. Only synthetic company and run IDs do.
       return JSON.parse(
@@ -870,6 +874,24 @@ export async function verifyInvocationGateway({
       await rollbackPreference(await create(), "finish");
     }
     await reviewGateway();
+    await verifyDecisionGateway({
+      first,
+      second,
+      accessToken,
+      serviceKey,
+      claims,
+      companyId,
+      userId,
+      membershipId,
+      membershipUpdatedAt,
+      deadline,
+      createRun: async () => (await interactive("compliance_close")).runId,
+      state,
+      query,
+      request,
+      json,
+      requireCheck,
+    });
     return;
   } catch (error) {
     if (error instanceof CheckFailure) throw error;

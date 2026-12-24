@@ -10,6 +10,7 @@ import {
 } from "../journal/rpc-json.ts";
 import { maxCiphertextChars, type claimsSchema } from "../journal/schema.ts";
 import { readRows, rowOverheadBytes } from "../journal/transport.ts";
+import type { DecisionOutcome } from "./decision-lineage.ts";
 import type { JobJournalOperation } from "./job-journal.ts";
 import type { SweepBudgetOperation } from "./sweep-budget.ts";
 import {
@@ -23,6 +24,8 @@ const paths = {
   verify: "/rest/v1/rpc/verify_agent_invocation_timed",
   release: "/rest/v1/rpc/release_agent_invocation",
   finish: "/rest/v1/rpc/finish_agent_invocation",
+  readDecisionLineage: "/rest/v1/rpc/read_agent_decision_lineage",
+  settleDecision: "/rest/v1/rpc/settle_agent_decision_job",
   append: "/rest/v1/rpc/append_agent_job_event",
   manifest: "/rest/v1/rpc/read_agent_job_manifest",
   read: "/rest/v1/rpc/read_agent_job_events",
@@ -81,7 +84,20 @@ type SweepBudgetCall = {
   args: JobBindingArgs & SweepBudgetOperation["args"];
 };
 
-type ScalarCall = InvocationCall | SweepBudgetCall | BoundSweepFactCall;
+type DecisionArgs = JobBindingArgs & {
+  p_action_id: string;
+  p_decision_id: string;
+};
+
+type DecisionCall =
+  | { operation: "readDecisionLineage"; args: DecisionArgs }
+  | {
+      operation: "settleDecision";
+      args: DecisionArgs & { p_outcome: DecisionOutcome };
+    };
+
+type SweepCall = SweepBudgetCall | BoundSweepFactCall;
+type ScalarCall = InvocationCall | DecisionCall | SweepCall;
 
 type JobJournalCall = {
   operation: JobJournalOperation["operation"];
@@ -250,9 +266,13 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
       }
       return await readResponse(
         response,
-        operation === "release" || operation === "finish",
-        limit,
-        operation === "reserveSweep" || operation === "settleSweep"
+        operation === "release" ||
+          operation === "finish" ||
+          operation === "settleDecision",
+        operation === "readDecisionLineage" ? 4096 : limit,
+        operation === "reserveSweep" ||
+          operation === "settleSweep" ||
+          operation === "readDecisionLineage"
           ? decodeIntegerRpcJson
           : decodeUniqueJson,
       );

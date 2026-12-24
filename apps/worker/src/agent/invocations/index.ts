@@ -12,6 +12,12 @@ import {
 import { createJournalTransport } from "../journal/transport.ts";
 import { readClaims } from "../readers/compliance/transport.ts";
 import {
+  checkDecisionLineage,
+  type DecisionLineage,
+  type DecisionOutcome,
+  type ReadDecisionLineage,
+} from "./decision-lineage.ts";
+import {
   checkJobJournalReply,
   jobJournalOperation,
   type JobJournalRequest,
@@ -80,6 +86,11 @@ type Authority =
   | { kind: "job"; claim: unknown };
 type Work<Result> = (ownership: RunInvocationOwnership) => Promise<Result>;
 type Finish<Result> = (result: Result) => RunStatus | undefined;
+type DurableDecision<Result> = (result: Result) => DecisionLineage | undefined;
+type Completion<Result> = {
+  finish?: Finish<Result>;
+  durableResult?: DurableDecision<Result>;
+};
 
 function timestampMicros(value: string) {
   // After validation, Date.parse retains the whole milliseconds and any offset.
@@ -107,6 +118,10 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     RunInvocationOwnership,
     OwnedJobJournalRequest
   >();
+  const decisionReaders = new WeakMap<
+    RunInvocationOwnership,
+    ReadDecisionLineage
+  >();
   const sweepBudgets = new WeakMap<RunInvocationOwnership, BindSweepBudget>();
   const sweepReaders = new WeakMap<RunInvocationOwnership, OwnedSweepReader>();
   const keys = [serviceKey, anonKey];
@@ -115,8 +130,8 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     authority: Authority,
     callerSignal: AbortSignal,
     work: Work<Result>,
-    finish?: Finish<Result>,
-  ): Promise<Result> {
+    completion: Completion<Result>,
+  ) {
     const owner = new AbortController();
     const signal = AbortSignal.any([callerSignal, owner.signal]);
     let deadline = performance.now() + invocationLimitMs;
@@ -188,6 +203,12 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     async function bind() {
       if (authority.kind === "job") {
         const job = jobSchema.parse(authority.claim);
+        if (
+          completion.durableResult !== undefined &&
+          job.kind !== "action_resume"
+        ) {
+          throw unavailable();
+        }
         return {
           job,
           companyId: job.company_id,
@@ -219,6 +240,13 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       let verify: RunInvocationOwnership["verify"];
       let settle: (status?: RunStatus) => Promise<void>;
       let journalRequest: OwnedJobJournalRequest | undefined;
+      let decisionJob:
+        | {
+            read: ReadDecisionLineage;
+            outcome(lineage: DecisionLineage): DecisionOutcome;
+            settle(outcome: DecisionOutcome): Promise<void>;
+          }
+        | undefined;
       let bindSweepBudget: BindSweepBudget | undefined;
       let sweepReader: OwnedSweepReader | undefined;
       try {
@@ -315,6 +343,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
             grant.invocation_id,
           ];
           let actionId: string | null = null;
+          const decisionId = job.decision_id;
 
           async function whileOwned<Value>(
             parent: AbortSignal,
@@ -485,6 +514,102 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
             };
           }
 
+          async function resolvedAction(parent: AbortSignal) {
+            const action = actionResolution.parse(
+              await whileOwned(parent, (signal) =>
+                resolveAction(lease, signal),
+              ),
+            );
+            if (
+              action.company_id !== lease.p_company_id ||
+              action.run_id !== lease.p_run_id ||
+              action.job_id !== lease.p_job_id ||
+              action.decision_id !== decisionId ||
+              action.action_id === action.replacement_action_id ||
+              (actionId !== null && actionId !== action.action_id) ||
+              Object.values(action).some(
+                (value) => value !== null && privateValues.includes(value),
+              )
+            ) {
+              throw unavailable();
+            }
+            actionId = action.action_id;
+            return action;
+          }
+
+          if (job.kind === "action_resume" && decisionId !== null) {
+            const decisionBinding = {
+              ...lease,
+              p_invocation_id: grant.invocation_id,
+              p_fence: fence,
+              p_decision_id: decisionId,
+            };
+            let latest: DecisionLineage | undefined;
+            let reading = false;
+            decisionJob = {
+              read: (parent) =>
+                track(async () => {
+                  if (reading) throw unavailable();
+                  reading = true;
+                  latest = undefined;
+                  try {
+                    const action = await resolvedAction(parent);
+                    const reply = await whileOwned(parent, (signal, check) =>
+                      post(
+                        {
+                          operation: "readDecisionLineage",
+                          args: {
+                            ...decisionBinding,
+                            p_action_id: action.action_id,
+                          },
+                        },
+                        signal,
+                        check,
+                      ),
+                    );
+                    latest = checkDecisionLineage(reply, action, privateValues);
+                    return latest;
+                  } catch {
+                    throw unavailable();
+                  } finally {
+                    reading = false;
+                  }
+                }),
+              outcome(lineage) {
+                if (
+                  lineage !== latest ||
+                  lineage.decision.status === "approved"
+                ) {
+                  throw unavailable();
+                }
+                return lineage.has_remaining_decision_work
+                  ? "intermediate"
+                  : "succeeded";
+              },
+              async settle(outcome) {
+                const selectedAction = latest?.decision.action_id;
+                if (!selectedAction || selectedAction !== actionId) {
+                  throw unavailable();
+                }
+                await verify(signal);
+                await request((signal, check) =>
+                  post(
+                    {
+                      operation: "settleDecision",
+                      args: {
+                        ...decisionBinding,
+                        p_action_id: selectedAction,
+                        p_outcome: outcome,
+                      },
+                    },
+                    signal,
+                    check,
+                  ),
+                );
+              },
+            };
+          }
+
           const requestJournal: JobJournalRequest = async (
             input,
             parent,
@@ -510,24 +635,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
               }
 
               if (job.kind === "action_resume" && actionId === null) {
-                const action = actionResolution.parse(
-                  await whileOwned(parent, (signal) =>
-                    resolveAction(lease, signal),
-                  ),
-                );
-                if (
-                  action.company_id !== job.company_id ||
-                  action.run_id !== job.run_id ||
-                  action.job_id !== job.job_id ||
-                  action.decision_id !== job.decision_id ||
-                  action.action_id === action.replacement_action_id ||
-                  Object.values(action).some(
-                    (value) => value !== null && privateValues.includes(value),
-                  )
-                ) {
-                  throw unavailable();
-                }
-                actionId = action.action_id;
+                await resolvedAction(parent);
               }
 
               const maxRows =
@@ -575,11 +683,13 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
 
       let result: Result;
       let status: RunStatus | undefined;
+      let outcome: DecisionOutcome | undefined;
       try {
         check();
         const ownership = Object.freeze({ signal, verify });
         callbackActive = true;
         if (journalRequest) journals.set(ownership, journalRequest);
+        if (decisionJob) decisionReaders.set(ownership, decisionJob.read);
         if (bindSweepBudget) sweepBudgets.set(ownership, bindSweepBudget);
         if (sweepReader) sweepReaders.set(ownership, sweepReader);
         try {
@@ -587,22 +697,35 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
         } finally {
           callbackActive = false;
           journals.delete(ownership);
+          decisionReaders.delete(ownership);
           sweepBudgets.delete(ownership);
           sweepReaders.delete(ownership);
           if (outstandingWork > 0) owner.abort();
         }
         check();
-        const selected = finish?.(result);
-        status =
-          selected === undefined ? undefined : statusSchema.parse(selected);
+        if (completion.durableResult !== undefined) {
+          const durable = completion.durableResult(result);
+          if (durable !== undefined) {
+            if (!decisionJob) throw unavailable();
+            outcome = decisionJob.outcome(durable);
+          }
+        } else {
+          const selected = completion.finish?.(result);
+          if (selected !== undefined) {
+            if (decisionJob) throw unavailable();
+            status = statusSchema.parse(selected);
+          }
+        }
       } catch (error) {
         // Hold the slot until the callback and its protected work settle.
         await settle();
         throw error;
       }
 
-      await settle(status);
-      return result;
+      // A failed settlement reply may follow a commit. Do not release or retry.
+      if (outcome && decisionJob) await decisionJob.settle(outcome);
+      else await settle(status);
+      return { result, settlement: outcome ?? ("released" as const) };
     } finally {
       clearTimeout(timer);
       owner.abort();
@@ -610,13 +733,19 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
   }
 
   return {
-    interactive<Result>(
+    async interactive<Result>(
       session: AgentJournalSession,
       signal: AbortSignal,
       work: Work<Result>,
       finish?: Finish<Result>,
     ) {
-      return own({ kind: "interactive", session }, signal, work, finish);
+      const { result } = await own(
+        { kind: "interactive", session },
+        signal,
+        work,
+        { finish },
+      );
+      return result;
     },
     jobJournal(ownership: RunInvocationOwnership) {
       const journalRequest = journals.get(ownership);
@@ -632,13 +761,32 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     sweepBudget(ownership: RunInvocationOwnership, binding: unknown) {
       return sweepBudgets.get(ownership)?.(binding);
     },
-    job<Result>(
+    async decisionLineage(
+      ownership: RunInvocationOwnership,
+      signal: AbortSignal,
+    ) {
+      const read = decisionReaders.get(ownership);
+      if (!read) throw unavailable();
+      return read(signal);
+    },
+    decisionJob<Result>(
+      claim: unknown,
+      signal: AbortSignal,
+      work: Work<Result>,
+      durableResult: DurableDecision<Result>,
+    ) {
+      return own({ kind: "job", claim }, signal, work, { durableResult });
+    },
+    async job<Result>(
       claim: unknown,
       signal: AbortSignal,
       work: Work<Result>,
       finish?: Finish<Result>,
     ) {
-      return own({ kind: "job", claim }, signal, work, finish);
+      const { result } = await own({ kind: "job", claim }, signal, work, {
+        finish,
+      });
+      return result;
     },
   };
 }
