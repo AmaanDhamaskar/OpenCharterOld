@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #333. Reject substitution on first bind. Keep optional explanation cancellation and deadlines distinct from loss of T78 ownership.
 
 - changes_requested — Round 1 scope clarification. Verify the exact enrollment from T57 inside the private guard before first bind. T112 retains full pagination, review reads and reuse of this verified binding. Keep the existing strict limits for other operations.
+
+- changes_requested — Fix 1 assigned at 913afee. Verify the first binding independently via T57. Isolate accounting cancellation, await cleanup and prove deterministic fallback under a live T78 owner.
