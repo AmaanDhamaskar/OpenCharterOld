@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T113-sweep-detector-inputs |
 | Base | milestone/M3 |
 | Depends on | T33, T34, T35, T64, T95, T111, T112 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #345. Add missing boundary coverage for both 16 MiB caps and the 512-page limit.
 
 - changes_requested — Fix 1 assigned at 33cd3b0. Test acceptance at each limit and cumulative overflow, including multiple individually valid instruments causing a reader-level denial. No partial input.
+
+- in_review — PR #345 at d5dc2ea. Hosted run 51683714300 passed. Independent review assigned. Round 2 checks cumulative ciphertext, projection and reviewed page limits across instruments.
