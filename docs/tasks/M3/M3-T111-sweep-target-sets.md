@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 03d79e6. Limit the T95 coordinate helper to matching document and version before reading reviewPages. Guard the entire off-target field in the regression.
 
 - in_review — PR #331 at 2e221af. Hosted run 51637788029 passed. Independent review assigned. Round 2 verifies T95 filters by document and version before reading any off-target pages.
+
+- in_review — APPROVE. Hosted run 51637788029 passed. Round 2 approved. Verified multi-target and empty selections, protected sources, independent consent findings and T95 checks before accessing review pages.
