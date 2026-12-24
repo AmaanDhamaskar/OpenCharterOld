@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T107-decision-settlement |
 | Base | milestone/M3 |
 | Depends on | T57, T68, T77, T101 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Executor assigned migration 05150. Close the gap between T77 release and T30 completion for intermediate decisions.
 
 - in_review — PR #330 at 2ec88af. Hosted run 51625086088 passed. Independent review assigned. Verify atomic T77 and T30 writes, both decision orders, rollback, stale expectations and the new race suite.
+
+- changes_requested — Round 1 on PR #330. T30 can cancel a sibling after an authority loss without the run lock, permitting stale intermediate settlement.
