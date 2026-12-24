@@ -23,6 +23,66 @@ alter table sweep_race.leases enable row level security;
 revoke all on sweep_race.leases from public, anon, authenticated, service_role;
 create policy leases_private on sweep_race.leases for all using (false) with check (false);
 
+-- Probe ACLs and policies separately. The grants and marker row roll back together.
+begin;
+insert into sweep_race.leases values (
+  md5('tenant')::uuid, md5('fixture-run')::uuid, md5('fixture-job')::uuid, md5('fixture-token')::uuid
+);
+grant usage on schema sweep_race to anon, authenticated, service_role;
+do $$
+declare
+  app_role text;
+  statement text;
+begin
+  foreach app_role in array array['anon', 'authenticated', 'service_role'] loop
+    execute format('set local role %I', app_role);
+    foreach statement in array array[
+      'select company_id from sweep_race.leases',
+      'insert into sweep_race.leases default values',
+      'update sweep_race.leases set token = token',
+      'delete from sweep_race.leases'
+    ] loop
+      begin
+        execute statement;
+        raise exception 'Fixture lease ACL unexpectedly permitted access';
+      exception when insufficient_privilege then null;
+      end;
+    end loop;
+    reset role;
+  end loop;
+end;
+$$;
+
+-- Service role has BYPASSRLS. Its actual access is checked at the ACL above.
+grant select, insert, update, delete on sweep_race.leases to anon, authenticated;
+do $$
+declare
+  app_role text;
+  visible_rows bigint;
+begin
+  foreach app_role in array array['anon', 'authenticated'] loop
+    execute format('set local role %I', app_role);
+    select count(*) into visible_rows from sweep_race.leases where company_id = md5('tenant')::uuid;
+    if not row_security_active('sweep_race.leases') or visible_rows <> 0 then
+      raise exception 'Fixture lease RLS allowed a read';
+    end if;
+    begin
+      insert into sweep_race.leases values (
+        md5('away')::uuid, md5('fixture-run')::uuid, md5('fixture-job')::uuid, md5('fixture-token')::uuid
+      );
+      raise exception 'Fixture lease RLS allowed an insert';
+    exception when insufficient_privilege then null;
+    end;
+    update sweep_race.leases set token = md5('replacement')::uuid where company_id = md5('tenant')::uuid;
+    if found then raise exception 'Fixture lease RLS allowed an update'; end if;
+    delete from sweep_race.leases where company_id = md5('tenant')::uuid;
+    if found then raise exception 'Fixture lease RLS allowed a delete'; end if;
+    reset role;
+  end loop;
+end;
+$$;
+rollback;
+
 create function sweep_race.ok(condition boolean)
 returns void language plpgsql as $$
 begin
