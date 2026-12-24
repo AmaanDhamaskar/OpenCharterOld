@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T98-leased-journal |
 | Base | milestone/M3 |
 | Depends on | T17, T55, T60, T74, T78, T102 |
@@ -66,3 +66,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 3 on PR #327. Interactive reads now have cleanup after the final session check, yet only leased reads discard withheld plaintext on late expiry.
 
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I verified that 2a77ada checks release only for a leased owner after removing the abort handlers on both paths. Reassign PR #327 to protect both readers, since releasing plaintext after expiry would regress T17.
+
+- in_review — PR #327 at ece0d2c. Hosted run 51630156373 passed. Independent review assigned. Round 4 checks the common post-cleanup release guard and withheld buffers for leased and interactive callers.
