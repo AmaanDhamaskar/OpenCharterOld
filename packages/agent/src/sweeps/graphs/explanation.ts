@@ -71,23 +71,22 @@ export function chooseExplanation(
   value: unknown,
 ): SweepNote {
   const parsed = sweepExplanationSchema.safeParse(value);
-  if (
-    !parsed.success ||
-    parsed.data.proposedNextStep !== request.proposedNextStep
-  ) {
-    return { kind, choice: "fallback" };
+  const note = { kind, proposedNextStep: request.proposedNextStep };
+  if (!parsed.success || parsed.data.proposedNextStep !== note.proposedNextStep) {
+    return { ...note, choice: "fallback" };
   }
   const { summary } = parsed.data;
   const [primary, alternate] = request.summaries;
-  if (summary === primary) return { kind, choice: "primary" };
-  if (summary === alternate) return { kind, choice: "alternate" };
-  return { kind, choice: "fallback" };
+  if (summary === primary) return { ...note, choice: "primary" };
+  if (summary === alternate) return { ...note, choice: "alternate" };
+  return { ...note, choice: "fallback" };
 }
 
 export function describeNote(note: SweepNote) {
   const source = note.choice === "fallback" ? "fallback" : "model";
   return {
     summary: descriptions[note.kind][note.choice === "alternate" ? 1 : 0],
+    proposedNextStep: note.proposedNextStep,
     source,
   };
 }

@@ -101,6 +101,7 @@ function operationId(parts: readonly unknown[]) {
 
 function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
   const binding = checked(sweepBindingSchema, adapters.binding);
+  if (binding.workspace !== workspace) rejected();
   const { signal } = adapters;
   const saver = new JournalCheckpointSaver(
     binding.runId,
@@ -162,6 +163,13 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
 
   type Finding = Awaited<ReturnType<typeof readCurrent>>["findings"][number];
 
+  function explanationKind(finding: Finding): SweepNote["kind"] {
+    const kind =
+      finding.workspace === "compliance" ? finding.state : finding.kind;
+    if (kind === "instrument_unsigned") rejected();
+    return kind;
+  }
+
   function material(finding: Finding) {
     return digest([
       finding.factKey,
@@ -190,9 +198,13 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
     return value;
   }
 
-  async function fileAll(plan: readonly PlanFact[]) {
+  async function fileAll(
+    plan: readonly PlanFact[],
+    notes: readonly (SweepNote | null)[],
+  ) {
     const filingIds: string[] = [];
-    for (const item of plan) {
+    const currentNotes: (SweepNote | null)[] = [];
+    for (const [index, item] of plan.entries()) {
       const { fact, finding } = await current(item);
       const { severity } = finding;
       const filingId = operationId([
@@ -253,13 +265,22 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
         confirm(existing);
       }
       filingIds.push(filingId);
+      const note = notes[index];
+      const kind = explanationKind(finding);
+      const { proposedNextStep } = finding;
+      currentNotes.push(
+        note && (note.kind !== kind || note.proposedNextStep !== proposedNextStep)
+          ? { kind, choice: "fallback", proposedNextStep }
+          : note,
+      );
     }
     await verify();
-    return { filingIds };
+    return { filingIds, notes: currentNotes };
   }
 
   const graph = new StateGraph({ state: sweepState, input: sweepInput })
-    .addNode("detect", async () => {
+    .addNode("detect", async ({ workspace: selected }) => {
+      if (selected !== workspace) rejected();
       const { findings } = await readCurrent();
       return {
         plan: findings.map((finding) => ({
@@ -287,9 +308,7 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
           continue;
         }
         const { finding } = await current(item);
-        const kind =
-          finding.workspace === "compliance" ? finding.state : finding.kind;
-        if (kind === "instrument_unsigned") rejected();
+        const kind = explanationKind(finding);
         const request = explanationRequest(
           operationId(["sweep-explanation", binding.jobId, item.material]),
           kind,
@@ -309,7 +328,7 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
     })
     .addNode("file", async ({ plan, notes }) => {
       if (!plan || notes?.length !== plan.length) rejected();
-      return fileAll(plan);
+      return fileAll(plan, notes);
     })
     .addEdge(START, "detect")
     .addEdge("detect", "dedupe")
@@ -326,7 +345,7 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
       let value: unknown;
       if (checkpointId === undefined) {
         const input = JournalCheckpointSaver.snapshotInput(
-          { start: true },
+          { workspace },
           sweepInput,
           sweepGraphData,
           binding.runId,
@@ -340,6 +359,7 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
       }
       const complete = checked(completedSweep, value);
       if (
+        complete.workspace !== workspace ||
         complete.plan.length !== complete.notes.length ||
         complete.plan.length !== complete.preview.length ||
         complete.plan.length !== complete.filingIds.length
@@ -350,28 +370,25 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
       // A completed checkpoint might belong to an earlier job attempt. Even
       // pending writes can bypass a node when LangGraph replays its completion.
       // Independently confirm or file under the current lease before returning.
-      let { filingIds } = complete;
+      let { filingIds, notes } = complete;
       if (checkpointId !== undefined) {
         const recovery = new StateGraph({ state: completedSweep })
-          .addNode("confirm", async ({ plan }) => fileAll(plan))
+          .addNode("confirm", async ({ plan, notes }) => fileAll(plan, notes))
           .addEdge(START, "confirm")
           .addEdge("confirm", END)
           .compile();
-        const verified = await runWithAgentPrivacy(
+        ({ filingIds, notes } = await runWithAgentPrivacy(
           recovery,
           "invoke",
           complete,
           { signal },
-        );
-        filingIds = verified.filingIds;
+        ));
       }
       return {
         filings: complete.plan.map(({ key }, index) => ({
           factKey: key,
           filingId: filingIds[index],
-          explanation: complete.notes[index]
-            ? describeNote(complete.notes[index])
-            : null,
+          explanation: notes[index] ? describeNote(notes[index]) : null,
         })),
       };
     },

@@ -7,8 +7,8 @@ the exclusive owner for the exact leased company, run and job attempt.
 
 1. **Detect** from current audited projections. The Integrity graph verifies
    the tenant, actor, membership, membership version and complete ledger
-   revision. The Compliance graph checks the tenant and uses the time and time
-   zone from the current reader. The detectors exclude unavailable source text
+   revision. Both graphs verify the bound workspace. Compliance checks the tenant
+   and uses the time and time zone from the current reader. The detectors exclude unavailable source text
    and privileged records. The Integrity graph skips unsigned findings pending
    authoritative filing support.
 2. **Deduplicate** through the T32 preview. A duplicate or dismissed finding
@@ -17,8 +17,10 @@ the exclusive owner for the exact leased company, run and job attempt.
    wording choices and a proposed review step. The graph validates the reply
    with Zod and accepts only one offered summary with the original step. It
    uses the first summary and the same review step when the adapter is
-   disabled, declines the call or returns an invalid response. The encrypted
-   history records the wording choice. T32 supplies the inbox review step.
+   disabled, declines the call or returns an invalid response. If a deadline
+   passes during the workflow, the graph refreshes its summary without another
+   model call. The encrypted history records the wording choice. T32 supplies
+   the inbox review step.
 4. **File** even for duplicate and dismissed facts. T95 reconstructs the exact
    request from freshly read projections before every preview, write and
    receipt lookup. This refreshes eligible versions, full review manifests,

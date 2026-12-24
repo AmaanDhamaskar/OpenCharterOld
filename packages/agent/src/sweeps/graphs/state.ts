@@ -6,6 +6,7 @@ export const id = z.guid().refine((value) => value === value.toLowerCase());
 
 export const sweepBindingSchema = z.strictObject({
   companyId: id,
+  workspace: z.enum(["equity", "compliance"]),
   runId: z.uuid(),
   jobId: id,
   attempt: z.int().min(1).max(4),
@@ -28,6 +29,7 @@ export const explanationKind = z.enum([
 const note = z.strictObject({
   kind: explanationKind,
   choice: z.enum(["fallback", "primary", "alternate"]),
+  proposedNextStep: z.string().min(1).max(128),
 });
 
 const fact = z.strictObject({
@@ -39,7 +41,9 @@ const preview = z.array(dispositionSchema).max(maxFindings);
 const notes = z.array(note.nullable()).max(maxFindings);
 const filingIds = z.array(id).max(maxFindings);
 
-export const sweepInput = z.strictObject({ start: z.literal(true) });
+export const sweepInput = z.strictObject({
+  workspace: sweepBindingSchema.shape.workspace,
+});
 export const sweepState = sweepInput.extend({
   plan: plan.optional(),
   preview: preview.optional(),

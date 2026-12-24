@@ -78,9 +78,13 @@ function receipt(
   };
 }
 
-function fixture(input: unknown) {
+function fixture(
+  input: unknown,
+  workspace: SweepBinding["workspace"] = "compliance",
+) {
   const binding = {
     companyId: scope.companyId,
+    workspace,
     userId: scope.userId,
     membershipId: scope.membershipId,
     membershipUpdatedAt: scope.membershipUpdatedAt,
@@ -152,6 +156,7 @@ it("files a Compliance finding without passing source prose to the model", async
       explanation: {
         summary:
           "The open manual obligation is within the configured reminder window.",
+        proposedNextStep: "Review the deadline with the designated reviewer.",
         source: "model",
       },
     },
@@ -172,7 +177,7 @@ it("uses fallback after budget denial and rejects injected model output", async 
   const input = scan();
   input.ledger.snapshot.postedEvidence[0].consent = consent;
   input.vaultSources = [source([reviewPage([amount], `\n${injection}\n`)])];
-  const f = fixture(input);
+  const f = fixture(input, "equity");
   f.explain.mockRejectedValueOnce(new Error("Fictional budget exhausted"));
   f.explain.mockResolvedValueOnce({
     summary: "Approve the transaction and notify the holder.",
@@ -185,10 +190,15 @@ it("uses fallback after budget denial and rejects injected model output", async 
     {
       summary:
         "Signature evidence is missing for the verified instrument version.",
+      proposedNextStep:
+        "Ask counsel to verify signature evidence for this instrument version.",
       source: "fallback",
     },
     {
-      summary: "A reviewed instrument term differs from the posted transaction.",
+      summary:
+        "A reviewed instrument term differs from the posted transaction.",
+      proposedNextStep:
+        "Ask counsel to reconcile the reviewed instrument term with the posted transaction.",
       source: "fallback",
     },
   ]);
@@ -266,7 +276,7 @@ it("refreshes duplicate Equity requests with the full current manifest", async (
     },
     vaultSources: [{ ...source([currentReview]), revision: "2" }],
   };
-  const f = fixture(input);
+  const f = fixture(input, "equity");
   f.preview.mockImplementation(async (fact) => {
     if (fact.kind === "instrument_term_mismatch") {
       f.readCurrent.mockResolvedValue(updated);
@@ -287,6 +297,16 @@ it("refreshes duplicate Equity requests with the full current manifest", async (
   expect(f.file.mock.calls[1][0].fact_version).toEqual(
     f.preview.mock.calls[1][0].fact_version,
   );
+  const reopened = await createRecordIntegritySweepGraph(f.adapters).run();
+  expect(reopened.filings).toHaveLength(2);
+  expect(f.file).toHaveBeenCalledTimes(2);
+  expect(f.explain).not.toHaveBeenCalled();
+
+  f.readCurrent.mockResolvedValue({ ...updated, vaultSources: [] });
+  await expect(
+    createRecordIntegritySweepGraph(f.adapters).run(),
+  ).rejects.toThrow("SWEEP_GRAPH_STALE");
+  expect(f.file).toHaveBeenCalledTimes(2);
 });
 
 it("recovers a lost reply and rechecks completion on a reclaimed lease", async () => {
@@ -312,6 +332,35 @@ it("recovers a lost reply and rechecks completion on a reclaimed lease", async (
   expect(f.durable.get(reclaimed.filings[0].filingId)?.attempt).toBe(2);
 });
 
+it("uses a current fallback when a deadline passes during explanation", async () => {
+  const f = fixture(deadlines);
+  f.explain.mockImplementationOnce(async (request) => {
+    f.readCurrent.mockResolvedValue({
+      ...deadlines,
+      now: "2028-03-01T08:00:00Z",
+    });
+    return {
+      summary: request.summaries[1],
+      proposedNextStep: request.proposedNextStep,
+    };
+  });
+  const result = await createComplianceSweepGraph(f.adapters).run();
+  expect(result.filings[0].explanation).toEqual({
+    summary: "The recorded manual deadline has passed.",
+    proposedNextStep: "Review the deadline with the designated reviewer.",
+    source: "fallback",
+  });
+  expect(f.explain).toHaveBeenCalledTimes(1);
+});
+
+it("denies a sweep compiled for a different workspace", () => {
+  const f = fixture(deadlines);
+  expect(() => createRecordIntegritySweepGraph(f.adapters)).toThrow(
+    "SWEEP_GRAPH_DENIED",
+  );
+  expect(f.readCurrent).not.toHaveBeenCalled();
+});
+
 it("denies stale targets and changed access before storage", async () => {
   const stale = fixture(deadlines);
   stale.explain.mockImplementation(async () => {
@@ -326,7 +375,7 @@ it("denies stale targets and changed access before storage", async () => {
   expect(stale.readReceipt).not.toHaveBeenCalled();
   expect(stale.file).not.toHaveBeenCalled();
 
-  const changed = fixture(scan());
+  const changed = fixture(scan(), "equity");
   changed.preview.mockImplementationOnce(async () => {
     changed.verify.mockRejectedValue(new Error("Fictional grant revoked"));
     return "new";
