@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T117-verify-job-claim |
 | Base | milestone/M3 |
 | Depends on | T30, T68, T77, T85, T107 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T58 review identified that T77 verifies active ownership but its public receipt omits the decision job attempt. A separately checked claim avoids a breaking change to T77.
 
 - in_progress — Add a service-only check of the exact claim, including attempt and lease expiry, without changing the job. T58 will verify it before dispatch.
+
+- in_review — PR #341 at 4913058. Hosted run 51670770382 passed. Independent review assigned. Round 1 verifies exact committed lease fields to microseconds for both sweep kinds and decision jobs.
