@@ -42,6 +42,8 @@ type SkillDependencies = Readonly<{
 }>;
 
 type Outcome = { result: Result; gaps?: readonly string[] };
+type Invoke = <T>(call: () => Promise<T>) => Promise<T>;
+type FailureSource = "returned" | "threw" | "access_check" | "aborted";
 
 type DispatchResult = {
   event: FinalEvent;
@@ -50,6 +52,11 @@ type DispatchResult = {
     call: AssistantSkillPlan["call"];
     result: Result;
     gaps: readonly string[];
+  };
+  failedAttempt?: {
+    tool: AssistantSkillPlan["call"]["tool"];
+    code: Failure["code"];
+    source: FailureSource;
   };
 };
 
@@ -85,10 +92,11 @@ async function ledgerResult(
     });
     if (draft.status !== "draft") return { result: failure("denied") };
     const shares = draft.capitalization;
+    if (!shares) return { result: missing(), gaps: draft.gaps };
     return {
       result: {
         kind: "record_draft",
-        ledger: shares && {
+        ledger: {
           question: { kind: shares.measure },
           value: shares.value,
           evidence: shares.citation,
@@ -121,6 +129,7 @@ async function vaultResult(
   grant: AgentRunGrant,
   readers: VaultAnswerReaders,
   signal: AbortSignal,
+  invoke: Invoke,
 ): Promise<Outcome> {
   const command = plan.request.command;
   if (command.task !== "vault_read") return { result: failure("denied") };
@@ -131,16 +140,18 @@ async function vaultResult(
   const answer = await answerVaultQuestion(
     {
       checkAccess: async (scope, pages, readSignal) => {
-        const receipt = await readers.checkAccess(scope, pages, readSignal);
+        const receipt = await invoke(() =>
+          readers.checkAccess(scope, pages, readSignal),
+        );
         currentVersions = new Map(
           pages.map(({ documentId, versionId }) => [documentId, versionId]),
         );
         return receipt;
       },
       search: (scope, query, budget, readSignal) =>
-        readers.search(scope, query, budget, readSignal),
+        invoke(() => readers.search(scope, query, budget, readSignal)),
       readPage: (scope, page, readSignal) =>
-        readers.readPage(scope, page, readSignal),
+        invoke(() => readers.readPage(scope, page, readSignal)),
     },
     grant,
     plan.call,
@@ -148,8 +159,7 @@ async function vaultResult(
   );
 
   // T24 emits this fixed outcome only after verifying a partial search.
-  const emptyPartial =
-    answer.original.length === 0 &&
+  const partial =
     answer.status === "incomplete" &&
     answer.message === "The document search was partial.";
 
@@ -158,38 +168,33 @@ async function vaultResult(
       vault: { grant, answer, currentVersions },
     });
     if (draft.status !== "draft") return { result: failure("denied") };
-    // T39 requires an excerpt to set partialSearch on a record draft.
-    if (emptyPartial) {
-      return {
-        result: partialRecord(),
-        gaps: [...draft.gaps, partialSearchGap],
-      };
-    }
     const documents = draft.documents;
-    const vault = documents ? projectVaultWireEvidence(documents) : null;
-    if (vault === undefined) return { result: missing() };
+    const gaps =
+      partial && documents?.coverage !== "partial"
+        ? [...draft.gaps, partialSearchGap]
+        : draft.gaps;
+    const vault = documents && projectVaultWireEvidence(documents);
+    // T39 requires an excerpt to set partialSearch on a record draft.
+    if (!vault) return { result: partial ? partialRecord() : missing(), gaps };
     return {
       result: {
         kind: "record_draft",
         ledger: null,
         vault,
-        partialSearch: documents?.coverage === "partial",
+        partialSearch: partial,
       },
-      gaps: draft.gaps,
+      gaps,
     };
   }
 
-  if (emptyPartial) {
-    return { result: partialRecord(), gaps: [partialSearchGap] };
-  }
   const vault = projectVaultWireEvidence(answer);
-  if (!vault) return { result: missing() };
-  return answer.status === "grounded"
-    ? { result: { kind: "vault_answer", vault } }
-    : {
-        result: { ...partialRecord(), vault },
-        gaps: [partialSearchGap],
-      };
+  if (partial) {
+    return {
+      result: vault ? { ...partialRecord(), vault } : partialRecord(),
+      gaps: [partialSearchGap],
+    };
+  }
+  return { result: vault ? { kind: "vault_answer", vault } : missing() };
 }
 
 function obligationsResult(
@@ -198,9 +203,16 @@ function obligationsResult(
   selection: NonNullable<AssistantSkillPlan["complianceSelection"]>,
 ): Result {
   if (read.kind === "gap") {
-    return read.reason === "missing_or_changed"
-      ? missing()
-      : failure(read.reason);
+    switch (read.reason) {
+      case "missing_or_changed":
+        return missing();
+      case "denied":
+      case "cancelled":
+      case "timeout":
+        return failure(read.reason);
+      default:
+        return failure("unavailable");
+    }
   }
   if (
     selection.kind === "exact" &&
@@ -246,19 +258,29 @@ async function execute(
   readers: AssistantSkillReaders | undefined,
   interpretFinancingOffline: SkillDependencies["interpretFinancingOffline"],
   signal: AbortSignal,
+  invoke: Invoke,
 ): Promise<Outcome> {
   const { readLedger, vaultReaders, readObligations } = readers ?? {};
   const { command, binding } = plan.request;
   switch (command.task) {
     case "equity_cap_table":
-      if (readLedger) return ledgerResult(plan, grant, readLedger, signal);
+      if (readLedger) {
+        return ledgerResult(
+          plan,
+          grant,
+          (scope, readSignal) => invoke(() => readLedger(scope, readSignal)),
+          signal,
+        );
+      }
       break;
     case "vault_read":
-      if (vaultReaders) return vaultResult(plan, grant, vaultReaders, signal);
+      if (vaultReaders) {
+        return vaultResult(plan, grant, vaultReaders, signal, invoke);
+      }
       break;
     case "compliance_obligations":
       if (readObligations && plan.complianceSelection) {
-        const read = await readObligations(plan.call, signal);
+        const read = await invoke(() => readObligations(plan.call, signal));
         return {
           result: obligationsResult(
             read,
@@ -271,7 +293,7 @@ async function execute(
     case "equity_simulation":
       if (interpretFinancingOffline) {
         const interpretOffline = (question: string) =>
-          interpretFinancingOffline(question, signal);
+          invoke(() => interpretFinancingOffline(question, signal));
         const draft = await proposeFinancing(
           grant,
           { grant, text: command.question },
@@ -294,10 +316,6 @@ async function execute(
   return { result: failure("unavailable") };
 }
 
-function failed(code: Failure["code"]): DispatchResult {
-  return { event: { type: "final", result: failure(code) } };
-}
-
 /** Dispatch a prepared selection once per graph step with live authority. */
 export async function runAssistantSkill(
   plan: AssistantSkillPlan,
@@ -310,13 +328,26 @@ export async function runAssistantSkill(
     !canRunAssistantSkill(plan, grant, proposedCall) ||
     (readers !== undefined && !matchesAssistantSkillReaders(plan, readers))
   ) {
-    return failed("denied");
+    return { event: { type: "final", result: failure("denied") } };
   }
+
+  let attempted = false;
+  let threw = false;
+  const attemptMetadata = (code: Failure["code"], source: FailureSource) =>
+    attempted ? { failedAttempt: { tool: plan.call.tool, code, source } } : {};
+  const failed = (
+    code: Failure["code"],
+    source: FailureSource,
+  ): DispatchResult => ({
+    event: { type: "final", result: failure(code) },
+    ...attemptMetadata(code, source),
+  });
 
   const parent = dependencies.signal;
   const timeout = AbortSignal.timeout(25_000);
   const signal = parent ? AbortSignal.any([parent, timeout]) : timeout;
-  const stopped = () => failed(parent?.aborted ? "cancelled" : "timeout");
+  const stopped = () =>
+    failed(parent?.aborted ? "cancelled" : "timeout", "aborted");
   if (signal.aborted) return stopped();
 
   const request = plan.request;
@@ -327,32 +358,57 @@ export async function runAssistantSkill(
     return allowed === true;
   };
 
-  async function run(): Promise<DispatchResult> {
-    if (!(await check())) return failed("denied");
+  const invoke: Invoke = async (call) => {
     signal.throwIfAborted();
-    const outcome = await execute(
-      plan,
-      grant,
-      readers,
-      interpretFinancingOffline,
-      signal,
-    );
-    if (!(await check())) return failed("denied");
-    signal.throwIfAborted();
-    if (outcome.result.kind === "failure") return failed(outcome.result.code);
+    attempted = true;
+    try {
+      return await call();
+    } catch (error) {
+      threw = true;
+      throw error;
+    }
+  };
 
-    const event: FinalEvent = { type: "final", result: outcome.result };
-    // Validate the complete result against T39 correlation and byte limits.
-    const valid = !!encodeAgentFrame(request, 1, event);
-    if (!valid) event.result = missing();
+  async function run(): Promise<DispatchResult> {
+    if (!(await check())) return failed("denied", "access_check");
+    let outcome: Outcome;
+    try {
+      outcome = await execute(
+        plan,
+        grant,
+        readers,
+        interpretFinancingOffline,
+        signal,
+        invoke,
+      );
+    } catch {
+      threw = true;
+      outcome = { result: failure("unavailable") };
+    }
+    if (!(await check())) return failed("denied", "access_check");
+    const { result, gaps } = outcome;
+    if (result.kind === "failure") {
+      return failed(result.code, threw ? "threw" : "returned");
+    }
+
+    const event: FinalEvent = { type: "final", result };
+    // Keep verified coverage and T25 gaps when the frame cannot carry evidence.
+    if (!encodeAgentFrame(request, 1, event)) {
+      const partial =
+        (result.kind === "incomplete" && result.reason === "partial_record") ||
+        (result.kind === "record_draft" && result.partialSearch);
+      event.result = partial ? partialRecord() : missing();
+    }
     return {
       event,
       history: {
         request,
         call: plan.call,
         result: event.result,
-        gaps: (valid && outcome.gaps) || [],
+        gaps: gaps ?? [],
       },
+      // T23–T25 can turn reader exceptions into incomplete outcomes.
+      ...(threw ? attemptMetadata("unavailable", "threw") : {}),
     };
   }
 
@@ -365,7 +421,7 @@ export async function runAssistantSkill(
     const result = await Promise.race([run(), aborted]);
     return signal.aborted ? stopped() : result;
   } catch {
-    return signal.aborted ? stopped() : failed("unavailable");
+    return signal.aborted ? stopped() : failed("unavailable", "access_check");
   } finally {
     signal.removeEventListener("abort", stop);
   }

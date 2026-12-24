@@ -1,14 +1,23 @@
 import {
+  agentWireLimits,
   encodeAgentFrame,
   encodeAgentRequest,
+  projectVaultWireEvidence,
   readAgentStream,
   type AgentWireEvent,
   type AgentWireRequest,
 } from "@opencharter/core";
 import { expect, it, vi } from "vitest";
 import { interpretFinancingQuestion } from "../../../../../apps/web/lib/equity/simulator-question.ts";
+import { answerVaultQuestion } from "../../skills/vault/answer.ts";
 import { runAssistantSkill } from "./dispatch.ts";
-import { fixture, id, ledgerReader, vaultReader } from "./fixtures.ts";
+import {
+  fixture,
+  id,
+  ledgerReader,
+  oversizedPartialVaultReader,
+  vaultReader,
+} from "./fixtures.ts";
 import { prepareAssistantSkill } from "./plan.ts";
 import { bindAssistantSkillReaders, type ObligationRead } from "./readers.ts";
 
@@ -166,6 +175,39 @@ it("pins the holder and drafts scoped capitalization", async () => {
   await verifyWire(summary.request, draft.event);
 });
 
+it.each(["answer", "record_summary"] as const)(
+  "reports missing evidence after a ledger revision change for %s",
+  async (output) => {
+    const { plan, request, grant, bindReaders } = prepared({
+      ...ledgerCommand,
+      output,
+    });
+    const { read } = ledgerReader();
+    const readLedger: typeof read = vi.fn(async (scope, signal) => {
+      const verified = await read(scope, signal);
+      return { ...verified, snapshot: { ...verified.snapshot, revision: "2" } };
+    });
+    const result = await runAssistantSkill(plan, grant, {
+      checkAccess: async () => true,
+      readers: bindReaders(() => ({ readLedger })),
+    });
+    expect(result.event.result).toEqual({
+      kind: "incomplete",
+      reason: "missing_evidence",
+    });
+    expect(result.history?.result).toEqual(result.event.result);
+    expect(result.history?.gaps).toEqual(
+      output === "answer"
+        ? []
+        : [
+            "No verified capitalization total for this selection.",
+            "No verified excerpts for the selected versions.",
+          ],
+    );
+    await verifyWire(request, result.event);
+  },
+);
+
 it.each([
   [false, "answer", "vault_answer"],
   [true, "answer", "incomplete"],
@@ -250,24 +292,88 @@ it.each(["answer", "record_summary"] as const)(
   },
 );
 
-it("reports missing evidence for a complete search with no hits", async () => {
-  const { readers, query } = vaultReader(false, true);
-  const { plan, request, grant, bindReaders } = prepared({
-    task: "vault_read",
-    question: query,
-    output: "answer",
-  });
-  const result = await runAssistantSkill(plan, grant, {
-    checkAccess: async () => true,
-    readers: bindReaders(() => ({ vaultReaders: readers })),
-  });
-  expect(result.event.result).toEqual({
-    kind: "incomplete",
-    reason: "missing_evidence",
-  });
-  expect(result.history?.gaps).toEqual([]);
-  await verifyWire(request, result.event);
-});
+it.each(["answer", "record_summary"] as const)(
+  "reports missing evidence for a complete search with no hits for %s",
+  async (output) => {
+    const { readers, query } = vaultReader(false, true);
+    const { plan, request, grant, bindReaders } = prepared({
+      task: "vault_read",
+      question: query,
+      output,
+    });
+    const result = await runAssistantSkill(plan, grant, {
+      checkAccess: async () => true,
+      readers: bindReaders(() => ({ vaultReaders: readers })),
+    });
+    expect(result.event.result).toEqual({
+      kind: "incomplete",
+      reason: "missing_evidence",
+    });
+    expect(result.history?.result).toEqual(result.event.result);
+    expect(result.history?.gaps).toEqual(
+      output === "answer"
+        ? []
+        : [
+            "No verified capitalization total for this selection.",
+            "No verified excerpts for the selected versions.",
+          ],
+    );
+    await verifyWire(request, result.event);
+  },
+);
+
+it.each(["answer", "record_summary"] as const)(
+  "preserves partial coverage when %s exceeds the T39 frame limit",
+  async (output) => {
+    const { readers, query } = oversizedPartialVaultReader();
+    const { plan, request, grant, bindReaders } = prepared({
+      task: "vault_read",
+      question: query,
+      output,
+    });
+    const answer = await answerVaultQuestion(readers, grant, plan.call);
+    expect(answer.message).toBe("The document search was partial.");
+    const vault = projectVaultWireEvidence(answer);
+    if (!vault) throw new Error("Expected valid oversized vault evidence");
+    expect(vault.reviewed).toHaveLength(128);
+    const oversized: AgentWireEvent = {
+      type: "final",
+      result:
+        output === "answer"
+          ? { kind: "incomplete", reason: "partial_record", vault }
+          : { kind: "record_draft", ledger: null, vault, partialSearch: true },
+    };
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({
+        version: 1,
+        binding: request.binding,
+        sequence: 1,
+        event: oversized,
+      }),
+    );
+    expect(bytes.length).toBeGreaterThan(agentWireLimits.frameBytes);
+    expect(encodeAgentFrame(request, 1, oversized)).toBeUndefined();
+
+    const result = await runAssistantSkill(plan, grant, {
+      checkAccess: async () => true,
+      readers: bindReaders(() => ({ vaultReaders: readers })),
+    });
+    expect(result.event.result).toEqual({
+      kind: "incomplete",
+      reason: "partial_record",
+    });
+    expect(result.history?.result).toEqual(result.event.result);
+    expect(result.history?.gaps).toEqual(
+      output === "answer"
+        ? ["The document search covered only part of the record."]
+        : [
+            "No verified capitalization total for this selection.",
+            "The document search covered only part of the record.",
+          ],
+    );
+    await verifyWire(request, result.event);
+  },
+);
 
 it("projects verified manual obligations", async () => {
   const { request, grant, plan, bindReaders } = prepared({
@@ -579,8 +685,113 @@ it("rejects substituted selections, grants and tool inputs", async () => {
   expect(invalid).toBeUndefined();
 });
 
+it("distinguishes a tool failure from a missing reader", async () => {
+  const { grant, plan, request, bindReaders } = prepared({
+    task: "compliance_obligations",
+    question: "Which obligations are open?",
+  });
+  const checkAccess = vi.fn(async () => true);
+  const readObligations = vi.fn(async (): Promise<ObligationRead> => ({
+    kind: "gap",
+    reason: "unavailable",
+  }));
+  const result = await runAssistantSkill(plan, grant, {
+    checkAccess,
+    readers: bindReaders(() => ({ readObligations })),
+  });
+  const event = {
+    type: "final",
+    result: { kind: "failure", code: "unavailable" },
+  } as const;
+  expect(result).toEqual({
+    event,
+    failedAttempt: {
+      tool: "read_obligations",
+      code: "unavailable",
+      source: "returned",
+    },
+  });
+  expect(readObligations).toHaveBeenCalledExactlyOnceWith(
+    plan.call,
+    expect.any(AbortSignal),
+  );
+  expect(checkAccess).toHaveBeenCalledTimes(2);
+  expect(await runAssistantSkill(plan, grant, { checkAccess })).toEqual({
+    event,
+  });
+  await verifyWire(request, result.event);
+});
+
+it.each([true, false])(
+  "sanitizes a reader exception with live access after the attempt=%s",
+  async (allowed) => {
+    const { grant, plan, request, bindReaders } = prepared({
+      task: "compliance_obligations",
+      question: "Which obligations are open?",
+    });
+    const checkAccess = vi.fn(async () => true).mockResolvedValueOnce(true);
+    checkAccess.mockResolvedValueOnce(allowed);
+    const readObligations = vi.fn(async () => {
+      throw new Error("Fictional private reader error");
+    });
+    const result = await runAssistantSkill(plan, grant, {
+      checkAccess,
+      readers: bindReaders(() => ({ readObligations })),
+    });
+    const code = allowed ? "unavailable" : "denied";
+    expect(result).toEqual({
+      event: { type: "final", result: { kind: "failure", code } },
+      failedAttempt: {
+        tool: "read_obligations",
+        code,
+        source: allowed ? "threw" : "access_check",
+      },
+    });
+    expect(checkAccess).toHaveBeenCalledTimes(2);
+    await verifyWire(request, result.event);
+  },
+);
+
+it("records a reader exception behind an incomplete summary", async () => {
+  const { grant, plan, request, bindReaders } = prepared({
+    ...ledgerCommand,
+    output: "record_summary",
+  });
+  const checkAccess = vi.fn(async () => true);
+  const result = await runAssistantSkill(plan, grant, {
+    checkAccess,
+    readers: bindReaders(() => ({
+      readLedger: async () => {
+        throw new Error("Fictional private ledger error");
+      },
+    })),
+  });
+  expect(result).toEqual({
+    event: {
+      type: "final",
+      result: { kind: "incomplete", reason: "missing_evidence" },
+    },
+    history: {
+      request,
+      call: plan.call,
+      result: { kind: "incomplete", reason: "missing_evidence" },
+      gaps: [
+        "No verified capitalization total for this selection.",
+        "No verified excerpts for the selected versions.",
+      ],
+    },
+    failedAttempt: {
+      tool: "read_cap_table",
+      code: "unavailable",
+      source: "threw",
+    },
+  });
+  expect(checkAccess).toHaveBeenCalledTimes(2);
+  await verifyWire(request, result.event);
+});
+
 it("withholds the whole result after live access loss", async () => {
-  const { grant, plan, bindReaders } = prepared(ledgerCommand);
+  const { grant, plan, request, bindReaders } = prepared(ledgerCommand);
   const { read } = ledgerReader();
   const checkAccess = vi
     .fn(async () => true)
@@ -592,12 +803,34 @@ it("withholds the whole result after live access loss", async () => {
   });
   expect(result).toEqual({
     event: { type: "final", result: { kind: "failure", code: "denied" } },
+    failedAttempt: {
+      tool: "read_cap_table",
+      code: "denied",
+      source: "access_check",
+    },
   });
   expect(read).toHaveBeenCalledTimes(1);
+  await verifyWire(request, result.event);
+});
+
+it("records no attempt when cancelled before the read", async () => {
+  const { grant, plan, bindReaders } = prepared(ledgerCommand);
+  const { read } = ledgerReader();
+  const checkAccess = vi.fn(async () => true);
+  const result = await runAssistantSkill(plan, grant, {
+    checkAccess,
+    readers: bindReaders(() => ({ readLedger: read })),
+    signal: AbortSignal.abort(),
+  });
+  expect(result).toEqual({
+    event: { type: "final", result: { kind: "failure", code: "cancelled" } },
+  });
+  expect(checkAccess).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
 });
 
 it("cancels a pending read and never releases late evidence", async () => {
-  const { grant, plan, bindReaders } = prepared(ledgerCommand);
+  const { grant, plan, request, bindReaders } = prepared(ledgerCommand);
   const controller = new AbortController();
   const { read } = ledgerReader();
   let finish = () => {};
@@ -621,10 +854,17 @@ it("cancels a pending read and never releases late evidence", async () => {
   });
   const signal = await started;
   controller.abort();
-  expect(await pending).toEqual({
+  const result = await pending;
+  expect(result).toEqual({
     event: { type: "final", result: { kind: "failure", code: "cancelled" } },
+    failedAttempt: {
+      tool: "read_cap_table",
+      code: "cancelled",
+      source: "aborted",
+    },
   });
   expect(signal?.aborted).toBe(true);
+  await verifyWire(request, result.event);
   finish();
   expect(checkAccess).toHaveBeenCalledTimes(1);
 });

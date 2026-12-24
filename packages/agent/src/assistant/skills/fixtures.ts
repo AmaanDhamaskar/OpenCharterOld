@@ -213,3 +213,67 @@ export function vaultReader(partial = false, empty = false) {
   };
   return { readers, source, query, target };
 }
+
+export function oversizedPartialVaultReader() {
+  const { readers, query, target } = vaultReader(true);
+  const title = "📄".repeat(255);
+  const quote = "Fee term";
+  const line = quote + "\n";
+  const pageText = line.repeat(128);
+  const scope = { ...identity, workspace: "equity" };
+  const proposals = Array.from({ length: 128 }, (_, index) => {
+    const start = index * line.length;
+    return {
+      field: "party",
+      value: quote,
+      source: { page: target.page, start, end: start + quote.length, quote },
+    };
+  });
+  readers.search.mockResolvedValue({
+    scope,
+    query,
+    partial: true,
+    window: {
+      companyId,
+      userId,
+      afterDocumentId: null,
+      nextAfterDocumentId: null,
+      results: [
+        {
+          title,
+          source: { ...target, start: 0, end: pageText.length },
+          snippet: quote,
+          snippetStart: 0,
+          score: 1,
+        },
+      ],
+    },
+  });
+  readers.readPage.mockResolvedValue({
+    scope,
+    workspace: scope.workspace,
+    privileged: false,
+    sealed: false,
+    review: {
+      companyId,
+      userId,
+      ...target,
+      isCurrent: true,
+      hasPdf: false,
+      status: "ready",
+      pageCount: 2,
+      pageText,
+      proposalCount: proposals.length,
+      proposals,
+      decisions: proposals.map(({ value }, proposalIndex) => ({
+        decisionId: id(100 + proposalIndex),
+        proposalIndex,
+        actorId: id(9),
+        action: "confirm",
+        createdAt: "2026-12-01T00:00:00Z",
+        reviewedValue: value,
+      })),
+    },
+  });
+  return { readers, query };
+}

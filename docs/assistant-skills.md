@@ -31,19 +31,26 @@ when using a stored result in a later step.
 
 Ledger and vault record summaries use T25 with evidence from the single active
 grant. T24 verifies the current audited pages and T39 projects the exact displayed
-spans and review decisions. Partial vault answers and summaries carry any
-verified excerpts. When a verified partial search finds zero excerpts, both
-outputs return `incomplete/partial_record` and record the search coverage gap
-for history. T39 requires an excerpt in a partial record draft. Partial
-obligation coverage also yields an incomplete status. Render copied titles,
-labels and quotes as escaped text. The financing draft uses T25 with the trusted
-offline M2 interpreter supplied by the caller. It returns editable terms with
+spans and review decisions. Partial vault answers and summaries carry verified
+excerpts that fit within the T39 frame. Both outputs return `incomplete/partial_record` and retain the
+coverage gap for history when a verified partial search finds zero excerpts
+or the frame cannot carry them. A changed ledger revision or a complete vault
+search without excerpts yields `incomplete/missing_evidence` and retains any
+T25 summary gaps for history. Partial obligation coverage also yields an
+incomplete status. Render copied titles, labels and quotes as escaped text.
+The financing draft uses T25 with the trusted offline M2 interpreter supplied
+by the caller. It returns editable terms with
 mandatory user confirmation before calculation. [Agent drafts](agent-drafts.md)
 
-The returned final event is checked with the T39 encoder. The result also carries
-the validated request, tool input, final result and any summary gap markers for
-T28's encrypted history. Keep that history data on the server and protect it with
-the existing journal. T28 owns graph execution, model choices and streaming.
+The returned final event is checked with the T39 encoder. Answers, drafts and
+incomplete results also carry the validated request, tool input, final result
+and any summary gap markers for T28's encrypted history. A failed attempt also carries the tool name, fixed
+failure code and whether the tool returned the failure, threw, was interrupted
+or was followed by a failed live access check. This metadata appears only after
+a trusted adapter starts. It carries no call arguments, evidence or exception
+details. An adapter exception can accompany an incomplete result with T25
+gaps. Keep this metadata on the server and use the existing journal with its
+live authority checks. T28 owns graph execution, model choices and streaming.
 
 There are no new settings, dependencies or licences. The skills use Node.js 24
 and existing OpenCharter packages under AGPL-3.0-or-later. Existing schema
