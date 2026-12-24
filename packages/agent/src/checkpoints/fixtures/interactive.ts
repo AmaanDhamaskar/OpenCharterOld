@@ -6,7 +6,12 @@ import type { JournalCheckpointSaver } from "../saver.ts";
 
 const state = z.strictObject({
   topic: z.string(),
-  detail: z.strictObject({ note: z.string() }).optional(),
+  detail: z
+    .strictObject({
+      note: z.string(),
+      samples: z.array(z.unknown()).optional(),
+    })
+    .optional(),
   summary: z.string().optional(),
   approved: z.boolean().optional(),
 });

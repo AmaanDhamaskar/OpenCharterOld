@@ -13,6 +13,7 @@ import type { z } from "zod";
 import { runWithAgentPrivacy } from "../privacy/runtime.ts";
 import {
   checkpointIdSchema,
+  checkpointRecord,
   getInterruptId,
   type GraphData,
   graphFormat,
@@ -184,8 +185,9 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
     input: unknown,
     schema: z.ZodType<Input>,
     data: GraphData,
+    runId: string,
   ): Input {
-    return graphFormat(data).snapshotInput(input, schema);
+    return graphFormat(data).snapshotInput(input, schema, runId);
   }
 
   invocationConfig(): InvocationConfig {
@@ -432,16 +434,7 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
   ): Promise<RunnableConfig> {
     const parent = this.#address(config) ?? null;
     const item = await this.#append(
-      {
-        version: 1,
-        position: 0,
-        kind: "checkpoint",
-        thread: this.#runId,
-        namespace: "",
-        parent,
-        checkpoint,
-        metadata,
-      },
+      checkpointRecord(this.#runId, parent, checkpoint, metadata),
       (item) => {
         if (
           item.kind !== "checkpoint" ||

@@ -177,6 +177,7 @@ export function createInteractiveCheckpointInvoker<
           input,
           inputSchema,
           data,
+          binding.runId,
         );
       } catch {
         invalid();

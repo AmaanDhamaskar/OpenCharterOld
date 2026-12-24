@@ -585,6 +585,7 @@ async function invocationFixture() {
   const summary = vi.fn();
   const modelCalled = vi.fn();
   const beforeModel = vi.fn(async () => {});
+  const compile = vi.fn(compileCheckpointFixture);
   const verifyDecision = vi.fn(async () => true);
   const own: () => ExclusiveRunInvocation<AgentJournalSession> =
     () => async (binding, _signal, work) => {
@@ -614,7 +615,7 @@ async function invocationFixture() {
       data: checkpointGraphData,
       inputSchema: checkpointInputSchema,
       compile: (saver, context) =>
-        compileCheckpointFixture(saver, summary, modelCalled, async () => {
+        compile(saver, summary, modelCalled, async () => {
           await context.verify();
           await beforeModel();
           await context.verify();
@@ -637,6 +638,7 @@ async function invocationFixture() {
     acquire,
     active,
     beforeModel,
+    compile,
     modelCalled,
     pause,
     signal,
@@ -674,6 +676,70 @@ describe("exclusive encrypted checkpoint invocation", () => {
     }
     expect(getter).not.toHaveBeenCalled();
     expect(f.acquire).not.toHaveBeenCalled();
+    expect(f.rows).toHaveLength(0);
+  });
+
+  it("checks UTF-8 bytes for the full initial checkpoint", async () => {
+    const f = await invocationFixture();
+    const worker = f.worker();
+    const topic = "\0".repeat(8192);
+    const nearLimit = { topic, detail: { note: "\0".repeat(2725) } };
+
+    expect(Buffer.byteLength(JSON.stringify(nearLimit))).toBe(
+      MAX_RECORD_BYTES - 1,
+    );
+    expect(() => worker.start(nearLimit, f.signal)).toThrow(
+      "AGENT_CHECKPOINT_INVOCATION_INVALID",
+    );
+    expect(f.acquire).not.toHaveBeenCalled();
+    expect(f.compile).not.toHaveBeenCalled();
+    expect(f.summary).not.toHaveBeenCalled();
+    expect(f.modelCalled).not.toHaveBeenCalled();
+    expect(f.verifyDecision).not.toHaveBeenCalled();
+    expect(f.rows).toHaveLength(0);
+
+    const bounded = { topic, detail: { note: "\0".repeat(2500) } };
+    await expect(worker.start(bounded, f.signal)).resolves.toMatchObject({
+      ...bounded,
+      __interrupt__: [{ value: { proposal: "synthetic draft" } }],
+    });
+    const { records } = await f.bind().read();
+    const bytes = Buffer.byteLength(records[0]);
+    expect(bytes).toBeLessThan(MAX_RECORD_BYTES);
+    expect(JSON.parse(records[0])).toMatchObject({
+      checkpoint: { channel_values: { __start__: bounded } },
+    });
+
+    // One more encoded byte than the limit, using the actual record overhead.
+    const note = bounded.detail.note + "x".repeat(MAX_RECORD_BYTES - bytes + 1);
+    expect(() => worker.start({ topic, detail: { note } }, f.signal)).toThrow(
+      "AGENT_CHECKPOINT_INVOCATION_INVALID",
+    );
+    expect(f.acquire).toHaveBeenCalledTimes(1);
+    expect(f.compile).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts initial checkpoint fields toward structural limits", async () => {
+    const f = await invocationFixture();
+    const worker = f.worker();
+    // Each sample fits the plain-data bounds before adding the checkpoint.
+    let deep: unknown[] = [];
+    for (let level = 0; level < 12; level++) deep = [deep];
+    const dense = Array.from({ length: 32 }, () =>
+      Array<boolean>(126).fill(false),
+    );
+    dense.push(Array<boolean>(20).fill(false));
+
+    for (const samples of [deep, dense]) {
+      expect(() =>
+        worker.start(
+          { ...input, detail: { note: "synthetic", samples } },
+          f.signal,
+        ),
+      ).toThrow("AGENT_CHECKPOINT_INVOCATION_INVALID");
+    }
+    expect(f.acquire).not.toHaveBeenCalled();
+    expect(f.compile).not.toHaveBeenCalled();
     expect(f.rows).toHaveLength(0);
   });
 

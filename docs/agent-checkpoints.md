@@ -10,9 +10,11 @@ capabilities from current authority for each invocation and check them at use. P
 bearers or callbacks in graph state. The saver uses synchronous durability and
 authenticates the full journal prefix before using its bounded plain data.
 
-- `start(input, signal)` copies bounded plain input and checks the input and
-  channel schemas before acquiring ownership. Use strict, non-transforming
-  schemas. Initial dispatch requires an empty checkpoint history.
+- `start(input, signal)` copies plain input and checks the input and channel
+  schemas before acquiring ownership. It checks byte size, depth and node
+  count with the input inside the full initial checkpoint record. Use strict,
+  non-transforming schemas. Initial dispatch requires an empty checkpoint
+  history.
 - `recover(signal)` continues the authenticated current checkpoint with null
   input when its graph step still needs work or advancement. It requires
   exclusive ownership and current authority. An empty history, a completed
