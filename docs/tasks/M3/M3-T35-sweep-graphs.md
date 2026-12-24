@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #320 at 2f01fbc. Hosted run 51597138952 passed. Independent review assigned. Verify restart, dismissal and duplicate refresh, metering identity, T95 evidence and trusted wording.
 
 - changes_requested — Round 1 on PR #320. Saved dispositions go stale. Recovery needs durable filing IDs and notes. Cover schema-valid wording substitution.
+
+- changes_requested — Fix 1 assigned at 2f01fbc. Recheck T32 before model dispatch. Bind recovered results durably and idempotently through shared encrypted history. Preserve T66 limits and test both schema-valid substitutions.
