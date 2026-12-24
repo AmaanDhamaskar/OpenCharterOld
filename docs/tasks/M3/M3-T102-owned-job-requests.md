@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T102-owned-job-requests |
 | Base | milestone/M3 |
 | Depends on | T55, T78, T84 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #323. Require canonical T08 envelopes and a regression for outstanding writes on callback return.
 
 - changes_requested — Fix 1 assigned at a549e2d. Validate append and reply encodings and withhold terminal settlement while an append remains ambiguous. Add both denial regressions.
+
+- in_review — PR #323 at 43b1383. Hosted run 51609879761 passed. Independent review assigned. Round 2 covers the full guard, canonical T08 envelopes and deliberate interruption before append confirmation.
