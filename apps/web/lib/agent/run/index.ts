@@ -231,6 +231,57 @@ function validateReceipt(value: unknown, run: InteractiveRun) {
   return receipt;
 }
 
+async function readRun(
+  session: Session,
+  run: InteractiveRun,
+  runId: string,
+  activity: RunActivity,
+  expectedCreatedAt?: string,
+) {
+  requireLiveSession(session, activity);
+  const response = await requestAgentRunJson(
+    session,
+    "/rest/v1/rpc/read_agent_run",
+    activity,
+    JSON.stringify({ ...rpcScope(run), p_run_id: runId }),
+  );
+  requireLiveSession(session, activity);
+  const receipt = validateReceipt(response, run);
+  if (
+    receipt.run_id !== runId ||
+    (expectedCreatedAt !== undefined &&
+      receipt.created_at !== expectedCreatedAt)
+  ) {
+    throw new AgentRunError("unavailable");
+  }
+  return receipt;
+}
+
+/** Confirm that an existing run can release its result under this session. */
+export async function readReleasedAgentRun(
+  session: Session,
+  run: InteractiveRun,
+  runId: string,
+  activity: RunActivity,
+  expectedCreatedAt?: string,
+) {
+  const { status, created_at } = await readRun(
+    session,
+    run,
+    runId,
+    activity,
+    expectedCreatedAt,
+  );
+  // A closure proposal can wait at the durable human checkpoint.
+  if (
+    status !== "succeeded" &&
+    !(run.task === "compliance_close" && status === "running")
+  ) {
+    throw new AgentRunError("forbidden");
+  }
+  return created_at;
+}
+
 function confirmIdentity(receipt: Receipt, original: Receipt) {
   if (
     receipt.run_id !== original.run_id ||
@@ -339,23 +390,14 @@ export function registerInteractiveAgentRun(
       issued = await createRun();
     }
 
-    const readBody = JSON.stringify({ ...scope, p_run_id: issued.run_id });
-    async function readRun(currentActivity: RunActivity) {
-      requireLiveSession(session, currentActivity);
-      const response = await requestAgentRunJson(
-        session,
-        "/rest/v1/rpc/read_agent_run",
-        currentActivity,
-        readBody,
-      );
-      requireLiveSession(session, currentActivity);
-      const receipt = validateReceipt(response, run);
-      confirmIdentity(receipt, issued);
-      return receipt;
-    }
-
     await confirmLiveGrant(activity);
-    const durable = await readRun(activity);
+    const durable = await readRun(
+      session,
+      run,
+      issued.run_id,
+      activity,
+      issued.created_at,
+    );
     requireActive(durable);
     // Lookup proves durability. Exact replay also checks the request ID
     // mapping, which is absent from the T07 lookup receipt.
@@ -393,15 +435,13 @@ export function registerInteractiveAgentRun(
             throw new AgentRunError("forbidden");
 
           await confirmLiveGrant(finalActivity);
-          const { status } = await readRun(finalActivity);
-          // A closure proposal may have released its invocation while it
-          // waits at the durable human checkpoint.
-          if (
-            status !== "succeeded" &&
-            !(run.task === "compliance_close" && status === "running")
-          ) {
-            throw new AgentRunError("forbidden");
-          }
+          await readReleasedAgentRun(
+            session,
+            run,
+            issued.run_id,
+            finalActivity,
+            issued.created_at,
+          );
           return true as const;
         });
       },
