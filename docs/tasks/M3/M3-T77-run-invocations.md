@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T77-run-invocations |
 | Base | milestone/M3 |
 | Depends on | T07, T08, T30, T68 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #293. A failed or cancelled run can strand a committed sibling receipt. Direct RLS and separate transaction tests are missing.
 
 - changes_requested — Fix 1 assigned at 1a49e74. Guard terminal transitions, prove sibling recovery and exercise RLS under rollback-only grants. Include the separate-connection race in the existing disposable scripts/db harness and hosted job, preserving earlier cases. Migration 04651 is unpublished on the milestone. Do not edit earlier migrations.
+
+- in_review — PR #293 at a8ddd25. Hosted run 51511615626 passed. Independent review assigned. Round 2 verifies sibling recovery, RLS behavior and committed ownership across connections.
