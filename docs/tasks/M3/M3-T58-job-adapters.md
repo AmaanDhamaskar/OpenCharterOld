@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #340 at 64bc88c. Hosted run 51666384466 passed. Independent review assigned. Round 1 checks encrypted recovery, metering, authority and restricted decision handoff under T78.
 
 - changes_requested — Round 1 on PR #340. Fix 1 queued. Check the decision attempt and exact lease expiry for both job kinds before dispatch and bound stalled callbacks without early release.
+
+- changes_requested — Fix 1 waits for M3-T117. T77 does not return a job attempt and caps the returned expiry. Use T117 before dispatch, then bound stalled callbacks without releasing an active owner.
