@@ -27,6 +27,7 @@ type Receipt = {
   expires_at: string;
 };
 
+type Owner = { fence: string; token: string | undefined; grant: Receipt };
 type Operation = "acquire" | "verify" | "release" | "finish";
 const procedures = new Map<string, Operation>([
   ["/rest/v1/rpc/acquire_agent_invocation", "acquire"],
@@ -42,9 +43,7 @@ export function invocationDatabase(
 ) {
   const calls: { operation: Operation; args: Args }[] = [];
   const jobs = new Map<string, { token: string; expiry: number }>();
-  let owner:
-    | { fence: string; token: string | undefined; grant: Receipt }
-    | undefined;
+  let owner: Owner | undefined;
   const state = {
     calls,
     jobs,

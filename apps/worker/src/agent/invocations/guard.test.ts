@@ -348,10 +348,10 @@ it.each(["release", "finish"] as const)(
       } else send();
     };
     const work = vi.fn(async () => "completed");
+    const worker = f.worker();
+    const status = cleanup === "finish" ? "succeeded" : undefined;
     await expect(
-      f.worker().interactive(session, f.signal, work, () =>
-        cleanup === "finish" ? "succeeded" : undefined,
-      ),
+      worker.interactive(session, f.signal, work, () => status),
     ).rejects.toThrow(unavailable);
     expect(work).toHaveBeenCalledTimes(1);
     expect(

@@ -625,13 +625,14 @@ async function invocationFixture(useDatabaseOwner = false) {
       }
     };
 
+  const exclusive = () =>
+    useDatabaseOwner ? store.invocationGuard().interactive : own();
+
   const worker = (binding = session) =>
     createInteractiveCheckpointInvoker({
       journal: store.newJournal(),
       session: binding,
-      exclusive: useDatabaseOwner
-        ? store.invocationGuard().interactive
-        : own(),
+      exclusive: exclusive(),
       data: checkpointGraphData,
       inputSchema: checkpointInputSchema,
       compile: (saver, context) =>
