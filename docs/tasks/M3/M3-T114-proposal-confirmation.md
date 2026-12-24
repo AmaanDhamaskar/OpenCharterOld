@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T114-proposal-confirmation |
 | Base | milestone/M3 |
 | Depends on | T13, T14, T76, T77, T91, T100, T107, T116 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T116. Run migration 05155 before 05160. T114 confirms an existing proposal separately.
 
 - in_progress — Implement migration 05160 for the original proposer to verify a committed pending proposal. Preserve admin decision and worker execution boundaries.
+
+- in_review — PR #336 at a77631e. Hosted run 51647424067 passed. Independent review assigned. Check proposer-only confirmation, active run, root request, pending status, exact versions and timestamp precision.
