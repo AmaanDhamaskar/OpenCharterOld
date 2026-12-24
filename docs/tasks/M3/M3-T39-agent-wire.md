@@ -123,3 +123,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 11 on PR #276. The codec accepts a confirmed value that could not be derived from its reviewed source quote.
 
 - changes_requested — Task rewritten after round 11 under protocol §4.5. I reviewed PR #276 at 469c8f4 and traced M1’s extraction, scalar normalization, decision and replay checks. The term schema alone cannot establish that a confirmation agrees with the original. Consolidate the quote and review rules below. This supersedes any prior positive fixture with invalid synthetic terms. Queued for the next executor.
+
+- changes_requested — Rewritten task assigned at 469c8f4 to verify reviewed quotes and derive exact confirmed values under M1 rules. Keep previous coverage and distinguish checks requiring a complete page.
