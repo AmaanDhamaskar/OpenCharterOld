@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Verify the real T78 guard and committed T77 state for interactive and job-backed release and finish, including rollback preferences. Keep the test local to the disposable gateway.
 
 - in_review — PR #309 at 1842379. Hosted run 51564623543 passed. Independent review assigned. Verify disposable credentials, actual guard calls, independent state checks and ignored rollback preferences.
+
+- in_review — APPROVE. Hosted run 51564623543 passed. Round 1 approved. Four independent rollback-preference probes and both production guard paths confirmed durable outcomes. Verify each deployment before opting in.
