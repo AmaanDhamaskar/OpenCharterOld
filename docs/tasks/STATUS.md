@@ -379,6 +379,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T80](M3/M3-T80-closure-proposer.md) | Confirm trusted closure proposals in the private worker | done | `task/M3-T80-closure-proposer` | 2 | PR #294 squash-merged at 4d02754. Round 2 approved. Confirmed exact T13 receipt on independent connections. Fractional metadata is allowed, ambiguous identity and evidence denial stop submission. T77 verifies the original session. |
 | [M3-T81](M3/M3-T81-assistant-skills.md) | Map interactive requests to grounded skill results | todo | `task/M3-T81-assistant-skills` | 0 | Split the deterministic skill dispatcher from T28. T28 still owns grant derivation, bounded graph execution, model intent checks, history and streaming. |
 | [M3-T82](M3/M3-T82-web-agent-run.md) | Register and confirm the exact interactive run on the web server | todo | `task/M3-T82-web-agent-run` | 0 | Split authenticated registration from T41 transport. T39 requires a run ID before the private request is encoded. |
+| [M3-T83](M3/M3-T83-sweep-job-authority.md) | Bind sweep jobs to the exact active enrollment | todo | `task/M3-T83-sweep-job-authority` | 0 | T30 checks the admin grant but predates schedule versions. Separate lease enforcement from T31 dispatch so pause and re-enrollment invalidate queued and running work. |
 
 ## Local verification environment
 

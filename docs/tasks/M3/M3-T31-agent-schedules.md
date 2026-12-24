@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T31-agent-schedules |
 | Base | milestone/M3 |
-| Depends on | T30, T68, T71 |
+| Depends on | T30, T68, T71, T83 |
 | Requirements | AG-3, AG-6, AG-9, AG-10 |
 | Security-sensitive | yes |
 
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T68. The user session may end before the worker resumes. A committed decision must be recoverable independently of the browser. Keep the effect behind the exact T15 approval.
 
 - todo — Also depends on M3-T71. Separate schedule control and RLS from dispatch so the authority model receives its own review.
+
+- todo — Also depends on M3-T83. Use the T83 private producer for every scheduled run. T31 owns bounded selection, idempotence, due times and tick registration. Preserve T71 lock order and handle invalid candidates without starving other tenants.
