@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T73-sweep-races |
 | Base | milestone/M3 |
 | Depends on | T67, T72, T87 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T87. Use the same verified local image and keep T87 preflight checks when adding the seventh race suite.
 
 - in_progress — Verify event, due tick and first-claim races with synchronized transactions, including active attempts, pause and revocation. Preserve T87 image setup and all existing checks.
+
+- in_review — PR #312 at 53fb376. Hosted run 51570216781 passed. Independent review assigned. Check real barriers, exact database postconditions and ACL and RLS denials for the private test fixture.
