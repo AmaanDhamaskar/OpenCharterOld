@@ -34,7 +34,7 @@ test("renders exact ledger fractions, basis and replay references", async ({
   await expect(result.locator("a, img, script")).toHaveCount(0);
 
   const line = result.getByRole("button", {
-    name: "Example stock issuance · Revision 9007199254740994, line 8",
+    name: "ID · Example stock issuance · Revision 9007199254740994, line 8",
   });
   await page.keyboard.press("Tab");
   await expect(line).toBeFocused();
@@ -50,19 +50,46 @@ test("renders exact ledger fractions, basis and replay references", async ({
   });
 });
 
-for (const [name, heading] of [
-  ["invisibleBasis", "Capitalization answer"],
-  ["invisibleBasisDraft", "Record summary"],
+for (const [name, heading, basisId, label] of [
+  [
+    "invisibleBasis",
+    "Capitalization answer",
+    "\u00a0",
+    "ID code points (U+00A0)",
+  ],
+  [
+    "invisibleBasisDraft",
+    "Record summary",
+    "\u00a0",
+    "ID code points (U+00A0)",
+  ],
+  [
+    "literalBasis",
+    "Capitalization answer",
+    "ID code points (U+00A0)",
+    "ID · ID code points (U+00A0)",
+  ],
+  [
+    "mixedBasisDraft",
+    "Record summary",
+    "A\u200bB",
+    "ID code points (U+0041 U+200B U+0042)",
+  ],
+  [
+    "spacedBasis",
+    "Capitalization answer",
+    " A  B ",
+    "ID code points (U+0020 U+0041 U+0020 U+0020 U+0042 U+0020)",
+  ],
 ]) {
-  test(`identifies an invisible ledger basis in ${heading}`, async ({
-    page,
-  }) => {
+  test(`identifies the exact ledger basis in ${name}`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto(`${fixture(name)}&readonly`);
     const result = page.getByRole("article", { name: heading });
-    const basis = "Common-equivalent shares · Class ID code points (U+00A0)";
-    const line = "ID code points (U+00A0) · Revision 9007199254740994, line 8";
-    const longLine = `${"o".repeat(256)} · Revision 9007199254740994, line 9`;
+    const basis = `Common-equivalent shares · Class ${label}`;
+    const line = `${label} · Revision 9007199254740994, line 8`;
+    const longId = "o".repeat(256);
+    const longLine = `ID · ${longId} · Revision 9007199254740994, line 9`;
 
     await expect(result.getByText(basis, { exact: true })).toBeVisible();
     await expect(result.getByText(line, { exact: true })).toBeVisible();
@@ -88,7 +115,7 @@ for (const [name, heading] of [
       revision: "9223372036854775807",
       asOf: "2027-01-14",
       rowId: hostile,
-      ocfId: "\u00a0",
+      ocfId: basisId,
       postedRevision: "9007199254740994",
       position: 8,
     });
@@ -126,10 +153,14 @@ test("opens the exact sparse span and shows reviewed values", async ({
   ).toBeVisible();
   await expect(result.locator("a, img, script, iframe")).toHaveCount(0);
 
+  const versionLabel = `${hostile} · Document version`;
+  const sparseLocation = "Page 17 · Offset 30–32";
+  const sparseSource = `${versionLabel} ${id(2)} · ${sparseLocation}`;
+  const duplicateSource = `${versionLabel} ${id(13)} · ${sparseLocation}`;
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(
-    result.getByRole("button", { name: `${hostile} · Page 17 · Offset 30–32` }),
+    result.getByRole("button", { name: sparseSource, exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Space");
   await expectCitation(page, {
@@ -141,7 +172,20 @@ test("opens the exact sparse span and shows reviewed values", async ({
     end: 32,
   });
 
-  await result.getByRole("button", { name: /Page 1 · Offset 3–15$/u }).click();
+  await result
+    .getByRole("button", { name: duplicateSource, exact: true })
+    .press("Enter");
+  await expectCitation(page, {
+    kind: "document_span",
+    documentId: id(12),
+    versionId: id(13),
+    page: 17,
+    start: 30,
+    end: 32,
+  });
+
+  const reviewed = `${versionLabel} ${id(2)} · Page 1 · Offset 3–15`;
+  await result.getByRole("button", { name: reviewed, exact: true }).click();
   await expectCitation(page, {
     kind: "document_span",
     documentId: id(1),
@@ -150,6 +194,16 @@ test("opens the exact sparse span and shows reviewed values", async ({
     start: 3,
     end: 15,
   });
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`${fixture("vault")}&readonly`);
+  for (const name of [sparseSource, duplicateSource, reviewed]) {
+    await expect(result.getByText(name, { exact: true })).toBeVisible();
+  }
+  await expect(result.getByRole("button")).toHaveCount(0);
+  await expect(result.getByRole("link")).toHaveCount(0);
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBe(320);
 });
 
 test("identifies document versions when stored titles are invisible", async ({
@@ -209,10 +263,20 @@ test("shows obligation status and opens the exact revision", async ({
   await expect(result.getByText("Open · Due 14 Jan 2027")).toBeVisible();
   await expect(result.getByText("Completed · Due 14 Jan 2027")).toBeVisible();
   await expect(result.locator("a, img, script")).toHaveCount(0);
-  await result.getByRole("button", { name: `${hostile} · Revision 7` }).click();
+  const source = `${hostile} · Obligation ${id(6)} · Revision 7`;
+  const duplicateSource = `${hostile} · Obligation ${id(14)} · Revision 7`;
+  await result.getByRole("button", { name: source, exact: true }).click();
   await expectCitation(page, {
     kind: "obligation",
     obligationId: id(6),
+    revision: 7,
+  });
+  await result
+    .getByRole("button", { name: duplicateSource, exact: true })
+    .press("Enter");
+  await expectCitation(page, {
+    kind: "obligation",
+    obligationId: id(14),
     revision: 7,
   });
 
@@ -225,7 +289,9 @@ test("shows obligation status and opens the exact revision", async ({
   });
 
   await page.goto(`${fixture("obligations")}&readonly`);
-  await expect(result.getByText(invisibleTitleSource)).toBeVisible();
+  for (const name of [source, duplicateSource, invisibleTitleSource]) {
+    await expect(result.getByText(name, { exact: true })).toBeVisible();
+  }
   await expect(result.getByRole("button")).toHaveCount(0);
   await expect(result.getByRole("link")).toHaveCount(0);
 

@@ -8,17 +8,20 @@ context changes. T42 owns progress, cancellation and live announcements.
 
 The view displays ledger amounts and financing assumptions directly from the
 wire strings. It groups digits without numeric conversion and preserves
-fractions, decimal precision, reporting basis and snapshot revision. If a
-ledger identifier has no visible characters, the basis, ledger source
-label and holder or share class fallback show its Unicode code points in
-order. Ledger source buttons still pass the exact original OCF identifier.
-Vault excerpts show their original text and exact locations. Recorded reviews
-show their own confirmation or correction, with a citation to the original
-span. Original and reviewed citations preserve the stored title as text.
-If the title has no visible characters, the citation shows the pinned
-public document version ID, including in the read-only view. An obligation
-citation with an invisible title shows its obligation ID. Drafts and
-incomplete answers disclose evidence gaps and retain available excerpts.
+fractions, decimal precision, reporting basis and snapshot revision.
+Reporting bases, ledger sources and holder or share class fallbacks label
+literal OCF identifiers with “ID ·”. Identifiers that contain invisible
+characters or spaces that would collapse are shown as a labeled sequence
+of Unicode code points in order. Ledger source buttons pass the exact OCF
+identifier from the browser frame.
+
+Vault excerpts show their original text. Recorded reviews show their own
+confirmation or correction, with a citation to the original span. Every
+document citation shows the stored title, pinned public version ID, page
+and UTF-16 offsets. Every obligation citation shows its ID and revision.
+Obligation answers also show the stored title. These references are visible
+in read-only results. Drafts and incomplete answers disclose
+evidence gaps and retain available excerpts.
 A pending closure shows the proposed effect, expiry, obligation ID and
 revision, and pinned evidence document version ID. These references
 remain visible without a citation handler. The approvals inbox handles

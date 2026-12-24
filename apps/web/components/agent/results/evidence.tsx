@@ -24,12 +24,26 @@ function ledgerObjectLabel(objectType: string): string {
 }
 
 function LedgerIdentifier({ id }: { id: string }) {
-  if (hasVisibleText(id)) return <bdi className="font-mono">{id}</bdi>;
+  const characters = Array.from(id);
+  const hasInvisibleCharacter = characters.some(
+    (character) => character !== " " && !hasVisibleText(character),
+  );
+  const hasCollapsibleSpaces =
+    id.startsWith(" ") || id.endsWith(" ") || id.includes("  ");
+  if (!hasInvisibleCharacter && !hasCollapsibleSpaces) {
+    return (
+      <span>
+        ID · <bdi className="font-mono">{id}</bdi>
+      </span>
+    );
+  }
 
-  const codePoints = Array.from(id, (character) => {
-    const hex = character.codePointAt(0)!.toString(16).toUpperCase();
-    return `U+${hex.padStart(4, "0")}`;
-  }).join(" ");
+  const codePoints = characters
+    .map((character) => {
+      const hex = character.codePointAt(0)!.toString(16).toUpperCase();
+      return `U+${hex.padStart(4, "0")}`;
+    })
+    .join(" ");
 
   return <bdi className="font-mono">ID code points ({codePoints})</bdi>;
 }
@@ -156,7 +170,6 @@ function VaultCitation({
   onOpenCitation?: OpenCitation;
 }) {
   const { documentId, versionId, title, page, start, end } = source;
-  const hasVisibleTitle = hasVisibleText(title);
 
   return (
     <CitationControl
@@ -172,15 +185,9 @@ function VaultCitation({
     >
       <span>
         <bdi>{title}</bdi>
-        {hasVisibleTitle ? (
-          " · "
-        ) : (
-          <>
-            Document version <bdi className="font-mono">{versionId}</bdi>
-            {" · "}
-          </>
-        )}
-        Page {page} · Offset {start}–{end}
+        {hasVisibleText(title) && " · "}
+        Document version <bdi className="font-mono">{versionId}</bdi>
+        {" · "}Page {page} · Offset {start}–{end}
       </span>
     </CitationControl>
   );

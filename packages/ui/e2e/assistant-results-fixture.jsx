@@ -17,6 +17,7 @@ const documentVersion = {
 };
 const originalAmount = "USD 1,000.00";
 const firstQuote = `${originalAmount}\n🦉 ${hostile}`;
+const sparseSpan = { page: 17, quote: "🦉", start: 30, end: 32 };
 const vault = {
   original: [
     {
@@ -26,12 +27,12 @@ const vault = {
       start: 3,
       end: 3 + firstQuote.length,
     },
+    { ...documentVersion, ...sparseSpan },
     {
       ...documentVersion,
-      page: 17,
-      quote: "🦉",
-      start: 30,
-      end: 32,
+      ...sparseSpan,
+      documentId: id(12),
+      versionId: id(13),
     },
   ],
   reviewed: [
@@ -91,26 +92,25 @@ const ledger = {
   },
 };
 
-const invisibleBasisId = "\u00a0";
-const invisibleBasisLedger = {
-  ...ledger,
-  value: {
-    unit: "common-equivalent shares",
-    shares: "29/2",
-    basisClassId: invisibleBasisId,
-  },
-  evidence: {
-    ...ledger.evidence,
-    lines: [
-      {
-        ...ledger.evidence.lines[0],
-        ocfId: invisibleBasisId,
-        objectType: "STOCK_CLASS",
-      },
-      { ...ledger.evidence.lines[1], ocfId: "o".repeat(256) },
-    ],
-  },
-};
+function ledgerWithBasis(basisClassId) {
+  return {
+    ...ledger,
+    value: { unit: "common-equivalent shares", shares: "29/2", basisClassId },
+    evidence: {
+      ...ledger.evidence,
+      lines: [
+        {
+          ...ledger.evidence.lines[0],
+          ocfId: basisClassId,
+          objectType: "STOCK_CLASS",
+        },
+        { ...ledger.evidence.lines[1], ocfId: "o".repeat(256) },
+      ],
+    },
+  };
+}
+
+const invisibleBasisLedger = ledgerWithBasis("\u00a0");
 
 const proposal = {
   cash: "9007199254740993.000001",
@@ -130,6 +130,20 @@ const results = {
     ledger: invisibleBasisLedger,
     vault: null,
     partialSearch: false,
+  },
+  literalBasis: {
+    kind: "ledger_answer",
+    ledger: ledgerWithBasis("ID code points (U+00A0)"),
+  },
+  mixedBasisDraft: {
+    kind: "record_draft",
+    ledger: ledgerWithBasis("A\u200bB"),
+    vault: null,
+    partialSearch: false,
+  },
+  spacedBasis: {
+    kind: "ledger_answer",
+    ledger: ledgerWithBasis(" A  B "),
   },
   invisibleHolder: {
     kind: "ledger_answer",
@@ -190,6 +204,13 @@ const results = {
         revision: 3,
         title: "\u200b",
         dueOn: "2027-01-15",
+        status: "open",
+      },
+      {
+        obligationId: id(14),
+        revision: 7,
+        title: hostile,
+        dueOn: "2027-01-16",
         status: "open",
       },
     ],

@@ -116,12 +116,9 @@ function ResultBody({
                 >
                   <span>
                     <bdi>{title}</bdi>
-                    {!hasVisibleText(title) && (
-                      <span>
-                        Obligation{" "}
-                        <bdi className="font-mono">{obligationId}</bdi>
-                      </span>
-                    )}
+                    {hasVisibleText(title) && " · "}
+                    Obligation{" "}
+                    <bdi className="font-mono">{obligationId}</bdi>
                     {` · Revision ${revision}`}
                   </span>
                 </CitationControl>
