@@ -8,8 +8,11 @@ import {
 } from "@opencharter/agent";
 import {
   encodeAgentFrame,
+  encodeAgentRequest,
+  readAgentStream,
   projectVaultWireEvidence,
   type AgentWireEvent,
+  type AgentWireRequest,
 } from "@opencharter/core";
 import { loadMasterKey } from "@opencharter/signing";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -33,6 +36,7 @@ import {
 } from "../../../../../packages/agent/src/checkpoints/format.ts";
 import type { CheckpointJournal } from "../../../../../packages/agent/src/checkpoints/saver.ts";
 import { answerVaultQuestion } from "../../../../../packages/agent/src/skills/vault/answer.ts";
+import { createWorkerAssistant } from "../assistant/index.ts";
 import { createAssistantOutputHistory } from "../assistant-output/index.ts";
 import { invocationDatabase } from "../invocations/fixture.ts";
 import { createAgentInvocationGuard } from "../invocations/index.ts";
@@ -43,6 +47,8 @@ import {
   type AgentJournalSession,
   type PreparedAgentEvent,
 } from "../journal/index.ts";
+import * as workerModels from "../models/index.ts";
+import * as vaultReaderAdapter from "../readers/vault/index.ts";
 import { createInteractiveCheckpointJournal } from "./index.ts";
 import {
   createInteractiveCheckpointInvoker,
@@ -58,6 +64,7 @@ const runId = "00000000-0000-4000-8000-000000000005";
 const otherId = "00000000-0000-4000-8000-000000000006";
 const membershipUpdatedAt = "2026-12-01T00:00:00.000001Z";
 const createdAt = "2026-12-01T00:00:00.000002Z";
+const obligationId = assistantId(30);
 
 function token(claims: object) {
   const encode = (value: object) =>
@@ -137,7 +144,7 @@ function row(event: PreparedAgentEvent): Row {
   };
 }
 
-async function fixture(boundSession = session) {
+async function fixture(boundSession = session, assistantReads = false) {
   const {
     run: { companyId, userId, membershipId, membershipUpdatedAt },
     runId,
@@ -156,9 +163,19 @@ async function fixture(boundSession = session) {
     appends: [] as Row[],
     manifestReads: 0,
     sentPlaintext: false,
+    refuseFinish: false,
+    membershipRole: "admin",
+    ledgerReads: 0,
+    obligationRevision: 1,
+    obligationReads: 0,
+    listObligations: false,
+    unownedRead: false,
+    revokeAtLedgerRead: undefined as number | undefined,
   };
+  const ledgerRows = assistantReads ? ledgerReader().objects : [];
   const server = createServer(async (request, response) => {
     const { authorization, apikey } = request.headers;
+    const url = new URL(request.url ?? "", "http://127.0.0.1");
     if (request.url === "/auth/v1/user") {
       return authorization === `Bearer ${boundSession.accessToken}` &&
         apikey === publicKey
@@ -173,7 +190,140 @@ async function fixture(boundSession = session) {
       body.includes("Fee term") ||
       body.includes(boundSession.accessToken) ||
       body.includes(serviceKey);
-    const args: Rpc = JSON.parse(body);
+    const args: Rpc = JSON.parse(body || "{}");
+    if (
+      request.headers.prefer === "tx=commit" &&
+      authorization === `Bearer ${serviceKey}` &&
+      apikey === serviceKey &&
+      state.refuseFinish &&
+      url.pathname === "/rest/v1/rpc/finish_agent_invocation"
+    ) {
+      return reply(response, 503, {});
+    }
+    if (
+      assistantReads &&
+      authorization === `Bearer ${boundSession.accessToken}` &&
+      apikey === publicKey
+    ) {
+      const lastOperation = invocation.state.calls.at(-1)?.operation;
+      if (url.pathname === "/rest/v1/rpc/read_agent_run") {
+        state.unownedRead ||=
+          lastOperation !== "verify" || invocation.state.terminal !== undefined;
+        if (
+          state.revoked ||
+          args.p_company_id !== companyId ||
+          args.p_actor_id !== userId ||
+          args.p_membership_id !== membershipId ||
+          args.p_membership_updated_at !== membershipUpdatedAt ||
+          args.p_workspace_scope !== boundSession.run.workspace ||
+          args.p_task !== boundSession.run.task ||
+          args.p_run_id !== runId
+        ) {
+          return reply(response, 403, {});
+        }
+        return reply(response, 200, [
+          {
+            run_id: runId,
+            workspace_scope: boundSession.run.workspace,
+            task: boundSession.run.task,
+            status: invocation.state.terminal ?? "running",
+            created_at: createdAt,
+          },
+        ]);
+      }
+      if (url.searchParams.get("company_id") !== `eq.${companyId}`) {
+        return reply(response, 403, {});
+      }
+      const exact = (entries: unknown[], total: number) => {
+        response.setHeader("Preference-Applied", "count=exact, timezone=UTC");
+        response.setHeader("Content-Range", `0-${entries.length - 1}/${total}`);
+        reply(response, entries.length < total ? 206 : 200, entries);
+      };
+      if (
+        url.pathname === "/rest/v1/memberships" &&
+        url.searchParams.get("user_id") === `eq.${userId}`
+      ) {
+        return exact(
+          [
+            {
+              id: membershipId,
+              company_id: companyId,
+              user_id: userId,
+              updated_at: membershipUpdatedAt.replace(/0*Z$/u, "+00:00"),
+              role: state.membershipRole,
+              workspace_scopes: [],
+            },
+          ],
+          1,
+        );
+      }
+      if (url.pathname === "/rest/v1/obligations") {
+        state.unownedRead ||=
+          lastOperation !== "verify" || invocation.state.terminal !== undefined;
+        const selection = url.searchParams;
+        const [id, status, revision] = state.listObligations
+          ? [null, null, null]
+          : [`eq.${obligationId}`, "eq.open", "eq.1"];
+        if (
+          selection.get("id") !== id ||
+          selection.get("status") !== status ||
+          selection.get("revision") !== revision
+        ) {
+          return reply(response, 403, {});
+        }
+        state.obligationReads++;
+        const current = state.obligationRevision === 1;
+        response.setHeader("Preference-Applied", "count=exact");
+        response.setHeader("Content-Range", current ? "0-0/1" : "*/0");
+        return reply(
+          response,
+          200,
+          current
+            ? [
+                {
+                  id: obligationId,
+                  company_id: companyId,
+                  revision: state.obligationRevision,
+                  title: "Fictional annual review",
+                  due_on: "2026-12-31",
+                  status: "open",
+                  source_type: "manual",
+                  rule_reference: "Demo policy",
+                  source_citation: "Synthetic source",
+                  last_reviewed_on: "2026-12-01",
+                },
+              ]
+            : [],
+        );
+      }
+      if (url.pathname === "/rest/v1/ocf_objects") {
+        state.unownedRead ||=
+          lastOperation !== "verify" || invocation.state.terminal !== undefined;
+        if (url.searchParams.get("limit") === "1") {
+          const { id, company_id, ledger_revision, position } =
+            ledgerRows.at(-1)!;
+          return exact(
+            [
+              {
+                id,
+                company_id,
+                ledger_revision,
+                position,
+              },
+            ],
+            ledgerRows.length,
+          );
+        }
+        if (url.searchParams.get("ledger_revision") !== "lte.1") {
+          return reply(response, 403, {});
+        }
+        state.ledgerReads++;
+        if (state.ledgerReads === state.revokeAtLedgerRead)
+          state.revoked = true;
+        return exact(ledgerRows, ledgerRows.length);
+      }
+      return reply(response, 404, {});
+    }
     if (
       request.headers.prefer === "tx=commit" &&
       authorization === `Bearer ${serviceKey}` &&
@@ -328,6 +478,7 @@ async function fixture(boundSession = session) {
   }
   return {
     journal,
+    configuration,
     newJournal,
     invocation,
     invocationGuard,
@@ -1854,3 +2005,585 @@ it("refuses assistant output when the verified run history is full", async () =>
   expect(f.state.appends).toHaveLength(0);
   frame.fill(0);
 }, 30_000);
+
+const workerLedgerCommand = {
+  task: "equity_cap_table",
+  revision: "1",
+  asOf: "2025-12-31",
+  question: { kind: "fully_diluted" },
+  output: "answer",
+} as const;
+
+async function workerAssistantFixture(
+  command: AgentWireRequest["command"] = workerLedgerCommand,
+) {
+  const input = assistantFixture(command);
+  const { run, runId } = input.request.binding;
+  if (run.kind !== "interactive")
+    throw new Error("Expected interactive fixture");
+  const boundSession = { run, runId, accessToken: session.accessToken };
+  const f = await fixture(boundSession, true);
+  const modelKey = "synthetic-worker-model-fixture";
+  const registration = {
+    request: input.request,
+    originalSessionId: sessionId,
+    accessToken: session.accessToken,
+    complianceSelection: input.accepted.complianceSelection,
+  };
+  function createStream(
+    options: Partial<Parameters<typeof createWorkerAssistant>[0]> = {},
+  ) {
+    const stream = createWorkerAssistant({
+      ...f.configuration,
+      ...options,
+      env: {
+        ...f.configuration.env,
+        AGENT_INVOCATION_COMMIT_ONLY_GATEWAY:
+          f.configuration.env.NEXT_PUBLIC_SUPABASE_URL,
+        LLM_ENABLED: "0",
+        LLM_API_KEY: modelKey,
+        ...options.env,
+      },
+    });
+    if (!stream) throw new Error("Expected configured fixture");
+    return stream;
+  }
+
+  async function collect(frames: Uint8Array[], request = input.request) {
+    const events: AgentWireEvent[] = [];
+    const source = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const frame of frames) controller.enqueue(frame);
+        controller.close();
+      },
+    });
+    for await (const event of readAgentStream(source, request))
+      events.push(event);
+    return events;
+  }
+  function start(
+    options: Partial<Parameters<ReturnType<typeof createStream>>[0]> = {},
+    configuration?: Parameters<typeof createStream>[0],
+  ) {
+    const frames: Uint8Array[] = [];
+    const done = createStream(configuration)({
+      bytes: input.bytes,
+      registration,
+      mode: "start",
+      cancellation: f.cancellation.signal,
+      write: (frame) => frames.push(frame),
+      ...options,
+    });
+    return { frames, done };
+  }
+
+  return { ...f, ...input, registration, modelKey, collect, start };
+}
+
+const unavailableAssistantFrame = {
+  type: "final",
+  result: { kind: "failure", code: "unavailable" },
+};
+
+it("releases the Lumen answer only after confirmed settlement under one owner", async () => {
+  const f = await workerAssistantFixture();
+  const reachedFinish = deferred();
+  const finish = deferred();
+  f.invocation.state.respond = (operation, _response, _receipt, send) => {
+    if (operation !== "finish") return send();
+    reachedFinish.resolve();
+    void finish.promise.then(send);
+  };
+  const { frames, done } = f.start();
+  try {
+    await Promise.race([done, reachedFinish.promise]);
+    expect(f.invocation.state.terminal).toBe("succeeded");
+    expect(frames).toHaveLength(3);
+    expect(f.state.ledgerReads).toBe(3);
+    expect(f.state.unownedRead).toBe(false);
+  } finally {
+    finish.resolve();
+    await done;
+  }
+  const events = await f.collect(frames);
+  expect(events.slice(0, -1)).toEqual([
+    { type: "progress", step: "accepted" },
+    { type: "progress", step: "working" },
+    { type: "progress", step: "verifying" },
+  ]);
+  expect(events.at(-1)).toMatchObject({
+    type: "final",
+    result: {
+      kind: "ledger_answer",
+      ledger: {
+        value: { unit: "common-equivalent shares", shares: "10000000" },
+        evidence: {
+          revision: "1",
+          lines: expect.arrayContaining([
+            expect.objectContaining({ ocfId: "lumen-tx-issue-founder-a" }),
+          ]),
+        },
+      },
+    },
+  });
+  const privateValues = [
+    f.registration.accessToken,
+    serviceKey,
+    f.modelKey,
+    ...f.invocation.state.calls.map(({ args }) => args.p_fence),
+  ];
+  const output = Buffer.concat(frames).toString("utf8");
+  const records = (await f.bind().read()).records.join("\n");
+  expect(privateValues.some((value) => output.includes(value))).toBe(false);
+  expect(privateValues.some((value) => records.includes(value))).toBe(false);
+  expect(f.state.sentPlaintext).toBe(false);
+  const count = f.rows.length;
+  for (const mode of ["start", "recover"] as const) {
+    const retry = f.start({ mode });
+    await retry.done;
+    expect(await f.collect(retry.frames)).toEqual([unavailableAssistantFrame]);
+  }
+  expect(f.state.ledgerReads).toBe(3);
+  expect(f.rows).toHaveLength(count);
+}, 20_000);
+
+it("verifies cited rows in a ledger record draft", async () => {
+  const f = await workerAssistantFixture({
+    ...workerLedgerCommand,
+    output: "record_summary",
+  });
+  const { done, frames } = f.start();
+  await done;
+  expect((await f.collect(frames)).at(-1)).toMatchObject({
+    type: "final",
+    result: {
+      kind: "record_draft",
+      ledger: {
+        value: { unit: "common-equivalent shares", shares: "10000000" },
+        evidence: { revision: "1", lines: expect.any(Array) },
+      },
+    },
+  });
+  expect(f.invocation.state.terminal).toBe("succeeded");
+  expect(f.state.unownedRead).toBe(false);
+}, 20_000);
+
+it.each([false, true])(
+  "rechecks the selected obligation revision when changed is %s",
+  async (changed) => {
+    const f = await workerAssistantFixture({
+      task: "compliance_obligations",
+      question: "When is the annual review?",
+    });
+    const frames: Uint8Array[] = [];
+    const { done } = f.start({
+      registration: {
+        ...f.registration,
+        complianceSelection: {
+          kind: "exact",
+          obligationId,
+          revision: 1,
+          status: "open",
+        },
+      },
+      write(frame) {
+        frames.push(frame);
+        if (changed && Buffer.from(frame).includes('"step":"verifying"')) {
+          f.state.obligationRevision = 2;
+        }
+      },
+    });
+    await done;
+    const final = (await f.collect(frames)).at(-1);
+    if (changed) {
+      expect(final).toEqual({
+        type: "final",
+        result: { kind: "failure", code: "denied" },
+      });
+    } else {
+      expect(final).toEqual({
+        type: "final",
+        result: {
+          kind: "obligations_answer",
+          obligations: [
+            {
+              obligationId,
+              revision: 1,
+              status: "open",
+              dueOn: "2026-12-31",
+              title: "Fictional annual review",
+            },
+          ],
+        },
+      });
+    }
+    expect(f.invocation.state.terminal).toBe(changed ? "failed" : "succeeded");
+    expect(f.state.obligationReads).toBeGreaterThanOrEqual(4);
+    expect(f.state.unownedRead).toBe(false);
+  },
+  20_000,
+);
+
+it("recovers a holder answer with reordered nested T39 question fields", async () => {
+  const id = "lumen-holder-founder-a";
+  const command = {
+    ...workerLedgerCommand,
+    question: { kind: "holder", id },
+  } as const;
+  const f = await workerAssistantFixture(command);
+  f.state.refuseFinish = true;
+  const first = f.start();
+  await first.done;
+  expect((await f.collect(first.frames)).at(-1)).toEqual(
+    unavailableAssistantFrame,
+  );
+  expect(f.invocation.state.terminal).toBeUndefined();
+
+  f.state.refuseFinish = false;
+  f.invocation.state.now = () => Date.now() + f.invocation.state.durationMs + 1;
+  const request = {
+    ...f.request,
+    command: { ...command, question: { id, kind: "holder" as const } },
+  };
+  const second = f.start({
+    mode: "recover",
+    registration: { ...f.registration, request },
+  });
+  await second.done;
+  expect((await f.collect(second.frames)).at(-1)).toMatchObject({
+    type: "final",
+    result: { kind: "ledger_answer", ledger: { question: command.question } },
+  });
+  expect(f.invocation.state.terminal).toBe("succeeded");
+}, 20_000);
+
+it.each(["reordered fields", "changed revision", "unset status"] as const)(
+  "recovers the registered Compliance selection with %s",
+  async (recovery) => {
+    const f = await workerAssistantFixture({
+      task: "compliance_obligations",
+      question: "When is the annual review?",
+    });
+    f.state.listObligations = recovery === "unset status";
+    const complianceSelection = f.state.listObligations
+      ? ({ kind: "list" } as const)
+      : ({ kind: "exact", obligationId, revision: 1, status: "open" } as const);
+    f.state.refuseFinish = true;
+    const first = f.start({
+      registration: { ...f.registration, complianceSelection },
+    });
+    await first.done;
+    expect((await f.collect(first.frames)).at(-1)).toEqual(
+      unavailableAssistantFrame,
+    );
+    expect(f.invocation.state.terminal).toBeUndefined();
+    const firstReads = f.state.obligationReads;
+    expect(firstReads).toBeGreaterThan(0);
+
+    f.state.refuseFinish = false;
+    f.invocation.state.now = () =>
+      Date.now() + f.invocation.state.durationMs + 1;
+    const changed = recovery === "changed revision";
+    const restartedSelection = f.state.listObligations
+      ? ({ status: undefined, kind: "list" } as const)
+      : ({
+          status: "open",
+          revision: changed ? 2 : 1,
+          obligationId,
+          kind: "exact",
+        } as const);
+    const second = f.start({
+      mode: "recover",
+      registration: {
+        ...f.registration,
+        complianceSelection: restartedSelection,
+      },
+    });
+    await second.done;
+    const final = (await f.collect(second.frames)).at(-1);
+    if (changed) {
+      expect(final).toEqual({
+        type: "final",
+        result: { kind: "failure", code: "denied" },
+      });
+      expect(f.state.obligationReads).toBe(firstReads);
+    } else {
+      expect(final).toMatchObject({
+        type: "final",
+        result: {
+          kind: "obligations_answer",
+          obligations: [{ obligationId, revision: 1 }],
+        },
+      });
+      expect(f.state.obligationReads).toBeGreaterThan(firstReads);
+    }
+    expect(f.invocation.state.terminal).toBe(changed ? "failed" : "succeeded");
+    expect(f.state.unownedRead).toBe(false);
+  },
+  20_000,
+);
+
+it("denies substituted commands, sessions and live grants before ownership", async () => {
+  const f = await workerAssistantFixture();
+  const alternate = assistantFixture({ ...workerLedgerCommand, revision: "2" });
+  for (const options of [
+    { bytes: alternate.bytes },
+    { registration: { ...f.registration, originalSessionId: otherId } },
+    {
+      registration: {
+        ...f.registration,
+        accessToken: token({
+          ...claims,
+          session_id: otherId,
+          exp: 4_000_000_000,
+        }),
+      },
+    },
+  ]) {
+    const attempt = f.start(options);
+    await expect(attempt.done).rejects.toThrow("WORKER_ASSISTANT_DENIED");
+    expect(attempt.frames).toHaveLength(0);
+  }
+  f.state.membershipRole = "member";
+  await expect(f.start().done).rejects.toThrow("WORKER_ASSISTANT_DENIED");
+  expect(f.invocation.state.calls).toHaveLength(0);
+  expect(f.state.ledgerReads).toBe(0);
+});
+
+it("rejects a closure even when its wire command matches registration", async () => {
+  const f = await workerAssistantFixture({
+    task: "compliance_close",
+    obligationId: assistantId(40),
+    obligationRevision: 1,
+    evidence: {
+      document_id: assistantId(41),
+      document_version_id: assistantId(42),
+    },
+  });
+  const attempt = f.start();
+  await expect(attempt.done).rejects.toThrow("WORKER_ASSISTANT_DENIED");
+  expect(attempt.frames).toHaveLength(0);
+  expect(f.invocation.state.calls).toHaveLength(0);
+});
+
+it("uses only the injected offline financing interpreter", async () => {
+  const question =
+    "Model a one million dollar round at four million pre-money.";
+  const f = await workerAssistantFixture({
+    task: "equity_simulation",
+    question,
+  });
+  const interpretFinancingOffline = vi.fn(async () => ({
+    status: "proposal",
+    proposal: {
+      cash: "1000000",
+      valuation: "4000000",
+      valuationBasis: "pre-money",
+      poolKind: null,
+      poolValue: null,
+      poolTiming: null,
+      leadCash: null,
+    },
+  }));
+  const model = vi.spyOn(workerModels, "createWorkerModelRegistry");
+  const { frames, done } = f.start(
+    {},
+    { interpretFinancingOffline, env: { LLM_ENABLED: "1" } },
+  );
+  await done;
+  expect((await f.collect(frames)).at(-1)).toMatchObject({
+    type: "final",
+    result: { kind: "financing_draft", requiresConfirmation: true },
+  });
+  expect(interpretFinancingOffline).toHaveBeenCalledExactlyOnceWith(
+    question,
+    expect.any(AbortSignal),
+  );
+  expect(model).not.toHaveBeenCalled();
+  expect(f.invocation.state.terminal).toBe("succeeded");
+}, 20_000);
+
+it.each(["append", "settlement", "authority", "cancelled"] as const)(
+  "withholds Lumen data after %s",
+  async (failure) => {
+    const f = await workerAssistantFixture();
+    if (failure === "append") f.state.appendModes.push("refuse");
+    if (failure === "authority") f.state.revokeAtLedgerRead = 3;
+    if (failure === "settlement") {
+      f.invocation.state.respond = (operation, response, _receipt, send) => {
+        if (operation === "finish") response.destroy();
+        else send();
+      };
+    }
+    const frames: Uint8Array[] = [];
+    const attempt = f.start({
+      write(frame) {
+        frames.push(frame);
+        if (failure === "cancelled") f.cancellation.abort();
+      },
+    });
+    await attempt.done;
+    if (failure === "cancelled") {
+      expect(frames).toHaveLength(1);
+      expect(f.state.ledgerReads).toBe(0);
+    } else {
+      const final = (await f.collect(frames)).at(-1);
+      expect(final).toMatchObject({
+        type: "final",
+        result: { kind: "failure" },
+      });
+    }
+    if (failure === "append") {
+      expect(f.rows).toHaveLength(0);
+      expect(f.invocation.state.terminal).toBeUndefined();
+    }
+    expect(f.state.unownedRead).toBe(false);
+  },
+  20_000,
+);
+
+it.each([
+  "confirmed",
+  "reordered registration",
+  "changed command",
+  "corrupt frame",
+  "substituted reader",
+] as const)(
+  "recovers an encrypted partial result with %s",
+  async (recovery) => {
+    const { query, readers, target, decisionCount } = largeVaultReader(true);
+    const command = {
+      task: "vault_read",
+      question: query,
+      output: "answer",
+    } as const;
+    const f = await workerAssistantFixture(command);
+    vi.spyOn(vaultReaderAdapter, "createVaultAnswerReaders").mockReturnValue(
+      readers as unknown as NonNullable<
+        ReturnType<typeof vaultReaderAdapter.createVaultAnswerReaders>
+      >,
+    );
+    const call = { tool: "read_vault", input: { query } } as const;
+    const invoke = vi.fn(async () => ({
+      ok: true as const,
+      value: { call, evidence: [] },
+      parseIntent: () => ({ call, evidence: [] }),
+    }));
+    vi.spyOn(workerModels, "createWorkerModelRegistry").mockReturnValue({
+      getModel: () => ({ invoke }),
+    });
+
+    f.state.refuseFinish = true;
+    f.state.outputAppendModes.push("drop-after");
+    const modelConfig = { env: { LLM_ENABLED: "1" } };
+    const first = f.start({}, modelConfig);
+    await first.done;
+    expect((await f.collect(first.frames)).at(-1)).toEqual(
+      unavailableAssistantFrame,
+    );
+    expect(f.invocation.state.terminal).toBeUndefined();
+    const outputs = f.rows.filter(({ purpose }) => purpose === "tool-result");
+    expect(outputs).toHaveLength(1);
+    const records = (await f.bind().read()).records;
+    expect(JSON.parse(records.at(-1)!)).toMatchObject({
+      checkpoint: {
+        channel_values: {
+          outcome: { frame: { sequence: outputs[0].sequence } },
+          verificationFailure: null,
+        },
+      },
+    });
+
+    f.state.refuseFinish = false;
+    f.invocation.state.now = () =>
+      Date.now() + f.invocation.state.durationMs + 1;
+    let request = f.request;
+    const changedCommand = recovery === "changed command";
+    if (recovery === "reordered registration") {
+      const { requestId, run, runId } = f.request.binding;
+      request = {
+        command: {
+          output: command.output,
+          question: command.question,
+          task: command.task,
+        },
+        binding: {
+          run: {
+            workspace: run.workspace,
+            task: command.task,
+            kind: "interactive",
+            membershipUpdatedAt: run.membershipUpdatedAt,
+            membershipId: run.membershipId,
+            userId: run.userId,
+            companyId: run.companyId,
+          },
+          requestId,
+          runId,
+        },
+        version: 1,
+      };
+      expect(encodeAgentRequest(request)).not.toEqual(f.bytes);
+    } else if (changedCommand) {
+      const commandChange = { ...command, question: "Other term" };
+      request = assistantFixture(commandChange).request;
+    } else if (recovery === "corrupt frame") {
+      outputs[0].envelope.tag = "A".repeat(22);
+    } else if (recovery === "substituted reader") {
+      const original = readers.checkAccess.getMockImplementation()!;
+      readers.checkAccess.mockImplementation(async (scope, pages, signal) =>
+        original(
+          scope,
+          pages.map((page) => ({ ...page, versionId: otherId })),
+          signal,
+        ),
+      );
+    }
+    const second = f.start(
+      {
+        mode: "recover",
+        bytes: changedCommand ? encodeAgentRequest(request)! : f.bytes,
+        registration: { ...f.registration, request },
+      },
+      modelConfig,
+    );
+    await second.done;
+    const final = (await f.collect(second.frames, request)).at(-1);
+    if (recovery === "confirmed" || recovery === "reordered registration") {
+      expect(final).toMatchObject({
+        type: "final",
+        result: {
+          kind: "incomplete",
+          reason: "partial_record",
+          vault: { original: [expect.objectContaining(target)] },
+        },
+      });
+      if (final?.type !== "final" || final.result.kind !== "incomplete") {
+        throw new Error("Expected partial evidence");
+      }
+      expect(final.result.vault?.reviewed).toHaveLength(decisionCount);
+      expect(f.invocation.state.terminal).toBe("succeeded");
+      expect(second.frames.at(-1)!.byteLength).toBeGreaterThan(36_000);
+    } else {
+      expect(final).toMatchObject({
+        type: "final",
+        result: { kind: "failure" },
+      });
+      expect(f.invocation.state.terminal).not.toBe("succeeded");
+    }
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(readers.search).toHaveBeenCalledOnce();
+    expect(readers.readPage).toHaveBeenCalledOnce();
+    expect(f.state.unownedRead).toBe(false);
+    expect(f.state.sentPlaintext).toBe(false);
+    expect(
+      f.rows.filter(({ purpose }) => purpose === "tool-result"),
+    ).toHaveLength(1);
+    const output = Buffer.concat(second.frames).toString("utf8");
+    expect(
+      [f.registration.accessToken, f.modelKey, serviceKey].some(
+        (value) => output.includes(value) || records.join("\n").includes(value),
+      ),
+    ).toBe(false);
+  },
+  20_000,
+);
