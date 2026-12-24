@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T82-web-agent-run |
 | Base | milestone/M3 |
 | Depends on | T02, T07, T39, T77 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Split authenticated registration from T41 transport. T39 requires a run ID before the private request is encoded.
 
 - in_progress — Register the T39 run from an independently accepted command, verify T07 with the original actor and membership, and supply T41’s recheck. Keep the credential and binding on the server.
+
+- in_review — PR #304 at 6f678c1. Hosted run 51549142363 passed. Independent review assigned. The registration adapter verifies both durable run identity and request mapping, then rechecks the original bearer and actor before release.
