@@ -113,3 +113,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at 6581550. Independent round 10 review assigned for ledger identifiers, label projection and citations.
 
 - changes_requested — Round 10 on PR #276. Ledger identifiers passed. Rewritten task fix 2 queued for the reviewed-value mismatch with the document worker’s free-text and date or money contracts.
+
+- changes_requested — Rewritten task fix 2 assigned at 6581550. Align reviewed values with the producer’s real action and field rules. Compare free text, corrections, confirmed proposals, original quotes and review quotes against actual document producer contracts. Preserve exact text where supported, NUL exclusion for titles and identifiers, visible corrections and canonical date and money corrections. Verify both answer and draft projections and streams. Avoid any production import of worker modules into Core.
