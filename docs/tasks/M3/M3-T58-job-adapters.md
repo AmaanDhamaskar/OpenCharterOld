@@ -62,3 +62,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 5001235. T117 merged and integrated. Require its exact claim check before either dispatch and bound the caller wait on cancellation or owner expiry while preserving fenced cleanup. Test both callback paths.
 
 - in_review — PR #340 at 6f86ba1. Hosted run 51674726443 passed. Independent review assigned. Round 2 checks T117 before acquisition, altered attempts and expiry, and bounded caller waits during stalled callbacks.
+
+- in_review — APPROVE. Hosted run 51674726443 passed. Round 2 approved. Both adapters verify the full claim and bound stalled callbacks. Verified encrypted recovery, one provider attempt and restricted decision resume.
