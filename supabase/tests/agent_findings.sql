@@ -119,7 +119,7 @@ declare
   obligation uuid;
   other_obligation uuid;
   foreign_obligation uuid;
-  deadline jsonb;
+  initial_deadline jsonb;
   overdue jsonb;
   title_change jsonb;
   changed jsonb;
@@ -216,30 +216,30 @@ begin
   perform pg_temp.finding_assert(claim->>'job_id' = compliance.job_id::text, 'claims Compliance job');
   compliance_token := (claim->>'lease_token')::uuid;
 
-  deadline := pg_temp.finding_deadline(home, obligation, 1, '2027-04-03');
+  initial_deadline := pg_temp.finding_deadline(home, obligation, 1, '2027-04-03');
   overdue := pg_temp.finding_deadline(home, obligation, 1, '2027-04-03', 'overdue');
   perform pg_temp.finding_assert(
-    public.check_sweep_finding(home, compliance.run_id, compliance.job_id, compliance_token, deadline) = 'new'
+    public.check_sweep_finding(home, compliance.run_id, compliance.job_id, compliance_token, initial_deadline) = 'new'
     and public.read_sweep_finding_receipt(
-      home, compliance.run_id, compliance.job_id, compliance_token, deadline, filing_id) is null,
+      home, compliance.run_id, compliance.job_id, compliance_token, initial_deadline, filing_id) is null,
     'a preview creates neither a finding nor a receipt');
   begin
-    receipt := public.file_sweep_finding(home, compliance.run_id, compliance.job_id, compliance_token, deadline, filing_id);
+    receipt := public.file_sweep_finding(home, compliance.run_id, compliance.job_id, compliance_token, initial_deadline, filing_id);
     raise sqlstate 'OC032';
   exception when sqlstate 'OC032' then null;
   end;
   perform pg_temp.finding_assert(public.read_sweep_finding_receipt(
-    home, compliance.run_id, compliance.job_id, compliance_token, deadline, filing_id) is null,
+    home, compliance.run_id, compliance.job_id, compliance_token, initial_deadline, filing_id) is null,
     'receipt from rolled-back filing cannot be verified');
 
-  receipt := public.file_sweep_finding(home, compliance.run_id, compliance.job_id, compliance_token, deadline, filing_id);
+  receipt := public.file_sweep_finding(home, compliance.run_id, compliance.job_id, compliance_token, initial_deadline, filing_id);
   stable_id := (receipt->>'finding_id')::uuid;
   perform pg_temp.finding_assert(stable_id is not null and receipt->>'version' = '1' and receipt->>'severity' = 'medium'
     and receipt = public.read_sweep_finding_receipt(home, compliance.run_id, compliance.job_id, compliance_token,
-      deadline, filing_id), 'independently verifies exact filed occurrence');
-  replay := public.file_sweep_finding(home, compliance.run_id, compliance.job_id, compliance_token, deadline, filing_id);
+      initial_deadline, filing_id), 'independently verifies exact filed occurrence');
+  replay := public.file_sweep_finding(home, compliance.run_id, compliance.job_id, compliance_token, initial_deadline, filing_id);
   perform pg_temp.finding_assert(replay = receipt and public.check_sweep_finding(
-    home, compliance.run_id, compliance.job_id, compliance_token, deadline) = 'duplicate', 'filing retry is idempotent');
+    home, compliance.run_id, compliance.job_id, compliance_token, initial_deadline) = 'duplicate', 'filing retry is idempotent');
   perform pg_temp.finding_assert(public.read_sweep_finding_receipt(
     home, compliance.run_id, compliance.job_id, compliance_token, overdue, filing_id) is null,
     'receipt cannot be substituted across reported severity');
@@ -249,19 +249,19 @@ begin
     home, compliance.run_id, compliance.job_id, compliance_token,
     pg_temp.finding_deadline(home, other_obligation, 1, '2027-04-05'), second_id), 'P0002', 'outside assigned target');
   perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
-    away, compliance.run_id, compliance.job_id, compliance_token, deadline), 'P0002', 'foreign company');
+    away, compliance.run_id, compliance.job_id, compliance_token, initial_deadline), 'P0002', 'foreign company');
   perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
     home, compliance.run_id, compliance.job_id, compliance_token,
     pg_temp.finding_deadline(away, foreign_obligation, 1, '2027-04-05')), 'P0002', 'foreign source under exact home lease');
   perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
-    home, equity.run_id, equity.job_id, equity_token, deadline), 'P0002', 'wrong typed workspace');
+    home, equity.run_id, equity.job_id, equity_token, initial_deadline), 'P0002', 'wrong typed workspace');
   perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
-    home, compliance.run_id, equity.job_id, compliance_token, deadline), 'P0002', 'substituted job');
+    home, compliance.run_id, equity.job_id, compliance_token, initial_deadline), 'P0002', 'substituted job');
   perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
-    home, compliance.run_id, compliance.job_id, equity_token, deadline), 'P0002', 'substituted lease');
+    home, compliance.run_id, compliance.job_id, equity_token, initial_deadline), 'P0002', 'substituted lease');
   perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
     home, compliance.run_id, compliance.job_id, compliance_token,
-    deadline || '{"model_text":"Send immediately"}'), '22023', 'unrecognized wording is denied');
+    initial_deadline || '{"model_text":"Send immediately"}'), '22023', 'unrecognized wording is denied');
 
   reset role;
   -- Isolated fixture for a prior human dismissal. The worker cannot set these fields.
@@ -287,9 +287,9 @@ begin
     home, compliance.run_id, compliance.job_id, compliance_token, title_change) = 'dismissed',
     'title-only edit preserves dismissal in preview');
   perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
-    home, compliance.run_id, compliance.job_id, compliance_token, deadline), 'P0002', 'stale title revision in preview');
+    home, compliance.run_id, compliance.job_id, compliance_token, initial_deadline), 'P0002', 'stale title revision in preview');
   perform pg_temp.finding_denied(format('select public.read_sweep_finding_receipt(%L,%L,%L,%L,%L,%L)',
-    home, compliance.run_id, compliance.job_id, compliance_token, deadline, filing_id), 'P0002', 'stale title revision in receipt');
+    home, compliance.run_id, compliance.job_id, compliance_token, initial_deadline, filing_id), 'P0002', 'stale title revision in receipt');
   perform pg_temp.finding_assert(public.read_sweep_finding_receipt(
     home, compliance.run_id, compliance.job_id, compliance_token, title_change, filing_id) is null,
     'current title revision cannot reuse the original receipt');
@@ -302,7 +302,7 @@ begin
   reset role;
   perform pg_temp.finding_assert((select f.dismissed_by = admin_actor and f.dismissed_at is not null
     and f.severity = 'high' and f.source_fact_version = title_change->'fact_version'
-    and v.fact_version = deadline->'fact_version'
+    and v.fact_version = initial_deadline->'fact_version'
     from opencharter_private.agent_findings as f
     join opencharter_private.agent_finding_versions as v
       on (v.company_id, v.finding_id, v.version) = (f.company_id, f.id, f.version)
@@ -315,7 +315,7 @@ begin
   set local role service_role;
   changed := pg_temp.finding_deadline(home, obligation, 3, '2027-04-09');
   perform pg_temp.finding_denied(format('select public.file_sweep_finding(%L,%L,%L,%L,%L,%L)',
-    home, compliance.run_id, compliance.job_id, compliance_token, deadline, gen_random_uuid()), 'P0002', 'obsolete backfill');
+    home, compliance.run_id, compliance.job_id, compliance_token, initial_deadline, gen_random_uuid()), 'P0002', 'obsolete backfill');
   perform pg_temp.finding_denied(format('select public.read_sweep_finding_receipt(%L,%L,%L,%L,%L,%L)',
     home, compliance.run_id, compliance.job_id, compliance_token, title_change, title_filing_id), 'P0002', 'stale receipt source');
   perform pg_temp.finding_assert(public.check_sweep_finding(
