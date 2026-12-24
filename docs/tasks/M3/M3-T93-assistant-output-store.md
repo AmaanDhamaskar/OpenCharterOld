@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #319 at 82d878c. Hosted run 51591845248 passed. Independent review assigned. Verify exact owner, session and full request identity, large partial results and ambiguous reply recovery.
 
 - changes_requested — Round 1 on PR #319. Malformed bearer errors need redaction. In-flight cancellation can cross the final read handoff.
+
+- changes_requested — Fix 1 assigned at 82d878c. Reject malformed claims with a fixed error. Recheck ownership, deadline and cancellation before returning. Clear withheld copies and exercise cancellation and ownership loss with an intact durable frame.
