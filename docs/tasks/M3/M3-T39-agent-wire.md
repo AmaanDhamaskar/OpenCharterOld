@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -111,3 +111,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at 6581550. Hosted run 51520165954 passed. Independent review queued for the next slot. Round 10 checks exact OCF identifiers, labels and citations through T23 and T25.
 
 - in_review — PR #276 at 6581550. Independent round 10 review assigned for ledger identifiers, label projection and citations.
+
+- changes_requested — Round 10 on PR #276. Ledger identifiers passed. Rewritten task fix 2 queued for the reviewed-value mismatch with the document worker’s free-text and date or money contracts.
