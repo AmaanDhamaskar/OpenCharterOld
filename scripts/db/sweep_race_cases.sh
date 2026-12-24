@@ -31,7 +31,8 @@ race_tick() {
   local name=$1 operation=$2
   start_writer "$name-writer" "$operation" "The $name writer did not reach its pause before commit."
   release_writer "select sweep_race.wait_for_contender('$name-tick');"
-  start_contender "$name-tick" 'select sweep_race.expect_tick(0);'
+  # A contender that merely hits dispatch_due_sweeps' lock timeout must fail this check.
+  start_contender "$name-tick" "set local statement_timeout = '200ms'; select sweep_race.expect_tick(0);"
   await_writer "$name"
   await_contender "$name"
 }
@@ -132,6 +133,8 @@ select sweep_race.finish('tenant', 'complete', 'succeeded');
 select sweep_race.expect_tick(1);
 select sweep_race.expect_tick(0);
 select sweep_race.expect_jobs('tenant', 3);
+-- Leave a visible outbox row for the next writer to lock.
+select sweep_race.save('tenant', 'member', 'pending before busy claim');
 SQL
 
 start_writer busy-claim-writer "select sweep_race.save('tenant', 'member', 'busy at first claim');" \
@@ -145,13 +148,13 @@ release_writer ''
 await_writer busy-claim
 check_sql follow-up <<'SQL'
 select sweep_race.expect_tick(0);
-select sweep_race.expect_pending('tenant', 1, array['busy at first claim']);
+select sweep_race.expect_pending('tenant', 1, array['pending before busy claim', 'busy at first claim']);
 select sweep_race.finish('tenant', 'complete', 'succeeded');
 select sweep_race.expect_tick(1);
 select sweep_race.expect_tick(0);
 select sweep_race.expect_jobs('tenant', 4);
 select sweep_race.ok(opencharter_private.read_sweep_event_targets(md5('tenant')::uuid, sweep_race.run_at('tenant', 4))
-  = sweep_race.targets_for('tenant', array['busy at first claim']));
+  = sweep_race.targets_for('tenant', array['pending before busy claim', 'busy at first claim']));
 SQL
 echo 'First claims merged committed events and preserved busy and retry-time changes for one follow-up.'
 

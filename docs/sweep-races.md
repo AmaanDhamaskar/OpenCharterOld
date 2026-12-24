@@ -32,9 +32,10 @@ The suite checks the following committed outcomes.
 
 The barrier checks PostgreSQL's blocking process IDs before the writer commits. For the 250 ms
 production tick lock timeout, the writer polls inside its own database session to avoid adding a
-Docker round trip before release. The suite retains the harness's database and client deadlines
-and has a four-minute hosted step. The container, volumes and temporary files are removed on
-exit. The suite needs no production configuration or new dependencies.
+Docker round trip before release. The contending tick must finish within a 200 ms statement
+deadline so a lock timeout cannot satisfy the test. The suite retains the harness's database and
+client deadlines and has a four-minute hosted step. The container, volumes and temporary files
+are removed on exit. The suite needs no production configuration or new dependencies.
 
 The OpenCharter test files use AGPL-3.0-or-later. The existing Supabase PostgreSQL image
 repository uses the PostgreSQL License. GNU Coreutils uses GPL-3.0-or-later.
