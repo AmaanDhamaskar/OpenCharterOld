@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T111-sweep-target-sets |
 | Base | milestone/M3 |
 | Depends on | T33, T35, T57, T72, T95 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T33 only accepts a single target. T57 returns an entire ledger with per-transaction selection flags even for empty or multi-target jobs.
 
 - todo — Follow T57 review round 1. Carry its redacted instrument eligibility through T33, T95 and T35. Suppress unsupported instrument findings before preview without losing other eligible findings. Verify an unrelated finding can still file.
+
+- in_progress — Implement exact T57 selections and respect protected instrument eligibility in T33, T95 and T35. Keep other eligible findings.
