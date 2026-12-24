@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T37-worker-sweep-io |
 | Base | milestone/M3 |
 | Depends on | T32, T33, T34, T36, T56, T57, T58, T95, T111, T113 |
@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — T37 owns verified preview, filing and receipts, integrated with both production detectors and job adapters.
 
 - in_progress — Compose T113 with both T35 sweep graphs and T58. Verify T32 preview and durable filing with current authority before T38 starts polling.
+
+- in_review — PR #348 at 4f87241. Hosted run 51688603059 passed. Independent review assigned. Round 1 checks T32 receipts, authorization and rollback handling across both sweep graphs.
