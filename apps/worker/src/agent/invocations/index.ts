@@ -18,11 +18,16 @@ import {
 } from "./job-journal.ts";
 import {
   bindSweepBudgetGrant,
-  readSweepBudgetGrant,
+  projectSweepGrant,
   sweepBudgetOperation,
   type OwnedSweepBudget,
   type SweepBudgetOperation,
 } from "./sweep-budget.ts";
+import { parseSweepPage } from "./sweep-facts-schema.ts";
+import {
+  createOwnedSweepReader,
+  type OwnedSweepReader,
+} from "./sweep-facts.ts";
 import { createInvocationTransport, type RunStatus } from "./transport.ts";
 
 const invocationLimitMs = 120_000;
@@ -103,6 +108,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     OwnedJobJournalRequest
   >();
   const sweepBudgets = new WeakMap<RunInvocationOwnership, BindSweepBudget>();
+  const sweepReaders = new WeakMap<RunInvocationOwnership, OwnedSweepReader>();
   const keys = [serviceKey, anonKey];
 
   async function own<Result>(
@@ -214,6 +220,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       let settle: (status?: RunStatus) => Promise<void>;
       let journalRequest: OwnedJobJournalRequest | undefined;
       let bindSweepBudget: BindSweepBudget | undefined;
+      let sweepReader: OwnedSweepReader | undefined;
       try {
         tighten(deadline);
         const binding = await bind();
@@ -331,7 +338,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
             job.kind === "record_integrity_sweep" ||
             job.kind === "compliance_sweep"
           ) {
-            const budgetOwner = {
+            const sweepOwner = {
               company_id: job.company_id,
               run_id: job.run_id,
               job_id: job.job_id,
@@ -345,6 +352,31 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
               p_fence: fence,
             };
             let pinned: string | undefined;
+
+            function pinEnrollment(pin: string) {
+              checkActive();
+              if (pinned !== undefined && pinned !== pin) throw unavailable();
+              pinned = pin;
+            }
+
+            sweepReader = createOwnedSweepReader({
+              owner: sweepOwner,
+              privateValues,
+              exchange: (call, parent) =>
+                whileOwned(parent, (signal, check) =>
+                  post(
+                    {
+                      operation: call.operation,
+                      args: { ...sweepArgs, ...call.args },
+                    },
+                    signal,
+                    check,
+                  ),
+                ),
+              pinEnrollment,
+              track,
+              check: checkActive,
+            });
 
             async function exchangeBudget(
               input: SweepBudgetOperation,
@@ -386,7 +418,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
               checkActive();
               const projected = bindSweepBudgetGrant(
                 binding,
-                budgetOwner,
+                sweepOwner,
                 privateValues,
               );
               if (!projected || (pinned && pinned !== projected.pin)) {
@@ -396,32 +428,37 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
               const { pin, ...context } = projected;
               if (pinned === undefined) {
                 const verified = await track(async () => {
+                  const args = {
+                    p_offset: 0,
+                    p_limit: 1,
+                    p_expected_revision: null,
+                  };
                   const reply = await whileOwned(signal, (signal, check) =>
                     post(
                       {
-                        operation: "readSweepEnrollment",
-                        args: {
-                          ...sweepArgs,
-                          p_offset: 0,
-                          p_limit: 1,
-                          p_expected_revision: null,
-                        },
+                        operation: "readSweepFacts",
+                        args: { ...sweepArgs, ...args },
                       },
                       signal,
                       check,
                     ),
                   );
-                  return readSweepBudgetGrant(
-                    reply,
-                    budgetOwner,
-                    privateValues,
-                  );
+                  try {
+                    const page = parseSweepPage(reply, args, privateValues);
+                    return projectSweepGrant(
+                      page.binding,
+                      sweepOwner,
+                      privateValues,
+                    );
+                  } catch {
+                    return undefined;
+                  }
                 });
                 checkActive();
                 if (verified?.pin !== pin || (pinned && pinned !== pin)) {
                   return undefined;
                 }
-                pinned = verified.pin;
+                pinEnrollment(verified.pin);
               }
               return {
                 ...context,
@@ -544,12 +581,14 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
         callbackActive = true;
         if (journalRequest) journals.set(ownership, journalRequest);
         if (bindSweepBudget) sweepBudgets.set(ownership, bindSweepBudget);
+        if (sweepReader) sweepReaders.set(ownership, sweepReader);
         try {
           result = await work(ownership);
         } finally {
           callbackActive = false;
           journals.delete(ownership);
           sweepBudgets.delete(ownership);
+          sweepReaders.delete(ownership);
           if (outstandingWork > 0) owner.abort();
         }
         check();
@@ -584,6 +623,11 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       if (!journalRequest) throw unavailable();
       journalRequest.check();
       return journalRequest;
+    },
+    sweepFacts(ownership: RunInvocationOwnership, signal: AbortSignal) {
+      const reader = sweepReaders.get(ownership);
+      if (!reader) throw unavailable();
+      return reader(signal);
     },
     sweepBudget(ownership: RunInvocationOwnership, binding: unknown) {
       return sweepBudgets.get(ownership)?.(binding);

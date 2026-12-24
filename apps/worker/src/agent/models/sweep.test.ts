@@ -18,7 +18,7 @@ const providerKey = "synthetic-drafting-credential";
 const fallbackKey = "synthetic-default-credential";
 const callId = "00000000-0000-8000-8000-000000000001";
 const nextCallId = "00000000-0000-8000-8000-000000000002";
-const factText = "Synthetic source material. ".repeat(50);
+const factText = "Synthetic source material. ".repeat(30);
 
 const detectors = {
   record_integrity_sweep: {
@@ -107,6 +107,7 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
   const membership = randomUUID();
   const schedule = randomUUID();
   const job = randomUUID();
+  const factId = randomUUID();
   const claims = {
     sub: actor,
     role: "authenticated",
@@ -201,8 +202,41 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
         next_offset: equity ? 1 : null,
         complete: !equity,
         items: equity
-          ? [{ row: { payload: { name: factText } }, transaction: null }]
-          : [{ sourceCitation: factText }],
+          ? [
+              {
+                row: {
+                  company_id: company,
+                  id: factId,
+                  ledger_revision: "1",
+                  position: 1,
+                  ocf_id: "fictional-issuer",
+                  object_type: "ISSUER",
+                  source: "native",
+                  payload: {
+                    id: "fictional-issuer",
+                    object_type: "ISSUER",
+                    name: factText,
+                  },
+                },
+                transaction: null,
+              },
+            ]
+          : [
+              {
+                companyId: company,
+                obligationId: factId,
+                workspace: "compliance",
+                privileged: false,
+                sourceType: "manual",
+                status: "open",
+                revision: 1,
+                dueOn: "2026-12-01",
+                reviewerRole: "admin",
+                ruleReference: "Synthetic rule",
+                sourceCitation: factText,
+                lastReviewedOn: "2026-12-01",
+              },
+            ],
       });
       return;
     }

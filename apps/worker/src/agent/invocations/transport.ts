@@ -1,13 +1,22 @@
 import { request as requestHttp, type IncomingMessage } from "node:http";
 import { request as requestHttps } from "node:https";
-import type { z } from "zod";
+import { z } from "zod";
 import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
 import { isServiceCredential } from "../../holder-replay/transport.ts";
-import { decodeIntegerRpcJson, decodeUniqueJson } from "../journal/rpc-json.ts";
+import {
+  decodeIntegerRpcJson,
+  decodeSweepRpcJson,
+  decodeUniqueJson,
+} from "../journal/rpc-json.ts";
 import { maxCiphertextChars, type claimsSchema } from "../journal/schema.ts";
 import { readRows, rowOverheadBytes } from "../journal/transport.ts";
 import type { JobJournalOperation } from "./job-journal.ts";
 import type { SweepBudgetOperation } from "./sweep-budget.ts";
+import {
+  factItemByteLimit,
+  sweepPageLimitExceeded,
+  type SweepFactCall,
+} from "./sweep-facts-schema.ts";
 
 const paths = {
   acquire: "/rest/v1/rpc/acquire_agent_invocation",
@@ -17,7 +26,8 @@ const paths = {
   append: "/rest/v1/rpc/append_agent_job_event",
   manifest: "/rest/v1/rpc/read_agent_job_manifest",
   read: "/rest/v1/rpc/read_agent_job_events",
-  readSweepEnrollment: "/rest/v1/rpc/read_sweep_facts",
+  readSweepFacts: "/rest/v1/rpc/read_sweep_facts",
+  readSweepReview: "/rest/v1/rpc/read_sweep_instrument_review",
   reserveSweep: "/rest/v1/rpc/reserve_sweep_model_call",
   settleSweep: "/rest/v1/rpc/settle_sweep_model_call",
 } as const;
@@ -26,7 +36,14 @@ const jsonType =
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const limit = 1024;
 // T57 caps the item JSON at 12 MiB. Allow room for its binding and targets.
-const sweepEnrollmentLimit = 12 * 1024 * 1024 + 4096;
+const sweepFactLimit = factItemByteLimit + 4096;
+const sweepFactLimitError = z.strictObject({
+  code: z.literal("54000"),
+  details: z.null(),
+  hint: z.null(),
+  message: z.literal("Sweep fact limit exceeded"),
+});
+const sweepReviewLimit = 12 * 1024 * 1024;
 
 type InvocationArgs = {
   p_company_id: string;
@@ -54,19 +71,17 @@ type JobBindingArgs = {
   p_fence: string;
 };
 
-type SweepEnrollment = {
-  operation: "readSweepEnrollment";
-  args: JobBindingArgs & {
-    p_offset: 0;
-    p_limit: 1;
-    p_expected_revision: null;
-  };
+type BoundSweepFactCall = {
+  operation: SweepFactCall["operation"];
+  args: JobBindingArgs & SweepFactCall["args"];
 };
 
 type SweepBudgetCall = {
   operation: SweepBudgetOperation["operation"];
   args: JobBindingArgs & SweepBudgetOperation["args"];
 };
+
+type ScalarCall = InvocationCall | SweepBudgetCall | BoundSweepFactCall;
 
 type JobJournalCall = {
   operation: JobJournalOperation["operation"];
@@ -83,6 +98,7 @@ async function readResponse(
   empty: boolean,
   responseLimit: number,
   decode: (source: string) => unknown,
+  status = empty ? 204 : 200,
 ) {
   const header = (name: string) => response.headersDistinct[name]?.join(",");
   const preference = header("preference-applied");
@@ -90,6 +106,7 @@ async function readResponse(
   const length = header("content-length");
   const contentRange = header("content-range");
   if (
+    response.statusCode !== status ||
     (preference !== undefined && preference.trim() !== "tx=commit") ||
     (header("content-encoding") ?? "identity").toLowerCase() !== "identity" ||
     header("trailer") !== undefined ||
@@ -99,12 +116,10 @@ async function readResponse(
       contentRange !== "0-0/1" &&
       !(empty && contentRange === "*/*")) ||
     (empty
-      ? response.statusCode !== 204 ||
-        header("content-type") !== undefined ||
+      ? header("content-type") !== undefined ||
         length !== undefined ||
         transfer !== undefined
-      : response.statusCode !== 200 ||
-        !jsonType.test(header("content-type") ?? "") ||
+      : !jsonType.test(header("content-type") ?? "") ||
         (transfer !== undefined &&
           (transfer !== "chunked" || length !== undefined)) ||
         (length !== undefined &&
@@ -149,7 +164,7 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
   const service = credential;
   const send = origin.protocol === "https:" ? requestHttps : requestHttp;
   function post(
-    call: InvocationCall | SweepBudgetCall | SweepEnrollment,
+    call: ScalarCall,
     signal: AbortSignal,
     check: () => void,
   ): Promise<unknown>;
@@ -159,7 +174,7 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
     check: () => void,
   ): ReturnType<typeof readRows>;
   async function post(
-    call: InvocationCall | JobJournalCall | SweepBudgetCall | SweepEnrollment,
+    call: ScalarCall | JobJournalCall,
     signal: AbortSignal,
     check: () => void,
   ) {
@@ -214,10 +229,29 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
         }[call.operation];
         return await readRows(response, responseLimit);
       }
+      const facts = operation === "readSweepFacts";
+      if (facts && response.statusCode === 500) {
+        await readResponse(
+          response,
+          false,
+          limit,
+          (source) => sweepFactLimitError.parse(decodeUniqueJson(source)),
+          500,
+        );
+        return sweepPageLimitExceeded;
+      }
+      if (facts || operation === "readSweepReview") {
+        return await readResponse(
+          response,
+          false,
+          facts ? sweepFactLimit : sweepReviewLimit,
+          (source) => decodeSweepRpcJson(source, facts),
+        );
+      }
       return await readResponse(
         response,
         operation === "release" || operation === "finish",
-        operation === "readSweepEnrollment" ? sweepEnrollmentLimit : limit,
+        limit,
         operation === "reserveSweep" || operation === "settleSweep"
           ? decodeIntegerRpcJson
           : decodeUniqueJson,

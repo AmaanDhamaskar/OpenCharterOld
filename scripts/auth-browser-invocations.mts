@@ -29,7 +29,7 @@ type VerificationOptions = {
 
 type Job = {
   id: string;
-  kind: "compliance_sweep";
+  kind: "compliance_sweep" | "record_integrity_sweep";
   attempt: number;
   leaseExpiresAt: string;
   leaseToken: string;
@@ -168,7 +168,7 @@ export async function verifyInvocationGateway({
         ('${otherCompanyId}', 'Fictional Unrelated Company');
       insert into public.memberships (id, company_id, user_id, role, workspace_scopes, updated_at)
       values ('${membershipId}', '${companyId}', '${userId}', 'admin',
-        array['compliance'], '${membershipUpdatedAt}');
+        array['compliance', 'equity'], '${membershipUpdatedAt}');
       commit;`,
       deadline,
     );
@@ -253,12 +253,15 @@ export async function verifyInvocationGateway({
     );
     const scheduleId: string = enrollment.schedule_id;
 
-    async function sweep(): Promise<Scenario> {
+    async function sweep(
+      enrolledSchedule = scheduleId,
+      kind: Job["kind"] = "compliance_sweep",
+    ): Promise<Extract<Scenario, { kind: "job" }>> {
       // Use the real private T83 producer through trusted database setup.
       const produced: unknown = JSON.parse(
         await query(
           `select to_jsonb(produced) from opencharter_private.create_sweep_run_and_job(
-            '${companyId}', '${scheduleId}', 1
+            '${companyId}', '${enrolledSchedule}', 1
           ) as produced;`,
           deadline,
         ),
@@ -284,7 +287,7 @@ export async function verifyInvocationGateway({
         claim?.company_id === companyId &&
           claim.run_id === produced.run_id &&
           claim.job_id === produced.job_id &&
-          claim.kind === "compliance_sweep" &&
+          claim.kind === kind &&
           claim.attempt === 1 &&
           claim.decision_id === null &&
           typeof claim.lease_token === "string" &&
@@ -297,7 +300,7 @@ export async function verifyInvocationGateway({
         kind: "job",
         runId: produced.run_id,
         claim,
-        scheduleId,
+        scheduleId: enrolledSchedule,
         job: {
           id: produced.job_id,
           kind: claim.kind,
@@ -474,6 +477,21 @@ export async function verifyInvocationGateway({
           "The competing invocation changed ownership.",
         );
         if (scenario.kind === "job") {
+          const { snapshot, budgetBinding, recheck } = await first.sweepFacts(
+            owner,
+            owner.signal,
+          );
+          requireCheck(
+            snapshot.workspace === "compliance" &&
+              snapshot.items.length === 0 &&
+              snapshot.targets === null &&
+              snapshot.grant.trustedTool === "detect_compliance_deadlines" &&
+              budgetBinding.schedule_id === scenario.scheduleId &&
+              budgetBinding.schedule_version === "1" &&
+              budgetBinding.invocation_id === slot?.id,
+            "The disposable Compliance sweep did not return its exact empty snapshot.",
+          );
+          await recheck(owner.signal);
           await first.jobJournal(owner)(
             {
               operation: "append",
@@ -538,10 +556,7 @@ export async function verifyInvocationGateway({
       await checkState(scenario, "succeeded", false, "terminal replay");
     }
 
-    async function rollbackPreference(
-      scenario: Scenario,
-      operation: "release" | "finish",
-    ) {
+    async function acquireProbe(scenario: Scenario) {
       const args = {
         p_company_id: companyId,
         p_run_id: scenario.runId,
@@ -591,6 +606,14 @@ export async function verifyInvocationGateway({
           Date.parse(serverNow) < Date.parse(slot.expiresAt),
         "The rollback probe did not independently verify its exact invocation.",
       );
+      return owned;
+    }
+
+    async function rollbackPreference(
+      scenario: Scenario,
+      operation: "release" | "finish",
+    ) {
+      const owned = await acquireProbe(scenario);
       const response = await request(
         `/rest/v1/rpc/${operation}_agent_invocation`,
         serviceKey,
@@ -615,11 +638,238 @@ export async function verifyInvocationGateway({
       );
     }
 
+    async function reviewGateway() {
+      const doc = randomUUID();
+      const version = randomUUID();
+      const encrypted = {
+        formatVersion: 1,
+        nonce: "A".repeat(16),
+        ciphertext: "QUJDRA",
+        tag: "A".repeat(22),
+      };
+      const empty = { ...encrypted, ciphertext: "" };
+      const wrappedKey = {
+        ...encrypted,
+        ciphertext: "A".repeat(43),
+        masterKeyVersion: 1,
+      };
+      await query(
+        `begin;
+        insert into public.company_keys (company_id, wrapped_key)
+        values ('${companyId}', '${JSON.stringify(wrappedKey)}');
+        set local role service_role;
+        do $fixture$
+        begin
+          perform public.create_vault_document('${companyId}', '${userId}',
+            '${doc}', '${version}', 'Fictional instrument', 'equity', 'equity',
+            false, 'application/pdf', 0, repeat('0', 64), '${JSON.stringify(empty)}');
+          perform public.claim_document_extraction_job('${companyId}');
+          perform public.complete_document_extraction_job('${companyId}',
+            '${doc}', '${version}', 1, 'text', 1, 1, '${JSON.stringify(encrypted)}',
+            '${JSON.stringify(encrypted)}', null);
+          perform public.record_document_term_decision('${companyId}', '${userId}',
+            '${doc}', '${version}', gen_random_uuid(), 0, 'confirm', '${JSON.stringify(encrypted)}');
+        end;
+        $fixture$;
+        commit;`,
+        deadline,
+      );
+
+      const identity = {
+        p_company_id: companyId,
+        p_membership_id: membershipId,
+        p_membership_updated_at: membershipUpdatedAt,
+      };
+      const actor = { ...identity, p_actor_id: userId };
+      const objects = [
+        { id: "fictional-issuer", object_type: "ISSUER" },
+        {
+          id: "fictional-safe",
+          object_type: "TX_CONVERTIBLE_ISSUANCE",
+          investment_amount: { amount: "9007199254740993.05", currency: "USD" },
+        },
+      ];
+      const proposal = await json(
+        "/rest/v1/rpc/record_equity_proposal",
+        serviceKey,
+        "Could not stage the fictional instrument posting.",
+        {
+          ...actor,
+          p_submission_id: randomUUID(),
+          p_intent: "post_native",
+          p_expected_revision: 0,
+          p_objects: objects,
+          p_evidence: [
+            {
+              kind: "instrument",
+              transaction_id: "fictional-safe",
+              document_id: doc,
+              document_version_id: version,
+            },
+          ],
+          p_import_context: null,
+        },
+      );
+      requireCheck(
+        typeof proposal?.request_id === "string" &&
+          uuid.test(proposal.request_id),
+        "The fictional instrument posting proposal could not be verified.",
+      );
+      const decision = await json(
+        "/rest/v1/rpc/record_equity_decision",
+        accessToken,
+        "Could not approve the fictional instrument posting.",
+        {
+          ...identity,
+          p_request_id: proposal.request_id,
+          p_review_sha256: proposal.review_sha256,
+          p_decision: "approve",
+        },
+      );
+      await json(
+        "/rest/v1/rpc/commit_equity_posting",
+        serviceKey,
+        "Could not commit the fictional instrument posting.",
+        {
+          ...actor,
+          p_request_id: proposal.request_id,
+          p_decision_id: decision?.decision_id,
+          p_expected_revision: 0,
+          p_intent: "post_native",
+          p_review_sha256: proposal.review_sha256,
+          p_batch_sha256: proposal.batch_sha256,
+          p_validated_objects: objects,
+        },
+      );
+      const schedule = firstRow(
+        await json(
+          "/rest/v1/rpc/change_sweep_schedule",
+          accessToken,
+          "Could not enroll the fictional Equity sweep.",
+          {
+            ...actor,
+            p_workspace_scope: "equity",
+            p_task: "record_integrity",
+            p_operation: "enroll",
+            p_expected_version: 0,
+            p_cadence_minutes: 60,
+            p_approved: true,
+          },
+        ),
+      );
+      requireCheck(
+        typeof schedule?.schedule_id === "string" &&
+          uuid.test(schedule.schedule_id),
+        "The fictional Equity enrollment could not be verified.",
+      );
+
+      async function checkAudits(each: number) {
+        const counts: unknown = JSON.parse(
+          await query(
+            `select coalesce(jsonb_object_agg(material, audits), '{}'::jsonb)
+            from (
+              select details ->> 'material' as material, count(*) as audits
+              from public.audit_log
+              where company_id = '${companyId}' and action = 'vault.document.read'
+                and resource_id = '${doc}' and created_by = '${userId}'
+                and details ->> 'document_version_id' = '${version}'
+                and details ->> 'purpose' = 'review'
+              group by details ->> 'material'
+            ) as committed_audits;`,
+            deadline,
+          ),
+        );
+        requireCheck(
+          isDeepStrictEqual(counts, {
+            decisions: each,
+            suggestions: each,
+            text: each,
+          }),
+          "The disposable Equity sweep did not commit exactly the expected Vault review audits.",
+        );
+      }
+
+      const scenario = await sweep(
+        schedule.schedule_id,
+        "record_integrity_sweep",
+      );
+      const materials = ["status", "text", "suggestions", "decisions"] as const;
+      await invoke(first, scenario, async (owner) => {
+        const { snapshot, readReview } = await first.sweepFacts(
+          owner,
+          owner.signal,
+        );
+        requireCheck(
+          snapshot.workspace === "equity" &&
+            snapshot.ledgerRevision === "1" &&
+            snapshot.items.length === 2 &&
+            snapshot.items[1].transaction?.review_available,
+          "The disposable Equity sweep did not return its pinned reviewed instrument.",
+        );
+        for (const material of materials) {
+          const receipt = await readReview(1, material, owner.signal);
+          requireCheck(
+            receipt.document_id === doc &&
+              receipt.document_version_id === version,
+            "The worker read a receipt outside its pinned instrument.",
+          );
+        }
+        await checkAudits(1);
+      });
+
+      const owned = await acquireProbe(scenario);
+      const page = await json(
+        "/rest/v1/rpc/read_sweep_facts",
+        serviceKey,
+        "Could not pin the disposable Equity rollback probe.",
+        { ...owned, p_offset: 0, p_limit: 2, p_expected_revision: null },
+      );
+      for (const material of materials) {
+        const response = await request(
+          "/rest/v1/rpc/read_sweep_instrument_review",
+          serviceKey,
+          {
+            ...owned,
+            p_offset: 1,
+            p_expected_revision: page?.revision,
+            p_material: material,
+          },
+          "tx=rollback",
+        );
+        const preference = response.headers.get("preference-applied");
+        requireCheck(
+          response.ok &&
+            (preference === null || preference.trim() === "tx=commit"),
+          "The Equity review gateway accepted a rollback preference.",
+        );
+        const exact = await response.json();
+        requireCheck(
+          exact?.company_id === companyId &&
+            exact.document_id === doc &&
+            exact.document_version_id === version,
+          "The Equity rollback probe returned a different instrument.",
+        );
+      }
+      await checkAudits(2);
+
+      const finish = await request(
+        "/rest/v1/rpc/finish_agent_invocation",
+        serviceKey,
+        { ...owned, p_status: "succeeded" },
+      );
+      requireCheck(
+        finish.status === 204,
+        "Could not finish the Equity review probe.",
+      );
+      await checkState(scenario, "succeeded", false, "Equity review gateway");
+    }
+
     for (const create of [interactive, sweep]) {
       await ordinary(await create());
       await rollbackPreference(await create(), "release");
       await rollbackPreference(await create(), "finish");
     }
+    await reviewGateway();
     return;
   } catch (error) {
     if (error instanceof CheckFailure) throw error;
