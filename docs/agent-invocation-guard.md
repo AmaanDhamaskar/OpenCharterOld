@@ -53,6 +53,22 @@ Recorded approval and the fenced T68 execution path remain mandatory for
 effects. A terminal run cannot acquire a graph invocation. T68 receipt recovery
 continues through its existing path.
 
+## Disposable gateway coverage
+
+`pnpm test:e2e:auth` runs the production guard against the loopback Supabase
+stack before the browser scenarios. The hosted `verify` workflow runs this
+check alongside the vault and Compliance probes. A confirmed synthetic account
+registers interactive runs through T07 and enrolls a sweep through T71. The
+T83 producer creates the scheduled run and the worker claims its job through
+PostgREST. Each authority path tests overlapping guard instances, live owner
+verification, release and reacquisition, terminal finish and replay denial.
+Separate synthetic runs test the raw release and finish RPCs with
+`Prefer: tx=rollback`. Independent PostgreSQL connections verify the exact
+run, job and invocation slot after each operation. The probes exercise the
+existing commit-only transaction configuration and keep deployment opt-in
+separate. They add no dependencies and use the project's AGPL-3.0-or-later
+licence.
+
 ## Verify the deployment gateway
 
 The T77 release and finish RPCs return a void acknowledgement. The worker

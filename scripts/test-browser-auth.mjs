@@ -20,6 +20,7 @@ import {
 } from "./auth-browser-database.mts";
 import { verifyComplianceGateway } from "./auth-browser-compliance.mts";
 import { holderBrowserFixture } from "./auth-browser-holder-fixture.mts";
+import { verifyInvocationGateway } from "./auth-browser-invocations.mts";
 import {
   assertCallbackTraceClean,
   authBrowserWorkerMode,
@@ -493,6 +494,8 @@ async function run() {
         process.stdout.write("Disposable vault gateway audit checks passed.\n");
         await verifyComplianceGateway(gatewayFixture);
         process.stdout.write("Disposable Compliance gateway checks passed.\n");
+        await verifyInvocationGateway(gatewayFixture);
+        process.stdout.write("Disposable invocation gateway checks passed.\n");
 
         const extractionCompanyId = withExtraction
           ? await createExtractionCompany(projectId, workdir)
