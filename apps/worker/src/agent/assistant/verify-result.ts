@@ -28,10 +28,16 @@ async function verifyLedger(
   if (command.task !== "equity_cap_table" || !readers.readLedger) return false;
   const { revision, asOf } = command;
   const { companyId, userId, membershipId, membershipUpdatedAt } = grant;
-  const { snapshot, complete, asOf: cutoff } = await readers.readLedger(
-    { companyId, userId, membershipId, membershipUpdatedAt, revision, asOf },
-    signal,
-  );
+  const scope = {
+    companyId,
+    userId,
+    membershipId,
+    membershipUpdatedAt,
+    revision,
+    asOf,
+  };
+  const current = await readers.readLedger(scope, signal);
+  const { snapshot, complete, asOf: cutoff } = current;
   signal.throwIfAborted();
   if (
     !complete ||
