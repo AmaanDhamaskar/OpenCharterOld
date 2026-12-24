@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T81-assistant-skills |
 | Base | milestone/M3 |
 | Depends on | T05, T23, T24, T25, T36, T39 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Connect the authorized T23–T25 skills to T39 with trusted T36-compatible readers and live grant checks. Keep dispatch internal to the agent package.
 
 - in_review — PR #301 at 383d385. Hosted run 51540589986 passed. Independent review assigned. Round 1 checks authorized reads and drafts against T39. T28 owns graph and history integration.
+
+- changes_requested — Round 1 on PR #301. Command substitution before planning, mismatched bound readers and empty partial vault results need correction.
