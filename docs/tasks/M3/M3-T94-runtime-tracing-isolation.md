@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T94-runtime-tracing-isolation |
 | Base | milestone/M3 |
 | Depends on | T52, T27 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Prerequisite for T28 fix 2. Reproduce the mocked discovery attempt and eliminate it under persistent mid-invocation tracing changes.
+
+- in_progress — Review T28 round 2 and exercise persistent hostile settings through later callback configuration. Keep T52 entry protections intact.
