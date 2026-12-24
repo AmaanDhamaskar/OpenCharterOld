@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T35-sweep-graphs |
 | Base | milestone/M3 |
 | Depends on | T22, T27, T32, T33, T34, T95 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Use T94 after authority waits. Recheck current inputs through T95 before T32 operations. Refresh exact source versions, full manifests and severity on duplicate or dismissed reruns without extra model calls. Preserve material dismissal and bound history.
 
 - in_review — PR #320 at 2f01fbc. Hosted run 51597138952 passed. Independent review assigned. Verify restart, dismissal and duplicate refresh, metering identity, T95 evidence and trusted wording.
+
+- changes_requested — Round 1 on PR #320. Saved dispositions go stale. Recovery needs durable filing IDs and notes. Cover schema-valid wording substitution.
