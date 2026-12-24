@@ -1,0 +1,42 @@
+# M3-T100 Bind an approval receipt to original and replacement evidence
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T100-approval-snapshot |
+| Base | milestone/M3 |
+| Depends on | T14, T76, T89 |
+| Requirements | AG-5, AG-6, AG-9, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Verify an exact reviewed proposal and its committed outcome even after an edited replacement is decided or expires.
+
+## Scope
+
+Migration 04820, isolated rollback tests and docs/agent-inbox-reads.md. Reuse T76 checks. Add a narrow authenticated receipt operation without changing existing signatures or prior migrations. No browser changes, worker privileges or new decision path.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Bind the complete immutable T14 proposal, reviewer grant and action review to the authorized T76 outcome in one snapshot. Include exact eligible replacement evidence and parent binding on edits even after independent decisions, execution or expiry. Enforce the same live administrator, session, company, grant, optional decision identity and current evidence eligibility. Never disclose withdrawn, privileged or foreign evidence or enable a decision through a receipt.
+- [ ] Prove full snapshot identity and exact recovery after approval, execution, rejection, edit then separate rejection, and expiry. Test wrong review, session and decision, revoked membership, every unauthorized role including service, cross-company operations and withdrawn original or replacement evidence. Preserve T76 tests and generic unavailable responses.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — T44 review exposed missing authoritative evidence after proposals leave the pending list. Run after 04810 and before T55. Unblocks T44 fix 1.
