@@ -15,16 +15,20 @@ export const agentWireLimits = Object.freeze({
 });
 
 const id = z.guid().refine((value) => value === value.toLowerCase());
-const utf16Text = (limit: number) =>
+const safeText = (value: string) =>
+  !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value);
+const nonblank = (value: string) => value.trim().length > 0;
+const text = (limit: number) =>
   z
     .string()
     .max(limit, { abort: true })
-    .refine(
-      (value) => !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value),
-      { abort: true },
-    );
-const text = (limit: number) =>
-  utf16Text(limit).refine((value) => value.trim().length > 0, { abort: true });
+    .refine((value) => nonblank(value) && safeText(value), { abort: true });
+
+// Zod's string max counts code points. These fields use UTF-16 offsets or caps.
+const utf16Text = (limit: number) =>
+  z
+    .string()
+    .refine((value) => value.length <= limit && safeText(value), { abort: true });
 
 // Equity compares OCF identifiers exactly. T23 limits them in UTF-16 units.
 const ocfIdentifier = utf16Text(256).min(1);
@@ -97,7 +101,7 @@ const ledgerEvidence = z
     lines: z
       .array(
         z.strictObject({
-          rowId: text(256),
+          rowId: utf16Text(256).refine(nonblank, { abort: true }),
           ocfId: ocfIdentifier,
           objectType: z.string().regex(/^[A-Z_0-9]{1,100}$/u),
           postedRevision: revision.refine((value) => value !== "0"),
@@ -180,7 +184,7 @@ const span = {
     abort: true,
   }),
   page: z.int().min(1).max(256),
-  quote: text(2_048),
+  quote: utf16Text(2_048).refine(nonblank, { abort: true }),
   start: z.int().min(0, { abort: true }).max(65535, { abort: true }),
   end: z.int().min(1, { abort: true }).max(65536, { abort: true }),
 };
