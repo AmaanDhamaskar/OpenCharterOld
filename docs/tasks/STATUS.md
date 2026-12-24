@@ -412,7 +412,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T113](M3/M3-T113-sweep-detector-inputs.md) | Build detector inputs from verified sweep facts and audited evidence | todo | `task/M3-T113-sweep-detector-inputs` | 0 | Map T57 protected-link eligibility to T111. Exercise distinct missing, unavailable and unsupported links, without disclosing a protected locator. |
 | [M3-T114](M3/M3-T114-proposal-confirmation.md) | Verify the initiating user’s exact pending proposal | todo | `task/M3-T114-proposal-confirmation` | 0 | T13 permits non-admin proposers. T76 and T100 require an admin. T79 requires the broker to confirm the pending receipt without creating a review or submitting a second proposal. |
 | [M3-T115](M3/M3-T115-assistant-evidence.md) | Verify selected resources and final evidence on the web server | todo | `task/M3-T115-assistant-evidence` | 0 | Separate server resource verification from T41 transport. Follow docs/assistant-browser-stream.md and reuse the authenticated readers for each domain. |
-| [M3-T116](M3/M3-T116-run-registration-check.md) | Confirm the original interactive request without creating a run | in_progress | `task/M3-T116-run-registration-check` | 0 | Implement migration 05155 before T114. Verify original session, request and run together without any registration writes. |
+| [M3-T116](M3/M3-T116-run-registration-check.md) | Confirm the original interactive request without creating a run | in_review | `task/M3-T116-run-registration-check` | 0 | PR #334 at 3269c4d. Hosted run 51639615929 passed. Independent review assigned. Verify original session, exact grant, run and request within 15 minutes with no registry, invocation or journal writes. |
 
 ## Local verification environment
 

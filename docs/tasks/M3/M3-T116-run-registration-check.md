@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T116-run-registration-check |
 | Base | milestone/M3 |
 | Depends on | T07, T77, T107 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T40 round 1 found that T07 create is unsuitable for worker verification. Preserve the existing time limit and check both IDs without writing.
 
 - in_progress — Implement migration 05155 before T114. Verify original session, request and run together without any registration writes.
+
+- in_review — PR #334 at 3269c4d. Hosted run 51639615929 passed. Independent review assigned. Verify original session, exact grant, run and request within 15 minutes with no registry, invocation or journal writes.
