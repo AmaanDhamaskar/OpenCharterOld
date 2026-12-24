@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T58-job-adapters |
 | Base | milestone/M3 |
-| Depends on | T17, T18, T27, T35, T55, T56, T98, T99 |
+| Depends on | T17, T18, T27, T35, T55, T56, T98, T99, T112 |
 | Requirements | AG-3, AG-5, AG-7, AG-9 |
 | Security-sensitive | yes |
 
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T58 owns verified job orchestration and integration tests. Keep exact T78 ownership across graph recovery, decision checks and settlement.
 
 - todo — Provide T35 outputJournal from T98. Preserve the full journal sequence across checkpoint and output events, verify the complete ordered recovery prefix and enforce the T35 bounds. Test a reclaimed attempt with a lost output response.
+
+- todo — T99 consumes a trusted T57 binding. Use only the binding from T112 under the same verified ownership, never graph or caller fields. Exercise mismatches on the first bind as well as later attempts. T108 handles decision lineage and settlement separately.

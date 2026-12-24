@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Bind calls to the exact active T78 sweep ownership as in T102. Inject lease and fence privately. Parse strict T57 responses, reconcile company, run, attempt, enrollment and microsecond grant and derive T02 scheduled authority. Check advancing pages, scope, targets, all bounds and a final revision recheck. Expose only the verified snapshot and pinned T57 review reads with current authority, timeouts and cancellation. Keep the existing commit-only gateway requirement for audits.
+- [ ] Bind calls to the exact active T78 sweep ownership as in T102. Inject lease and fence privately. Parse strict T57 responses, reconcile company, run, attempt, enrollment and microsecond grant and derive T02 scheduled authority. Check advancing pages, scope, targets, all bounds and a final revision recheck. Bind the first T99 budget projection to the authoritative enrollment returned by T57 on this invocation. Expose only the verified snapshot and pinned T57 review reads with current authority, timeouts and cancellation. Keep the existing commit-only gateway requirement for audits.
 - [ ] Use isolated worker tests for both scopes, permitted empty target sets, exact grant substitution, changed enrollment or page, truncation, malformed results, oversized responses, cross-tenant or cross-owner requests, cancellation, rollback and expiry. Preserve exact ledger data and do not pass transport fields to graph or model.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Serialize the T57 transport after T99 changes the T78 guard. T37 consumes its confirmed enrollment and fact projection.
 
 - todo — Verify live binding, exact T57 revision and commit-only gateway behavior on review receipts. Preserve the redacted eligibility data for T113.
+
+- todo — Keep the T99 projection private to verified worker adapters. Verify the exact job and invocation before pinning any enrollment fields and reject substitutions on first use.
