@@ -1,10 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { AssistantSubmission } from "../../../apps/web/components/agent";
 
 declare global {
   var assistantFixture: {
     requests(): {
-      input: AssistantSubmission;
+      input: unknown;
       aborted: boolean;
       reads: number;
       cancelled: boolean;
