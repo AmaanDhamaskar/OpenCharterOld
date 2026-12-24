@@ -772,11 +772,8 @@ it.each([
       });
       let frame: Buffer | undefined;
       const subarray = Buffer.prototype.subarray;
-      vi.spyOn(Buffer.prototype, "subarray").mockImplementation(function (
-        this: Buffer,
-        start,
-        end
-      ) {
+      const subarraySpy = vi.spyOn(Buffer.prototype, "subarray");
+      subarraySpy.mockImplementation(function (this: Buffer, start, end) {
         const view = subarray.call(this, start, end);
         if (
           start === sequenceBytes &&
