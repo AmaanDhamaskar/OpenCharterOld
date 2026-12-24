@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T107-decision-settlement |
 | Base | milestone/M3 |
 | Depends on | T57, T68, T77, T101 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Update docs/decision-lineage.md to describe the release and settlement interval identified in T101 review and how atomic completion closes it.
 
 - in_progress — Executor assigned migration 05150. Close the gap between T77 release and T30 completion for intermediate decisions.
+
+- in_review — PR #330 at 2ec88af. Hosted run 51625086088 passed. Independent review assigned. Verify atomic T77 and T30 writes, both decision orders, rollback, stale expectations and the new race suite.
