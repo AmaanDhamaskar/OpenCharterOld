@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #293. The T14 decision lock and the worker finish lock can overlap, allowing a valid decision to lose its continuation.
 
 - changes_requested — Fix 2 assigned at a8ddd25. Serialize the T14 decision and run finish in the existing authority order within unpublished migration 04651. Check run eligibility and test both commit orders with separate connections in the invocation harness. Preserve original receipt recovery, edits, RLS and all prior regressions.
+
+- changes_requested — Automatic approval review rejected tree creation because it could not verify authorization for the destination. No branch change. Verified connected GitHub owner, public repo ID 1479715994 and PR #293 head repo ID match. Reassess under the owner’s explicit build and push instructions using only published inputs on this same task branch.
