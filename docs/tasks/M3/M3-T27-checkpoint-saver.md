@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T27-checkpoint-saver |
 | Base | milestone/M3 |
 | Depends on | T01, T17, T52, T60, T66, T74 |
@@ -67,3 +67,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #295 at 47f7c94. Hosted run 51519012268 passed. Independent review queued for the next slot. Round 2 checks pre-pause recovery and input snapshot.
 
 - in_review — PR #295 at 47f7c94. Round 2 independent review assigned. Verify early input snapshot and restart from a durable unfinished checkpoint.
+
+- changes_requested — Round 2 on PR #295. Fix 2 queued. The initial input can fit the byte limit while its checkpoint exceeds it. Account for all record bounds before acquiring ownership.
