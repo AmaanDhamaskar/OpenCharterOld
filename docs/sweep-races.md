@@ -16,6 +16,11 @@ Compliance obligations. The schedule changes and revocation use the approved adm
 Obligation writes and claims use the authenticated and worker RPCs. Lease tokens stay inside
 the fixture database. The runner takes no credentials and prints fixed scenario results.
 
+The lease fixture checks effective schema, table and column privileges for `anon`,
+`authenticated` and `service_role` before granting temporary access. It tests row-level
+security separately for `anon` and `authenticated`. The mutation probes run before the
+roles receive SELECT privileges. The test rolls back the temporary grants and marker row.
+
 The suite checks the following committed outcomes.
 
 - Competing source transactions preserve distinct obligation changes and coalesce repeated edits
