@@ -23,7 +23,10 @@ test("renders exact ledger fractions, basis and replay references", async ({
   await expect(result.getByText("14 Jan 2027")).toBeVisible();
   await expect(result.getByText("9223372036854775807")).toBeVisible();
   await expect(
-    result.getByText("Replay source", { exact: false }),
+    result.getByText("Answer source · Stock issuance", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    result.getByText("Replay source · Stock repurchase", { exact: true }),
   ).toBeVisible();
   await expect(result.locator("a, img, script")).toHaveCount(0);
 
@@ -231,27 +234,30 @@ test("shows the pending proposal and both exact sources", async ({ page }) => {
   await expect(
     proposal.getByText("2027-01-15 12:34:56.000001 UTC"),
   ).toBeVisible();
+  const obligation = `Obligation ${id(6)} · Revision 7`;
+  const evidence = `Evidence document version ${id(2)}`;
   await expect(proposal.getByRole("button")).toHaveCount(2);
-  await proposal
-    .getByRole("button", { name: "Obligation · Revision 7" })
-    .click();
+  await proposal.getByRole("button", { name: obligation, exact: true }).click();
   await expectCitation(page, {
     kind: "obligation",
     obligationId: id(6),
     revision: 7,
   });
-  await proposal
-    .getByRole("button", { name: "Evidence document version" })
-    .click();
+  await proposal.getByRole("button", { name: evidence, exact: true }).click();
   await expectCitation(page, {
     kind: "document_version",
     documentId: id(1),
     versionId: id(2),
   });
 
+  await page.setViewportSize({ width: 320, height: 640 });
   await page.goto(`${fixture("pending")}&readonly`);
-  await expect(proposal.getByText("Evidence document version")).toBeVisible();
+  await expect(proposal.getByText(obligation, { exact: true })).toBeVisible();
+  await expect(proposal.getByText(evidence, { exact: true })).toBeVisible();
   await expect(proposal.getByRole("button")).toHaveCount(0);
+  await expect(proposal.getByRole("link")).toHaveCount(0);
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBe(320);
 });
 
 test("shows only fixed failure messages", async ({ page }) => {

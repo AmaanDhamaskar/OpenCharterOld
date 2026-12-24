@@ -194,7 +194,11 @@ function ResultBody({
                   }}
                   onOpenCitation={onOpenCitation}
                 >
-                  Obligation · Revision {result.obligationRevision}
+                  <span>
+                    Obligation{" "}
+                    <bdi className="font-mono">{result.obligationId}</bdi>
+                    {` · Revision ${result.obligationRevision}`}
+                  </span>
                 </CitationControl>
               </li>
               <li>
@@ -206,7 +210,12 @@ function ResultBody({
                   }}
                   onOpenCitation={onOpenCitation}
                 >
-                  Evidence document version
+                  <span>
+                    Evidence document version{" "}
+                    <bdi className="font-mono">
+                      {result.evidence.document_version_id}
+                    </bdi>
+                  </span>
                 </CitationControl>
               </li>
             </ul>

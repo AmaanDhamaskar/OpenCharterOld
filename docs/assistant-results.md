@@ -13,8 +13,9 @@ excerpts show their original text and exact locations. Recorded reviews
 show their own confirmation or correction, with a citation to the original
 span. Drafts and incomplete answers disclose evidence gaps and retain
 available excerpts. A pending closure shows the proposed effect, expiry,
-obligation revision and pinned evidence version. The approvals inbox
-handles the decision.
+obligation ID and revision, and pinned evidence document version ID.
+These references remain visible without a citation handler. The approvals
+inbox handles the decision.
 
 ## Integration
 

@@ -9,6 +9,15 @@ const ledgerLabels = {
   class: "Outstanding shares for class",
 } satisfies Record<LedgerResult["question"]["kind"], string>;
 
+function ledgerObjectLabel(objectType: string): string {
+  const label = objectType
+    .replace(/^(?:TX|CE)_/u, "")
+    .replaceAll("_", " ")
+    .trim()
+    .toLowerCase();
+  return label ? label.charAt(0).toUpperCase() + label.slice(1) : objectType;
+}
+
 export function LedgerEvidence({
   ledger,
   onOpenCitation,
@@ -89,7 +98,7 @@ export function LedgerEvidence({
                 </CitationControl>
                 <p className={styles.detail}>
                   {kind === "answer" ? "Answer source" : "Replay source"} ·{" "}
-                  {objectType}
+                  {ledgerObjectLabel(objectType)}
                 </p>
               </li>
             ),
