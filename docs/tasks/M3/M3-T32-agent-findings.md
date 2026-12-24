@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T32-agent-findings |
 | Base | milestone/M3 |
 | Depends on | T31, T72, T33, T34 |
@@ -54,3 +54,7 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at fae9065. Keep exact T34 freshness and preserve dismissal for a title-only change in preview and filing. Validate T33 supported OCF fields and current ordered affirmative receipt metadata with negative tests. Field labels and quotes inside ciphertext are verified in T95 before T35 or T37 can file. Document that boundary.
 
 - in_review — PR #310 at ea43e72. Hosted run 51575253900 passed. Independent review assigned. Round 2 verifies source freshness apart from material identity and SQL validation of ledger fields and citations. T95 verifies encrypted field labels before worker filing.
+
+- in_review — APPROVE. Hosted run 51575253900 passed. Round 2 approved. Migration 04800 separates current source revision from material deadline, checks supported ledger fields and binds receipts to the active attempt. T95 verifies encrypted citations before filing.
+
+- done — PR #310 squash-merged at aa2fe20. Round 2 approved. Migration 04800 separates current source revision from material deadline, checks supported ledger fields and binds receipts to the active attempt. T95 verifies encrypted citations before filing.

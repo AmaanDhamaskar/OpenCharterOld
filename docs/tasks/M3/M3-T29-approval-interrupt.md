@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | done |
 | Branch | task/M3-T29-approval-interrupt |
 | Base | milestone/M3 |
 | Depends on | T13, T14, T26, T27, T28, T78, T80 |
@@ -46,3 +46,11 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T80. Split T13 transport and durable receipt verification out of T29 so graph recovery can be reviewed independently.
 
 - todo — T29 owns the compiled graph and recovery contract. T91 and T92 verify encrypted history and production worker integration separately.
+
+- in_progress — Bind an exact T66 interrupt to the original T80 proposal, durable decision and T26 execution. Apply T94 dispatch checks after authority waits. Plan for reordered, separately approved edit jobs in T92.
+
+- in_review — PR #318 at af4b874. Hosted run 51591354560 passed. Independent review assigned. Check exact pause identity, T26 and T80 contracts, restart, denied dispatch and approval boundaries.
+
+- in_review — APPROVE. Hosted run 51591354560 passed. Round 1 approved. Verified restart, decision binding and T26 dispatch. Include expiry between decision lookup and execution in T92.
+
+- done — PR #318 squash-merged at 947b8da. Round 1 approved. Verified restart, decision binding and T26 dispatch. Include expiry between decision lookup and execution in T92.

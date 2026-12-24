@@ -18,7 +18,15 @@ authenticates the full journal prefix before using its bounded plain data.
 - `recover(signal)` continues the authenticated current checkpoint with null
   input when its graph step still needs work or advancement. It requires
   exclusive ownership and current authority. An empty history, a completed
-  checkpoint or a saved pause denies recovery. Use `resume` for a saved pause.
+  checkpoint or a saved pause denies recovery by default. Use `resume` for a
+  saved pause.
+- `recover(signal, { completedStateSchema })` also accepts a completed,
+  authenticated checkpoint for a still-active read or draft when the snapshot
+  has no remaining tasks and its values pass the trusted schema. This branch
+  returns state under the current owner without invoking the graph. The caller
+  must verify the matching request, grant and result before confirming
+  terminal success. Missing history, saved pauses, invalid state and
+  completed compliance closures deny this recovery.
 - `readPause(signal)` retrieves the sole pause's checkpoint, task and interrupt
   IDs and its validated payload from the current authenticated graph state. It is
   a snapshot. A later resume retrieves and matches the same address again.

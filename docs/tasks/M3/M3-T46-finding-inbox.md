@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T46-finding-inbox |
 | Base | milestone/M3 |
-| Depends on | T32, T35, T37, T38, T45, T89 |
+| Depends on | T32, T35, T37, T38, T45, T89, T97 |
 | Requirements | AG-3, AG-4, AG-9, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Surface both scheduled and event-driven findings in authorized inboxes without l
 
 ## Scope
 
-apps/web workspace inbox findings and scoped server helpers, browser and unit tests plus docs/finding-inbox.md. Preserve existing approval navigation. No rule engine changes.
+apps/web workspace inbox findings using T97 server helpers, browser and unit tests plus docs/finding-inbox.md. Preserve existing approval navigation. No rule engine changes.
 
 ## May touch
 
@@ -42,3 +42,7 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Expose sweep output without turning suggestions into actions.
 
 - todo — Also depends on M3-T89. Use T89 for authorized pages and exact dismissal.
+
+- todo — Also depends on M3-T97. Use the verified T97 server operations and preserve their authorization and recovery rules.
+
+- todo — T46 owns accessible findings navigation, user controls and integrated browser coverage.

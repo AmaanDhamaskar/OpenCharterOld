@@ -13,3 +13,25 @@ export {
   type CheckpointGraph,
   JournalCheckpointSaver,
 } from "./checkpoints/saver.ts";
+
+export { createAssistantGraph } from "./assistant/graph.ts";
+export {
+  assistantReadIntentSchema,
+  type AssistantReadModel,
+} from "./assistant/intent.ts";
+export type { AssistantOutputStore } from "./assistant/state.ts";
+
+export {
+  compileClosureApprovalGraph,
+  verifyClosureApprovalDecision,
+  type ClosureApprovalContext,
+} from "./assistant/approval.ts";
+export {
+  closureApprovalGraphData,
+  closureApprovalInputSchema,
+  closureApprovalProposalSchema,
+  closureApprovalStateSchema,
+  type ClosureApprovalInput,
+  type ClosureApprovalProposal,
+  type ClosureDecisionJob,
+} from "./assistant/approval-state.ts";

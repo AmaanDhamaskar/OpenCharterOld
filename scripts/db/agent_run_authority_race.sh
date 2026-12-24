@@ -14,7 +14,7 @@ elif [[ $# -eq 1 && "$suite" == --jobs ]]; then
 elif [[ $# -eq 1 && "$suite" == --invocations ]]; then
   migration=supabase/migrations/20261201004651_agent_run_invocations.sql
 elif [[ $# -eq 1 && "$suite" == --inbox ]]; then
-  migration=supabase/migrations/20261201004652_agent_inbox_reads.sql
+  migration=supabase/migrations/20261201004820_agent_action_receipts.sql
 elif [[ $# -eq 1 && "$suite" == --sweeps ]]; then
   migration=supabase/migrations/20261201004750_sweep_events.sql
 else

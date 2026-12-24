@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | changes_requested |
 | Branch | task/M3-T93-assistant-output-store |
 | Base | milestone/M3 |
 | Depends on | T17, T28, T39, T60, T74, T78 |
@@ -40,3 +40,11 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T28 round 1 exposed a size gap between the 64 KiB journal checkpoint and the 128 KiB wire frame. Bind larger frames to the existing tool-result journal.
+
+- in_progress — Implement T28 encrypted output retrieval under T78. Verify purpose and immutable identity after restart, large partial and complete results, capacity and ambiguous delivery. Keep T66 limits intact.
+
+- in_review — PR #319 at 82d878c. Hosted run 51591845248 passed. Independent review assigned. Verify exact owner, session and full request identity, large partial results and ambiguous reply recovery.
+
+- changes_requested — Round 1 on PR #319. Malformed bearer errors need redaction. In-flight cancellation can cross the final read handoff.
+
+- changes_requested — Fix 1 assigned at 82d878c. Reject malformed claims with a fixed error. Recheck ownership, deadline and cancellation before returning. Clear withheld copies and exercise cancellation and ownership loss with an intact durable frame.

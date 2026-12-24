@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T55-job-history |
 | Base | milestone/M3 |
-| Depends on | T08, T30, T31, T32, T59, T68, T77, T83, T89 |
+| Depends on | T08, T30, T31, T32, T59, T68, T77, T83, T89, T100 |
 | Requirements | AG-3, AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -50,3 +50,7 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T83. Use T83 for exact active enrollment checks under the lease. Never infer an enrollment from a current grant.
 
 - todo — Also depends on M3-T89. Serialize 04810 before job history.
+
+- todo — Also depends on M3-T100. Serialize 04820 before 04900.
+
+- in_progress — Migration 04900. Bind T08 and T59 event operations to exact leased sweeps and action continuations. Preserve interactive isolation, role denials and T77 fencing. T98 supplies the worker journal.

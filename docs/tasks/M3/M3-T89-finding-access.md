@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | done |
 | Branch | task/M3-T89-finding-access |
 | Base | milestone/M3 |
 | Depends on | T32 |
@@ -40,3 +40,17 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Split human access from T32 service writes. Keep migrations ordered before T55.
+
+- in_progress — Migration 04810. Verify T32 source_fact_version separately from material version. Keep current and eligible evidence scoped through listing and exact dismissal. Include guest, operator and tenant isolation, cursor and stale state tests.
+
+- in_review — PR #314 at 8b4ce2d. Hosted run 51580728009 passed. Independent review assigned. Check exact current source eligibility, roles, retries and audit. T90 owns multi-transaction race coverage.
+
+- changes_requested — Round 1 on PR #314. Clock corrections can conceal a new review. Another authorized actor must not appropriate the dismissal receipt.
+
+- changes_requested — Fix 1 assigned at 8b4ce2d. Bind the full ordered manifest under T32 filing locks without changing material-version rules. Test nonmonotonic time and second-actor denial. Limit changes to 04810, tests and docs.
+
+- in_review — PR #314 at 81fb70d. Hosted run 51584472793 passed. Independent review assigned. Round 2 checks exact manifest capture on the head and filing, independent of timestamp and material version, and second-actor denial.
+
+- in_review — APPROVE. Hosted run 51584472793 passed. Round 2 approved. Migration 04810 gates pages and dismissal on current sources and the full verified manifest. Older term findings need a fresh filing. Extend the Vault check for M4 seals.
+
+- done — PR #314 squash-merged at b2525a2. Round 2 approved. Migration 04810 gates pages and dismissal on current sources and the full verified manifest. Older term findings need a fresh filing. Extend the Vault check for M4 seals.

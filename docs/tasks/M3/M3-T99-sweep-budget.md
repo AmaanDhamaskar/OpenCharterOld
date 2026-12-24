@@ -1,0 +1,42 @@
+# M3-T99 Bind metered explanation calls to an authorized sweep job
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T99-sweep-budget |
+| Base | milestone/M3 |
+| Depends on | T18, T22, T56, T62, T78 |
+| Requirements | AG-3, AG-7, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Keep scheduled explanations within the same verified spend controls as interactive calls.
+
+## Scope
+
+Private apps/worker/src/agent budget and internal model registry integration, tests and docs/sweep-budget.md. No polling, provider changes, SQL, runtime startup or new route.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Bind only the exact active sweep to T56 under T78. Reuse the guarded T18, T22 and T62 mechanisms with the original settings and call identity, exact charges, durable receipt confirmation and conservative settlement. Enforce one dispatch at most. Refuse decision and interactive jobs, stale leases and substituted grants. Never accept an interactive bearer as job authority.
+- [ ] Test with mocked providers and realistic RPC replies. Exercise budget denial, loss of authority around awaits, duplicate reservation, restart, uncertain transport, invalid usage, overrun, cancellation, settlement failure and rollback. Verify the halt spans configured routes and credentials never enter durable state or diagnostics.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Split T56 worker metering from T58 leased invocation so both receive focused security reviews.
