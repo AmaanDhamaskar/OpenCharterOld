@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T107-decision-settlement |
 | Base | milestone/M3 |
 | Depends on | T57, T68, T77, T101 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate T77 release and T30 completion let a sibling acquire between commits. Both workers can observe remaining work, then leave a running run with no jobs. Serialize the two operations.
 
 - todo — Update docs/decision-lineage.md to describe the release and settlement interval identified in T101 review and how atomic completion closes it.
+
+- in_progress — Executor assigned migration 05150. Close the gap between T77 release and T30 completion for intermediate decisions.
