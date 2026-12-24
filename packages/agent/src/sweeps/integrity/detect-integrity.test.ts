@@ -3,12 +3,17 @@ import { detectIntegrity } from "./detect-integrity.ts";
 import {
   consent,
   instrument,
+  offTargetInstrument,
+  offTargetRowId,
+  protectedInstrument,
+  protectedRowId,
   reviewPage,
   rowId,
   scan,
   secondRowId,
   signatureEvidenceId,
   source,
+  targetBatch,
 } from "./integrity.fixture.ts";
 
 const mismatch = {
@@ -168,6 +173,124 @@ it("uses the complete revision to disambiguate instruments even on a targeted re
     findings: all.findings.slice(0, 1),
     truncated: true,
   });
+});
+
+it("uses exact target membership before applying the findings limit", () => {
+  const input = targetBatch();
+  const all = detectIntegrity(input).findings;
+  expect(
+    all.find((finding) => finding.kind === "instrument_term_mismatch"),
+  ).toMatchObject({ source: { ledger: { rowId: offTargetRowId } } });
+
+  // Both rows in the second posting are selected. The other link to the
+  // shared instrument is in the first posting and remains in the OCF index.
+  const result = detectIntegrity({
+    ...input,
+    targetTransactionRowIds: [protectedRowId, secondRowId],
+    suppressInstrumentFindingRowIds: [protectedRowId],
+    limit: 3,
+  });
+  expect(result).toEqual({
+    findings: all.filter(
+      ({ kind, source: { ledger } }) =>
+        ledger.rowId === secondRowId ||
+        (ledger.rowId === protectedRowId && kind === "corporate_consent_missing"),
+    ),
+    truncated: false,
+  });
+  expect(result.findings.map(({ kind }) => kind)).toEqual([
+    "corporate_consent_missing",
+    "signature_evidence_missing",
+    "corporate_consent_missing",
+  ]);
+  expect(
+    detectIntegrity({ ...input, targetTransactionRowIds: [], limit: 1 }),
+  ).toEqual({ findings: [], truncated: false });
+  expect(
+    detectIntegrity({ ...input, targetTransactionRowIds: [rowId] }),
+  ).toEqual(detectIntegrity({ ...input, targetTransactionRowId: rowId }));
+});
+
+it("avoids opening review inputs for unselected and suppressed instruments", () => {
+  const input = targetBatch();
+  for (const link of [offTargetInstrument, protectedInstrument]) {
+    input.vaultSources.unshift({
+      ...source(),
+      revision: input.scope.revision,
+      documentId: link.document_id,
+      versionId: link.document_version_id,
+      get reviewPages(): never {
+        throw new Error("Unexpected review access");
+      },
+    });
+  }
+  const { findings, truncated } = detectIntegrity({
+    ...input,
+    targetTransactionRowIds: [protectedRowId],
+    suppressInstrumentFindingRowIds: [protectedRowId],
+    limit: 1,
+  });
+  expect(findings).toHaveLength(1);
+  expect(findings[0]).toMatchObject({
+    kind: "corporate_consent_missing",
+    source: { ledger: { rowId: protectedRowId } },
+  });
+  expect(findings[0].source.instrument).toBeUndefined();
+  expect(truncated).toBe(false);
+});
+
+it("rejects malformed or conflicting transaction selections", () => {
+  const input = scan(true);
+  const nonTransaction = input.ledger.snapshot.objects[0].id;
+  for (const targetTransactionRowIds of [
+    null,
+    rowId,
+    [null],
+    ["invalid"],
+    [rowId, rowId],
+    [nonTransaction],
+    [offTargetRowId],
+    Array(1),
+    Array(5_001).fill(rowId),
+  ]) {
+    expect(() =>
+      detectIntegrity({ ...input, targetTransactionRowIds }),
+    ).toThrow("Invalid Equity integrity detection input");
+  }
+  expect(() =>
+    detectIntegrity({
+      ...input,
+      targetTransactionRowId: rowId,
+      targetTransactionRowIds: [],
+    }),
+  ).toThrow("Invalid Equity integrity detection input");
+});
+
+it("rejects malformed suppression and keeps genuinely missing instruments", () => {
+  const input = scan(true);
+  input.ledger.snapshot.postedEvidence[0].instrument = null;
+  for (const suppressInstrumentFindingRowIds of [
+    [rowId],
+    [offTargetRowId],
+    [secondRowId, secondRowId],
+    ["invalid"],
+    Array(5_001).fill(secondRowId),
+  ]) {
+    expect(() =>
+      detectIntegrity({ ...input, suppressInstrumentFindingRowIds }),
+    ).toThrow("Invalid Equity integrity detection input");
+  }
+  const { findings } = detectIntegrity({
+    ...input,
+    suppressInstrumentFindingRowIds: [secondRowId],
+  });
+  expect(
+    findings.map(({ kind, source: { ledger } }) => [ledger.rowId, kind]),
+  ).toEqual([
+    [rowId, "corporate_consent_missing"],
+    [rowId, "instrument_evidence_missing"],
+    [secondRowId, "corporate_consent_missing"],
+  ]);
 });
 
 it.each([

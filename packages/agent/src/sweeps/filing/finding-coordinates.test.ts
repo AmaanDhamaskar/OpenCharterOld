@@ -4,12 +4,16 @@ import { detectIntegrity } from "../integrity/detect-integrity.ts";
 import {
   consent,
   instrument,
+  offTargetRowId,
+  protectedRowId,
   reviewPage,
   rowId,
   scan,
   scope,
+  secondRowId,
   signatureEvidenceId,
   source,
+  targetBatch,
 } from "../integrity/integrity.fixture.ts";
 import { recheckFindingCoordinates } from "./finding-coordinates.ts";
 
@@ -277,6 +281,61 @@ it("separates the posted row revision from the snapshot revision", () => {
   const unsigned = detectIntegrity(input).findings[1];
   expect(unsigned.kind).toBe("instrument_unsigned");
   expect(equity(unsigned, input)).toBeNull();
+});
+
+it("rechecks exact target and instrument eligibility before emitting coordinates", () => {
+  const input = targetBatch();
+  const { findings } = detectIntegrity(input);
+  const current = {
+    ...input,
+    targetTransactionRowIds: [secondRowId, protectedRowId],
+    suppressInstrumentFindingRowIds: [protectedRowId],
+  };
+  const verified = findings
+    .map((finding) => equity(finding, current))
+    .filter((fact) => fact !== null);
+  expect(verified.map(({ source_id, kind }) => [source_id, kind])).toEqual([
+    [secondRowId, "corporate_consent_missing"],
+    [secondRowId, "signature_evidence_missing"],
+    [protectedRowId, "corporate_consent_missing"],
+  ]);
+  expect(verified[2]).toMatchObject({
+    ledger_revision: "3",
+    fact_version: ["2", 2, null, null, null, null],
+  });
+
+  for (const targetTransactionRowIds of [[], [rowId, rowId]]) {
+    expect(
+      findings.map((finding) =>
+        equity(finding, { ...current, targetTransactionRowIds }),
+      ),
+    ).toEqual(findings.map(() => null));
+  }
+});
+
+it("verifies a selected document's term without opening off-target review pages", () => {
+  const input = targetBatch();
+  const [proposed] = termFindings(input);
+  const inaccessibleReview = {
+    ...reviewPage([purchase]),
+    get pageText(): never {
+      throw new Error("Unexpected review access");
+    },
+  };
+  input.vaultSources.unshift({
+    ...source([inaccessibleReview]),
+    revision: input.scope.revision,
+  });
+  const current = { ...input, targetTransactionRowIds: [offTargetRowId] };
+  expect(equity(proposed, current)).toMatchObject({
+    kind: "instrument_term_mismatch",
+    source_id: offTargetRowId,
+    term_field: "amount",
+    review_decision_ids: [reviewPage([purchase]).decisions[0].decisionId],
+  });
+  expect(
+    equity(proposed, { ...current, targetTransactionRowIds: [rowId] }),
+  ).toBeNull();
 });
 
 const occurrence = {

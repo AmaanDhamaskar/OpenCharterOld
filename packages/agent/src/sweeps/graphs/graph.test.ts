@@ -7,11 +7,15 @@ import {
 } from "../../checkpoints/format.ts";
 import {
   consent,
+  protectedInstrument,
+  protectedRowId,
   reviewPage,
   rowId,
   scan,
   scope,
+  secondRowId,
   source,
+  targetBatch,
 } from "../integrity/integrity.fixture.ts";
 import { matchSweepWording, sweepExplanationSchema } from "./explanation.ts";
 import {
@@ -385,6 +389,112 @@ it("refreshes duplicate Equity requests with the full current manifest", async (
   ).rejects.toThrow("SWEEP_GRAPH_STALE");
   expect(f.file).toHaveBeenCalledTimes(2);
 });
+
+const firstPostingFacts = [
+  [rowId, "corporate_consent_missing"],
+  [rowId, "signature_evidence_missing"],
+];
+const secondPostingFacts = [
+  [secondRowId, "corporate_consent_missing"],
+  [secondRowId, "signature_evidence_missing"],
+  [protectedRowId, "corporate_consent_missing"],
+];
+
+it.each([
+  {
+    scope: "one posting",
+    targets: [secondRowId, protectedRowId],
+    expected: secondPostingFacts,
+  },
+  {
+    scope: "one shared document",
+    targets: [rowId, secondRowId],
+    expected: [...firstPostingFacts, ...secondPostingFacts.slice(0, 2)],
+  },
+  {
+    scope: "multiple postings and a document",
+    targets: [protectedRowId, secondRowId, rowId],
+    expected: [...firstPostingFacts, ...secondPostingFacts],
+  },
+  { scope: "no eligible targets", targets: [], expected: [] },
+])("previews, explains and files exact facts for $scope", async ({
+  targets,
+  expected,
+}) => {
+  const input = {
+    ...targetBatch(),
+    targetTransactionRowIds: targets,
+    suppressInstrumentFindingRowIds: [protectedRowId],
+  };
+  const f = fixture(input, "equity");
+  const { filings } = await createRecordIntegritySweepGraph(f.adapters).run();
+  const filedFacts = f.file.mock.calls.map(([fact]) => [
+    fact.source_id,
+    fact.kind,
+  ]);
+  const previews = f.preview.mock.calls.map(([fact]) => [
+    fact.source_id,
+    fact.kind,
+  ]);
+  const receiptLookups = f.readReceipt.mock.calls.map(([fact]) => [
+    fact.source_id,
+    fact.kind,
+  ]);
+  expect(filedFacts).toEqual(expected);
+  expect(previews).toEqual([...expected, ...expected]);
+  expect(receiptLookups).toEqual(expected.flatMap((fact) => [fact, fact]));
+  expect(f.explain).toHaveBeenCalledTimes(expected.length);
+  expect(filings).toHaveLength(expected.length);
+  const emitted = JSON.stringify([...f.records, ...f.file.mock.calls, filings]);
+  expect(emitted).not.toContain(protectedInstrument.document_id);
+  expect(emitted).not.toContain(protectedInstrument.document_version_id);
+});
+
+it("rejects malformed target sets before any finding operation", async () => {
+  const f = fixture(
+    { ...targetBatch(), targetTransactionRowIds: [rowId, rowId] },
+    "equity",
+  );
+  await expect(
+    createRecordIntegritySweepGraph(f.adapters).run(),
+  ).rejects.toThrow("Invalid Equity integrity detection input");
+  expect(f.preview).not.toHaveBeenCalled();
+  expect(f.explain).not.toHaveBeenCalled();
+  expect(f.readReceipt).not.toHaveBeenCalled();
+  expect(f.file).not.toHaveBeenCalled();
+});
+
+it.each([{ targets: [rowId] }, { targets: [] }])(
+  "rejects a saved finding removed from the live target set $targets",
+  async ({ targets }) => {
+    const input = {
+      ...targetBatch(),
+      targetTransactionRowIds: [protectedRowId],
+      suppressInstrumentFindingRowIds: [protectedRowId],
+    };
+    const f = fixture(input, "equity");
+    f.preview
+      .mockResolvedValueOnce("new")
+      .mockRejectedValueOnce(new Error("Fictional preview interruption"));
+    await expect(
+      createRecordIntegritySweepGraph(f.adapters).run(),
+    ).rejects.toThrow("SWEEP_GRAPH_UNAVAILABLE");
+    expect(f.preview).toHaveBeenCalledTimes(2);
+
+    f.readCurrent.mockResolvedValue({
+      ...input,
+      targetTransactionRowIds: targets,
+    });
+    f.preview.mockClear();
+    await expect(
+      createRecordIntegritySweepGraph(f.adapters).run(),
+    ).rejects.toThrow("SWEEP_GRAPH_STALE");
+    expect(f.preview).not.toHaveBeenCalled();
+    expect(f.explain).not.toHaveBeenCalled();
+    expect(f.readReceipt).not.toHaveBeenCalled();
+    expect(f.file).not.toHaveBeenCalled();
+  },
+);
 
 it("recovers a lost reply and rechecks completion on a reclaimed lease", async () => {
   const f = fixture(deadlines);

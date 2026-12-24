@@ -28,10 +28,14 @@ const selection = scope.extend({
 });
 
 function boundedArray<T>(limit: number) {
-  return z.custom<readonly T[]>(
+  return z.custom<T[]>(
     (value) => Array.isArray(value) && value.length <= limit,
   );
 }
+
+const rowIdList = boundedArray<unknown>(maxRows)
+  .pipe(z.array(guid))
+  .refine((ids) => new Set(ids).size === ids.length);
 
 const snapshot = z.strictObject({
   companyId: guid,
@@ -45,6 +49,8 @@ const inputSchema = z.strictObject({
   scope,
   ledger: z.strictObject({ selection, snapshot }),
   targetTransactionRowId: guid.optional(),
+  targetTransactionRowIds: rowIdList.optional(),
+  suppressInstrumentFindingRowIds: rowIdList.optional(),
   limit: z.int().min(1).max(maxFindings).default(128),
   vaultSources: boundedArray<unknown>(maxRows),
 });
@@ -137,10 +143,19 @@ export function detectIntegrity(input: unknown): {
 } {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) throw new Error(invalidInput);
-  const { scope, ledger, vaultSources, targetTransactionRowId, limit } =
-    parsed.data;
+  const {
+    scope,
+    ledger,
+    vaultSources,
+    targetTransactionRowId,
+    targetTransactionRowIds,
+    suppressInstrumentFindingRowIds,
+    limit,
+  } = parsed.data;
   const { selection, snapshot } = ledger;
   if (
+    (targetTransactionRowId !== undefined &&
+      targetTransactionRowIds !== undefined) ||
     !sameScope(scope, selection) ||
     snapshot.companyId !== scope.companyId ||
     snapshot.revision !== scope.revision ||
@@ -153,15 +168,24 @@ export function detectIntegrity(input: unknown): {
   }
 
   const joined = reconcileTransactionEvidence(snapshot);
+  if (!joined.ok) throw new Error(invalidInput);
+  const transactions = new Map(
+    joined.value.map((item) => [item.transaction_row_id, item]),
+  );
+  const targetIds =
+    targetTransactionRowId === undefined
+      ? targetTransactionRowIds
+      : [targetTransactionRowId];
   if (
-    !joined.ok ||
-    (targetTransactionRowId !== undefined &&
-      !joined.value.some(
-        (item) => item.transaction_row_id === targetTransactionRowId,
-      ))
+    targetIds?.some((id) => !transactions.has(id)) ||
+    suppressInstrumentFindingRowIds?.some(
+      (id) => !transactions.get(id)?.instrument,
+    )
   ) {
     throw new Error(invalidInput);
   }
+  const targets = targetIds === undefined ? null : new Set(targetIds);
+  const suppressed = new Set(suppressInstrumentFindingRowIds);
   if (snapshot.revision === "0") return { findings: [], truncated: false };
 
   // Inspect every record in the pinned revision, including future-dated postings.
@@ -182,8 +206,9 @@ export function detectIntegrity(input: unknown): {
       (linkedVersions.get(document_version_id) ?? 0) + 1,
     );
     if (
-      targetTransactionRowId === undefined ||
-      targetTransactionRowId === transaction_row_id
+      transaction_row_id !== null &&
+      (!targets || targets.has(transaction_row_id)) &&
+      !suppressed.has(transaction_row_id)
     ) {
       eligible.set(document_version_id, {
         documentId: document_id,
@@ -226,12 +251,7 @@ export function detectIntegrity(input: unknown): {
   let truncated = false;
   for (const evidence of joined.value) {
     const rowId = evidence.transaction_row_id;
-    if (
-      !rowId ||
-      (targetTransactionRowId !== undefined && rowId !== targetTransactionRowId)
-    ) {
-      continue;
-    }
+    if (!rowId || (targets && !targets.has(rowId))) continue;
     const row = rows.get(rowId);
     const transaction = indexed.value.objectById(evidence.transaction_id);
     if (!row || !transaction) throw new Error(invalidInput);
@@ -278,6 +298,8 @@ export function detectIntegrity(input: unknown): {
       emit("instrument_evidence_missing");
       continue;
     }
+    // A redacted T57 denial still allows a finding for missing consent.
+    if (suppressed.has(rowId)) continue;
     const versionId = evidence.instrument.document_version_id;
     const vault = sources.get(versionId);
     const instrument = eligible.get(versionId);

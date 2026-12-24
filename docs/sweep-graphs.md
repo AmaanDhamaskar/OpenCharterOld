@@ -31,6 +31,31 @@ the exclusive owner for the exact leased company, run and job attempt.
    requires a fresh detection run. T32 keeps existing dismissals on equivalent
    filings and clears them on supported material changes.
 
+For targeted Equity jobs, the trusted T57 adapter supplies
+`targetTransactionRowIds` from the returned transaction rows whose `selected`
+flag is true. Posting and document targets can both contribute row IDs.
+Preserve the full ledger snapshot and its posted evidence for the OCF index
+and shared-instrument checks. Omit both target fields for a full sweep, or use
+the existing `targetTransactionRowId` for a single transaction. An explicit
+empty array yields an empty plan. Each list accepts up to 5,000 distinct
+transaction row IDs from the pinned ledger. Supplying both target fields
+or an unknown, malformed or repeated row ID rejects the input.
+
+Pass `suppressInstrumentFindingRowIds` with the row IDs for which T57 returns
+`suppress_instrument_finding`. Each ID must identify a transaction with a
+recorded instrument link. A suppressed row contributes no instrument findings
+or review-source lookups. It can still produce a missing consent finding.
+An eligible link with an unavailable current source can still produce
+`instrument_evidence_unavailable`. The detector applies selection and
+suppression before counting findings. The adapter reads review material
+only for selected rows marked `review_available`.
+
+T95 verifies each planned finding against the live selection and source
+eligibility. If recovery reaches a previously planned finding whose row is no
+longer selected, the graph rejects that finding as stale before its next
+preview, explanation, receipt lookup or filing. These inputs use the
+existing configuration and licences.
+
 Each sweep accepts at most 128 planned findings. Compliance accepts at most
 5,000 projected occurrences. An excess or truncated result fails closed
 before preview. The T66 saver writes a bounded plan, dispositions, explanation
