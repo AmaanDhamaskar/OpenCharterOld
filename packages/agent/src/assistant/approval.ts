@@ -188,10 +188,10 @@ export function compileClosureApprovalGraph(
     if (signal.aborted) denied();
   }
 
-  async function dispatch(operation: (signal: AbortSignal) => Promise<unknown>) {
+  async function dispatch(call: (signal: AbortSignal) => Promise<unknown>) {
     await verifyAuthority();
     const result = await runPlainToolWithAgentPrivacy(async () =>
-      operation(signal),
+      call(signal),
     ).catch(unavailable);
     await verifyAuthority();
     return result;

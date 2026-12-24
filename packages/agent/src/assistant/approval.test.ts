@@ -218,7 +218,8 @@ describe("closure approval graph", () => {
     const pauseRecord = before
       .map((item) => JSON.parse(item) as RecordV1)
       .find(
-        (item) => item.kind === "writes" && item.writes[0][0] === "__interrupt__",
+        (item) =>
+          item.kind === "writes" && item.writes[0][0] === "__interrupt__",
       );
     if (pauseRecord?.kind !== "writes") throw new Error("Expected interrupt");
     await saver.putWrites(
@@ -255,7 +256,9 @@ describe("closure approval graph", () => {
     const fresh = app.compile("decision");
     await expect(
       runWithAgentPrivacy(fresh.graph, "getState", fresh.config),
-    ).resolves.toMatchObject({ values: { ...input, proposal, outcome: final } });
+    ).resolves.toMatchObject({
+      values: { ...input, proposal, outcome: final },
+    });
     expect(app.effects).toHaveBeenCalledTimes(1);
     expect(app.records.join("")).not.toMatch(
       /synthetic-credential-marker|accessToken|sessionId|lease_token/u,
@@ -270,10 +273,10 @@ describe("closure approval graph", () => {
     );
     app.control.loss = "";
     const { graph, config, saver } = app.compile("proposal");
-    const checkpointId: unknown = (await saver.getTuple(config))?.checkpoint.id;
-    if (typeof checkpointId !== "string") throw new Error("Expected checkpoint");
+    const tuple = await saver.getTuple(config);
+    if (!tuple) throw new Error("Expected checkpoint");
     await expect(
-      saver.recover(graph, checkpointId, new AbortController().signal),
+      saver.recover(graph, tuple.checkpoint.id, new AbortController().signal),
     ).resolves.toMatchObject({ __interrupt__: [{ value: proposal }] });
     expect(app.propose).toHaveBeenCalledTimes(2);
     expect(app.proposals).toHaveBeenCalledTimes(1);
@@ -408,17 +411,15 @@ describe("closure approval graph", () => {
       const app = fixture();
       await app.start();
       const controller = new AbortController();
-      app.resolve
-        .mockResolvedValueOnce(approval)
-        .mockImplementationOnce(() => {
-          app.verify.mockImplementationOnce(async () => {
-            await Promise.resolve();
-            if (change === "tracing") vi.stubEnv("LANGSMITH_TRACING", "true");
-            if (change === "cancellation") controller.abort(new Error(secret));
-            if (change === "authority") throw new Error(secret);
-          });
-          return Promise.resolve(approval);
+      app.resolve.mockResolvedValueOnce(approval).mockImplementationOnce(() => {
+        app.verify.mockImplementationOnce(async () => {
+          await Promise.resolve();
+          if (change === "tracing") vi.stubEnv("LANGSMITH_TRACING", "true");
+          if (change === "cancellation") controller.abort(new Error(secret));
+          if (change === "authority") throw new Error(secret);
         });
+        return Promise.resolve(approval);
+      });
       await expect(app.resume(job, controller.signal)).rejects.toThrow(
         /AGENT_CLOSURE_APPROVAL_DENIED|AGENT_RUNTIME_UNSAFE_ENVIRONMENT/u,
       );
