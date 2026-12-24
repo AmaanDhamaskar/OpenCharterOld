@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T33 only accepts a single target. T57 returns an entire ledger with per-transaction selection flags even for empty or multi-target jobs.
+
+- todo — Follow T57 review round 1. Carry its redacted instrument eligibility through T33, T95 and T35. Suppress unsupported instrument findings before preview without losing other eligible findings. Verify an unrelated finding can still file.

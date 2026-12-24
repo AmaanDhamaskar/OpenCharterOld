@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate T77 release and T30 completion let a sibling acquire between commits. Both workers can observe remaining work, then leave a running run with no jobs. Serialize the two operations.
+
+- todo — Update docs/decision-lineage.md to describe the release and settlement interval identified in T101 review and how atomic completion closes it.

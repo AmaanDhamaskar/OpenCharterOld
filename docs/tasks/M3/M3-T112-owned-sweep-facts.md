@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Serialize the T57 transport after T99 changes the T78 guard. T37 consumes its confirmed enrollment and fact projection.
+
+- todo — Verify live binding, exact T57 revision and commit-only gateway behavior on review receipts. Preserve the redacted eligibility data for T113.

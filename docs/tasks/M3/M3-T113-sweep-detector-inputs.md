@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T57 supplies encrypted review materials. Their decryption and exact matching warrant review separately from T32 filing.
+
+- todo — Map T57 protected-link eligibility to T111. Exercise distinct missing, unavailable and unsupported links, without disclosing a protected locator.
