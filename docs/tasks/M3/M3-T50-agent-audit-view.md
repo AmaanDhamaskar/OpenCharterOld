@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T50-agent-audit-view |
 | Base | milestone/M3 |
-| Depends on | T17, T38, T43, T45, T60 |
+| Depends on | T17, T38, T43, T45, T60, T106 |
 | Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Show the initiating user an authorized run history with exact tool, approval and
 
 ## Scope
 
-Private worker scoped history read, apps/web server adapter and agent history view, tests and docs/agent-run-history.md. No new blanket administrator access, credential or raw provider log view.
+apps/web scoped run list, server adapter and agent history view using T105 and T106, tests and docs/agent-run-history.md. No new blanket administrator access, credential or raw provider log view.
 
 ## May touch
 
@@ -42,3 +42,7 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Make durable run provenance useful to authorized users.
 
 - todo — Also depends on M3-T60. Supply a verified starting point to the graph and history viewer after restart.
+
+- todo — Also depends on M3-T106. Use the T105 scoped list and the T106 private read route. Never rely on a client-supplied run identity for authority.
+
+- todo — T50 owns authenticated web access, navigation and browser coverage. T104 through T106 verify and project the history.

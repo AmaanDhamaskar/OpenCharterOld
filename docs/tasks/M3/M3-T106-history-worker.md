@@ -1,0 +1,42 @@
+# M3-T106 Verify current resource access before releasing interactive history
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T106-history-worker |
+| Base | milestone/M3 |
+| Depends on | T40, T92, T104, T105, T60, T93 |
+| Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
+| Security-sensitive | yes |
+
+## Goal
+
+Combine verified history with fresh resource authorization and committed decision evidence on the private worker.
+
+## Scope
+
+Private worker history reader and bounded private route, shared strict data schemas as needed, tests and docs/agent-history-worker.md. No new public listener, blanket service reads, invocation or grant expansion.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use T105 and T60 with an independently verified bearer. Check the exact original grant and recheck live source eligibility, including versions, revisions, privileges and replacement evidence, before releasing T104 results. Bind T92 continuations, decisions and committed execution outcomes to the same run. Audit sensitive reads. Verify current head and authority after waits. Preserve the T36 active invocation restriction. Never resume a graph to read history.
+- [ ] Exercise the production encrypted path, including terminal runs, paused proposals, edits, rejected and executed actions, changed sources, T93 large output, stale access, mixed tenants, corrupted or partial pages, cancellation, limits and unconfirmed audit. Use the existing private transport with explicit configuration. Return only validated user-facing data. Clear plaintext buffers.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Separate T50 worker authorization and audit from browser integration.
