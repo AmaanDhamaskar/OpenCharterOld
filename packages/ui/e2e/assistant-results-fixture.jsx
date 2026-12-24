@@ -7,8 +7,7 @@ import {
 } from "../../../apps/web/lib/agent/stream/browser";
 import "./fixtures.css";
 
-const id = (n) =>
-  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const day = "2027-01-14";
 const hostile = '<img src=x onerror="alert(1)"> javascript:alert(1)';
 const documentVersion = {
@@ -187,11 +186,11 @@ function Fixture({ result, interactive }) {
 }
 
 async function mount() {
-  const query = new URLSearchParams(window.location.search);
+  const query = new globalThis.URLSearchParams(globalThis.location.search);
   const name = query.get("result") ?? "ledger";
   if (!Object.hasOwn(results, name)) throw new Error("Unknown result fixture");
   const result = results[name];
-  const stream = new ReadableStream({
+  const stream = new globalThis.ReadableStream({
     start(controller) {
       controller.enqueue(
         encodeAssistantBrowserFrame(id(90), 0, {
@@ -208,7 +207,7 @@ async function mount() {
 
   for await (const event of readAssistantBrowserStream(stream)) {
     if (event.type === "final") {
-      const root = document.getElementById("root");
+      const root = globalThis.document.getElementById("root");
       if (!root) throw new Error("Missing result mount");
       createRoot(root).render(
         <Fixture result={event.result} interactive={!query.has("readonly")} />,
