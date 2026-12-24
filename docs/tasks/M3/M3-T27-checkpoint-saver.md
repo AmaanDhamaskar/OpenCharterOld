@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T27-checkpoint-saver |
 | Base | milestone/M3 |
 | Depends on | T01, T17, T52, T60, T66, T74 |
@@ -63,3 +63,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #295. Fix 1 queued. An unfinished checkpoint before the first pause cannot resume. Snapshot and validate bounded plain data before the graph sees input.
 
 - changes_requested — Fix 1 assigned at 7d94d42. Recover an authenticated unfinished checkpoint without bypassing a pause or replaying completion. Validate and snapshot bounded schema-checked input before any asynchronous work or graph dispatch. Cover both round 1 findings and preserve T52, T66 and T74 guarantees.
+
+- in_review — PR #295 at 47f7c94. Hosted run 51519012268 passed. Independent review queued for the next slot. Round 2 checks pre-pause recovery and input snapshot.
