@@ -427,9 +427,10 @@ it("fits the maximum plan in real T66 history and rejects overflow", async () =>
     explain: undefined,
   }).run();
   expect(result.filings).toHaveLength(maxFindings);
-  expect(
-    result.filings.every(({ explanation }) => explanation?.source === "fallback"),
-  ).toBe(true);
+  const allFallbacks = result.filings.every(
+    ({ explanation }) => explanation?.source === "fallback",
+  );
+  expect(allFallbacks).toBe(true);
   expect(f.explain).not.toHaveBeenCalled();
   expect(f.records.length).toBeLessThanOrEqual(MAX_RECORDS);
   const sizes = f.records.map((value) => Buffer.byteLength(value));

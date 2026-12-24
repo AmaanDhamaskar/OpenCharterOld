@@ -272,9 +272,8 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
       const { proposedNextStep } = finding;
       const matches =
         note?.kind === kind && note.proposedNextStep === proposedNextStep;
-      currentNotes.push(
-        note && !matches ? { kind, choice: "fallback", proposedNextStep } : note,
-      );
+      const fallback: SweepNote = { kind, choice: "fallback", proposedNextStep };
+      currentNotes.push(note && !matches ? fallback : note);
     }
     await verify();
     return { filingIds, notes: currentNotes };
