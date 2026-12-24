@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T29-approval-interrupt |
 | Base | milestone/M3 |
 | Depends on | T13, T14, T26, T27, T28, T78, T80 |
@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #318 at af4b874. Hosted run 51591354560 passed. Independent review assigned. Check exact pause identity, T26 and T80 contracts, restart, denied dispatch and approval boundaries.
 
 - in_review — APPROVE. Hosted run 51591354560 passed. Round 1 approved. Verified restart, decision binding and T26 dispatch. Include expiry between decision lookup and execution in T92.
+
+- done — PR #318 squash-merged at 947b8da. Round 1 approved. Verified restart, decision binding and T26 dispatch. Include expiry between decision lookup and execution in T92.
