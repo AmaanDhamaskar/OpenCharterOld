@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T76-action-inbox-reads |
 | Base | milestone/M3 |
 | Depends on | T14, T15, T68, T77 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T14 exposes review and decision calls only. T44 needs authorized enumeration and an independent committed receipt read. Serialize this migration before T71.
 
 - todo — Also depends on M3-T77. T30 fences individual jobs. Interactive requests and multiple decisions can reference the same run. T27 needs a shared database owner check that also works across worker processes.
+
+- in_progress — Implement migration 04652 with exact tenant-scoped pending action pagination and independently verifiable decision outcomes. Respect T77 terminal-run eligibility.
