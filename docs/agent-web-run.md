@@ -1,13 +1,14 @@
 # Interactive run registration on the web server
 
-The broker calls `registerInteractiveAgentRun({ workspace, command }, signal)` after accepting an
-explicit command and checking its selected resources on the server. Both values belong to that
-trusted selection. For example, closure commands carry the exact obligation revision and document
-version the user selected. The broker owns the selection and resource checks.
+The broker calls `authorizeAssistantSelection(input, signal)` and then calls `register()` on the
+accepted selection. That method invokes `registerInteractiveAgentRun` with the verified workspace,
+command, original session and exact grant. For example, closure commands carry the exact obligation
+revision and document version the user selected. [Selection verification](assistant-evidence.md)
 
-The adapter verifies the interactive session, resolves its current company and reads the actor's
-live membership. T02 derives the grant for the accepted workspace and command. The membership
-version keeps six fractional digits through the Supabase Data API and the T39 request.
+Before creating a run, the adapter verifies the live interactive session and derives the live T02
+grant for the accepted workspace and command. Both must match the authority used to verify the
+selection. The membership version keeps six fractional digits through the Supabase Data API and
+the T39 request.
 
 Each registration generates a fresh request ID. T07 creates the run and gives it a database run ID.
 If the reply is lost in transit, the adapter checks the original bearer and grant again, then tries

@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T38-worker-poller |
 | Base | milestone/M3 |
-| Depends on | T29, T30, T35, T37, T55, T58, T67, T78, T84, T92, T108 |
+| Depends on | T29, T30, T35, T37, T55, T58, T67, T78, T84, T92, T108, T117 |
 | Requirements | AG-1, AG-3, AG-4, AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T92. Use T92 for the background decision path.
 
 - todo — Also depends on M3-T108. Distinguish an intermediate job completed with release from a retryable release. Do not settle any job twice.
+
+- todo — Also depends on M3-T117. Require the exact claim verification through T58 before dispatch.

@@ -1,3 +1,4 @@
+import { reviewRequestSchema } from "@opencharter/core";
 import { once } from "node:events";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import {
@@ -270,6 +271,42 @@ it("reads the exact historical version and page through the uncached scoped cata
       cache: "no-store",
     },
   ]);
+});
+
+it("requests current-only review without falling back on an older worker", async () => {
+  const current = { expectedBearer: bearer, title: catalogRow.title };
+  await expect(
+    readVaultTermReview(target, 2, undefined, current),
+  ).resolves.toEqual({
+    ok: true,
+    review,
+  });
+
+  serve = (response, { payload }) => {
+    const valid = reviewRequestSchema.safeParse(payload).success;
+    responseJson(response, review, valid ? 200 : 400);
+  };
+  await expect(
+    readVaultTermReview(target, 2, undefined, current),
+  ).resolves.toEqual({
+    ok: false,
+    code: "invalid_request",
+  });
+  expect(calls.map(({ body }) => body.payload)).toEqual([
+    { documentId, versionId, page: 2, currentOnly: true },
+    { documentId, versionId, page: 2, currentOnly: true },
+  ]);
+  expect(calls.every(({ authorized }) => authorized)).toBe(true);
+});
+
+it("rejects a historical page returned for a current-only review", async () => {
+  serve = (response) => responseJson(response, { ...review, isCurrent: false });
+  await expect(
+    readVaultTermReview(target, 2, undefined, {
+      expectedBearer: bearer,
+      title: catalogRow.title,
+    }),
+  ).resolves.toEqual({ ok: false, code: "unavailable" });
 });
 
 it("returns authorized extraction states without inventing content", async () => {

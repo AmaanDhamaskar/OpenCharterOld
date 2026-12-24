@@ -1,7 +1,10 @@
 import { loadMasterKey, type CompanyKeyWrapper } from "@opencharter/signing";
 import { createEditMetadataHandler } from "./documents/catalog.ts";
 import { createVaultDownloadHandler } from "./documents/download.ts";
-import { createVaultServiceRpc } from "./documents/service-rpc.ts";
+import {
+  createCommitOnlyVaultServiceRpc,
+  createVaultServiceRpc,
+} from "./documents/service-rpc.ts";
 import { createTermReviewHandlers } from "./documents/term-review.ts";
 import { createVaultAppendTargetReader } from "./documents/upload-target.ts";
 import { createVaultUploadHandler } from "./documents/upload.ts";
@@ -34,8 +37,8 @@ export function createWorkerVaultOptions(
       companyKeys,
       readAppendTarget,
     );
-  return {
-    authorize,
-    handlers: { ...handlers, ...createTermReviewHandlers(rpc, companyKeys) },
-  };
+  const termReview = createTermReviewHandlers(rpc, companyKeys, {
+    currentOnlyRpc: createCommitOnlyVaultServiceRpc(),
+  });
+  return { authorize, handlers: { ...handlers, ...termReview } };
 }

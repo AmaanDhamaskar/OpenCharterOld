@@ -25,10 +25,18 @@ import {
 } from "./transport.ts";
 
 export { AgentRunError } from "./transport.ts";
+export {
+  bounded as withAgentRunDeadline,
+  openSession as openAgentRunSession,
+  readGrant as readAgentRunGrant,
+  validateRequest as validateAgentRunRequest,
+};
 
 type AcceptedSelection = Readonly<{
   workspace: WorkspaceScope;
   command: AgentWireRequest["command"];
+  session: Session;
+  run: InteractiveRun;
 }>;
 type InteractiveRun = Extract<AgentRunRequest, { kind: "interactive" }>;
 type Session = Awaited<ReturnType<typeof openSession>>;
@@ -123,6 +131,23 @@ async function openSession({ signal, check }: RunActivity) {
 function requireLiveSession(session: Session, activity: RunActivity) {
   activity.check();
   if (session.expiry <= Date.now()) throw new AgentRunError("unauthenticated");
+}
+
+function requireSameSession(current: Session, original: Session) {
+  if (
+    current.companyId !== original.companyId ||
+    current.userId !== original.userId
+  ) {
+    throw new AgentRunError("forbidden");
+  }
+  if (
+    current.bearer !== original.bearer ||
+    current.expiry !== original.expiry ||
+    current.url !== original.url ||
+    current.key !== original.key
+  ) {
+    throw new AgentRunError("unauthenticated");
+  }
 }
 
 async function readGrant(
@@ -238,18 +263,30 @@ function freezeRequest(value: object) {
   Object.freeze(value);
 }
 
-/** Register one command whose workspace and selected resources the caller has accepted. */
+/** Register a command under the exact authority used to verify its selection. */
 export function registerInteractiveAgentRun(
   selection: AcceptedSelection,
   cancellation: AbortSignal,
 ) {
   return bounded(cancellation, async (activity) => {
     // Snapshot the accepted selection before waiting for Auth or the database.
-    const { workspace, command } = structuredClone(selection);
-    if (!workspaceScopeSchema.safeParse(workspace).success || !command)
+    const {
+      workspace,
+      command,
+      session: originalSession,
+      run: originalRun,
+    } = structuredClone(selection);
+    if (
+      !workspaceScopeSchema.safeParse(workspace).success ||
+      !command ||
+      !originalSession ||
+      !originalRun
+    ) {
       throw new AgentRunError("invalid_request");
+    }
 
     const session = await openSession(activity);
+    requireSameSession(session, originalSession);
     const run = await readGrant(session, workspace, command.task, activity);
     const requestId = randomUUID();
     // Exercise T39's command validation before creating a durable row. Only the
@@ -259,32 +296,22 @@ export function registerInteractiveAgentRun(
       binding: { requestId, runId: requestId, run },
       command,
     });
+    const { binding } = draft;
+    if (!matchesAgentBinding(binding, { ...binding, run: originalRun }))
+      throw new AgentRunError("forbidden");
+
     const scope = rpcScope(run);
     const createBody = JSON.stringify({ ...scope, p_request_id: requestId });
 
     async function confirmLiveGrant(currentActivity: RunActivity) {
       const current = await openSession(currentActivity);
-      if (
-        current.companyId !== session.companyId ||
-        current.userId !== session.userId
-      ) {
-        throw new AgentRunError("forbidden");
-      }
-      if (
-        current.bearer !== session.bearer ||
-        current.expiry !== session.expiry ||
-        current.url !== session.url ||
-        current.key !== session.key
-      ) {
-        throw new AgentRunError("unauthenticated");
-      }
+      requireSameSession(current, session);
       const currentRun = await readGrant(
         session,
         run.workspace,
         run.task,
         currentActivity,
       );
-      const binding = draft.binding;
       if (!matchesAgentBinding(binding, { ...binding, run: currentRun }))
         throw new AgentRunError("forbidden");
     }

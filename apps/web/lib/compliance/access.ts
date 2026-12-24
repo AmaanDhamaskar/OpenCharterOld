@@ -102,8 +102,18 @@ type Resource =
   | "rpc/save_obligation"
   | "rpc/close_obligation";
 
-async function openComplianceSession() {
-  const signal = AbortSignal.timeout(10_000);
+export type ComplianceReadControls = Readonly<{
+  companyId: string;
+  userId: string;
+  bearer: string;
+  signal: AbortSignal;
+}>;
+
+async function openComplianceSession(controls?: ComplianceReadControls) {
+  const timeout = AbortSignal.timeout(10_000);
+  const signal = controls
+    ? AbortSignal.any([controls.signal, timeout])
+    : timeout;
   const config = supabaseConfig();
   if (!config) throw new ObligationError("unavailable");
   const { url: origin, key } = config;
@@ -111,6 +121,14 @@ async function openComplianceSession() {
   if (session.status !== "authorized")
     throw new ObligationError(session.status);
   const { companyId, userId, bearer, expiry } = session;
+  if (
+    controls &&
+    (companyId !== controls.companyId ||
+      userId !== controls.userId ||
+      bearer !== controls.bearer)
+  ) {
+    throw new ObligationError("forbidden");
+  }
 
   function requireLiveSession() {
     if (expiry <= Date.now()) throw new ObligationError("unauthenticated");
@@ -180,9 +198,10 @@ export type ComplianceSession = Awaited<
 
 export async function withComplianceSession<T>(
   operation: (session: ComplianceSession) => Promise<T> | T,
+  controls?: ComplianceReadControls,
 ) {
   try {
-    const session = await openComplianceSession();
+    const session = await openComplianceSession(controls);
     const result = await operation(session);
     session.requireLiveSession();
     return result;

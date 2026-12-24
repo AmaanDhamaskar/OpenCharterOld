@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T86-assistant-results |
 | Base | milestone/M3 |
 | Depends on | T39, T79 |
@@ -71,3 +71,13 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Rewritten task fix 1 assigned at ef0cf54. Give each citation an exact source reference even for identical titles. Distinguish literal OCF identifiers from escaped values, including mixed visible and invisible text. Exercise both modes in browser tests.
 
 - in_review — PR #335 at 99c93d2. Hosted run 51662997578 passed. Independent review assigned. Round 5 checks exact IDs for matching titles, literal and escaped OCF values and typed navigation.
+
+- changes_requested — Round 5 on PR #335. Two distinct share classes can have canonically equivalent Unicode IDs. The reporting basis must distinguish them.
+
+- changes_requested — Rewritten task fix 2 assigned at 99c93d2. Use one exact representation for every non-ASCII identifier, such as ordered code points, keeping normal printable ASCII labels and prior fixes. Avoid normalization. Test both classes in the same T79 evidence and the reporting basis with exact locators.
+
+- in_review — PR #335 at 84e334e. Hosted run 51666365120 passed. Independent review assigned. Round 6 verifies canonical Unicode variants in the same set of citations and exact basis labels.
+
+- in_review — APPROVE. Hosted run 51666365120 passed. Round 6 approved. Answers, drafts and proposals identify their sources in both modes. Keyboard navigation retains exact locators even for visually identical IDs.
+
+- done — PR #335 squash-merged at 813c508. Round 6 approved. Answers, drafts and proposals identify their sources in both modes. Keyboard navigation retains exact locators even for visually identical IDs.
