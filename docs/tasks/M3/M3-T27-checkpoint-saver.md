@@ -69,3 +69,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #295 at 47f7c94. Round 2 independent review assigned. Verify early input snapshot and restart from a durable unfinished checkpoint.
 
 - changes_requested — Round 2 on PR #295. Fix 2 queued. The initial input can fit the byte limit while its checkpoint exceeds it. Account for all record bounds before acquiring ownership.
+
+- changes_requested — Fix 2 assigned at 47f7c94. Validate the full initial checkpoint’s byte, depth and node bounds before ownership. Cover the reported near-limit case, valid bounded input and guard against callback or graph invocation on denial. Retain all restart and decision tests.
