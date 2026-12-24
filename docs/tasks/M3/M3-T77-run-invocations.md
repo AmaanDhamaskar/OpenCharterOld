@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #293 at a8ddd25. Hosted run 51511615626 passed. Independent review assigned. Round 2 verifies sibling recovery, RLS behavior and committed ownership across connections.
 
 - changes_requested — Round 2 on PR #293. The T14 decision lock and the worker finish lock can overlap, allowing a valid decision to lose its continuation.
+
+- changes_requested — Fix 2 assigned at a8ddd25. Serialize the T14 decision and run finish in the existing authority order within unpublished migration 04651. Check run eligibility and test both commit orders with separate connections in the invocation harness. Preserve original receipt recovery, edits, RLS and all prior regressions.
