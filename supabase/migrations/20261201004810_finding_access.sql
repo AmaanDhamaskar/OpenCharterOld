@@ -50,7 +50,7 @@ $$;
 -- posted row are immutable. The linked Vault head and its reviews can change.
 create function opencharter_private.read_finding_posting(p_head opencharter_private.agent_findings)
 returns table (
-  posting_id uuid, ocf_id text, ledger_revision bigint, position integer,
+  posting_id uuid, ocf_id text, ledger_revision bigint, ledger_position integer,
   consent_linked boolean, instrument_id uuid, instrument_version_id uuid
 )
 language sql stable
@@ -114,7 +114,7 @@ begin
 
   select * into posting from opencharter_private.read_finding_posting(p_head);
   if not found or p_head.source_fact_version -> 0 is distinct from to_jsonb(posting.ledger_revision::text)
-    or p_head.source_fact_version -> 1 is distinct from to_jsonb(posting.position) then
+    or p_head.source_fact_version -> 1 is distinct from to_jsonb(posting.ledger_position) then
     return;
   end if;
   if kind = 'corporate_consent_missing' then
