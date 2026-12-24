@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #306 at c026522. Hosted run 51555896400 passed. Independent review assigned. Check the compiled graph, tracing isolation, live access, and bounded encrypted history.
 
 - changes_requested — Round 1 on PR #306. Valid results above 36,000 bytes lose citations. Hostile tracing was not tested at model selection.
+
+- changes_requested — Fix 1 assigned at c026522. Keep verified outputs and citations in bounded history without relaxing T66 limits. Exercise actual model boundary denial on initial dispatch and recovery.
