@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #346 at d3bad05. Hosted run 51682815559 passed. Independent review assigned. Round 1 checks root pause, separately approved replacements and recovery after interrupted execution.
 
 - changes_requested — Round 1 on PR #346. Expiry between lineage reads can escape journaling. A mismatched approval task or unfinished graph can pass the history check.
+
+- changes_requested — Fix 1 assigned at d3bad05. Resolve expiry under verified ownership. Check the actual T29 approval task and terminal graph state. Test tampered anchors and expiry during refresh.
