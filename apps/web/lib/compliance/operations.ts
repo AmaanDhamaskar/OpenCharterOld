@@ -46,48 +46,45 @@ export async function listObligations(
   controls?: ComplianceReadControls,
 ) {
   const { limit, cursor, status } = parse(listInput, input, "invalid_request");
-  return withComplianceSession(
-    async ({ access, request }) => {
-      const params = obligationParams(access.companyId);
-      params.set("order", "due_on.asc,id.asc");
-      if (controls) params.set("source_type", "eq.manual");
-      params.set("limit", String(limit + 1));
-      if (status) params.set("status", `eq.${status}`);
-      if (cursor) {
-        const { dueOn, id } = cursor;
-        params.set(
-          "or",
-          `(due_on.gt.${dueOn},and(due_on.eq.${dueOn},id.gt.${id}))`,
-        );
-      }
-
-      const rows = parse(
-        z.array(obligationRow).max(limit + 1),
-        await request("obligations", params),
+  return withComplianceSession(async ({ access, request }) => {
+    const params = obligationParams(access.companyId);
+    params.set("order", "due_on.asc,id.asc");
+    if (controls) params.set("source_type", "eq.manual");
+    params.set("limit", String(limit + 1));
+    if (status) params.set("status", `eq.${status}`);
+    if (cursor) {
+      const { dueOn, id } = cursor;
+      params.set(
+        "or",
+        `(due_on.gt.${dueOn},and(due_on.eq.${dueOn},id.gt.${id}))`,
       );
-      let previous = cursor;
-      const seen = new Set<string>();
-      for (const row of rows) {
-        if (
-          row.company_id !== access.companyId ||
-          (status && row.status !== status) ||
-          seen.has(row.id) ||
-          (previous &&
-            (row.due_on < previous.dueOn ||
-              (row.due_on === previous.dueOn && row.id <= previous.id)))
-        ) {
-          throw new ObligationError("unavailable");
-        }
-        previous = position(row);
-        seen.add(row.id);
+    }
+
+    const rows = parse(
+      z.array(obligationRow).max(limit + 1),
+      await request("obligations", params),
+    );
+    let previous = cursor;
+    const seen = new Set<string>();
+    for (const row of rows) {
+      if (
+        row.company_id !== access.companyId ||
+        (status && row.status !== status) ||
+        seen.has(row.id) ||
+        (previous &&
+          (row.due_on < previous.dueOn ||
+            (row.due_on === previous.dueOn && row.id <= previous.id)))
+      ) {
+        throw new ObligationError("unavailable");
       }
-      return {
-        items: rows.slice(0, limit),
-        nextCursor: rows.length > limit ? position(rows[limit - 1]) : null,
-      };
-    },
-    controls,
-  );
+      previous = position(row);
+      seen.add(row.id);
+    }
+    return {
+      items: rows.slice(0, limit),
+      nextCursor: rows.length > limit ? position(rows[limit - 1]) : null,
+    };
+  }, controls);
 }
 
 async function readObligation(

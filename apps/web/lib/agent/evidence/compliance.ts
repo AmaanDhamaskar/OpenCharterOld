@@ -29,6 +29,9 @@ type Obligations = Extract<
   { kind: "obligations_answer" }
 >["obligations"];
 
+type ExactSelection = Extract<ComplianceSelection, { kind: "exact" }>;
+type ListSelection = Extract<ComplianceSelection, { kind: "list" }>;
+
 function fact(row: Obligation): Obligations[number] {
   return {
     obligationId: row.id,
@@ -40,10 +43,7 @@ function fact(row: Obligation): Obligations[number] {
 }
 
 export async function readExactObligation(
-  { obligationId, revision, status }: Extract<
-    ComplianceSelection,
-    { kind: "exact" }
-  >,
+  { obligationId, revision, status }: ExactSelection,
   controls: ComplianceReadControls,
 ) {
   const row = await getObligation({ obligationId }, controls);
@@ -54,7 +54,7 @@ export async function readExactObligation(
 
 const factLimit = 24;
 async function readSelectedList(
-  status: Extract<ComplianceSelection, { kind: "list" }>["status"],
+  status: ListSelection["status"],
   controls: ComplianceReadControls,
 ) {
   const facts: Obligations = [];
