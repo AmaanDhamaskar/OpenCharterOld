@@ -29,6 +29,7 @@ import { bindAgentReadSession } from "../readers/run-session.ts";
 import { verifyAssistantResult } from "./verify-result.ts";
 
 type GraphOptions = Parameters<typeof createAssistantGraph>[0];
+type ReaderSelection = Parameters<GraphOptions["createReaders"]>[0];
 type Registration = Readonly<{
   request: AgentWireRequest;
   originalSessionId: string;
@@ -166,7 +167,7 @@ export function createWorkerAssistant(options: WorkerOptions) {
       transport,
     );
 
-    const createReaders: GraphOptions["createReaders"] = (selection) =>
+    const createReaders = (selection: ReaderSelection) =>
       matchesAgentBinding(selection.binding, binding)
         ? createAgentRunReaders(env, {
             session,
