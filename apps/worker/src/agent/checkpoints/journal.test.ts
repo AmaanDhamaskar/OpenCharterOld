@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import {
   createAssistantGraph,
+  JournalCheckpointSaver,
   type AssistantReadModel,
 } from "@opencharter/agent";
 import {
@@ -176,6 +177,8 @@ async function fixture(boundSession = session, assistantReads = false) {
     failManifest: false,
     appends: [] as Row[],
     manifestReads: 0,
+    eventReads: 0,
+    liveAccessTokens: new Set([boundSession.accessToken]),
     sentPlaintext: false,
     refuseFinish: false,
     membershipRole: "admin",
@@ -195,8 +198,9 @@ async function fixture(boundSession = session, assistantReads = false) {
     const { authorization, apikey } = request.headers;
     const url = new URL(request.url ?? "", "http://127.0.0.1");
     if (request.url === "/auth/v1/user") {
-      return authorization === `Bearer ${boundSession.accessToken}` &&
-        apikey === publicKey
+      return apikey === publicKey &&
+        authorization?.startsWith("Bearer ") &&
+        state.liveAccessTokens.has(authorization.slice("Bearer ".length))
         ? reply(response, 200, { id: userId, is_anonymous: false })
         : reply(response, 401, {});
     }
@@ -279,18 +283,16 @@ async function fixture(boundSession = session, assistantReads = false) {
         state.unownedRead ||=
           lastOperation !== "verify" || invocation.state.terminal !== undefined;
         const selection = url.searchParams;
-        const [id, status, revision] = state.listObligations
-          ? [null, null, null]
-          : [`eq.${obligationId}`, "eq.open", "eq.1"];
-        if (
-          selection.get("id") !== id ||
-          selection.get("status") !== status ||
-          selection.get("revision") !== revision
-        ) {
+        const [id, status] = state.listObligations
+          ? [null, null]
+          : [`eq.${obligationId}`, "eq.open"];
+        if (selection.get("id") !== id || selection.get("status") !== status) {
           return reply(response, 403, {});
         }
         state.obligationReads++;
-        const current = state.obligationRevision === 1;
+        const current =
+          selection.get("revision") ===
+          (state.listObligations ? null : `eq.${state.obligationRevision}`);
         response.setHeader("Preference-Applied", "count=exact");
         response.setHeader("Content-Range", current ? "0-0/1" : "*/0");
         return reply(
@@ -481,6 +483,7 @@ async function fixture(boundSession = session, assistantReads = false) {
       ]);
     }
     if (request.url === "/rest/v1/rpc/read_agent_run_events") {
+      state.eventReads++;
       return reply(response, 200, rows.slice(after, after + args.p_limit));
     }
     if (request.url !== "/rest/v1/rpc/append_agent_run_event")
@@ -2781,7 +2784,7 @@ describe("private worker closure invocation", () => {
     expect(f.invocation.state.terminal).toBeUndefined();
   });
 
-  it("rejects a substituted request, run or session", async () => {
+  it("rejects a substituted request or run", async () => {
     const f = await closureFixture();
     const changedSelection: AgentWireRequest = {
       ...f.request,
@@ -2800,23 +2803,15 @@ describe("private worker closure invocation", () => {
       "WORKER_CLOSURE_DENIED",
     );
     await expect(f.invoke(changedRun)).rejects.toThrow("WORKER_CLOSURE_DENIED");
-    await expect(
-      f.invoke(f.request, {
-        ...f.registration,
-        originalSessionId: otherId,
-        accessToken: token({
-          ...claims,
-          session_id: otherId,
-          exp: 4_000_000_000,
-        }),
-      }),
-    ).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
     expect(f.rows).toHaveLength(0);
     expect(f.state.proposeRequests).toHaveLength(0);
     f.state.loseProposalReply = true;
     await expect(f.invoke()).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
+    const prefix = [...f.rows];
+    expect(prefix.length).toBeGreaterThan(0);
+    const { obligationReads, eventReads } = f.state;
 
-    // Even with matching registration and wire, the saved selection must agree.
+    // The live revision 2 matches the registration. The journal binds revision 1.
     f.state.obligationRevision = 2;
     await expect(
       f.invoke(changedSelection, {
@@ -2824,6 +2819,11 @@ describe("private worker closure invocation", () => {
         request: changedSelection,
       }),
     ).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
+    expect(f.state.obligationReads).toBeGreaterThan(obligationReads);
+    expect(f.state.eventReads).toBeGreaterThan(eventReads);
+    expect(f.state.proposeRequests).toEqual([closureRequestId]);
+    expect(f.rows).toEqual(prefix);
+
     f.state.obligationRevision = 1;
     const changedRequestId = {
       ...f.request,
@@ -2837,6 +2837,34 @@ describe("private worker closure invocation", () => {
     ).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
     expect(f.state.proposeRequests).toEqual([closureRequestId]);
     await expect(f.invoke()).resolves.toMatchObject({ kind: "paused" });
+  });
+
+  it("denies ownership of the original run to another live session", async () => {
+    const f = await closureFixture();
+    const secondSession = { ...claims, session_id: otherId };
+    const accessToken = token({ ...secondSession, exp: 4_000_000_000 });
+    f.state.liveAccessTokens.add(accessToken);
+
+    await expect(
+      f.invoke(f.request, {
+        ...f.registration,
+        originalSessionId: otherId,
+        accessToken,
+      }),
+    ).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
+    expect(f.invocation.state.calls).toMatchObject([
+      {
+        operation: "acquire",
+        args: {
+          p_company_id: companyId,
+          p_run_id: runId,
+          p_verified_claims: secondSession,
+        },
+      },
+    ]);
+    expect(f.rows).toHaveLength(0);
+    expect(f.state.eventReads).toBe(0);
+    expect(f.state.proposeRequests).toHaveLength(0);
   });
 
   it("denies recovery after authority or evidence loss", async () => {
@@ -2855,18 +2883,55 @@ describe("private worker closure invocation", () => {
     expect(f.state.proposeRequests).toHaveLength(2);
   });
 
-  it("requires a durable checkpoint and confirmed release", async () => {
+  it("withholds the pause after a failed interrupt append", async () => {
     const f = await closureFixture();
-    f.state.appendModes.push("refuse");
+    const putWrites = JournalCheckpointSaver.prototype.putWrites;
+    const saver = vi
+      .spyOn(JournalCheckpointSaver.prototype, "putWrites")
+      .mockImplementation(function (this: JournalCheckpointSaver, ...args) {
+        const [, writes] = args;
+        if (writes.some(([channel]) => channel === "__interrupt__")) {
+          f.state.appendModes.push("refuse");
+        }
+        return putWrites.apply(this, args);
+      });
+
     await expect(f.invoke()).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
-    expect(f.rows).toHaveLength(0);
+    saver.mockRestore();
+
+    const submitted = f.state.proposal;
+    expect(submitted).toBeDefined();
+    const requests = [closureRequestId, closureRequestId];
+    expect(f.state.proposeRequests).toEqual(requests);
+    expect(f.state.appends).toHaveLength(f.rows.length + 1);
+    const { records } = await f.bind().read();
+    expect(JSON.parse(records.at(-1)!)).toMatchObject({
+      checkpoint: {
+        channel_values: { proposal: { action_id: closureActionId } },
+      },
+    });
+    expect(records.join("\n")).not.toContain('"__interrupt__"');
+
+    await expect(f.invoke()).resolves.toMatchObject({
+      kind: "paused",
+      actionId: closureActionId,
+      proposedAt: submitted?.proposed_at,
+      expiresAt: submitted?.expires_at,
+    });
+    expect(f.state.proposal).toBe(submitted);
+    expect(f.state.proposeRequests).toEqual(requests);
+    expect((await f.bind().read()).records.at(-1)).toContain('"__interrupt__"');
+  });
+
+  it("requires a confirmed release after a durable pause", async () => {
+    const f = await closureFixture();
     f.invocation.state.respond = (operation, response, _receipt, send) => {
       if (operation === "release") response.destroy();
       else send();
     };
     await expect(f.invoke()).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
     const prefix = [...f.rows];
-    expect(prefix.length).toBeGreaterThan(0);
+    expect((await f.bind().read()).records.at(-1)).toContain('"__interrupt__"');
     f.invocation.state.respond = (_operation, _response, _receipt, send) =>
       send();
     await expect(f.invoke()).resolves.toMatchObject({ kind: "paused" });
