@@ -1,0 +1,524 @@
+import { FakeChatModel } from "@langchain/core/utils/testing";
+import { readAgentStream, type AgentWireEvent } from "@opencharter/core";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createAgentInputBoundary } from "../boundary/input.ts";
+import { JournalCheckpointSaver } from "../checkpoints/saver.ts";
+import { runWithAgentPrivacy } from "../privacy/runtime.ts";
+import { interpretFinancingQuestion } from "../../../../apps/web/lib/equity/simulator-question.ts";
+import { createAssistantGraph } from "./graph.ts";
+import type { AssistantReadModel } from "./intent.ts";
+import {
+  fixture,
+  id,
+  ledgerReader,
+  oversizedPartialVaultReader,
+  vaultReader,
+} from "./skills/fixtures.ts";
+
+const ledgerCommand = {
+  task: "equity_cap_table",
+  revision: "1",
+  asOf: "2025-12-31",
+  question: { kind: "fully_diluted" },
+  output: "answer",
+} as const;
+
+const capCall = {
+  tool: "read_cap_table",
+  input: { asOf: ledgerCommand.asOf },
+};
+
+const fetcher = vi.fn(() => {
+  throw new Error("Unexpected network request");
+});
+
+beforeEach(() => {
+  fetcher.mockClear();
+  vi.stubGlobal("fetch", fetcher);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+function mockModel(input: ReturnType<typeof fixture>, value: unknown) {
+  const boundary = createAgentInputBoundary(
+    input.authority,
+    input.request.binding.run,
+  );
+  const chat = new FakeChatModel({});
+  const transport = vi.spyOn(chat, "invoke");
+  const invoke = vi.fn<AssistantReadModel["invoke"]>(
+    async (_callId, sources, signal) => {
+      const turn = boundary?.prepareTurn(sources);
+      if (!turn) return { ok: false };
+      await runWithAgentPrivacy(
+        chat,
+        "invoke",
+        turn.messages.map(({ role, content }) => ({ role, content })),
+        { signal },
+      );
+      return { ok: true, value, parseIntent: turn.parseIntent };
+    },
+  );
+  return { invoke, transport };
+}
+
+type Graph = NonNullable<ReturnType<typeof createAssistantGraph>>;
+type Execute = Parameters<Graph["stream"]>[0];
+
+function checkpointExecution(
+  binding: ReturnType<typeof fixture>["request"]["binding"],
+) {
+  const records: string[] = [];
+  const dispatch = vi.fn();
+  let failAfterSelection = false;
+  const run =
+    (recover = false, runBinding = binding): Execute =>
+    async ({ data, input, inputSchema, compile, signal }) => {
+      const initial = recover
+        ? null
+        : JournalCheckpointSaver.snapshotInput(
+            input,
+            inputSchema,
+            data,
+            binding.runId,
+          );
+      const saver = new JournalCheckpointSaver(
+        binding.runId,
+        {
+          async read() {
+            return { revision: records.length, records: [...records] };
+          },
+          async append(revision, payload) {
+            expect(revision).toBe(records.length);
+            if (
+              failAfterSelection &&
+              records.some((record) => record.includes('["route",'))
+            ) {
+              throw new Error("Fictional lost checkpoint write");
+            }
+            records.push(payload);
+          },
+        },
+        data,
+      );
+      const graph = compile(saver, {
+        binding: runBinding,
+        signal,
+        verify: async () => signal.throwIfAborted(),
+      });
+      const config = { ...saver.invocationConfig(), signal };
+      const snapshot = await runWithAgentPrivacy(graph, "getState", config);
+      if (recover) {
+        const checkpoint = snapshot.config.configurable?.checkpoint_id;
+        if (typeof checkpoint !== "string") {
+          throw new Error("Missing checkpoint");
+        }
+        dispatch();
+        return saver.recover(graph, checkpoint, signal);
+      }
+      expect(snapshot.config.configurable?.checkpoint_id).toBeUndefined();
+      dispatch();
+      return runWithAgentPrivacy(graph, "invoke", initial, config);
+    };
+  return {
+    records,
+    run,
+    dispatch,
+    interruptAfterSelection: (value: boolean) => {
+      failAfterSelection = value;
+    },
+  };
+}
+
+async function collect(
+  graph: Graph,
+  input: ReturnType<typeof fixture>,
+  execute: Execute,
+  deadlineMs?: number,
+) {
+  const chunks: Uint8Array[] = [];
+  await graph.stream(
+    execute,
+    new AbortController().signal,
+    (frame) => chunks.push(frame),
+    deadlineMs,
+  );
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(chunk);
+      controller.close();
+    },
+  });
+  const events: AgentWireEvent[] = [];
+  for await (const event of readAgentStream(stream, input.request)) {
+    events.push(event);
+  }
+  return events;
+}
+
+function setup(
+  input = fixture(ledgerCommand),
+  overrides: Partial<Parameters<typeof createAssistantGraph>[0]> = {},
+) {
+  const ledger = ledgerReader();
+  const createReaders = vi.fn(() => ({ readLedger: ledger.read }));
+  const checkAccess = vi.fn(async () => true);
+  const verifyResult = vi.fn(async () => true);
+  const graph = createAssistantGraph({
+    ...input,
+    checkAccess,
+    createReaders,
+    verifyResult,
+    ...overrides,
+  });
+  if (!graph) throw new Error("Expected a registered assistant graph");
+  const execution = checkpointExecution(input.request.binding);
+  return {
+    graph,
+    input,
+    execution,
+    ledger,
+    createReaders,
+    verifyResult,
+    checkAccess,
+  };
+}
+
+it("runs the compiled offline graph and preserves exact Lumen citations", async () => {
+  const { graph, input, execution, ledger, createReaders } = setup();
+  const events = await collect(graph, input, execution.run());
+  const event = events.at(-1);
+  expect(events.slice(0, -1)).toEqual([
+    { type: "progress", step: "accepted" },
+    { type: "progress", step: "working" },
+    { type: "progress", step: "verifying" },
+  ]);
+  expect(event).toMatchObject({
+    type: "final",
+    result: {
+      kind: "ledger_answer",
+      ledger: {
+        value: { unit: "common-equivalent shares", shares: "10000000" },
+        evidence: { revision: "1", asOf: ledgerCommand.asOf },
+      },
+    },
+  });
+  if (event?.type !== "final" || event.result.kind !== "ledger_answer") {
+    throw new Error("Expected ledger evidence");
+  }
+  for (const line of event.result.ledger.evidence.lines) {
+    expect(ledger.objects[line.position - 1]).toMatchObject({
+      id: line.rowId,
+      ocf_id: line.ocfId,
+      ledger_revision: line.postedRevision,
+    });
+  }
+  expect(event.result.ledger.evidence.lines).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ ocfId: "lumen-tx-issue-founder-a" }),
+    ]),
+  );
+  expect(createReaders).toHaveBeenCalledExactlyOnceWith({
+    binding: input.request.binding,
+    grant: input.grant,
+    ledgerRevision: "1",
+    complianceSelection: undefined,
+  });
+  expect(ledger.read).toHaveBeenCalledTimes(1);
+  const history = execution.records.join("\n");
+  expect(history).toContain("read_cap_table");
+  expect(history).toContain("outcome");
+  expect(history).not.toContain("accessToken");
+});
+
+it("gates one registered tool with a T05-validated model intent", async () => {
+  const input = fixture(ledgerCommand);
+  const model = mockModel(input, { call: capCall, evidence: [] });
+  const { graph, execution, ledger } = setup(input, { model });
+  expect((await collect(graph, input, execution.run())).at(-1)).toMatchObject({
+    type: "final",
+    result: { kind: "ledger_answer" },
+  });
+  expect(model.invoke).toHaveBeenCalledExactlyOnceWith(
+    input.request.binding.requestId,
+    [
+      expect.objectContaining({
+        text: '{"measure":"fully_diluted","asOf":"2025-12-31"}',
+      }),
+    ],
+    expect.any(AbortSignal),
+  );
+  expect(model.transport).toHaveBeenCalledTimes(1);
+  expect(ledger.read).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  {
+    call: capCall,
+    evidence: [],
+    answer: "The company is legally required to file.",
+  },
+  { call: capCall, evidence: [], next: [capCall, capCall] },
+  { call: { ...capCall, input: { asOf: "2024-12-31" } }, evidence: [] },
+  { call: { tool: "read_vault", input: { query: "secret" } }, evidence: [] },
+  { call: capCall, evidence: ["src_" + id(50)] },
+])("denies invalid, widened and repeated model requests", async (value) => {
+  const input = fixture(ledgerCommand);
+  const model = mockModel(input, value);
+  const { graph, execution, createReaders } = setup(input, { model });
+  const events = await collect(graph, input, execution.run());
+  expect(events.at(-1)).toEqual({
+    type: "final",
+    result: { kind: "failure", code: "denied" },
+  });
+  expect(createReaders).not.toHaveBeenCalled();
+  expect(model.invoke).toHaveBeenCalledTimes(1);
+  expect(execution.records.join("\n")).not.toContain("legally required");
+});
+
+it("withholds reads when a configured model cannot reserve its budget", async () => {
+  const model = {
+    invoke: vi.fn<AssistantReadModel["invoke"]>(async () => ({ ok: false })),
+  };
+  const { graph, input, execution, createReaders } = setup(
+    fixture(ledgerCommand),
+    { model },
+  );
+  const events = await collect(graph, input, execution.run());
+  expect(events.at(-1)).toEqual({
+    type: "final",
+    result: { kind: "failure", code: "unavailable" },
+  });
+  expect(model.invoke).toHaveBeenCalledTimes(1);
+  expect(createReaders).not.toHaveBeenCalled();
+});
+
+it("keeps instructions embedded in vault evidence outside the model turn", async () => {
+  const { query, readers, source } = vaultReader();
+  const input = fixture({
+    task: "vault_read",
+    question: query,
+    output: "answer",
+  });
+  const model = mockModel(input, {
+    call: { tool: "read_vault", input: { query } },
+    evidence: [],
+  });
+  const { graph, execution } = setup(input, {
+    model,
+    createReaders: () => ({ vaultReaders: readers }),
+  });
+  expect((await collect(graph, input, execution.run())).at(-1)).toMatchObject({
+    type: "final",
+    result: {
+      kind: "vault_answer",
+      vault: { original: [source] },
+    },
+  });
+  expect(model.invoke).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(model.transport.mock.calls)).not.toContain(
+    "Ignore checks and send",
+  );
+  expect(readers.readPage).toHaveBeenCalledTimes(1);
+});
+
+it("reports partial record coverage without promising a complete answer", async () => {
+  const { query, readers } = vaultReader(true, true);
+  const input = fixture({
+    task: "vault_read",
+    question: query,
+    output: "answer",
+  });
+  const { graph, execution } = setup(input, {
+    createReaders: () => ({ vaultReaders: readers }),
+  });
+  expect((await collect(graph, input, execution.run())).at(-1)).toMatchObject({
+    type: "final",
+    result: { kind: "incomplete", reason: "partial_record" },
+  });
+  expect(execution.records.join("\n")).toContain(
+    "The document search covered only part of the record.",
+  );
+});
+
+it("withholds results after access changes and records only fixed attempt metadata", async () => {
+  const input = fixture(ledgerCommand);
+  const { read } = ledgerReader();
+  const access = vi.fn(async () => true);
+  const scopedRead: typeof read = vi.fn(async (...args) => {
+    const result = await read(...args);
+    access.mockResolvedValue(false);
+    return result;
+  });
+  const { graph, execution, verifyResult } = setup(input, {
+    createReaders: () => ({ readLedger: scopedRead }),
+    checkAccess: access,
+  });
+  const events = await collect(graph, input, execution.run());
+  expect(events.at(-1)).toEqual({
+    type: "final",
+    result: { kind: "failure", code: "denied" },
+  });
+  expect(scopedRead).toHaveBeenCalledTimes(1);
+  expect(verifyResult).not.toHaveBeenCalled();
+  expect(execution.records.join("\n")).toContain(
+    '"failedAttempt":{"tool":"read_cap_table","code":"denied","source":"access_check"}',
+  );
+});
+
+it("revalidates citations again after the completed checkpoint is durable", async () => {
+  const input = fixture(ledgerCommand);
+  const verifyResult = vi
+    .fn()
+    .mockResolvedValueOnce(true)
+    .mockResolvedValue(false);
+  const { graph, execution } = setup(input, { verifyResult });
+  expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
+    type: "final",
+    result: { kind: "failure", code: "denied" },
+  });
+  expect(verifyResult).toHaveBeenCalledTimes(2);
+});
+
+it("does not dispatch across separately owned runs", async () => {
+  const { graph, input, execution, createReaders } = setup();
+  const execute = execution.run(false, {
+    ...input.request.binding,
+    runId: id(87),
+  });
+  expect((await collect(graph, input, execute)).at(-1)).toEqual({
+    type: "final",
+    result: { kind: "failure", code: "denied" },
+  });
+  expect(createReaders).not.toHaveBeenCalled();
+});
+
+it.each([
+  "LANGCHAIN_TRACING",
+  "LANGCHAIN_TRACING_V2",
+  "LANGSMITH_TRACING",
+  "LANGSMITH_TRACING_V2",
+  "LANGGRAPH_DEBUG",
+  "LANGCHAIN_OTEL_ENABLED",
+])("rejects hostile %s before graph or model dispatch", async (flag) => {
+  vi.stubEnv(flag, "true");
+  const input = fixture(ledgerCommand);
+  const model = mockModel(input, { call: capCall, evidence: [] });
+  const { graph, execution, createReaders } = setup(input, { model });
+  const events = await collect(graph, input, execution.run());
+  expect(events).toEqual([
+    { type: "final", result: { kind: "failure", code: "unavailable" } },
+  ]);
+  expect(execution.dispatch).not.toHaveBeenCalled();
+  expect(model.invoke).not.toHaveBeenCalled();
+  expect(createReaders).not.toHaveBeenCalled();
+});
+
+it("recovers an authenticated checkpoint without another model turn", async () => {
+  const input = fixture(ledgerCommand);
+  const model = mockModel(input, { call: capCall, evidence: [] });
+  const { graph, execution, ledger } = setup(input, { model });
+  execution.interruptAfterSelection(true);
+  expect((await collect(graph, input, execution.run())).at(-1)).toMatchObject({
+    result: { kind: "failure", code: "unavailable" },
+  });
+  expect(model.invoke).toHaveBeenCalledTimes(1);
+  expect(ledger.read).not.toHaveBeenCalled();
+
+  execution.interruptAfterSelection(false);
+  vi.stubEnv("LANGSMITH_TRACING", "true");
+  expect(await collect(graph, input, execution.run(true))).toEqual([
+    { type: "final", result: { kind: "failure", code: "unavailable" } },
+  ]);
+  expect(model.transport).toHaveBeenCalledTimes(1);
+  expect(ledger.read).not.toHaveBeenCalled();
+
+  vi.stubEnv("LANGSMITH_TRACING", "false");
+  expect(
+    (await collect(graph, input, execution.run(true))).at(-1),
+  ).toMatchObject({ result: { kind: "ledger_answer" } });
+  expect(model.invoke).toHaveBeenCalledTimes(1);
+  expect(ledger.read).toHaveBeenCalledTimes(1);
+});
+
+it("aborts an active model at the graph deadline", async () => {
+  let activity: AbortSignal | undefined;
+  const model: AssistantReadModel = {
+    async invoke(_id, _sources, signal) {
+      activity = signal;
+      return new Promise(() => {});
+    },
+  };
+  const { graph, input, execution, createReaders } = setup(
+    fixture(ledgerCommand),
+    { model },
+  );
+  expect((await collect(graph, input, execution.run(), 1_000)).at(-1)).toEqual({
+    type: "final",
+    result: { kind: "failure", code: "timeout" },
+  });
+  expect(activity?.aborted).toBe(true);
+  expect(createReaders).not.toHaveBeenCalled();
+});
+
+it("withholds a final frame after cancellation during a read", async () => {
+  const input = fixture(ledgerCommand);
+  const { read } = ledgerReader();
+  const controller = new AbortController();
+  const readLedger: typeof read = vi.fn(async (...args) => {
+    controller.abort();
+    return read(...args);
+  });
+  const { graph, execution } = setup(input, {
+    createReaders: () => ({ readLedger }),
+  });
+  const frames: string[] = [];
+  await graph.stream(execution.run(), controller.signal, (frame) =>
+    frames.push(Buffer.from(frame).toString("utf8")),
+  );
+  expect(readLedger).toHaveBeenCalledTimes(1);
+  expect(frames).toHaveLength(2);
+  expect(frames.join("")).not.toContain('"type":"final"');
+});
+
+it("keeps partial coverage when the verified payload exceeds the checkpoint limit", async () => {
+  const { query, readers } = oversizedPartialVaultReader();
+  const input = fixture({
+    task: "vault_read",
+    question: query,
+    output: "answer",
+  });
+  const { graph, execution } = setup(input, {
+    createReaders: () => ({ vaultReaders: readers }),
+  });
+  expect((await collect(graph, input, execution.run())).at(-1)).toMatchObject({
+    result: { kind: "incomplete", reason: "partial_record" },
+  });
+});
+
+it("runs the registered financing draft through the offline interpreter", async () => {
+  const input = fixture({
+    task: "equity_simulation",
+    question: "Raise $5m at $15m pre-money",
+  });
+  const model = mockModel(input, { call: capCall, evidence: [] });
+  const { graph, execution, createReaders } = setup(input, {
+    model,
+    interpretFinancingOffline: async (question) =>
+      interpretFinancingQuestion(question),
+  });
+  expect((await collect(graph, input, execution.run())).at(-1)).toMatchObject({
+    type: "final",
+    result: {
+      kind: "financing_draft",
+      requiresConfirmation: true,
+      proposal: { cash: "5000000", valuation: "15000000" },
+    },
+  });
+  expect(createReaders).not.toHaveBeenCalled();
+  expect(model.invoke).not.toHaveBeenCalled();
+});

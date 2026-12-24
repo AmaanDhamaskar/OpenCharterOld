@@ -60,6 +60,7 @@ export function fixture(
   if (!bytes || !boundary) throw new Error("Expected a fictional request");
   return {
     accepted,
+    authority,
     request,
     bytes,
     grant: boundary.grant,
