@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #301 at 383d385. Hosted run 51540589986 passed. Independent review assigned. Round 1 checks authorized reads and drafts against T39. T28 owns graph and history integration.
 
 - changes_requested — Round 1 on PR #301. Command substitution before planning, mismatched bound readers and empty partial vault results need correction.
+
+- changes_requested — Fix 1 assigned at 383d385. Require an independent accepted command and exact trusted reader and selection bindings. Preserve partial coverage with zero excerpts for answers, drafts and history. Test each issue within the internal T81 scope.
