@@ -65,3 +65,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 7d94d42. Recover an authenticated unfinished checkpoint without bypassing a pause or replaying completion. Validate and snapshot bounded schema-checked input before any asynchronous work or graph dispatch. Cover both round 1 findings and preserve T52, T66 and T74 guarantees.
 
 - in_review — PR #295 at 47f7c94. Hosted run 51519012268 passed. Independent review queued for the next slot. Round 2 checks pre-pause recovery and input snapshot.
+
+- in_review — PR #295 at 47f7c94. Round 2 independent review assigned. Verify early input snapshot and restart from a durable unfinished checkpoint.
