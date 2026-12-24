@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T32-agent-findings |
 | Base | milestone/M3 |
 | Depends on | T31, T72, T33, T34 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Use T33 and T34 source identities and protect filing with exact T83 job and enrollment authority. Test all roles including invited guests. Leave user operations to T89 and concurrent transactions to T90.
 
 - in_review — PR #310 at fae9065. Hosted run 51568626170 passed. Independent review assigned. Check current evidence and version identity with both detectors, lease and target permissions, and RLS on the three private tables.
+
+- changes_requested — Round 1 on PR #310. A title-only revision must preserve dismissal. Verify exact supported Equity term shapes and bind citations to the asserted field. Split encrypted evidence checks into T95.
