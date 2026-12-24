@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T111-sweep-target-sets |
 | Base | milestone/M3 |
 | Depends on | T33, T35, T57, T72, T95 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement exact T57 selections and respect protected instrument eligibility in T33, T95 and T35. Keep other eligible findings.
 
 - in_review — PR #331 at 03d79e6. Hosted run 51634432597 passed. Independent review assigned. Verify T57 multi-target and empty selections, protected instruments, independent consent findings and changed targets at recovery.
+
+- changes_requested — Round 1 on PR #331. T95 parses off-target review pages before comparing document and version IDs.
