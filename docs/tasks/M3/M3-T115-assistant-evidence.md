@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T115-assistant-evidence |
 | Base | milestone/M3 |
 | Depends on | T39, T79, T82, T88, T91, T114 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate server resource verification from T41 transport. Follow docs/assistant-browser-stream.md and reuse the authenticated readers for each domain.
+
+- in_progress — Use current authorized readers to verify deliberate selections and final T79 evidence including T114 receipts before release. T41 wires transport and the last T82 check.
