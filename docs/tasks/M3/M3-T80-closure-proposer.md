@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #294 at c768afc. Independent review assigned for round 1. Verify exact authenticated run and proposal receipt confirmation.
 
 - changes_requested — Round 1 on PR #294. Fix 1 queued. Accept unrelated fractional JWT metadata with strict duplicate rejection and exact integer expiry. Exercise T13’s actual privileged evidence error.
+
+- changes_requested — Fix 1 assigned at c768afc. Use duplicate-aware JWT decoding that accepts unrelated fractional metadata, while requiring unambiguous claims and integer expiry. Preserve RPC validation. Test real PostgREST P0002 evidence denial and stop without confirmation or error leakage.
