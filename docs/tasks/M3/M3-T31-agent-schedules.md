@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T31-agent-schedules |
 | Base | milestone/M3 |
 | Depends on | T30, T68, T71, T83, T85 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T83. Use the T83 private producer for every scheduled run. T31 owns bounded selection, idempotence, due times and tick registration. Preserve T71 lock order and handle invalid candidates without starving other tenants.
 
 - todo — Also depends on M3-T85. Serialize migration 04670 before the first scheduled tick migration.
+
+- in_progress — Migration 04700 assigned. Use T83 for both dispatch paths and T71 for eligibility. Prove bounded and idempotent UTC ticks, missed ticks and rollback. Keep relevant record events in T72.
