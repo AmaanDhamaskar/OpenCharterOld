@@ -196,8 +196,7 @@ export function createAgentRouteSupabase(env: NodeJS.ProcessEnv) {
         p_task: run.task,
       };
       const rpc = async (
-        procedure: "create_agent_run" | "read_agent_run",
-        binding: { p_request_id: string } | { p_run_id: string },
+        procedure: "verify_agent_run_registration" | "read_agent_run",
       ) => {
         checkExpiry();
         const [row] = receipt.parse(
@@ -206,7 +205,13 @@ export function createAgentRouteSupabase(env: NodeJS.ProcessEnv) {
             anon,
             accessToken,
             signal,
-            { ...scope, ...binding },
+            {
+              ...scope,
+              p_run_id: runId,
+              ...(procedure === "verify_agent_run_registration" && {
+                p_request_id: requestId,
+              }),
+            },
           ),
         );
         checkExpiry();
@@ -219,27 +224,15 @@ export function createAgentRouteSupabase(env: NodeJS.ProcessEnv) {
         }
         return row;
       };
-      const read = () => rpc("read_agent_run", { p_run_id: runId });
 
       await reauthorize();
-      const registered = await read();
+      const registered = await rpc("verify_agent_run_registration");
       if (registered.status !== "queued" && registered.status !== "running")
         throw new AgentRouteDenied();
 
-      // T07 read proves the supplied run exists. Its idempotent registration
-      // replay independently ties the broker's exact request UUID to that run.
-      const replay = await rpc("create_agent_run", { p_request_id: requestId });
-      if (
-        replay.created_at !== registered.created_at ||
-        (replay.status !== "queued" && replay.status !== "running") ||
-        (registered.status === "running" && replay.status === "queued")
-      ) {
-        throw new AgentRouteDenied();
-      }
-
       return async (expected: "running" | "succeeded") => {
         await reauthorize();
-        const current = await read();
+        const current = await rpc("read_agent_run");
         if (
           current.created_at !== registered.created_at ||
           current.status !== expected

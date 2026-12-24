@@ -112,7 +112,7 @@ async function fixture(overrides: Partial<Worker> = {}, deadlineMs?: number) {
     company: companyId,
     membershipVersion: membershipUpdatedAt.replace("Z", "+00:00"),
     status: "queued",
-    replayedId: runId,
+    registrations: new Map([[requestId, runId]]),
     calls: [] as { path: string; authorization?: string; args: unknown }[],
   };
   const upstream = await listen(
@@ -129,7 +129,25 @@ async function fixture(overrides: Partial<Worker> = {}, deadlineMs?: number) {
         authorization: incoming.headers.authorization,
         args,
       });
-      const replay = url.pathname.endsWith("/create_agent_run");
+      const requestedId = args?.p_request_id;
+      let returnedRunId = args?.p_run_id;
+      // Model T07 writes to catch a worker replay with a fresh request ID.
+      if (
+        url.pathname === "/rest/v1/rpc/create_agent_run" &&
+        typeof requestedId === "string"
+      ) {
+        returnedRunId = state.registrations.get(requestedId) ?? uuid(99);
+        state.registrations.set(requestedId, returnedRunId);
+      }
+      if (
+        url.pathname === "/rest/v1/rpc/verify_agent_run_registration" &&
+        (typeof requestedId !== "string" ||
+          state.registrations.get(requestedId) !== returnedRunId ||
+          (state.status !== "queued" && state.status !== "running"))
+      ) {
+        response.writeHead(403).end();
+        return;
+      }
       const documents: Record<string, unknown> = {
         "/auth/v1/user": { id: userId, is_anonymous: false },
         "/rest/v1/memberships": [
@@ -148,7 +166,7 @@ async function fixture(overrides: Partial<Worker> = {}, deadlineMs?: number) {
       };
       const data = documents[url.pathname] ?? [
         {
-          run_id: replay ? state.replayedId : runId,
+          run_id: returnedRunId,
           workspace_scope: "compliance",
           task: args?.p_task,
           status: state.status,
@@ -243,21 +261,22 @@ describe("private agent run route", () => {
     expect(state.calls.map(({ path }) => path)).toEqual([
       "/auth/v1/user",
       "/rest/v1/memberships",
-      "/rest/v1/rpc/read_agent_run",
-      "/rest/v1/rpc/create_agent_run",
+      "/rest/v1/rpc/verify_agent_run_registration",
       "/auth/v1/user",
       "/rest/v1/memberships",
       "/rest/v1/rpc/read_agent_run",
     ]);
-    expect(state.calls[3].args).toEqual({
+    const scope = {
       p_company_id: companyId,
       p_actor_id: userId,
       p_membership_id: membershipId,
       p_membership_updated_at: membershipUpdatedAt,
       p_workspace_scope: "compliance",
       p_task: "compliance_obligations",
-      p_request_id: requestId,
-    });
+      p_run_id: runId,
+    };
+    expect(state.calls[2].args).toEqual({ ...scope, p_request_id: requestId });
+    expect(state.calls[5].args).toEqual(scope);
     expect(
       state.calls.every(
         ({ authorization }) =>
@@ -298,11 +317,37 @@ describe("private agent run route", () => {
     state.company = uuid(90);
     expect((await send()).status).toBe(403);
     state.company = companyId;
-    state.replayedId = uuid(91);
-    expect((await send()).status).toBe(403);
-    state.replayedId = runId;
+    const wrongRun = {
+      ...request,
+      binding: { ...request.binding, runId: uuid(91) },
+    };
+    expect((await send(wrongRun)).status).toBe(403);
     state.role = "counsel";
     expect((await send(closure)).status).toBe(403);
+    expect(assistant).not.toHaveBeenCalled();
+    expect(propose).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unknown request ID without creating a run", async () => {
+    const { send, state, assistant, propose } = await fixture();
+    const unknownId = uuid(92);
+    const mismatch = {
+      ...request,
+      binding: { ...request.binding, requestId: unknownId },
+    };
+    const response = await send(mismatch);
+    expect(response.status).toBe(403);
+    expect(await response.text()).toBe("");
+    expect(state.calls.map(({ path }) => path)).toEqual([
+      "/auth/v1/user",
+      "/rest/v1/memberships",
+      "/rest/v1/rpc/verify_agent_run_registration",
+    ]);
+    expect(state.calls[2].args).toMatchObject({
+      p_run_id: runId,
+      p_request_id: unknownId,
+    });
+    expect([...state.registrations]).toEqual([[requestId, runId]]);
     expect(assistant).not.toHaveBeenCalled();
     expect(propose).not.toHaveBeenCalled();
   });

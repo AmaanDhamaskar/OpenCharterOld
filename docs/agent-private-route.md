@@ -25,10 +25,11 @@ The Compliance selection is `{"kind":"list"}` with an optional `status` of
 `revision` and `status`. The header accepts at most 256 ASCII characters.
 The trusted broker constructs the command, bindings and selections after
 checking the current workspace and user intent. The shared transport secret
-authenticates that broker. Supabase Auth and the T07 run RPCs check the current
-bearer, actor, company, workspace and membership independently. The worker
-compares the read receipt with a T07 replay using the original request UUID.
-A mismatch rejects dispatch and the worker uses only the requested run ID.
+authenticates that broker. The worker checks the current bearer and live grant,
+then calls [T116 registration verification](agent-run-authority.md#confirm-the-original-registration)
+with the original request and run IDs. This read-only check binds both IDs to
+the original Auth session and exact company, actor, membership, workspace and
+task. A mismatch rejects dispatch.
 
 The original command, Compliance selection and session UUID come from the same
 broker registration on retry. Retain them in trusted server context and obtain
@@ -46,8 +47,9 @@ returns a fixed HTTP status with an empty body. Successful transport uses
 `application/x-ndjson; charset=utf-8`. The worker validates T39 binding, order,
 framing and size before forwarding. A final result needs a complete stream
 from the graph, confirmed settlement or a durable human pause, and a fresh
-check of the original actor's run and grant. A malformed stream or a failed
-final authorization after progress closes the stream without a data result.
+check of the original actor's grant and run status via `read_agent_run`. A
+malformed stream or a failed final authorization after progress closes the
+stream without a data result.
 
 T88 handles reads and drafts with authorized readers and current citation
 checks. T91 handles deliberate closure requests with the exact selected
@@ -55,7 +57,9 @@ obligation revision and evidence version. Its only HTTP result with data is a
 `pending_action` proposal receipt awaiting a human decision. Repeat a closure
 request with its original registration after a lost final reply to recover
 the same durable pause. An interrupted read or draft can recover while its run
-is active. If settlement succeeded and its final reply was lost, this route
+is active. Initial dispatch and recovery require a queued or running
+registration less than 15 minutes old, measured from run creation by the
+database. If settlement succeeded and its final reply was lost, this route
 denies redispatch of that terminal run. The broker must also validate the
 stream through clean EOF and recheck authority before releasing a browser
 projection. The T39 correlation envelope stays on the server. The browser
