@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T56-sweep-budget |
 | Base | milestone/M3 |
 | Depends on | T10, T31, T55, T101 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Explanation calls by scheduled workers must share T10 accounting without an interactive session.
 
 - todo — Also depends on M3-T101. Serialize 04910 before 05000.
+
+- in_progress — Executor assigned migration 05000. Share exact T10 ceilings across interactive and scheduled calls and preserve conservative accounting.
