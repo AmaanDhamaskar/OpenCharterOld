@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   CallbackManager,
   type Callbacks,
@@ -61,10 +62,19 @@ const optionsIndex = {
 
 type Operation = keyof typeof optionsIndex;
 type OperationMethod = (...args: never[]) => unknown;
+type PrivacyScope = { environmentFailure?: AgentRuntimePrivacyError };
+
+const privateExecution = new AsyncLocalStorage<PrivacyScope>();
+const guardedModels = new WeakSet<BaseChatModel>();
+const disabledContext = Object.freeze({ tracingEnabled: false });
+const childConfigKey = Symbol.for("lc:child_config");
 
 const callbackStreamModes = new Set<StreamMode>(["messages", "tools"]);
 
-function checkEnvironment() {
+function checkEnvironment(scope = privateExecution.getStore()) {
+  if (scope?.environmentFailure) {
+    throw scope.environmentFailure;
+  }
   for (const name of Object.keys(process.env)) {
     if (!/^(LANGCHAIN_|LANGGRAPH_|LANGSMITH_|OTEL_)/i.test(name)) {
       continue;
@@ -75,7 +85,13 @@ function checkEnvironment() {
       !(value === "false" && disabledSwitches.has(name.toUpperCase())) &&
       !(name.toUpperCase() === "OTEL_SDK_DISABLED" && value === "true")
     ) {
-      throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSAFE_ENVIRONMENT");
+      const error = new AgentRuntimePrivacyError(
+        "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
+      );
+      if (scope) {
+        scope.environmentFailure = error;
+      }
+      throw error;
     }
   }
 }
@@ -92,6 +108,92 @@ function checkCallbacks(callbacks: unknown) {
     return;
   }
   throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSAFE_CALLBACKS");
+}
+
+function checkSettings(settings?: RuntimeOptions) {
+  checkCallbacks(settings?.callbacks);
+  const streamMode = settings?.streamMode;
+  const modes = Array.isArray(streamMode) ? streamMode : [streamMode];
+  if (modes.some((mode) => mode && callbackStreamModes.has(mode))) {
+    throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSAFE_CALLBACKS");
+  }
+  if (settings?.verbose || settings?.debug) {
+    throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSAFE_DIAGNOSTICS");
+  }
+}
+
+let hooksInstalled = false;
+
+function installPrivacyHooks() {
+  if (hooksInstalled) {
+    return;
+  }
+
+  const configure = CallbackManager._configureSync;
+  CallbackManager._configureSync = function (
+    this: typeof CallbackManager,
+    ...args
+  ) {
+    if (!privateExecution.getStore()) {
+      return configure.apply(this, args);
+    }
+
+    // Both pinned runtimes reach this method before building callback managers.
+    // Core's disabled trace context does not disable verbosity or env hooks.
+    checkEnvironment();
+    checkCallbacks(args[0]);
+    checkCallbacks(args[1]);
+    checkSettings(args[6]);
+    return undefined;
+  };
+
+  const provider = AsyncLocalStorageProviderSingleton;
+  const runWithConfig = provider.runWithConfig;
+  provider.runWithConfig = function <T>(
+    this: typeof provider,
+    config: RuntimeOptions | undefined,
+    callback: () => T,
+    avoidCreatingRootRunTree?: boolean,
+  ): T {
+    if (!privateExecution.getStore()) {
+      return Reflect.apply(runWithConfig, this, [
+        config,
+        callback,
+        avoidCreatingRootRunTree,
+      ]);
+    }
+
+    // Core otherwise constructs a disabled LangSmith RunTree, which can
+    // still initialize a client and read deployment settings. Keep the
+    // child config used by LangGraph without constructing that client.
+    checkEnvironment();
+    checkSettings(config);
+    const context = avoidCreatingRootRunTree
+      ? disabledContext
+      : Object.freeze({
+          ...disabledContext,
+          extra: Object.freeze({ [childConfigKey]: config }),
+        });
+    return this.getInstance().run(context, callback);
+  };
+
+  hooksInstalled = true;
+}
+
+function guardModelDispatch(model: BaseChatModel) {
+  if (guardedModels.has(model)) {
+    return;
+  }
+  const generate = model._generate;
+  model._generate = function (this: BaseChatModel, ...args) {
+    // Core awaits after configuring callbacks and may also await a cache
+    // read. Check again at the actual provider dispatch.
+    if (privateExecution.getStore()) {
+      checkEnvironment();
+    }
+    return generate.apply(this, args);
+  };
+  guardedModels.add(model);
 }
 
 /**
@@ -164,22 +266,26 @@ export function runWithAgentPrivacy<
   const inherited: RuntimeOptions | undefined =
     AsyncLocalStorageProviderSingleton.getRunnableConfig();
   for (const settings of [runtime, runtime.config, options, inherited]) {
-    checkCallbacks(settings?.callbacks);
-    const streamMode = settings?.streamMode;
-    const modes = Array.isArray(streamMode) ? streamMode : [streamMode];
-    if (modes.some((mode) => mode && callbackStreamModes.has(mode))) {
-      throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSAFE_CALLBACKS");
-    }
-    if (settings?.verbose || settings?.debug) {
-      throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSAFE_DIAGNOSTICS");
-    }
+    checkSettings(settings);
   }
 
-  // Both runtimes resolve ambient settings again during dispatch. Give each
-  // operation its own disabled store, including calls from inside graph nodes.
-  return storage.run(
-    Object.freeze({ tracingEnabled: false }),
-    (): ReturnType<Target[Method]> =>
-      Reflect.apply(runtime[method], runtime, callArgs),
-  );
+  installPrivacyHooks();
+  if (isChat) {
+    guardModelDispatch(runtime);
+  }
+
+  // A nested call has a fresh Core context and shares the enclosing failure
+  // state. Separate top-level calls inherit neither state from each other.
+  return privateExecution.run(privateExecution.getStore() ?? {}, () =>
+    storage.run(Object.freeze({ ...disabledContext }), async () => {
+      checkEnvironment();
+      try {
+        return await Reflect.apply(runtime[method], runtime, callArgs);
+      } finally {
+        // A final node or cleanup can change settings without calling Core
+        // again. Fail with the fixed diagnostic on success and failure.
+        checkEnvironment();
+      }
+    }),
+  ) as ReturnType<Target[Method]>;
 }

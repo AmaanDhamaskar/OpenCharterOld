@@ -13,7 +13,7 @@ import { FakeChatModel } from "@langchain/core/utils/testing";
 import { END, MemorySaver, START, StateGraph } from "@langchain/langgraph";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { runWithAgentPrivacy } from "./runtime";
+import { runWithAgentPrivacy } from "./runtime.ts";
 
 const prompt = "Fictional private prompt";
 const state = z.object({ prompt: z.string(), answer: z.string().optional() });
@@ -462,21 +462,165 @@ describe("private agent runtime", () => {
     ).toThrow("AGENT_RUNTIME_UNSAFE_DIAGNOSTICS");
   });
 
-  it("rechecks the process before a nested model call", async () => {
+  const unsafeEnvironment = {
+    code: "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
+    message: "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
+  };
+
+  function setHostileEnvironment(active: boolean) {
+    for (const [name, value] of Object.entries({
+      LANGCHAIN_TRACING: "true",
+      LANGCHAIN_VERBOSE: "true",
+      LANGSMITH_TRACING: "true",
+      LANGSMITH_DEBUG: "true",
+      LANGSMITH_ENDPOINT: "https://tracing.example.invalid",
+      LANGSMITH_TRACING_MODE: prompt,
+    })) {
+      vi.stubEnv(name, active ? value : undefined);
+    }
+  }
+
+  it.each(["new invocation", "checkpoint recovery"])(
+    "blocks later tools, models and implicit callbacks during %s",
+    async (mode) => {
+      const model = new FakeChatModel({});
+      const provider = vi.spyOn(model, "_generate");
+      const callbackRegistration = vi.spyOn(
+        CallbackManager.prototype,
+        "addHandler",
+      );
+      const tool = vi.fn();
+      const checkpointer = new MemorySaver();
+      const config = {
+        configurable: { thread_id: "fictional-thread" },
+        durability: "sync" as const,
+      };
+      const compile = (pause: boolean, hostile: boolean) =>
+        new StateGraph(state)
+          .addNode("prepare", async () => {
+            await Promise.resolve();
+            if (hostile) {
+              setHostileEnvironment(true);
+            }
+            return {};
+          })
+          .addNode("dispatch", async () => {
+            tool();
+            const reply = await invokeChat(model);
+            return { answer: z.string().parse(reply.content) };
+          })
+          .addEdge(START, "prepare")
+          .addEdge("prepare", "dispatch")
+          .addEdge("dispatch", END)
+          .compile({
+            checkpointer,
+            interruptBefore: pause ? ["prepare"] : undefined,
+          });
+
+      if (mode === "checkpoint recovery") {
+        await runWithAgentPrivacy(
+          compile(true, false),
+          "invoke",
+          { prompt },
+          config,
+        );
+        const snapshot = await runWithAgentPrivacy(
+          compile(false, false),
+          "getState",
+          config,
+        );
+        expect(snapshot.next).toEqual(["prepare"]);
+      }
+
+      const input = mode === "new invocation" ? { prompt } : null;
+      await expect(
+        runWithAgentPrivacy(compile(false, true), "invoke", input, config),
+      ).rejects.toMatchObject(unsafeEnvironment);
+      expect(process.env.LANGSMITH_TRACING).toBe("true");
+      expect(callbackRegistration).not.toHaveBeenCalled();
+      expect(provider).not.toHaveBeenCalled();
+      expect(tool).not.toHaveBeenCalled();
+
+      setHostileEnvironment(false);
+      await expect(
+        runWithAgentPrivacy(compile(false, false), "invoke", null, config),
+      ).resolves.toMatchObject({ answer: prompt });
+      expect(provider).toHaveBeenCalledTimes(1);
+      expect(tool).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("checks the actual provider dispatch after chat callback configuration", async () => {
     const model = new FakeChatModel({});
-    const modelInvoke = vi.spyOn(model, "invoke");
-    const graph = buildGraph(model, async () => {
-      vi.stubEnv("LANGSMITH_TRACING", "true");
+    const provider = vi.spyOn(model, "_generate");
+    const getLsParams = model.getLsParams.bind(model);
+    vi.spyOn(model, "getLsParams").mockImplementationOnce((options) => {
+      queueMicrotask(() => setHostileEnvironment(true));
+      return getLsParams(options);
     });
 
-    await expect(invokeGraph(graph)).rejects.toMatchObject({
-      code: "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
+    await expect(invokeChat(model)).rejects.toMatchObject(unsafeEnvironment);
+    expect(process.env.LANGCHAIN_VERBOSE).toBe("true");
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("blocks nested calls and work that outlives a failing node", async () => {
+    const model = new FakeChatModel({});
+    const provider = vi.spyOn(model, "_generate");
+    const later = Promise.withResolvers<void>();
+    const outcome = Promise.withResolvers<unknown>();
+    const nested = buildGraph(model);
+
+    const graph = buildGraph(model, async () => {
+      void later.promise
+        .then(() => model.invoke(prompt))
+        .then(outcome.resolve, outcome.resolve);
+      await Promise.resolve();
+      setHostileEnvironment(true);
+      await expect(invokeGraph(nested)).rejects.toMatchObject(unsafeEnvironment);
+      throw new Error(prompt);
     });
-    expect(modelInvoke).not.toHaveBeenCalled();
-    vi.stubEnv("LANGSMITH_TRACING", undefined);
-    await expect(invokeGraph(buildGraph(model))).resolves.toMatchObject({
-      answer: prompt,
+
+    await expect(invokeGraph(graph)).rejects.toMatchObject(unsafeEnvironment);
+    expect(process.env.LANGSMITH_TRACING_MODE).toBe(prompt);
+    expect(provider).not.toHaveBeenCalled();
+
+    setHostileEnvironment(false);
+    later.resolve();
+    await expect(outcome.promise).resolves.toMatchObject(unsafeEnvironment);
+    expect(provider).not.toHaveBeenCalled();
+    await expect(invokeGraph(nested)).resolves.toMatchObject({ answer: prompt });
+  });
+
+  it("keeps overlapping invocations and outside callback dispatch separate", async () => {
+    const model = new FakeChatModel({});
+    const ready = Promise.withResolvers<void>();
+    const later = Promise.withResolvers<void>();
+    const safe = invokeGraph(
+      buildGraph(model, async () => {
+        ready.resolve();
+        await later.promise;
+      }),
+    );
+    await ready.promise;
+
+    const outsideCallback = vi.fn();
+    await model.invoke(prompt, {
+      callbacks: [{ awaitHandlers: true, handleChatModelStart: outsideCallback }],
     });
+    expect(outsideCallback).toHaveBeenCalledTimes(1);
+
+    const hostile = buildGraph(model, async () => {
+      await Promise.resolve();
+      setHostileEnvironment(true);
+    });
+    await expect(invokeGraph(hostile)).rejects.toMatchObject(unsafeEnvironment);
+    expect(process.env.LANGSMITH_TRACING).toBe("true");
+
+    setHostileEnvironment(false);
+    later.resolve();
+    await expect(safe).resolves.toMatchObject({ answer: prompt });
+    expect(storage.getStore()).toBeUndefined();
   });
 
   it("denies active traces during concurrent clean runs", async () => {
