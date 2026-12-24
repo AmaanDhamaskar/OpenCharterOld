@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 53fb376. Verify effective ACLs separately for every role and exercise mutation RLS independently from SELECT privileges on the isolated fixture.
 
 - in_review — PR #312 at 6fb2a1a. Hosted run 51573947618 passed. Independent review assigned. Round 2 checks independent privilege and policy assertions plus all sweep concurrency cases.
+
+- in_review — APPROVE. Hosted run 51573947618 passed. Round 2 approved. Seven concurrent suites passed including overlapping event and tick delivery, first claim and retry, pause and revocation. Fixture ACLs verified separately from policies.
