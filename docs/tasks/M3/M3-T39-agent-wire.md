@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -99,3 +99,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Task rewritten after round 8 under protocol §4.5. I reviewed PR #276 at f0c2935, the vault schema and M1-T35’s database probe. JavaScript trim erases a nonbreaking space and cannot represent the database collation. Use the producer schema for stored titles and preserve the stricter correction rules. Rewrite queued for the next free executor.
 
 - changes_requested — Rewritten task assigned at f0c2935. Preserve stored titles and verify the T24 producer boundaries on PR #276.
+
+- in_review — PR #276 at 035098c. Hosted run 51514838448 passed. Independent review queued for the next slot. Round 9 verifies verbatim stored titles with the real T24 producer.
