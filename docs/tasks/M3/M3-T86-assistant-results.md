@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T86-assistant-results |
 | Base | milestone/M3 |
 | Depends on | T39, T79 |
@@ -69,3 +69,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 4 on PR #335. Duplicate titles and a literal OCF ID matching a fallback can make distinct sources look identical.
 
 - changes_requested — Rewritten task fix 1 assigned at ef0cf54. Give each citation an exact source reference even for identical titles. Distinguish literal OCF identifiers from escaped values, including mixed visible and invisible text. Exercise both modes in browser tests.
+
+- in_review — PR #335 at 99c93d2. Hosted run 51662997578 passed. Independent review assigned. Round 5 checks exact IDs for matching titles, literal and escaped OCF values and typed navigation.
