@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T91-closure-invocation |
 | Base | milestone/M3 |
 | Depends on | T29, T78, T80, T82 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #329 at 52bf5bb. Hosted run 51629404998 passed. Independent review assigned. Round 2 verifies revised fixtures reach saved selection comparison, T78 second session denial and interrupt failure after submission.
 
 - in_review — APPROVE. Hosted run 51629404998 passed. Round 2 approved. Exact closure selection, session ownership and encrypted pause recovery verified without a second proposal.
+
+- done — PR #329 squash-merged at f9f39fd. Round 2 approved. Exact closure selection, session ownership and encrypted pause recovery verified without a second proposal.
