@@ -3,10 +3,12 @@
 The standalone `AssistantPanel` in `apps/web/components/agent` accepts a
 catalog of authorized workspace and request choices. It starts with no
 selection. The user selects the workspace and request, then supplies a
-question for document, financing and obligation reads. Free-text questions
-use the T39 bounds. Capitalization choices pin the typed question, cutoff
-and ledger revision. The Compliance obligations choice carries its
-deliberate list or exact-record selection.
+question for document, financing and obligation reads. T39 allows up to
+512 Unicode code points for document and obligation questions and 600 for
+financing. The panel preserves what the user enters and explains invalid
+input beside the field. Capitalization choices pin the typed question,
+cutoff and ledger revision. The Compliance obligations choice carries
+its deliberate list or exact-record selection.
 
 ## Integration
 
@@ -24,17 +26,25 @@ Populate each workspace's `requests` with current authorized options.
 Use unique, nonempty option IDs scoped to that workspace. Each option
 carries a plain label and a T39 command or question template. An obligations
 choice also carries `complianceSelection`. Include both the obligation and
-evidence labels on a closure choice. Label exact selected records and
-versions so the user can identify them during confirmation.
+evidence labels on a closure choice. The confirmation also shows the
+obligation ID and revision, evidence document ID and evidence version ID
+from the captured submission. These references distinguish records with
+identical labels.
 
 The injected `transport(submission, signal)` submits
 `{ workspace, command, complianceSelection? }` to the authenticated web
 broker and returns the response body for that call. Pass the signal through
 to the fetch. The broker is responsible for authorization, provenance,
 correlation and the [T79 projection](assistant-browser-stream.md).
-Transport rejects when it cannot obtain a response body. Projected denials
-and failures should come back as typed T79 failure frames. The panel has
-no deployment settings and does not persist submissions or results.
+T43's transport distinguishes T41's pre-stream JSON denials using the
+broker's documented HTTP status and fixed error code. For a recognized
+denial, consume the broker response and return a body with one
+`encodeAssistantBrowserFrame` frame using a fresh public stream ID,
+sequence zero and `{ type: "final", result: { kind: "failure", code: "denied" } }`.
+Close that body after the frame. The panel announces access denial and
+suppresses retry. Only pass the projected T79 stream through to the panel.
+Reject transport failures and unrecognized HTTP responses. The panel
+has no deployment settings and does not persist submissions or results.
 
 Each request uses its own cancellation signal and a one-minute client
 deadline covering transport and body reads. T79 enforces its frame and

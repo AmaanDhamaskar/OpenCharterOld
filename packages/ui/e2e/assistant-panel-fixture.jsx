@@ -7,6 +7,10 @@ import "./fixtures.css";
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const hostile = '<img src=x onerror="alert(1)"> javascript:alert(1)';
 const evidence = { document_id: id(1), document_version_id: id(2) };
+const closureLabels = {
+  obligationLabel: "Annual report",
+  evidenceLabel: "Fictional filing receipt",
+};
 const workspaces = [
   {
     workspace: "record",
@@ -65,8 +69,18 @@ const workspaces = [
           obligationRevision: 7,
           evidence,
         },
-        obligationLabel: "Annual report · revision 7",
-        evidenceLabel: "Fictional filing receipt · version 2",
+        ...closureLabels,
+      },
+      {
+        id: "other-closure",
+        label: "Propose closing the other annual report obligation",
+        command: {
+          task: "compliance_close",
+          obligationId: id(6),
+          obligationRevision: 7,
+          evidence: { document_id: id(7), document_version_id: id(8) },
+        },
+        ...closureLabels,
       },
     ],
   },

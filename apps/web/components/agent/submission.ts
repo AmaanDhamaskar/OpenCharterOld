@@ -73,33 +73,45 @@ export function buildAssistantSubmission(
   workspace: WorkspaceScope,
   option: RequestOption,
   question: string,
-): AssistantSubmission | undefined {
+): { submission?: AssistantSubmission; questionError?: string } {
   const { command } = option;
   const limit = questionLimits[command.task];
-  if (
-    limit &&
-    (!question.trim() ||
-      question.length > limit ||
-      question.includes("\0") ||
-      /[\uD800-\uDFFF]/u.test(question))
-  ) {
-    return undefined;
+  if (limit) {
+    const questionError = validateQuestion(question, limit);
+    if (questionError) return { questionError };
   }
 
   switch (command.task) {
     case "equity_cap_table":
     case "compliance_close":
-      return { workspace, command };
+      return { submission: { workspace, command } };
     case "vault_read":
     case "equity_simulation":
-      return { workspace, command: { ...command, question } };
+      return { submission: { workspace, command: { ...command, question } } };
     case "compliance_obligations":
       if ("complianceSelection" in option) {
         return {
-          workspace,
-          command: { ...command, question },
-          complianceSelection: option.complianceSelection,
+          submission: {
+            workspace,
+            command: { ...command, question },
+            complianceSelection: option.complianceSelection,
+          },
         };
       }
+      return {};
+  }
+}
+
+function validateQuestion(question: string, limit: number): string | undefined {
+  // Each code point uses at most two UTF-16 units. Bound the work on long pastes.
+  if (
+    question.length > limit * 2 ||
+    (question.length > limit && [...question].length > limit)
+  ) {
+    return `Use at most ${limit} Unicode characters.`;
+  }
+  if (!question.trim()) return "Enter a question.";
+  if (question.includes("\0") || /[\uD800-\uDFFF]/u.test(question)) {
+    return "Remove unsupported characters from the question.";
   }
 }

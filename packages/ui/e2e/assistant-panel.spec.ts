@@ -87,7 +87,6 @@ test("announces progress and opens exact evidence by keyboard", async ({
   await page.keyboard.press("Tab");
   const question = questionField(page);
   await expect(question).toBeFocused();
-  await expect(question).toHaveAttribute("maxlength", "512");
   const submittedQuestion = "<b>Which clause applies?</b>";
   await question.fill(submittedQuestion);
   await page.keyboard.press("Tab");
@@ -145,6 +144,61 @@ test("announces progress and opens exact evidence by keyboard", async ({
     }),
   );
 });
+
+for (const { workspace, request, task, limit } of [
+  {
+    workspace: "Company record",
+    request: "Find document evidence",
+    task: "vault_read",
+    limit: 512,
+  },
+  {
+    workspace: "Equity",
+    request: "Draft financing assumptions",
+    task: "equity_simulation",
+    limit: 600,
+  },
+  {
+    workspace: "Compliance",
+    request: "Review the annual report obligation",
+    task: "compliance_obligations",
+    limit: 512,
+  },
+]) {
+  test(`keeps the full question at the ${task} Unicode limit`, async ({
+    page,
+  }) => {
+    await page.goto("/assistant-panel.html");
+    await choose(page, "Workspace", workspace);
+    await choose(page, "Request", request);
+    const question = questionField(page);
+    const send = action(page, "Send request");
+    const atLimit = "🧪".repeat(limit - 1) + "?";
+    const overLimit = atLimit + "🧪";
+
+    await question.fill(overLimit);
+    await expect(question).toHaveValue(overLimit);
+    await expect(question).toHaveAttribute("aria-invalid", "true");
+    const feedback = page.getByText(`Use at most ${limit} Unicode characters.`);
+    await expect(feedback).toBeVisible();
+    await expect(feedback).toHaveAttribute("aria-live", "polite");
+    await expect(question).toHaveAttribute(
+      "aria-describedby",
+      (await feedback.getAttribute("id")) ?? "",
+    );
+    await expect(send).toBeDisabled();
+    expect(await requests(page)).toHaveLength(0);
+
+    await question.fill(atLimit);
+    await expect(question).toHaveValue(atLimit);
+    await expect(question).not.toHaveAttribute("aria-invalid");
+    await expect(feedback).toHaveCount(0);
+    await send.click();
+    expect((await requests(page))[0].input).toMatchObject({
+      command: { task, question: atLimit },
+    });
+  });
+}
 
 test("cancels a buffered result while awaiting EOF", async ({ page }) => {
   await page.goto("/assistant-panel.html");
@@ -243,7 +297,15 @@ test("redacts malformed output and announces access denial", async ({
   await choose(page, "Request", "Review the annual report obligation");
   const question = questionField(page);
   await question.fill("   ");
+  await expect(question).toHaveAttribute("aria-invalid", "true");
+  const feedback = page.getByText("Enter a question.", { exact: true });
+  await expect(feedback).toBeVisible();
+  await expect(question).toHaveAttribute(
+    "aria-describedby",
+    (await feedback.getAttribute("id")) ?? "",
+  );
   await expect(action(page, "Send request")).toBeDisabled();
+  expect(await requests(page)).toHaveLength(0);
   await question.fill("What is the annual report deadline?");
   await action(page, "Send request").click();
   await page.evaluate(() => globalThis.assistantFixture.malformed(0));
@@ -314,17 +376,31 @@ test("keeps a compact draft readable before simulator handoff", async ({
   await expect(handoff).toBeFocused();
 });
 
-test("asks for confirmation before submitting a closure proposal", async ({
+test("confirms exact closure targets when their display labels match", async ({
   page,
 }) => {
   await page.goto("/assistant-panel.html");
   await choose(page, "Workspace", "Compliance");
-  await choose(page, "Request", "Propose closing the annual report obligation");
+  await choose(
+    page,
+    "Request",
+    "Propose closing the other annual report obligation",
+  );
   const review = page.getByRole("button", { name: "Review proposal" });
   await review.click();
   const dialog = page.getByRole("dialog", { name: "Confirm closure proposal" });
-  await expect(dialog).toContainText("Annual report · revision 7");
-  await expect(dialog).toContainText("Fictional filing receipt · version 2");
+  await expect(dialog).toContainText("Annual report");
+  await expect(dialog).toContainText(
+    "Obligation ID 00000000-0000-4000-8000-000000000006",
+  );
+  await expect(dialog).toContainText("Obligation revision 7");
+  await expect(dialog).toContainText("Fictional filing receipt");
+  await expect(dialog).toContainText(
+    "Evidence document ID 00000000-0000-4000-8000-000000000007",
+  );
+  await expect(dialog).toContainText(
+    "Evidence version ID 00000000-0000-4000-8000-000000000008",
+  );
   const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
   await expect(cancel).toBeFocused();
   expect(await requests(page)).toHaveLength(0);
@@ -332,7 +408,20 @@ test("asks for confirmation before submitting a closure proposal", async ({
   await expect(review).toBeFocused();
   expect(await requests(page)).toHaveLength(0);
 
+  await choose(page, "Request", "Propose closing the annual report obligation");
   await review.click();
+  await expect(dialog).toContainText("Annual report");
+  await expect(dialog).toContainText(
+    "Obligation ID 00000000-0000-4000-8000-000000000003",
+  );
+  await expect(dialog).toContainText("Obligation revision 7");
+  await expect(dialog).toContainText("Fictional filing receipt");
+  await expect(dialog).toContainText(
+    "Evidence document ID 00000000-0000-4000-8000-000000000001",
+  );
+  await expect(dialog).toContainText(
+    "Evidence version ID 00000000-0000-4000-8000-000000000002",
+  );
   await dialog.getByRole("button", { name: "Submit proposal" }).click();
   expect((await requests(page))[0].input).toEqual({
     workspace: "compliance",

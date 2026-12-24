@@ -36,7 +36,13 @@ type PanelProps = {
 };
 
 type ClosureReview = {
-  submission: AssistantSubmission;
+  submission: {
+    workspace: WorkspaceScope;
+    command: Extract<
+      AssistantSubmission["command"],
+      { task: "compliance_close" }
+    >;
+  };
   obligationLabel: string;
   evidenceLabel: string;
 };
@@ -111,6 +117,8 @@ function AssistantInteraction({
 }: Omit<PanelProps, "contextKey">) {
   const workspaceId = useId();
   const requestId = useId();
+  const questionId = useId();
+  const questionFeedbackId = useId();
   const primaryRef = useRef<HTMLButtonElement>(null);
   const confirmCancelRef = useRef<HTMLButtonElement>(null);
   const [selectedWorkspace, setSelectedWorkspace] = useState<WorkspaceScope>();
@@ -126,10 +134,11 @@ function AssistantInteraction({
     (item) => item.id === selectedRequest,
   );
   const limit = option ? questionLimits[option.command.task] : 0;
-  const submission =
+  const { submission, questionError } =
     workspace && option
       ? buildAssistantSubmission(workspace.workspace, option, question)
-      : undefined;
+      : {};
+  const questionFeedback = question ? questionError : undefined;
   const closure = option?.command.task === "compliance_close";
   const busy = state.kind === "running";
   const result = state.kind === "result" ? state.result : undefined;
@@ -158,12 +167,15 @@ function AssistantInteraction({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!submission || busy) return;
-    if (option && "obligationLabel" in option) {
-      setReview({
-        submission,
-        obligationLabel: option.obligationLabel,
-        evidenceLabel: option.evidenceLabel,
-      });
+    const { workspace, command } = submission;
+    if (command.task === "compliance_close") {
+      if (option && "obligationLabel" in option) {
+        setReview({
+          submission: structuredClone({ workspace, command }),
+          obligationLabel: option.obligationLabel,
+          evidenceLabel: option.evidenceLabel,
+        });
+      }
       return;
     }
     primaryRef.current?.focus();
@@ -210,19 +222,25 @@ function AssistantInteraction({
           )}
         </div>
         {limit > 0 && (
-          <label className="oc-field-label">
-            Question
+          <div className="oc-field-label">
+            <label htmlFor={questionId}>Question</label>
             <Textarea
+              id={questionId}
               value={question}
               required
-              maxLength={limit}
+              aria-describedby={questionFeedbackId}
+              aria-invalid={questionFeedback ? true : undefined}
               rows={3}
               onChange={(event) => {
                 clear();
                 setQuestion(event.target.value);
               }}
             />
-          </label>
+            <p id={questionFeedbackId} aria-live="polite" aria-atomic="true">
+              {questionFeedback ??
+                `Enter a question of up to ${limit} Unicode characters.`}
+            </p>
+          </div>
         )}
         <div className={styles.actions}>
           <Button
@@ -298,11 +316,33 @@ function AssistantInteraction({
                 <dd>
                   <bdi>{review.obligationLabel}</bdi>
                 </dd>
+                <dd>
+                  Obligation ID{" "}
+                  <bdi className="font-mono">
+                    {review.submission.command.obligationId}
+                  </bdi>
+                </dd>
+                <dd>
+                  Obligation revision{" "}
+                  {review.submission.command.obligationRevision}
+                </dd>
               </div>
               <div>
                 <dt>Evidence</dt>
                 <dd>
                   <bdi>{review.evidenceLabel}</bdi>
+                </dd>
+                <dd>
+                  Evidence document ID{" "}
+                  <bdi className="font-mono">
+                    {review.submission.command.evidence.document_id}
+                  </bdi>
+                </dd>
+                <dd>
+                  Evidence version ID{" "}
+                  <bdi className="font-mono">
+                    {review.submission.command.evidence.document_version_id}
+                  </bdi>
                 </dd>
               </div>
             </dl>
