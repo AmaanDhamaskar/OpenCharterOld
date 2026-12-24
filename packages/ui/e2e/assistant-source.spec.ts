@@ -46,6 +46,8 @@ test("drops an old read when the workspace or result context changes", async ({
   page,
 }) => {
   await page.goto("/assistant-source.html?defer");
+  const draft = page.getByRole("textbox", { name: "Panel draft" });
+  await draft.fill("Preserve panel state");
   const citation = page.getByRole("button", { name: /Document version/ });
   await citation.click();
   const dialog = page.getByRole("dialog");
@@ -54,6 +56,7 @@ test("drops an old read when the workspace or result context changes", async ({
     window.dispatchEvent(new Event("change-source-context")),
   );
   await expect(dialog).toBeHidden();
+  await expect(draft).toHaveValue("Preserve panel state");
   await expect(page.locator("body")).toHaveAttribute(
     "data-source-aborted",
     "true",

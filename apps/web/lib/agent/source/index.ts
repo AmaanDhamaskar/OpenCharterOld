@@ -41,6 +41,7 @@ async function checkAuthority(
   activity: RunActivity,
 ) {
   const { run } = binding;
+  if (run.kind !== "interactive") throw new AgentRunError("forbidden");
   const session = await openAgentRunSession(activity);
   if (
     session.companyId !== run.companyId ||
@@ -155,6 +156,7 @@ async function resolve(
     }
     case "document_version": {
       if (
+        run.workspace !== "compliance" ||
         result.kind !== "pending_action" ||
         locator.documentId !== result.evidence.document_id ||
         locator.versionId !== result.evidence.document_version_id

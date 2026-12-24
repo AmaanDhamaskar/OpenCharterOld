@@ -1,4 +1,8 @@
-import { type AgentWireRequest, type WorkspaceScope } from "@opencharter/core";
+import {
+  agentRunRequestSchema,
+  type AgentWireRequest,
+  type WorkspaceScope,
+} from "@opencharter/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Command, Result } from "../evidence/contracts.ts";
 import { readAssistantSource } from "./index.ts";
@@ -75,7 +79,7 @@ function released(workspace: WorkspaceScope, command: Command, result: Result) {
     binding: {
       requestId,
       runId,
-      run: {
+      run: agentRunRequestSchema.parse({
         kind: "interactive",
         companyId,
         userId,
@@ -83,7 +87,7 @@ function released(workspace: WorkspaceScope, command: Command, result: Result) {
         membershipUpdatedAt: timestamp,
         workspace,
         task: command.task,
-      },
+      }),
     },
     command,
   };

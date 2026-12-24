@@ -34,68 +34,95 @@ type View =
   | { status: "unavailable" }
   | { status: "ready"; source: AssistantSource };
 
-export function AssistantSourceViewer({ contextKey, ...props }: Props) {
-  return <SourceInteraction key={contextKey} {...props} />;
-}
+type SourceState = { contextKey: string; view: View | null };
 
-function SourceInteraction({
+type ActiveRead = {
+  contextKey: string;
+  controller: AbortController;
+  trigger: HTMLElement | null;
+};
+
+export function AssistantSourceViewer({
+  contextKey,
   children,
   loadSource,
-}: Omit<Props, "contextKey">) {
-  const [view, setView] = useState<View | null>(null);
-  const active = useRef<AbortController | null>(null);
-  const trigger = useRef<HTMLElement | null>(null);
-  const restoreFocus = useRef(false);
+}: Props) {
+  const [state, setState] = useState<SourceState>({
+    contextKey,
+    view: null,
+  });
+  const active = useRef<ActiveRead | null>(null);
+  const focus = useRef<Pick<ActiveRead, "contextKey" | "trigger"> | null>(null);
+
+  if (state.contextKey !== contextKey) setState({ contextKey, view: null });
+  const view = state.contextKey === contextKey ? state.view : null;
 
   useEffect(
     () => () => {
-      active.current?.abort();
-      restoreFocus.current = false;
+      const read = active.current;
+      if (read?.contextKey === contextKey) {
+        read.controller.abort();
+        active.current = null;
+      }
+      if (focus.current?.contextKey === contextKey) focus.current = null;
     },
-    [],
+    [contextKey],
   );
 
   const openCitation: OpenCitation = async (locator) => {
-    active.current?.abort();
+    active.current?.controller.abort();
     const controller = new AbortController();
-    active.current = controller;
-    trigger.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    restoreFocus.current = false;
-    setView({ status: "loading" });
+    active.current = {
+      contextKey,
+      controller,
+      trigger:
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null,
+    };
+    focus.current = null;
+    setState({ contextKey, view: { status: "loading" } });
     try {
       const source = await loadSource(locator, controller.signal);
       if (!controller.signal.aborted) {
-        setView(
-          source ? { status: "ready", source } : { status: "unavailable" },
-        );
+        setState({
+          contextKey,
+          view: source
+            ? { status: "ready", source }
+            : { status: "unavailable" },
+        });
       }
     } catch {
-      if (!controller.signal.aborted) setView({ status: "unavailable" });
+      if (!controller.signal.aborted) {
+        setState({ contextKey, view: { status: "unavailable" } });
+      }
     }
   };
 
   function close() {
-    active.current?.abort();
+    const read = active.current;
+    if (read?.contextKey !== contextKey) return;
+    read.controller.abort();
     active.current = null;
-    restoreFocus.current = true;
-    setView(null);
+    focus.current = { contextKey, trigger: read.trigger };
+    setState({ contextKey, view: null });
   }
 
   return (
     <CitationContext.Provider value={openCitation}>
       {children}
       <Dialog
+        key={contextKey}
         open={view !== null}
         onOpenChange={(open) => {
           if (!open) close();
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (restoreFocus.current && trigger.current?.isConnected) {
-            trigger.current.focus();
+          const previous = focus.current;
+          if (previous?.contextKey === contextKey) {
+            if (previous.trigger?.isConnected) previous.trigger.focus();
+            focus.current = null;
           }
         }}
         title="Assistant source"

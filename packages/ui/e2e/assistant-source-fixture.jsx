@@ -26,7 +26,12 @@ const result = {
 
 function Results() {
   const openCitation = useOpenAssistantCitation();
-  return <AssistantResults result={result} onOpenCitation={openCitation} />;
+  return (
+    <>
+      <input aria-label="Panel draft" />
+      <AssistantResults result={result} onOpenCitation={openCitation} />
+    </>
+  );
 }
 
 function Fixture() {
