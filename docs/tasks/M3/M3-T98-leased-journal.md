@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T98-leased-journal |
 | Base | milestone/M3 |
 | Depends on | T17, T55, T60, T74, T78, T102 |
@@ -60,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 9e5f14a. Recheck operation timeout, cancellation and owner at release. Prove withheld plaintext is zeroed in both cases and preserve prior coverage.
 
 - in_review — PR #327 at 2a77ada. Hosted run 51625934245 passed. Independent review assigned. Round 3 checks independent caller cancellation, operation deadline and owner after cleanup, including plaintext erasure.
+
+- changes_requested — Round 3 on PR #327. Interactive reads now have cleanup after the final session check, yet only leased reads discard withheld plaintext on late expiry.
