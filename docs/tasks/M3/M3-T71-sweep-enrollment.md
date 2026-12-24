@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T71-sweep-enrollment |
 | Base | milestone/M3 |
 | Depends on | T30, T68, T76 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T76. T14 exposes review and decision calls only. T44 needs authorized enumeration and an independent committed receipt read. Serialize this migration before T71.
 
 - in_progress — Migration 04655 assigned after T76. Verify administrative enrollment, cadence and invalidation under the exact current grant. Keep dispatch in T31.
+
+- in_review — PR #298 at 1a1dfcb. Hosted run 51534946715 passed. Independent review assigned. Migration 04655 supports admin-approved enrollment, pause and reschedule. T83 now covers job authorization before T31 tick dispatch.
