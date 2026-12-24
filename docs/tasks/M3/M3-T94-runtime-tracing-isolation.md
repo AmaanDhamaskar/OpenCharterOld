@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #311 at 474afcf. Hosted run 51569202832 passed. Independent review assigned. Verify pinned dispatch and callback internals, behavior under persistent flag changes and isolation of unrelated calls before T28 resumes.
 
 - changes_requested — Round 1 on PR #311. Same-node plain tools need an explicit dispatch check, retries can log private errors, and sibling tasks share a mutable denial error.
+
+- changes_requested — Fix 1 assigned at 474afcf. Provide an internal guarded plain tool call for T28 and subsequent graphs. Block diagnostic disclosure before retry and give each sibling its own fixed error. Test all three cases. Keep T28 wiring on its own branch.
