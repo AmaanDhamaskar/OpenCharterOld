@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #294 at 2310c5e. Hosted run 51520725785 passed. Independent review queued for the next slot. Round 2 verifies JWT metadata and T13 evidence denial.
 
 - in_review — PR #294 at 2310c5e. Round 2 reviewer assigned to verify duplicate-aware JWT handling and actual evidence denial.
+
+- in_review — APPROVE. Hosted run 51520725785 passed. Round 2 approved. Confirmed exact T13 receipt on independent connections. Fractional metadata is allowed, ambiguous identity and evidence denial stop submission. T77 verifies the original session.
