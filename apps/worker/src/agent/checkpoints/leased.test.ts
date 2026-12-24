@@ -770,7 +770,7 @@ it.each([
         ...f.options,
         timeoutMs: 1_000,
       });
-      let frame: Buffer | undefined;
+      let plaintext: Buffer | undefined;
       const subarray = Buffer.prototype.subarray;
       const subarraySpy = vi.spyOn(Buffer.prototype, "subarray");
       subarraySpy.mockImplementation(function (this: Buffer, start, end) {
@@ -780,7 +780,7 @@ it.each([
           this.length === sequenceBytes + bytes.length &&
           view.equals(bytes)
         ) {
-          frame = this;
+          plaintext = view;
         }
         return view;
       });
@@ -800,7 +800,7 @@ it.each([
       removeSpy.mockImplementation(function (this: AbortSignal, ...args) {
         Reflect.apply(remove, this, args);
         if (this === operationSignal && ++removals === removal) {
-          expect(frame?.subarray(sequenceBytes)).toEqual(bytes);
+          expect(plaintext).toEqual(bytes);
           if (code === "timeout") clock.mockReturnValue(1_001);
           else caller.abort();
         }
@@ -809,7 +809,7 @@ it.each([
       await expect(
         history.read([{ sequence, payloadId, purpose }], caller.signal),
       ).rejects.toMatchObject({ code });
-      expect(frame).toEqual(Buffer.alloc(sequenceBytes + bytes.length));
+      expect(plaintext).toEqual(Buffer.alloc(bytes.length));
       expect(owner.signal.aborted).toBe(false);
     });
   },
