@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T86-assistant-results |
 | Base | milestone/M3 |
 | Depends on | T39, T79 |
@@ -79,3 +79,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #335 at 84e334e. Hosted run 51666365120 passed. Independent review assigned. Round 6 verifies canonical Unicode variants in the same set of citations and exact basis labels.
 
 - in_review — APPROVE. Hosted run 51666365120 passed. Round 6 approved. Answers, drafts and proposals identify their sources in both modes. Keyboard navigation retains exact locators even for visually identical IDs.
+
+- done — PR #335 squash-merged at 813c508. Round 6 approved. Answers, drafts and proposals identify their sources in both modes. Keyboard navigation retains exact locators even for visually identical IDs.
