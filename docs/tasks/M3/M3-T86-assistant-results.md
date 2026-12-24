@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Keep every cited source identifiable without a callback. For invisible OCF IDs use an unambiguous readable representation such as a labelled sequence of Unicode code points. Apply it to the basis, ledger citations and holder or class fallback. Keep original lookup values intact. Retain the prior proposal and document fixes.
+- [ ] Exercise T79 browser frames for answers and drafts with a nonbreaking-space basis and OCF citation, long identifiers, invisible subject fallback, keyboard use and read-only rendering. Verify the displayed representation and original exact locator independently.
 - [ ] Render every T79 final result with shared design components, accessible headings and clear status. Preserve exact amounts, basis, dates, revisions and citations. Show uncertainty and missing or partial evidence, distinguish original quotes from corrections, label drafts and require confirmation before any simulator handoff. Pending actions describe the effect, evidence and need for separate approval. Use plain product language.
 - [ ] Accept only typed public results and trusted citation controls. Keep untrusted text inert including titles, markup, IDs, URLs and document quotes. Supply typed locators for T43 to reauthorize and open the exact version, UTF-16 span, ledger line or obligation. Never derive an executable target from copied text or expose a private binding.
 - [ ] Test all final kinds, sparse spans and hostile content, exact ledger fractions, missing evidence and partial results with and without excerpts, proposals and explicit confirmation labels. Exercise keyboard access, long values and compact layout. T42 owns stream cancellation and T43 owns integrated navigation.
@@ -59,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #335 at 308f1c7. Hosted run 51655336347 passed. Independent review assigned. Round 3 verifies preserved titles, pinned document references, compact layout and keyboard access when a title is invisible.
 
 - changes_requested — Round 3 on PR #335. A valid invisible OCF identifier obscures the reporting basis and its source in answers and drafts.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I checked the full PR #335 diff at 308f1c7 and T39’s real T23 nonbreaking-space test. A blank reporting basis makes a share value ambiguous even when the typed locator is correct. Reassign the view and browser tests with explicit identifier coverage.
