@@ -83,13 +83,21 @@ function respond(
   value: unknown,
   preference = "tx=commit",
 ) {
+  respondJson(response, JSON.stringify(value), preference);
+}
+
+function respondJson(
+  response: ServerResponse,
+  body: string,
+  preference = "tx=commit",
+) {
   response
     .writeHead(200, {
       "Content-Type": "application/json",
       "Content-Range": "0-0/1",
       "Preference-Applied": preference,
     })
-    .end(JSON.stringify(value));
+    .end(body);
 }
 
 async function fixture(kind: SweepKind = "record_integrity_sweep") {
@@ -719,6 +727,50 @@ it("requires an independently durable reservation and settlement", async () => {
   await expect(explain(settleRollback)).resolves.toBeUndefined();
   expect(settleRollback.durable.get(callId)?.state).toBe("reserved");
   expect(settleRollback.eventLog).toEqual([reserve, reserve, settle, reserve]);
+  expect(provider).toHaveBeenCalledOnce();
+});
+
+it("rejects a fractional charge in the reservation confirmation", async () => {
+  const f = await fixture();
+  provider.mockResolvedValue(f.model());
+  f.hooks.reply = (response, value) => {
+    if (f.eventLog.length === 2 && f.eventLog.at(-1) === reserve) {
+      const body = JSON.stringify(value).replace(
+        '"reserved_cost_usd_micros":351',
+        '"reserved_cost_usd_micros":351.00000000000000001',
+      );
+      respondJson(response, body);
+    } else {
+      respond(response, value);
+    }
+  };
+
+  await expect(explain(f)).resolves.toBeUndefined();
+  expect(f.eventLog).toEqual([reserve, reserve, settle]);
+  expect(f.exchanges.at(-1)?.args.p_outcome).toBe("uncertain");
+  expect(f.durable.get(callId)?.state).toBe("retained");
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it("withholds output after fractional settlement replies", async () => {
+  const f = await fixture();
+  provider.mockResolvedValue(f.model());
+  f.hooks.reply = (response, value) => {
+    if (f.eventLog.at(-1) === settle) {
+      const body = JSON.stringify(value).replace(
+        '"charged_cost_usd_micros":33',
+        '"charged_cost_usd_micros":33.00000000000000001',
+      );
+      respondJson(response, body);
+    } else {
+      respond(response, value);
+    }
+  };
+
+  await expect(explain(f)).resolves.toBeUndefined();
+  expect(f.eventLog).toEqual([reserve, reserve, settle, settle]);
+  expect(f.exchanges[2]).toEqual(f.exchanges[3]);
+  expect(f.durable.get(callId)?.state).toBe("settled");
   expect(provider).toHaveBeenCalledOnce();
 });
 

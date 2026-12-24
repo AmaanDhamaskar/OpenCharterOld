@@ -3,7 +3,7 @@ import { request as requestHttps } from "node:https";
 import type { z } from "zod";
 import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
 import { isServiceCredential } from "../../holder-replay/transport.ts";
-import { decodeUniqueJson } from "../journal/rpc-json.ts";
+import { decodeIntegerRpcJson, decodeUniqueJson } from "../journal/rpc-json.ts";
 import { maxCiphertextChars, type claimsSchema } from "../journal/schema.ts";
 import { readRows, rowOverheadBytes } from "../journal/transport.ts";
 import type { JobJournalOperation } from "./job-journal.ts";
@@ -82,6 +82,7 @@ async function readResponse(
   response: IncomingMessage,
   empty: boolean,
   responseLimit: number,
+  decode: (source: string) => unknown,
 ) {
   const header = (name: string) => response.headersDistinct[name]?.join(",");
   const preference = header("preference-applied");
@@ -127,7 +128,7 @@ async function readResponse(
   ) {
     throw new Error();
   }
-  if (!empty) return decodeUniqueJson(utf8.decode(Buffer.concat(chunks, size)));
+  if (!empty) return decode(utf8.decode(Buffer.concat(chunks, size)));
 }
 
 export function createInvocationTransport(env: NodeJS.ProcessEnv) {
@@ -217,6 +218,9 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
         response,
         operation === "release" || operation === "finish",
         operation === "readSweepEnrollment" ? sweepEnrollmentLimit : limit,
+        operation === "reserveSweep" || operation === "settleSweep"
+          ? decodeIntegerRpcJson
+          : decodeUniqueJson,
       );
     } finally {
       response?.destroy();

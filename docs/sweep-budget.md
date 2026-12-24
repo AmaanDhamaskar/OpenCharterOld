@@ -35,9 +35,10 @@ company UTC-month ceiling. The worker needs the existing
 new settings or dependencies.
 
 Only a new matching reservation with a separate committed confirmation permits
-provider I/O. A recovered or duplicate operation ID never starts a second
-attempt. After dispatch, the worker reports verified usage, retains the
-maximum for uncertain usage, and halts spending for invalid usage or overruns.
+provider I/O. T56 budget receipts require exact safe integer amounts in the raw
+JSON. A recovered or duplicate operation ID never starts a second attempt.
+After dispatch, the worker reports verified usage, retains the maximum for
+uncertain usage, and halts spending for invalid usage or overruns.
 A local run halt spans all configured model routes, including after an
 unconfirmed settlement. The durable halt covers the call's original company
 month. An exact settlement retry can recover a lost reply while ownership
