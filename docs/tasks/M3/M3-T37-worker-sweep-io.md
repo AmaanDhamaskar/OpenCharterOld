@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T37-worker-sweep-io |
 | Base | milestone/M3 |
-| Depends on | T32, T33, T34, T36, T56, T57, T58 |
+| Depends on | T32, T33, T34, T36, T56, T57, T58, T95 |
 | Requirements | AG-3, AG-4, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T57. T37 needs bounded service reads for sweeps with no user bearer.
 
 - todo — Also depends on M3-T58. Reuse interactive safety checks and avoid saving user sessions for background jobs.
+
+- todo — Also depends on M3-T95. Require T95 and fresh audited inputs before T32. Never trust caller-provided citation arrays.

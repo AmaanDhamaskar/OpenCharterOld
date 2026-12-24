@@ -391,6 +391,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T92](M3/M3-T92-decision-continuation.md) | Resume the approved graph under an exact decision lease | todo | `task/M3-T92-decision-continuation` | 0 | T27 currently binds interactive sessions. T58 must supply the leased checkpoint path before wiring production continuation. |
 | [M3-T93](M3/M3-T93-assistant-output-store.md) | Recover large cited results from encrypted tool history | todo | `task/M3-T93-assistant-output-store` | 0 | T28 round 1 exposed a size gap between the 64 KiB journal checkpoint and the 128 KiB wire frame. Bind larger frames to the existing tool-result journal. |
 | [M3-T94](M3/M3-T94-runtime-tracing-isolation.md) | Block tracing throughout graph execution and recovery | changes_requested | `task/M3-T94-runtime-tracing-isolation` | 1 | Fix 1 assigned at 474afcf. Provide an internal guarded plain tool call for T28 and subsequent graphs. Block diagnostic disclosure before retry and give each sibling its own fixed error. Test all three cases. Keep T28 wiring on its own branch. |
+| [M3-T95](M3/M3-T95-finding-coordinates.md) | Bind encrypted term evidence to deterministic finding requests | todo | `task/M3-T95-finding-coordinates` | 0 | T32 round 1 finding 2 spans two layers. SQL verifies clear ledger shapes and receipt metadata. Authenticated proposal fields and quotes are checked in the trusted detector path before any filing. |
 
 ## Local verification environment
 
