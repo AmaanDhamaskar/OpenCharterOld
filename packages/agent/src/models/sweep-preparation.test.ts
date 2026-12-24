@@ -299,7 +299,10 @@ it("checks live enrollment and separates interactive grants", () => {
     { authority: interactiveAuthority },
     { authority: { ...authority, schedule: revoked } },
     {
-      authority: { ...authority, membership: { ...membership, role: "member" } },
+      authority: {
+        ...authority,
+        membership: { ...membership, role: "member" },
+      },
     },
     { authority: other.authority },
     { run: other.run },
