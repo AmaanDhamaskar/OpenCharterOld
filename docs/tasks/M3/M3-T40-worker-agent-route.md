@@ -6,7 +6,7 @@
 | State | changes_requested |
 | Branch | task/M3-T40-worker-agent-route |
 | Base | milestone/M3 |
-| Depends on | T28, T29, T36, T39, T78, T82, T84, T88, T91 |
+| Depends on | T28, T29, T36, T39, T78, T82, T84, T88, T91, T116 |
 | Requirements | AG-1, AG-2, AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -43,7 +43,7 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 
 - todo — Also depends on M3-T78. T27 defines and tests the exclusive invocation contract around the graph. T78 binds it to T77 before any worker route or poller can invoke a graph.
 
-- todo — Also depends on M3-T82. The web server registers the run first. Verify the exact request ID and run by replaying T07 with independently verified authority before T78. Never substitute a second run. Bind the stored graph input to the same command on retry.
+- todo — Also depends on M3-T82. The web server registers the run first. Verify the exact request ID and run through T116 read-only registration verification with independently checked authority before T78. Never substitute a second run. Bind the stored graph input to the same command on retry.
 
 - todo — Also depends on M3-T84. Require verified T78 gateway behavior before connecting the graph.
 
@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #332 at aa4f4e7. Hosted run 51635665642 passed. Independent review assigned. Verify private authentication, exact run binding, cancellation, resource checks and final output.
 
 - changes_requested — Round 1 on PR #332. T07 replay can create a queued run for a mismatched request ID. Fix 1 waits for T116 read-only registration verification.
+
+- changes_requested — Also depends on M3-T116. Replace T07 registration replay with exact read-only confirmation and test that mismatches create no run. Document the 15-minute limit.
