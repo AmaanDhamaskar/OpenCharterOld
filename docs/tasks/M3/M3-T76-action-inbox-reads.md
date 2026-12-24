@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T76-action-inbox-reads |
 | Base | milestone/M3 |
 | Depends on | T14, T15, T68, T77 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T77. T30 fences individual jobs. Interactive requests and multiple decisions can reference the same run. T27 needs a shared database owner check that also works across worker processes.
 
 - in_progress — Implement migration 04652 with exact tenant-scoped pending action pagination and independently verifiable decision outcomes. Respect T77 terminal-run eligibility.
+
+- in_review — PR #296 at 89361e7. Hosted run 51520464974 passed. Independent review assigned. Round 1 verifies the approvals inbox and exact reviewed decision outcomes.

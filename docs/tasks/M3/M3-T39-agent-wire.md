@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -107,3 +107,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 9 on PR #276. T24 titles now pass. The ledger wire still rejects a nonempty nonbreaking-space OCF identifier accepted by Equity and T23. Rewritten task fix 1 queued.
 
 - changes_requested — Rewritten task fix 1 assigned at 035098c. Match Equity and T23 identifiers without trim, including selection, reporting basis and citation. Audit every other ledger text field against the authoritative producer for encoding, whitespace and limits. Include real T23 round trips in answers and drafts and preserve all prior regressions.
+
+- in_review — PR #276 at 6581550. Hosted run 51520165954 passed. Independent review queued for the next slot. Round 10 checks exact OCF identifiers, labels and citations through T23 and T25.
