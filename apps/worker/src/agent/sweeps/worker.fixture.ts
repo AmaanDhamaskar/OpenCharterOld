@@ -135,19 +135,20 @@ export async function sweepWorkerFixture(workspace: "equity" | "compliance") {
   journalKey.fill(0);
 
   const compliance = complianceFacts(scope);
+  const items: (EquitySweepItem | ComplianceSweepItem)[] = equity
+    ? equityItems()
+    : compliance.items;
+  const targets: SweepPage["targets"] = equity
+    ? [{ kind: "equity_posting", id: id(50) }]
+    : compliance.targets;
   const state = {
     enabled: true,
     oversize: false,
     disposition: "new" as "new" | "duplicate" | "dismissed",
     write: "commit" as WriteMode,
     wrongReceipt: false,
-    items: (equity ? equityItems() : compliance.items) as (
-      | EquitySweepItem
-      | ComplianceSweepItem
-    )[],
-    targets: (equity
-      ? [{ kind: "equity_posting", id: id(50) }]
-      : compliance.targets) as SweepPage["targets"],
+    items,
+    targets,
   };
   const rows: AgentJournalRow[] = [];
   const calls: FindingCall[] = [];
@@ -210,9 +211,8 @@ export async function sweepWorkerFixture(workspace: "equity" | "compliance") {
         send(response, state.disposition);
       } else if (procedure === "read_sweep_finding_receipt") {
         const found = filings.get(filingId);
-        const receipt =
-          found && state.wrongReceipt ? { ...found, company_id: id(99) } : found;
-        send(response, receipt ?? null);
+        const company_id = state.wrongReceipt ? id(99) : companyId;
+        send(response, found ? { ...found, company_id } : null);
       } else {
         const filing: Filing = {
           company_id: companyId,
