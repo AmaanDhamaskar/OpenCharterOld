@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T42-assistant-panel |
 | Base | milestone/M3 |
 | Depends on | T39, T79, T86 |
@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #342. Match T39 question lengths and explain invalid input accessibly. Identify the exact obligation and evidence version in closure confirmation.
 
 - changes_requested — Fix 1 assigned at 2fb8f80. Check each T39 task limit and test supplementary characters, validation errors and duplicate labels. Show the captured IDs and revision. Document how T43 handles a T41 denial before streaming.
+
+- in_review — PR #342 at 06801ce. Hosted run 51678064267 passed. Independent review assigned. Round 2 checks T39 character limits and input feedback, exact closure targets and guidance for T43 via T119.
