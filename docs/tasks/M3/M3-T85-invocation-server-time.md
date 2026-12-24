@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 2eb752e. Exercise the post-verification expiry guard independently under rollback. Keep actual T77 checks and the production path intact. Avoid timing-sensitive sleeps.
 
 - in_review — PR #303 at 0e5a80e. Hosted run 51548374999 passed. Independent review assigned. Round 2 covers expiry exactly at the post-verification database clock sample with T77 running on its normal clock.
+
+- in_review — APPROVE. Hosted run 51548374999 passed. Round 2 approved. Migration 04670 returns PostgreSQL time under the T77 lock. Controlled rollback test proves denial exactly at expiry after T77 accepts the live owner.
