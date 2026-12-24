@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T102-owned-job-requests |
 | Base | milestone/M3 |
 | Depends on | T55, T78, T84 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T78 callbacks receive only a signal and verify function. T55 requires the invocation fence in the protected transaction.
+
+- in_progress — Bind T55 operations under T78 without exposing the private fence or job lease to graph code. Preserve interactive checks, T84 gateway opt-in and independent committed confirmation.
