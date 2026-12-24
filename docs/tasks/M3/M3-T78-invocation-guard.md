@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T78-invocation-guard |
 | Base | milestone/M3 |
 | Depends on | T17, T27, T30, T77 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind the T27 owner to T77 in the private worker. Require independent verification before dispatch and fail closed on uncertain release or finish. Document how to verify the deployment gateway for void acknowledgements.
 
 - in_review — PR #299 at d49f443. Hosted run 51538919549 passed. Independent review assigned. T27 ownership now uses T77. The private guard requires a verified commit-only gateway. T84 tests the disposable deployment.
+
+- changes_requested — Round 1 on PR #299. A slow worker clock could leave dispatch active after database expiry. Fix 1 queued after T85 provides a verified PostgreSQL time sample. T77 currently returns only an absolute expiry.
