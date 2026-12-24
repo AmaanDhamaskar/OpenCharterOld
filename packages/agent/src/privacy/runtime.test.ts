@@ -598,7 +598,9 @@ describe("private agent runtime", () => {
     later.resolve();
     await expect(outcome.promise).resolves.toMatchObject(unsafeEnvironment);
     expect(provider).not.toHaveBeenCalled();
-    await expect(invokeGraph(nested)).resolves.toMatchObject({ answer: prompt });
+    await expect(invokeGraph(nested)).resolves.toMatchObject({
+      answer: prompt,
+    });
   });
 
   it("withholds results when the final node leaves hostile settings active", async () => {
@@ -632,7 +634,9 @@ describe("private agent runtime", () => {
 
     const outsideCallback = vi.fn();
     await model.invoke(prompt, {
-      callbacks: [{ awaitHandlers: true, handleChatModelStart: outsideCallback }],
+      callbacks: [
+        { awaitHandlers: true, handleChatModelStart: outsideCallback },
+      ],
     });
     expect(outsideCallback).toHaveBeenCalledTimes(1);
 
