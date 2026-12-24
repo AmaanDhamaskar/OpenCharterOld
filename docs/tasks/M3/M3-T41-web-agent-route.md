@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T41-web-agent-route |
 | Base | milestone/M3 |
 | Depends on | T39, T40, T79, T82, T115 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #343 at cc6a9de. Hosted run 51673552070 passed. Independent review assigned. Round 1 checks the broker, private worker transport, T115 and T82 rechecks under a 60-second deadline.
 
 - in_review — APPROVE. Hosted run 51673552070 passed. Round 1 approved. Same-origin broker verifies the original session and exact T115 evidence before the last T82 check and uncached release.
+
+- done — PR #343 squash-merged at 3a7b608. Round 1 approved. Same-origin broker verifies the original session and exact T115 evidence before the last T82 check and uncached release.
