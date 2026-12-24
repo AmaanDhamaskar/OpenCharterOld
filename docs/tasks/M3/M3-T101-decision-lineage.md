@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T101-decision-lineage |
 | Base | milestone/M3 |
 | Depends on | T55, T68, T77, T100 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #322 at 3cf24ef. Hosted run 51603664748 passed. Independent review assigned. Verify root and replacement authority with exact leased decisions and both claim orders.
 
 - in_review — APPROVE. Hosted run 51603664748 passed. Round 1 approved. Verified proposal ancestry and remaining work under the exact lease. T107 and T108 cover atomic completion and documentation.
+
+- done — PR #322 squash-merged at 67a31e7. Round 1 approved. Verified proposal ancestry and remaining work under the exact lease. T107 and T108 cover atomic completion and documentation.
