@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T80-closure-proposer |
 | Base | milestone/M3 |
 | Depends on | T02, T12, T13, T17 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Usage limit interrupted the executor after opening PR #294 at f563a15. Hosted run 49726254944 failed lint. Resume on this branch, executor restart queued.
 
 - in_progress — Replacement executor assigned to PR #294 at f563a15. Repair formatting, confirm the authenticated run RPC arguments and document what T13 checks versus the original session check by T77. Verify all hosted checks.
+
+- in_review — PR #294 at c768afc. Hosted run 51513744821 passed. Independent review queued for the next slot. Round 1 covers authorized proposal submission, exact durable confirmation and session binding.
