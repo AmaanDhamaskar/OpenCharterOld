@@ -1,8 +1,7 @@
 -- The database runner rolls back all fictional data in this suite.
-create temporary table inbox_test_marker (unused boolean);
-do $ begin
+do $$ begin
   perform set_config('opencharter.inbox_test', gen_random_uuid()::text, true);
-end; $;
+end; $$;
 
 create function pg_temp.inbox_id(label text)
 returns uuid language sql stable as $$
