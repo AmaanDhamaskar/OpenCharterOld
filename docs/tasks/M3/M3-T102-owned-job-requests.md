@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #323 at a549e2d. Hosted run 51605840974 passed. Independent review assigned. Verify job identity, private authority, bounded requests and the real gateway under the invocation guard.
 
 - changes_requested — Round 1 on PR #323. Require canonical T08 envelopes and a regression for outstanding writes on callback return.
+
+- changes_requested — Fix 1 assigned at a549e2d. Validate append and reply encodings and withhold terminal settlement while an append remains ambiguous. Add both denial regressions.
