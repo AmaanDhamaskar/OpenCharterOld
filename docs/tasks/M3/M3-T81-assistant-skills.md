@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #301 at 485e290. Hosted run 51544932014 passed. Independent review assigned. Round 2 checks independent command selection, exact reader identity and partial vault results with zero hits.
 
 - changes_requested — Round 2 on PR #301. Missing evidence drafts and oversized partial responses obscure gaps. T28 also needs fixed failure metadata for attempted calls.
+
+- changes_requested — Fix 2 assigned at 485e290. Cover incomplete and oversized results for both answer and summary. Retain T25 gaps and record safe server-only failure metadata distinguishing attempted calls from missing readers. Keep live access and evidence withholding intact.
