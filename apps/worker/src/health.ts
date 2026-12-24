@@ -1,4 +1,9 @@
 import { createServer, type RequestListener } from "node:http";
+import {
+  agentRunPath,
+  createAgentRunRoute,
+  type AgentRouteOptions,
+} from "./agent/http/route.ts";
 import { createEquityRoute, type EquityRouteOptions } from "./equity.ts";
 import {
   createHolderRoute,
@@ -18,11 +23,13 @@ export function createHealthServer(
   equityOptions: EquityRouteOptions = {},
   holderOptions: HolderRouteOptions = {},
   scenarioOptions: ScenarioSaveRouteOptions = {},
+  agentOptions: AgentRouteOptions = {},
 ) {
   const vault = createVaultRoute(options);
   const equity = createEquityRoute(equityOptions);
   const holder = createHolderRoute(holderOptions);
   const scenarioSave = createScenarioSaveRoute(scenarioOptions);
+  const agentRun = createAgentRunRoute(agentOptions);
   const serve: RequestListener = (request, response) => {
     const path = request.url?.split("?", 1)[0];
 
@@ -36,6 +43,10 @@ export function createHealthServer(
     }
     if (path === scenarioSavePath) {
       void scenarioSave(request, response);
+      return;
+    }
+    if (path === agentRunPath) {
+      void agentRun(request, response);
       return;
     }
     if (path === "/vault") {
@@ -72,6 +83,7 @@ export function createHealthServer(
       path !== "/vault" &&
       path !== "/equity" &&
       path !== scenarioSavePath &&
+      path !== agentRunPath &&
       !isHolderPath(path)
     )
       response.writeContinue();
@@ -79,7 +91,12 @@ export function createHealthServer(
   });
   server.on("checkExpectation", (request, response) => {
     const path = request.url?.split("?", 1)[0];
-    if (path === "/equity" || path === scenarioSavePath || isHolderPath(path))
+    if (
+      path === "/equity" ||
+      path === scenarioSavePath ||
+      path === agentRunPath ||
+      isHolderPath(path)
+    )
       serve(request, response);
     else response.writeHead(417).end();
   });
