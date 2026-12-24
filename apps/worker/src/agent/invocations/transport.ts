@@ -22,6 +22,7 @@ import {
 const paths = {
   acquire: "/rest/v1/rpc/acquire_agent_invocation",
   verify: "/rest/v1/rpc/verify_agent_invocation_timed",
+  verifyJobClaim: "/rest/v1/rpc/verify_agent_job_claim",
   release: "/rest/v1/rpc/release_agent_invocation",
   finish: "/rest/v1/rpc/finish_agent_invocation",
   readDecisionLineage: "/rest/v1/rpc/read_agent_decision_lineage",
@@ -97,7 +98,20 @@ type DecisionCall =
     };
 
 type SweepCall = SweepBudgetCall | BoundSweepFactCall;
-type ScalarCall = InvocationCall | DecisionCall | SweepCall;
+type JobClaimCall = {
+  operation: "verifyJobClaim";
+  args: {
+    p_company_id: string;
+    p_run_id: string;
+    p_job_id: string;
+    p_lease_token: string;
+    p_kind: string;
+    p_decision_id: string | null;
+    p_attempt: number;
+    p_lease_expires_at: string;
+  };
+};
+type ScalarCall = InvocationCall | DecisionCall | SweepCall | JobClaimCall;
 
 type JobJournalCall = {
   operation: JobJournalOperation["operation"];

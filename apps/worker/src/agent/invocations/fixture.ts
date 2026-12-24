@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
+import type { z } from "zod";
+import type { agentJobClaimSchema } from "./index.ts";
 
 type Claims = {
   sub: string;
@@ -29,6 +31,11 @@ type Receipt = {
 
 type Reply = Receipt & { server_now?: string };
 
+type JobClaim = z.output<typeof agentJobClaimSchema>;
+type ClaimArgs = {
+  [Field in keyof JobClaim as `p_${Field}`]: JobClaim[Field];
+};
+
 type Owner = { fence: string; token: string | undefined; grant: Receipt };
 type Operation = "acquire" | "verify" | "release" | "finish";
 const procedures = new Map<string, Operation>([
@@ -44,10 +51,15 @@ export function invocationDatabase(
   claims: Claims,
 ) {
   const calls: { operation: Operation; args: Args }[] = [];
-  const jobs = new Map<string, { token: string; expiry: number }>();
+  const jobs = new Map<
+    string,
+    { token: string; expiry: number; claim?: JobClaim }
+  >();
   let owner: Owner | undefined;
   const state = {
     calls,
+    claimChecks: [] as ClaimArgs[],
+    claimReply: true as unknown,
     jobs,
     revoked: false,
     terminal: undefined as string | undefined,
@@ -70,6 +82,31 @@ export function invocationDatabase(
     value: unknown,
     response: ServerResponse,
   ) {
+    if (path === "/rest/v1/rpc/verify_agent_job_claim") {
+      const args = value as ClaimArgs;
+      state.claimChecks.push(args);
+      const job = jobs.get(args.p_job_id);
+      if (
+        !job?.claim ||
+        job.expiry <= state.now() ||
+        state.revoked ||
+        state.terminal ||
+        args.p_company_id !== companyId ||
+        args.p_run_id !== runId ||
+        args.p_lease_token !== job.token ||
+        args.p_kind !== job.claim.kind ||
+        args.p_decision_id !== job.claim.decision_id ||
+        args.p_attempt !== job.claim.attempt ||
+        args.p_lease_expires_at !== job.claim.lease_expires_at
+      ) {
+        response.writeHead(404).end();
+      } else {
+        response
+          .writeHead(200, { "Content-Type": "application/json" })
+          .end(JSON.stringify(state.claimReply));
+      }
+      return true;
+    }
     const operation = procedures.get(path ?? "");
     if (!operation) return false;
     const args = value as Args;
@@ -143,5 +180,15 @@ export function invocationDatabase(
     return true;
   }
 
-  return { state, handle };
+  return {
+    state,
+    handle,
+    registerClaim(claim: JobClaim) {
+      jobs.set(claim.job_id, {
+        token: claim.lease_token,
+        expiry: Date.parse(claim.lease_expires_at),
+        claim: { ...claim },
+      });
+    },
+  };
 }

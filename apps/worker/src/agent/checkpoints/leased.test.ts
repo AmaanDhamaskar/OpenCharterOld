@@ -2,10 +2,20 @@ import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
+import { setImmediate } from "node:timers/promises";
+import {
+  closureApprovalGraphData,
+  closureApprovalInputSchema,
+  compileClosureApprovalGraph,
+  JournalCheckpointSaver,
+  runWithAgentPrivacy,
+  verifyClosureApprovalDecision,
+} from "@opencharter/agent";
 import { loadMasterKey, sealAgentPayload } from "@opencharter/signing";
 import { afterEach, expect, it, vi } from "vitest";
 import { invocationDatabase } from "../invocations/fixture.ts";
 import { createAgentInvocationGuard } from "../invocations/index.ts";
+import { createAgentJobAdapters } from "../jobs/index.ts";
 import {
   createAgentJournal,
   type AgentJournalSession,
@@ -25,6 +35,8 @@ const decisionId = "00000000-0000-4000-8000-000000000006";
 const actionId = "00000000-0000-4000-8000-000000000007";
 const otherId = "00000000-0000-4000-8000-000000000008";
 const createdAt = "2026-12-01T00:00:00.000001Z";
+const proposalExpiry = "2026-12-02T00:00:00.000001Z";
+const requestId = "00000000-0000-4000-8000-000000000009";
 const claims = {
   role: "authenticated",
   sub: actorId,
@@ -89,8 +101,17 @@ function send(response: ServerResponse, value: unknown) {
     .end(JSON.stringify(value));
 }
 
+function deferred() {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   for (const close of cleanups.splice(0)) await close();
   vi.unstubAllEnvs();
@@ -106,17 +127,13 @@ async function fixture(kind: JobKind = "compliance_sweep") {
     kind,
     decision_id: isAction ? decisionId : null,
     lease_token: randomUUID(),
-    lease_expires_at: new Date(Date.now() + 60_000).toISOString(),
+    lease_expires_at: new Date(Date.now() + 60_000)
+      .toISOString()
+      .replace("Z", "123+00:00"),
     attempt: 1,
   };
 
-  function registerLease() {
-    db.state.jobs.set(jobId, {
-      token: claim.lease_token,
-      expiry: Date.parse(claim.lease_expires_at),
-    });
-  }
-  registerLease();
+  db.registerClaim(claim);
 
   vi.stubEnv("APP_ENCRYPTION_KEY", Buffer.alloc(32, 1).toString("base64"));
   const companyKeys = loadMasterKey();
@@ -135,6 +152,9 @@ async function fixture(kind: JobKind = "compliance_sweep") {
     modes: [] as AppendMode[],
     grantCurrent: true,
     resolvedDecision: decisionId,
+    decisionStatus: "approved" as "approved" | "rejected",
+    settlement: "commit" as "commit" | "lost",
+    settlements: [] as unknown[],
     readPage: (page: AgentJournalRow[]) => page,
     authRequests: 0,
   };
@@ -177,19 +197,22 @@ async function fixture(kind: JobKind = "compliance_sweep") {
       response.writeHead(403).end();
       return;
     }
-    if (op === "/rest/v1/rpc/resolve_agent_action_job" && isAction) {
-      send(response, {
-        company_id: companyId,
-        run_id: runId,
-        job_id: jobId,
-        action_id: actionId,
-        decision_id: state.resolvedDecision,
-        decided_by: actorId,
-        review_id: otherId,
-        status: "approved",
-        replacement_action_id: null,
-        execution_id: null,
-      });
+    const action = isAction
+      ? {
+          company_id: companyId,
+          run_id: runId,
+          job_id: jobId,
+          action_id: actionId,
+          decision_id: state.resolvedDecision,
+          decided_by: actorId,
+          review_id: otherId,
+          status: state.decisionStatus,
+          replacement_action_id: null,
+          execution_id: null,
+        }
+      : null;
+    if (op === "/rest/v1/rpc/resolve_agent_action_job" && action) {
+      send(response, action);
       return;
     }
     const owned = db.state.calls.at(-1);
@@ -206,6 +229,37 @@ async function fixture(kind: JobKind = "compliance_sweep") {
 
     const head = rows.length;
     switch (op) {
+      case "/rest/v1/rpc/read_agent_decision_lineage":
+        if (!action) {
+          response.writeHead(404).end();
+          return;
+        }
+        send(response, {
+          decision: action,
+          actor_id: actorId,
+          membership_id: otherId,
+          membership_updated_at: createdAt,
+          effect: "close_obligation",
+          obligation_id: otherId,
+          obligation_revision: 1,
+          root: {
+            action_id: actionId,
+            request_id: requestId,
+            evidence_document_id: otherId,
+            evidence_document_version_id: sessionId,
+            proposed_at: createdAt,
+            expires_at: proposalExpiry,
+          },
+          evidence_document_id: otherId,
+          evidence_document_version_id: sessionId,
+          has_remaining_decision_work: false,
+        });
+        return;
+      case "/rest/v1/rpc/settle_agent_decision_job":
+        state.settlements.push(args);
+        if (state.settlement === "lost") response.destroy();
+        else response.writeHead(204).end();
+        return;
       case "/rest/v1/rpc/read_agent_job_manifest": {
         operations.push("manifest");
         const through = args.p_through_sequence ?? head;
@@ -343,7 +397,7 @@ async function fixture(kind: JobKind = "compliance_sweep") {
     reclaim() {
       claim.lease_token = randomUUID();
       claim.attempt++;
-      registerLease();
+      db.registerClaim(claim);
     },
     own<Result>(work: (storage: Storage) => Promise<Result>) {
       const guard = worker();
@@ -857,3 +911,290 @@ it("rejects interactive, copied and released ownership", async () => {
   expect(f.state.authRequests).toBe(1);
   expect(f.operations).toHaveLength(0);
 });
+
+it("resumes a restricted decision from a separate encrypted pause", async () => {
+  const f = await fixture("action_resume");
+  f.state.decisionStatus = "rejected";
+  for (const key of Object.keys(process.env)) {
+    if (/^(LANGCHAIN_|LANGGRAPH_|LANGSMITH_|OTEL_)/iu.test(key)) {
+      vi.stubEnv(key, undefined);
+    }
+  }
+  const input = {
+    request: {
+      companyId,
+      runId,
+      userId: actorId,
+      membershipId: otherId,
+      membershipUpdatedAt: createdAt,
+      requestId,
+      displayedObligation: { id: otherId, revision: 1 },
+      selection: {
+        obligationId: otherId,
+        evidence: {
+          document_id: otherId,
+          document_version_id: sessionId,
+        },
+      },
+    },
+  };
+  const proposal = {
+    company_id: companyId,
+    run_id: runId,
+    action_id: actionId,
+    actor_id: actorId,
+    membership_id: otherId,
+    membership_updated_at: createdAt,
+    effect: "close_obligation",
+    obligation_id: otherId,
+    obligation_revision: 1,
+    evidence_document_id: otherId,
+    evidence_document_version_id: sessionId,
+    requestId,
+    proposed_at: createdAt,
+    expires_at: proposalExpiry,
+  };
+  const records: string[] = [];
+  const initialSaver = new JournalCheckpointSaver(
+    runId,
+    {
+      async read() {
+        return { revision: records.length, records: [...records] };
+      },
+      async append(revision, payload) {
+        expect(revision).toBe(records.length);
+        records.push(payload);
+      },
+    },
+    closureApprovalGraphData,
+  );
+  const start = compileClosureApprovalGraph(initialSaver, {
+    kind: "proposal",
+    input,
+    signal: f.signal,
+    async verify() {},
+    async propose() {
+      return proposal;
+    },
+  });
+  await expect(
+    runWithAgentPrivacy(
+      start,
+      "invoke",
+      JournalCheckpointSaver.snapshotInput(
+        input,
+        closureApprovalInputSchema,
+        closureApprovalGraphData,
+        runId,
+      ),
+      initialSaver.invocationConfig(),
+    ),
+  ).resolves.toMatchObject({ __interrupt__: [{ value: proposal }] });
+  for (const record of records) f.add("checkpoint", record);
+
+  const execute = vi.fn(async () => {
+    throw new Error("Unexpected effect");
+  });
+  const guard = f.worker();
+  const driver = createAgentJobAdapters({
+    guard,
+    journal: f.options,
+    env: f.env,
+  });
+  const settled = await driver.runDecision(f.claim, f.signal, async (scope) => {
+    const { checkpointSaver, lineage, ownership, readLineage, outputJournal } =
+      scope;
+    expect(Object.keys(scope)).not.toContain("explain");
+    expect(await guard.sweepBudget(ownership, {})).toBeUndefined();
+    const job = {
+      company_id: lineage.decision.company_id,
+      run_id: lineage.decision.run_id,
+      job_id: lineage.decision.job_id,
+      decision_id: lineage.decision.decision_id,
+    };
+    const saver = checkpointSaver(closureApprovalGraphData);
+    const { signal, verify } = ownership;
+    const resume = compileClosureApprovalGraph(saver, {
+      kind: "decision",
+      job,
+      signal,
+      verify: () => verify(signal),
+      resolve: async () => (await readLineage()).decision,
+      execute,
+    });
+    const snapshot = await runWithAgentPrivacy(resume, "getState", {
+      ...saver.invocationConfig(),
+      signal,
+    });
+    const checkpointId = snapshot.config.configurable?.checkpoint_id;
+    const [pause] = snapshot.tasks.flatMap(({ interrupts }) => interrupts);
+    if (typeof checkpointId !== "string" || !pause?.id) throw new Error();
+    const answer = verifyClosureApprovalDecision(
+      pause.value,
+      job,
+      lineage.decision,
+    );
+    const value = await saver.resume(
+      resume,
+      checkpointId,
+      pause.id,
+      answer,
+      signal,
+    );
+    expect(value.outcome?.status).toBe("rejected");
+    const output = "synthetic verified decision result";
+    const { revision } = await outputJournal.read();
+    await outputJournal.append(revision, output);
+    await expect(outputJournal.read()).resolves.toEqual({
+      revision: revision + 1,
+      records: [output],
+    });
+    return { result: value.outcome, durableLineage: await readLineage() };
+  });
+  expect(settled).toMatchObject({
+    result: { decision_id: decisionId, status: "rejected" },
+    settlement: "succeeded",
+  });
+  expect(f.state.settlements).toHaveLength(1);
+  expect(f.rows.at(-1)?.purpose).toBe("output");
+  expect(f.state.authRequests).toBe(0);
+  expect(execute).not.toHaveBeenCalled();
+  expect(JSON.stringify(f.rows)).not.toContain(f.claim.lease_token);
+}, 20_000);
+
+it.each(["attempt", "later expiry", "one microsecond"] as const)(
+  "denies a decision claim with a substituted %s before acquiring",
+  async (substitution) => {
+    const f = await fixture("action_resume");
+    const driver = createAgentJobAdapters({
+      guard: f.worker(),
+      journal: f.options,
+    });
+    const claim = {
+      ...f.claim,
+      ...(substitution === "attempt"
+        ? { attempt: 2 }
+        : {
+            lease_expires_at:
+              substitution === "later expiry"
+                ? new Date(
+                    Date.parse(f.claim.lease_expires_at) + 1_000,
+                  ).toISOString()
+                : f.claim.lease_expires_at.replace("123+00:00", "124+00:00"),
+          }),
+    };
+    const callback = vi.fn();
+
+    await expect(driver.runDecision(claim, f.signal, callback)).rejects.toThrow(
+      "AGENT_INVOCATION_UNAVAILABLE",
+    );
+    expect(f.db.state.claimChecks).toEqual([
+      {
+        p_company_id: claim.company_id,
+        p_run_id: claim.run_id,
+        p_job_id: claim.job_id,
+        p_lease_token: claim.lease_token,
+        p_kind: claim.kind,
+        p_decision_id: claim.decision_id,
+        p_attempt: claim.attempt,
+        p_lease_expires_at: claim.lease_expires_at,
+      },
+    ]);
+    expect(f.db.state.calls).toEqual([]);
+    expect(callback).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["caller cancellation", "owner expiry"] as const)(
+  "bounds a stalled decision callback on %s without settling it",
+  async (stop) => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "Date", "performance"],
+    });
+    const f = await fixture("action_resume");
+    f.db.state.durationMs = 1_000;
+    f.state.decisionStatus = "rejected";
+    const guard = f.worker();
+    const driver = createAgentJobAdapters({ guard, journal: f.options });
+    const caller = new AbortController();
+    const entered = deferred();
+    const stall = deferred();
+    let owner: RunInvocationOwnership | undefined;
+    const result = driver.runDecision(
+      f.claim,
+      caller.signal,
+      async ({ lineage, ownership }) => {
+        owner = ownership;
+        entered.resolve();
+        await stall.promise;
+        return { result: null, durableLineage: lineage };
+      },
+    );
+    const outcome = result.catch((error: unknown) => error);
+    const operations = () => f.db.state.calls.map(({ operation }) => operation);
+
+    try {
+      await Promise.race([entered.promise, result]);
+      if (stop === "caller cancellation") {
+        caller.abort();
+      } else {
+        vi.advanceTimersByTime(999);
+        expect(owner?.signal.aborted).toBe(false);
+        vi.advanceTimersByTime(1);
+      }
+      expect(owner?.signal.aborted).toBe(true);
+      await expect(
+        Promise.race([outcome, setImmediate()]),
+      ).resolves.toMatchObject({ message: "AGENT_INVOCATION_UNAVAILABLE" });
+      if (stop === "caller cancellation") {
+        const contender = vi.fn(async () => {});
+        await expect(
+          f.worker().job(f.claim, f.signal, contender),
+        ).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+        expect(contender).not.toHaveBeenCalled();
+      }
+      expect(f.state.settlements).toEqual([]);
+      expect(operations()).not.toContain("release");
+    } finally {
+      stall.resolve();
+      await setImmediate();
+    }
+    expect(f.state.settlements).toEqual([]);
+    expect(f.db.state.terminal).toBeUndefined();
+    expect(operations()).not.toContain("release");
+  },
+);
+
+it("rejects mixed job kinds and never retries an ambiguous decision settlement", async () => {
+  const f = await fixture("action_resume");
+  const driver = createAgentJobAdapters({
+    guard: f.worker(),
+    journal: f.options,
+  });
+  const unexpected = vi.fn();
+  await expect(driver.runSweep(f.claim, f.signal, unexpected)).rejects.toThrow(
+    "AGENT_INVOCATION_UNAVAILABLE",
+  );
+  await expect(
+    driver.runDecision(
+      { ...f.claim, kind: "interactive", decision_id: null },
+      f.signal,
+      unexpected,
+    ),
+  ).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+  expect(unexpected).not.toHaveBeenCalled();
+  expect(f.db.state.calls).toEqual([]);
+
+  f.state.decisionStatus = "rejected";
+  f.state.settlement = "lost";
+  await expect(
+    driver.runDecision(f.claim, f.signal, async ({ lineage }) => ({
+      result: null,
+      durableLineage: lineage,
+    })),
+  ).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+  expect(f.state.settlements).toHaveLength(1);
+  expect(f.db.state.calls.map(({ operation }) => operation)).not.toContain(
+    "release",
+  );
+}, 20_000);
