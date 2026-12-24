@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T88-worker-assistant-graph |
 | Base | milestone/M3 |
 | Depends on | T17, T22, T27, T28, T36, T60, T78, T81, T82, T93 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #324 at c84121c. Hosted run 51613876182 passed. Independent review assigned. Round 2 covers validated request order, nested ledger questions, Compliance selections and T93 large-result recovery.
 
 - in_review — APPROVE. Hosted run 51613876182 passed. Round 2 approved. Lumen 10,000,000 fully diluted shares. Verified scoped evidence before settlement and recovery of reordered requests without repeated model work.
+
+- done — PR #324 squash-merged at d3fcf68. Round 2 approved. Lumen 10,000,000 fully diluted shares. Verified scoped evidence before settlement and recovery of reordered requests without repeated model work.
