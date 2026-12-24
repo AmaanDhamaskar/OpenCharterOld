@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T100-approval-snapshot |
 | Base | milestone/M3 |
 | Depends on | T14, T76, T89 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Migration 04820. Address the T44 review gap through a new immutable proposal and outcome projection with exact eligible edited evidence. Keep current T76 access rules.
 
 - in_review — PR #317 at 73618e8. Hosted run 51589409263 passed. Independent review assigned. Verify exact proposal and historical edited evidence under current admin and grant, even after independent replacement decision.
+
+- changes_requested — Round 1 on PR #317. Confirmed the isolated inbox race harness stops before 04820.
