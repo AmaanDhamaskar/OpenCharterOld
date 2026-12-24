@@ -196,8 +196,9 @@ export function createInteractiveCheckpointInvoker<
 
     recover(
       signal: AbortSignal,
-      { completedStateSchema }: { completedStateSchema?: z.ZodType<Output> } = {},
+      options?: { completedStateSchema: z.ZodType<Output> },
     ) {
+      const completedStateSchema = options?.completedStateSchema;
       return owned(signal, async ({ graph, saver, readState, context }) => {
         const snapshot = await readState();
         const checkpointId: unknown =

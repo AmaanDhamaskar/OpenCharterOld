@@ -880,7 +880,11 @@ describe("exclusive encrypted checkpoint invocation", () => {
   it("denies completed-state recovery for a decision run", async () => {
     const f = await invocationFixture(false, {
       ...session,
-      run: { ...session.run, task: "compliance_close", workspace: "compliance" },
+      run: {
+        ...session.run,
+        task: "compliance_close",
+        workspace: "compliance",
+      },
     });
     const pause = await f.pause();
     await expect(f.worker().resume(pause, f.signal)).resolves.toMatchObject({
@@ -1306,9 +1310,8 @@ it.each(["confirmed", "unconfirmed", "revoked", "changed request"] as const)(
     };
     expect(first.at(-1)).toEqual(unavailable);
     expect(invocationState.terminal).toBeUndefined();
-    expect(
-      invocationState.calls.map(({ operation }) => operation),
-    ).not.toContain("finish");
+    const operations = invocationState.calls.map(({ operation }) => operation);
+    expect(operations).not.toContain("finish");
     expect(citationOwners).toEqual([owners[0]]);
     const history = await f.bind().read();
     const last = history.records.at(-1);
@@ -1360,9 +1363,7 @@ it.each(["confirmed", "unconfirmed", "revoked", "changed request"] as const)(
         expect(checkAccess).not.toHaveBeenCalled();
         expect(verifyResult).not.toHaveBeenCalled();
       } else {
-        expect(accessOwners).toEqual(
-          Array<RunInvocationOwnership>(3).fill(owners[1]),
-        );
+        expect(accessOwners).toEqual([owners[1], owners[1], owners[1]]);
         expect(checkAccess).toHaveBeenLastCalledWith(
           request.request.binding,
           request.grant,
@@ -1381,29 +1382,31 @@ it.each(["confirmed", "unconfirmed", "revoked", "changed request"] as const)(
       await completion;
     }
 
-    const result =
-      recovery === "confirmed"
-        ? expect.objectContaining({
-            type: "final",
-            result: expect.objectContaining({
-              kind: "ledger_answer",
-              ledger: expect.objectContaining({
-                value: { unit: "common-equivalent shares", shares: "10000000" },
-                evidence: expect.objectContaining({
-                  revision: "1",
-                  lines: expect.arrayContaining([
-                    expect.objectContaining({
-                      ocfId: "lumen-tx-issue-founder-a",
-                    }),
-                  ]),
-                }),
-              }),
-            }),
-          })
-        : recovery === "unconfirmed"
-          ? unavailable
-          : { type: "final", result: { kind: "failure", code: "denied" } };
-    expect(events.filter(({ type }) => type === "final")).toEqual([result]);
+    const finals = events.filter(({ type }) => type === "final");
+    expect(finals).toHaveLength(1);
+    if (recovery === "confirmed") {
+      expect(finals[0]).toMatchObject({
+        type: "final",
+        result: {
+          kind: "ledger_answer",
+          ledger: {
+            value: { unit: "common-equivalent shares", shares: "10000000" },
+            evidence: {
+              revision: "1",
+              lines: expect.arrayContaining([
+                expect.objectContaining({ ocfId: "lumen-tx-issue-founder-a" }),
+              ]),
+            },
+          },
+        },
+      });
+    } else {
+      const code = recovery === "unconfirmed" ? "unavailable" : "denied";
+      expect(finals[0]).toEqual({
+        type: "final",
+        result: { kind: "failure", code },
+      });
+    }
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(read).toHaveBeenCalledTimes(1);
     expect(verifyDecision).not.toHaveBeenCalled();
