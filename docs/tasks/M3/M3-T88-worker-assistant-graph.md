@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T88-worker-assistant-graph |
 | Base | milestone/M3 |
 | Depends on | T17, T22, T27, T28, T36, T60, T78, T81, T82, T93 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #324. Equivalent trusted requests with reordered keys can fail recovery and lose a completed answer.
 
 - changes_requested — Fix 1 assigned at 5d6696f. Serialize the validated T39 request consistently for T28 and T93. Cover reordered fields and denial of changed values on restart.
+
+- in_review — PR #324 at c84121c. Hosted run 51613876182 passed. Independent review assigned. Round 2 covers validated request order, nested ledger questions, Compliance selections and T93 large-result recovery.
