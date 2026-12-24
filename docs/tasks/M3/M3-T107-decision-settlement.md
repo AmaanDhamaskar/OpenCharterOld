@@ -1,0 +1,42 @@
+# M3-T107 Atomically release and settle an intermediate decision job
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T107-decision-settlement |
+| Base | milestone/M3 |
+| Depends on | T57, T68, T77, T101 |
+| Requirements | AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Prevent two decision workers from each treating the other as unfinished and leaving a run active after all decided work completes.
+
+## Scope
+
+Migration 05150, rollback and deterministic overlap tests using existing disposable database infrastructure, docs/decision-lineage.md. Preserve all existing grants and separate T77 and T30 APIs. No new execution authority.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Provide a service-only operation for a decision job with the same leased T101 authority. Verify the exact claim, action, decision and fence after waits. Recheck remaining work inside the transaction. Release T77 and complete this job via T30 together only for an intermediate outcome. Permit terminal success through T77 only after the caller has verified durable completion and no sibling or eligible replacement remains. Reject a stale expectation safely. Never produce, authorize, execute or settle a different decision.
+- [ ] Test both job orders, release and completion visibility to a competing claimant, an undecided replacement, expired leases, lost replies, changed grants, sibling state changes, wrong roles, tenant or binding mismatch and rollback on partial failure. Ensure no terminal success locks a sibling out of the journal. Document handling of expiry without a new decision.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Separate T77 release and T30 completion let a sibling acquire between commits. Both workers can observe remaining work, then leave a running run with no jobs. Serialize the two operations.

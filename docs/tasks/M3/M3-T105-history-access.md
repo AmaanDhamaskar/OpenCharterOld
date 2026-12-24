@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T105-history-access |
 | Base | milestone/M3 |
-| Depends on | T59, T77, T100, T101, T57 |
+| Depends on | T59, T77, T100, T101, T57, T107 |
 | Requirements | AG-5, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T07 lookup requires a known run and omits request identity. T77 invocation access ends on settlement. Provide separate read-only discovery and verified provenance for T50 after T57.
+
+- todo — Also depends on M3-T107. Run migration 05150 before 05200.

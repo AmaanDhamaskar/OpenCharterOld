@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T92-decision-continuation |
 | Base | milestone/M3 |
-| Depends on | T26, T29, T58, T68, T78, T91, T101 |
+| Depends on | T26, T29, T58, T68, T78, T91, T101, T108 |
 | Requirements | AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Connect the encrypted graph to a background decision job without using an intera
 
 ## Scope
 
-Private apps/worker/src/agent/resume, a narrow T101 operation in the T102 worker transport, targeted tests and docs/decision-continuation.md. No new effect path, polling, migration or web route.
+Private apps/worker/src/agent/resume, targeted tests and docs/decision-continuation.md. No new effect path, polling, migration or web route.
 
 ## May touch
 
@@ -46,3 +46,7 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T101. Verify the current decision against the authenticated root and exact edit chain. Release intermediate owners and settle only their jobs while another decision needs history.
 
 - todo — Bind T101 to the private job owner. Keep the invocation fence out of graph state.
+
+- todo — Also depends on M3-T108. Use the T108 decision owner and atomic settlement path. Exercise both claim orders and no second job settlement by the poller.
+
+- todo — T108 owns the T101 transport and T107 settlement under the exact invocation. T92 verifies the graph and durable result.
