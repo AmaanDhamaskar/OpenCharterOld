@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T112-owned-sweep-facts |
 | Base | milestone/M3 |
 | Depends on | T57, T78, T99, T102 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #337. Large T57 pages, impossible targeted selections and exact ledger integer spelling need fixes.
 
 - changes_requested — Fix 1 assigned at 8d7d2fd. Reduce pages on verified size errors, validate possible targets and match exact OCF integer decoding without weakening T56. Test each boundary.
+
+- in_review — PR #337 at cdde329. Hosted run 51655052539 passed. Independent review assigned. Round 2 verifies pinned page retries, target eligibility and exact integer semantics for OCF and billing.
