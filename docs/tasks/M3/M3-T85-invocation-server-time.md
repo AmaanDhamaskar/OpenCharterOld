@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T85-invocation-server-time |
 | Base | milestone/M3 |
 | Depends on | T77, T83 |
@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #303. The old expiry test fails inside T77 and cannot detect a missing T85 guard.
 
 - changes_requested — Fix 1 assigned at 2eb752e. Exercise the post-verification expiry guard independently under rollback. Keep actual T77 checks and the production path intact. Avoid timing-sensitive sleeps.
+
+- in_review — PR #303 at 0e5a80e. Hosted run 51548374999 passed. Independent review assigned. Round 2 covers expiry exactly at the post-verification database clock sample with T77 running on its normal clock.
