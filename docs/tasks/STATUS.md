@@ -396,7 +396,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T97](M3/M3-T97-finding-server.md) | Verify workspace finding pages and committed dismissals on the server | todo | `task/M3-T97-finding-server` | 0 | Split the authenticated T89 server boundary from T46 browser interactions. |
 | [M3-T98](M3/M3-T98-leased-journal.md) | Bind encrypted history and checkpoint storage to a verified job | todo | `task/M3-T98-leased-journal` | 0 | Review the T55 encrypted storage boundary independently of graph invocation and metering. |
 | [M3-T99](M3/M3-T99-sweep-budget.md) | Bind metered explanation calls to an authorized sweep job | todo | `task/M3-T99-sweep-budget` | 0 | Split T56 worker metering from T58 leased invocation so both receive focused security reviews. |
-| [M3-T100](M3/M3-T100-approval-snapshot.md) | Bind an approval receipt to original and replacement evidence | in_progress | `task/M3-T100-approval-snapshot` | 0 | Migration 04820. Address the T44 review gap through a new immutable proposal and outcome projection with exact eligible edited evidence. Keep current T76 access rules. |
+| [M3-T100](M3/M3-T100-approval-snapshot.md) | Bind an approval receipt to original and replacement evidence | in_review | `task/M3-T100-approval-snapshot` | 0 | PR #317 at 73618e8. Hosted run 51589409263 passed. Independent review assigned. Verify exact proposal and historical edited evidence under current admin and grant, even after independent replacement decision. |
 
 ## Local verification environment
 
