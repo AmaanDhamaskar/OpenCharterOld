@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T35-sweep-graphs |
 | Base | milestone/M3 |
 | Depends on | T22, T27, T32, T33, T34, T95 |
@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #320. Saved dispositions go stale. Recovery needs durable filing IDs and notes. Cover schema-valid wording substitution.
 
 - changes_requested — Fix 1 assigned at 2f01fbc. Recheck T32 before model dispatch. Bind recovered results durably and idempotently through shared encrypted history. Preserve T66 limits and test both schema-valid substitutions.
+
+- in_review — PR #320 at e26a949. Hosted run 51602614023 passed. Independent review assigned. Round 2 checks disposition revalidation, recovery output durability under the shared revision and schema-valid wording substitutions.
