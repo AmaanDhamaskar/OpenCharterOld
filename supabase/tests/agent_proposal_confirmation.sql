@@ -12,7 +12,9 @@ create temporary table proposal_confirmation_cases (
 insert into proposal_confirmation_cases (label, actor_name) values
   ('admin', 'admin'), ('finance', 'finance'), ('member', 'member'), ('second-member', 'member'),
   ('approve', 'member'), ('reject', 'member'), ('edit', 'member'), ('rollback', 'member'),
-  ('legacy-session', 'member'), ('other-request', 'member'), ('stale', 'member');
+  ('legacy-session', 'member'), ('other-request', 'member'), ('stale', 'member'),
+  ('read-expiry', 'member'), ('counsel', 'counsel'), ('advisor', 'advisor'),
+  ('record-member', 'record-member'), ('equity-finance', 'equity-finance');
 insert into proposal_confirmation_cases (label, run_status) values
   ('queued', 'queued'), ('succeeded', 'succeeded'), ('failed', 'failed'), ('cancelled', 'cancelled');
 insert into proposal_confirmation_cases (label, task) values ('wrong-task', 'compliance_obligations');
@@ -135,6 +137,8 @@ begin
     'Example rule 1', 'Fictional handbook', date '2026-01-01', now(), now(), admin
   from unnest(array[obligation, revised_obligation]) as obligations(target);
 
+  -- Seed otherwise exact bindings even for roles or scopes that cannot register this run.
+  alter table opencharter_private.agent_runs disable trigger agent_runs_check_membership;
   insert into opencharter_private.agent_runs (company_id, id, request_id, actor_id, membership_id,
     membership_updated_at, invocation_session_id, workspace_scope, run_kind, task, status, created_at)
   select home, pg_temp.proposal_confirmation_id('run-' || c.label),
@@ -143,6 +147,7 @@ begin
     'compliance', 'interactive', c.task, c.run_status, proposed_at - interval '1 minute'
   from proposal_confirmation_cases as c
   join public.memberships as m on m.company_id = home and m.user_id = pg_temp.proposal_confirmation_id(c.actor_name);
+  alter table opencharter_private.agent_runs enable trigger agent_runs_check_membership;
 
   insert into opencharter_private.agent_actions (company_id, id, run_id, request_id, actor_id, membership_id,
     membership_updated_at, obligation_id, obligation_revision, evidence_document_id, evidence_document_version_id,
@@ -157,7 +162,73 @@ begin
   from proposal_confirmation_cases as c
   join opencharter_private.agent_runs as r
     on r.company_id = home and r.id = pg_temp.proposal_confirmation_id('run-' || c.label)
-  where c.label <> 'rollback';
+  where c.label not in ('rollback', 'read-expiry');
+
+  -- Delay the real evidence read in a subtransaction that restores the original table.
+  declare
+    deadline timestamptz;
+    deadline_kind text;
+    confirmation_call text;
+    previous_reads bigint;
+  begin
+    create temporary sequence proposal_confirmation_evidence_reads;
+    create function pg_temp.delay_proposal_confirmation_evidence()
+    returns boolean language plpgsql as $delay$
+    begin
+      perform nextval('pg_temp.proposal_confirmation_evidence_reads');
+      perform pg_sleep_until(current_setting('opencharter.proposal_confirmation_deadline')::timestamptz);
+      return true;
+    end;
+    $delay$;
+    alter table public.documents rename to proposal_confirmation_documents;
+    create view public.documents as
+      select d.* from public.proposal_confirmation_documents as d
+      where case when d.id = pg_temp.proposal_confirmation_id('evidence')
+        then pg_temp.delay_proposal_confirmation_evidence() else true end;
+
+    perform set_config('request.jwt.claims', member_claims, true);
+    foreach deadline_kind in array array['session', 'proposal'] loop
+      select case when is_called then last_value else 0 end into previous_reads
+        from pg_temp.proposal_confirmation_evidence_reads;
+      deadline := clock_timestamp() + interval '2 seconds';
+      perform set_config('opencharter.proposal_confirmation_deadline', deadline::text, true);
+      if deadline_kind = 'session' then
+        update auth.sessions set not_after = deadline where id = pg_temp.proposal_confirmation_id('member-session');
+        confirmation_call := member_call;
+      else
+        insert into opencharter_private.agent_actions (company_id, id, run_id, request_id, actor_id, membership_id,
+          membership_updated_at, obligation_id, obligation_revision, evidence_document_id, evidence_document_version_id,
+          proposed_at, expires_at)
+        values (home, pg_temp.proposal_confirmation_id('action-read-expiry'),
+          pg_temp.proposal_confirmation_id('run-read-expiry'), pg_temp.proposal_confirmation_id('request-read-expiry'),
+          member, member_grant.id, member_grant.updated_at, obligation, 1,
+          pg_temp.proposal_confirmation_id('evidence'), pg_temp.proposal_confirmation_id('evidence-1'),
+          deadline - interval '24 hours', deadline);
+        confirmation_call := pg_temp.proposal_confirmation_sql(member_grant,
+          pg_temp.proposal_confirmation_id('request-read-expiry'), pg_temp.proposal_confirmation_id('run-read-expiry'),
+          pg_temp.proposal_confirmation_id('action-read-expiry'));
+      end if;
+
+      if clock_timestamp() >= deadline then
+        raise exception 'Proposal confirmation deadline passed before the read: %', deadline_kind;
+      end if;
+      set local role authenticated;
+      perform pg_temp.proposal_confirmation_denied(confirmation_call, deadline_kind || ' expired during the read');
+      reset role;
+      -- Sequence increments survive the denial and prove the read reached the delay.
+      if not exists (
+        select 1 from pg_temp.proposal_confirmation_evidence_reads where is_called and last_value > previous_reads
+      ) then
+        raise exception 'Proposal confirmation never reached the delayed read: %', deadline_kind;
+      end if;
+      if deadline_kind = 'session' then
+        update auth.sessions set not_after = null where id = pg_temp.proposal_confirmation_id('member-session');
+      end if;
+    end loop;
+    raise sqlstate 'P0114';
+  exception when sqlstate 'P0114' then
+    null;
+  end;
 
   -- The service proposes in its own scope. Aborting that write leaves no receipt.
   begin
@@ -216,7 +287,7 @@ begin
         for each statement execute function opencharter_private.proposal_confirmation_reject_write()', table_name);
     end loop;
 
-    for candidate in select * from proposal_confirmation_cases where label <> 'rollback' loop
+    for candidate in select * from proposal_confirmation_cases where label not in ('rollback', 'read-expiry') loop
       select m.* into strict candidate_grant from public.memberships as m
         where m.company_id = home and m.user_id = pg_temp.proposal_confirmation_id(candidate.actor_name);
       select a.* into strict stored from opencharter_private.agent_actions as a

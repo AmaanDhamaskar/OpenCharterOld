@@ -54,7 +54,8 @@ and a current admin, Compliance member or Compliance finance grant matching the 
 proposal. It verifies a running interactive Compliance closure for that request.
 
 The RPC checks one database snapshot for a visible, unexpired, undecided original proposal.
-The manual obligation must still be open at the recorded revision. The recorded version must
+It rechecks the live grant and session and the proposal’s deadline after the read, before
+returning the receipt. The manual obligation must still be open at the recorded revision. The recorded version must
 belong to the same nonprivileged Compliance document in the company. A newer version leaves
 the original pair eligible.
 

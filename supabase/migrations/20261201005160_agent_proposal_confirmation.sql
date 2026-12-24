@@ -17,6 +17,7 @@ declare
   actor uuid;
   original_session_id uuid;
   checked_at timestamptz;
+  proposal record;
 begin
   actor := opencharter_private.require_interactive_agent_grant(
     p_company_id, p_actor_id, p_membership_id, p_membership_updated_at, 'compliance', 'compliance_close'
@@ -26,9 +27,9 @@ begin
 
   -- Read the proposal and all of its mutable eligibility checks in one
   -- snapshot. The authenticated caller has no way to insert a proposal.
-  return query
-    select a.id, a.effect, a.obligation_id, a.obligation_revision, a.evidence_document_id,
-      a.evidence_document_version_id, a.proposed_at, a.expires_at
+  select a.id, a.effect, a.obligation_id, a.obligation_revision, a.evidence_document_id,
+    a.evidence_document_version_id, a.proposed_at, a.expires_at
+  into proposal
     from opencharter_private.agent_actions as a
     join opencharter_private.agent_runs as r on r.company_id = a.company_id and r.id = a.run_id
     join public.obligations as o on o.company_id = a.company_id and o.id = a.obligation_id
@@ -56,6 +57,17 @@ begin
   if not found then
     raise exception 'Agent proposal unavailable' using errcode = '42501';
   end if;
+
+  -- Reading the proposal can outlast the original session or proposal expiry.
+  perform opencharter_private.require_interactive_agent_grant(
+    p_company_id, p_actor_id, p_membership_id, p_membership_updated_at, 'compliance', 'compliance_close'
+  );
+  if proposal.expires_at <= clock_timestamp() then
+    raise exception 'Agent proposal unavailable' using errcode = '42501';
+  end if;
+
+  return query select proposal.id, proposal.effect, proposal.obligation_id, proposal.obligation_revision,
+    proposal.evidence_document_id, proposal.evidence_document_version_id, proposal.proposed_at, proposal.expires_at;
 end;
 $$;
 
