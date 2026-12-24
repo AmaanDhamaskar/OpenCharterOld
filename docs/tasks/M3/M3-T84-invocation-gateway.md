@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T84-invocation-gateway |
 | Base | milestone/M3 |
 | Depends on | T69, T75, T77, T78, T83 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T77 release and finish return no body. Confirm both the actual gateway response and durable state under T78 in the isolated stack.
+
+- in_progress — Verify the real T78 guard and committed T77 state for interactive and job-backed release and finish, including rollback preferences. Keep the test local to the disposable gateway.
