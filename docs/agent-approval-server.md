@@ -14,11 +14,11 @@ proposal and cursor timestamps retain all six fractional digits.
   next page's `before` cursor.
 - `reviewAgentApproval({ companyId, actionId })` records one review and reads
   its committed receipt before releasing the snapshot. The snapshot contains the
-  effect, originating actor and run, obligation and revision, evidence document
-  and version, and expiry. Keep those values and the original review reference
-  together until the administrator chooses a decision. Resource IDs are inert
-  selectors. Open the referenced obligation or evidence through its authorized
-  reader.
+  effect, originating actor, grant and run, obligation and revision, evidence
+  document and version, proposal and expiry times, and reviewer grant. Keep the
+  entire snapshot until the administrator chooses a decision. Resource IDs are
+  inert selectors. Open the referenced obligation or evidence through its
+  authorized reader.
 
 ## Decide and recover
 
@@ -29,17 +29,19 @@ Pass that snapshot and an explicit `command` to
 An edit requires a different evidence pair and creates a new pending action.
 Open a separate review before deciding the replacement.
 
-The server checks the original review, then uses the exact pending key to compare
-the reviewed effect, initiator, inputs, evidence, revision and expiry with the
-immutable proposal. T14 locks and rechecks authority and the resources when
-writing the decision. A separate T76 request checks the committed decision ID,
-actor, choice and time before reporting success.
+The server uses `read_agent_action_receipt` from migration 04820 to compare the
+entire submitted snapshot with the original T14 review before deciding or
+returning any outcome. T14 locks and rechecks authority and the resources when
+writing the decision. A separate receipt request checks the exact review,
+committed decision ID, actor, choice and time before reporting success.
 
 Call `recoverAgentApproval({ review, command, decisionId })` after an uncertain
 response. Supply the decision ID when known. Recovery reads the original review
-and never submits a decision. A lost edit response requires a still-pending
-replacement with the exact requested evidence. If that replacement cannot be
-verified, the recovery result is unavailable.
+and never submits a decision. Every edit receipt links the replacement to the
+original action and decision and matches the requested evidence document and
+version. Recovery works after the replacement is independently rejected,
+executed or expired while both evidence versions remain eligible. A failed link
+or evidence check returns unavailable.
 
 - `pending` means the exact review is still eligible and no decision was
   visible in the receipt snapshot.
@@ -47,7 +49,7 @@ verified, the recovery result is unavailable.
 - `executed` confirms a committed execution for the exact approval.
 - `rejected` confirms a committed rejection.
 - `superseded` confirms a committed edit of the original action. The replacement
-  reference is returned when its evidence remains accessible.
+  reference is backed by the authorized receipt for the selected evidence.
 - `expired` means the approval window elapsed without execution. An earlier
   matching approval may still have a receipt.
 - `unavailable` covers a failed authority, proposal or response check, or an

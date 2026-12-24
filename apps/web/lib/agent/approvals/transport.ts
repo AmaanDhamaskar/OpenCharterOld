@@ -111,7 +111,7 @@ type RpcName =
   | "list_pending_agent_actions"
   | "review_agent_action"
   | "decide_agent_action"
-  | "read_agent_action_outcome";
+  | "read_agent_action_receipt";
 
 export async function openAdministrator(
   companyId: string,

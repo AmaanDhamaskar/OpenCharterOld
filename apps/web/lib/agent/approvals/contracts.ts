@@ -40,7 +40,6 @@ export const proposal = z.strictObject({
   expires_at: timestamp,
 });
 
-export const proposalProjection = proposal.strip();
 export type Proposal = z.output<typeof proposal>;
 
 const reviewer = {
@@ -50,14 +49,12 @@ const reviewer = {
   reviewer_membership_updated_at: timestamp,
   reviewed_at: timestamp,
 };
-export const review = proposal.extend(reviewer);
-export const reviewProjection = review.strip();
-export type Review = z.output<typeof review>;
-
-export const reviewReply = review.extend({
+export const review = proposal.extend({
+  ...reviewer,
   membership_id: id,
   membership_updated_at: timestamp,
 });
+export type Review = z.output<typeof review>;
 
 const command = z.discriminatedUnion("decision", [
   z.strictObject({ decision: z.literal("approve") }),
@@ -85,7 +82,7 @@ export const decisionReply = z.strictObject({
   replacement_action_id: id.nullable(),
 });
 
-export const outcome = z
+const outcome = z
   .strictObject({
     company_id: id,
     action_id: id,
@@ -143,6 +140,31 @@ export const outcome = z
     return true;
   });
 
+const replacement = z.strictObject({
+  company_id: id,
+  action_id: id,
+  parent_action_id: id,
+  parent_decision_id: id,
+  ...evidence,
+});
+
+export const receipt = z
+  .strictObject({
+    proposal: review,
+    outcome,
+    replacement: replacement.nullable(),
+  })
+  .refine(({ outcome: row, replacement: edited }) => {
+    if (row.decision !== "edit") return edited === null;
+    return (
+      edited !== null &&
+      edited.company_id === row.company_id &&
+      edited.action_id === row.replacement_action_id &&
+      edited.parent_action_id === row.action_id &&
+      edited.parent_decision_id === row.decision_id
+    );
+  });
+
 export function orderedBefore(
   first: z.output<typeof cursor>,
   second: z.output<typeof cursor>,
@@ -160,32 +182,4 @@ export function validProposalTimes(row: Proposal) {
     expected.toISOString().slice(0, -1) + row.proposed_at.slice(-4) ===
     row.expires_at
   );
-}
-
-/** T76's cursor is exclusive. Use the next key to read one exact tuple. */
-export function afterProposalKey(key: z.output<typeof cursor>) {
-  const hex = key.action_id.replaceAll("-", "");
-  if (hex === "ffffffffffffffffffffffffffffffff") {
-    const micros = Number(key.proposed_at.slice(-4, -1)) + 1;
-    const millis = Date.parse(key.proposed_at) + Math.floor(micros / 1000);
-    return {
-      proposed_at:
-        new Date(millis).toISOString().slice(0, -1) +
-        String(micros % 1000).padStart(3, "0") +
-        "Z",
-      action_id: "00000000-0000-0000-0000-000000000000",
-    };
-  }
-
-  const next = (BigInt("0x" + hex) + 1n).toString(16).padStart(32, "0");
-  return {
-    proposed_at: key.proposed_at,
-    action_id: [
-      next.slice(0, 8),
-      next.slice(8, 12),
-      next.slice(12, 16),
-      next.slice(16, 20),
-      next.slice(20),
-    ].join("-"),
-  };
 }

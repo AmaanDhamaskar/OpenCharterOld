@@ -56,6 +56,8 @@ const item = {
 };
 const reviewed = {
   ...item,
+  membership_id: fixtureId(20),
+  membership_updated_at: "2026-12-01T01:02:03.123455Z",
   review_id: reviewId,
   reviewer_id: reviewer,
   reviewer_membership_id: membership,
@@ -85,9 +87,13 @@ let role: string;
 let membershipUpdatedAt: string;
 let rows: unknown[];
 let read: Record<string, unknown>;
+let receiptProposal: Record<string, unknown>;
+let replacement: Record<string, unknown> | null;
 let onDecision: "commit" | "rollback" | "lose" | "lose_before_commit";
-let denyOutcome: boolean;
-let reviewResponse: Record<string, unknown>;
+let denyReceipt: boolean;
+let proposalOnCommit: Record<string, unknown>;
+let replacementOnCommit: Record<string, unknown>;
+let replacementState: "pending" | "rejected" | "executed" | "expired";
 
 function session(companyId = company) {
   return {
@@ -141,16 +147,20 @@ async function mockFetch(url: URL, init: RequestInit) {
       return response(rows);
     case "review_agent_action":
       expect(body.p_action_id).toBe(action);
-      return response(reviewResponse);
-    case "read_agent_action_outcome":
+      return response(reviewed);
+    case "read_agent_action_receipt":
       expect(body.p_action_id).toBe(action);
       expect(body.p_review_id).toBe(reviewId);
       if (
-        denyOutcome ||
+        denyReceipt ||
         (body.p_decision_id && body.p_decision_id !== read.decision_id)
       )
         return new Response(null, { status: 403 });
-      return response(read);
+      return response({
+        proposal: receiptProposal,
+        outcome: read,
+        replacement,
+      });
     case "decide_agent_action": {
       expect(body.p_action_id).toBe(action);
       expect(body.p_review_id).toBe(reviewId);
@@ -176,19 +186,32 @@ async function mockFetch(url: URL, init: RequestInit) {
           ...decision,
           status,
         };
-        rows = isEdit
-          ? [
-              {
-                ...item,
-                action_id: replacementId,
-                evidence_document_id: body.p_evidence_document_id,
-                evidence_document_version_id:
-                  body.p_evidence_document_version_id,
-                proposed_at: decidedAt,
-                expires_at: "2026-12-02T01:02:06.987654Z",
-              },
-            ]
-          : [];
+        receiptProposal = { ...reviewed, ...proposalOnCommit };
+        if (isEdit) {
+          replacement = {
+            company_id: company,
+            action_id: replacementId,
+            parent_action_id: action,
+            parent_decision_id: decisionId,
+            evidence_document_id: body.p_evidence_document_id,
+            evidence_document_version_id: body.p_evidence_document_version_id,
+            ...replacementOnCommit,
+          };
+        }
+        rows =
+          replacement && replacementState === "pending"
+            ? [
+                {
+                  ...item,
+                  action_id: replacementId,
+                  evidence_document_id: body.p_evidence_document_id,
+                  evidence_document_version_id:
+                    body.p_evidence_document_version_id,
+                  proposed_at: decidedAt,
+                  expires_at: "2026-12-02T01:02:06.987654Z",
+                },
+              ]
+            : [];
       }
       if (onDecision === "lose") throw new Error("Synthetic lost response");
       return response({
@@ -211,13 +234,13 @@ beforeEach(() => {
   membershipUpdatedAt = membershipTime.replace("Z", "+00:00");
   rows = [item];
   read = { ...pendingOutcome };
+  receiptProposal = { ...reviewed };
+  replacement = null;
   onDecision = "commit";
-  denyOutcome = false;
-  reviewResponse = {
-    ...reviewed,
-    membership_id: fixtureId(20),
-    membership_updated_at: membershipTime,
-  };
+  denyReceipt = false;
+  proposalOnCommit = {};
+  replacementOnCommit = {};
+  replacementState = "pending";
   getEquityWorkerSession.mockReset().mockImplementation(() => session());
   vi.stubGlobal("fetch", vi.fn(mockFetch));
 });
@@ -234,9 +257,13 @@ function choose(command: unknown, snapshot: unknown = reviewed) {
   return decideAgentApproval({ review: snapshot, command });
 }
 
-function lookup(command: unknown, knownId?: string) {
+function lookup(
+  command: unknown,
+  knownId?: string,
+  snapshot: unknown = reviewed,
+) {
   return recoverAgentApproval({
-    review: reviewed,
+    review: snapshot,
     command,
     decisionId: knownId,
   });
@@ -302,9 +329,14 @@ describe("agent approvals", () => {
     expect(calls.map(({ name }) => name)).toEqual([
       "memberships",
       "review_agent_action",
-      "read_agent_action_outcome",
+      "read_agent_action_receipt",
     ]);
     read = { ...read, review_id: other };
+    expect(await reviewAgentApproval(selection)).toEqual({
+      status: "unavailable",
+    });
+    read = { ...pendingOutcome };
+    receiptProposal = { ...reviewed, evidence_document_id: other };
     expect(await reviewAgentApproval(selection)).toEqual({
       status: "unavailable",
     });
@@ -314,6 +346,9 @@ describe("agent approvals", () => {
     { evidence_document_version_id: other },
     { obligation_revision: item.obligation_revision + 1 },
     { actor_id: other },
+    { run_id: other },
+    { membership_id: other },
+    { membership_updated_at: membershipTime },
     { effect: "send" },
     { expires_at: "2026-12-02T01:02:04.123457Z" },
   ])("denies a changed review snapshot %j", async (changed) => {
@@ -323,12 +358,40 @@ describe("agent approvals", () => {
     expect(decisions()).toEqual([]);
   });
 
+  it.each([
+    { evidence_document_id: other },
+    { evidence_document_version_id: other },
+    { obligation_revision: item.obligation_revision + 1 },
+    { actor_id: other },
+    { run_id: other },
+    { membership_id: other },
+    { membership_updated_at: membershipTime },
+  ])("denies changed snapshots on committed receipts %j", async (changed) => {
+    expect(await choose(approve)).toMatchObject({ status: "approved" });
+    const snapshot = { ...reviewed, ...changed };
+    expect(await lookup(approve, decisionId, snapshot)).toEqual({
+      status: "unavailable",
+    });
+    expect(await choose(approve, snapshot)).toEqual({ status: "unavailable" });
+    expect(decisions()).toHaveLength(1);
+  });
+
+  it.each(["commit", "lose"] as const)(
+    "rechecks the reviewed snapshot after the decision response mode %s",
+    async (mode) => {
+      onDecision = mode;
+      proposalOnCommit = { obligation_revision: item.obligation_revision + 1 };
+      expect(await choose(approve)).toEqual({ status: "unavailable" });
+      expect(decisions()).toHaveLength(1);
+    },
+  );
+
   it("denies changed grants and revoked authority", async () => {
     membershipUpdatedAt = "2026-12-01T01:02:03.123457Z";
     expect(await choose(approve)).toEqual({ status: "unavailable" });
     expect(calls.map(({ name }) => name)).toEqual(["memberships"]);
     membershipUpdatedAt = membershipTime;
-    denyOutcome = true;
+    denyReceipt = true;
     expect(await lookup(approve)).toEqual({ status: "unavailable" });
     expect(decisions()).toEqual([]);
   });
@@ -373,18 +436,62 @@ describe("agent approvals", () => {
     expect(decisions()).toHaveLength(1);
   });
 
-  it("recovers an edit for its exact pending replacement", async () => {
-    onDecision = "lose";
+  it.each(["rejected", "executed", "expired"] as const)(
+    "recovers a lost edit after its replacement is %s",
+    async (status) => {
+      onDecision = "lose";
+      replacementState = status;
+      expect(await choose(edit)).toMatchObject({
+        status: "superseded",
+        decisionId,
+        replacementActionId: replacementId,
+      });
+      expect(decisions()[0]?.body).toMatchObject({
+        p_evidence_document_id: edit.evidence_document_id,
+        p_evidence_document_version_id: edit.evidence_document_version_id,
+      });
+      expect(await lookup(edit, decisionId)).toMatchObject({
+        status: "superseded",
+        replacementActionId: replacementId,
+      });
+      const changed = { ...edit, evidence_document_version_id: other };
+      expect(await lookup(changed)).toEqual({ status: "unavailable" });
+      expect(await choose(changed)).toEqual({ status: "unavailable" });
+      expect(
+        calls.some(({ name }) => name === "list_pending_agent_actions"),
+      ).toBe(false);
+      expect(decisions()).toHaveLength(1);
+    },
+  );
+
+  it("confirms an acknowledged edit with its exact receipt", async () => {
     expect(await choose(edit)).toMatchObject({
       status: "superseded",
+      decisionId,
       replacementActionId: replacementId,
     });
-    expect(decisions()[0]?.body).toMatchObject({
-      p_evidence_document_id: edit.evidence_document_id,
-      p_evidence_document_version_id: edit.evidence_document_version_id,
-    });
-    const changed = { ...edit, evidence_document_version_id: other };
-    expect(await lookup(changed)).toEqual({ status: "unavailable" });
+    expect(calls.at(-1)?.body.p_decision_id).toBe(decisionId);
+  });
+
+  it.each([
+    { company_id: other },
+    { action_id: other },
+    { parent_action_id: other },
+    { parent_decision_id: other },
+    { evidence_document_id: other },
+    { evidence_document_version_id: other },
+  ])("denies edits with changed replacement fields %j", async (changed) => {
+    replacementOnCommit = changed;
+    expect(await choose(edit)).toEqual({ status: "unavailable" });
+    expect(decisions()).toHaveLength(1);
+  });
+
+  it("denies lost edits without exact replacement evidence", async () => {
+    onDecision = "lose";
+    replacementOnCommit = { evidence_document_id: other };
+    expect(await choose(edit)).toEqual({ status: "unavailable" });
+    replacement = null;
+    expect(await lookup(edit, decisionId)).toEqual({ status: "unavailable" });
     expect(decisions()).toHaveLength(1);
   });
 
