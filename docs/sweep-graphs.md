@@ -1,0 +1,62 @@
+# Bounded sweep graphs
+
+The private worker can use `createRecordIntegritySweepGraph` or
+`createComplianceSweepGraph` from `@opencharter/agent`. Each compiles a
+LangGraph workflow for the detector named by the job. Run the workflow under
+the exclusive owner for the exact leased company, run and job attempt.
+
+1. **Detect** from current audited projections. The Integrity graph verifies
+   the tenant, actor, membership, membership version and complete ledger
+   revision. The Compliance graph checks the tenant and uses the time and time
+   zone from the current reader. The detectors exclude unavailable source text
+   and privileged records. The Integrity graph skips unsigned findings pending
+   authoritative filing support.
+2. **Deduplicate** through the T32 preview. A duplicate or dismissed finding
+   skips explanation generation. T32 decides whether a change is material.
+3. **Explain** with the optional metered adapter. The adapter receives fixed
+   wording choices and a proposed review step. The graph validates the reply
+   with Zod and accepts only one offered summary with the original step. It
+   uses the first summary and the same review step when the adapter is
+   disabled, declines the call or returns an invalid response. The encrypted
+   history records the wording choice. T32 supplies the inbox review step.
+4. **File** even for duplicate and dismissed facts. T95 reconstructs the exact
+   request from freshly read projections before every preview, write and
+   receipt lookup. This refreshes eligible versions, full review manifests,
+   obligation revisions and severity. A material change during a workflow
+   requires a fresh detection run. T32 keeps existing dismissals on equivalent
+   filings and clears them on supported material changes.
+
+Each sweep accepts at most 128 planned findings. Compliance accepts at most
+5,000 projected occurrences. An excess or truncated result fails closed
+before preview. The T66 saver writes a bounded plan, dispositions, explanation
+choices and filing IDs to the T58 encrypted journal. Each operation checks
+ownership and cancellation before dispatch and after the reply. T94 checks
+the live privacy environment after authorization waits. Review quotes, legal
+source text, provider requests, credentials and lease tokens stay out of the
+checkpoint. The graph can write only T32 inbox findings.
+
+Use a fresh graph instance with a live owner to recover after an interruption.
+An exact filing has a stable UUID for the job attempt and current verified
+coordinates. The graph checks for an independently committed T32 receipt before
+filing and reads it again after a write. It verifies the company, run, job,
+attempt, filing, workspace, fact version and severity. Recovery repeats this
+confirmation even when the encrypted checkpoint already recorded completion.
+A new attempt files current eligible facts under its own lease and checks its
+own receipts. Unavailable or changed evidence fails closed.
+
+T37 supplies narrowly scoped source and finding operations, including live
+eligibility for event targets and complete projections. T58 supplies the
+owner-bound journal, cancellation deadline, guarded model usage and
+settlement. Model reservations use the stable call ID across retries of the
+same material fact. Keep that ID inside the metering adapter and enforce the
+shared reservation before sending the fixed instruction and wording choices
+to a provider. The graph accepts no provider credentials or configuration.
+Use the existing worker model settings and disabled tracing configuration.
+
+Tests run compiled graphs with synthetic inputs, mocked providers and an
+in-memory journal exercising the real T66 format. The change adds no
+dependencies or environment variables. LangGraph, LangChain Core, LangGraph
+Checkpoint, LangSmith and Zod use MIT. OpenCharter uses AGPL-3.0-or-later.
+
+[Finding storage](agent-findings.md) · [Verified coordinates](finding-coordinates.md) ·
+[Checkpoint format](agent-checkpoint-format.md) · [Runtime privacy](agent-privacy.md)
