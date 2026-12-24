@@ -882,3 +882,466 @@ it("confirms a lost append reply without retrying the write", async () => {
   expect(f.journalRpc).toHaveBeenCalledTimes(2);
   expect(f.state.terminal).toBe("succeeded");
 });
+
+const factsPath = "/rest/v1/rpc/read_sweep_facts";
+const reviewPath = "/rest/v1/rpc/read_sweep_instrument_review";
+const sweepRevision = "f".repeat(64);
+const enrollmentVersion = "9007199254740993";
+const instrument = {
+  document_id: "00000000-0000-4000-8000-000000000009",
+  document_version_id: "00000000-0000-4000-8000-000000000010",
+};
+
+function sweepFactFixture(equity: boolean, count = 51, emptyTargets = false) {
+  const kind = equity ? "record_integrity_sweep" : "compliance_sweep";
+  const binding = {
+    company_id: company,
+    run_id: run,
+    job_id: jobId,
+    attempt: 1,
+    actor_id: user,
+    membership_id: other,
+    membership_updated_at: "2026-12-01T00:00:00.123456+00:00",
+    role: "admin",
+    workspace_scopes: [equity ? "equity" : "compliance"],
+    workspace: equity ? "equity" : "compliance",
+    task: equity ? "record_integrity" : "compliance_deadlines",
+    job_kind: kind,
+    schedule_id: payloadId,
+    schedule_version: enrollmentVersion,
+  };
+  const items = Array.from({ length: count }, (_, index) => {
+    const id =
+      "00000000-0000-4000-8000-" + String(index + 100).padStart(12, "0");
+    if (!equity) {
+      return {
+        companyId: company,
+        obligationId: id,
+        workspace: "compliance",
+        privileged: false,
+        sourceType: "manual",
+        status: "open",
+        revision: 1,
+        dueOn: "2027-01-01",
+        reviewerRole: "finance",
+        ruleReference: "Synthetic rule",
+        sourceCitation: "Synthetic source",
+        lastReviewedOn: "2026-12-01",
+      };
+    }
+    const ocfId = "fictional-row-" + index;
+    const objectType = index === 1 ? "TX_CONVERTIBLE_ISSUANCE" : "ISSUER";
+    return {
+      row: {
+        company_id: company,
+        id,
+        ledger_revision: "1",
+        position: index + 1,
+        ocf_id: ocfId,
+        object_type: objectType,
+        source: "native",
+        payload: {
+          id: ocfId,
+          object_type: objectType,
+          ...(index === 1 && {
+            investment_amount: {
+              amount: "9007199254740993.05",
+              currency: "USD",
+            },
+          }),
+        },
+      },
+      transaction:
+        index === 1
+          ? {
+              selected: !emptyTargets,
+              consent_linked: false,
+              instrument_status: "current",
+              suppress_instrument_finding: false,
+              instrument,
+              review_available: !emptyTargets,
+            }
+          : null,
+    };
+  });
+
+  function page(value: unknown) {
+    const args = value as {
+      p_invocation_id: string;
+      p_offset: number;
+      p_limit: number;
+    };
+    const end = args.p_offset + args.p_limit;
+    return {
+      ...binding,
+      invocation_id: args.p_invocation_id,
+      revision: sweepRevision,
+      ledger_revision: equity ? (count === 0 ? "0" : "1") : null,
+      targets: emptyTargets ? [] : null,
+      offset: args.p_offset,
+      next_offset: end < items.length ? end : null,
+      complete: end >= items.length,
+      items: items.slice(args.p_offset, end),
+    };
+  }
+
+  return { kind, page, items };
+}
+
+it.each([true, false])(
+  "loads a complete pinned sweep with Equity %s",
+  async (equity) => {
+    const f = await fixture();
+    const worker = f.worker();
+    const source = sweepFactFixture(equity);
+    f.journalRpc.mockImplementation((_path, args, response) => {
+      writeJson(response, source.page(args));
+      return true;
+    });
+
+    const claim = { ...f.claim, decision_id: null, kind: source.kind };
+    await worker.job(claim, f.signal, async (owner) => {
+      expect(() => worker.sweepFacts({ ...owner }, f.signal)).toThrow(
+        unavailable,
+      );
+      expect(() => f.worker().sweepFacts(owner, f.signal)).toThrow(unavailable);
+      const owned = await worker.sweepFacts(owner, f.signal);
+      expect(owned.snapshot.items).toEqual(source.items);
+      expect(owned.snapshot.grant).toMatchObject({
+        kind: "scheduled",
+        membershipUpdatedAt: "2026-12-01T00:00:00.123456Z",
+        trustedTool: equity
+          ? "detect_record_integrity"
+          : "detect_compliance_deadlines",
+        tools: [],
+      });
+      expect(JSON.stringify(owned.snapshot)).not.toContain(claim.lease_token);
+      expect(JSON.stringify(owned.snapshot)).not.toContain(
+        owned.budgetBinding.invocation_id,
+      );
+      expect(owned.budgetBinding.schedule_version).toBe(enrollmentVersion);
+      expect(
+        await worker.sweepBudget(owner, owned.budgetBinding),
+      ).toBeDefined();
+      expect(
+        await worker.sweepBudget(owner, {
+          ...owned.budgetBinding,
+          membership_updated_at: "2026-12-01T00:00:00.123457Z",
+        }),
+      ).toBeUndefined();
+    });
+
+    const calls = f.journalRpc.mock.calls.map(([path, args]) => ({
+      path,
+      args,
+    }));
+    expect(calls).toEqual(
+      [
+        { p_offset: 0, p_limit: 50, p_expected_revision: null },
+        { p_offset: 50, p_limit: 50, p_expected_revision: sweepRevision },
+        { p_offset: 50, p_limit: 1, p_expected_revision: sweepRevision },
+      ].map((args) => ({
+        path: factsPath,
+        args: { ...f.state.calls[1].args, ...args },
+      })),
+    );
+  },
+);
+
+it.each([true, false])(
+  "preserves empty targeted work with Equity %s",
+  async (equity) => {
+    const f = await fixture();
+    const worker = f.worker();
+    const source = sweepFactFixture(equity, equity ? 2 : 0, true);
+    f.journalRpc.mockImplementation((_path, args, response) => {
+      writeJson(response, source.page(args));
+      return true;
+    });
+
+    const claim = { ...f.claim, kind: source.kind, decision_id: null };
+    await worker.job(claim, f.signal, async (owner) => {
+      const { snapshot, readReview } = await worker.sweepFacts(owner, f.signal);
+      expect(snapshot.targets).toEqual([]);
+      expect(snapshot.items).toEqual(source.items);
+      await expect(readReview(1, "status", f.signal)).rejects.toThrow(
+        unavailable,
+      );
+    });
+    expect(f.journalRpc.mock.calls.every(([path]) => path === factsPath)).toBe(
+      true,
+    );
+  },
+);
+
+it.each([
+  "changed revision",
+  "changed enrollment",
+  "changed grant microsecond",
+  "wrong invocation",
+  "wrong attempt",
+  "foreign tenant",
+  "foreign row",
+  "scope mismatch",
+  "mixed targets",
+  "bad offset",
+  "truncated",
+  "substituted tail",
+  "unknown field",
+  "rounded integer",
+  "oversized",
+  "rollback",
+] as const)("withholds a sweep snapshot on %s", async (failure) => {
+  const f = await fixture();
+  const worker = f.worker();
+  const source = sweepFactFixture(false);
+  f.journalRpc.mockImplementation((_path, args, response) => {
+    const page = source.page(args);
+    const continuation = page.offset === 50;
+    const probe = continuation && (args as { p_limit: number }).p_limit === 1;
+    if (failure === "oversized") {
+      response
+        .writeHead(200, {
+          "Content-Type": "application/json",
+          "Content-Length": 13 * 1024 * 1024,
+        })
+        .end();
+    } else if (failure === "rollback") {
+      response
+        .writeHead(200, {
+          "Content-Type": "application/json",
+          "Preference-Applied": "tx=rollback",
+        })
+        .end(JSON.stringify(page));
+    } else if (failure === "rounded integer") {
+      response
+        .writeHead(200, { "Content-Type": "application/json" })
+        .end(
+          JSON.stringify(page).replace(
+            '"revision":1',
+            '"revision":1.00000000000000001',
+          ),
+        );
+    } else {
+      writeJson(response, {
+        ...page,
+        ...(failure === "changed revision" &&
+          continuation && { revision: "a".repeat(64) }),
+        ...(failure === "changed enrollment" &&
+          continuation && { schedule_id: other }),
+        ...(failure === "changed grant microsecond" &&
+          continuation && {
+            membership_updated_at: "2026-12-01T00:00:00.123457+00:00",
+          }),
+        ...(failure === "wrong invocation" && { invocation_id: other }),
+        ...(failure === "wrong attempt" && { attempt: 2 }),
+        ...(failure === "foreign tenant" && { company_id: other }),
+        ...(failure === "foreign row" && {
+          items: [
+            { ...page.items[0], companyId: other },
+            ...page.items.slice(1),
+          ],
+        }),
+        ...(failure === "scope mismatch" && { workspace: "equity" }),
+        ...(failure === "mixed targets" && {
+          targets: [{ kind: "equity_posting", id: other }],
+        }),
+        ...(failure === "bad offset" && { next_offset: 2 }),
+        ...(failure === "truncated" &&
+          page.offset === 0 && { next_offset: null, complete: true }),
+        ...(failure === "substituted tail" && probe && {
+          items: [{ ...page.items[0], sourceCitation: "Different source" }],
+        }),
+        ...(failure === "unknown field" && { lease_token: lease }),
+      });
+    }
+    return true;
+  });
+
+  await expect(
+    worker.job({ ...f.claim, ...sweep }, f.signal, (owner) =>
+      worker.sweepFacts(owner, f.signal),
+    ),
+  ).rejects.toThrow(unavailable);
+});
+
+it(
+  "binds every audited review read to its exact eligible row and pinned revision",
+  async () => {
+    const f = await fixture();
+    const worker = f.worker();
+    const source = sweepFactFixture(true, 3);
+    const scope = { company_id: company, ...instrument };
+    const wrappedKey = {
+      ...envelope,
+      masterKeyVersion: 1,
+      ciphertext: "A".repeat(43),
+    };
+    const encrypted = { ...envelope, ciphertext: "QUJDRA" };
+    const counts = { page_count: 1, proposal_count: 2 };
+    const derivative = {
+      ...scope,
+      ...counts,
+      text_status: "text",
+      wrapped_key: wrappedKey,
+      encrypted_payload: encrypted,
+    };
+    const decision = {
+      actor_id: user,
+      created_at: receipt.created_at,
+      decision_envelope: encrypted,
+    };
+    const materials = {
+      status: {
+        ...scope,
+        ...counts,
+        is_current: true,
+        status: "ready",
+        has_pdf: false,
+      },
+      text: { ...derivative, derivative: "text" },
+      suggestions: { ...derivative, derivative: "suggestions" },
+      decisions: {
+        ...scope,
+        wrapped_key: wrappedKey,
+        decisions: [
+          {
+            ...decision,
+            decision_id: payloadId,
+            proposal_index: 0,
+            action: "confirm",
+          },
+          {
+            ...decision,
+            decision_id: other,
+            proposal_index: 1,
+            action: "dismiss",
+          },
+        ],
+      },
+    };
+    type Material = keyof typeof materials;
+    let rollback = false;
+    let stale = false;
+    let foreign = false;
+    f.journalRpc.mockImplementation((path, args, response) => {
+      if (path === reviewPath) {
+        const { p_material } = args as { p_material: Material };
+        const result = materials[p_material];
+        if (rollback) {
+          response
+            .writeHead(200, {
+              "Content-Type": "application/json",
+              "Preference-Applied": "tx=rollback",
+            })
+            .end(JSON.stringify(result));
+        } else {
+          writeJson(
+            response,
+            foreign ? { ...result, document_id: other } : result,
+          );
+        }
+      } else {
+        const page = source.page(args);
+        writeJson(
+          response,
+          stale && page.offset === 2
+            ? { ...page, revision: "a".repeat(64) }
+            : page,
+        );
+      }
+      return true;
+    });
+
+    const claim = { ...f.claim, kind: source.kind, decision_id: null };
+    await worker.job(claim, f.signal, async (owner) => {
+      const owned = await worker.sweepFacts(owner, f.signal);
+      for (const material of Object.keys(materials) as Material[]) {
+        await expect(owned.readReview(1, material, f.signal)).resolves.toEqual(
+          materials[material],
+        );
+      }
+      await expect(owned.readReview(0, "text", f.signal)).rejects.toThrow(
+        unavailable,
+      );
+      await expect(
+        owned.readReview(1, "pdf" as Material, f.signal),
+      ).rejects.toThrow(unavailable);
+      await owned.recheck(f.signal);
+      const reviews = f.journalRpc.mock.calls.filter(
+        ([path]) => path === reviewPath,
+      );
+      expect(reviews.map(([, args]) => args)).toEqual(
+        Object.keys(materials).map((material) => ({
+          ...f.state.calls[1].args,
+          p_offset: 1,
+          p_material: material,
+          p_expected_revision: sweepRevision,
+        })),
+      );
+      foreign = true;
+      await expect(owned.readReview(1, "status", f.signal)).rejects.toThrow(
+        unavailable,
+      );
+      foreign = false;
+      rollback = true;
+      await expect(owned.readReview(1, "text", f.signal)).rejects.toThrow(
+        unavailable,
+      );
+      rollback = false;
+      stale = true;
+      await expect(owned.readReview(1, "decisions", f.signal)).rejects.toThrow(
+        unavailable,
+      );
+    });
+  },
+);
+
+it.each(["cancellation", "expiry"])(
+  "rejects a sweep after %s in transit",
+  async (mode) => {
+    let now = Date.now();
+    const f = await fixture(() => now);
+    const caller = new AbortController();
+    const worker = f.worker();
+    const source = sweepFactFixture(false);
+    f.journalRpc.mockImplementation((_path, args, response) => {
+      if (mode === "expiry") now += 60_001;
+      else caller.abort(new Error("private cancellation reason"));
+      writeJson(response, source.page(args));
+      return true;
+    });
+    await expect(
+      worker.job({ ...f.claim, ...sweep }, caller.signal, (owner) =>
+        worker.sweepFacts(owner, caller.signal),
+      ),
+    ).rejects.toThrow(unavailable);
+    expect(f.state.calls.some(({ operation }) => operation === "release")).toBe(
+      false,
+    );
+  },
+);
+
+it("refuses sweep requests after release and from a decision job", async () => {
+  const f = await fixture();
+  const worker = f.worker();
+  const source = sweepFactFixture(false, 0);
+  let retired: RunInvocationOwnership | undefined;
+  let recheck: ((signal: AbortSignal) => Promise<void>) | undefined;
+  f.journalRpc.mockImplementation((_path, args, response) => {
+    writeJson(response, source.page(args));
+    return true;
+  });
+  await worker.job(f.claim, f.signal, async (owner) => {
+    expect(() => worker.sweepFacts(owner, f.signal)).toThrow(unavailable);
+  });
+  await worker.job({ ...f.claim, ...sweep }, f.signal, async (owner) => {
+    retired = owner;
+    recheck = (await worker.sweepFacts(owner, f.signal)).recheck;
+  });
+  await worker.job({ ...f.claim, ...sweep }, f.signal, async () => {
+    expect(() => worker.sweepFacts(retired!, f.signal)).toThrow(unavailable);
+    await expect(recheck!(f.signal)).rejects.toThrow(unavailable);
+  });
+  expect(f.journalRpc).toHaveBeenCalledTimes(2);
+});

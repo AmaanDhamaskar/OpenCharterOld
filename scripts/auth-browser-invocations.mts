@@ -474,6 +474,21 @@ export async function verifyInvocationGateway({
           "The competing invocation changed ownership.",
         );
         if (scenario.kind === "job") {
+          const { snapshot, budgetBinding, recheck } = await first.sweepFacts(
+            owner,
+            owner.signal,
+          );
+          requireCheck(
+            snapshot.workspace === "compliance" &&
+              snapshot.items.length === 0 &&
+              snapshot.targets === null &&
+              snapshot.grant.trustedTool === "detect_compliance_deadlines" &&
+              budgetBinding.schedule_id === scenario.scheduleId &&
+              budgetBinding.schedule_version === "1" &&
+              budgetBinding.invocation_id === slot?.id,
+            "The disposable Compliance sweep did not return its exact empty snapshot.",
+          );
+          await recheck(owner.signal);
           await first.jobJournal(owner)(
             {
               operation: "append",

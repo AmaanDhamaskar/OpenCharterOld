@@ -2,7 +2,11 @@ const maxDepth = 16;
 const maxTokens = 1024;
 
 // The caller bounds response bytes. Auth metadata may contain any JSON number.
-export function decodeUniqueJson(source: string, integerRpc = false): unknown {
+export function decodeUniqueJson(
+  source: string,
+  integerRpc = false,
+  bounds = { depth: maxDepth, tokens: maxTokens },
+): unknown {
   const tokens = /[{}[\]"]|[^ \t\r\n,:{}[\]"]+/gu;
   const stringBoundary = /["\\]/gu;
   const memberSeparator = /[ \t\r\n]*:/y;
@@ -13,11 +17,11 @@ export function decodeUniqueJson(source: string, integerRpc = false): unknown {
   // Inspect wire tokens before native parsing can discard duplicate names or
   // round numbers. Native parsing still checks the full JSON grammar.
   for (let token = tokens.exec(source); token; token = tokens.exec(source)) {
-    if (integerRpc && ++tokenCount > maxTokens) throw new Error();
+    if (integerRpc && ++tokenCount > bounds.tokens) throw new Error();
     switch (token[0]) {
       case "{":
       case "[":
-        if (integerRpc && containers.length >= maxDepth) throw new Error();
+        if (integerRpc && containers.length >= bounds.depth) throw new Error();
         containers.push(token[0] === "{" ? new Set<string>() : null);
         break;
       case "}":
@@ -65,4 +69,12 @@ export function decodeUniqueJson(source: string, integerRpc = false): unknown {
 
 export function decodeIntegerRpcJson(source: string): unknown {
   return decodeUniqueJson(source, true);
+}
+
+export function decodeSweepRpcJson(source: string): unknown {
+  // T57 embeds OCF data, which allows 40 levels inside a ledger object.
+  return decodeUniqueJson(source, true, {
+    depth: 48,
+    tokens: 6_500_000,
+  });
 }
