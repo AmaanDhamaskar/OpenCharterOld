@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #313 at 92562ad. Hosted run 51580023756 passed. Independent review assigned. Check exact T14 and T76 request and receipt binding, timestamps, revocation and recovery of the edited evidence.
 
 - changes_requested — Round 1 on PR #313. Queue fix 1 after T100. T76 omits historical proposal and replacement evidence needed to verify an exact committed edit.
+
+- changes_requested — Fix 1 queued. Integrated T100 and T96 at 9a788dd with the task diff unchanged. Verify the entire T14 review and edit binding using the new 04820 receipt on all outcome paths.
