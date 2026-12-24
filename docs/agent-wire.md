@@ -72,15 +72,22 @@ Keep the label as escaped display text and use the exact identifier for navigati
 Vault answers and record summaries can carry up to eight unique original spans across two
 documents, with one version per document and up to 128 reviewed terms per document.
 Vault citations preserve nonempty stored titles verbatim, including whitespace, up to 255
-Unicode code points. Citation text is well-formed Unicode and excludes NUL.
-Page numbers are one-based and capped at 256. Offsets are bounded by 65,536 UTF-16 units
-per page. Original quotes can span up to 2,048 UTF-16 units. They must agree at each shared
-offset when they overlap on the same page of a document version. Reviewed quotes and
-values allow up to 512 UTF-16 units, matching the term proposal schema. Reviewed quotes
-must lie inside original excerpts and quote the same text. Quotes and confirmed values
-must contain text after whitespace trimming. Decision IDs are unique within the review
-list. Each document, version, page, span and field combination can appear once.
-Corrections must contain a visible character.
+Unicode code points. Titles exclude NUL. Citation text is well-formed Unicode. Quotes
+and reviewed values preserve the original text exactly, including embedded NUL in
+extracted text or free-text reviews. Page numbers are one-based and capped at 256.
+Offsets are bounded by 65,536 UTF-16 units per page. Original quotes can span up to
+2,048 UTF-16 units. They must agree at each shared offset when they overlap on the same
+page of a document version. Reviewed quotes and values allow up to 512 UTF-16 units,
+matching the term proposal schema. Reviewed quotes must lie inside original excerpts
+and quote the same text. Quotes and confirmed values must contain text after whitespace
+trimming. Decision IDs are unique within the review list. Each document, version, page,
+span and field combination can appear once.
+
+Corrected values must contain a visible character. Date and money fields also use
+the canonical correction formats validated by the decision producer. Confirmed values
+carry the recorded proposal value, which can differ from the exact source quote when
+the proposal normalizes a date or amount.
+[Correction formats](term-decisions.md#correction-formats-for-t17)
 
 Use `projectVaultWireEvidence` from `@opencharter/core` with the authorized T24
 answer or the `documents` from a T25 record draft. The helper copies document ID,

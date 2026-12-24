@@ -15,8 +15,8 @@ export const agentWireLimits = Object.freeze({
 });
 
 const id = z.guid().refine((value) => value === value.toLowerCase());
-const safeText = (value: string) =>
-  !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value);
+const wellFormed = (value: string) => !/[\uD800-\uDFFF]/u.test(value);
+const safeText = (value: string) => !value.includes("\0") && wellFormed(value);
 const nonblank = (value: string) => value.trim().length > 0;
 const text = (limit: number) =>
   z
@@ -178,6 +178,23 @@ export function projectLedgerWireSubjectLabel(
 const searchResult = vaultSearchResponseSchema.shape.results.element;
 const reviewProposal = reviewResponseSchema.shape.proposals.out.element.shape;
 const reviewCorrection = decideRequestSchema.shape.correction;
+// Match the canonical form accepted by T60. Quotes can retain source formatting.
+const reviewedMoney = z
+  .string()
+  .regex(
+    /^(?:USD|EUR|GBP|CAD|AUD|JPY) -?(?:0|[1-9][0-9]{0,23})(?:\.[0-9]{1,12})?$/u,
+  );
+const correctionScalars: Partial<
+  Record<z.infer<typeof reviewProposal.field>, z.ZodType<string>>
+> = {
+  effectiveDate: civilDateSchema,
+  executionDate: civilDateSchema,
+  expirationDate: civilDateSchema,
+  renewalDate: civilDateSchema,
+  amount: reviewedMoney,
+  liabilityCap: reviewedMoney,
+  valuationCap: reviewedMoney,
+};
 const span = {
   documentId: id,
   versionId: id,
@@ -185,7 +202,12 @@ const span = {
     abort: true,
   }),
   page: z.int().min(1).max(256),
-  quote: utf16Text(2_048).refine(nonblank, { abort: true }),
+  quote: z
+    .string()
+    .refine(
+      (value) => value.length <= 2_048 && wellFormed(value) && nonblank(value),
+      { abort: true },
+    ),
   start: z.int().min(0, { abort: true }).max(65535, { abort: true }),
   end: z.int().min(1, { abort: true }).max(65536, { abort: true }),
 };
@@ -260,23 +282,19 @@ const vault = z
         z
           .strictObject({
             ...span,
-            quote: reviewProposal.source.shape.quote.refine(
-              (value) => !value.includes("\0"),
-              { abort: true },
-            ),
+            quote: reviewProposal.source.shape.quote,
             field: reviewProposal.field,
             decisionId: id,
             action: z.enum(["confirm", "correct"]),
-            reviewedValue: reviewProposal.value.refine(
-              (value) => !value.includes("\0"),
-              { abort: true },
-            ),
+            reviewedValue: reviewProposal.value,
           })
           .refine(exactSpan, { abort: true })
           .refine(
-            ({ action, reviewedValue }) =>
+            ({ action, field, reviewedValue }) =>
               action !== "correct" ||
-              reviewCorrection.safeParse(reviewedValue).success,
+              (reviewCorrection.safeParse(reviewedValue).success &&
+                (correctionScalars[field]?.safeParse(reviewedValue).success ??
+                  true)),
             { abort: true },
           ),
       )

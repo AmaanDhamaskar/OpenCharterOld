@@ -1,6 +1,16 @@
 /// <reference types="node" />
 
 import { describe, expect, it } from "vitest";
+import {
+  readExtractionPayloads,
+  serializeExtractionPayloads,
+} from "../../../../apps/worker/src/documents/extraction-payloads.ts";
+import { extractTermProposals } from "../../../../apps/worker/src/documents/proposals.ts";
+import {
+  openTermDecisionPayload,
+  sealTermDecisionPayload,
+  TermDecisionPayloadError,
+} from "../../../../apps/worker/src/documents/term-decision-payloads.ts";
 import { draftRecordSummary } from "../../../agent/src/skills/drafts/record-summary.ts";
 import {
   answerLedger,
@@ -938,7 +948,7 @@ describe.each(["answer", "record_summary"] as const)(
         ],
       };
       const invalidTitles = ["", "x\0", "\uD800", "x".repeat(256)];
-      const invalidValues = [quote + "x", "\u00A0", "USD\0", "\uD800"];
+      const invalidValues = [quote + "x", "", "\u00A0", "\uD800"];
       for (const invalid of [
         oversizedReview,
         oversizedOriginal,
@@ -966,7 +976,7 @@ describe.each(["answer", "record_summary"] as const)(
       const [proposal] = review.proposals;
       const [confirmation, correction] = review.decisions;
       const invisible = "\u200B";
-      const correctedValue = `${invisible}USD 2`;
+      const correctedValue = "USD 2";
       const audited = {
         ...review,
         proposalCount: 2,
@@ -998,6 +1008,200 @@ describe.each(["answer", "record_summary"] as const)(
         const invalid = { ...vault, reviewed };
         expect(projectVaultWireEvidence(invalid)).toBeUndefined();
         await rejectFrame(request, vaultEvent(output, invalid));
+      }
+    });
+
+    it("matches M1 review values through T24 and the private stream", async () => {
+      const request = {
+        version: 1,
+        binding: bind("vault_read"),
+        command: { task: "vault_read", question: "Party", output },
+      } satisfies AgentWireRequest;
+      const terms: {
+        source: string;
+        expected: string;
+        correct?: true;
+        denied?: string[];
+      }[] = [
+        {
+          source: "Party: Fictional\u0000Party 🦉",
+          expected: "Fictional\u0000Party 🦉",
+        },
+        {
+          source: "Party: Fictional Reviewer",
+          expected: "\u00A0Fictional\u0000Party 🦉\u200B ",
+          correct: true,
+          denied: ["", "\u0085\u200B\u0000", "\uD800", "🦉".repeat(256) + "x"],
+        },
+        {
+          source: "Effective Date: February 29, 2024",
+          expected: "2024-02-29",
+        },
+        {
+          source: "Effective Date: 2024-03-01",
+          expected: "2028-02-29",
+          correct: true,
+          denied: [
+            "2025-02-29",
+            "0000-02-29",
+            "February 29, 2028",
+            "2028-02-29\n",
+          ],
+        },
+        {
+          source: "Execution Date: 2024-03-02",
+          expected: "0001-01-01",
+          correct: true,
+          denied: ["2028-2-29"],
+        },
+        {
+          source: "Expiration Date: 2024-03-03",
+          expected: "9999-12-31",
+          correct: true,
+          denied: ["10000-01-01"],
+        },
+        {
+          source: "Renewal Date: 2024-03-04",
+          expected: "2029-03-04",
+          correct: true,
+          denied: ["\u200B2029-03-04"],
+        },
+        {
+          source: "Amount: USD 1,200.0500",
+          expected: "USD 1200.0500",
+        },
+        {
+          source: "Amount: USD 1",
+          expected: "USD -123456789012345678901234.123456789012",
+          correct: true,
+          denied: [
+            "USD 1234567890123456789012345",
+            "USD 0.1234567890123",
+            "USD 1,000",
+            "USD 2e3",
+          ],
+        },
+        {
+          source: "Liability Cap: USD 2",
+          expected: "JPY -0.00",
+          correct: true,
+          denied: ["\u200BUSD 2", "USD  2", "USD\t2", "USD 2\n", "USD 2\0"],
+        },
+        {
+          source: "Valuation Cap: USD 3",
+          expected: "EUR 2.000",
+          correct: true,
+          denied: ["EUR 02", "eur 2", "CHF 2", "EUR +2"],
+        },
+      ];
+      const pageText = terms.map(({ source }) => source).join("\n");
+      const pages = [{ page: 1, text: pageText }];
+      const payload = serializeExtractionPayloads(
+        pages,
+        extractTermProposals(pages),
+        "text",
+      );
+      const { proposals } = readExtractionPayloads(
+        payload.textBytes,
+        payload.suggestionsBytes,
+        payload.metadata,
+      );
+      expect(proposals).toHaveLength(terms.length);
+
+      const { hit, review } = reviewedPage(6);
+      const excerpt = {
+        ...hit,
+        source: { ...hit.source, end: pageText.length },
+        snippet: "Party",
+      };
+      const key = new Uint8Array(32).fill(7);
+      const { documentId, versionId } = excerpt.source;
+      const contexts = terms.map(({ correct }, proposalIndex) => ({
+        companyId: scope.companyId,
+        documentId,
+        versionId,
+        purpose: "decision" as const,
+        action: correct ? ("correct" as const) : ("confirm" as const),
+        actorId: scope.userId,
+        decisionId: id(6000 + proposalIndex),
+        proposalIndex,
+      }));
+      try {
+        const decisions = contexts.map((context, index) => {
+          const { action, actorId, decisionId, proposalIndex } = context;
+          const submission =
+            action === "confirm"
+              ? { action }
+              : { action, correction: terms[index].expected };
+          const sealed = sealTermDecisionPayload(
+            key,
+            context,
+            proposals,
+            submission,
+          );
+          const { reviewedValue } = openTermDecisionPayload(
+            key,
+            context,
+            proposals,
+            sealed,
+          );
+          if (reviewedValue === null) {
+            throw new Error("Expected a reviewed value");
+          }
+          return {
+            action,
+            actorId,
+            decisionId,
+            proposalIndex,
+            reviewedValue,
+            createdAt: review.decisions[0].createdAt,
+          };
+        });
+        const audited = {
+          ...review,
+          pageText,
+          proposalCount: proposals.length,
+          proposals: [...proposals],
+          decisions,
+        };
+        const read = await readVault(
+          request,
+          [{ hit: excerpt, review: audited }],
+          [excerpt],
+          "Party",
+        );
+        const vault = projectRead(output, read);
+        expect(vault.original[0].quote).toBe(pageText);
+        expect(vault.reviewed).toMatchObject(
+          proposals.map(({ field, source }, index) => ({
+            ...source,
+            field,
+            action: decisions[index].action,
+            reviewedValue: terms[index].expected,
+          })),
+        );
+        await roundTrip(request, vaultEvent(output, vault));
+
+        for (const [index, { denied = [] }] of terms.entries()) {
+          for (const reviewedValue of denied) {
+            expect(() =>
+              sealTermDecisionPayload(key, contexts[index], proposals, {
+                action: "correct",
+                correction: reviewedValue,
+              }),
+            ).toThrow(TermDecisionPayloadError);
+            const invalid = {
+              ...vault,
+              reviewed: vault.reviewed.map((term, position) =>
+                position === index ? { ...term, reviewedValue } : term,
+              ),
+            };
+            expect(projectVaultWireEvidence(invalid)).toBeUndefined();
+            await rejectFrame(request, vaultEvent(output, invalid));
+          }
+        }
+      } finally {
+        key.fill(0);
       }
     });
 
