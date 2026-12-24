@@ -18,7 +18,7 @@ type Bound<Method> = Method extends (
 
 export type BoundAgentJournal = {
   [Name in Operation]: Bound<InteractiveJournal[Name]>;
-};
+} & { check?: () => void };
 
 type Activity = { signal: AbortSignal; check: () => void };
 type Recovery = Awaited<ReturnType<BoundAgentJournal["recover"]>>;
@@ -116,6 +116,7 @@ export function createCheckpointJournal(
       if (cancellation.aborted) throw new AgentJournalError("cancelled");
       if (timeout.aborted || performance.now() >= deadline)
         throw new AgentJournalError("timeout");
+      journal.check?.();
     };
     check();
     const result = await work({ signal, check });

@@ -9,9 +9,10 @@ import { createAgentInvocationGuard } from "../invocations/index.ts";
 import {
   createAgentJournal,
   type AgentJournalSession,
+  type JournalKeyOptions,
+  maxPlaintextBytes,
 } from "../journal/index.ts";
-import { createLeasedAgentJournal } from "../journal/leased.ts";
-import type { AgentJournalRow } from "../journal/schema.ts";
+import { sequenceBytes, type AgentJournalRow } from "../journal/schema.ts";
 import { createLeasedCheckpointStorage } from "./leased.ts";
 import type { RunInvocationOwnership } from "./invoke.ts";
 
@@ -90,6 +91,7 @@ function send(response: ServerResponse, value: unknown) {
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const close of cleanups.splice(0)) await close();
   vi.unstubAllEnvs();
 });
@@ -123,7 +125,9 @@ async function fixture(kind: JobKind = "compliance_sweep") {
   cleanups.push(async () => {
     key.fill(0);
   });
-  const readWrappedCompanyKey = vi.fn(async (): Promise<unknown> => wrapped);
+  const readWrappedCompanyKey = vi.fn<
+    JournalKeyOptions["readWrappedCompanyKey"]
+  >(async () => wrapped);
   const rows: AgentJournalRow[] = [];
   const appends: AgentJournalRow[] = [];
   const operations: string[] = [];
@@ -516,6 +520,92 @@ it("enforces checkpoint and output capacity against the authenticated prefix", a
   expect(f.appends).toHaveLength(0);
 });
 
+it("bounds audit appends by event count and preserves exact retries", async () => {
+  const f = await fixture();
+  for (let index = 0; index < 255; index++) f.add("tool-result", "audit");
+  await f.own(async ({ history }) => {
+    const event = await history.prepare(
+      { sequence: 256, purpose: "tool-result" },
+      Buffer.alloc(0),
+      f.signal,
+    );
+    const receipt = await history.append(event, f.signal);
+    await expect(history.append(event, f.signal)).resolves.toEqual(receipt);
+
+    const changed = await history.prepare(
+      { sequence: 256, purpose: "tool-result" },
+      Buffer.alloc(0),
+      f.signal,
+    );
+    await expect(history.append(changed, f.signal)).rejects.toMatchObject({
+      code: "unavailable",
+    });
+
+    const excess = await history.prepare(
+      { sequence: 257, purpose: "tool-result" },
+      Buffer.alloc(0),
+      f.signal,
+    );
+    await expect(history.append(excess, f.signal)).rejects.toMatchObject({
+      code: "unavailable",
+    });
+  });
+  expect(f.rows).toHaveLength(256);
+  expect(f.appends).toHaveLength(2);
+  expect(f.appends[1]).toEqual(f.appends[0]);
+}, 15_000);
+
+it("reserves ciphertext space before dispatching an audit append", async () => {
+  const f = await fixture();
+  const bytes = Buffer.alloc(maxPlaintextBytes);
+  for (let index = 0; index < 5; index++) f.add("tool-result", bytes);
+  f.add("tool-result", bytes.subarray(4));
+  await f.own(async ({ history }) => {
+    const event = await history.prepare(
+      { sequence: 7, purpose: "tool-result" },
+      Buffer.alloc(4 * 1024),
+      f.signal,
+    );
+    const ciphertextLimit = 64 * 1024 * 1024;
+    const used = f.rows.reduce(
+      (total, { envelope }) => total + envelope.ciphertext.length,
+      0,
+    );
+    expect(used).toBeLessThanOrEqual(ciphertextLimit);
+    expect(used + event.envelope.ciphertext.length).toBeGreaterThan(
+      ciphertextLimit,
+    );
+    await expect(history.append(event, f.signal)).rejects.toMatchObject({
+      code: "unavailable",
+    });
+  });
+  expect(f.appends).toHaveLength(0);
+}, 15_000);
+
+it("routes checkpoint and output writes through record limits", async () => {
+  const f = await fixture();
+  await f.own(async ({ history, journal, outputJournal }) => {
+    const audit = await history.prepare(
+      { sequence: 1, purpose: "tool-result" },
+      Buffer.alloc(0),
+      f.signal,
+    );
+    for (const purpose of ["checkpoint", "output"] as const) {
+      const event = { sequence: 1, purpose };
+      await expect(
+        history.prepare(event, Buffer.alloc(0), f.signal),
+      ).rejects.toMatchObject({ code: "invalid" });
+      await expect(
+        history.append({ ...audit, purpose }, f.signal),
+      ).rejects.toMatchObject({ code: "invalid" });
+    }
+    expect(f.appends).toHaveLength(0);
+    await journal.append(0, "checkpoint");
+    await outputJournal.append(1, "output");
+  });
+  expect(f.rows.map(({ purpose }) => purpose)).toEqual(["checkpoint", "output"]);
+});
+
 it("limits the response body before decoding a leased history page", async () => {
   const f = await fixture();
   f.add("tool-result", "x".repeat(2_048));
@@ -552,7 +642,7 @@ it("rechecks changed grant and cancellation after async key lookup", async () =>
       return f.wrapped;
     });
     const prepared = history.prepare(
-      { sequence: 2, purpose: "checkpoint" },
+      { sequence: 2, purpose: "tool-result" },
       Buffer.alloc(0),
       controller.signal,
     );
@@ -560,6 +650,100 @@ it("rechecks changed grant and cancellation after async key lookup", async () =>
   });
   expect(f.appends).toHaveLength(0);
 });
+
+it("rejects prepare when frame cleanup crosses the owner deadline", async () => {
+  const f = await fixture();
+  f.db.state.durationMs = 5_000;
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const fill = Buffer.prototype.fill;
+  const bytes = Buffer.from("synthetic audit frame");
+  let clearedFrame: Buffer | undefined;
+  let checkedInsideOwner = false;
+  vi.spyOn(Buffer.prototype, "fill").mockImplementation(function (
+    this: Buffer,
+    ...args
+  ) {
+    const isFrame =
+      this.length === sequenceBytes + bytes.length &&
+      this.readUInt32BE(0) === 1 &&
+      this.subarray(sequenceBytes).equals(bytes);
+    Reflect.apply(fill, this, args);
+    if (isFrame) {
+      clearedFrame = Buffer.from(this);
+      clock.mockReturnValue(5_001);
+    }
+    return this;
+  });
+
+  const result = f.own(async ({ history }) => {
+    await expect(
+      history.prepare({ sequence: 1, purpose: "input" }, bytes, f.signal),
+    ).rejects.toMatchObject({ code: "cancelled" });
+    checkedInsideOwner = true;
+  });
+  await expect(result).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+  expect(checkedInsideOwner).toBe(true);
+  expect(clearedFrame).toEqual(Buffer.alloc(sequenceBytes + bytes.length));
+});
+
+it.each(["append", "confirm", "prepare", "read", "recover"] as const)(
+  "withholds leased %s results when cleanup crosses the owner deadline",
+  async (method) => {
+    const f = await fixture();
+    const guard = f.worker();
+    f.db.state.durationMs = 5_000;
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    let checkedInsideOwner = false;
+    const result = guard.job(f.claim, f.signal, async (owner) => {
+      const { history } = createLeasedCheckpointStorage(
+        guard,
+        owner,
+        f.options,
+      );
+      const bytes = Buffer.from("synthetic audit");
+      const committed = await history.prepare(
+        { sequence: 1, purpose: "input" },
+        bytes,
+        f.signal,
+      );
+      await history.append(committed, f.signal);
+      const next = await history.prepare(
+        { sequence: 2, purpose: "tool-result" },
+        bytes,
+        f.signal,
+      );
+
+      let operationSignal: AbortSignal | undefined;
+      f.options.readWrappedCompanyKey.mockImplementation(
+        async (_companyId, signal) => {
+          operationSignal = signal;
+          return f.wrapped;
+        },
+      );
+      const remove = AbortSignal.prototype.removeEventListener;
+      const removeSpy = vi.spyOn(AbortSignal.prototype, "removeEventListener");
+      removeSpy.mockImplementation(function (this: AbortSignal, ...args) {
+        Reflect.apply(remove, this, args);
+        if (this === operationSignal) clock.mockReturnValue(5_001);
+      });
+      const { sequence, payloadId, purpose } = committed;
+      const operations = {
+        append: () => history.append(next, f.signal),
+        confirm: () => history.confirm(committed, f.signal),
+        prepare: () =>
+          history.prepare({ sequence: 2, purpose }, bytes, f.signal),
+        read: () => history.read([{ sequence, payloadId, purpose }], f.signal),
+        recover: () => history.recover(f.signal),
+      };
+      await expect(operations[method]()).rejects.toMatchObject({
+        code: "cancelled",
+      });
+      checkedInsideOwner = true;
+    });
+    await expect(result).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+    expect(checkedInsideOwner).toBe(true);
+  },
+);
 
 it("fails closed when the lease becomes stale during a key lookup", async () => {
   const f = await fixture();
@@ -579,18 +763,16 @@ it("rejects interactive, copied and released ownership", async () => {
   const guard = f.worker();
   let leased: Storage | undefined;
   await guard.interactive(session, f.signal, async (owner) => {
-    expect(() => createLeasedAgentJournal(guard, owner, f.options)).toThrow(
-      "AGENT_INVOCATION_UNAVAILABLE",
-    );
+    const bind = () => createLeasedCheckpointStorage(guard, owner, f.options);
+    expect(bind).toThrow("AGENT_INVOCATION_UNAVAILABLE");
   });
   await guard.job(f.claim, f.signal, async (owner) => {
     const copied: RunInvocationOwnership = { ...owner };
-    expect(() => createLeasedAgentJournal(guard, copied, f.options)).toThrow(
-      "AGENT_INVOCATION_UNAVAILABLE",
-    );
+    const bind = () => createLeasedCheckpointStorage(guard, copied, f.options);
+    expect(bind).toThrow("AGENT_INVOCATION_UNAVAILABLE");
     const otherGuard = f.worker();
     const bindToOtherGuard = () =>
-      createLeasedAgentJournal(otherGuard, owner, f.options);
+      createLeasedCheckpointStorage(otherGuard, owner, f.options);
     expect(bindToOtherGuard).toThrow("AGENT_INVOCATION_UNAVAILABLE");
     leased = createLeasedCheckpointStorage(guard, owner, f.options);
   });

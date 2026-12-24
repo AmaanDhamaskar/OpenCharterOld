@@ -83,6 +83,7 @@ type VerifiedBinding = {
   companyId: string;
   runId: string;
   actorId?: string;
+  committedHead?: number;
   check(): void;
   verifyKeyAccess?(): Promise<void>;
   confirmDescriptor?(event: AgentJournalReference): Promise<void>;
@@ -404,6 +405,87 @@ export function createJournalOperations<Binding>(
     return receipt;
   }
 
+  async function recoverBound(
+    session: VerifiedBinding,
+    activity: Activity,
+    reservedCiphertextChars?: number,
+    expectedHead?: number,
+  ) {
+    let remainingCiphertextChars =
+      maxRecoveryCiphertextChars - (reservedCiphertextChars ?? 0);
+    let page = await readManifest(
+      session,
+      0,
+      expectedHead ?? null,
+      maxPageSize,
+      activity,
+    );
+    const head = page.through_sequence;
+    if (reservedCiphertextChars !== undefined && head >= maxRecoveryEvents) {
+      throw new Error();
+    }
+    const references: AgentJournalReference[] = [];
+    const payloads = new Set<string>();
+
+    while (page.entries.length > 0) {
+      const expected = page.entries.map(
+        ({ sequence, payload_id: payloadId, purpose }) => ({
+          sequence,
+          payloadId,
+          purpose,
+        }),
+      );
+      for (const { payloadId } of expected) {
+        if (payloads.has(payloadId)) throw new Error();
+        payloads.add(payloadId);
+      }
+
+      const { rows, bodyBytes } = await readExact(
+        session,
+        expected,
+        activity,
+        remainingCiphertextChars,
+      );
+      const pageCiphertextChars = rows.reduce(
+        (total, { envelope }) => total + envelope.ciphertext.length,
+        0,
+      );
+      remainingCiphertextChars -= pageCiphertextChars;
+      if (
+        remainingCiphertextChars < 0 ||
+        bodyBytes - pageCiphertextChars > rows.length * rowOverheadBytes
+      ) {
+        throw new Error();
+      }
+
+      await withKey(session, activity, (key) => {
+        for (const [index, { envelope }] of rows.entries()) {
+          session.check();
+          openEvent(key, session, expected[index], envelope).fill(0);
+        }
+      });
+      session.check();
+      references.push(...expected);
+
+      if (page.next_after_sequence === null) break;
+      page = await readManifest(
+        session,
+        page.next_after_sequence,
+        head,
+        maxPageSize,
+        activity,
+      );
+    }
+
+    const final = await readManifest(session, head, head, 1, activity);
+    session.check();
+    return {
+      committedLastSequence: head,
+      runStatus: final.run_status,
+      references,
+    };
+  }
+
   return {
     prepare(
       input: Binding,
@@ -465,6 +547,23 @@ export function createJournalOperations<Binding>(
           openEvent(key, session, event, event.envelope).fill(0);
         });
         session.check();
+        const { committedHead } = session;
+        if (committedHead !== undefined) {
+          if (event.sequence <= committedHead) {
+            // Prove this exact seal already occupies the space it would use.
+            await confirm(session, event, activity);
+          } else {
+            if (event.sequence !== committedHead + 1) throw new Error();
+            await recoverBound(
+              session,
+              activity,
+              event.envelope.ciphertext.length,
+              committedHead,
+            );
+            // T55 rejects a competing append to this next sequence.
+          }
+          session.check();
+        }
         const { rows } = await session.request(
           {
             operation: "append",
@@ -509,7 +608,7 @@ export function createJournalOperations<Binding>(
 
     recover(input: Binding, signal: AbortSignal, nextPlaintextBytes?: number) {
       return run(signal, async (activity) => {
-        let remainingCiphertextChars = maxRecoveryCiphertextChars;
+        let reservedCiphertextChars: number | undefined;
         if (nextPlaintextBytes !== undefined) {
           if (
             !Number.isInteger(nextPlaintextBytes) ||
@@ -519,76 +618,12 @@ export function createJournalOperations<Binding>(
             throw new AgentJournalError("invalid");
           }
           // The prospective event also carries the authenticated sequence prefix.
-          remainingCiphertextChars -= Math.ceil(
+          reservedCiphertextChars = Math.ceil(
             ((nextPlaintextBytes + sequenceBytes) * 4) / 3,
           );
         }
         const session = await resolve(input, activity);
-        let page = await readManifest(session, 0, null, maxPageSize, activity);
-        const head = page.through_sequence;
-        if (nextPlaintextBytes !== undefined && head >= maxRecoveryEvents) {
-          throw new Error();
-        }
-        const references: AgentJournalReference[] = [];
-        const payloads = new Set<string>();
-
-        while (page.entries.length > 0) {
-          const expected = page.entries.map(
-            ({ sequence, payload_id: payloadId, purpose }) => ({
-              sequence,
-              payloadId,
-              purpose,
-            }),
-          );
-          for (const { payloadId } of expected) {
-            if (payloads.has(payloadId)) throw new Error();
-            payloads.add(payloadId);
-          }
-
-          const { rows, bodyBytes } = await readExact(
-            session,
-            expected,
-            activity,
-            remainingCiphertextChars,
-          );
-          const pageCiphertextChars = rows.reduce(
-            (total, { envelope }) => total + envelope.ciphertext.length,
-            0,
-          );
-          remainingCiphertextChars -= pageCiphertextChars;
-          if (
-            remainingCiphertextChars < 0 ||
-            bodyBytes - pageCiphertextChars > rows.length * rowOverheadBytes
-          ) {
-            throw new Error();
-          }
-
-          await withKey(session, activity, (key) => {
-            for (const [index, { envelope }] of rows.entries()) {
-              session.check();
-              openEvent(key, session, expected[index], envelope).fill(0);
-            }
-          });
-          session.check();
-          references.push(...expected);
-
-          if (page.next_after_sequence === null) break;
-          page = await readManifest(
-            session,
-            page.next_after_sequence,
-            head,
-            maxPageSize,
-            activity,
-          );
-        }
-
-        const final = await readManifest(session, head, head, 1, activity);
-        session.check();
-        return {
-          committedLastSequence: head,
-          runStatus: final.run_status,
-          references,
-        };
+        return recoverBound(session, activity, reservedCiphertextChars);
       });
     },
 

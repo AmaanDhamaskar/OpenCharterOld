@@ -35,11 +35,17 @@ unchanged. A lost response after commit is resolved by confirming that
 exact event. If the invocation ends, recover the ordered journal with a
 fresh verified owner before deciding whether another write is needed.
 
-The private `history` handle provides the underlying binary recovery and
-confirmed write operations for trusted audit producers. Keep its prepared
-envelopes and plaintext out of graph state. The worker clears its temporary
-plaintext and unwrapped company keys. A caller who directly supplies or
-receives a plaintext buffer owns and clears that buffer.
+The private `history` handle provides binary recovery and confirmed writes
+for trusted sweep audit producers using the `input`, `tool-request` and
+`tool-result` purposes. Use the record adapters for checkpoint and output
+writes so both views stay within their record and UTF-8 limits. Every new
+event reserves space under the shared recovery limits before dispatch.
+Exact retries prove the committed seal and use its existing space.
+
+Keep prepared envelopes and plaintext out of graph state. The worker clears
+temporary plaintext and unwrapped company keys, and checks the owner's
+monotonic deadline after cleanup before releasing a result. Callers clear
+the plaintext buffers they supply or receive.
 
 ## Configuration and verification
 
