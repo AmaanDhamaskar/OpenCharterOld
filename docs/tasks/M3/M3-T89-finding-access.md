@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T89-finding-access |
 | Base | milestone/M3 |
 | Depends on | T32 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Split human access from T32 service writes. Keep migrations ordered before T55.
 
 - in_progress — Migration 04810. Verify T32 source_fact_version separately from material version. Keep current and eligible evidence scoped through listing and exact dismissal. Include guest, operator and tenant isolation, cursor and stale state tests.
+
+- in_review — PR #314 at 8b4ce2d. Hosted run 51580728009 passed. Independent review assigned. Check exact current source eligibility, roles, retries and audit. T90 owns multi-transaction race coverage.
