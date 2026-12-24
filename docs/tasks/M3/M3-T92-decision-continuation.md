@@ -16,7 +16,7 @@ Connect the encrypted graph to a background decision job without using an intera
 
 ## Scope
 
-Private apps/worker/src/agent/resume, targeted tests and docs/decision-continuation.md. No new effect path, polling, migration or web route.
+Private apps/worker/src/agent/resume, the shared decision lineage read in apps/worker/src/agent/jobs and invocations, targeted tests and docs/decision-continuation.md. No new effect path, polling, migration or web route.
 
 ## May touch
 
@@ -62,3 +62,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #346 at d149add. Hosted run 51686736052 passed. Independent review assigned. Round 2 checks approval task identity, terminal graph state and expiry between the two resolution reads.
 
 - changes_requested — Round 2 on PR #346. Graph checks resolved. The initial T58 lineage read still misses expiry between T68 and T101.
+
+- changes_requested — Fix 2 assigned at d149add. Handle the approved-to-expired transition in the shared owner-bound read, including the first call before T92. Test that expiry is durable with no effect. Keep all other mismatches denied.
