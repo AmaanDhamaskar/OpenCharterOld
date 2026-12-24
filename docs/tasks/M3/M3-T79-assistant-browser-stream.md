@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T79-assistant-browser-stream |
 | Base | milestone/M3 |
 | Depends on | T39 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #302 at ae1006f. Hosted run 51543895066 passed. Independent review assigned. Round 1 covers the T39 event schema extraction, authorization callback, stream integrity and private field exclusion.
 
 - in_review — APPROVE. Hosted run 51543895066 passed. Round 1 approved. Projected events omit private authority and require clean EOF and final authorization. T42 should exercise cancellation while an already buffered final frame awaits EOF.
+
+- done — PR #302 squash-merged at 27ba26c. Round 1 approved. Projected events omit private authority and require clean EOF and final authorization. T42 should exercise cancellation while an already buffered final frame awaits EOF.
