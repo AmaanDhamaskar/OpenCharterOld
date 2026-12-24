@@ -11,16 +11,18 @@ const financingModule = new URL(
   import.meta.url,
 );
 
+type FinancingModule = {
+  interpretFinancingQuestion(question: string): Promise<unknown>;
+};
+
 export async function interpretFinancingOffline(
   question: string,
   signal: AbortSignal,
 ): Promise<unknown> {
   signal.throwIfAborted();
-  const { interpretFinancingQuestion }: {
-    interpretFinancingQuestion(input: string): Promise<unknown>;
-  } = await import(financingModule.href);
+  const offline: FinancingModule = await import(financingModule.href);
   signal.throwIfAborted();
-  const result = await interpretFinancingQuestion(question);
+  const result = await offline.interpretFinancingQuestion(question);
   signal.throwIfAborted();
   return result;
 }
