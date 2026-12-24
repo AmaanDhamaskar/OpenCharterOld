@@ -75,6 +75,9 @@ jobs:
       - name: Test concurrent run invocations and expiry
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --invocations
+      - name: Test concurrent decision settlement
+        timeout-minutes: 4
+        run: bash scripts/db/agent_run_authority_race.sh --decision-settlement
       - name: Test concurrent sweep dispatch and authority changes
         timeout-minutes: 4
         run: bash scripts/db/agent_run_authority_race.sh --sweeps

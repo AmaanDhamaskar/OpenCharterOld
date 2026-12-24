@@ -44,18 +44,43 @@ inside the private worker transport.
 
 ## Settle the current job
 
-When the current outcome is durable, reread lineage under the same live ownership before
-settlement. If `has_remaining_decision_work` is true, release the invocation through T77 and
-complete only the current job through T30. The run remains available when the other job arrives,
-regardless of claim order. A false value describes the locked database snapshot. T92 must also
-verify the required graph and journal outcomes before requesting terminal success. T77 still
-denies new invocations on terminal runs, and T68 retains receipt recovery on succeeded runs.
+Verify the durable graph and journal result before calling the service-only
+`settle_agent_decision_job` RPC from migration 05150. Use the same eight binding parameters
+as the lineage read, followed by `p_outcome`. Request `intermediate` when lineage reports
+remaining work, or `succeeded` when the verified result can finish the run. The database
+rechecks the same claim, action, decision, grants and fence under the run lock. An approval
+must have a committed execution receipt or have expired before it can be settled.
 
-This read makes no queue, journal or effect writes. A bad or expired binding or ineligible
-evidence yields an unavailable result. Recover only under a new valid claim and invocation.
+For `intermediate`, the RPC releases T77 ownership and completes this T30 job in one
+transaction. Separate calls leave an interval in which a sibling can acquire ownership and
+still see the first job as unfinished. With atomic settlement, a sibling can acquire the run
+after commit and see the first job complete. For `succeeded`, the RPC uses T77 to finish the
+run and its current job in one transaction when no sibling job or eligible undecided action
+remains. T77 continues to deny ownership on terminal runs. T68 can recover receipts already
+committed on succeeded runs.
+
+A stale outcome is rejected with SQLSTATE `55000` before either write. Reread the exact
+lineage under live ownership and verify the durable result required by the fresh outcome
+before retrying. A lost reply can leave the job complete and the invocation released.
+Repeating the old call then fails its lease check. Retries must use verified state and a
+current owner.
+
+T30 cancellation of a sibling decision job shares the settlement run lock, including when
+the sibling's reviewer loses authority. If cancellation commits first, settlement reads the
+sibling as cancelled and excludes it from remaining work.
+
+An undecided replacement that expires without a human decision produces no decision job.
+The locked lineage read excludes replacements that have already expired. A replacement can
+also expire after that read, including before an intermediate settlement commits. If there is
+no sibling, no worker wakes up to finish the run. The run stays active for separate
+reconciliation, without a synthetic approval, rejection, receipt or journal entry. An expired
+job lease or invocation fence requires a fresh, authorized claim and owner before settlement.
+
 No environment variables, dependencies or licences change. The repository uses AGPL-3.0-or-later.
-Run the rollback fixtures through `pnpm test:db` on isolated Supabase.
+Run the rollback fixtures through `pnpm test:db` on isolated Supabase and run
+`bash scripts/db/agent_run_authority_race.sh --decision-settlement` for separate connections.
 
-[Migration](../supabase/migrations/20261201004910_agent_decision_lineage.sql) ·
+[Lineage migration](../supabase/migrations/20261201004910_agent_decision_lineage.sql) ·
+[Settlement migration](../supabase/migrations/20261201005150_agent_decision_settlement.sql) ·
 [Rollback tests](../supabase/tests/agent_decision_lineage.sql) ·
 [Job history](agent-job-history.md) · [Invocation ownership](agent-invocations.md)
