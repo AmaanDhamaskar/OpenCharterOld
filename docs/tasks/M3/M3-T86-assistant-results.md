@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T86-assistant-results |
 | Base | milestone/M3 |
 | Depends on | T39, T79 |
@@ -75,3 +75,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 5 on PR #335. Two distinct share classes can have canonically equivalent Unicode IDs. The reporting basis must distinguish them.
 
 - changes_requested — Rewritten task fix 2 assigned at 99c93d2. Use one exact representation for every non-ASCII identifier, such as ordered code points, keeping normal printable ASCII labels and prior fixes. Avoid normalization. Test both classes in the same T79 evidence and the reporting basis with exact locators.
+
+- in_review — PR #335 at 84e334e. Hosted run 51666365120 passed. Independent review assigned. Round 6 verifies canonical Unicode variants in the same set of citations and exact basis labels.
