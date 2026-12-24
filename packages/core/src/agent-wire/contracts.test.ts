@@ -898,7 +898,15 @@ describe.each(["answer", "record_summary"] as const)(
         { ...vault, reviewed: [{ ...reviewed, title: " " + title }] },
         {
           ...vault,
-          reviewed: [{ ...reviewed, quote: title, start: 0, end: 1 }],
+          reviewed: [
+            {
+              ...reviewed,
+              action: "correct" as const,
+              quote: title,
+              start: 0,
+              end: 1,
+            },
+          ],
         },
         { original: [{ ...original, quote: title, end: 1 }], reviewed: [] },
       ]) {
@@ -916,6 +924,7 @@ describe.each(["answer", "record_summary"] as const)(
       const { hit, review } = reviewedPage(6);
       const title = "🦉".repeat(255);
       const quote = "🦉".repeat(255) + "AB";
+      const reviewedValue = "🦉".repeat(255) + "CD";
       const page = 256;
       const end = 65_536;
       const start = end - 2_048;
@@ -939,7 +948,9 @@ describe.each(["answer", "record_summary"] as const)(
             source: { page, start, end: start + quote.length, quote },
           },
         ],
-        decisions: [{ ...review.decisions[0], reviewedValue: quote }],
+        decisions: [
+          { ...review.decisions[0], action: "correct", reviewedValue },
+        ],
       };
       const read = await readVault(
         request,
@@ -952,6 +963,7 @@ describe.each(["answer", "record_summary"] as const)(
       const [reviewed] = vault.reviewed;
       expect(original).toMatchObject({ title, page, start, end });
       expect(original.quote).toHaveLength(2_048);
+      expect(reviewed).toMatchObject({ action: "correct", reviewedValue });
       expect(reviewed.quote).toHaveLength(512);
       expect(reviewed.reviewedValue).toHaveLength(512);
       await roundTrip(request, vaultEvent(output, vault));
