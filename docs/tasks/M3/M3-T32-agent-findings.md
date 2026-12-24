@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T32-agent-findings |
 | Base | milestone/M3 |
-| Depends on | T31, T72 |
+| Depends on | T31, T72, T33, T34 |
 | Requirements | AG-3, AG-4, AG-9, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Keep each actionable set of facts in one workspace finding, retaining dismissals
 
 ## Scope
 
-Migration 04800, database tests and docs/agent-findings.md. Storage and scoped operations only. No detector or presentation implementation.
+Migration 04800, database tests and docs/agent-findings.md. Storage and service-only deduplication, filing and receipt lookup only. No detector or presentation implementation.
 
 ## May touch
 
@@ -28,8 +28,8 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
-- [ ] Bind typed workspace, source fact identity and version, run and evidence to a stable finding. Persist deadline where known, severity and safe proposed step. Keep wording, timestamps and model output out of material identity. Verify scoped, current and nonprivileged source access before returning evidence. Bound listing, use stable pagination and audit changes.
-- [ ] Prove RLS for every role and operation, duplicate and concurrent upserts, unchanged facts after dismissal, changed facts, race with dismissal, historical backfill, wrong workspace and withdrawn evidence. Only authorized users can dismiss. A sweep cannot approve or complete any action.
+- [ ] Bind the exact active sweep job, lease, grant, enrollment, run, typed workspace, current source fact identity and version and eligible evidence to a stable finding. Support T33 and T34. Store severity, deadline where known and a safe proposed step. Keep wording, timestamps and model output out of material identity. Reject withdrawn, stale, privileged and out-of-scope evidence.
+- [ ] Provide narrow worker deduplication and filing operations with independently verifiable receipts. Audit changes. Exercise duplicate upserts, preserved exact dismissals, material changes, historical backfill, wrong tenant or workspace, lost authority and every role and operation under RLS. Use isolated test fixtures for preexisting dismissals. No public access or path to approve or complete actions.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
 - [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
 
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Give inboxes stable, source-backed rows.
 
 - todo — Also depends on M3-T72. Separate event handling from periodic ticks and keep all target metadata tenant-scoped.
+
+- todo — T32 owns storage and service writes. T89 owns listing and dismissal. T90 exercises the concurrency cases.

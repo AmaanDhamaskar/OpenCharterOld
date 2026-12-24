@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T46-finding-inbox |
 | Base | milestone/M3 |
-| Depends on | T32, T35, T37, T38, T45 |
+| Depends on | T32, T35, T37, T38, T45, T89 |
 | Requirements | AG-3, AG-4, AG-9, ROLE-4 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Expose sweep output without turning suggestions into actions.
+
+- todo — Also depends on M3-T89. Use T89 for authorized pages and exact dismissal.
