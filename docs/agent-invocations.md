@@ -16,10 +16,11 @@ Existing reads, encrypted history and T30 and T68 operations continue to use the
    `acquire_agent_invocation`. A successful response contains the company, run, optional job,
    database-issued `invocation_id` and absolute `expires_at`. A retry with the same fence and
    authority can recover the same still-active acquisition. That retry cannot extend its deadline.
-3. Call `verify_agent_invocation` in a separate request before graph dispatch. Supply the
-   returned ID, the fence and the same authority. Confirm the company, run, job, ID and deadline.
-   Recheck at sensitive boundaries, stop on lost authority or an elapsed deadline, and cancel
-   in-flight work within that deadline. An expired slot can be replaced with a new invocation ID.
+3. Call `verify_agent_invocation_timed` in a separate request before graph dispatch. Supply the
+   returned ID, the fence and the same authority. Confirm the company, run, job, ID and deadline
+   and calculate the remaining time as described below. Recheck at sensitive boundaries, stop on
+   lost authority or an elapsed deadline, and cancel in-flight work within that deadline. An
+   expired slot can be replaced with a new invocation ID.
 4. Use `release_agent_invocation` when work pauses at a durable checkpoint or needs a retry.
    The run stays running and its journal stays available through the existing authorization paths.
    Settle a background job through T30 after releasing the invocation. Use
@@ -30,6 +31,28 @@ Existing reads, encrypted history and T30 and T68 operations continue to use the
    decision job on the run is queued or leased, including a lease awaiting expiry recovery.
    Release the invocation and use T30 to settle its job so the other continuation can recover.
    Use release for an intermediate action decision when the same run still has work.
+
+## Worker deadlines
+
+Migration 04670 adds the service-only `verify_agent_invocation_timed` RPC. It accepts the same
+arguments as `verify_agent_invocation` and returns the same ownership fields plus `server_now`,
+a PostgreSQL `clock_timestamp()` sample taken after the ownership and authority checks. If
+`expires_at` has elapsed by that sample, the RPC fails with SQLSTATE `P0002`. Workers that need
+only ownership verification can still call `verify_agent_invocation` for the original reply.
+
+T78 should record a monotonic time immediately before sending each verification request. After
+validating the ownership fields, parse `expires_at` and `server_now` as finite timestamps with
+explicit offsets and retain their fractional precision. Subtract `server_now` from `expires_at`
+and round the duration down to the timer's resolution. For millisecond timestamps converted
+before subtraction, round the expiry down and the sample up. Reject malformed timestamps,
+nonpositive durations and any cutoff already reached when the reply arrives.
+
+Add the duration to the monotonic time recorded before sending. That anchor charges both
+outbound and return network delay against the remaining lifetime and avoids dependence on the
+worker's wall clock. The verified `expires_at` incorporates any earlier Auth session or job
+lease cutoff. Apply any earlier verified access token or request deadline as well. On recheck,
+keep the earlier of the existing monotonic deadline and the new cutoff for the same invocation.
+A later sample cannot extend the worker deadline.
 
 ## Authority and recovery
 
@@ -57,9 +80,10 @@ T68 still resolves the exact decision and enforces approval before an effect. It
 receipt recovery works on a succeeded run. T77 rejects new graph invocations for terminal
 runs, and its state updates leave journal entries, decisions and receipts intact.
 
-The migration adds no configuration keys or dependencies. Code uses the repository's
+The invocation migrations add no configuration keys or dependencies. Code uses the repository's
 AGPL-3.0-or-later licence. Run the rollback suite on isolated local Supabase with `pnpm test:db`.
 The hosted job also runs the separate-connection tests in a disposable PostgreSQL instance.
-[Migration](../supabase/migrations/20261201004651_agent_run_invocations.sql) ·
+[Ownership migration](../supabase/migrations/20261201004651_agent_run_invocations.sql) ·
+[Timing migration](../supabase/migrations/20261201004670_agent_invocation_server_time.sql) ·
 [Rollback tests](../supabase/tests/agent_run_invocations.sql) ·
 [T30 queue](decisions/0021-agent-queue.md) · [T68 decision jobs](agent-decision-jobs.md)

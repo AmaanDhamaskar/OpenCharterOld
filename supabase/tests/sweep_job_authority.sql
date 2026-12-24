@@ -179,6 +179,10 @@ begin
     home, equity.run_id, fence, equity.job_id, equity_token), 'P0002', 'pause denies acquisition under a live lease');
   perform pg_temp.sweep_job_denied(format('select public.verify_agent_invocation(%L, %L, %L, %L, null, %L, %L)',
     home, equity.run_id, invocation_id, fence, equity.job_id, equity_token), 'P0002', 'pause denies verification');
+  perform pg_temp.sweep_job_denied(
+    format('select public.verify_agent_invocation_timed(%L, %L, %L, %L, null, %L, %L)',
+      home, equity.run_id, invocation_id, fence, equity.job_id, equity_token), 'P0002',
+    'pause denies timed verification under a live lease');
   perform pg_temp.sweep_job_denied(format('select public.release_agent_invocation(%L, %L, %L, %L, null, %L, %L)',
     home, equity.run_id, invocation_id, fence, equity.job_id, equity_token), 'P0002', 'pause denies release');
   perform pg_temp.sweep_job_denied(format(
