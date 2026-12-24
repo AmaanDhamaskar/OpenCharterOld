@@ -18,7 +18,8 @@ export { ledgerByteLimit, rowLimit };
 export const pageSize = 50;
 export const factItemByteLimit = 12 * 1024 * 1024;
 
-const offset = z.int().min(0).max(rowLimit - 1);
+const maxOffset = rowLimit - 1;
+const offset = z.int().min(0).max(maxOffset);
 const revision = z.string().regex(/^[0-9a-f]{64}$/u);
 export const reviewMaterial = z.enum([
   "status",

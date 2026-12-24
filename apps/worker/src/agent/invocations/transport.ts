@@ -162,7 +162,11 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
     check: () => void,
   ): ReturnType<typeof readRows>;
   async function post(
-    call: InvocationCall | JobJournalCall | SweepBudgetCall | BoundSweepFactCall,
+    call:
+      | InvocationCall
+      | JobJournalCall
+      | SweepBudgetCall
+      | BoundSweepFactCall,
     signal: AbortSignal,
     check: () => void,
   ) {

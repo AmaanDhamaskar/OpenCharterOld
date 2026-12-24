@@ -1098,7 +1098,10 @@ it.each([
   f.journalRpc.mockImplementation((_path, args, response) => {
     const page = source.page(args);
     const continuation = page.offset === 50;
-    const probe = continuation && (args as { p_limit: number }).p_limit === 1;
+    const substituteTail =
+      failure === "substituted tail" &&
+      continuation &&
+      (args as { p_limit: number }).p_limit === 1;
     if (failure === "oversized") {
       response
         .writeHead(200, {
@@ -1149,7 +1152,7 @@ it.each([
         ...(failure === "bad offset" && { next_offset: 2 }),
         ...(failure === "truncated" &&
           page.offset === 0 && { next_offset: null, complete: true }),
-        ...(failure === "substituted tail" && probe && {
+        ...(substituteTail && {
           items: [{ ...page.items[0], sourceCitation: "Different source" }],
         }),
         ...(failure === "unknown field" && { lease_token: lease }),

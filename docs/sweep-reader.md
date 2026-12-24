@@ -61,6 +61,11 @@ database connection. Confirm status creates no content audit. The worker
 accepts an absent `Preference-Applied` header or one `tx=commit` value.
 Clear the opt-in before changing transaction settings or routing.
 
+Disposable CI exercises both production reader scopes through T84. The
+Equity probe checks the committed audit count independently for each
+material under the worker's normal preference and under a raw rollback
+preference.
+
 There are no new settings or dependencies. OpenCharter worker code uses
 AGPL-3.0-or-later. Node.js and the existing Zod dependency use MIT.
 
