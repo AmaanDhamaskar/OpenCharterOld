@@ -42,3 +42,30 @@ available for later authorized review even when the run or obligation changes. T
 runs automatically under `pnpm test:db`. This migration adds no configuration or dependencies and
 uses the repository's AGPL-3.0-or-later licence.
 [Database tests](../supabase/tests/agent_actions.sql)
+
+## Confirm a pending proposal for the initiating user
+
+Apply migration 05160 after [run registration verification](agent-run-authority.md#confirm-the-original-registration).
+Before releasing a T39 pending action, call `verify_agent_action_proposal` through the
+Supabase Data API with the original user's verified access token. Supply the trusted company,
+actor, membership ID and exact membership timestamp, original request and run IDs, and the
+candidate action ID. The JWT supplies the session. The call requires the original live session
+and a current admin, Compliance member or Compliance finance grant matching the run and
+proposal. It verifies a running interactive Compliance closure for that request.
+
+The RPC checks one database snapshot for a visible, unexpired, undecided original proposal.
+The manual obligation must still be open at the recorded revision. The recorded version must
+belong to the same nonprivileged Compliance document in the company. A newer version leaves
+the original pair eligible.
+
+The single-row result contains `action_id`, `effect`, `obligation_id`, `obligation_revision`,
+`evidence_document_id`, `evidence_document_version_id`, `proposed_at` and `expires_at`.
+Compare all fields to the T39 pending action before delivery. Compare UTC timestamps at full
+microsecond precision. Keep the timestamp strings and normalize their UTC spelling and
+fractional width for comparison. A JavaScript `Date` loses microseconds. Treat SQLSTATE
+`42501` as failed confirmation.
+
+Confirmation reads without creating a review, decision or approval. Its result describes the
+proposal at the time of the check. Review and execution use their existing authority checks.
+Migration 05160 uses the existing Supabase configuration and the repository's AGPL-3.0-or-later
+licence. It adds no dependencies. [Rollback tests](../supabase/tests/agent_proposal_confirmation.sql)
