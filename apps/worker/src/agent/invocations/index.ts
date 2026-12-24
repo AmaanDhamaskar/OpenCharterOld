@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { actionResolution } from "../actions/schema.ts";
+import { createActionTransport } from "../actions/transport.ts";
 import type { RunInvocationOwnership } from "../checkpoints/invoke.ts";
 import {
   claimsSchema,
@@ -8,6 +10,11 @@ import {
 } from "../journal/schema.ts";
 import { createJournalTransport } from "../journal/transport.ts";
 import { readClaims } from "../readers/compliance/transport.ts";
+import {
+  checkJobJournalReply,
+  jobJournalOperation,
+  type JobJournalRequest,
+} from "./job-journal.ts";
 import { createInvocationTransport, type RunStatus } from "./transport.ts";
 
 const invocationLimitMs = 120_000;
@@ -66,11 +73,19 @@ function unavailable() {
 }
 
 export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
+  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const anonKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const transport = createInvocationTransport(env);
   const journal = createJournalTransport(env);
-  if (!transport || !journal) return null;
+  const actions = createActionTransport(env);
+  if (!transport || !journal || !actions || !serviceKey || !anonKey) {
+    return null;
+  }
   const post = transport;
   const verifyUser = journal.verifyUser;
+  const resolveAction = actions.resolve;
+  const journals = new WeakMap<RunInvocationOwnership, JobJournalRequest>();
+  const keys = [serviceKey, anonKey];
 
   async function own<Result>(
     authority: Authority,
@@ -82,6 +97,8 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     const signal = AbortSignal.any([callerSignal, owner.signal]);
     let deadline = performance.now() + invocationLimitMs;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let journalActive = false;
+    let outstandingJournalRequests = 0;
 
     function check() {
       if (performance.now() >= deadline) owner.abort();
@@ -105,6 +122,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     async function request<Value>(
       send: (signal: AbortSignal, checkDispatch: () => void) => Promise<Value>,
       parent: AbortSignal = signal,
+      abortOnError = true,
     ) {
       const bounded = AbortSignal.any([
         signal,
@@ -123,7 +141,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
         checkDispatch();
         return value;
       } catch {
-        owner.abort();
+        if (abortOnError) owner.abort();
         throw unavailable();
       }
     }
@@ -132,6 +150,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       if (authority.kind === "job") {
         const job = jobSchema.parse(authority.claim);
         return {
+          job,
           companyId: job.company_id,
           runId: job.run_id,
           jobId: job.job_id,
@@ -148,6 +167,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
         throw unavailable();
       await request((signal) => verifyUser(accessToken, run.userId, signal));
       return {
+        job: null,
         companyId: run.companyId,
         runId,
         jobId: null,
@@ -159,6 +179,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     try {
       let verify: RunInvocationOwnership["verify"];
       let settle: (status?: RunStatus) => Promise<void>;
+      let journalRequest: JobJournalRequest | undefined;
       try {
         tighten(deadline);
         const binding = await bind();
@@ -237,6 +258,110 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
         };
         // Acquisition replies alone do not authorize graph dispatch.
         await verify(signal);
+
+        const { job } = binding;
+        if (job && job.kind !== "interactive") {
+          const lease = {
+            p_company_id: job.company_id,
+            p_run_id: job.run_id,
+            p_job_id: job.job_id,
+            p_lease_token: job.lease_token,
+          };
+          const privateValues = [...keys, job.lease_token, fence];
+          let actionId: string | null = null;
+
+          async function whileOwned<Value>(
+            parent: AbortSignal,
+            send: (
+              signal: AbortSignal,
+              checkDispatch: () => void,
+            ) => Promise<Value>,
+          ) {
+            await verify(parent);
+            try {
+              return await request(send, parent, false);
+            } finally {
+              // A failed RPC may have committed. Preserve live ownership for
+              // recovery while requiring a new request to prove durability.
+              await verify(parent);
+              check();
+              if (parent.aborted || !journalActive) throw unavailable();
+            }
+          }
+
+          journalRequest = async (input, parent) => {
+            if (!journalActive) throw unavailable();
+            outstandingJournalRequests++;
+            try {
+              check();
+              const call = jobJournalOperation.parse(input);
+              const payload = JSON.stringify(call.args);
+              if (
+                (job.kind === "action_resume" &&
+                  call.operation === "append" &&
+                  call.args.p_purpose !== "checkpoint" &&
+                  call.args.p_purpose !== "output") ||
+                privateValues.some((value) => payload.includes(value))
+              ) {
+                throw unavailable();
+              }
+
+              if (job.kind === "action_resume" && actionId === null) {
+                const action = actionResolution.parse(
+                  await whileOwned(parent, (signal) =>
+                    resolveAction(lease, signal),
+                  ),
+                );
+                if (
+                  action.company_id !== job.company_id ||
+                  action.run_id !== job.run_id ||
+                  action.job_id !== job.job_id ||
+                  action.decision_id !== job.decision_id ||
+                  action.action_id === action.replacement_action_id ||
+                  Object.values(action).some(
+                    (value) => value !== null && privateValues.includes(value),
+                  )
+                ) {
+                  throw unavailable();
+                }
+                actionId = action.action_id;
+              }
+
+              const maxRows =
+                call.operation === "append" ? 1 : call.args.p_limit;
+              return await whileOwned(parent, async (signal, checkDispatch) => {
+                const reply = await post(
+                  {
+                    operation: call.operation,
+                    args: {
+                      ...call.args,
+                      ...lease,
+                      p_invocation_id: grant.invocation_id,
+                      p_fence: fence,
+                      p_action_id: actionId,
+                      p_decision_id: job.decision_id,
+                    },
+                    maxRows,
+                  },
+                  signal,
+                  checkDispatch,
+                );
+                checkJobJournalReply(
+                  call,
+                  reply.rows,
+                  job.company_id,
+                  job.run_id,
+                  privateValues,
+                );
+                return reply;
+              });
+            } catch {
+              throw unavailable();
+            } finally {
+              outstandingJournalRequests--;
+            }
+          };
+        }
       } catch {
         throw unavailable();
       }
@@ -245,7 +370,18 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       let status: RunStatus | undefined;
       try {
         check();
-        result = await work(Object.freeze({ signal, verify }));
+        const ownership = Object.freeze({ signal, verify });
+        if (journalRequest) {
+          journalActive = true;
+          journals.set(ownership, journalRequest);
+        }
+        try {
+          result = await work(ownership);
+        } finally {
+          journalActive = false;
+          journals.delete(ownership);
+          if (outstandingJournalRequests > 0) owner.abort();
+        }
         check();
         const selected = finish?.(result);
         status =
@@ -272,6 +408,11 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       finish?: Finish<Result>,
     ) {
       return own({ kind: "interactive", session }, signal, work, finish);
+    },
+    jobJournal(ownership: RunInvocationOwnership) {
+      const journalRequest = journals.get(ownership);
+      if (!journalRequest || ownership.signal.aborted) throw unavailable();
+      return journalRequest;
     },
     job<Result>(
       claim: unknown,

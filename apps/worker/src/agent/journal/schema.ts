@@ -64,23 +64,20 @@ export const receiptSchema = z.strictObject({
 export const rowSchema = receiptSchema.extend({ envelope });
 
 const journalHead = z.int().min(0).max(maxSequence);
+export const manifestSchema = z.strictObject({
+  company_id: id,
+  run_id: id,
+  run_status: z.enum(["queued", "running", "succeeded", "failed", "cancelled"]),
+  committed_last_sequence: journalHead,
+  through_sequence: journalHead,
+  next_after_sequence: sequence.nullable(),
+  entries: z
+    .array(z.strictObject({ sequence, payload_id: id, purpose }))
+    .max(100),
+});
 export const manifestPageSchema = z.tuple([
-  z.strictObject({
-    company_id: id,
-    run_id: id,
-    run_status: z.enum([
-      "queued",
-      "running",
-      "succeeded",
-      "failed",
-      "cancelled",
-    ]),
-    committed_last_sequence: journalHead,
-    through_sequence: journalHead,
-    next_after_sequence: sequence.nullable(),
-    entries: z
-      .array(z.strictObject({ sequence, payload_id: id, purpose }))
-      .max(maxPageSize),
+  manifestSchema.extend({
+    entries: manifestSchema.shape.entries.max(maxPageSize),
   }),
 ]);
 

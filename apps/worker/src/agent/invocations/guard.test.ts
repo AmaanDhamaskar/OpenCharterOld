@@ -1,8 +1,10 @@
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import { afterEach, expect, it, vi } from "vitest";
+import type { RunInvocationOwnership } from "../checkpoints/invoke.ts";
 import type { AgentJournalSession } from "../journal/schema.ts";
 import { createAgentInvocationGuard } from "./index.ts";
+import type { JobJournalRequest } from "./job-journal.ts";
 import { invocationDatabase } from "./fixture.ts";
 
 const company = "00000000-0000-4000-8000-000000000001";
@@ -74,6 +76,12 @@ afterEach(async () => {
   for (const close of cleanup.splice(0)) await close();
 });
 
+type TestRpc = (
+  path: string | undefined,
+  args: unknown,
+  reply: ServerResponse,
+) => boolean;
+
 async function fixture(
   databaseNow = () => Date.now(),
   accessToken = session.accessToken,
@@ -81,6 +89,7 @@ async function fixture(
   const db = invocationDatabase(company, run, claims);
   db.state.now = databaseNow;
   const auth = vi.fn();
+  const journalRpc = vi.fn<TestRpc>();
   const requests: string[] = [];
   const server = createServer(async (request, response) => {
     if (request.url === "/auth/v1/user") {
@@ -110,8 +119,13 @@ async function fixture(
       return;
     }
     requests.push(body);
-    if (!db.handle(request.url, JSON.parse(body), response))
+    const args: unknown = JSON.parse(body);
+    if (
+      !db.handle(request.url, args, response) &&
+      !journalRpc(request.url, args, response)
+    ) {
       response.writeHead(404).end();
+    }
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -149,6 +163,7 @@ async function fixture(
     state: db.state,
     env,
     auth,
+    journalRpc,
     claim,
     requests,
     signal: new AbortController().signal,
@@ -512,3 +527,289 @@ it.each(["release", "finish"] as const)(
     ).toHaveLength(1);
   },
 );
+
+const payloadId = "00000000-0000-4000-8000-000000000008";
+const envelope = {
+  formatVersion: 1,
+  nonce: "AAAAAAAAAAAAAAAA",
+  ciphertext: "AA",
+  tag: "AAAAAAAAAAAAAAAAAAAAAA",
+} as const;
+const receipt = {
+  company_id: company,
+  run_id: run,
+  actor_id: user,
+  payload_id: payloadId,
+  sequence: 1,
+  purpose: "checkpoint",
+  created_at: "2026-12-01T00:00:00.123456+00:00",
+};
+const append = {
+  operation: "append",
+  args: {
+    p_sequence: 1,
+    p_payload_id: payloadId,
+    p_purpose: "checkpoint",
+    p_envelope: envelope,
+  },
+} as const;
+const read = {
+  operation: "read",
+  args: { p_after_sequence: 0, p_limit: 1 },
+} as const;
+const manifest = {
+  operation: "manifest",
+  args: { p_after_sequence: 0, p_through_sequence: null, p_limit: 100 },
+} as const;
+const sweep = { kind: "compliance_sweep", decision_id: null };
+
+it("binds all three journal RPCs to the verified invocation", async () => {
+  const f = await fixture();
+  const worker = f.worker();
+  const row = { ...receipt, envelope };
+  const descriptors = [
+    { sequence: 1, payload_id: payloadId, purpose: "checkpoint" },
+  ];
+  const page = {
+    company_id: company,
+    run_id: run,
+    run_status: "running",
+    committed_last_sequence: 1,
+    through_sequence: 1,
+    next_after_sequence: null,
+    entries: descriptors,
+  };
+  f.journalRpc
+    .mockImplementationOnce((_path, _args, response) => {
+      writeJson(response, [receipt]);
+      return true;
+    })
+    .mockImplementationOnce((_path, _args, response) => {
+      writeJson(response, [page]);
+      return true;
+    })
+    .mockImplementationOnce((_path, _args, response) => {
+      writeJson(response, [row]);
+      return true;
+    });
+
+  await worker.job({ ...f.claim, ...sweep }, f.signal, async (owner) => {
+    expect(Object.keys(owner).sort()).toEqual(["signal", "verify"]);
+    const request = worker.jobJournal(owner);
+    expect(() => worker.jobJournal({ ...owner })).toThrow(unavailable);
+    expect(() => f.worker().jobJournal(owner)).toThrow(unavailable);
+    for (const field of Object.keys(f.state.calls[1].args)) {
+      const replaced = { ...read, args: { ...read.args, [field]: other } };
+      await expect(request(replaced, owner.signal)).rejects.toThrow(
+        unavailable,
+      );
+    }
+    expect(f.journalRpc).not.toHaveBeenCalled();
+    await expect(request(append, owner.signal)).resolves.toMatchObject({
+      rows: [receipt],
+    });
+    await expect(request(manifest, owner.signal)).resolves.toMatchObject({
+      rows: [page],
+    });
+    await expect(request(read, owner.signal)).resolves.toMatchObject({
+      rows: [row],
+    });
+  });
+
+  const expected = {
+    ...f.state.calls[1].args,
+    p_action_id: null,
+    p_decision_id: null,
+  };
+  expect(f.journalRpc.mock.calls.map(([path, args]) => [path, args])).toEqual([
+    ["/rest/v1/rpc/append_agent_job_event", { ...expected, ...append.args }],
+    ["/rest/v1/rpc/read_agent_job_manifest", { ...expected, ...manifest.args }],
+    ["/rest/v1/rpc/read_agent_job_events", { ...expected, ...read.args }],
+  ]);
+  expect(f.state.calls.map(({ operation }) => operation)).toEqual([
+    "acquire",
+    "verify",
+    "verify",
+    "verify",
+    "verify",
+    "verify",
+    "verify",
+    "verify",
+    "verify",
+    "release",
+  ]);
+});
+
+it("uses the private action resolution for continuation history", async () => {
+  const f = await fixture();
+  const worker = f.worker();
+  const action = {
+    company_id: company,
+    run_id: run,
+    job_id: jobId,
+    action_id: payloadId,
+    decision_id: other,
+    decided_by: user,
+    review_id: sessionId,
+    status: "approved",
+    replacement_action_id: null,
+    execution_id: null,
+  };
+  f.journalRpc
+    .mockImplementationOnce((_path, _args, response) => {
+      writeJson(response, { ...action, decision_id: payloadId });
+      return true;
+    })
+    .mockImplementationOnce((_path, _args, response) => {
+      writeJson(response, action);
+      return true;
+    })
+    .mockImplementationOnce((_path, _args, response) => {
+      writeJson(response, [receipt]);
+      return true;
+    });
+
+  await worker.job(f.claim, f.signal, async (owner) => {
+    const request = worker.jobJournal(owner);
+    await expect(
+      request(
+        { ...append, args: { ...append.args, p_purpose: "input" } },
+        f.signal,
+      ),
+    ).rejects.toThrow(unavailable);
+    expect(f.journalRpc).not.toHaveBeenCalled();
+    await expect(request(append, f.signal)).rejects.toThrow(unavailable);
+    expect(f.journalRpc).toHaveBeenCalledTimes(1);
+    await expect(request(append, f.signal)).resolves.toMatchObject({
+      rows: [receipt],
+    });
+  });
+
+  const [path, args] = f.journalRpc.mock.calls[2];
+  expect(path).toBe("/rest/v1/rpc/append_agent_job_event");
+  expect(args).toEqual({
+    ...f.state.calls[1].args,
+    p_action_id: payloadId,
+    p_decision_id: other,
+    ...append.args,
+  });
+});
+
+it("rejects journal use outside the exact job callback", async () => {
+  const f = await fixture();
+  const worker = f.worker();
+  await worker.interactive(session, f.signal, async (owner) => {
+    expect(() => worker.jobJournal(owner)).toThrow(unavailable);
+  });
+  let expiredOwner: RunInvocationOwnership | undefined;
+  let expiredRequest: JobJournalRequest | undefined;
+  const claim = { ...f.claim, ...sweep };
+  await worker.job(claim, f.signal, async (owner) => {
+    expiredOwner = owner;
+    expiredRequest = worker.jobJournal(owner);
+  });
+  expect(() => worker.jobJournal(expiredOwner!)).toThrow(unavailable);
+  await worker.job(claim, f.signal, async (owner) => {
+    expect(worker.jobJournal(owner)).not.toBe(expiredRequest);
+    await expect(expiredRequest!(read, f.signal)).rejects.toThrow(unavailable);
+  });
+  expect(f.journalRpc).not.toHaveBeenCalled();
+});
+
+it.each(["revoked", "expired", "replaced", "interrupted"])(
+  "withholds a valid journal reply if authority is %s during the request",
+  async (mode) => {
+    let now = Date.now();
+    const f = await fixture(() => now);
+    const caller = new AbortController();
+    const worker = f.worker();
+    f.journalRpc.mockImplementation((_path, _args, response) => {
+      if (mode === "revoked") f.state.revoked = true;
+      if (mode === "expired") now += 60_001;
+      if (mode === "replaced") {
+        f.state.jobs.set(jobId, { token: other, expiry: now + 60_000 });
+      }
+      if (mode === "interrupted") caller.abort(new Error("private reason"));
+      writeJson(response, []);
+      return true;
+    });
+
+    await expect(
+      worker.job({ ...f.claim, ...sweep }, caller.signal, async (owner) => {
+        await expect(
+          worker.jobJournal(owner)(read, owner.signal),
+        ).rejects.toThrow(unavailable);
+        expect(owner.signal.aborted).toBe(true);
+      }),
+    ).rejects.toThrow(unavailable);
+    expect(f.journalRpc).toHaveBeenCalledTimes(1);
+    expect(f.state.calls.some(({ operation }) => operation === "release")).toBe(
+      false,
+    );
+  },
+);
+
+it.each(["rollback", "duplicate JSON", "oversized", "foreign", "leaked token"])(
+  "rejects a %s append reply and rechecks ownership before release",
+  async (mode) => {
+    const f = await fixture();
+    f.journalRpc.mockImplementation((_path, _args, response) => {
+      const value = {
+        ...receipt,
+        actor_id: mode === "leaked token" ? lease : receipt.actor_id,
+        company_id: mode === "foreign" ? other : company,
+      };
+      response
+        .writeHead(200, {
+          "Content-Type": "application/json",
+          ...(mode === "rollback" && { "Preference-Applied": "tx=rollback" }),
+        })
+        .end(
+          mode === "oversized"
+            ? " ".repeat(1_025)
+            : mode === "duplicate JSON"
+              ? '[{"sequence":1,' + JSON.stringify(value).slice(1) + "]"
+              : JSON.stringify([value]),
+        );
+      return true;
+    });
+
+    const worker = f.worker();
+    await expect(
+      worker.job({ ...f.claim, ...sweep }, f.signal, async (owner) =>
+        worker.jobJournal(owner)(append, owner.signal),
+      ),
+    ).rejects.toThrow(unavailable);
+    expect(f.journalRpc).toHaveBeenCalledTimes(1);
+    expect(f.state.calls.at(-1)?.operation).toBe("release");
+  },
+);
+
+it("confirms a lost append reply without retrying the write", async () => {
+  const f = await fixture();
+  const worker = f.worker();
+  let stored: object | undefined;
+  f.journalRpc.mockImplementation((path, _args, response) => {
+    if (path === "/rest/v1/rpc/append_agent_job_event") {
+      stored = { ...receipt, envelope };
+      response.destroy();
+    } else {
+      writeJson(response, stored ? [stored] : []);
+    }
+    return true;
+  });
+  await worker.job(
+    { ...f.claim, ...sweep },
+    f.signal,
+    async (owner) => {
+      const request = worker.jobJournal(owner);
+      await expect(request(append, f.signal)).rejects.toThrow(unavailable);
+      await expect(request(read, f.signal)).resolves.toMatchObject({
+        rows: [{ ...receipt, envelope }],
+      });
+    },
+    () => "succeeded",
+  );
+  expect(f.journalRpc).toHaveBeenCalledTimes(2);
+  expect(f.state.terminal).toBe("succeeded");
+});

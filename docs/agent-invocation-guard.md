@@ -53,6 +53,29 @@ Recorded approval and the fenced T68 execution path remain mandatory for
 effects. A terminal run cannot acquire a graph invocation. T68 receipt recovery
 continues through its existing path.
 
+## Private leased journal handoff
+
+While a supported job callback is active, trusted worker adapters can call
+`guard.jobJournal(ownership)` with the callback's original ownership object.
+Give that request function to the T98 journal adapter. Pass only the existing
+`signal` and `verify` contract to graph code. An interactive owner, copied owner,
+released owner or owner from a different guard cannot obtain the request.
+
+The function takes a request with `operation` and `args`, followed by the
+caller's abort signal. Use `read`, `manifest` or `append` and supply only that
+operation's [journal arguments](agent-job-history.md#journal-operations). The
+guard supplies the company, run, job, lease, invocation and fence. For action
+continuations, the worker resolves the immutable action through T68 and checks
+it against the claimed decision. Only checkpoint and output appends are allowed
+for those jobs. Sweeps send null action and decision identifiers.
+
+The operation verifies ownership before dispatch and after its reply. A lost
+append reply is ambiguous. T98 must use separate committed manifest and event
+requests to confirm the exact journal event before reporting success or enabling
+terminal settlement. T98 owns envelope authentication and recovery limits.
+A request retained after the job callback settles cannot dispatch. There is no
+additional configuration or dependency.
+
 ## Disposable gateway coverage
 
 `pnpm test:e2e:auth` runs the production guard against the loopback Supabase
@@ -62,8 +85,10 @@ registers interactive runs through T07 and enrolls a sweep through T71. The
 T83 producer creates the scheduled run and the worker claims its job through
 PostgREST. Each authority path tests overlapping guard instances, live owner
 verification, release and reacquisition, terminal finish and replay denial.
-Separate synthetic runs test the raw release and finish RPCs with
-`Prefer: tx=rollback`. Independent PostgreSQL connections verify the exact
+The sweep probe appends a synthetic envelope and confirms its committed
+descriptor and event through a fresh invocation. Separate synthetic runs test
+the raw release and finish RPCs with `Prefer: tx=rollback`. Independent
+PostgreSQL connections verify the exact
 run, job and invocation slot after each operation. The probes exercise the
 existing commit-only transaction configuration and keep deployment opt-in
 separate. They add no dependencies and use the project's AGPL-3.0-or-later

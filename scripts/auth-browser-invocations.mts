@@ -446,6 +446,13 @@ export async function verifyInvocationGateway({
     }
 
     async function ordinary(scenario: Scenario) {
+      const payloadId = randomUUID();
+      const envelope = {
+        formatVersion: 1,
+        nonce: "AAAAAAAAAAAAAAAA",
+        ciphertext: "AA",
+        tag: "AAAAAAAAAAAAAAAAAAAAAA",
+      } as const;
       const released = await invoke(first, scenario, async (owner) => {
         await owner.verify(owner.signal);
         const slot = await checkState(
@@ -466,6 +473,20 @@ export async function verifyInvocationGateway({
           isDeepStrictEqual(current, slot),
           "The competing invocation changed ownership.",
         );
+        if (scenario.kind === "job") {
+          await first.jobJournal(owner)(
+            {
+              operation: "append",
+              args: {
+                p_sequence: 1,
+                p_payload_id: payloadId,
+                p_purpose: "checkpoint",
+                p_envelope: envelope,
+              },
+            },
+            owner.signal,
+          );
+        }
         return slot;
       });
       await checkState(scenario, "running", false, "guard release");
@@ -485,6 +506,30 @@ export async function verifyInvocationGateway({
             slot && slot.id !== released?.id,
             "Reacquisition reused the released invocation ID.",
           );
+          if (scenario.kind === "job") {
+            const request = second.jobJournal(owner);
+            const { rows: manifest } = await request(
+              {
+                operation: "manifest",
+                args: {
+                  p_after_sequence: 0,
+                  p_through_sequence: null,
+                  p_limit: 4,
+                },
+              },
+              owner.signal,
+            );
+            const { rows } = await request(
+              { operation: "read", args: { p_after_sequence: 0, p_limit: 1 } },
+              owner.signal,
+            );
+            requireCheck(
+              firstRow(manifest)?.entries?.[0]?.payload_id === payloadId &&
+                firstRow(rows)?.payload_id === payloadId &&
+                isDeepStrictEqual(firstRow(rows)?.envelope, envelope),
+              "A fresh invocation did not confirm the committed sweep event.",
+            );
+          }
         },
         () => "succeeded",
       );
