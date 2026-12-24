@@ -263,7 +263,10 @@ it("requires confirmation of submitted financing terms", async () => {
   const question = "Raise $5m at $15m pre-money";
   const input = prepared({ task: "equity_simulation", question });
   const interpretFinancing = (text: string) => interpretFinancingQuestion(text);
-  const dependencies = { checkAccess: async () => true, interpretFinancing };
+  const dependencies = {
+    checkAccess: async () => true,
+    interpretFinancingOffline: interpretFinancing,
+  };
   const proposed = await runAssistantSkill(
     input.plan,
     input.grant,

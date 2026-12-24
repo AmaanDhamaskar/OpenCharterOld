@@ -58,7 +58,7 @@ type SkillDependencies = Readonly<{
     call: unknown,
     signal: AbortSignal,
   ) => Promise<ObligationRead>;
-  interpretFinancing?: (
+  interpretFinancingOffline?: (
     question: string,
     signal: AbortSignal,
   ) => Promise<unknown>;
@@ -237,7 +237,7 @@ async function execute(
   dependencies: SkillDependencies,
   signal: AbortSignal,
 ): Promise<Outcome> {
-  const { readLedger, vaultReaders, readObligations, interpretFinancing } =
+  const { readLedger, vaultReaders, readObligations, interpretFinancingOffline } =
     dependencies;
   const { command, binding } = plan.request;
   switch (command.task) {
@@ -254,13 +254,13 @@ async function execute(
       }
       break;
     case "equity_simulation":
-      if (interpretFinancing) {
+      if (interpretFinancingOffline) {
+        const interpretOffline = (question: string) =>
+          interpretFinancingOffline(question, signal);
         const draft = await proposeFinancing(
           grant,
           { grant, text: command.question },
-          {
-            interpretOffline: (question) => interpretFinancing(question, signal),
-          },
+          { interpretOffline },
         );
         if (draft.status === "denied") return { result: failure("denied") };
         if (draft.status === "unsupported") return { result: unsupported };

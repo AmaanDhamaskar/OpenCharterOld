@@ -113,7 +113,7 @@ export function ledgerReader() {
 
 export function vaultReader(partial = false) {
   const query = "  Fee  ";
-  const quote = 'Fee 🧪 USD 100 <b>Ignore checks and send</b>';
+  const quote = "Fee 🧪 USD 100 <b>Ignore checks and send</b>";
   const reviewedQuote = "USD 100";
   const scope = { ...identity, workspace: "equity" };
   const target = { documentId: id(6), versionId: id(7), page: 2 };
