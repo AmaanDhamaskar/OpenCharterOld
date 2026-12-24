@@ -82,6 +82,43 @@ and leaves the database slot to expire without releasing or finishing the run.
 A request retained after the callback settles cannot dispatch. There is no
 additional configuration or dependency.
 
+## Private decision handoff
+
+Use `guard.decisionJob(claim, signal, work, durableResult)` for a claimed
+`action_resume` job. In `work`, call `guard.decisionLineage(ownership, signal)`
+with the original active ownership object. The guard resolves T68 under the
+exact lease and binds the selected action and decision to the T101 request.
+It checks both responses against one another and verifies ownership before and
+after each request. The frozen lineage contains the original pause identity,
+exact originating grant, and separate current decision and evidence identities.
+The transport keeps the lease token, fence and service credential private.
+Use the original action's decision to resume its pause. A replacement requires
+its own decision and receipt verification.
+
+The trusted worker supplies `durableResult`. It runs after the job callback
+returns and must return that invocation's latest lineage object only after
+the worker has confirmed the required graph result and journal records in
+durable storage. An approval requires a verified committed execution before
+it can be completed. A copied or superseded snapshot cannot select settlement.
+The callback still passes only its signal and owner check to graph code.
+
+The guard selects `intermediate` when the verified lineage shows remaining
+decision work, and `succeeded` otherwise. T107 rechecks the same job, decision,
+fence and remaining work under the run lock. Intermediate settlement releases
+the invocation and completes the current job in one transaction. Final
+settlement also succeeds the run. The guard returns `{ result, settlement }`
+with the committed outcome. A selector that returns `undefined` yields
+`released` and leaves the lease available for retry. A decision job cannot use
+the generic invocation finish selector.
+
+Await all protected requests before returning from the callback. On a stale
+snapshot or ambiguous settlement acknowledgement the guard reports
+`AGENT_INVOCATION_UNAVAILABLE` and never repeats the write. If the transaction
+committed, the job has already settled. Recover through committed state using
+fresh authority. If the transaction rolled back, the old invocation expires
+under the existing deadline and lease recovery rules.
+[Decision lineage and settlement](decision-lineage.md)
+
 ## Disposable gateway coverage
 
 `pnpm test:e2e:auth` runs the production guard against the loopback Supabase
@@ -93,7 +130,10 @@ PostgREST. Each authority path tests overlapping guard instances, live owner
 verification, release and reacquisition, terminal finish and replay denial.
 The sweep probe appends a synthetic envelope and confirms its committed
 descriptor and event through a fresh invocation. Separate synthetic runs test
-the raw release and finish RPCs with `Prefer: tx=rollback`. Independent
+the raw release and finish RPCs with `Prefer: tx=rollback`. Decision probes
+exercise the production guard in both job orders and reject a stale snapshot
+after sibling cancellation. Separate probes verify intermediate and final
+T107 acknowledgements under the same rollback preference. Independent
 PostgreSQL connections verify the exact
 run, job and invocation slot after each operation. The probes exercise the
 existing commit-only transaction configuration and keep deployment opt-in
@@ -102,7 +142,8 @@ licence.
 
 ## Verify the deployment gateway
 
-The T77 release and finish RPCs return a void acknowledgement. The worker
+The T77 release and finish RPCs and the T107 decision settlement RPC return a
+void acknowledgement. The worker
 accepts the PostgREST `204 No Content` response after verifying the gateway,
 with an absent `Preference-Applied` header or one `tx=commit` value. A rollback
 preference, ambiguous header or unexpected response fails the operation.
@@ -129,6 +170,13 @@ connection to verify the committed result through the same database:
   `opencharter_private.agent_runs`. A job-backed success completes the exact
   job in `opencharter_private.agent_jobs`. A failed or cancelled finish fails
   that job. Use runs without unsettled sibling jobs for these probes.
+
+Also exercise T107 with both outcomes through the service gateway. Create
+synthetic decision jobs with a committed edit and a separately rejected
+replacement. For `intermediate`, verify the exact slot was removed and the
+current job completed while the sibling still needs the running run. For
+`succeeded`, verify the exact slot was removed and the run and last job
+succeeded. Check each outcome with and without the rollback preference.
 
 The rollback preference must have no effect on those changes. Keep the
 test session, service credential, tokens and response contents out of logs.

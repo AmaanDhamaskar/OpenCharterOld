@@ -232,12 +232,15 @@ it("shares the run slot across interactive calls and distinct job leases", async
   ).rejects.toThrow(unavailable);
   await expect(
     contender.job(f.claim, f.signal, work, () => "succeeded"),
+  ).rejects.toThrow(unavailable);
+  await expect(
+    contender.job({ ...f.claim, ...sweep }, f.signal, work, () => "succeeded"),
   ).resolves.toBe("called");
   expect(f.state.terminal).toBe("succeeded");
   await expect(owner.interactive(session, f.signal, work)).rejects.toThrow(
     unavailable,
   );
-  expect(work).toHaveBeenCalledTimes(1);
+  expect(work).toHaveBeenCalledTimes(2);
 });
 
 it("stops on revocation or caller cancellation", async () => {
@@ -322,7 +325,7 @@ it("cancels before database expiry and keeps that cutoff after recheck", async (
 
     vi.advanceTimersByTime(200);
     await secondWorker.job(
-      f.claim,
+      { ...f.claim, ...sweep },
       f.signal,
       async () => {
         expect(aborted).toHaveBeenCalledTimes(1);
@@ -884,6 +887,296 @@ it("confirms a lost append reply without retrying the write", async () => {
   expect(f.journalRpc).toHaveBeenCalledTimes(2);
   expect(f.state.terminal).toBe("succeeded");
 });
+
+const resolveDecisionPath = "/rest/v1/rpc/resolve_agent_action_job";
+const lineagePath = "/rest/v1/rpc/read_agent_decision_lineage";
+const settlementPath = "/rest/v1/rpc/settle_agent_decision_job";
+
+function decisionReply(remaining: boolean) {
+  return {
+    decision: {
+      company_id: company,
+      run_id: run,
+      job_id: jobId,
+      decision_id: other,
+      action_id: payloadId,
+      decided_by: user,
+      review_id: sessionId,
+      status: "rejected",
+      replacement_action_id: null,
+      execution_id: null,
+    },
+    actor_id: user,
+    membership_id: other,
+    membership_updated_at: "2026-12-01T00:00:00.000001+00:00",
+    effect: "close_obligation",
+    obligation_id: other,
+    obligation_revision: 1,
+    root: {
+      action_id: payloadId,
+      request_id: other,
+      evidence_document_id: other,
+      evidence_document_version_id: sessionId,
+      proposed_at: "2026-12-01T00:00:00.000001+00:00",
+      expires_at: "2026-12-02T00:00:00.000001+00:00",
+    },
+    evidence_document_id: other,
+    evidence_document_version_id: sessionId,
+    has_remaining_decision_work: remaining,
+  };
+}
+
+async function decisionFixture(remaining: boolean) {
+  const f = await fixture();
+  const lineage = decisionReply(remaining);
+  f.journalRpc.mockImplementation((path, _args, response) => {
+    if (path === resolveDecisionPath) writeJson(response, lineage.decision);
+    else if (path === lineagePath) writeJson(response, lineage);
+    else if (path === settlementPath) response.writeHead(204).end();
+    else return false;
+    return true;
+  });
+  return { ...f, lineage };
+}
+
+it.each(["intermediate", "succeeded"] as const)(
+  "settles %s only from the exact durable lineage selected by trusted work",
+  async (outcome) => {
+    const f = await decisionFixture(outcome === "intermediate");
+    const worker = f.worker();
+    let ended: RunInvocationOwnership | undefined;
+    await expect(
+      worker.decisionJob(
+        f.claim,
+        f.signal,
+        async (owner) => {
+          ended = owner;
+          const lineage = await worker.decisionLineage(owner, owner.signal);
+          expect(lineage).toEqual(f.lineage);
+          expect(Object.isFrozen(lineage)).toBe(true);
+          expect(Object.isFrozen(lineage.decision)).toBe(true);
+          expect(Object.isFrozen(lineage.root)).toBe(true);
+          expect(Object.keys(owner).sort()).toEqual(["signal", "verify"]);
+          await expect(
+            worker.decisionLineage({ ...owner }, owner.signal),
+          ).rejects.toThrow(unavailable);
+          await expect(
+            f.worker().decisionLineage(owner, owner.signal),
+          ).rejects.toThrow(unavailable);
+          return { lineage };
+        },
+        ({ lineage }) => lineage,
+      ),
+    ).resolves.toEqual({
+      result: { lineage: f.lineage },
+      settlement: outcome,
+    });
+    const ownerArgs = f.state.calls[1].args;
+    expect(f.journalRpc.mock.calls.map(([path, args]) => [path, args])).toEqual([
+      [
+        resolveDecisionPath,
+        { p_company_id: company, p_run_id: run, p_job_id: jobId, p_lease_token: lease },
+      ],
+      [lineagePath, { ...ownerArgs, p_action_id: payloadId, p_decision_id: other }],
+      [
+        settlementPath,
+        { ...ownerArgs, p_action_id: payloadId, p_decision_id: other, p_outcome: outcome },
+      ],
+    ]);
+    expect(f.state.calls.map(({ operation }) => operation)).not.toContain("finish");
+    expect(f.state.calls.map(({ operation }) => operation)).not.toContain("release");
+    expect(f.auth).not.toHaveBeenCalled();
+    await expect(worker.decisionLineage(ended!, f.signal)).rejects.toThrow(unavailable);
+  },
+);
+
+it("separates retryable release from a durable decision result", async () => {
+  const f = await decisionFixture(false);
+  const worker = f.worker();
+  await expect(
+    worker.decisionJob(
+      f.claim,
+      f.signal,
+      (owner) => worker.decisionLineage(owner, owner.signal),
+      () => undefined,
+    ),
+  ).resolves.toMatchObject({ settlement: "released" });
+  expect(f.state.calls.at(-1)?.operation).toBe("release");
+  expect(f.journalRpc.mock.calls.map(([path]) => path)).not.toContain(settlementPath);
+
+  await expect(
+    worker.decisionJob(
+      f.claim,
+      f.signal,
+      (owner) => worker.decisionLineage(owner, owner.signal),
+      (lineage) => ({ ...lineage }),
+    ),
+  ).rejects.toThrow(unavailable);
+  await expect(
+    worker.decisionJob(
+      f.claim,
+      f.signal,
+      async (owner) => {
+        const old = await worker.decisionLineage(owner, owner.signal);
+        await worker.decisionLineage(owner, owner.signal);
+        return old;
+      },
+      (lineage) => lineage,
+    ),
+  ).rejects.toThrow(unavailable);
+  f.lineage.decision.status = "approved";
+  await expect(
+    worker.decisionJob(
+      f.claim,
+      f.signal,
+      (owner) => worker.decisionLineage(owner, owner.signal),
+      (lineage) => lineage,
+    ),
+  ).rejects.toThrow(unavailable);
+  expect(f.journalRpc.mock.calls.map(([path]) => path)).not.toContain(settlementPath);
+
+  await worker.interactive(session, f.signal, async (owner) => {
+    await expect(worker.decisionLineage(owner, owner.signal)).rejects.toThrow(unavailable);
+  });
+  const work = vi.fn(async () => undefined);
+  await expect(
+    worker.decisionJob({ ...f.claim, ...sweep }, f.signal, work, () => undefined),
+  ).rejects.toThrow(unavailable);
+  expect(work).not.toHaveBeenCalled();
+});
+
+it("denies substituted lineage, transport secrets, and rollback responses", async () => {
+  const f = await decisionFixture(true);
+  const worker = f.worker();
+  const send = f.journalRpc.getMockImplementation()!;
+  const alternate = [
+    { ...f.lineage, decision: { ...f.lineage.decision, decision_id: payloadId } },
+    { ...f.lineage, decision: { ...f.lineage.decision, review_id: other } },
+    { ...f.lineage, actor_id: lease },
+    { ...f.lineage, root: { ...f.lineage.root, evidence_document_id: user } },
+    { ...f.lineage, membership_updated_at: "2026-12-01T00:00:00.0000001Z" },
+    { ...f.lineage, transport: lease },
+  ];
+  for (const reply of alternate) {
+    f.journalRpc.mockImplementation((path, args, response) => {
+      if (path !== lineagePath) return send(path, args, response);
+      writeJson(response, reply);
+      return true;
+    });
+    await expect(
+      worker.decisionJob(
+        f.claim,
+        f.signal,
+        (owner) => worker.decisionLineage(owner, owner.signal),
+        (lineage) => lineage,
+      ),
+    ).rejects.toThrow(unavailable);
+  }
+  f.journalRpc.mockImplementation((path, args, response) => {
+    if (path !== lineagePath) return send(path, args, response);
+    response
+      .writeHead(200, {
+        "Content-Type": "application/json",
+        "Preference-Applied": "tx=rollback",
+      })
+      .end(JSON.stringify(f.lineage));
+    return true;
+  });
+  await expect(
+    worker.decisionJob(
+      f.claim,
+      f.signal,
+      (owner) => worker.decisionLineage(owner, owner.signal),
+      (lineage) => lineage,
+    ),
+  ).rejects.toThrow(unavailable);
+  expect(f.journalRpc.mock.calls.map(([path]) => path)).not.toContain(settlementPath);
+});
+
+it.each(["stale", "lost", "rollback", "body"] as const)(
+  "fails closed on %s settlement without another write",
+  async (failure) => {
+    const f = await decisionFixture(true);
+    const worker = f.worker();
+    const send = f.journalRpc.getMockImplementation()!;
+    f.journalRpc.mockImplementation((path, args, response) => {
+      if (path !== settlementPath) return send(path, args, response);
+      if (failure === "stale") response.writeHead(500).end();
+      else if (failure === "lost") response.destroy();
+      else if (failure === "rollback") {
+        response.writeHead(204, { "Preference-Applied": "tx=rollback" }).end();
+      } else writeJson(response, { status: "succeeded" });
+      return true;
+    });
+    await expect(
+      worker.decisionJob(
+        f.claim,
+        f.signal,
+        (owner) => worker.decisionLineage(owner, owner.signal),
+        (lineage) => lineage,
+      ),
+    ).rejects.toThrow(unavailable);
+    expect(f.journalRpc.mock.calls.filter(([path]) => path === settlementPath)).toHaveLength(1);
+    expect(f.state.calls.at(-1)?.operation).toBe("verify");
+  },
+);
+
+it("denies overlapping lineage reads and withholds cleanup during outstanding work", async () => {
+  const f = await decisionFixture(true);
+  const worker = f.worker();
+  const started = deferred();
+  const send = f.journalRpc.getMockImplementation()!;
+  f.journalRpc.mockImplementation((path, args, response) => {
+    if (path !== lineagePath) return send(path, args, response);
+    started.resolve();
+    return true;
+  });
+  let outstanding: Promise<unknown> | undefined;
+  await expect(
+    worker.decisionJob(
+      f.claim,
+      f.signal,
+      async (owner) => {
+        outstanding = worker
+          .decisionLineage(owner, owner.signal)
+          .catch((error: unknown) => error);
+        await started.promise;
+        await expect(worker.decisionLineage(owner, owner.signal)).rejects.toThrow(unavailable);
+      },
+      () => undefined,
+    ),
+  ).rejects.toThrow(unavailable);
+  await expect(outstanding).resolves.toMatchObject({ message: unavailable });
+  expect(f.journalRpc.mock.calls.map(([path]) => path)).toEqual([
+    resolveDecisionPath,
+    lineagePath,
+  ]);
+  expect(f.state.calls.at(-1)?.operation).toBe("verify");
+});
+
+it.each(["cancelled", "expired"] as const)(
+  "does not settle a durable snapshot after the owner is %s",
+  async (failure) => {
+    const f = await decisionFixture(false);
+    const worker = f.worker();
+    const caller = new AbortController();
+    await expect(
+      worker.decisionJob(
+        f.claim,
+        caller.signal,
+        async (owner) => {
+          const lineage = await worker.decisionLineage(owner, owner.signal);
+          if (failure === "cancelled") caller.abort();
+          else f.state.now = () => Date.parse(f.claim.lease_expires_at);
+          return lineage;
+        },
+        (lineage) => lineage,
+      ),
+    ).rejects.toThrow(unavailable);
+    expect(f.journalRpc.mock.calls.map(([path]) => path)).not.toContain(settlementPath);
+    expect(f.state.calls.at(-1)?.operation).toBe("verify");
+  },
+);
 
 const factsPath = "/rest/v1/rpc/read_sweep_facts";
 const reviewPath = "/rest/v1/rpc/read_sweep_instrument_review";
