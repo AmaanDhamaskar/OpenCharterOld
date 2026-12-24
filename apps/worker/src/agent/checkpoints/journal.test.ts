@@ -14,6 +14,8 @@ import {
   MAX_RECORDS,
 } from "../../../../../packages/agent/src/checkpoints/format.ts";
 import type { CheckpointJournal } from "../../../../../packages/agent/src/checkpoints/saver.ts";
+import { invocationDatabase } from "../invocations/fixture.ts";
+import { createAgentInvocationGuard } from "../invocations/index.ts";
 import {
   createAgentJournal,
   maxPlaintextBytes,
@@ -119,6 +121,7 @@ async function fixture() {
   const companyKeys = loadMasterKey();
   const storedKey = companyKeys.wrapCompanyKey(companyId, Buffer.alloc(32, 2));
   const rows: Row[] = [];
+  const invocation = invocationDatabase(companyId, runId, claims);
   const state = {
     revoked: false,
     appendModes: [] as AppendMode[],
@@ -139,6 +142,14 @@ async function fixture() {
     const body = Buffer.concat(chunks).toString("utf8");
     state.sentPlaintext ||= body.includes("private synthetic checkpoint");
     const args: Rpc = JSON.parse(body);
+    if (
+      request.headers.prefer === "tx=commit" &&
+      authorization === `Bearer ${serviceKey}` &&
+      apikey === serviceKey &&
+      invocation.handle(request.url, args, response)
+    ) {
+      return;
+    }
     if (
       state.revoked ||
       authorization !== `Bearer ${serviceKey}` ||
@@ -237,6 +248,12 @@ async function fixture() {
     },
   };
   const newJournal = () => createAgentJournal(configuration)!;
+  const invocationGuard = () =>
+    createAgentInvocationGuard({
+      ...configuration.env,
+      AGENT_INVOCATION_COMMIT_ONLY_GATEWAY:
+        configuration.env.NEXT_PUBLIC_SUPABASE_URL,
+    })!;
   const journal = newJournal();
   const cancellation = new AbortController();
   const { signal } = cancellation;
@@ -269,6 +286,7 @@ async function fixture() {
   return {
     journal,
     newJournal,
+    invocationGuard,
     bind,
     cancellation,
     prepare,
@@ -573,7 +591,7 @@ function deferred() {
 
 const input = { topic: "private synthetic checkpoint topic" };
 
-async function invocationFixture() {
+async function invocationFixture(useDatabaseOwner = false) {
   for (const name of Object.keys(process.env)) {
     if (/^(LANGCHAIN_|LANGGRAPH_|LANGSMITH_|OTEL_)/i.test(name)) {
       vi.stubEnv(name, undefined);
@@ -607,11 +625,14 @@ async function invocationFixture() {
       }
     };
 
+  const exclusive = () =>
+    useDatabaseOwner ? store.invocationGuard().interactive : own();
+
   const worker = (binding = session) =>
     createInteractiveCheckpointInvoker({
       journal: store.newJournal(),
       session: binding,
-      exclusive: own(),
+      exclusive: exclusive(),
       data: checkpointGraphData,
       inputSchema: checkpointInputSchema,
       compile: (saver, context) =>
@@ -1033,4 +1054,50 @@ describe("exclusive encrypted checkpoint invocation", () => {
       approved: true,
     });
   });
+});
+
+it("keeps T68 decision verification and T17 append checks under the T77 owner", async () => {
+  const f = await invocationFixture(true);
+  const pause = await f.pause();
+  const before = f.rows.length;
+
+  f.verifyDecision.mockRejectedValueOnce(new Error("synthetic T68 denial"));
+  await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+    "AGENT_CHECKPOINT_DECISION_DENIED",
+  );
+  expect(f.rows).toHaveLength(before);
+  expect(f.modelCalled).not.toHaveBeenCalled();
+
+  f.state.appendModes.push("refuse");
+  await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+    "AGENT_CHECKPOINT_UNAVAILABLE",
+  );
+  expect(f.rows).toHaveLength(before);
+  expect(f.modelCalled).not.toHaveBeenCalled();
+  f.verifyDecision.mockClear();
+
+  const verified = deferred();
+  const proceed = deferred();
+  f.verifyDecision.mockImplementationOnce(async () => {
+    verified.resolve();
+    await proceed.promise;
+    return true;
+  });
+  const first = f.worker().resume(pause, f.signal);
+  try {
+    await Promise.race([verified.promise, first]);
+    await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+      "AGENT_INVOCATION_UNAVAILABLE",
+    );
+    expect(f.verifyDecision).toHaveBeenCalledTimes(1);
+    expect(f.rows).toHaveLength(before);
+  } finally {
+    proceed.resolve();
+    await expect(first).resolves.toMatchObject({ approved: true });
+  }
+  await expect(f.worker().resume(pause, f.signal)).rejects.toThrow(
+    "AGENT_CHECKPOINT_INVOCATION_INVALID",
+  );
+  expect(f.verifyDecision).toHaveBeenCalledTimes(1);
+  expect(f.modelCalled).toHaveBeenCalledTimes(1);
 });

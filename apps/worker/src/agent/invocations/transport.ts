@@ -1,0 +1,147 @@
+import { request as requestHttp, type IncomingMessage } from "node:http";
+import { request as requestHttps } from "node:https";
+import type { z } from "zod";
+import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
+import { isServiceCredential } from "../../holder-replay/transport.ts";
+import { decodeUniqueJson } from "../journal/rpc-json.ts";
+import type { claimsSchema } from "../journal/schema.ts";
+
+const paths = {
+  acquire: "/rest/v1/rpc/acquire_agent_invocation",
+  verify: "/rest/v1/rpc/verify_agent_invocation_timed",
+  release: "/rest/v1/rpc/release_agent_invocation",
+  finish: "/rest/v1/rpc/finish_agent_invocation",
+} as const;
+const jsonType =
+  /^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu;
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const limit = 1024;
+
+type InvocationArgs = {
+  p_company_id: string;
+  p_run_id: string;
+  p_fence: string;
+} & (
+  | { p_verified_claims: Omit<z.output<typeof claimsSchema>, "exp"> }
+  | { p_job_id: string; p_lease_token: string }
+);
+
+type OwnerArgs = InvocationArgs & { p_invocation_id: string };
+export type RunStatus = "succeeded" | "failed" | "cancelled";
+
+type Call =
+  | { operation: "acquire"; args: InvocationArgs }
+  | { operation: "verify" | "release"; args: OwnerArgs }
+  | { operation: "finish"; args: OwnerArgs & { p_status: RunStatus } };
+
+async function readResponse(response: IncomingMessage, empty: boolean) {
+  const header = (name: string) => response.headersDistinct[name]?.join(",");
+  const preference = header("preference-applied");
+  const transfer = header("transfer-encoding")?.toLowerCase();
+  const length = header("content-length");
+  const contentRange = header("content-range");
+  if (
+    (preference !== undefined && preference.trim() !== "tx=commit") ||
+    (header("content-encoding") ?? "identity").toLowerCase() !== "identity" ||
+    header("trailer") !== undefined ||
+    header("location") !== undefined ||
+    (contentRange !== undefined &&
+      contentRange !== "0-0/*" &&
+      contentRange !== "0-0/1" &&
+      !(empty && contentRange === "*/*")) ||
+    (empty
+      ? response.statusCode !== 204 ||
+        header("content-type") !== undefined ||
+        length !== undefined ||
+        transfer !== undefined
+      : response.statusCode !== 200 ||
+        !jsonType.test(header("content-type") ?? "") ||
+        (transfer !== undefined &&
+          (transfer !== "chunked" || length !== undefined)) ||
+        (length !== undefined &&
+          (!/^\d+$/u.test(length) || Number(length) > limit)))
+  ) {
+    throw new Error();
+  }
+
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of response) {
+    const bytes: Buffer = chunk;
+    size += bytes.byteLength;
+    if (empty || size > limit) throw new Error();
+    chunks.push(bytes);
+  }
+  if (
+    !response.complete ||
+    response.rawTrailers.length > 0 ||
+    (length !== undefined && size !== Number(length))
+  ) {
+    throw new Error();
+  }
+  if (!empty) return decodeUniqueJson(utf8.decode(Buffer.concat(chunks, size)));
+}
+
+export function createInvocationTransport(env: NodeJS.ProcessEnv) {
+  const gateway = env.NEXT_PUBLIC_SUPABASE_URL;
+  const origin = parseEquityRpcOrigin(gateway);
+  const credential = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (
+    !origin ||
+    env.AGENT_INVOCATION_COMMIT_ONLY_GATEWAY !== gateway ||
+    !credential ||
+    !isServiceCredential(credential) ||
+    origin.origin.toLowerCase().includes(credential.toLowerCase())
+  ) {
+    return null;
+  }
+
+  const send = origin.protocol === "https:" ? requestHttps : requestHttp;
+  return async (
+    { operation, args }: Call,
+    signal: AbortSignal,
+    check: () => void,
+  ) => {
+    const body = JSON.stringify(args);
+    const length = Buffer.byteLength(body);
+    if (length > limit || body.includes(credential)) throw new Error();
+
+    check();
+    // Each request uses its own connection and bypasses redirects and retries.
+    const outgoing = send(new URL(paths[operation], origin), {
+      method: "POST",
+      agent: false,
+      rejectUnauthorized: true,
+      signal,
+      headers: {
+        Authorization: "Bearer " + credential,
+        apikey: credential,
+        Accept: "application/json",
+        "Accept-Encoding": "identity",
+        "Cache-Control": "no-store, no-cache",
+        "Content-Type": "application/json",
+        "Content-Length": length,
+        Prefer: "tx=commit",
+      },
+    });
+    let response: IncomingMessage | undefined;
+    try {
+      response = await new Promise<IncomingMessage>((resolve, reject) => {
+        outgoing.once("response", resolve);
+        outgoing.once("error", reject);
+        outgoing.once("upgrade", (_response, socket) => {
+          socket.destroy();
+          reject(new Error());
+        });
+        outgoing.end(body);
+      });
+      return await readResponse(
+        response,
+        operation === "release" || operation === "finish",
+      );
+    } finally {
+      response?.destroy();
+      if (!outgoing.writableFinished) outgoing.destroy();
+    }
+  };
+}
