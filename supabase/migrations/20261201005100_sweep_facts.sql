@@ -138,22 +138,29 @@ as $$
     from approvals as a cross join lateral jsonb_to_recordset(a.evidence)
       as l(transaction_id text, kind text, document_id uuid, document_version_id uuid)
   ), instruments as materialized (
-    select l.document_id, l.document_version_id, count(*) = 1 as unique_link
+    -- Match T32's source check before testing the linked version against the head.
+    select l.document_id, l.document_version_id, count(*) = 1 as unique_link,
+      h.id = l.document_version_id and opencharter_private.sweep_evidence_media(h.media_type) as is_current
     from links as l
     join public.documents as d on d.company_id = p_company_id and d.id = l.document_id
       and d.workspace_scope = 'equity' and not d.privileged
-    join lateral (
+    join public.document_versions as linked on linked.company_id = d.company_id
+      and linked.document_id = d.id and linked.id = l.document_version_id
+    cross join lateral (
       select v.id, v.media_type from public.document_versions as v
       where v.company_id = d.company_id and v.document_id = d.id
       order by v.version_number desc limit 1
-    ) as v on v.id = l.document_version_id and opencharter_private.sweep_evidence_media(v.media_type)
+    ) as h
     where l.kind = 'instrument'
-    group by l.document_id, l.document_version_id
+    group by l.document_id, l.document_version_id, h.id, h.media_type
   ), scoped as materialized (
     select r.*, a.id is not null as approved, c.document_id is not null as consent_linked,
       case when i.document_id is null then 'missing'
-        when v.document_version_id is null then 'unavailable' else 'current' end as instrument_status,
-      v.document_id, v.document_version_id, v.unique_link,
+        when v.is_current then 'current' else 'unavailable' end as instrument_status,
+      i.document_id is not null and v.document_id is null as suppress_instrument_finding,
+      case when v.is_current then v.document_id end as document_id,
+      case when v.is_current then v.document_version_id end as document_version_id,
+      v.is_current and v.unique_link as unique_link,
       r.is_transaction and (p_targets is null
         or row('equity_posting', r.posting_id)::opencharter_private.sweep_target = any(p_targets)
         or coalesce(row('evidence_document', c.document_id)::opencharter_private.sweep_target = any(p_targets), false)
@@ -181,14 +188,15 @@ as $$
   select count(*)::integer, (select revision::text from head),
     coalesce(bool_and(approved), true) and coalesce(max(r.ledger_revision), 0) = (select revision from head),
     encode(sha256(convert_to(coalesce(jsonb_agg(jsonb_build_array(
-      id, selected, consent_linked, instrument_status, document_id, document_version_id, review_digest
+      id, selected, consent_linked, instrument_status, suppress_instrument_finding,
+      document_id, document_version_id, review_digest
     ) order by r.ledger_revision, r.position), '[]'::jsonb)::text, 'UTF8')), 'hex'),
     (select coalesce(jsonb_agg(jsonb_build_object(
       'row', jsonb_build_object('company_id', p_company_id, 'id', p.id, 'ledger_revision', p.ledger_revision::text,
         'position', p.position, 'ocf_id', p.ocf_id, 'object_type', p.object_type, 'source', o.source, 'payload', o.payload),
       'transaction', case when p.is_transaction then jsonb_build_object(
         'selected', p.selected, 'consent_linked', p.consent_linked, 'instrument_status', p.instrument_status,
-        'instrument', case when p.document_id is not null then
+        'suppress_instrument_finding', p.suppress_instrument_finding, 'instrument', case when p.document_id is not null then
           jsonb_build_object('document_id', p.document_id, 'document_version_id', p.document_version_id) end,
         'review_available', p.review_digest is not null
       ) end

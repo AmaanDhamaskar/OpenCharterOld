@@ -112,6 +112,13 @@ declare
   private_version uuid := gen_random_uuid();
   foreign_doc uuid := gen_random_uuid();
   legal_doc uuid := gen_random_uuid();
+  legal_version uuid := gen_random_uuid();
+  batch_doc uuid := gen_random_uuid();
+  batch_version uuid := gen_random_uuid();
+  unselected_doc uuid := gen_random_uuid();
+  unselected_version uuid := gen_random_uuid();
+  review_doc uuid;
+  review_version uuid;
   sealed_doc uuid := gen_random_uuid();
   sealed_version uuid := gen_random_uuid();
   close_doc uuid := gen_random_uuid();
@@ -125,6 +132,7 @@ declare
   compliance_schedule uuid;
   equity uuid[];
   targeted_equity uuid[];
+  targeted_batch uuid[];
   targeted_posting uuid[];
   compliance uuid[];
   targeted_compliance uuid[];
@@ -135,7 +143,11 @@ declare
   first_page jsonb;
   next_page jsonb;
   scoped_page jsonb;
+  projected_row jsonb;
+  fact jsonb;
   receipt jsonb;
+  material text;
+  row_offset integer;
   revision text;
   changed_revision text;
   app_role text;
@@ -164,12 +176,21 @@ begin
   perform public.claim_document_extraction_job(home);
   perform public.complete_document_extraction_job(home, doc, version, 1, 'text', 1, 3, envelope, envelope, null);
   perform public.record_document_term_decision(home, actor, doc, version, term_id, 0, 'confirm', envelope);
+  for review_doc, review_version in
+    select * from (values (batch_doc, batch_version), (unselected_doc, unselected_version)) as v(doc_id, version_id)
+  loop
+    perform public.create_vault_document(home, actor, review_doc, review_version, 'Fictional reviewed instrument',
+      'equity', 'equity', false, 'application/pdf', 0, repeat('0', 64), original);
+    perform public.claim_document_extraction_job(home);
+    perform public.complete_document_extraction_job(home, review_doc, review_version, 1, 'text', 1, 3, envelope, envelope, null);
+    perform public.record_document_term_decision(home, actor, review_doc, review_version, gen_random_uuid(), 0, 'confirm', envelope);
+  end loop;
   perform public.create_vault_document(home, actor, private_doc, private_version, 'Fictional privileged source',
     'equity', 'equity', false, 'application/pdf', 0, repeat('0', 64), original);
   perform public.create_vault_document(away, actor, foreign_doc, gen_random_uuid(), 'Fictional foreign source',
     'equity', 'equity', false, 'application/pdf', 0, repeat('0', 64), original);
-  perform public.create_vault_document(home, actor, legal_doc, gen_random_uuid(), 'Fictional legal source',
-    'contracts', 'legal', false, 'application/pdf', 0, repeat('0', 64), original);
+  perform public.create_vault_document(home, actor, legal_doc, legal_version, 'Fictional legacy source',
+    'equity', 'equity', false, 'application/pdf', 0, repeat('0', 64), original);
   perform public.create_vault_document(home, actor, sealed_doc, sealed_version, 'Fictional sealed format',
     'equity', 'equity', false, 'application/octet-stream', 0, repeat('0', 64), original);
   perform public.create_vault_document(home, actor, close_doc, close_version, 'Fictional closure evidence',
@@ -185,16 +206,29 @@ begin
       'document_id', doc, 'document_version_id', version)));
   perform pg_temp.sweep_fact_post(grant_row, 1,
     '[{"id":"fictional-change","object_type":"CE_STAKEHOLDER_STATUS"},
-      {"id":"fictional-sealed-safe","object_type":"TX_CONVERTIBLE_ISSUANCE"}]',
+      {"id":"fictional-sealed-safe","object_type":"TX_CONVERTIBLE_ISSUANCE"},
+      {"id":"fictional-private-safe","object_type":"TX_CONVERTIBLE_ISSUANCE"},
+      {"id":"fictional-legal-safe","object_type":"TX_CONVERTIBLE_ISSUANCE"},
+      {"id":"fictional-batch-safe","object_type":"TX_CONVERTIBLE_ISSUANCE"},
+      {"id":"fictional-unselected-safe","object_type":"TX_CONVERTIBLE_ISSUANCE"}]',
     jsonb_build_array(
       jsonb_build_object('transaction_id', 'fictional-sealed-safe', 'kind', 'instrument',
         'document_id', sealed_doc, 'document_version_id', sealed_version),
       jsonb_build_object('transaction_id', 'fictional-sealed-safe', 'kind', 'consent',
-        'document_id', private_doc, 'document_version_id', private_version)
+        'document_id', private_doc, 'document_version_id', private_version),
+      jsonb_build_object('transaction_id', 'fictional-private-safe', 'kind', 'instrument',
+        'document_id', private_doc, 'document_version_id', private_version),
+      jsonb_build_object('transaction_id', 'fictional-legal-safe', 'kind', 'instrument',
+        'document_id', legal_doc, 'document_version_id', legal_version),
+      jsonb_build_object('transaction_id', 'fictional-batch-safe', 'kind', 'instrument',
+        'document_id', batch_doc, 'document_version_id', batch_version),
+      jsonb_build_object('transaction_id', 'fictional-unselected-safe', 'kind', 'instrument',
+        'document_id', unselected_doc, 'document_version_id', unselected_version)
     ));
-  -- A synthetic legacy reference simulates a formerly eligible source becoming protected.
+  -- Model legacy links whose sources are no longer within the Equity sweep scope.
   alter table public.documents disable trigger documents_enforce_privilege;
-  update public.documents set workspace_scope = 'legal', privileged = true where company_id = home and id = private_doc;
+  update public.documents set workspace_scope = 'legal', privileged = (id = private_doc)
+  where company_id = home and id in (private_doc, legal_doc);
   alter table public.documents enable trigger documents_enforce_privilege;
 
   set local role authenticated;
@@ -217,6 +251,10 @@ begin
     row('evidence_document', sealed_doc)::opencharter_private.sweep_target,
     row('evidence_document', foreign_doc)::opencharter_private.sweep_target
   ]);
+  targeted_batch := pg_temp.sweep_fact_claim(home, equity_schedule, array[
+    row('evidence_document', doc)::opencharter_private.sweep_target,
+    row('evidence_document', batch_doc)::opencharter_private.sweep_target
+  ]);
   targeted_posting := pg_temp.sweep_fact_claim(home, equity_schedule, array[
     row('equity_posting', first_posting)::opencharter_private.sweep_target
   ]);
@@ -229,7 +267,7 @@ begin
   set local role service_role;
   first_page := pg_temp.sweep_fact_page(equity, 0, 2);
   revision := first_page ->> 'revision';
-  next_page := pg_temp.sweep_fact_page(equity, 2, 2, revision);
+  next_page := pg_temp.sweep_fact_page(equity, 2, 6, revision);
   perform pg_temp.sweep_fact_assert(
     first_page ->> 'actor_id' = actor::text and first_page ->> 'company_id' = home::text
     and first_page ->> 'run_id' = equity[2]::text and first_page ->> 'job_id' = equity[3]::text
@@ -253,18 +291,48 @@ begin
     and first_page #>> '{items,1,transaction,instrument,document_version_id}' = version::text
     and first_page #>> '{items,1,transaction,consent_linked}' = 'false'
     and first_page #>> '{items,1,transaction,review_available}' = 'true'
+    and first_page #> '{items,1,transaction,suppress_instrument_finding}' = 'false'::jsonb
     and next_page #>> '{items,0,row,object_type}' = 'CE_STAKEHOLDER_STATUS'
     and next_page #>> '{items,0,transaction,instrument_status}' = 'missing'
+    and next_page #> '{items,0,transaction,suppress_instrument_finding}' = 'false'::jsonb
     and next_page #>> '{items,1,transaction,instrument_status}' = 'unavailable'
+    and next_page #> '{items,1,transaction,suppress_instrument_finding}' = 'false'::jsonb
     and next_page #> '{items,1,transaction,instrument}' = 'null'::jsonb
     and not (next_page::text like any(array['%' || private_doc || '%', '%' || private_version || '%',
-      '%' || sealed_doc || '%', '%' || sealed_version || '%'])),
+      '%' || sealed_doc || '%', '%' || sealed_version || '%', '%' || legal_doc || '%', '%' || legal_version || '%'])),
     'detector inputs include only exact eligible Vault references and exact OCF amounts');
+
+  for row_offset in 2..3 loop
+    projected_row := next_page -> 'items' -> row_offset;
+    perform pg_temp.sweep_fact_assert(projected_row -> 'transaction' = jsonb_build_object(
+      'selected', true, 'consent_linked', false, 'instrument_status', 'unavailable',
+      'suppress_instrument_finding', true, 'instrument', null, 'review_available', false
+    ), 'protected and out-of-workspace links share one redacted suppression signal');
+
+    fact := jsonb_build_object('workspace', 'equity', 'source_id', projected_row #>> '{row,id}',
+      'kind', 'instrument_evidence_unavailable', 'ledger_revision', next_page ->> 'ledger_revision',
+      'fact_key', concat_ws(':', 'equity', home, projected_row #>> '{row,id}', 'instrument_evidence_unavailable'),
+      'fact_version', jsonb_build_array(projected_row #>> '{row,ledger_revision}',
+        projected_row #> '{row,position}', null, null, null, null));
+    perform pg_temp.sweep_fact_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
+      home, equity[2], equity[3], equity[4], fact), 'P0002', 'T32 denies the suppressed instrument finding');
+
+    -- The separate consent finding on the same selected row can still reach the inbox.
+    fact := fact || jsonb_build_object('kind', 'corporate_consent_missing',
+      'fact_key', concat_ws(':', 'equity', home, fact ->> 'source_id', 'corporate_consent_missing'));
+    perform pg_temp.sweep_fact_assert(public.check_sweep_finding(home, equity[2], equity[3], equity[4], fact) = 'new',
+      'suppression leaves the consent finding previewable');
+    receipt := public.file_sweep_finding(home, equity[2], equity[3], equity[4], fact, gen_random_uuid());
+    perform pg_temp.sweep_fact_assert(receipt ->> 'fact_key' = fact ->> 'fact_key'
+      and receipt ->> 'finding_id' is not null
+      and public.check_sweep_finding(home, equity[2], equity[3], equity[4], fact) = 'duplicate',
+      'suppression leaves the consent finding fileable');
+  end loop;
 
   scoped_page := pg_temp.sweep_fact_page(targeted_equity);
   perform pg_temp.sweep_fact_assert(scoped_page -> 'targets' = jsonb_build_array(
     jsonb_build_object('kind', 'evidence_document', 'id', doc))
-    and jsonb_array_length(scoped_page -> 'items') = 4
+    and jsonb_array_length(scoped_page -> 'items') = 8
     and scoped_page #>> '{items,1,transaction,selected}' = 'true'
     and scoped_page #>> '{items,2,transaction,selected}' = 'false'
     and scoped_page #>> '{items,3,transaction,selected}' = 'false'
@@ -276,13 +344,30 @@ begin
     jsonb_build_object('kind', 'equity_posting', 'id', first_posting))
     and scoped_page #>> '{items,1,transaction,selected}' = 'true'
     and scoped_page #>> '{items,2,transaction,selected}' = 'false', 'posting targets select only their transactions');
-  receipt := pg_temp.sweep_fact_review(equity, 1, revision, 'decisions');
+  scoped_page := pg_temp.sweep_fact_page(targeted_batch);
+  perform pg_temp.sweep_fact_assert(scoped_page -> 'targets' = jsonb_build_array(
+    jsonb_build_object('kind', 'evidence_document', 'id', least(doc, batch_doc)),
+    jsonb_build_object('kind', 'evidence_document', 'id', greatest(doc, batch_doc)))
+    and (select array_agg(x.item #>> '{row,ocf_id}' order by x.position)
+      from jsonb_array_elements(scoped_page -> 'items') with ordinality as x(item, position)
+      where x.item #> '{transaction,selected}' = 'true'::jsonb) = array['fictional-safe', 'fictional-batch-safe']
+    and next_page #>> '{items,5,row,ocf_id}' = 'fictional-unselected-safe'
+    and next_page #> '{items,5,transaction,review_available}' = 'true'::jsonb
+    and scoped_page #> '{items,7,transaction,review_available}' = 'false'::jsonb,
+    'multi-target batch selects exactly its own rows and excludes an otherwise reviewable instrument');
+
+  receipt := pg_temp.sweep_fact_review(targeted_batch, 1, scoped_page ->> 'revision', 'decisions');
   perform pg_temp.sweep_fact_assert(receipt #>> '{decisions,0,decision_id}' = term_id::text
     and receipt #> '{decisions,0,decision_envelope}' = envelope
-    and pg_temp.sweep_fact_review(equity, 1, revision, 'status') ->> 'status' = 'ready'
-    and pg_temp.sweep_fact_review(equity, 1, revision, 'text') -> 'encrypted_payload' = envelope
-    and pg_temp.sweep_fact_review(equity, 1, revision, 'suggestions') -> 'encrypted_payload' = envelope,
-    'return exact audited encrypted review material through existing readers');
+    and pg_temp.sweep_fact_review(targeted_batch, 1, scoped_page ->> 'revision', 'status') ->> 'status' = 'ready'
+    and pg_temp.sweep_fact_review(targeted_batch, 1, scoped_page ->> 'revision', 'text') -> 'encrypted_payload' = envelope
+    and pg_temp.sweep_fact_review(targeted_batch, 1, scoped_page ->> 'revision', 'suggestions') -> 'encrypted_payload' = envelope
+    and pg_temp.sweep_fact_review(targeted_batch, 6, scoped_page ->> 'revision', 'status') ->> 'document_id' = batch_doc::text,
+    'return exact audited review material for the selected coordinates');
+  foreach material in array array['status', 'text', 'suggestions', 'decisions'] loop
+    perform pg_temp.sweep_fact_denied(format('select pg_temp.sweep_fact_review(%L,7,%L,%L)',
+      targeted_batch, scoped_page ->> 'revision', material), 'P0002', 'unselected reviewed instrument: ' || material);
+  end loop;
   perform pg_temp.sweep_fact_denied(format('select pg_temp.sweep_fact_review(%L,3,%L,%L)',
     equity, revision, 'text'), 'P0002', 'unavailable instrument review');
   perform pg_temp.sweep_fact_denied(format('select pg_temp.sweep_fact_review(%L,1,%L,%L)',
@@ -310,7 +395,7 @@ begin
     '22023', 'continuation requires a revision');
   perform pg_temp.sweep_fact_denied(format('select pg_temp.sweep_fact_page(%L,0,1,%L)', equity, repeat('z', 64)),
     '22023', 'malformed revision');
-  perform pg_temp.sweep_fact_denied(format('select pg_temp.sweep_fact_page(%L,4,1,%L)', equity, revision),
+  perform pg_temp.sweep_fact_denied(format('select pg_temp.sweep_fact_page(%L,8,1,%L)', equity, revision),
     'P0002', 'out of range cursor returns no facts');
   for deny_dimension in 1..6 loop
     bad := equity;
@@ -333,7 +418,23 @@ begin
   perform pg_temp.sweep_fact_assert((select count(*) from public.audit_log as l
     where l.company_id = home and l.action = 'vault.document.read' and l.resource_id = doc
       and l.created_by = actor and l.details ->> 'document_version_id' = version::text) = 3,
-    'three content reads record three exact enrolled actor audits');
+    'three selected content reads record three exact enrolled actor audits');
+  perform pg_temp.sweep_fact_assert((select count(*) from public.audit_log as l
+    where l.company_id = home and l.action = 'vault.document.read') = 3,
+    'unselected review denials and status reads append no Vault read audits');
+
+  begin
+    -- The unsupported format is already redacted. Changing only source eligibility must still invalidate paging.
+    alter table public.documents disable trigger documents_enforce_privilege;
+    update public.documents set workspace_scope = 'legal' where company_id = home and id = sealed_doc;
+    alter table public.documents enable trigger documents_enforce_privilege;
+    set local role service_role;
+    perform pg_temp.sweep_fact_denied(format('select pg_temp.sweep_fact_page(%L,2,2,%L)', equity, revision),
+      'P0002', 'suppression change alone invalidates a pinned revision');
+    reset role;
+    raise sqlstate 'OC057';
+  exception when sqlstate 'OC057' then null;
+  end;
 
   set local role service_role;
   perform public.record_document_term_decision(home, actor, doc, version, dismissal_id, 1, 'dismiss', envelope);
@@ -353,6 +454,7 @@ begin
   perform pg_temp.sweep_fact_assert(scoped_page -> 'targets' = '[]'::jsonb
     and scoped_page #>> '{items,1,transaction,selected}' = 'false'
     and scoped_page #>> '{items,1,transaction,instrument_status}' = 'unavailable'
+    and scoped_page #> '{items,1,transaction,suppress_instrument_finding}' = 'false'::jsonb
     and scoped_page #> '{items,1,transaction,instrument}' = 'null'::jsonb
     and position(version::text in scoped_page::text) = 0,
     'withdrawn target becomes empty targeted work without version disclosure');

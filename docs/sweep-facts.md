@@ -61,8 +61,8 @@ ordered `row` projections for the T33 ledger, including nontransaction OCF
 objects and both stakeholder change event types. T33 needs the full ledger
 for its OCF index and to detect shared instruments even when it examines one
 targeted row. Each transaction has an associated `transaction` object with
-`selected`, `consent_linked`, `instrument_status`, `instrument` and
-`review_available`. The `selected` flag intersects the approved posting and
+`selected`, `consent_linked`, `instrument_status`, `suppress_instrument_finding`,
+`instrument` and `review_available`. The `selected` flag intersects the approved posting and
 document links with the live target batch. Only selected transactions may
 produce findings for that job.
 
@@ -76,14 +76,23 @@ nonprivileged Equity document and head version under the T72 media allowlist,
 as required by T89. M3 Vault has no separate seal flag. When one exists,
 add the authoritative seal predicate here and to T72/T89 eligibility.
 
-T37 adapts these fields to T33's posted-evidence shape. For a recorded link
-without a live locator, use a local non-resolving stand-in pair in the detector
-input so T33 distinguishes unavailable evidence from a missing link. Keep
-stand-ins collision-free within the ledger and out of audit records, findings
-and lookups. T33 neither opens nor cites an unavailable instrument. Use
-`signature: null` for eligible sources in M3. The database marks
-`review_available` only for selected convertible transactions with a unique
-eligible instrument link and at least one affirmative review.
+The revision pins `suppress_instrument_finding`. This Boolean is true when
+the approved manifest has an instrument link and the exact linked version
+fails T32's source check. It supplies no locator or denial reason. T111 and
+T113 use it to suppress `instrument_evidence_unavailable` before preview
+while retaining the selected transaction, its ledger row and its other
+eligible findings. When the flag is false and the status is `unavailable`,
+T32 can preview an unavailable finding for a stale head or unsupported
+head media.
+
+For a recorded link without a live locator, use a local non-resolving
+stand-in pair in the detector input so T33 distinguishes unavailable evidence
+from a missing link. Keep stand-ins collision-free within the ledger and
+out of audit records, findings and lookups. T33 neither opens nor cites an
+unavailable instrument. Use `signature: null` for eligible sources in M3.
+The database marks `review_available` only for selected convertible
+transactions with a unique eligible instrument link and at least one
+affirmative review.
 
 ## Read exact reviewed evidence
 
@@ -96,6 +105,19 @@ lock that fences head and review changes. The three material reads reuse the
 existing audited Vault extraction RPCs. They return the existing encrypted
 receipts and full ordered decision manifest, including dismissals. Original
 documents and PDF derivatives are outside this interface.
+
+Use a verified commit-only gateway for every review read. Configure every
+PostgREST instance on the serving
+path with `PGRST_DB_TX_END=commit` and forward RPC POSTs without caching
+or replay. Keep `AGENT_INVOCATION_COMMIT_ONLY_GATEWAY` unset until the
+serving path passes verification. For each of `text`, `suggestions` and
+`decisions`, verify that a synthetic request with `Prefer: tx=rollback`
+still commits its exact Vault audit row using an independent database
+connection. Verify that `status` returns metadata without a content audit.
+Accept responses only through the verified gateway with an absent
+`Preference-Applied` header or a single `tx=commit` value. Treat rollback
+or an ambiguous header as a failed read.
+[Gateway verification](agent-invocation-guard.md#verify-the-deployment-gateway)
 
 Use the existing signing helpers to authenticate and open those specific
 receipts. Assemble the audited page projections expected by T33 and T95
