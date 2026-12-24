@@ -135,3 +135,18 @@ export type {
   AgentToolCall,
   AgentToolName,
 } from "./agent-grants.ts";
+
+export {
+  agentWireLimits,
+  matchesAgentBinding,
+  projectLedgerWireSubjectLabel,
+  projectVaultWireEvidence,
+} from "./agent-wire/schemas.ts";
+export type { AgentWireEvent, AgentWireRequest } from "./agent-wire/schemas.ts";
+export {
+  AgentWireStreamError,
+  encodeAgentFrame,
+  encodeAgentRequest,
+  parseAgentRequest,
+  readAgentStream,
+} from "./agent-wire/transport.ts";
