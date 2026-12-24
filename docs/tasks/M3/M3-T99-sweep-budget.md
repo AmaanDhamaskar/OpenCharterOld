@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T99-sweep-budget |
 | Base | milestone/M3 |
-| Depends on | T18, T22, T56, T62, T78, T102, T110 |
+| Depends on | T18, T22, T56, T62, T78, T98, T102, T110 |
 | Requirements | AG-3, AG-7, AG-9 |
 | Security-sensitive | yes |
 
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T110. Use the T110 internal preparation through the existing T22 registry bridge at apps/worker/src/agent/models/index.ts. Never weaken the interactive-only guard.
 
 - todo — Follow T102 for private fence injection. Only the exact verified sweep owner can issue T56 operations. Use the whole company's shared ceiling and T35 stable call ID.
+
+- todo — Wait for T98 changes to the same T78 transport. Pin the T110 drafting settings and operation ID throughout reservation, dispatch and settlement.
