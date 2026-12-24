@@ -33,7 +33,7 @@ evidence and values, current cited vault page pins and Compliance revisions
 under that owner. Partial evidence keeps its T39 coverage status. A recovered
 completed checkpoint skips model and skill dispatch and repeats current
 authorization and citation checks. Large results use the original encrypted
-tool-result frame; a missing or changed reference fails closed. The worker
+tool-result frame. A missing or changed reference fails closed. The worker
 returns data after the guard confirms terminal success. Unconfirmed settlement
 withholds the result. A terminal run rejects a new invocation.
 

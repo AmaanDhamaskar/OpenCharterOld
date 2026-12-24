@@ -2083,7 +2083,12 @@ it("releases the Lumen answer only after confirmed settlement under one owner", 
       },
     },
   });
-  const privateValues = [f.registration.accessToken, serviceKey, f.modelKey];
+  const privateValues = [
+    f.registration.accessToken,
+    serviceKey,
+    f.modelKey,
+    ...f.invocation.state.calls.map(({ args }) => args.p_fence),
+  ];
   const output = Buffer.concat(frames).toString("utf8");
   const records = (await f.bind().read()).records.join("\n");
   expect(privateValues.some((value) => output.includes(value))).toBe(false);
@@ -2274,8 +2279,8 @@ it.each([
       Date.now() + f.invocation.state.durationMs + 1;
     let request = f.request;
     if (recovery === "changed command") {
-      request = assistantFixture({ ...command, question: "Other term" })
-        .request;
+      const commandChange = { ...command, question: "Other term" };
+      request = assistantFixture(commandChange).request;
     } else if (recovery === "corrupt frame") {
       outputs[0].envelope.tag = "A".repeat(22);
     } else if (recovery === "substituted reader") {
