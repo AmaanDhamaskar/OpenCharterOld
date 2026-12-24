@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T77-run-invocations |
 | Base | milestone/M3 |
 | Depends on | T07, T08, T30, T68 |
@@ -59,3 +59,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at a8ddd25. Serialize the T14 decision and run finish in the existing authority order within unpublished migration 04651. Check run eligibility and test both commit orders with separate connections in the invocation harness. Preserve original receipt recovery, edits, RLS and all prior regressions.
 
 - changes_requested — Automatic approval review rejected tree creation because it could not verify authorization for the destination. No branch change. Verified connected GitHub owner, public repo ID 1479715994 and PR #293 head repo ID match. Reassess under the owner’s explicit build and push instructions using only published inputs on this same task branch.
+
+- in_review — PR #293 at 2946d37. Hosted run 51516071819 passed. Independent review queued for the next slot. Round 3 checks both decision and finish commit orders after the same-repository publication block was resolved.
