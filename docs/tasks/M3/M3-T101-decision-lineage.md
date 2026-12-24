@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T101-decision-lineage |
 | Base | milestone/M3 |
 | Depends on | T55, T68, T77, T100 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T68 resolves a single decision. T77 denies new invocations on succeeded runs. T92 needs exact ancestry and remaining work before selecting terminal status.
 
 - todo — T30 claims do not include the original actor or grant. Supply the current verified binding to T92 without a bearer.
+
+- in_progress — Migration 04910. Derive the original action and verified actor and grant from the current decision job. Preserve T68 and T77. Handle successive edits, out-of-order work and pending replacements in T92.
