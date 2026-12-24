@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T96-worker-typecheck-timeout |
 | Base | milestone/M3 |
 | Depends on | T12 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Hosted jobs 159358157323 and 159411128473 each timed out at scripts/agent-package.test.ts line 66 after 5000 ms. Both passed unchanged on retry.
 
 - in_progress — Preserve the full browser isolation and real installed export checks. Adjust only the bounded timeout for the TypeScript program case.
+
+- in_review — PR #315 at f698502. Hosted run 51583405484 passed. Independent review assigned. Verify the case-specific 15 second timeout and unchanged Node and browser resolution assertions.
