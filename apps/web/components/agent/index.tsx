@@ -230,7 +230,12 @@ function AssistantInteraction({
             type={busy ? "button" : "submit"}
             variant={busy ? "secondary" : "primary"}
             disabled={!busy && !submission}
-            onClick={busy ? cancel : undefined}
+            onClick={(event) => {
+              if (!busy) return;
+              // The focused button becomes a submit control after cancellation.
+              event.preventDefault();
+              cancel();
+            }}
           >
             {busy
               ? "Cancel request"

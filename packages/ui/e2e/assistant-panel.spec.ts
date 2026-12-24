@@ -166,6 +166,7 @@ test("cancels a buffered result while awaiting EOF", async ({ page }) => {
   await expect(action(page, "Send request")).toBeFocused();
   await expect.poll(() => wasCancelled(page)).toBe(true);
   await expect(page.getByRole("article")).toHaveCount(0);
+  expect(await requests(page)).toHaveLength(1);
 
   await action(page, "Retry request").click();
   await expect(action(page, "Cancel request")).toBeFocused();
