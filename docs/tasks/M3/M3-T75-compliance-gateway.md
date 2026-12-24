@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 9b0cf51. Make ID order disagree with chronology in both full and partial pages. Preserve the tied deadline across the first boundary and its correct ID order.
 
 - in_review — PR #297 at 59adfe1. Hosted run 51534766987 passed. Independent review assigned. Round 2 covers the revised chronology fixture with the earliest deadline last by ID and a tie over the page boundary.
+
+- in_review — APPROVE. Hosted run 51534766987 passed. Round 2 approved. Verified the real gateway, chronology and exact counts across pages, stale and foreign rows, and zero facts released after authority loss.
