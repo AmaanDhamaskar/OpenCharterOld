@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T86-assistant-results |
 | Base | milestone/M3 |
 | Depends on | T39, T79 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 35e4f29. Show authorized references as inert text in both views, preserve typed controls and add browser assertions. Improve ledger labels where feasible.
 
 - in_review — PR #335 at 5afc865. Hosted run 51649507032 passed. Independent review assigned. Round 2 verifies both proposal references in read-only and interactive views and ledger object labels.
+
+- changes_requested — Round 2 on PR #335. A document title with no visible characters loses its source identity in read-only citations.
