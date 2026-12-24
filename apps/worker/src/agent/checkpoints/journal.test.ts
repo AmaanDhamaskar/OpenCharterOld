@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import {
   createAssistantGraph,
+  JournalCheckpointSaver,
   type AssistantReadModel,
 } from "@opencharter/agent";
 import {
@@ -38,6 +39,7 @@ import type { CheckpointJournal } from "../../../../../packages/agent/src/checkp
 import { answerVaultQuestion } from "../../../../../packages/agent/src/skills/vault/answer.ts";
 import { createWorkerAssistant } from "../assistant/index.ts";
 import { createAssistantOutputHistory } from "../assistant-output/index.ts";
+import { createWorkerClosure } from "../closure/index.ts";
 import { invocationDatabase } from "../invocations/fixture.ts";
 import { createAgentInvocationGuard } from "../invocations/index.ts";
 import {
@@ -65,6 +67,12 @@ const otherId = "00000000-0000-4000-8000-000000000006";
 const membershipUpdatedAt = "2026-12-01T00:00:00.000001Z";
 const createdAt = "2026-12-01T00:00:00.000002Z";
 const obligationId = assistantId(30);
+const closureEvidence = {
+  document_id: assistantId(31),
+  document_version_id: assistantId(32),
+};
+const closureActionId = assistantId(33);
+const closureRequestId = assistantId(34);
 
 function token(claims: object) {
   const encode = (value: object) =>
@@ -115,8 +123,14 @@ type Rpc = {
   p_payload_id: string;
   p_purpose: Row["purpose"];
   p_envelope: Row["envelope"];
+  p_request_id: string;
+  p_obligation_id: string;
+  p_obligation_revision: number;
+  p_evidence_document_id: string;
+  p_evidence_document_version_id: string;
 };
 type AppendMode = "normal" | "refuse" | "drop-before" | "drop-after";
+type ProposalTimes = { proposed_at: string; expires_at: string };
 
 const cleanups: (() => Promise<void>)[] = [];
 
@@ -154,6 +168,7 @@ async function fixture(boundSession = session, assistantReads = false) {
   const storedKey = companyKeys.wrapCompanyKey(companyId, Buffer.alloc(32, 2));
   const rows: Row[] = [];
   const invocation = invocationDatabase(companyId, runId, claims);
+  const closureRun = boundSession.run.task === "compliance_close";
   const state = {
     revoked: false,
     appendModes: [] as AppendMode[],
@@ -162,6 +177,8 @@ async function fixture(boundSession = session, assistantReads = false) {
     failManifest: false,
     appends: [] as Row[],
     manifestReads: 0,
+    eventReads: 0,
+    liveAccessTokens: new Set([boundSession.accessToken]),
     sentPlaintext: false,
     refuseFinish: false,
     membershipRole: "admin",
@@ -171,14 +188,19 @@ async function fixture(boundSession = session, assistantReads = false) {
     listObligations: false,
     unownedRead: false,
     revokeAtLedgerRead: undefined as number | undefined,
+    evidenceAvailable: true,
+    loseProposalReply: false,
+    proposeRequests: [] as string[],
+    proposal: undefined as ProposalTimes | undefined,
   };
   const ledgerRows = assistantReads ? ledgerReader().objects : [];
   const server = createServer(async (request, response) => {
     const { authorization, apikey } = request.headers;
     const url = new URL(request.url ?? "", "http://127.0.0.1");
     if (request.url === "/auth/v1/user") {
-      return authorization === `Bearer ${boundSession.accessToken}` &&
-        apikey === publicKey
+      return apikey === publicKey &&
+        authorization?.startsWith("Bearer ") &&
+        state.liveAccessTokens.has(authorization.slice("Bearer ".length))
         ? reply(response, 200, { id: userId, is_anonymous: false })
         : reply(response, 401, {});
     }
@@ -261,18 +283,16 @@ async function fixture(boundSession = session, assistantReads = false) {
         state.unownedRead ||=
           lastOperation !== "verify" || invocation.state.terminal !== undefined;
         const selection = url.searchParams;
-        const [id, status, revision] = state.listObligations
-          ? [null, null, null]
-          : [`eq.${obligationId}`, "eq.open", "eq.1"];
-        if (
-          selection.get("id") !== id ||
-          selection.get("status") !== status ||
-          selection.get("revision") !== revision
-        ) {
+        const [id, status] = state.listObligations
+          ? [null, null]
+          : [`eq.${obligationId}`, "eq.open"];
+        if (selection.get("id") !== id || selection.get("status") !== status) {
           return reply(response, 403, {});
         }
         state.obligationReads++;
-        const current = state.obligationRevision === 1;
+        const current =
+          selection.get("revision") ===
+          (state.listObligations ? null : `eq.${state.obligationRevision}`);
         response.setHeader("Preference-Applied", "count=exact");
         response.setHeader("Content-Range", current ? "0-0/1" : "*/0");
         return reply(
@@ -291,6 +311,43 @@ async function fixture(boundSession = session, assistantReads = false) {
                   rule_reference: "Demo policy",
                   source_citation: "Synthetic source",
                   last_reviewed_on: "2026-12-01",
+                },
+              ]
+            : [],
+        );
+      }
+      if (closureRun && url.pathname === "/rest/v1/documents") {
+        const query = url.searchParams;
+        if (
+          state.revoked ||
+          query.get("id") !== `eq.${closureEvidence.document_id}` ||
+          query.get("workspace_scope") !== "eq.compliance" ||
+          query.get("privileged") !== "eq.false" ||
+          query.get("versions.company_id") !== `eq.${companyId}` ||
+          query.get("versions.document_id") !==
+            `eq.${closureEvidence.document_id}` ||
+          query.get("versions.id") !==
+            `eq.${closureEvidence.document_version_id}`
+        ) {
+          return reply(response, 403, {});
+        }
+        return reply(
+          response,
+          200,
+          state.evidenceAvailable
+            ? [
+                {
+                  company_id: companyId,
+                  id: closureEvidence.document_id,
+                  workspace_scope: "compliance",
+                  privileged: false,
+                  versions: [
+                    {
+                      company_id: companyId,
+                      document_id: closureEvidence.document_id,
+                      id: closureEvidence.document_version_id,
+                    },
+                  ],
                 },
               ]
             : [],
@@ -341,15 +398,61 @@ async function fixture(boundSession = session, assistantReads = false) {
       args.p_actor_id !== userId ||
       args.p_membership_id !== membershipId ||
       args.p_membership_updated_at !== membershipUpdatedAt ||
-      args.p_workspace_scope !== boundSession.run.workspace ||
-      args.p_task !== boundSession.run.task ||
+      (url.pathname !== "/rest/v1/rpc/propose_obligation_closure" &&
+        (args.p_workspace_scope !== boundSession.run.workspace ||
+          args.p_task !== boundSession.run.task)) ||
       args.p_run_id !== runId ||
-      args.p_verified_claims.sub !== userId ||
+      args.p_verified_claims?.sub !== userId ||
       args.p_verified_claims.role !== "authenticated" ||
       args.p_verified_claims.is_anonymous ||
       args.p_verified_claims.session_id !== sessionId
     ) {
       return reply(response, 403, {});
+    }
+    if (
+      closureRun &&
+      url.pathname === "/rest/v1/rpc/propose_obligation_closure"
+    ) {
+      state.unownedRead ||=
+        invocation.state.calls.at(-1)?.operation !== "verify";
+      state.proposeRequests.push(args.p_request_id);
+      if (
+        request.headers.prefer !== "tx=commit" ||
+        args.p_request_id !== closureRequestId ||
+        args.p_obligation_id !== obligationId ||
+        args.p_obligation_revision !== state.obligationRevision ||
+        args.p_evidence_document_id !== closureEvidence.document_id ||
+        args.p_evidence_document_version_id !==
+          closureEvidence.document_version_id ||
+        !state.evidenceAvailable
+      ) {
+        return reply(response, 404, {});
+      }
+      const now = Date.now();
+      state.proposal ??= {
+        proposed_at: new Date(now).toISOString(),
+        expires_at: new Date(now + 86_400_000).toISOString(),
+      };
+      if (state.loseProposalReply) {
+        state.loseProposalReply = false;
+        return response.destroy();
+      }
+      return reply(response, 200, [
+        {
+          company_id: companyId,
+          run_id: runId,
+          action_id: closureActionId,
+          actor_id: userId,
+          membership_id: membershipId,
+          membership_updated_at: membershipUpdatedAt,
+          effect: "close_obligation",
+          obligation_id: obligationId,
+          obligation_revision: args.p_obligation_revision,
+          evidence_document_id: closureEvidence.document_id,
+          evidence_document_version_id: closureEvidence.document_version_id,
+          ...state.proposal,
+        },
+      ]);
     }
     const after = args.p_after_sequence;
     if (request.url === "/rest/v1/rpc/read_agent_run_manifest") {
@@ -380,6 +483,7 @@ async function fixture(boundSession = session, assistantReads = false) {
       ]);
     }
     if (request.url === "/rest/v1/rpc/read_agent_run_events") {
+      state.eventReads++;
       return reply(response, 200, rows.slice(after, after + args.p_limit));
     }
     if (request.url !== "/rest/v1/rpc/append_agent_run_event")
@@ -2587,3 +2691,266 @@ it.each([
   },
   20_000,
 );
+
+describe("private worker closure invocation", () => {
+  async function closureFixture() {
+    const closureSession: AgentJournalSession = {
+      ...session,
+      run: {
+        ...session.run,
+        workspace: "compliance",
+        task: "compliance_close",
+      },
+    };
+    const f = await fixture(closureSession, true);
+    const options = {
+      ...f.configuration,
+      env: {
+        ...f.configuration.env,
+        AGENT_INVOCATION_COMMIT_ONLY_GATEWAY:
+          f.configuration.env.NEXT_PUBLIC_SUPABASE_URL,
+      },
+    };
+    const request: AgentWireRequest = {
+      version: 1,
+      binding: {
+        run: closureSession.run,
+        runId,
+        requestId: closureRequestId,
+      },
+      command: {
+        task: "compliance_close",
+        obligationId,
+        obligationRevision: 1,
+        evidence: closureEvidence,
+      },
+    };
+    const registration = {
+      request,
+      originalSessionId: sessionId,
+      accessToken: closureSession.accessToken,
+    };
+    function invoke(
+      wire = request,
+      registered = registration,
+      cancellation = new AbortController().signal,
+    ) {
+      // Construct fresh private adapters on each call to model process restart.
+      return createWorkerClosure(options)!({
+        bytes: encodeAgentRequest(wire)!,
+        registration: registered,
+        cancellation,
+      });
+    }
+    return { ...f, invoke, request, registration };
+  }
+
+  it("recovers a lost proposal reply and verifies the durable pause", async () => {
+    const f = await closureFixture();
+    f.state.loseProposalReply = true;
+    await expect(f.invoke()).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
+    const submitted = f.state.proposal;
+    expect(submitted).toBeDefined();
+    expect(f.state.proposeRequests).toEqual([closureRequestId]);
+    const expected = {
+      kind: "paused",
+      actionId: closureActionId,
+      effect: "close_obligation",
+      obligationId,
+      obligationRevision: 1,
+      evidence: closureEvidence,
+      proposedAt: submitted?.proposed_at,
+      expiresAt: submitted?.expires_at,
+    };
+    await expect(f.invoke()).resolves.toEqual(expected);
+    const prefix = [...f.rows];
+    const { records } = await f.bind().read();
+    expect(records).toHaveLength(prefix.length);
+    expect(records.at(-1)).toContain('"__interrupt__"');
+    expect(records.at(-1)).toContain(closureActionId);
+    const decrypted = records.join("\n");
+    expect(decrypted).toContain(closureRequestId);
+    expect(decrypted).not.toContain(sessionId);
+    expect(decrypted).not.toContain(f.registration.accessToken);
+    expect(JSON.stringify(prefix)).not.toContain(closureActionId);
+    expect(f.state.sentPlaintext).toBe(false);
+
+    await expect(f.invoke()).resolves.toEqual(expected);
+    expect(f.rows).toEqual(prefix);
+    expect(f.state.proposeRequests).toEqual(Array(3).fill(closureRequestId));
+    expect(f.state.proposal).toBe(submitted);
+    expect(f.state.unownedRead).toBe(false);
+    expect(f.invocation.state.calls.at(-1)?.operation).toBe("release");
+    expect(f.invocation.state.terminal).toBeUndefined();
+  });
+
+  it("rejects a substituted request or run", async () => {
+    const f = await closureFixture();
+    const changedSelection: AgentWireRequest = {
+      ...f.request,
+      command: {
+        task: "compliance_close",
+        obligationId,
+        obligationRevision: 2,
+        evidence: closureEvidence,
+      },
+    };
+    const changedRun = {
+      ...f.request,
+      binding: { ...f.request.binding, runId: otherId },
+    };
+    await expect(f.invoke(changedSelection)).rejects.toThrow(
+      "WORKER_CLOSURE_DENIED",
+    );
+    await expect(f.invoke(changedRun)).rejects.toThrow("WORKER_CLOSURE_DENIED");
+    expect(f.rows).toHaveLength(0);
+    expect(f.state.proposeRequests).toHaveLength(0);
+    f.state.loseProposalReply = true;
+    await expect(f.invoke()).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
+    const prefix = [...f.rows];
+    expect(prefix.length).toBeGreaterThan(0);
+    const { obligationReads, eventReads } = f.state;
+
+    // The live revision 2 matches the registration. The journal binds revision 1.
+    f.state.obligationRevision = 2;
+    await expect(
+      f.invoke(changedSelection, {
+        ...f.registration,
+        request: changedSelection,
+      }),
+    ).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
+    expect(f.state.obligationReads).toBeGreaterThan(obligationReads);
+    expect(f.state.eventReads).toBeGreaterThan(eventReads);
+    expect(f.state.proposeRequests).toEqual([closureRequestId]);
+    expect(f.rows).toEqual(prefix);
+
+    f.state.obligationRevision = 1;
+    const changedRequestId = {
+      ...f.request,
+      binding: { ...f.request.binding, requestId: otherId },
+    };
+    await expect(
+      f.invoke(changedRequestId, {
+        ...f.registration,
+        request: changedRequestId,
+      }),
+    ).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
+    expect(f.state.proposeRequests).toEqual([closureRequestId]);
+    await expect(f.invoke()).resolves.toMatchObject({ kind: "paused" });
+  });
+
+  it("denies ownership of the original run to another live session", async () => {
+    const f = await closureFixture();
+    const secondSession = { ...claims, session_id: otherId };
+    const accessToken = token({ ...secondSession, exp: 4_000_000_000 });
+    f.state.liveAccessTokens.add(accessToken);
+
+    await expect(
+      f.invoke(f.request, {
+        ...f.registration,
+        originalSessionId: otherId,
+        accessToken,
+      }),
+    ).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
+    expect(f.invocation.state.calls).toMatchObject([
+      {
+        operation: "acquire",
+        args: {
+          p_company_id: companyId,
+          p_run_id: runId,
+          p_verified_claims: secondSession,
+        },
+      },
+    ]);
+    expect(f.rows).toHaveLength(0);
+    expect(f.state.eventReads).toBe(0);
+    expect(f.state.proposeRequests).toHaveLength(0);
+  });
+
+  it("denies recovery after authority or evidence loss", async () => {
+    const f = await closureFixture();
+    f.state.evidenceAvailable = false;
+    await expect(f.invoke()).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
+    expect(f.rows).toHaveLength(0);
+    expect(f.state.proposeRequests).toHaveLength(0);
+    f.state.evidenceAvailable = true;
+    await expect(f.invoke()).resolves.toMatchObject({ kind: "paused" });
+    f.invocation.state.revoked = true;
+    await expect(f.invoke()).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
+    f.invocation.state.revoked = false;
+    f.state.evidenceAvailable = false;
+    await expect(f.invoke()).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
+    expect(f.state.proposeRequests).toHaveLength(2);
+  });
+
+  it("withholds the pause after a failed interrupt append", async () => {
+    const f = await closureFixture();
+    const putWrites = JournalCheckpointSaver.prototype.putWrites;
+    const saver = vi
+      .spyOn(JournalCheckpointSaver.prototype, "putWrites")
+      .mockImplementation(function (this: JournalCheckpointSaver, ...args) {
+        const [, writes] = args;
+        if (writes.some(([channel]) => channel === "__interrupt__")) {
+          f.state.appendModes.push("refuse");
+        }
+        return putWrites.apply(this, args);
+      });
+
+    await expect(f.invoke()).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
+    saver.mockRestore();
+
+    const submitted = f.state.proposal;
+    expect(submitted).toBeDefined();
+    const requests = [closureRequestId, closureRequestId];
+    expect(f.state.proposeRequests).toEqual(requests);
+    expect(f.state.appends).toHaveLength(f.rows.length + 1);
+    const { records } = await f.bind().read();
+    expect(JSON.parse(records.at(-1)!)).toMatchObject({
+      checkpoint: {
+        channel_values: { proposal: { action_id: closureActionId } },
+      },
+    });
+    expect(records.join("\n")).not.toContain('"__interrupt__"');
+
+    await expect(f.invoke()).resolves.toMatchObject({
+      kind: "paused",
+      actionId: closureActionId,
+      proposedAt: submitted?.proposed_at,
+      expiresAt: submitted?.expires_at,
+    });
+    expect(f.state.proposal).toBe(submitted);
+    expect(f.state.proposeRequests).toEqual(requests);
+    expect((await f.bind().read()).records.at(-1)).toContain('"__interrupt__"');
+  });
+
+  it("requires a confirmed release after a durable pause", async () => {
+    const f = await closureFixture();
+    f.invocation.state.respond = (operation, response, _receipt, send) => {
+      if (operation === "release") response.destroy();
+      else send();
+    };
+    await expect(f.invoke()).rejects.toThrow("WORKER_CLOSURE_UNAVAILABLE");
+    const prefix = [...f.rows];
+    expect((await f.bind().read()).records.at(-1)).toContain('"__interrupt__"');
+    f.invocation.state.respond = (_operation, _response, _receipt, send) =>
+      send();
+    await expect(f.invoke()).resolves.toMatchObject({ kind: "paused" });
+    expect(f.rows).toEqual(prefix);
+    expect(f.state.proposeRequests).toHaveLength(2);
+  });
+
+  it("withholds a pause if the caller cancels during release", async () => {
+    const f = await closureFixture();
+    const cancellation = new AbortController();
+    f.invocation.state.respond = (operation, _response, _receipt, send) => {
+      if (operation === "release") cancellation.abort();
+      send();
+    };
+    await expect(
+      f.invoke(f.request, f.registration, cancellation.signal),
+    ).rejects.toThrow("WORKER_CLOSURE_CANCELLED");
+    expect(f.rows.length).toBeGreaterThan(0);
+    await expect(f.invoke()).resolves.toMatchObject({ kind: "paused" });
+    expect(f.state.proposeRequests).toHaveLength(2);
+  });
+});
