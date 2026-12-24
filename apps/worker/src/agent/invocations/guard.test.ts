@@ -1168,137 +1168,134 @@ it.each([
   ).rejects.toThrow(unavailable);
 });
 
-it(
-  "binds every audited review read to its exact eligible row and pinned revision",
-  async () => {
-    const f = await fixture();
-    const worker = f.worker();
-    const source = sweepFactFixture(true, 3);
-    const scope = { company_id: company, ...instrument };
-    const wrappedKey = {
-      ...envelope,
-      masterKeyVersion: 1,
-      ciphertext: "A".repeat(43),
-    };
-    const encrypted = { ...envelope, ciphertext: "QUJDRA" };
-    const counts = { page_count: 1, proposal_count: 2 };
-    const derivative = {
+it("binds every audited review read to its exact eligible row and pinned revision", async () => {
+  const f = await fixture();
+  const worker = f.worker();
+  const source = sweepFactFixture(true, 3);
+  const scope = { company_id: company, ...instrument };
+  const wrappedKey = {
+    ...envelope,
+    masterKeyVersion: 1,
+    ciphertext: "A".repeat(43),
+  };
+  const encrypted = { ...envelope, ciphertext: "QUJDRA" };
+  const counts = { page_count: 1, proposal_count: 2 };
+  const derivative = {
+    ...scope,
+    ...counts,
+    text_status: "text",
+    wrapped_key: wrappedKey,
+    encrypted_payload: encrypted,
+  };
+  const decision = {
+    actor_id: user,
+    created_at: receipt.created_at,
+    decision_envelope: encrypted,
+  };
+  const materials = {
+    status: {
       ...scope,
       ...counts,
-      text_status: "text",
+      is_current: true,
+      status: "ready",
+      has_pdf: false,
+    },
+    text: { ...derivative, derivative: "text" },
+    suggestions: { ...derivative, derivative: "suggestions" },
+    decisions: {
+      ...scope,
       wrapped_key: wrappedKey,
-      encrypted_payload: encrypted,
-    };
-    const decision = {
-      actor_id: user,
-      created_at: receipt.created_at,
-      decision_envelope: encrypted,
-    };
-    const materials = {
-      status: {
-        ...scope,
-        ...counts,
-        is_current: true,
-        status: "ready",
-        has_pdf: false,
-      },
-      text: { ...derivative, derivative: "text" },
-      suggestions: { ...derivative, derivative: "suggestions" },
-      decisions: {
-        ...scope,
-        wrapped_key: wrappedKey,
-        decisions: [
-          {
-            ...decision,
-            decision_id: payloadId,
-            proposal_index: 0,
-            action: "confirm",
-          },
-          {
-            ...decision,
-            decision_id: other,
-            proposal_index: 1,
-            action: "dismiss",
-          },
-        ],
-      },
-    };
-    type Material = keyof typeof materials;
-    let rollback = false;
-    let stale = false;
-    let foreign = false;
-    f.journalRpc.mockImplementation((path, args, response) => {
-      if (path === reviewPath) {
-        const { p_material } = args as { p_material: Material };
-        const result = materials[p_material];
-        if (rollback) {
-          response
-            .writeHead(200, {
-              "Content-Type": "application/json",
-              "Preference-Applied": "tx=rollback",
-            })
-            .end(JSON.stringify(result));
-        } else {
-          writeJson(
-            response,
-            foreign ? { ...result, document_id: other } : result,
-          );
-        }
+      decisions: [
+        {
+          ...decision,
+          decision_id: payloadId,
+          proposal_index: 0,
+          action: "confirm",
+        },
+        {
+          ...decision,
+          decision_id: other,
+          proposal_index: 1,
+          action: "dismiss",
+        },
+      ],
+    },
+  };
+  type Material = keyof typeof materials;
+  let rollback = false;
+  let stale = false;
+  let foreign = false;
+  f.journalRpc.mockImplementation((path, args, response) => {
+    if (path === reviewPath) {
+      const { p_material } = args as { p_material: Material };
+      const result = materials[p_material];
+      if (rollback) {
+        response
+          .writeHead(200, {
+            "Content-Type": "application/json",
+            "Preference-Applied": "tx=rollback",
+          })
+          .end(JSON.stringify(result));
       } else {
-        const page = source.page(args);
         writeJson(
           response,
-          stale && page.offset === 2
-            ? { ...page, revision: "a".repeat(64) }
-            : page,
+          foreign ? { ...result, document_id: other } : result,
         );
       }
-      return true;
-    });
+    } else {
+      const page = source.page(args);
+      writeJson(
+        response,
+        stale && page.offset === 2
+          ? { ...page, revision: "a".repeat(64) }
+          : page,
+      );
+    }
+    return true;
+  });
 
-    const claim = { ...f.claim, kind: source.kind, decision_id: null };
-    await worker.job(claim, f.signal, async (owner) => {
-      const owned = await worker.sweepFacts(owner, f.signal);
-      for (const material of Object.keys(materials) as Material[]) {
-        await expect(owned.readReview(1, material, f.signal)).resolves.toEqual(
-          materials[material],
-        );
-      }
-      await expect(owned.readReview(0, "text", f.signal)).rejects.toThrow(
-        unavailable,
+  const claim = { ...f.claim, kind: source.kind, decision_id: null };
+  await worker.job(claim, f.signal, async (owner) => {
+    const owned = await worker.sweepFacts(owner, f.signal);
+    for (const material of Object.keys(materials) as Material[]) {
+      await expect(owned.readReview(1, material, f.signal)).resolves.toEqual(
+        materials[material],
       );
-      await expect(
-        owned.readReview(1, "pdf" as Material, f.signal),
-      ).rejects.toThrow(unavailable);
-      await owned.recheck(f.signal);
-      const reviews = f.journalRpc.mock.calls.filter(
-        ([path]) => path === reviewPath,
-      );
-      expect(reviews.map(([, args]) => args)).toEqual(
-        Object.keys(materials).map((material) => ({
-          ...f.state.calls[1].args,
-          p_offset: 1,
-          p_material: material,
-          p_expected_revision: sweepRevision,
-        })),
-      );
-      foreign = true;
-      await expect(owned.readReview(1, "status", f.signal)).rejects.toThrow(
-        unavailable,
-      );
-      foreign = false;
-      rollback = true;
-      await expect(owned.readReview(1, "text", f.signal)).rejects.toThrow(
-        unavailable,
-      );
-      rollback = false;
-      stale = true;
-      await expect(owned.readReview(1, "decisions", f.signal)).rejects.toThrow(
-        unavailable,
-      );
-    });
-  },
-);
+    }
+    await expect(owned.readReview(0, "text", f.signal)).rejects.toThrow(
+      unavailable,
+    );
+    await expect(
+      owned.readReview(1, "pdf" as Material, f.signal),
+    ).rejects.toThrow(unavailable);
+    await owned.recheck(f.signal);
+    const reviews = f.journalRpc.mock.calls.filter(
+      ([path]) => path === reviewPath,
+    );
+    expect(reviews.map(([, args]) => args)).toEqual(
+      Object.keys(materials).map((material) => ({
+        ...f.state.calls[1].args,
+        p_offset: 1,
+        p_material: material,
+        p_expected_revision: sweepRevision,
+      })),
+    );
+    foreign = true;
+    await expect(owned.readReview(1, "status", f.signal)).rejects.toThrow(
+      unavailable,
+    );
+    foreign = false;
+    rollback = true;
+    await expect(owned.readReview(1, "text", f.signal)).rejects.toThrow(
+      unavailable,
+    );
+    rollback = false;
+    stale = true;
+    await expect(owned.readReview(1, "decisions", f.signal)).rejects.toThrow(
+      unavailable,
+    );
+  });
+});
 
 it.each(["cancellation", "expiry"])(
   "rejects a sweep after %s in transit",

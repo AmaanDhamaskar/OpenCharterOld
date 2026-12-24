@@ -71,6 +71,8 @@ type SweepBudgetCall = {
   args: JobBindingArgs & SweepBudgetOperation["args"];
 };
 
+type ScalarCall = InvocationCall | SweepBudgetCall | BoundSweepFactCall;
+
 type JobJournalCall = {
   operation: JobJournalOperation["operation"];
   args: JobBindingArgs & {
@@ -152,7 +154,7 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
   const service = credential;
   const send = origin.protocol === "https:" ? requestHttps : requestHttp;
   function post(
-    call: InvocationCall | SweepBudgetCall | BoundSweepFactCall,
+    call: ScalarCall,
     signal: AbortSignal,
     check: () => void,
   ): Promise<unknown>;
@@ -162,11 +164,7 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
     check: () => void,
   ): ReturnType<typeof readRows>;
   async function post(
-    call:
-      | InvocationCall
-      | JobJournalCall
-      | SweepBudgetCall
-      | BoundSweepFactCall,
+    call: ScalarCall | JobJournalCall,
     signal: AbortSignal,
     check: () => void,
   ) {

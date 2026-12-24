@@ -658,7 +658,7 @@ export async function verifyInvocationGateway({
         insert into public.company_keys (company_id, wrapped_key)
         values ('${companyId}', '${JSON.stringify(wrappedKey)}');
         set local role service_role;
-        do $
+        do $fixture$
         begin
           perform public.create_vault_document('${companyId}', '${userId}',
             '${doc}', '${version}', 'Fictional instrument', 'equity', 'equity',
@@ -670,7 +670,7 @@ export async function verifyInvocationGateway({
           perform public.record_document_term_decision('${companyId}', '${userId}',
             '${doc}', '${version}', gen_random_uuid(), 0, 'confirm', '${JSON.stringify(encrypted)}');
         end;
-        $;
+        $fixture$;
         commit;`,
         deadline,
       );
