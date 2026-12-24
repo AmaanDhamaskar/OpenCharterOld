@@ -104,7 +104,13 @@ export function createAssistantOutputHistory({
   const parsed = sessionSchema.safeParse(input);
   if (!parsed.success || parsed.data.run.kind !== "interactive") invalid();
   const session: AgentJournalSession = { ...parsed.data, run: parsed.data.run };
-  const claims = claimsSchema.safeParse(readClaims(session.accessToken));
+  let decodedClaims: unknown;
+  try {
+    decodedClaims = readClaims(session.accessToken);
+  } catch {
+    throw new AgentJournalError("denied");
+  }
+  const claims = claimsSchema.safeParse(decodedClaims);
   if (
     !claims.success ||
     claims.data.sub !== session.run.userId ||
@@ -168,6 +174,7 @@ export function createAssistantOutputHistory({
     address: Address,
     caller: AbortSignal,
     work: (activity: Activity) => Promise<Result>,
+    discard?: (result: Result) => void,
   ) {
     const current = owner;
     if (!current) throw new AgentJournalError("denied");
@@ -204,7 +211,15 @@ export function createAssistantOutputHistory({
       check();
     };
     await verify();
-    return work({ signal, verify });
+    const result = await work({ signal, verify });
+    try {
+      await verify();
+      check();
+      return result;
+    } catch (error) {
+      discard?.(result);
+      throw error;
+    }
   }
 
   async function withPlaintext<Result>(
@@ -268,7 +283,6 @@ export function createAssistantOutputHistory({
           }
 
           if (saved) {
-            await verify();
             return { sequence: saved.sequence, payloadId: saved.payloadId };
           }
           const capacity = await journal.recover(
@@ -312,7 +326,6 @@ export function createAssistantOutputHistory({
             }
           }
 
-          await verify();
           return { sequence, payloadId: prepared.payloadId };
         });
       } finally {
@@ -320,27 +333,30 @@ export function createAssistantOutputHistory({
       }
     },
 
-    async read(address, { sequence, payloadId }, caller) {
+    read(address, { sequence, payloadId }, caller) {
       const expected = address.digest;
-      return run(address, caller, async ({ signal, verify }) => {
-        const snapshot = await journal.recover(session, signal);
-        const ref = snapshot.references[sequence - 1];
-        if (
-          ref?.sequence !== sequence ||
-          ref.payloadId !== payloadId ||
-          ref.purpose !== purpose
-        ) {
-          await verify();
-          return undefined;
-        }
-        return withPlaintext(ref, signal, async (plaintext) => {
-          if (!plaintext.subarray(0, header.length).equals(header)) invalid();
-          const frame = plaintext.subarray(header.length);
-          await verifyFrame(request, frame, expected, signal);
-          await verify();
-          return Buffer.from(frame);
-        });
-      });
+      return run(
+        address,
+        caller,
+        async ({ signal }) => {
+          const snapshot = await journal.recover(session, signal);
+          const ref = snapshot.references[sequence - 1];
+          if (
+            ref?.sequence !== sequence ||
+            ref.payloadId !== payloadId ||
+            ref.purpose !== purpose
+          ) {
+            return undefined;
+          }
+          return withPlaintext(ref, signal, async (plaintext) => {
+            if (!plaintext.subarray(0, header.length).equals(header)) invalid();
+            const frame = plaintext.subarray(header.length);
+            await verifyFrame(request, frame, expected, signal);
+            return Buffer.from(frame);
+          });
+        },
+        (frame) => frame?.fill(0),
+      );
     },
   };
 

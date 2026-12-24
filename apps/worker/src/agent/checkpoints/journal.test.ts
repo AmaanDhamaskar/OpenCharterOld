@@ -1460,9 +1460,13 @@ async function assistantOutputFixture(partial = false) {
   const boundSession = { run, runId, accessToken: session.accessToken };
   const f = await fixture(boundSession);
   const { signal } = f.cancellation;
-  function fresh(registeredRequest = input.request, current = boundSession) {
+  function fresh(
+    registeredRequest = input.request,
+    current = boundSession,
+    journal = f.newJournal(),
+  ) {
     return createAssistantOutputHistory({
-      journal: f.newJournal(),
+      journal,
       guard: f.invocationGuard(),
       session: current,
       originalSessionId: sessionId,
@@ -1753,6 +1757,83 @@ it("verifies immutable assistant output bindings after an ambiguous commit", asy
   });
   frame.fill(0);
 });
+
+it("redacts malformed bearer claims at the assistant output boundary", async () => {
+  const f = await assistantOutputFixture();
+  const [header, , signature] = f.boundSession.accessToken.split(".");
+  const payload = Buffer.from("synthetic invalid claims").toString("base64url");
+  const malformed = {
+    ...f.boundSession,
+    accessToken: [header, payload, signature].join("."),
+  };
+
+  expect(() => f.fresh(f.request, malformed)).toThrow(
+    expect.objectContaining({
+      name: "AgentJournalError",
+      code: "denied",
+      message: "Agent journal access was denied.",
+    }),
+  );
+});
+
+it.each(["cancellation", "ownership loss"])(
+  "withholds a committed assistant result after %s at the read handoff",
+  async (interruption) => {
+    const f = await assistantOutputFixture();
+    const { address, frame } = await f.sample();
+    const journal = f.newJournal();
+    const history = f.fresh(f.request, f.boundSession, journal);
+    const { outputStore } = history;
+    const location = await history.exclusive(
+      f.boundSession,
+      f.signal,
+      async ({ signal }) => outputStore.write(address, frame, signal),
+    );
+    frame.fill(0);
+    const [committed] = f.rows;
+    expect(committed).toMatchObject({
+      purpose: "tool-result",
+      payload_id: location.payloadId,
+    });
+
+    const caller = new AbortController();
+    const handoff = vi.fn(() => {
+      if (interruption === "cancellation") caller.abort();
+      else f.invocation.state.revoked = true;
+    });
+    const read = journal.read.bind(journal);
+    vi.spyOn(journal, "read").mockImplementationOnce(async (...args) => {
+      const events = await read(...args);
+      const { plaintext } = events[0];
+      const fill = plaintext.fill.bind(plaintext);
+      // Interrupt after the frame is copied and journal plaintext is cleared.
+      vi.spyOn(plaintext, "fill").mockImplementationOnce(() => {
+        fill(0);
+        handoff();
+        return plaintext;
+      });
+      return events;
+    });
+
+    let readError: unknown;
+    const invocation = history.exclusive(f.boundSession, f.signal, async () => {
+      await outputStore
+        .read(address, location, caller.signal)
+        .catch((error: unknown) => {
+          readError = error;
+        });
+    });
+    if (interruption === "cancellation") {
+      await expect(invocation).resolves.toBeUndefined();
+    } else {
+      await expect(invocation).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+    }
+    expect(handoff).toHaveBeenCalledOnce();
+    expect(readError).toMatchObject({ code: "cancelled" });
+    expect(f.rows).toEqual([committed]);
+    expect(f.state.appends).toEqual([committed]);
+  },
+);
 
 it("refuses assistant output when the verified run history is full", async () => {
   const f = await assistantOutputFixture();

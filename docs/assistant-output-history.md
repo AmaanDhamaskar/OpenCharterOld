@@ -30,9 +30,10 @@ same seal. If history remains unchanged, it retries the same seal once. A fresh
 invocation can reuse an identical committed record after an interrupted reply.
 The store withholds the result if history, request, frame digest, purpose or
 location fails verification. Each operation has a ten-second deadline within the
-graph and invocation deadlines. The store clears plaintext buffers it owns and
-gives the graph its own copy only after confirming current ownership. The graph
-still checks access to cited resources.
+graph and invocation deadlines. Malformed bearer claims produce a fixed denial
+error. The store rechecks ownership, cancellation and the deadline before
+returning a result to the graph. It clears the plaintext it owns, including any
+copy withheld at the handoff. The graph still checks access to cited resources.
 
 The store uses the existing journal and invocation settings, including the
 wrapped company key and verified commit-only gateway. The T60 history limits of
