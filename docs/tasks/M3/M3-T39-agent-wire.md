@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -115,3 +115,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 10 on PR #276. Ledger identifiers passed. Rewritten task fix 2 queued for the reviewed-value mismatch with the document worker’s free-text and date or money contracts.
 
 - changes_requested — Rewritten task fix 2 assigned at 6581550. Align reviewed values with the producer’s real action and field rules. Compare free text, corrections, confirmed proposals, original quotes and review quotes against actual document producer contracts. Preserve exact text where supported, NUL exclusion for titles and identifiers, visible corrections and canonical date and money corrections. Verify both answer and draft projections and streams. Avoid any production import of worker modules into Core.
+
+- in_review — PR #276 at 469c8f4. Hosted run 51525075683 passed. Independent review assigned. Round 11 checks the real M1 extraction and human correction contracts through T24 and T25.
