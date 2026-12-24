@@ -35,3 +35,14 @@ export {
   type ClosureApprovalProposal,
   type ClosureDecisionJob,
 } from "./assistant/approval-state.ts";
+
+export {
+  createComplianceSweepGraph,
+  createRecordIntegritySweepGraph,
+  type SweepAdapters,
+  type SweepCoordinates,
+} from "./sweeps/graphs/graph.ts";
+export {
+  sweepExplanationSchema,
+  type SweepExplanationRequest,
+} from "./sweeps/graphs/explanation.ts";
