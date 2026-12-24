@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #338 at 7b27fda. Hosted run 51660545830 passed. Independent review assigned. Round 2 verifies the T82 session and grant before registration, current Vault eligibility and corrections, and dated Lumen evidence.
 
 - changes_requested — Round 2 on PR #338. Require a current head immediately before worker decryption. Reject decision changes across pages.
+
+- changes_requested — Fix 2 assigned at 7b27fda. Include the existing private Vault review handler in apps/worker/src/documents/term-review.ts and tests in scope. Use a restrictive current-only mode for this read, denied on older workers. Recheck after audited waits before decryption. Preserve normal historical human review. Compare complete per-version decisions and proposals across pages.
