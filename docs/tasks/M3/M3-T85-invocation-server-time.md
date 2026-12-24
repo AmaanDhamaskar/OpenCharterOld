@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #303 at 2eb752e. Hosted run 51544239717 passed. Independent review assigned. Migration 04670 exposes a database clock sample after T77 checks. T78 fix 1 will consume the timed response.
 
 - changes_requested — Round 1 on PR #303. The old expiry test fails inside T77 and cannot detect a missing T85 guard.
+
+- changes_requested — Fix 1 assigned at 2eb752e. Exercise the post-verification expiry guard independently under rollback. Keep actual T77 checks and the production path intact. Avoid timing-sensitive sleeps.
