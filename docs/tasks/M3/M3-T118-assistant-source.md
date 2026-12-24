@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T118-assistant-source |
 | Base | milestone/M3 |
 | Depends on | T79, T86, T115 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — The T86 locators include a precise ledger line and UTF-16 range. Existing dashboard links alone cannot identify a posting line. Separate authorization and source display from T43 navigation and browser integration.
 
 - in_progress — Open all four T86 citation types through fresh server authorization. Provide T43 a standalone, accessible source view and verify exact targets and stale access.
+
+- in_review — PR #344 at 0a7a0b8. Hosted run 51678358376 passed. Independent review assigned. Round 1 checks current authorization and each T86 locator. T119 supplies the server handoff for T43 using a fresh bearer matching the original digest.
