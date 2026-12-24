@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Migration 04900. Bind T08 and T59 event operations to exact leased sweeps and action continuations. Preserve interactive isolation, role denials and T77 fencing. T98 supplies the worker journal.
 
 - in_review — PR #321 at 2b24fc2. Hosted run 51598115474 passed. Independent review assigned. Check job lease and invocation fencing, after-session decisions, sweep authority, exact sequence and T08 and T59 compatibility. T103 covers separate-transaction regressions.
+
+- in_review — APPROVE. Hosted run 51598115474 passed. Round 1 approved. Migration 04900 binds the journal to active leases and invocation ownership. Both edit delivery orders tested. T103 verifies races.
