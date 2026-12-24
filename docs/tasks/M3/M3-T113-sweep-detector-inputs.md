@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #345 at 33cd3b0. Hosted run 51680098606 passed. Independent review assigned. Round 1 checks exact read scope, complete T95 manifests, shared Vault decoding and Equity and Compliance detector integration.
 
 - changes_requested — Round 1 on PR #345. Add missing boundary coverage for both 16 MiB caps and the 512-page limit.
+
+- changes_requested — Fix 1 assigned at 33cd3b0. Test acceptance at each limit and cumulative overflow, including multiple individually valid instruments causing a reader-level denial. No partial input.
