@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T113-sweep-detector-inputs |
 | Base | milestone/M3 |
 | Depends on | T33, T34, T35, T64, T95, T111, T112 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #345 at d5dc2ea. Hosted run 51683714300 passed. Independent review assigned. Round 2 checks cumulative ciphertext, projection and reviewed page limits across instruments.
 
 - in_review — APPROVE. Hosted run 51683714300 passed. Round 2 approved. Checked 16 MiB per cumulative byte limit and 512 total review pages. Larger inputs fail as a whole.
+
+- done — PR #345 squash-merged at ec9ca47. Round 2 approved. Checked 16 MiB per cumulative byte limit and 512 total review pages. Larger inputs fail as a whole.
