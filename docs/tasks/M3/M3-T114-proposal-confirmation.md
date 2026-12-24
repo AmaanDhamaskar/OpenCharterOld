@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at a77631e. Recheck authority and expiry before releasing the receipt. Exercise both deadlines during a delayed read and disallowed roles with otherwise exact bindings.
 
 - in_review — PR #336 at 42a1326. Hosted run 51651130696 passed. Independent review assigned. Round 2 verifies post-read grant, session and expiry checks, rollback-only delay probes and exact unauthorized role bindings.
+
+- in_review — APPROVE. Hosted run 51651130696 passed. Round 2 approved. Migration 05160 supports original proposer confirmation with full timestamp precision. Verified expiry during reads and independently matched role denials.
