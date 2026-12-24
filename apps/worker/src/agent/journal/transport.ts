@@ -32,7 +32,7 @@ export class AgentJournalDenied extends Error {
   }
 }
 
-async function readRows(response: IncomingMessage, limit: number) {
+export async function readRows(response: IncomingMessage, limit: number) {
   const header = (name: string) => response.headersDistinct[name]?.join(",");
   const encoding = header("content-encoding")?.toLowerCase();
   const transfer = header("transfer-encoding")?.toLowerCase();

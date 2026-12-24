@@ -4,13 +4,18 @@ import type { z } from "zod";
 import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
 import { isServiceCredential } from "../../holder-replay/transport.ts";
 import { decodeUniqueJson } from "../journal/rpc-json.ts";
-import type { claimsSchema } from "../journal/schema.ts";
+import { maxCiphertextChars, type claimsSchema } from "../journal/schema.ts";
+import { readRows, rowOverheadBytes } from "../journal/transport.ts";
+import type { JobJournalOperation } from "./job-journal.ts";
 
 const paths = {
   acquire: "/rest/v1/rpc/acquire_agent_invocation",
   verify: "/rest/v1/rpc/verify_agent_invocation_timed",
   release: "/rest/v1/rpc/release_agent_invocation",
   finish: "/rest/v1/rpc/finish_agent_invocation",
+  append: "/rest/v1/rpc/append_agent_job_event",
+  manifest: "/rest/v1/rpc/read_agent_job_manifest",
+  read: "/rest/v1/rpc/read_agent_job_events",
 } as const;
 const jsonType =
   /^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu;
@@ -29,10 +34,25 @@ type InvocationArgs = {
 type OwnerArgs = InvocationArgs & { p_invocation_id: string };
 export type RunStatus = "succeeded" | "failed" | "cancelled";
 
-type Call =
+type InvocationCall =
   | { operation: "acquire"; args: InvocationArgs }
   | { operation: "verify" | "release"; args: OwnerArgs }
   | { operation: "finish"; args: OwnerArgs & { p_status: RunStatus } };
+
+type JobJournalCall = {
+  operation: JobJournalOperation["operation"];
+  args: {
+    p_company_id: string;
+    p_run_id: string;
+    p_job_id: string;
+    p_lease_token: string;
+    p_invocation_id: string;
+    p_fence: string;
+    p_action_id: string | null;
+    p_decision_id: string | null;
+  } & JobJournalOperation["args"];
+  maxRows: number;
+};
 
 async function readResponse(response: IncomingMessage, empty: boolean) {
   const header = (name: string) => response.headersDistinct[name]?.join(",");
@@ -96,26 +116,41 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
     return null;
   }
 
+  const endpoint = origin.origin;
+  const service = credential;
   const send = origin.protocol === "https:" ? requestHttps : requestHttp;
-  return async (
-    { operation, args }: Call,
+  function post(
+    call: InvocationCall,
     signal: AbortSignal,
     check: () => void,
-  ) => {
+  ): Promise<unknown>;
+  function post(
+    call: JobJournalCall,
+    signal: AbortSignal,
+    check: () => void,
+  ): ReturnType<typeof readRows>;
+  async function post(
+    call: InvocationCall | JobJournalCall,
+    signal: AbortSignal,
+    check: () => void,
+  ) {
+    const { operation, args } = call;
     const body = JSON.stringify(args);
     const length = Buffer.byteLength(body);
-    if (length > limit || body.includes(credential)) throw new Error();
+    const requestLimit =
+      operation === "append" ? maxCiphertextChars + rowOverheadBytes : limit;
+    if (length > requestLimit || body.includes(service)) throw new Error();
 
     check();
     // Each request uses its own connection and bypasses redirects and retries.
-    const outgoing = send(new URL(paths[operation], origin), {
+    const outgoing = send(new URL(paths[operation], endpoint), {
       method: "POST",
       agent: false,
       rejectUnauthorized: true,
       signal,
       headers: {
-        Authorization: "Bearer " + credential,
-        apikey: credential,
+        Authorization: "Bearer " + service,
+        apikey: service,
         Accept: "application/json",
         "Accept-Encoding": "identity",
         "Cache-Control": "no-store, no-cache",
@@ -135,6 +170,15 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
         });
         outgoing.end(body);
       });
+      if ("maxRows" in call) {
+        if (response.headersDistinct.location) throw new Error();
+        const responseLimit = {
+          read: call.maxRows * (maxCiphertextChars + rowOverheadBytes),
+          manifest: rowOverheadBytes + call.maxRows * 128,
+          append: rowOverheadBytes,
+        }[call.operation];
+        return await readRows(response, responseLimit);
+      }
       return await readResponse(
         response,
         operation === "release" || operation === "finish",
@@ -143,5 +187,6 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
       response?.destroy();
       if (!outgoing.writableFinished) outgoing.destroy();
     }
-  };
+  }
+  return post;
 }
