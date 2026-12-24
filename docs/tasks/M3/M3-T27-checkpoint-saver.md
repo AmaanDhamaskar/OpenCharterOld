@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T27-checkpoint-saver |
 | Base | milestone/M3 |
 | Depends on | T01, T17, T52, T60, T66, T74 |
@@ -75,3 +75,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #295 at 035d196. Hosted run 51523812904 passed. Independent review assigned. Round 3 checks full initial record limits before dispatch.
 
 - in_review — APPROVE. Hosted run 51523812904 passed. Round 3 approved. Graphs recover before the first durable pause. The full initial record is validated before acquisition. Separate entry points guard pause and decision recovery. T78 implements the database owner.
+
+- done — PR #295 squash-merged at 3b6d481. Round 3 approved. Graphs recover before the first durable pause. The full initial record is validated before acquisition. Separate entry points guard pause and decision recovery. T78 implements the database owner.
