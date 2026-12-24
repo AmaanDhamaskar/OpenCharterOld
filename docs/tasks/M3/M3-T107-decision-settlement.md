@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #330 at 2ec88af. Hosted run 51625086088 passed. Independent review assigned. Verify atomic T77 and T30 writes, both decision orders, rollback, stale expectations and the new race suite.
 
 - changes_requested — Round 1 on PR #330. T30 can cancel a sibling after an authority loss without the run lock, permitting stale intermediate settlement.
+
+- changes_requested — Fix 1 assigned at 2ec88af. Serialize cancellation and settlement, test distinct reviewers on two connections, and document expiry at the locked read.
