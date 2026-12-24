@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T44-approval-server |
 | Base | milestone/M3 |
 | Depends on | T14, T15, T39, T76 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T76. T14 exposes review and decision calls only. T44 needs authorized enumeration and an independent committed receipt read. Serialize this migration before T71.
 
 - in_progress — Use the original live admin session, exact T14 review and T76 receipt lookup. Preserve the separate approval required for edited replacements. Keep proposals and references inert and deny expired or revoked access.
+
+- in_review — PR #313 at 92562ad. Hosted run 51580023756 passed. Independent review assigned. Check exact T14 and T76 request and receipt binding, timestamps, revocation and recovery of the edited evidence.
