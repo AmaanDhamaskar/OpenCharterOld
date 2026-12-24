@@ -58,3 +58,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #340. Fix 1 queued. Check the decision attempt and exact lease expiry for both job kinds before dispatch and bound stalled callbacks without early release.
 
 - changes_requested — Fix 1 waits for M3-T117. T77 does not return a job attempt and caps the returned expiry. Use T117 before dispatch, then bound stalled callbacks without releasing an active owner.
+
+- changes_requested — Fix 1 assigned at 5001235. T117 merged and integrated. Require its exact claim check before either dispatch and bound the caller wait on cancellation or owner expiry while preserving fenced cleanup. Test both callback paths.
