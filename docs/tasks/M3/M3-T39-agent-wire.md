@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -91,3 +91,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Rewritten task fix 2 assigned at b2262da. Enforce T24 review identity and action-specific visible corrections with shared validators. Test projection and both sides of the stream for answers and drafts. Preserve all previous evidence and boundary tests.
 
 - in_review — PR #276 at f0c2935. Hosted run 51510467099 passed. Independent review assigned. Round 8 checks reviewed term identity and corrections in answers and drafts.
+
+- changes_requested — Round 8 on PR #276. The wire rejects a stored U+00A0 title confirmed valid in M1-T35.
