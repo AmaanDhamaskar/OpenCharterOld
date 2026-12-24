@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { actionResolution } from "../actions/schema.ts";
 import { createActionTransport } from "../actions/transport.ts";
+import type { BudgetActivity } from "../budget/rpc.ts";
 import type { RunInvocationOwnership } from "../checkpoints/invoke.ts";
 import {
   claimsSchema,
@@ -15,6 +16,13 @@ import {
   jobJournalOperation,
   type JobJournalRequest,
 } from "./job-journal.ts";
+import {
+  bindSweepBudgetGrant,
+  readSweepBudgetGrant,
+  sweepBudgetOperation,
+  type OwnedSweepBudget,
+  type SweepBudgetOperation,
+} from "./sweep-budget.ts";
 import { createInvocationTransport, type RunStatus } from "./transport.ts";
 
 const invocationLimitMs = 120_000;
@@ -59,6 +67,9 @@ type Receipt = z.output<typeof receiptSchema>;
 type OwnedJobJournalRequest = JobJournalRequest & {
   readonly check: () => void;
 };
+type BindSweepBudget = (
+  binding: unknown,
+) => Promise<OwnedSweepBudget | undefined>;
 type Authority =
   | { kind: "interactive"; session: AgentJournalSession }
   | { kind: "job"; claim: unknown };
@@ -91,6 +102,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     RunInvocationOwnership,
     OwnedJobJournalRequest
   >();
+  const sweepBudgets = new WeakMap<RunInvocationOwnership, BindSweepBudget>();
   const keys = [serviceKey, anonKey];
 
   async function own<Result>(
@@ -103,12 +115,27 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     const signal = AbortSignal.any([callerSignal, owner.signal]);
     let deadline = performance.now() + invocationLimitMs;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let journalActive = false;
-    let outstandingJournalRequests = 0;
+    let callbackActive = false;
+    let outstandingWork = 0;
 
     function check() {
       if (performance.now() >= deadline) owner.abort();
       if (signal.aborted) throw unavailable();
+    }
+
+    function checkActive() {
+      check();
+      if (!callbackActive) throw unavailable();
+    }
+
+    async function track<Value>(work: () => Promise<Value>) {
+      checkActive();
+      outstandingWork++;
+      try {
+        return await work();
+      } finally {
+        outstandingWork--;
+      }
     }
 
     function tighten(cutoff: number) {
@@ -186,6 +213,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       let verify: RunInvocationOwnership["verify"];
       let settle: (status?: RunStatus) => Promise<void>;
       let journalRequest: OwnedJobJournalRequest | undefined;
+      let bindSweepBudget: BindSweepBudget | undefined;
       try {
         tighten(deadline);
         const binding = await bind();
@@ -281,27 +309,143 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
           ];
           let actionId: string | null = null;
 
-          function checkJournal() {
-            check();
-            if (!journalActive) throw unavailable();
-          }
-
           async function whileOwned<Value>(
             parent: AbortSignal,
             send: (
               signal: AbortSignal,
               checkDispatch: () => void,
             ) => Promise<Value>,
+            verificationSignal = parent,
           ) {
-            await verify(parent);
-            // A failed RPC may have committed. Preserve live ownership for
-            // recovery while requiring a new request to prove durability.
+            await verify(verificationSignal);
+            // A failed RPC may have committed. Keep ownership for recovery.
             const value = await request(send, parent, false).finally(() =>
-              verify(parent),
+              verify(verificationSignal),
             );
-            checkJournal();
+            checkActive();
             if (parent.aborted) throw unavailable();
             return value;
+          }
+
+          if (
+            job.kind === "record_integrity_sweep" ||
+            job.kind === "compliance_sweep"
+          ) {
+            const budgetOwner = {
+              company_id: job.company_id,
+              run_id: job.run_id,
+              job_id: job.job_id,
+              invocation_id: grant.invocation_id,
+              attempt: job.attempt,
+              job_kind: job.kind,
+            };
+            const sweepArgs = {
+              ...lease,
+              p_invocation_id: grant.invocation_id,
+              p_fence: fence,
+            };
+            let pinned: string | undefined;
+
+            async function exchangeBudget(
+              input: SweepBudgetOperation,
+              activity: BudgetActivity,
+            ) {
+              checkActive();
+              activity.check();
+              const call = sweepBudgetOperation.parse(input);
+              const payload = JSON.stringify(call.args);
+              if (privateValues.some((value) => payload.includes(value))) {
+                throw unavailable();
+              }
+
+              const reply = await whileOwned(
+                activity.signal,
+                async (signal, checkDispatch) => {
+                  activity.check();
+                  return post(
+                    {
+                      operation: call.operation,
+                      args: { ...call.args, ...sweepArgs },
+                    },
+                    signal,
+                    checkDispatch,
+                  );
+                },
+                // A short accounting deadline cannot cancel ownership.
+                signal,
+              );
+              activity.check();
+              const data = JSON.stringify(reply);
+              if (privateValues.some((value) => data.includes(value))) {
+                throw unavailable();
+              }
+              return reply;
+            }
+
+            bindSweepBudget = async (binding) => {
+              checkActive();
+              const projected = bindSweepBudgetGrant(
+                binding,
+                budgetOwner,
+                privateValues,
+              );
+              if (!projected || (pinned && pinned !== projected.pin)) {
+                return undefined;
+              }
+
+              const { pin, ...context } = projected;
+              if (pinned === undefined) {
+                const verified = await track(async () => {
+                  const reply = await whileOwned(signal, (signal, check) =>
+                    post(
+                      {
+                        operation: "readSweepEnrollment",
+                        args: {
+                          ...sweepArgs,
+                          p_offset: 0,
+                          p_limit: 1,
+                          p_expected_revision: null,
+                        },
+                      },
+                      signal,
+                      check,
+                    ),
+                  );
+                  return readSweepBudgetGrant(
+                    reply,
+                    budgetOwner,
+                    privateValues,
+                  );
+                });
+                checkActive();
+                if (verified?.pin !== pin || (pinned && pinned !== pin)) {
+                  return undefined;
+                }
+                pinned = verified.pin;
+              }
+              return {
+                ...context,
+                signal,
+                track,
+                database: {
+                  reserve: (args, activity) =>
+                    track(() =>
+                      exchangeBudget(
+                        { operation: "reserveSweep", args },
+                        activity,
+                      ),
+                    ),
+                  settle: (args, activity) =>
+                    track(() =>
+                      exchangeBudget(
+                        { operation: "settleSweep", args },
+                        activity,
+                      ),
+                    ),
+                  check: checkActive,
+                },
+              };
+            };
           }
 
           const requestJournal: JobJournalRequest = async (
@@ -309,8 +453,8 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
             parent,
             ciphertextAllowance,
           ) => {
-            checkJournal();
-            outstandingJournalRequests++;
+            checkActive();
+            outstandingWork++;
             try {
               const call = jobJournalOperation.parse(input);
               const payload = JSON.stringify(call.args);
@@ -381,11 +525,11 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
             } catch {
               throw unavailable();
             } finally {
-              outstandingJournalRequests--;
+              outstandingWork--;
             }
           };
           journalRequest = Object.freeze(
-            Object.assign(requestJournal, { check: checkJournal }),
+            Object.assign(requestJournal, { check: checkActive }),
           );
         }
       } catch {
@@ -397,23 +541,23 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       try {
         check();
         const ownership = Object.freeze({ signal, verify });
-        if (journalRequest) {
-          journalActive = true;
-          journals.set(ownership, journalRequest);
-        }
+        callbackActive = true;
+        if (journalRequest) journals.set(ownership, journalRequest);
+        if (bindSweepBudget) sweepBudgets.set(ownership, bindSweepBudget);
         try {
           result = await work(ownership);
         } finally {
-          journalActive = false;
+          callbackActive = false;
           journals.delete(ownership);
-          if (outstandingJournalRequests > 0) owner.abort();
+          sweepBudgets.delete(ownership);
+          if (outstandingWork > 0) owner.abort();
         }
         check();
         const selected = finish?.(result);
         status =
           selected === undefined ? undefined : statusSchema.parse(selected);
       } catch (error) {
-        // Hold the slot until the callback settles, including on append failure.
+        // Hold the slot until the callback and its protected work settle.
         await settle();
         throw error;
       }
@@ -440,6 +584,9 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       if (!journalRequest) throw unavailable();
       journalRequest.check();
       return journalRequest;
+    },
+    sweepBudget(ownership: RunInvocationOwnership, binding: unknown) {
+      return sweepBudgets.get(ownership)?.(binding);
     },
     job<Result>(
       claim: unknown,

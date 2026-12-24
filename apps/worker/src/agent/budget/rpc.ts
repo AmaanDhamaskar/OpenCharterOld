@@ -31,36 +31,43 @@ export const scopeSchema = z.strictObject({
 
 type Scope = z.output<typeof scopeSchema>;
 type InteractiveRun = Extract<Scope["run"], { kind: "interactive" }>;
-type IdentityArgs = Readonly<{
+export type ModelCallIdentity = Readonly<{
   p_company_id: string;
-  p_actor_id: string;
-  p_membership_id: string;
-  p_membership_updated_at: string;
-  p_workspace_scope: InteractiveRun["workspace"];
-  p_task: InteractiveRun["task"];
   p_run_id: string;
   p_call_id: string;
-  p_verified_claims: Readonly<Scope["claims"]>;
 }>;
 
-export type ReserveArgs = IdentityArgs &
+type IdentityArgs = ModelCallIdentity &
   Readonly<{
-    p_input_tokens: number;
-    p_output_tokens: number;
-    p_cost_usd_micros: number;
-    p_input_token_limit: number;
-    p_output_token_limit: number;
-    p_run_cost_limit_usd_micros: number;
-    p_monthly_ceiling_usd_micros: number;
+    p_actor_id: string;
+    p_membership_id: string;
+    p_membership_updated_at: string;
+    p_workspace_scope: InteractiveRun["workspace"];
+    p_task: InteractiveRun["task"];
+    p_verified_claims: Readonly<Scope["claims"]>;
   }>;
 
-export type SettleArgs = IdentityArgs &
-  Readonly<{
-    p_outcome: "reported" | "uncertain" | "invalid";
-    p_reported_input_tokens: number | null;
-    p_reported_output_tokens: number | null;
-    p_reported_cost_usd_micros: number | string | null;
-  }>;
+export type ReservationAmounts = Readonly<{
+  p_input_tokens: number;
+  p_output_tokens: number;
+  p_cost_usd_micros: number;
+  p_input_token_limit: number;
+  p_output_token_limit: number;
+  p_run_cost_limit_usd_micros: number;
+  p_monthly_ceiling_usd_micros: number;
+}>;
+
+export type SettlementAmounts = Readonly<{
+  p_outcome: "reported" | "uncertain" | "invalid";
+  p_reported_input_tokens: number | null;
+  p_reported_output_tokens: number | null;
+  p_reported_cost_usd_micros: number | string | null;
+}>;
+
+export type ModelReservation = ModelCallIdentity & ReservationAmounts;
+export type ModelSettlement = ModelCallIdentity & SettlementAmounts;
+export type ReserveArgs = IdentityArgs & ReservationAmounts;
+export type SettleArgs = IdentityArgs & SettlementAmounts;
 
 export type BudgetActivity = {
   signal: AbortSignal;
@@ -116,7 +123,7 @@ export const settlementRows = z.tuple([
 
 export function matches(
   row: { company_id: string; run_id: string; call_id: string },
-  args: IdentityArgs,
+  args: ModelCallIdentity,
 ) {
   return (
     row.company_id === args.p_company_id &&
@@ -125,7 +132,10 @@ export function matches(
   );
 }
 
-export function matchesReservation(row: ReservationReceipt, args: ReserveArgs) {
+export function matchesReservation(
+  row: ReservationReceipt,
+  args: ModelReservation,
+) {
   return (
     matches(row, args) &&
     row.month_start === row.reserved_at.month &&
@@ -133,4 +143,21 @@ export function matchesReservation(row: ReservationReceipt, args: ReserveArgs) {
     row.reserved_output_tokens === args.p_output_tokens &&
     row.reserved_cost_usd_micros === args.p_cost_usd_micros
   );
+}
+
+export async function confirmReservation(
+  rows: Promise<unknown>,
+  reserve: ModelReservation,
+  receipt: ReservationReceipt,
+  state: "reserved" | "settled",
+) {
+  const [saved] = reservationRows.parse(await rows);
+  if (
+    saved.created ||
+    saved.state !== state ||
+    saved.reserved_at.micros !== receipt.reserved_at.micros ||
+    !matchesReservation(saved, reserve)
+  ) {
+    throw new Error();
+  }
 }

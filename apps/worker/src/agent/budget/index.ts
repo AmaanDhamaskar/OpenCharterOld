@@ -14,7 +14,10 @@ import {
   settlementRows,
   type BudgetActivity,
   type BudgetDatabase,
-  type SettleArgs,
+  type ModelCallIdentity,
+  type ModelReservation,
+  type ModelSettlement,
+  type ReservationReceipt,
 } from "./rpc.ts";
 
 const maxTimeoutMs = 10_000;
@@ -38,6 +41,19 @@ type RunHalt = {
   halt(): void;
 };
 
+// Share failed-settlement halts across the worker's bindings for a run.
+const haltedRuns = new Set<string>();
+
+export function sharedModelRunHalt(companyId: string, runId: string): RunHalt {
+  const key = companyId + "/" + runId;
+  return {
+    isHalted: () => haltedRuns.has(key),
+    halt: () => {
+      haltedRuns.add(key);
+    },
+  };
+}
+
 function localRunHalt(): RunHalt {
   let halted = false;
   return {
@@ -52,6 +68,7 @@ async function bounded<T>(
   deadline: number,
   work: (activity: BudgetActivity) => Promise<T>,
   cancellation?: AbortSignal,
+  awaitCleanup = false,
 ): Promise<T | undefined> {
   const remaining = deadline - performance.now();
   if (remaining <= 0 || cancellation?.aborted) return undefined;
@@ -66,6 +83,12 @@ async function bounded<T>(
   };
   let onAbort: (() => void) | undefined;
   try {
+    if (awaitCleanup) {
+      check();
+      const result = await work({ signal, check });
+      check();
+      return result;
+    }
     const interrupted = new Promise<undefined>((resolve) => {
       onAbort = () => resolve(undefined);
       signal.addEventListener("abort", onAbort, { once: true });
@@ -98,11 +121,84 @@ export function createGuardedModelCall({
   runHalt?: RunHalt;
 }) {
   const parsed = scopeSchema.safeParse(scope);
-  const evidence = readModelBillingEvidence(settings, task);
   if (
     !parsed.success ||
     parsed.data.run.kind !== "interactive" ||
-    parsed.data.claims.sub !== parsed.data.run.userId ||
+    parsed.data.claims.sub !== parsed.data.run.userId
+  ) {
+    return undefined;
+  }
+
+  const { run, runId, claims } = parsed.data;
+  const authority = {
+    p_actor_id: run.userId,
+    p_membership_id: run.membershipId,
+    p_membership_updated_at: run.membershipUpdatedAt,
+    p_workspace_scope: run.workspace,
+    p_task: run.task,
+    p_verified_claims: Object.freeze(claims),
+  };
+  return createMeteredModelCall({
+    identify: (callId) => ({
+      ...authority,
+      p_company_id: run.companyId,
+      p_run_id: runId,
+      p_call_id: callId,
+    }),
+    settings,
+    task,
+    timeoutMs,
+    runHalt,
+    database: {
+      reserve: (args, activity) =>
+        database.rpc("reserve_agent_model_call", args, activity),
+      settle: (args, activity) =>
+        database.rpc("settle_agent_model_call", args, activity),
+      confirm: (args, receipt, state, activity) =>
+        database.confirm(args, receipt, state, activity),
+      check: () => database.checkSession(),
+    },
+  });
+}
+
+type MeterDatabase<Identity extends ModelCallIdentity> = {
+  reserve(
+    args: ModelReservation & Identity,
+    activity: BudgetActivity,
+  ): Promise<unknown>;
+  settle(
+    args: ModelSettlement & Identity,
+    activity: BudgetActivity,
+  ): Promise<unknown>;
+  confirm(
+    args: ModelReservation & Identity,
+    receipt: ReservationReceipt,
+    state: "reserved" | "settled",
+    activity: BudgetActivity,
+  ): Promise<void>;
+  check(): void;
+};
+
+/** Shared metering for the private interactive and owned sweep adapters. */
+export function createMeteredModelCall<Identity extends ModelCallIdentity>({
+  identify,
+  database,
+  settings,
+  task,
+  timeoutMs = maxTimeoutMs,
+  runHalt,
+  awaitAccountingCleanup = false,
+}: {
+  identify: (callId: string) => Identity;
+  database: MeterDatabase<Identity>;
+  settings: ModelSettings;
+  task: ModelTask;
+  timeoutMs?: number;
+  runHalt: RunHalt;
+  awaitAccountingCleanup?: boolean;
+}) {
+  const evidence = readModelBillingEvidence(settings, task);
+  if (
     !settings.enabled ||
     !evidence ||
     !Number.isInteger(timeoutMs) ||
@@ -111,7 +207,7 @@ export function createGuardedModelCall({
   ) {
     return undefined;
   }
-  const { run, runId, claims } = parsed.data;
+
   const available = {
     runInputTokens: settings.maxInputTokens,
     runOutputTokens: settings.maxOutputTokens,
@@ -142,17 +238,7 @@ export function createGuardedModelCall({
       return denied;
     }
 
-    const identity = {
-      p_company_id: run.companyId,
-      p_actor_id: run.userId,
-      p_membership_id: run.membershipId,
-      p_membership_updated_at: run.membershipUpdatedAt,
-      p_workspace_scope: run.workspace,
-      p_task: run.task,
-      p_run_id: runId,
-      p_verified_claims: Object.freeze(claims),
-      p_call_id: callId,
-    };
+    const identity = identify(callId);
     const reserve = Object.freeze({
       ...identity,
       p_input_tokens: maximum.inputTokens,
@@ -165,8 +251,9 @@ export function createGuardedModelCall({
     });
     const rows = await bounded(
       deadline,
-      (activity) => database.rpc("reserve_agent_model_call", reserve, activity),
+      (activity) => database.reserve(reserve, activity),
       cancellation,
+      awaitAccountingCleanup,
     );
     const received = reservationRows.safeParse(rows);
     if (!received.success) return denied;
@@ -179,18 +266,28 @@ export function createGuardedModelCall({
       return denied;
     }
 
-    const result = await bounded(
+    const confirmedReservation = await bounded(
       deadline,
       async (activity) => {
-        if (runHalt.isHalted()) return undefined;
+        if (runHalt.isHalted()) return false;
         await database.confirm(reserve, receipt, "reserved", activity);
-        database.checkSession();
-        activity.check();
-        if (runHalt.isHalted()) return undefined;
-        return invoke(activity.signal);
+        return true;
       },
       cancellation,
+      awaitAccountingCleanup,
     );
+    const result = confirmedReservation
+      ? await bounded(
+          deadline,
+          async (activity) => {
+            database.check();
+            activity.check();
+            if (runHalt.isHalted()) return undefined;
+            return invoke(activity.signal);
+          },
+          cancellation,
+        )
+      : undefined;
     let complete: Extract<ProviderOutcome<T>, { kind: "complete" }> | undefined;
     let assessment: ReturnType<typeof assessModelUsage> = {
       settlement: { kind: "halt", charge: maximum, reason: "invalid-usage" },
@@ -223,7 +320,7 @@ export function createGuardedModelCall({
         ? "invalid"
         : "uncertain";
     if (settlement.kind === "halt") runHalt.halt();
-    const settle: SettleArgs = Object.freeze({
+    const settle = Object.freeze({
       ...identity,
       p_outcome: outcome,
       p_reported_input_tokens: report?.inputTokens ?? null,
@@ -235,11 +332,14 @@ export function createGuardedModelCall({
         : null,
     });
 
-    // Keep accounting possible after cancellation. T10 makes exact retries
-    // idempotent when the first settlement committed but its reply was lost.
+    // Keep accounting possible while authority remains live after cancellation.
+    // Exact retries are idempotent if the first settlement reply was lost.
     const settleOnce = () =>
-      bounded(performance.now() + timeoutMs, (activity) =>
-        database.rpc("settle_agent_model_call", settle, activity),
+      bounded(
+        performance.now() + timeoutMs,
+        (activity) => database.settle(settle, activity),
+        undefined,
+        awaitAccountingCleanup,
       );
     const settledRows = (await settleOnce()) ?? (await settleOnce());
     const confirmed = settlementRows.safeParse(settledRows);
@@ -269,8 +369,9 @@ export function createGuardedModelCall({
           return true;
         },
         cancellation,
+        awaitAccountingCleanup,
       );
-      database.checkSession();
+      database.check();
       if (!verified || cancellation?.aborted || performance.now() >= deadline)
         return denied;
       return { ok: true, value };

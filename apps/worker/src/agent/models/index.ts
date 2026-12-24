@@ -1,7 +1,13 @@
 import { readModelSettings, type ModelTask } from "@opencharter/agent";
 import type { z } from "zod";
-import { bindModelPreparation } from "../../../../../packages/agent/src/models/registry.ts";
+import {
+  bindModelPreparation,
+  bindSweepModelPreparation,
+} from "../../../../../packages/agent/src/models/registry.ts";
 import { createSupabaseGuardedModelCall } from "../budget/supabase.ts";
+import { createSweepGuardedModelCall } from "../budget/sweep.ts";
+import type { RunInvocationOwnership } from "../checkpoints/invoke.ts";
+import type { createAgentInvocationGuard } from "../invocations/index.ts";
 import { sessionSchema, type AgentJournalSession } from "../journal/schema.ts";
 
 const denied = Object.freeze({ ok: false as const });
@@ -76,4 +82,59 @@ export function createWorkerModelRegistry<T>({
       return model;
     },
   });
+}
+
+type SweepGuard = Pick<
+  NonNullable<ReturnType<typeof createAgentInvocationGuard>>,
+  "sweepBudget"
+>;
+
+/** Build the optional T35 callback from the trusted, verified T57 binding. */
+export async function createWorkerSweepExplainer({
+  guard,
+  ownership,
+  binding,
+  env = process.env,
+}: {
+  guard: SweepGuard;
+  ownership: RunInvocationOwnership;
+  binding: unknown;
+  env?: NodeJS.ProcessEnv;
+}) {
+  try {
+    const budget = await guard.sweepBudget(ownership, binding);
+    if (!budget) return undefined;
+
+    const settings = readModelSettings(env);
+    const prepare = bindSweepModelPreparation({
+      settings,
+      authority: budget.authority,
+      run: budget.run,
+    });
+    const meter = createSweepGuardedModelCall(budget, settings);
+    if (!prepare || !meter) return undefined;
+
+    return async (request: unknown, signal: AbortSignal) => {
+      if (!(signal instanceof AbortSignal)) return undefined;
+      const cancellation = AbortSignal.any([signal, budget.signal]);
+      if (cancellation.aborted) return undefined;
+      try {
+        return await budget.track(async () => {
+          const prepared = prepare(request);
+          if (!prepared) return undefined;
+
+          const result = await meter(
+            prepared.callId,
+            prepared.attempt,
+            cancellation,
+          );
+          return result.ok ? result.value : undefined;
+        });
+      } catch {
+        return undefined;
+      }
+    };
+  } catch {
+    return undefined;
+  }
 }
