@@ -20,6 +20,33 @@ exception when others then
 end;
 $$;
 
+create function pg_temp.assert_timed_agent_invocation(
+  company_id uuid, run_id uuid, owner_id uuid, fence uuid, expected jsonb,
+  claims jsonb, job_id uuid, lease_token uuid
+)
+returns void language plpgsql as $$
+declare
+  before_call timestamptz;
+  after_call timestamptz;
+  sampled_at timestamptz;
+  verified jsonb;
+begin
+  -- Repeated checks return the same ownership and cutoff with a fresh sample.
+  for attempt in 1..2 loop
+    before_call := clock_timestamp();
+    verified := public.verify_agent_invocation_timed(
+      company_id, run_id, owner_id, fence, claims, job_id, lease_token
+    );
+    after_call := clock_timestamp();
+    sampled_at := (verified ->> 'server_now')::timestamptz;
+    perform pg_temp.assert_agent_invocation(verified - 'server_now' = expected
+      and sampled_at between before_call and after_call
+      and sampled_at < (verified ->> 'expires_at')::timestamptz,
+      'timed verification preserves the public ownership reply and measures a live deadline');
+  end loop;
+end;
+$$;
+
 do $$
 declare
   v_company uuid := gen_random_uuid();
@@ -41,6 +68,7 @@ declare
   v_next_owner uuid;
   v_acquired jsonb;
   v_verify text;
+  v_verify_timed text;
   v_release text;
   v_finish text;
   v_role text;
@@ -102,6 +130,8 @@ begin
         v_company, v_run, v_fence, v_claims), '42501', 'acquire requires worker role');
       perform pg_temp.deny_agent_invocation('select public.verify_agent_invocation(null,null,null,null)',
         '42501', 'verify requires worker role');
+      perform pg_temp.deny_agent_invocation('select public.verify_agent_invocation_timed(null,null,null,null)',
+        '42501', 'timed verify requires worker role');
       perform pg_temp.deny_agent_invocation('select public.release_agent_invocation(null,null,null,null)',
         '42501', 'release requires worker role');
       perform pg_temp.deny_agent_invocation('select public.finish_agent_invocation(null,null,null,null,null)',
@@ -133,10 +163,14 @@ begin
   v_verify := format('select public.verify_agent_invocation(%L,%L,%L,%L,%L)',
     v_company, v_run, v_owner, v_fence, v_claims);
   perform pg_temp.deny_agent_invocation(v_verify, 'P0002', 'rolled-back acquisition reply');
+  perform pg_temp.deny_agent_invocation(format('select public.verify_agent_invocation_timed(%L,%L,%L,%L,%L)',
+    v_company, v_run, v_owner, v_fence, v_claims), 'P0002', 'timed verify rejects a rolled-back acquisition');
 
   v_acquired := public.acquire_agent_invocation(v_company, v_run, v_fence, v_claims);
   v_owner := (v_acquired ->> 'invocation_id')::uuid;
   v_verify := format('select public.verify_agent_invocation(%L,%L,%L,%L,%L)',
+    v_company, v_run, v_owner, v_fence, v_claims);
+  v_verify_timed := format('select public.verify_agent_invocation_timed(%L,%L,%L,%L,%L)',
     v_company, v_run, v_owner, v_fence, v_claims);
   v_release := format('select public.release_agent_invocation(%L,%L,%L,%L,%L)',
     v_company, v_run, v_owner, v_fence, v_claims);
@@ -149,12 +183,50 @@ begin
   perform pg_temp.assert_agent_invocation(
     public.verify_agent_invocation(v_company, v_run, v_owner, v_fence, v_claims) = v_acquired,
     'verify an acquired fence in a separate call');
+  perform pg_temp.assert_timed_agent_invocation(v_company, v_run, v_owner, v_fence,
+    v_acquired, v_claims, null, null);
+  perform pg_temp.deny_agent_invocation(format('select public.verify_agent_invocation_timed(%L,%L,%L,%L,%L)',
+    v_other_company, v_run, v_owner, v_fence, v_claims), 'P0002', 'timed verify rejects a foreign tenant');
+  perform pg_temp.deny_agent_invocation(format('select public.verify_agent_invocation_timed(%L,%L,%L,%L,%L)',
+    v_company, v_run, v_owner, v_other_fence, v_claims), 'P0002', 'timed verify rejects a different fence');
+  perform pg_temp.deny_agent_invocation(format('select public.verify_agent_invocation_timed(%L,%L,%L,%L,%L)',
+    v_company, v_run, v_owner, v_fence, v_alternate_claims), 'P0002', 'timed verify rejects a substituted session');
   perform pg_temp.deny_agent_invocation(format('select public.verify_agent_invocation(%L,%L,%L,%L,%L)',
     v_company, v_other_run, v_owner, v_fence, v_claims), 'P0002', 'same grant and session on the wrong run');
   perform pg_temp.deny_agent_invocation(format('select public.acquire_agent_invocation(%L,%L,%L,%L)',
     v_company, v_run, v_other_fence, v_claims), 'P0002', 'competing fence on the same run');
 
   reset role;
+
+  -- Keep T77 on the real clock and make T85 sample at the acquired deadline.
+  -- The sequence records a sample even when the rejected statement rolls back.
+  begin
+    create schema invocation_time_test;
+    create sequence invocation_time_test.samples;
+    create function invocation_time_test.clock_timestamp()
+    returns timestamptz language plpgsql as $clock$
+    begin
+      perform pg_catalog.nextval('invocation_time_test.samples');
+      return pg_catalog.current_setting('opencharter.test_invocation_sample')::timestamptz;
+    end;
+    $clock$;
+    revoke all on function invocation_time_test.clock_timestamp() from public;
+    grant usage on schema invocation_time_test to service_role;
+    grant usage on sequence invocation_time_test.samples to service_role;
+    grant execute on function invocation_time_test.clock_timestamp() to service_role;
+    alter function public.verify_agent_invocation_timed(uuid, uuid, uuid, uuid, jsonb, uuid, uuid)
+      set search_path = invocation_time_test, pg_catalog, pg_temp;
+
+    perform set_config('opencharter.test_invocation_sample', v_acquired ->> 'expires_at', true);
+    set local role service_role;
+    perform pg_temp.deny_agent_invocation(
+      v_verify_timed, 'P0002', 'deadline elapsed at the timed verification sample');
+    reset role;
+    perform pg_temp.assert_agent_invocation(
+      (select is_called from invocation_time_test.samples), 'timed verify sampled after T77 accepted the owner');
+    raise exception 'Roll back invocation clock override' using errcode = 'OC080';
+  exception when sqlstate 'OC080' then null;
+  end;
 
   -- Exercise policy behavior with table access granted inside a rolled-back
   -- subtransaction. service_role has BYPASSRLS and uses the ACL checks above.
@@ -189,9 +261,19 @@ begin
   perform pg_temp.assert_agent_invocation((select i.fence_digest = sha256(uuid_send(v_fence))
     from opencharter_private.agent_run_invocations as i where i.company_id = v_company and i.run_id = v_run),
     'store a fence digest');
+  v_cutoff := (v_acquired ->> 'expires_at')::timestamptz - interval '1 second';
+  update auth.sessions set not_after = v_cutoff where id = v_session;
+  set local role service_role;
+  perform pg_temp.assert_timed_agent_invocation(v_company, v_run, v_owner, v_fence,
+    v_acquired || jsonb_build_object('expires_at', v_cutoff), v_claims, null, null);
+  reset role;
+  perform pg_temp.assert_agent_invocation((select i.expires_at = (v_acquired ->> 'expires_at')::timestamptz
+    from opencharter_private.agent_run_invocations as i where i.company_id = v_company and i.run_id = v_run),
+    'timed session verification preserves the stored invocation deadline');
   update auth.sessions set not_after = clock_timestamp() - interval '1 second' where id = v_session;
   set local role service_role;
   perform pg_temp.deny_agent_invocation(v_verify, '42501', 'expired session loses verification');
+  perform pg_temp.deny_agent_invocation(v_verify_timed, '42501', 'expired session loses timed verification');
   perform pg_temp.deny_agent_invocation(v_release, '42501', 'expired session loses release');
   perform pg_temp.deny_agent_invocation(v_finish, '42501', 'expired session loses terminal transition');
   reset role;
@@ -202,9 +284,11 @@ begin
   where i.company_id = v_company and i.run_id = v_run;
   set local role service_role;
   perform pg_temp.deny_agent_invocation(v_verify, 'P0002', 'expired invocation is unavailable');
+  perform pg_temp.deny_agent_invocation(v_verify_timed, 'P0002', 'timed verify rejects an expired invocation');
   v_next_owner := (public.acquire_agent_invocation(v_company, v_run, v_fence, v_claims)
     ->> 'invocation_id')::uuid;
   perform pg_temp.assert_agent_invocation(v_next_owner <> v_owner, 'replacement has a fresh owner ID');
+  perform pg_temp.deny_agent_invocation(v_verify_timed, 'P0002', 'timed verify rejects a superseded owner');
   perform pg_temp.deny_agent_invocation(v_release, 'P0002', 'superseded owner cannot release');
   perform pg_temp.deny_agent_invocation(v_finish, 'P0002', 'superseded owner cannot finish');
   perform public.release_agent_invocation(v_company, v_run, v_next_owner, v_fence, v_claims);
@@ -264,6 +348,21 @@ begin
     (v_acquired ->> 'expires_at')::timestamptz <= (v_job ->> 'lease_expires_at')::timestamptz
     and public.verify_agent_invocation(v_company, v_run, v_owner, v_fence,
       p_job_id => v_job_id, p_lease_token => v_token) = v_acquired, 'verify the exact lease and cap the deadline');
+  perform pg_temp.assert_timed_agent_invocation(v_company, v_run, v_owner, v_fence,
+    v_acquired, null, v_job_id, v_token);
+  reset role;
+  v_cutoff := (v_acquired ->> 'expires_at')::timestamptz - interval '1 second';
+  update opencharter_private.agent_jobs as j set lease_expires_at = v_cutoff
+  where j.company_id = v_company and j.id = v_job_id;
+  set local role service_role;
+  perform pg_temp.assert_timed_agent_invocation(v_company, v_run, v_owner, v_fence,
+    v_acquired || jsonb_build_object('expires_at', v_cutoff), null, v_job_id, v_token);
+  perform pg_temp.deny_agent_invocation(
+    format('select public.verify_agent_invocation_timed(%L,%L,%L,%L,null,%L,%L)',
+      v_other_company, v_run, v_owner, v_fence, v_job_id, v_token), 'P0002', 'timed lease verify rejects foreign tenant');
+  perform pg_temp.deny_agent_invocation(
+    format('select public.verify_agent_invocation_timed(%L,%L,%L,%L,null,%L,%L)',
+      v_company, v_run, v_owner, v_fence, v_other_job_id, v_other_token), 'P0002', 'timed verify rejects a substituted lease');
   perform pg_temp.deny_agent_invocation(format('select public.acquire_agent_invocation(%L,%L,%L,null,%L,%L)',
     v_company, v_run, v_other_fence, v_other_job_id, v_other_token), 'P0002', 'different decision on same run');
   perform pg_temp.deny_agent_invocation(format('select public.verify_agent_invocation(%L,%L,%L,%L,null,%L,%L)',
@@ -282,12 +381,18 @@ begin
   v_receipt := public.execute_agent_action_job(v_company, v_run, v_job_id, v_token, v_action, v_decision);
 
   reset role;
+  perform pg_temp.assert_agent_invocation((select i.expires_at = (v_acquired ->> 'expires_at')::timestamptz
+    from opencharter_private.agent_run_invocations as i where i.company_id = v_company and i.run_id = v_run),
+    'timed lease verification preserves the stored invocation deadline');
   v_cutoff := clock_timestamp();
   update opencharter_private.agent_jobs as j set lease_expires_at = v_cutoff
   where j.company_id = v_company and j.id = v_job_id;
   set local role service_role;
   perform pg_temp.deny_agent_invocation(format('select public.verify_agent_invocation(%L,%L,%L,%L,null,%L,%L)',
     v_company, v_run, v_owner, v_fence, v_job_id, v_token), 'P0002', 'expired lease loses invocation');
+  perform pg_temp.deny_agent_invocation(
+    format('select public.verify_agent_invocation_timed(%L,%L,%L,%L,null,%L,%L)',
+      v_company, v_run, v_owner, v_fence, v_job_id, v_token), 'P0002', 'expired lease loses timed verification');
   reset role;
   update opencharter_private.agent_run_invocations as i set expires_at = v_cutoff
   where i.company_id = v_company and i.run_id = v_run;
@@ -348,6 +453,8 @@ begin
   set local role service_role;
   perform pg_temp.deny_agent_invocation(format('select public.verify_agent_invocation(%L,%L,%L,%L,%L)',
     v_company, v_other_run, v_owner, v_fence, v_claims), '42501', 'original grant version is required');
+  perform pg_temp.deny_agent_invocation(format('select public.verify_agent_invocation_timed(%L,%L,%L,%L,%L)',
+    v_company, v_other_run, v_owner, v_fence, v_claims), '42501', 'timed verify requires the original grant');
   reset role;
 end;
 $$;
