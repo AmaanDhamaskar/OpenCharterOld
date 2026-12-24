@@ -17,10 +17,11 @@ import {
 } from "./run/index.ts";
 
 const mediaType = "application/x-ndjson";
+const maxExpiry = Math.floor(Number.MAX_SAFE_INTEGER / 1000);
 const claimsSchema = z.object({
   sub: id,
   session_id: id,
-  exp: z.int().positive().max(Math.floor(Number.MAX_SAFE_INTEGER / 1000)),
+  exp: z.int().positive().max(maxExpiry),
   role: z.literal("authenticated"),
   is_anonymous: z.literal(false),
 });
