@@ -116,6 +116,8 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
     return null;
   }
 
+  const endpoint = origin.origin;
+  const service = credential;
   const send = origin.protocol === "https:" ? requestHttps : requestHttp;
   function post(
     call: InvocationCall,
@@ -137,18 +139,18 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
     const length = Buffer.byteLength(body);
     const requestLimit =
       operation === "append" ? maxCiphertextChars + rowOverheadBytes : limit;
-    if (length > requestLimit || body.includes(credential)) throw new Error();
+    if (length > requestLimit || body.includes(service)) throw new Error();
 
     check();
     // Each request uses its own connection and bypasses redirects and retries.
-    const outgoing = send(new URL(paths[operation], origin), {
+    const outgoing = send(new URL(paths[operation], endpoint), {
       method: "POST",
       agent: false,
       rejectUnauthorized: true,
       signal,
       headers: {
-        Authorization: "Bearer " + credential,
-        apikey: credential,
+        Authorization: "Bearer " + service,
+        apikey: service,
         Accept: "application/json",
         "Accept-Encoding": "identity",
         "Cache-Control": "no-store, no-cache",
