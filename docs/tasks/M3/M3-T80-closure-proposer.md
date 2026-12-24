@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Split T13 transport and durable receipt verification out of T29 so graph recovery can be reviewed independently.
 
 - in_progress — Implement the worker-only T13 proposal adapter, with exact independent confirmation and no decision or execution capability.
+
+- in_progress — Usage limit interrupted the executor after opening PR #294 at f563a15. Hosted run 49726254944 failed lint. Resume on this branch, executor restart queued.

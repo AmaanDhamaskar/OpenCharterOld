@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 assigned at 1c91846. Require a final current run check after the last Equity head and membership confirmation under the same cancellation and deadline. Test a run ending during the final checks with no release.
 
 - in_review — PR #290 at a45fa4f. Hosted run 49724389391 passed. Independent review assigned. Round 2 verifies a last run check following Core’s Equity confirmation.
+
+- in_review — PR #290 at a45fa4f. Fresh reviewer assigned to resume round 2 after session interruption. CI passed, no verdict recovered.

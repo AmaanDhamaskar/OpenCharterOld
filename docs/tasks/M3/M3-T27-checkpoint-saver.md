@@ -51,3 +51,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T74. Separate encrypted persistence from T27’s graph invocation, per-run serialization across workers and graph restart proof.
 
 - in_progress — Bind T66 and T74 under T52. Define and test an exclusive invocation contract covering pause lookup, decision verification and persistence, and graph dispatch across workers. T78 implements the database owner. Minimal Agent root exports for this adapter only.
+
+- in_progress — Published branch remains at d9487a4 without an implementation commit. Executor restart queued.

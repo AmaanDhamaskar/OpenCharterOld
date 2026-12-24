@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Integrate T68 resolution, fenced execution and independent durable receipt checks using the actual T15 shape. Keep to worker agent/actions. T77 is separate run serialization.
 
 - in_review — PR #292 at f31f2a7. Hosted run 49724206256 passed. Independent review assigned. Verify lease binding, committed execution and lost-response recovery.
+
+- in_review — PR #292 at f31f2a7. CI passed. Round 1 verdict not recovered. Fresh review queued.

@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Own migration 04651 only. Prove shared, expiring invocation ownership across interactive sessions and individual job leases. T78 binds the worker.
 
 - in_review — PR #293 at 1a49e74. Hosted run 49724831056 passed. Independent review assigned. Review migration 04651, original session binding, concurrent ownership and guarded release or finish.
+
+- in_review — PR #293 at 1a49e74. Fresh reviewer assigned to resume round 1 after session interruption. CI passed, no verdict recovered.
