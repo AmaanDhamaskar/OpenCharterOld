@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 8d7d2fd. Reduce pages on verified size errors, validate possible targets and match exact OCF integer decoding without weakening T56. Test each boundary.
 
 - in_review — PR #337 at cdde329. Hosted run 51655052539 passed. Independent review assigned. Round 2 verifies pinned page retries, target eligibility and exact integer semantics for OCF and billing.
+
+- in_review — APPROVE. Hosted run 51655052539 passed. Round 2 approved. Verified pinned smaller pages, eligible targets, exact OCF integer handling and independently committed audits under rollback preferences.
