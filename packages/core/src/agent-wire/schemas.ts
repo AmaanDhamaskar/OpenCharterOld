@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { agentRunRequestSchema } from "../agent-grants.ts";
 import { civilDateSchema, utcTimestampSchema } from "../company-record.ts";
-import { decideRequestSchema, reviewResponseSchema } from "../term-review.ts";
+import { reviewResponseSchema } from "../term-review.ts";
 import {
   vaultSearchLimits,
   vaultSearchResponseSchema,
 } from "../vault-search.ts";
+import { validReviewedTerm } from "./reviewed-term.ts";
 
 export const agentWireLimits = Object.freeze({
   requestBytes: 8 * 1024,
@@ -177,24 +178,6 @@ export function projectLedgerWireSubjectLabel(
 
 const searchResult = vaultSearchResponseSchema.shape.results.element;
 const reviewProposal = reviewResponseSchema.shape.proposals.out.element.shape;
-const reviewCorrection = decideRequestSchema.shape.correction;
-// Match the canonical form accepted by T60. Quotes can retain source formatting.
-const reviewedMoney = z
-  .string()
-  .regex(
-    /^(?:USD|EUR|GBP|CAD|AUD|JPY) -?(?:0|[1-9][0-9]{0,23})(?:\.[0-9]{1,12})?$/u,
-  );
-const correctionScalars: Partial<
-  Record<z.infer<typeof reviewProposal.field>, z.ZodType<string>>
-> = {
-  effectiveDate: civilDateSchema,
-  executionDate: civilDateSchema,
-  expirationDate: civilDateSchema,
-  renewalDate: civilDateSchema,
-  amount: reviewedMoney,
-  liabilityCap: reviewedMoney,
-  valuationCap: reviewedMoney,
-};
 const span = {
   documentId: id,
   versionId: id,
@@ -289,14 +272,7 @@ const vault = z
             reviewedValue: reviewProposal.value,
           })
           .refine(exactSpan, { abort: true })
-          .refine(
-            ({ action, field, reviewedValue }) =>
-              action !== "correct" ||
-              (reviewCorrection.safeParse(reviewedValue).success &&
-                (correctionScalars[field]?.safeParse(reviewedValue).success ??
-                  true)),
-            { abort: true },
-          ),
+          .refine(validReviewedTerm, { abort: true }),
       )
       .max(maxReviewedTerms, { abort: true }),
   })

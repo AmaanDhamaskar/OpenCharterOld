@@ -73,20 +73,24 @@ Vault answers and record summaries can carry up to eight unique original spans a
 documents, with one version per document and up to 128 reviewed terms per document.
 Vault citations preserve nonempty stored titles verbatim, including whitespace, up to 255
 Unicode code points. Titles exclude NUL. Citation text is well-formed Unicode. Quotes
-and reviewed values preserve the original text exactly, including embedded NUL in
-extracted text or free-text reviews. Page numbers are one-based and capped at 256.
-Offsets are bounded by 65,536 UTF-16 units per page. Original quotes can span up to
-2,048 UTF-16 units. They must agree at each shared offset when they overlap on the same
-page of a document version. Reviewed quotes and values allow up to 512 UTF-16 units,
-matching the term proposal schema. Reviewed quotes must lie inside original excerpts
-and quote the same text. Quotes and confirmed values must contain text after whitespace
-trimming. Decision IDs are unique within the review list. Each document, version, page,
-span and field combination can appear once.
+preserve exact source text, including embedded NUL. Page numbers are one-based and
+capped at 256. Offsets are bounded by 65,536 UTF-16 units per page. Original quotes
+can span up to 2,048 UTF-16 units and must contain text after whitespace trimming.
+They must agree at each shared offset when they overlap on the same page of a document
+version. Reviewed quotes and values allow up to 512 UTF-16 units. Reviewed quotes
+must match the text at their offsets inside an original excerpt. Decision IDs are
+unique within the review list. Each document, version, page, span and field combination
+can appear once.
 
-Corrected values must contain a visible character. Date and money fields also use
-the canonical correction formats validated by the decision producer. Confirmed values
-carry the recorded proposal value, which can differ from the exact source quote when
-the proposal normalizes a date or amount.
+For each reviewed span, the wire derives the proposal value from the exact quote
+using M1 extraction rules. The quote must already be trimmed. Free-text fields
+must contain a Unicode letter or number and retain their exact text. Dates normalize
+from full month names or ISO dates to valid ISO calendar dates. Amounts normalize
+from supported currency codes and decimal text to the canonical currency and decimal
+spelling. A confirmation must equal the derived proposal value. A correction
+requires a valid original quote and is checked independently. Free-text corrections
+must contain a visible character and preserve exact text, including whitespace and
+embedded NUL. Date and money corrections must already use canonical spelling.
 [Correction formats](term-decisions.md#correction-formats-for-t17)
 
 Use `projectVaultWireEvidence` from `@opencharter/core` with the authorized T24
@@ -97,7 +101,10 @@ field, decision ID, action and reviewed value for reviewed terms. It returns
 when selecting an answer, partial result or draft. The complete frame still
 needs to pass the encoder's validation and byte limits.
 
-T24 computes occurrence from a full audited page for its internal citations.
+The authenticated document reader verifies the source against the exact document
+version and uses the complete page to check scalar boundaries, including qualifiers,
+ranges and adjacent text beyond the excerpts. T24 computes occurrence from the full
+audited page for its internal citations.
 Wire citations identify the exact passage by document, version, page and offsets.
 The encoder and decoder reject an `occurrence` field on any citation. Partial
 excerpts do not establish full-page counts. On navigation, reauthorize live

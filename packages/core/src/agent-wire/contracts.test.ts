@@ -5,7 +5,10 @@ import {
   readExtractionPayloads,
   serializeExtractionPayloads,
 } from "../../../../apps/worker/src/documents/extraction-payloads.ts";
-import { extractTermProposals } from "../../../../apps/worker/src/documents/proposals.ts";
+import {
+  extractTermProposals,
+  validateTermProposals,
+} from "../../../../apps/worker/src/documents/proposals.ts";
 import {
   openTermDecisionPayload,
   sealTermDecisionPayload,
@@ -292,17 +295,17 @@ function reviewedPage(document: number) {
       pageText,
       proposalCount: terms.length,
       proposals: terms.map((source) => ({
-        field: "amount",
-        value: "USD 1",
+        field: "party",
+        value: source.quote,
         source,
       })),
-      decisions: terms.map((_, index) => ({
+      decisions: terms.map(({ quote }, index) => ({
         decisionId: id(document * 1000 + index),
         proposalIndex: index,
         action: "confirm",
         actorId: scope.userId,
         createdAt: "2026-12-01T00:00:00Z",
-        reviewedValue: "USD 1",
+        reviewedValue: quote,
       })),
     },
   };
@@ -406,32 +409,36 @@ async function reviewedVault(request: AgentWireRequest) {
 
 async function repeatedVault(request: AgentWireRequest) {
   const { hit, review } = reviewedPage(6);
-  const quote = "🦉🦉";
-  const pageText = "🦉🦉🦉|🦉🦉|🦉🦉";
+  const quote = "A🦉A🦉";
+  const pageText = "A🦉A🦉A🦉|A🦉A🦉|A🦉A🦉";
   const hits = [
-    { start: 0, end: 2 },
-    { start: 0, end: 4 },
-    { start: 2, end: 6 },
-    { start: 12, end: 16 },
+    { start: 0, end: 3 },
+    { start: 0, end: 6 },
+    { start: 3, end: 9 },
+    { start: 17, end: 23 },
   ].map(({ start, end }) => ({
     ...hit,
     source: { ...hit.source, start, end },
     snippet: "🦉",
-    snippetStart: start,
+    snippetStart: start + 1,
   }));
   const audited = {
     ...review,
     pageCount: 17,
     pageText,
     proposalCount: 2,
-    proposals: [2, 12].map((start) => ({
-      field: "amount",
-      value: "USD 1",
+    proposals: [3, 17].map((start) => ({
+      field: "party",
+      value: quote,
       source: { page: 1, start, end: start + quote.length, quote },
     })),
     decisions: [
-      review.decisions[0],
-      { ...review.decisions[1], action: "correct", reviewedValue: "USD 2" },
+      { ...review.decisions[0], reviewedValue: quote },
+      {
+        ...review.decisions[1],
+        action: "correct",
+        reviewedValue: "Fictional 🦉",
+      },
     ],
   };
   const sparseHit = {
@@ -471,12 +478,12 @@ async function gappedVault(
     proposalCount: 1,
     proposals: [
       {
-        field: "amount",
-        value: "USD 1",
+        field: "party",
+        value: quote,
         source: { page: 1, start: last, end: last + quote.length, quote },
       },
     ],
-    decisions: review.decisions.slice(0, 1),
+    decisions: [{ ...review.decisions[0], reviewedValue: quote }],
   };
   return readVault(request, [{ hit, review: audited }], hits, quote);
 }
@@ -492,6 +499,15 @@ function vaultEvent(
         ? { kind: "vault_answer", vault }
         : { kind: "record_draft", ledger: null, vault, partialSearch: false },
   };
+}
+
+async function rejectVaultEvidence(
+  request: AgentWireRequest,
+  output: "answer" | "record_summary",
+  evidence: ReturnType<typeof projectRead>,
+) {
+  expect(projectVaultWireEvidence(evidence)).toBeUndefined();
+  await rejectFrame(request, vaultEvent(output, evidence));
 }
 
 describe("ledger subject answers", () => {
@@ -754,17 +770,23 @@ describe.each(["answer", "record_summary"] as const)(
           quote,
         ]),
       ).toEqual([
-        [1, 0, 2, "🦉"],
-        [1, 0, 4, "🦉🦉"],
-        [1, 2, 6, "🦉🦉"],
-        [1, 12, 16, "🦉🦉"],
+        [1, 0, 3, "A🦉"],
+        [1, 0, 6, "A🦉A🦉"],
+        [1, 3, 9, "A🦉A🦉"],
+        [1, 17, 23, "A🦉A🦉"],
         [17, 0, 3, "X🦉"],
       ]);
+      expect(read.answer.original.map(({ occurrence }) => occurrence)).toEqual(
+        [1, 1, 2, 4, 1],
+      );
       expect(vault.original).toEqual(
         read.answer.original.map(({ occurrence, ...source }) => {
           expect(occurrence).toBeGreaterThan(0);
           return source;
         }),
+      );
+      expect(read.answer.reviewed.map(({ occurrence }) => occurrence)).toEqual(
+        [2, 4],
       );
       expect(vault.reviewed).toEqual(
         read.answer.reviewed.map(({ occurrence, ...review }) => {
@@ -773,9 +795,9 @@ describe.each(["answer", "record_summary"] as const)(
         }),
       );
       expect(vault.reviewed[1]).toMatchObject({
-        quote: "🦉🦉",
+        quote: "A🦉A🦉",
         action: "correct",
-        reviewedValue: "USD 2",
+        reviewedValue: "Fictional 🦉",
       });
       await roundTrip(request, vaultEvent(output, vault));
     });
@@ -830,8 +852,14 @@ describe.each(["answer", "record_summary"] as const)(
       const { hit, review } = reviewedPage(6);
       const title = "\u00A0";
       const quote = "\u00A0Fee 🦉\u200B ";
-      const reviewedValue = "\u00A0USD 1🦉\u200B ";
+      const reviewedValue = quote.trim();
       const source = { ...hit.source, end: quote.length };
+      const termSource = {
+        page: source.page,
+        start: 1,
+        end: source.end - 1,
+        quote: reviewedValue,
+      };
       const excerpt = { ...hit, title, source, snippetStart: 1 };
       const audited = {
         ...review,
@@ -841,12 +869,7 @@ describe.each(["answer", "record_summary"] as const)(
           {
             ...review.proposals[0],
             value: reviewedValue,
-            source: {
-              page: source.page,
-              start: source.start,
-              end: source.end,
-              quote,
-            },
+            source: termSource,
           },
         ],
         decisions: [{ ...review.decisions[0], reviewedValue }],
@@ -860,7 +883,8 @@ describe.each(["answer", "record_summary"] as const)(
       const original = { ...source, title, quote };
       const reviewed = {
         ...original,
-        field: "amount",
+        ...termSource,
+        field: "party",
         decisionId: review.decisions[0].decisionId,
         action: "confirm",
         reviewedValue,
@@ -874,7 +898,10 @@ describe.each(["answer", "record_summary"] as const)(
 
       for (const invalid of [
         { ...vault, reviewed: [{ ...reviewed, title: " " + title }] },
-        { ...vault, reviewed: [{ ...reviewed, quote: title, end: 1 }] },
+        {
+          ...vault,
+          reviewed: [{ ...reviewed, quote: title, start: 0, end: 1 }],
+        },
         { original: [{ ...original, quote: title, end: 1 }], reviewed: [] },
       ]) {
         expect(projectVaultWireEvidence(invalid)).toBeUndefined();
@@ -890,7 +917,7 @@ describe.each(["answer", "record_summary"] as const)(
       } satisfies AgentWireRequest;
       const { hit, review } = reviewedPage(6);
       const title = "🦉".repeat(255);
-      const quote = "🦉".repeat(256);
+      const quote = "🦉".repeat(255) + "AB";
       const page = 256;
       const end = 65_536;
       const start = end - 2_048;
@@ -976,16 +1003,13 @@ describe.each(["answer", "record_summary"] as const)(
       const [proposal] = review.proposals;
       const [confirmation, correction] = review.decisions;
       const invisible = "\u200B";
-      const correctedValue = "USD 2";
+      const correctedValue = "Fictional jurisdiction";
       const audited = {
         ...review,
         proposalCount: 2,
-        proposals: [
-          { ...proposal, value: invisible },
-          { ...proposal, field: "liabilityCap" },
-        ],
+        proposals: [proposal, { ...proposal, field: "governingLaw" }],
         decisions: [
-          { ...confirmation, reviewedValue: invisible },
+          confirmation,
           { ...correction, action: "correct", reviewedValue: correctedValue },
         ],
       };
@@ -994,7 +1018,7 @@ describe.each(["answer", "record_summary"] as const)(
         await readVault(request, [{ hit, review: audited }], [hit], "Fee"),
       );
       expect(vault.reviewed).toMatchObject([
-        { action: "confirm", reviewedValue: invisible },
+        { action: "confirm", reviewedValue: proposal.value },
         { action: "correct", reviewedValue: correctedValue },
       ]);
       await roundTrip(request, vaultEvent(output, vault));
@@ -1011,7 +1035,7 @@ describe.each(["answer", "record_summary"] as const)(
       }
     });
 
-    it("matches M1 review values through T24 and the private stream", async () => {
+    it("matches M1 proposals and both review actions through T24", async () => {
       const request = {
         version: 1,
         binding: bind("vault_read"),
@@ -1022,10 +1046,14 @@ describe.each(["answer", "record_summary"] as const)(
         expected: string;
         correct?: true;
         denied?: string[];
+        mismatchedConfirmations?: string[];
+        invalidQuotes?: string[];
       }[] = [
         {
           source: "Party: Fictional\u0000Party 🦉",
           expected: "Fictional\u0000Party 🦉",
+          mismatchedConfirmations: ["Fictional\u0000Party 🦅"],
+          invalidQuotes: ["\u00A0Fictional 🦉", "🦉\u200B"],
         },
         {
           source: "Party: Fictional Reviewer",
@@ -1034,8 +1062,25 @@ describe.each(["answer", "record_summary"] as const)(
           denied: ["", "\u0085\u200B\u0000", "\uD800", "🦉".repeat(256) + "x"],
         },
         {
+          source: "Governing Law: 架空の管轄",
+          expected: "架空の管轄",
+        },
+        { source: "Notice Period: 30 days", expected: "30 days" },
+        { source: "Renewal: Option A", expected: "Option A" },
+        { source: "Termination: By notice", expected: "By notice" },
+        { source: "Assignment: With consent", expected: "🦉", correct: true },
+        { source: "Discount: 12.5%", expected: "12.5%" },
+        {
           source: "Effective Date: February 29, 2024",
           expected: "2024-02-29",
+          mismatchedConfirmations: ["2024-03-01", "February 29, 2024"],
+          invalidQuotes: [
+            "February 29, 2025",
+            "Feb 29, 2024",
+            "0000-01-01",
+            "2024-2-29",
+            " 2024-02-29",
+          ],
         },
         {
           source: "Effective Date: 2024-03-01",
@@ -1049,10 +1094,18 @@ describe.each(["answer", "record_summary"] as const)(
           ],
         },
         {
+          source: "Execution Date: aPrIl\t5,\t2024",
+          expected: "2024-04-05",
+        },
+        {
           source: "Execution Date: 2024-03-02",
           expected: "0001-01-01",
           correct: true,
           denied: ["2028-2-29"],
+        },
+        {
+          source: "Expiration Date: 2024-03-08",
+          expected: "2024-03-08",
         },
         {
           source: "Expiration Date: 2024-03-03",
@@ -1067,8 +1120,10 @@ describe.each(["answer", "record_summary"] as const)(
           denied: ["\u200B2029-03-04"],
         },
         {
-          source: "Amount: USD 1,200.0500",
+          source: "Amount: USD\t1,200.0500",
           expected: "USD 1200.0500",
+          mismatchedConfirmations: ["USD 1200.0501", "USD\t1,200.0500"],
+          invalidQuotes: ["Fee", "USD 01", "usd 1", "USD 12,00", "USD 1\0"],
         },
         {
           source: "Amount: USD 1",
@@ -1182,22 +1237,48 @@ describe.each(["answer", "record_summary"] as const)(
         );
         await roundTrip(request, vaultEvent(output, vault));
 
-        for (const [index, { denied = [] }] of terms.entries()) {
-          for (const reviewedValue of denied) {
+        for (const [index, fixture] of terms.entries()) {
+          const term = vault.reviewed[index];
+          for (const reviewedValue of fixture.denied ?? []) {
             expect(() =>
               sealTermDecisionPayload(key, contexts[index], proposals, {
                 action: "correct",
                 correction: reviewedValue,
               }),
             ).toThrow(TermDecisionPayloadError);
-            const invalid = {
+            await rejectVaultEvidence(request, output, {
               ...vault,
-              reviewed: vault.reviewed.map((term, position) =>
-                position === index ? { ...term, reviewedValue } : term,
-              ),
+              reviewed: [{ ...term, reviewedValue }],
+            });
+          }
+          for (const reviewedValue of fixture.mismatchedConfirmations ?? []) {
+            await rejectVaultEvidence(request, output, {
+              ...vault,
+              reviewed: [{ ...term, reviewedValue }],
+            });
+          }
+          for (const quote of fixture.invalidQuotes ?? []) {
+            const source = {
+              page: term.page,
+              start: 0,
+              end: quote.length,
+              quote,
             };
-            expect(projectVaultWireEvidence(invalid)).toBeUndefined();
-            await rejectFrame(request, vaultEvent(output, invalid));
+            const value = term.field === "party" ? quote : term.reviewedValue;
+            expect(() =>
+              validateTermProposals(
+                [{ page: source.page, text: quote }],
+                JSON.stringify([{ field: term.field, value, source }]),
+              ),
+            ).toThrow("Invalid term proposal response");
+            for (const action of ["confirm", "correct"] as const) {
+              const reviewedValue =
+                action === "confirm" ? value : term.reviewedValue;
+              await rejectVaultEvidence(request, output, {
+                original: [{ ...vault.original[0], ...source }],
+                reviewed: [{ ...term, ...source, action, reviewedValue }],
+              });
+            }
           }
         }
       } finally {
@@ -1255,7 +1336,7 @@ describe.each(["answer", "record_summary"] as const)(
             {
               ...vault.reviewed[0],
               decisionId: last.decisionId,
-              field: "party",
+              field: "governingLaw",
             },
           ],
         }),
