@@ -53,7 +53,9 @@ declare
   away uuid := pg_temp.agent_job_fixture('away');
   actor uuid := pg_temp.agent_job_fixture('member');
   run_id uuid := pg_temp.agent_job_fixture('interactive');
-  sweep_id uuid := pg_temp.agent_job_fixture('sweep');
+  sweep_id uuid;
+  sweep_schedule_id uuid;
+  admin_grant public.memberships;
   other_run uuid := pg_temp.agent_job_fixture('another');
   crash_run uuid := pg_temp.agent_job_fixture('crash');
   job_id uuid;
@@ -74,8 +76,7 @@ begin
   select home, f.id, f.scope, f.kind, f.task, f.request_id, m.user_id, m.id, m.updated_at
   from (values (run_id, 'compliance', 'interactive', 'compliance_close', gen_random_uuid(), actor),
     (other_run, 'compliance', 'interactive', 'compliance_close', gen_random_uuid(), actor),
-    (crash_run, 'compliance', 'interactive', 'compliance_close', gen_random_uuid(), actor),
-    (sweep_id, 'equity', 'record_integrity_sweep', 'record_integrity', null, pg_temp.agent_job_fixture('admin'))
+    (crash_run, 'compliance', 'interactive', 'compliance_close', gen_random_uuid(), actor)
   ) as f(id, scope, kind, task, request_id, owner_id)
   join public.memberships as m on m.company_id = home and m.user_id = f.owner_id;
 
@@ -106,6 +107,23 @@ begin
   set local role service_role;
   perform pg_temp.agent_job_denied(enq, '42501');
   reset role;
+
+  select m.* into strict admin_grant from public.memberships as m
+  where m.company_id = home and m.user_id = pg_temp.agent_job_fixture('admin');
+  perform set_config('request.jwt.claims', jsonb_build_object(
+    'sub', admin_grant.user_id, 'role', 'authenticated', 'is_anonymous', false,
+    'session_id', pg_temp.agent_job_fixture('admin-session'))::text, true);
+  set local role authenticated;
+  select s.schedule_id into strict sweep_schedule_id from public.change_sweep_schedule(
+    home, admin_grant.user_id, admin_grant.id, admin_grant.updated_at,
+    'equity', 'record_integrity', 'enroll', 0, 10, true
+  ) as s;
+  reset role;
+  select created.run_id, created.job_id into strict sweep_id, job_id
+  from opencharter_private.create_sweep_run_and_job(home, sweep_schedule_id, 1) as created;
+  -- Keep the sweep behind all interactive lease and recovery cases.
+  update opencharter_private.agent_jobs as j set available_at = clock_timestamp() + interval '1 day'
+  where j.company_id = home and j.id = job_id;
 
   foreach test_actor in array array['admin', 'member', 'finance', 'counsel', 'advisor', 'nonmember'] loop
     perform set_config('request.jwt.claims', jsonb_build_object(
@@ -241,6 +259,8 @@ begin
   end loop;
 
   job_id := opencharter_private.enqueue_agent_job(home, sweep_id, 'record_integrity_sweep');
+  update opencharter_private.agent_jobs as j set available_at = clock_timestamp()
+  where j.company_id = home and j.id = job_id;
   set local role service_role;
   claim := public.claim_agent_job(home);
   perform pg_temp.agent_job_assert(claim @> jsonb_build_object('job_id', job_id, 'kind', 'record_integrity_sweep'),
