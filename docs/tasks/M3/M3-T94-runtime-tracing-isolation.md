@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 474afcf. Provide an internal guarded plain tool call for T28 and subsequent graphs. Block diagnostic disclosure before retry and give each sibling its own fixed error. Test all three cases. Keep T28 wiring on its own branch.
 
 - in_review — PR #311 at 3e7b1df. Hosted run 51573237674 passed. Independent review assigned. Round 2 verifies plain tool checks, sibling error isolation, suppressed retry diagnostics and all prior privacy tests.
+
+- in_review — APPROVE. Hosted run 51573237674 passed. Round 2 approved. Guard pinned callback setup, nested calls, retries and tool dispatch. Recheck these internal integrations on each LangChain or LangGraph upgrade.
