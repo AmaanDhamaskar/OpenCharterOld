@@ -64,3 +64,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I verified the complete PR #338 diff through 0f42465 and the default RPC wiring in worker-vault.ts. General Vault reads can accept rolled-back audits. Reassign the current-only reader including apps/worker/src/worker-vault.ts, documents/term-review.ts and focused reuse of T64. Preserve earlier fixes.
 
 - in_review — PR #338 at c6f6dfc. Hosted run 51667898474 passed. Independent review assigned. Round 4 checks production commit-only gateway verification and rollback denial before key unwrap for each audited read.
+
+- in_review — APPROVE. Hosted run 51667898474 passed. Round 4 approved. Verified exact grant and session, 9,175,000 dated Lumen shares, T114 proposals, current audited Vault reads and cross-page decisions. T41 must recheck T82 after evidence verification.
