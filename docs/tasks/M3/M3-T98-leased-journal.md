@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T98-leased-journal |
 | Base | milestone/M3 |
 | Depends on | T17, T55, T60, T74, T78, T102 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Provide T58 with confirmed output reads and appends for T35 sweep_recovery under the same T55 journal revision as T66. Keep output events separate from the checkpoint record array. See docs/sweep-graphs.md.
 
 - in_progress — Executor assigned the T55 journal via T102 under exact ownership. Include the confirmed output operations for T35 recovery.
+
+- in_review — PR #327 at 6fb0ad1. Hosted run 51615818517 passed. Independent review assigned. Verify T55 and T102 lease binding, T60 pre-decode limits, independent commits and encrypted recovery views.
