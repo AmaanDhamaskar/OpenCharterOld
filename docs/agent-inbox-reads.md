@@ -34,7 +34,7 @@ receipt. The call requires live access to the original evidence.
 | Status        | Meaning                                                                                                                  |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `pending`     | The exact review exists and no decision has committed. The action is currently eligible for review.                      |
-| `approved`    | The exact approval has committed and the action is still eligible. The worker independently authorizes execution.        |
+| `approved`    | The exact approval has committed and the run, obligation and original evidence checks passed for this snapshot.          |
 | `executed`    | An execution receipt has committed for the exact approval. The response includes its ID and time.                        |
 | `rejected`    | A rejection has committed for the exact review.                                                                          |
 | `edited`      | The original action has a committed edit. The response includes the linked replacement ID when its evidence is eligible. |
@@ -45,6 +45,7 @@ A missing or mismatched review, supplied decision ID or evidence pair returns `P
 decision rolled back before commit leaves the review and a null decision on lookup by review.
 A stale grant, inactive account or expired session returns `42501`. An edit's replacement
 has its own action, review and decision IDs. Use those IDs for its independent outcome lookup.
+The worker checks the proposer's current grant and the job lease before executing the action.
 
 The RPCs return IDs and timestamps without session IDs, lease tokens or document content.
 The read path acquires the existing authority locks and leaves proposals, journals, queue jobs
@@ -52,6 +53,8 @@ and obligations untouched. Approval and execution remain in the existing guarded
 [T14 and T68](agent-decision-jobs.md) · [T77](agent-invocations.md)
 
 The migration uses existing configuration and adds no dependencies. The repository is licensed
-AGPL-3.0-or-later. Run the rollback suite with `pnpm test:db` on isolated Supabase.
+AGPL-3.0-or-later. Run the rollback suite with `pnpm test:db` on isolated Supabase. Run
+`bash scripts/db/agent_run_authority_race.sh --inbox` for the separate-session tests on disposable
+PostgreSQL.
 [Migration](../supabase/migrations/20261201004652_agent_inbox_reads.sql) ·
 [Database tests](../supabase/tests/agent_inbox_reads.sql)

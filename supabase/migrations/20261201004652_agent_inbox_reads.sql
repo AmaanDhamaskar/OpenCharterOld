@@ -77,7 +77,6 @@ declare
   reviewer_session uuid := opencharter_private.require_agent_action_admin(
     p_company_id, p_actor_id, p_membership_id, p_membership_updated_at
   );
-  checked_at timestamptz := clock_timestamp();
   outcome jsonb;
 begin
   if p_action_id is null or p_review_id is null then
@@ -85,8 +84,9 @@ begin
   end if;
 
   -- Read the immutable review, decision and execution in the same snapshot as
-  -- the current run, obligation and evidence. The execution's foreign key binds
-  -- it to the one decision for this action.
+  -- the current run, obligation and evidence. Snapshot visibility identifies
+  -- committed records. The clock only determines whether the action has expired.
+  -- The execution's foreign key binds it to the one decision for this action.
   select jsonb_build_object(
     'company_id', a.company_id, 'action_id', a.id, 'review_id', r.id,
     'reviewer_id', r.actor_id, 'reviewed_at', r.reviewed_at, 'expires_at', a.expires_at,
@@ -106,7 +106,7 @@ begin
       when d.decision = 'reject' then 'rejected'
       when d.decision = 'edit' then 'edited'
       when e.id is not null then 'executed'
-      when a.expires_at <= checked_at then 'expired'
+      when a.expires_at <= clock_timestamp() then 'expired'
       when run.status not in ('queued', 'running', 'succeeded')
         or o.source_type <> 'manual' or o.status <> 'open' or o.revision <> a.obligation_revision
         then 'unavailable'
@@ -129,12 +129,12 @@ begin
   where r.company_id = p_company_id and r.action_id = p_action_id and r.id = p_review_id
     and r.actor_id = p_actor_id and r.session_id = reviewer_session
     and r.membership_id = p_membership_id and r.membership_updated_at = p_membership_updated_at
-    and r.reviewed_at >= a.proposed_at and r.reviewed_at < a.expires_at and r.reviewed_at <= checked_at
+    and r.reviewed_at >= a.proposed_at and r.reviewed_at < a.expires_at
     and document.workspace_scope = 'compliance' and not document.privileged
     and (p_decision_id is null or d.id = p_decision_id)
     and (d.id is null or (
       d.review_id = r.id and d.decided_by = r.actor_id
-      and d.decided_at >= r.reviewed_at and d.decided_at < a.expires_at and d.decided_at <= checked_at
+      and d.decided_at >= r.reviewed_at and d.decided_at < a.expires_at
     ));
 
   if not found then
