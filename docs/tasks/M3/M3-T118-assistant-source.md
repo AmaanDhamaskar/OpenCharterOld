@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T118-assistant-source |
 | Base | milestone/M3 |
 | Depends on | T79, T86, T115 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #344. Read the exact original run under database session authority before and after each source lookup.
 
 - changes_requested — Fix 1 assigned at 0a7a0b8. Reuse T82 read-only run verification without registering a new run. Scoped extraction from apps/web/lib/agent/run allowed. Test initial and mid-read expiry under an unchanged bearer. Document the T119 digest-only handoff.
+
+- in_review — PR #344 at 46a08df. Hosted run 51681621374 passed. Independent review assigned. Round 2 checks database session cutoff, exact run identity and release state before and after source access.
