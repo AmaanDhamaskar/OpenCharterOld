@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T92-decision-continuation |
 | Base | milestone/M3 |
 | Depends on | T26, T29, T58, T68, T78, T91, T101, T108 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T108 owns the T101 transport and T107 settlement under the exact invocation. T92 verifies the graph and durable result.
 
 - in_progress — Use T58 and T108 to resume the exact T29 pause and verify the durable outcome. Require separate replacement approval and T26 execution confirmation. Cover both decision orders and expiry after resolution.
+
+- in_review — PR #346 at d3bad05. Hosted run 51682815559 passed. Independent review assigned. Round 1 checks root pause, separately approved replacements and recovery after interrupted execution.
