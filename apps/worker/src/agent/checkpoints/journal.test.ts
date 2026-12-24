@@ -64,6 +64,7 @@ const runId = "00000000-0000-4000-8000-000000000005";
 const otherId = "00000000-0000-4000-8000-000000000006";
 const membershipUpdatedAt = "2026-12-01T00:00:00.000001Z";
 const createdAt = "2026-12-01T00:00:00.000002Z";
+const obligationId = assistantId(30);
 
 function token(claims: object) {
   const encode = (value: object) =>
@@ -165,6 +166,8 @@ async function fixture(boundSession = session, assistantReads = false) {
     refuseFinish: false,
     membershipRole: "admin",
     ledgerReads: 0,
+    obligationRevision: 1,
+    obligationReads: 0,
     unownedRead: false,
     revokeAtLedgerRead: undefined as number | undefined,
   };
@@ -251,6 +254,42 @@ async function fixture(boundSession = session, assistantReads = false) {
             },
           ],
           1,
+        );
+      }
+      if (url.pathname === "/rest/v1/obligations") {
+        state.unownedRead ||=
+          lastOperation !== "verify" || invocation.state.terminal !== undefined;
+        const selection = url.searchParams;
+        if (
+          selection.get("id") !== `eq.${obligationId}` ||
+          selection.get("status") !== "eq.open" ||
+          selection.get("revision") !== "eq.1"
+        ) {
+          return reply(response, 403, {});
+        }
+        state.obligationReads++;
+        const current = state.obligationRevision === 1;
+        response.setHeader("Preference-Applied", "count=exact");
+        response.setHeader("Content-Range", current ? "0-0/1" : "*/0");
+        return reply(
+          response,
+          200,
+          current
+            ? [
+                {
+                  id: obligationId,
+                  company_id: companyId,
+                  revision: state.obligationRevision,
+                  title: "Fictional annual review",
+                  due_on: "2026-12-31",
+                  status: "open",
+                  source_type: "manual",
+                  rule_reference: "Demo policy",
+                  source_citation: "Synthetic source",
+                  last_reviewed_on: "2026-12-01",
+                },
+              ]
+            : [],
         );
       }
       if (url.pathname === "/rest/v1/ocf_objects") {
@@ -2103,6 +2142,83 @@ it("releases the Lumen answer only after confirmed settlement under one owner", 
   expect(f.state.ledgerReads).toBe(3);
   expect(f.rows).toHaveLength(count);
 }, 20_000);
+
+it("verifies cited rows in a ledger record draft", async () => {
+  const f = await workerAssistantFixture({
+    ...workerLedgerCommand,
+    output: "record_summary",
+  });
+  const { done, frames } = f.start();
+  await done;
+  expect((await f.collect(frames)).at(-1)).toMatchObject({
+    type: "final",
+    result: {
+      kind: "record_draft",
+      ledger: {
+        value: { unit: "common-equivalent shares", shares: "10000000" },
+        evidence: { revision: "1", lines: expect.any(Array) },
+      },
+    },
+  });
+  expect(f.invocation.state.terminal).toBe("succeeded");
+  expect(f.state.unownedRead).toBe(false);
+}, 20_000);
+
+it.each([false, true])(
+  "rechecks the selected obligation revision when changed is %s",
+  async (changed) => {
+    const f = await workerAssistantFixture({
+      task: "compliance_obligations",
+      question: "When is the annual review?",
+    });
+    const frames: Uint8Array[] = [];
+    const { done } = f.start({
+      registration: {
+        ...f.registration,
+        complianceSelection: {
+          kind: "exact",
+          obligationId,
+          revision: 1,
+          status: "open",
+        },
+      },
+      write(frame) {
+        frames.push(frame);
+        if (changed && Buffer.from(frame).includes('"step":"verifying"')) {
+          f.state.obligationRevision = 2;
+        }
+      },
+    });
+    await done;
+    const final = (await f.collect(frames)).at(-1);
+    if (changed) {
+      expect(final).toEqual({
+        type: "final",
+        result: { kind: "failure", code: "denied" },
+      });
+    } else {
+      expect(final).toEqual({
+        type: "final",
+        result: {
+          kind: "obligations_answer",
+          obligations: [
+            {
+              obligationId,
+              revision: 1,
+              status: "open",
+              dueOn: "2026-12-31",
+              title: "Fictional annual review",
+            },
+          ],
+        },
+      });
+    }
+    expect(f.invocation.state.terminal).toBe(changed ? "failed" : "succeeded");
+    expect(f.state.obligationReads).toBeGreaterThanOrEqual(4);
+    expect(f.state.unownedRead).toBe(false);
+  },
+  20_000,
+);
 
 it("denies substituted commands, sessions and live grants before ownership", async () => {
   const f = await workerAssistantFixture();

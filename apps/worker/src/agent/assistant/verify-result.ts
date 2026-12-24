@@ -2,13 +2,11 @@ import type { createAssistantGraph } from "@opencharter/agent";
 import {
   deriveAgentRunGrant,
   parseAgentToolCall,
-  projectLedgerWireSubjectLabel,
   type AgentRunGrant,
   type AgentWireEvent,
   type ReviewRequest,
 } from "@opencharter/core";
 import { isDeepStrictEqual } from "node:util";
-import { answerLedger } from "../../../../../packages/agent/src/skills/ledger/answer.ts";
 import type { createAgentRunReaders } from "../readers/index.ts";
 
 type Plan = Parameters<
@@ -28,25 +26,36 @@ async function verifyLedger(
 ) {
   const { command } = plan.request;
   if (command.task !== "equity_cap_table" || !readers.readLedger) return false;
-  const { revision, asOf, question } = command;
-  const answer = await answerLedger(
-    grant,
-    plan.call,
-    { revision, asOf, question },
-    readers.readLedger,
+  const { revision, asOf } = command;
+  const { companyId, userId, membershipId, membershipUpdatedAt } = grant;
+  const { snapshot, complete, asOf: cutoff } = await readers.readLedger(
+    { companyId, userId, membershipId, membershipUpdatedAt, revision, asOf },
     signal,
   );
-  if (answer.status !== "answered") return false;
-  const label =
-    command.output === "answer" && answer.presentation
-      ? projectLedgerWireSubjectLabel(answer.presentation.subjectLabel)
-      : undefined;
-  return (
-    isDeepStrictEqual(ledger.question, answer.question) &&
-    isDeepStrictEqual(ledger.value, answer.value) &&
-    isDeepStrictEqual(ledger.evidence, answer.evidence) &&
-    ledger.subjectLabel === label
-  );
+  signal.throwIfAborted();
+  if (
+    !complete ||
+    cutoff !== asOf ||
+    snapshot.companyId !== companyId ||
+    snapshot.revision !== revision ||
+    ledger.evidence.companyId !== companyId ||
+    ledger.evidence.revision !== revision ||
+    ledger.evidence.asOf !== asOf
+  ) {
+    return false;
+  }
+
+  const rows = new Map(snapshot.objects.map((row) => [row.id, row]));
+  return ledger.evidence.lines.every((line) => {
+    const row = rows.get(line.rowId);
+    return (
+      row?.company_id === companyId &&
+      row.ocf_id === line.ocfId &&
+      row.object_type === line.objectType &&
+      row.ledger_revision === line.postedRevision &&
+      row.position === line.position
+    );
+  });
 }
 
 async function verifyVault(

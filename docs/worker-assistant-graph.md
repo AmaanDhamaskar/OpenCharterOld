@@ -28,9 +28,8 @@ receives no final frame. The route keeps its independent T82 check before
 releasing a read result.
 
 Each invocation uses one T78 owner for T27 checkpoint access, T93 large-result
-storage and the graph’s final verification. The worker rechecks exact ledger
-evidence and values, current cited vault page pins and Compliance revisions
-under that owner. Partial evidence keeps its T39 coverage status. A recovered
+storage and the graph’s final verification. The worker rechecks cited ledger
+rows, current cited vault page pins and Compliance revisions under that owner. Partial evidence keeps its T39 coverage status. A recovered
 completed checkpoint skips model and skill dispatch and repeats current
 authorization and citation checks. Large results use the original encrypted
 tool-result frame. A missing or changed reference fails closed. The worker
