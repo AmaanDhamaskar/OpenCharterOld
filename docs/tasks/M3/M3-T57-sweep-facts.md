@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T57-sweep-facts |
 | Base | milestone/M3 |
 | Depends on | T31, T32, T56 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T37 needs bounded service reads for sweeps with no user bearer.
 
 - todo — T30 returns only a job claim. Verify and load the current enrolled scope before any detector inputs.
+
+- in_progress — Executor assigned migration 05100. Bind paged facts to exact live sweep authority and eligible sources, including event targets.
