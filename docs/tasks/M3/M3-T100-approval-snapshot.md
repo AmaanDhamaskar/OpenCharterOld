@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T100-approval-snapshot |
 | Base | milestone/M3 |
 | Depends on | T14, T76, T89 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #317. Confirmed the isolated inbox race harness stops before 04820.
 
 - changes_requested — Fix 1 assigned at 73618e8. Run inbox races through 04820. Exercise both legacy outcome and complete receipt against rollback, overlapping commit and execution. Keep other suites intact and serialize harness changes before T90.
+
+- in_review — PR #317 at 825087f. Hosted run 51593248196 passed. Independent review assigned. Round 2 checks full and legacy receipts under separate-session rollback, commit overlap and execution after 04820.

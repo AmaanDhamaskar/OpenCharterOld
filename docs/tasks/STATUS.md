@@ -396,7 +396,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T97](M3/M3-T97-finding-server.md) | Verify workspace finding pages and committed dismissals on the server | todo | `task/M3-T97-finding-server` | 0 | Split the authenticated T89 server boundary from T46 browser interactions. |
 | [M3-T98](M3/M3-T98-leased-journal.md) | Bind encrypted history and checkpoint storage to a verified job | todo | `task/M3-T98-leased-journal` | 0 | Review the T55 encrypted storage boundary independently of graph invocation and metering. |
 | [M3-T99](M3/M3-T99-sweep-budget.md) | Bind metered explanation calls to an authorized sweep job | todo | `task/M3-T99-sweep-budget` | 0 | Split T56 worker metering from T58 leased invocation so both receive focused security reviews. |
-| [M3-T100](M3/M3-T100-approval-snapshot.md) | Bind an approval receipt to original and replacement evidence | changes_requested | `task/M3-T100-approval-snapshot` | 1 | Fix 1 assigned at 73618e8. Run inbox races through 04820. Exercise both legacy outcome and complete receipt against rollback, overlapping commit and execution. Keep other suites intact and serialize harness changes before T90. |
+| [M3-T100](M3/M3-T100-approval-snapshot.md) | Bind an approval receipt to original and replacement evidence | in_review | `task/M3-T100-approval-snapshot` | 1 | PR #317 at 825087f. Hosted run 51593248196 passed. Independent review assigned. Round 2 checks full and legacy receipts under separate-session rollback, commit overlap and execution after 04820. |
 
 ## Local verification environment
 
