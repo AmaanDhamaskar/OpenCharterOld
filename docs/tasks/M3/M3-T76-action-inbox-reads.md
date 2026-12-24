@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #296 at 89361e7. Hosted run 51520464974 passed. Independent review assigned. Round 1 verifies the approvals inbox and exact reviewed decision outcomes.
 
 - changes_requested — Round 1 on PR #296. Fix 1 queued. Sample expiry in the receipt query and use snapshot visibility for decisions. Prove commit visibility and an overlapping lookup across connections.
+
+- changes_requested — Fix 1 assigned at 89361e7. Use the receipt snapshot for decision visibility and evaluate expiry in that query. Add the requested separate-session and overlapping coverage via the existing disposable scripts/db harness and hosted job. Clarify the approval and execution distinction. Change only unpublished migration 04652, tests, harness and relevant documentation.
