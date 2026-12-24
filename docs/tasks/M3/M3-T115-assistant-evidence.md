@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T115-assistant-evidence |
 | Base | milestone/M3 |
 | Depends on | T39, T79, T82, T88, T91, T114 |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 2 assigned at 7b27fda. Include the existing private Vault review handler in apps/worker/src/documents/term-review.ts and tests in scope. Use a restrictive current-only mode for this read, denied on older workers. Recheck after audited waits before decryption. Preserve normal historical human review. Compare complete per-version decisions and proposals across pages.
 
 - in_review — PR #338 at 0f42465. Hosted run 51664079378 passed. Independent review assigned. Round 3 checks current-only review before decryption and consistent full review state across cited pages.
+
+- changes_requested — Round 3 on PR #338. Current-only reads use the general Vault client without T64 gateway verification.
