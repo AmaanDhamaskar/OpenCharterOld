@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T110-sweep-model-preparation |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T22, T35, T56 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #328 at ae3e9f1. Hosted run 51618571105 passed. Independent review assigned. Verify drafting task selection, detector-specific wording and scheduled grant isolation.
 
 - in_review — APPROVE. Hosted run 51618571105 passed. Round 1 approved. Scheduled preparation permits only the fixed T35 wording and a single metered drafting attempt without tools.
+
+- done — PR #328 squash-merged at 35e6091. Round 1 approved. Scheduled preparation permits only the fixed T35 wording and a single metered drafting attempt without tools.
