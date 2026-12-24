@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T72-sweep-events |
 | Base | milestone/M3 |
 | Depends on | T31 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #308 at 240a888. Hosted run 51563193137 passed. Independent review assigned. Round 2 verifies invited guest role denials and the complete transactional event migration.
 
 - in_review — APPROVE. Hosted run 51563193137 passed. Round 2 approved. Migration 04750 coalesces up to 16 eligible references per enrollment, then scans the scope. Invited guest denials verified. M4 must exclude newly sealed sources at admission and read.
+
+- done — PR #308 squash-merged at 4eefe11. Round 2 approved. Migration 04750 coalesces up to 16 eligible references per enrollment, then scans the scope. Invited guest denials verified. M4 must exclude newly sealed sources at admission and read.
