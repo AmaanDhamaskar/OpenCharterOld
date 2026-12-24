@@ -66,6 +66,7 @@ export async function verifyComplianceGateway({
     failure: string,
     body?: object,
   ): Promise<unknown> {
+    let status: number | undefined;
     try {
       const response = await fetch(api + path, {
         method: body ? "POST" : "GET",
@@ -78,39 +79,46 @@ export async function verifyComplianceGateway({
         redirect: "error",
         signal: AbortSignal.any([deadline, AbortSignal.timeout(5_000)]),
       });
+      status = response.status;
       if (response.ok) return await response.json();
       await response.body?.cancel();
     } catch {
       // Keep URLs, request details and response bodies out of diagnostics.
     }
-    throw new CheckFailure(failure);
+    throw new CheckFailure(status ? `${failure} HTTP ${status}.` : failure);
   }
 
   try {
-    const credentials = {
-      email: `${randomUUID()}@example.test`,
-      password: randomBytes(32).toString("base64url"),
-    };
     const account = await requestJson(
-      "/auth/v1/admin/users",
+      "/auth/v1/admin/generate_link",
       serviceKey,
       "Could not create the fictional Compliance account.",
-      { ...credentials, email_confirm: true },
+      {
+        type: "signup",
+        email: `${randomUUID()}@example.test`,
+        password: `Aa1!${randomBytes(32).toString("base64url")}`,
+      },
     );
     requireCheck(
       account &&
         typeof account === "object" &&
         "id" in account &&
         typeof account.id === "string" &&
-        uuid.test(account.id),
-      "The fictional Compliance account receipt is invalid.",
+        uuid.test(account.id) &&
+        "hashed_token" in account &&
+        typeof account.hashed_token === "string" &&
+        /^[a-f0-9]{64}$/u.test(account.hashed_token) &&
+        "verification_type" in account &&
+        account.verification_type === "signup",
+      "The fictional Compliance confirmation receipt is invalid.",
     );
     const userId = account.id;
+    // Confirm in a POST body so the one-time token never enters a URL.
     const signedIn = await requestJson(
-      "/auth/v1/token?grant_type=password",
+      "/auth/v1/verify",
       anonKey,
-      "Could not sign in the fictional Compliance actor.",
-      credentials,
+      "Could not confirm the fictional Compliance account and create its session.",
+      { type: account.verification_type, token_hash: account.hashed_token },
     );
     requireCheck(
       signedIn &&
