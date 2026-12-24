@@ -136,8 +136,9 @@ async function fixture(overrides: Partial<Worker> = {}, deadlineMs?: number) {
         url.pathname === "/rest/v1/rpc/create_agent_run" &&
         typeof requestedId === "string"
       ) {
-        returnedRunId = state.registrations.get(requestedId) ?? uuid(99);
-        state.registrations.set(requestedId, returnedRunId);
+        const replayedRunId = state.registrations.get(requestedId) ?? uuid(99);
+        state.registrations.set(requestedId, replayedRunId);
+        returnedRunId = replayedRunId;
       }
       if (
         url.pathname === "/rest/v1/rpc/verify_agent_run_registration" &&
