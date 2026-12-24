@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Add a service-only check of the exact claim, including attempt and lease expiry, without changing the job. T58 will verify it before dispatch.
 
 - in_review — PR #341 at 4913058. Hosted run 51670770382 passed. Independent review assigned. Round 1 verifies exact committed lease fields to microseconds for both sweep kinds and decision jobs.
+
+- in_review — APPROVE. Hosted run 51670770382 passed. Round 1 approved. Migration 05170 verifies the complete current claim under T77 locks and rejects one-microsecond differences. T58 calls it before acquisition.
