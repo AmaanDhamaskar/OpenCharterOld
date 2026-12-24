@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T99-sweep-budget |
 | Base | milestone/M3 |
 | Depends on | T18, T22, T56, T57, T62, T78, T98, T102, T110 |
@@ -66,3 +66,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #333 at d688e8e. Hosted run 51645450404 passed. Independent review assigned. Round 3 checks exact-integer T56 receipt decoding before both provider dispatch and output.
 
 - in_review — APPROVE. Hosted run 51645450404 passed. Round 3 approved. Verified T57 enrollment before first use, exact T56 charges and fallback under live T78 ownership after optional cancellation.
+
+- done — PR #333 squash-merged at 207ce77. Round 3 approved. Verified T57 enrollment before first use, exact T56 charges and fallback under live T78 ownership after optional cancellation.
