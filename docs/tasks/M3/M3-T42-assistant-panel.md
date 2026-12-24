@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T42-assistant-panel |
 | Base | milestone/M3 |
-| Depends on | T39, T79 |
+| Depends on | T39, T79, T86 |
 | Requirements | AG-1, AG-2, AG-5, AG-9 |
 | Security-sensitive | yes |
 
@@ -42,3 +42,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Build panel behavior separately from shared navigation.
 
 - todo — Also depends on M3-T79. The private T39 binding contains grant and session context the panel does not need. Share a separately validated browser projection between T41 and T42.
+
+- todo — Also depends on M3-T86. Use T86 for final rendering. Include a deterministic test cancelling after the decoder has buffered a final frame while waiting for EOF, as suggested by the T79 reviewer. Keep live context and focus checks in T42.

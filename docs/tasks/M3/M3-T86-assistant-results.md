@@ -1,0 +1,43 @@
+# M3-T86 Render cited answers, drafts and pending proposals
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T86-assistant-results |
+| Base | milestone/M3 |
+| Depends on | T39, T79 |
+| Requirements | AG-1, AG-2, AG-5, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give T42 independently testable rendering for the final events supported by the public browser stream.
+
+## Scope
+
+Standalone presentation in apps/web/components/agent/results, tests and docs/assistant-results.md. No shell, route, transport, submission flow, approval or execution controls.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Render every T79 final result with shared design components, accessible headings and clear status. Preserve exact amounts, basis, dates, revisions and citations. Show uncertainty and missing or partial evidence, distinguish original quotes from corrections, label drafts and require confirmation before any simulator handoff. Pending actions describe the effect, evidence and need for separate approval. Use plain product language.
+- [ ] Accept only typed public results and trusted citation controls. Keep untrusted text inert including titles, markup, IDs, URLs and document quotes. Supply typed locators for T43 to reauthorize and open the exact version, UTF-16 span, ledger line or obligation. Never derive an executable target from copied text or expose a private binding.
+- [ ] Test all final kinds, sparse spans and hostile content, exact ledger fractions, missing evidence and partial results with and without excerpts, proposals and explicit confirmation labels. Exercise keyboard access, long values and compact layout. T42 owns stream cancellation and T43 owns integrated navigation.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Separate the final result views and citation controls from the T42 panel state, streaming and keyboard interactions.
