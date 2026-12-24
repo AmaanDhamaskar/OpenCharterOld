@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #327 at 6fb0ad1. Hosted run 51615818517 passed. Independent review assigned. Verify T55 and T102 lease binding, T60 pre-decode limits, independent commits and encrypted recovery views.
 
 - changes_requested — Round 1 on PR #327. A direct append can exceed recovery capacity. Synchronous cleanup can cross the deadline before cancellation fires.
+
+- changes_requested — Fix 1 assigned at 6fb0ad1. Require capacity for every leased append, preserve exact retries and verify active ownership after cleanup with controlled-clock coverage.
