@@ -198,6 +198,38 @@ begin
     reset role;
   end loop;
 
+  -- Verify the policies separately from the ACL in this rollback transaction.
+  grant usage on schema opencharter_private to anon;
+  grant select, insert, update, delete on opencharter_private.sweep_schedules to anon, authenticated;
+  foreach role_name in array array['admin', 'member', 'finance', 'counsel', 'advisor', 'guest', 'nonmember', 'anon'] loop
+    if role_name = 'anon' then
+      perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+      set local role anon;
+    else
+      perform set_config('request.jwt.claims', pg_temp.sweep_claims(pg_temp.sweep_id(role_name),
+        pg_temp.sweep_id(role_name || '-session')), true);
+      set local role authenticated;
+    end if;
+    perform pg_temp.sweep_assert(row_security_active('opencharter_private.sweep_schedules'),
+      role_name || ' RLS active');
+    perform pg_temp.sweep_assert((select count(*) = 0 from opencharter_private.sweep_schedules),
+      role_name || ' RLS hides both tenants');
+    perform pg_temp.sweep_deny(format(
+      'insert into opencharter_private.sweep_schedules
+        (company_id, workspace_scope, task, actor_id, membership_id, membership_updated_at, cadence_minutes, updated_at)
+       values (%L, %L, %L, %L, %L, %L, 10, clock_timestamp())',
+      other, 'compliance', 'compliance_deadlines', actor, foreign_grant.id, foreign_grant.updated_at),
+      '42501', role_name || ' RLS denies insert');
+    update opencharter_private.sweep_schedules as s set enabled = false
+    where s.company_id = home and s.id = schedule_id;
+    perform pg_temp.sweep_assert(not found, role_name || ' RLS hides update');
+    delete from opencharter_private.sweep_schedules as s where s.company_id = home and s.id = schedule_id;
+    perform pg_temp.sweep_assert(not found, role_name || ' RLS hides delete');
+    reset role;
+  end loop;
+  revoke select, insert, update, delete on opencharter_private.sweep_schedules from anon, authenticated;
+  revoke usage on schema opencharter_private from anon;
+
   perform set_config('request.jwt.claims', pg_temp.sweep_claims(actor, pg_temp.sweep_id('backup-session')), true);
   set local role authenticated;
   perform pg_temp.sweep_deny(format('select pg_temp.sweep_change(%L, %L, %L, %L, 1, null)',
@@ -233,6 +265,14 @@ begin
   perform pg_temp.sweep_assert(opencharter_private.lock_sweep_enrollment(home, schedule_id, 2,
     actor, admin_grant.id, admin_grant.updated_at, 'equity', 'record_integrity'), 'reschedule keeps exact grant');
   set local role authenticated;
+  begin
+    perform pg_temp.sweep_change(backup_grant, 'equity', 'record_integrity', 'pause', 2, null);
+    raise exception 'Roll back speculative schedule change' using errcode = 'OC072';
+  exception when sqlstate 'OC072' then
+    null;
+  end;
+  perform pg_temp.sweep_assert(pg_temp.sweep_read(backup_grant, 'equity', 'record_integrity') = result,
+    'rollback preserves enabled state, cadence and version');
   result := pg_temp.sweep_change(backup_grant, 'equity', 'record_integrity', 'pause', 2, null);
   perform pg_temp.sweep_assert(result -> 'enabled' = 'false' and result -> 'version' = '3'
     and result -> 'cadence_minutes' = '30', 'pause keeps cadence');
