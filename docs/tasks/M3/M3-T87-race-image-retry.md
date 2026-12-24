@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | done |
 | Branch | task/M3-T87-race-image-retry |
 | Base | milestone/M3 |
 | Depends on | T67, T76 |
@@ -40,3 +40,11 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — The image pull in the inbox step has interrupted hosted runs including T81 job 159308553854. Only retry transient setup failures, never a failed race assertion.
+
+- in_progress — Retry only transient setup failures for the pinned image. Keep all six race checks mandatory with their own time limits.
+
+- in_review — PR #307 at 0efb7cf. Hosted run 51557895101 passed. Independent review assigned. Check timeout and retry classification, image pin and all six race suites.
+
+- in_review — APPROVE. Hosted run 51557895101 passed. Round 1 approved. Bounded transient pulls for the pinned PostgreSQL image. Seven mocked cases and all six real concurrency checks passed.
+
+- done — PR #307 squash-merged at 312bd66. Round 1 approved. Bounded transient pulls for the pinned PostgreSQL image. Seven mocked cases and all six real concurrency checks passed.

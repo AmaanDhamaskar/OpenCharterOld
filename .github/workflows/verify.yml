@@ -47,21 +47,23 @@ jobs:
       - run: pnpm test
       - name: Verify local Supabase runner failure handling
         run: python3 .github/ci/test_local_supabase.py
+      - name: Verify PostgreSQL race image preparation
+        run: python3 .github/ci/test_prepare_race_image.py
+      - name: Prepare the pinned PostgreSQL race image before inbox checks
+        timeout-minutes: 6
+        run: python3 .github/ci/prepare_race_image.py
       - name: Test concurrent approvals inbox receipt visibility
         timeout-minutes: 4
-        run: |
-          image=public.ecr.aws/supabase/postgres:17.12.0.006
-          docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image" >/dev/null
-          bash scripts/db/agent_run_authority_race.sh --inbox
+        run: bash scripts/db/agent_run_authority_race.sh --inbox
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium
       - name: Test migrations, row-level security and browser flows
         run: bash .github/ci/test-local-supabase.sh
+      - name: Verify the pinned PostgreSQL race image after browser checks
+        timeout-minutes: 6
+        run: python3 .github/ci/prepare_race_image.py
       - name: Test concurrent holder authority changes
-        run: |
-          image=public.ecr.aws/supabase/postgres:17.12.0.006
-          docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image" >/dev/null
-          bash scripts/db/holder_mapping_races.sh
+        run: bash scripts/db/holder_mapping_races.sh
       - name: Test concurrent run authority, history and model reservations
         run: bash scripts/db/agent_run_authority_race.sh
       - name: Test concurrent action execution and authority changes

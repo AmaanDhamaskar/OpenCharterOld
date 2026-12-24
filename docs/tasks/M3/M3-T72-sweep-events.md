@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | done |
 | Branch | task/M3-T72-sweep-events |
 | Base | milestone/M3 |
 | Depends on | T31 |
@@ -40,3 +40,17 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate event handling from periodic ticks and keep all target metadata tenant-scoped.
+
+- in_progress — Use migration 04750 and the private T83 producer. Preserve T71 lock order, coalesce under a bounded durable reference and account for changes while a tick is pending or running.
+
+- in_review — PR #308 at 215d8b6. Hosted run 51559228784 passed. Independent review assigned. Review trigger eligibility, T71 lock order, coalescing, exclusion of privileged sources and all RLS denials.
+
+- changes_requested — Round 1 on PR #308. Guest role missing from new RLS tests.
+
+- changes_requested — Fix 1 assigned at 215d8b6. Add a genuinely unaffiliated invited guest and exercise all four operations on both tables. Retain separate outsider and cross-tenant coverage.
+
+- in_review — PR #308 at 240a888. Hosted run 51563193137 passed. Independent review assigned. Round 2 verifies invited guest role denials and the complete transactional event migration.
+
+- in_review — APPROVE. Hosted run 51563193137 passed. Round 2 approved. Migration 04750 coalesces up to 16 eligible references per enrollment, then scans the scope. Invited guest denials verified. M4 must exclude newly sealed sources at admission and read.
+
+- done — PR #308 squash-merged at 4eefe11. Round 2 approved. Migration 04750 coalesces up to 16 eligible references per enrollment, then scans the scope. Invited guest denials verified. M4 must exclude newly sealed sources at admission and read.

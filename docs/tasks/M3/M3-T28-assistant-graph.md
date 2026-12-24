@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | changes_requested |
 | Branch | task/M3-T28-assistant-graph |
 | Base | milestone/M3 |
 | Depends on | T05, T22, T23, T24, T25, T27, T52, T81 |
@@ -50,3 +50,13 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T81. Split the deterministic skill dispatcher from T28. T28 still owns grant derivation, bounded graph execution, model intent checks, history and streaming.
 
 - in_progress — Use T81 for validated, grant-bound calls and preserve its server-only attempt metadata. Compile the bounded graph for T27. Keep all credential-bearing adapters and live capabilities outside checkpoint state.
+
+- in_review — PR #306 at c026522. Hosted run 51555896400 passed. Independent review assigned. Check the compiled graph, tracing isolation, live access, and bounded encrypted history.
+
+- changes_requested — Round 1 on PR #306. Valid results above 36,000 bytes lose citations. Hostile tracing was not tested at model selection.
+
+- changes_requested — Fix 1 assigned at c026522. Keep verified outputs and citations in bounded history without relaxing T66 limits. Exercise actual model boundary denial on initial dispatch and recovery.
+
+- in_review — PR #306 at 78d3237. Hosted run 51561664837 passed. Independent review assigned. Round 2 checks preserved citations, restart and tracing at the actual model boundary. T93 supplies the store for T88. Check whether persistent runtime tracing changes require additional safeguards.
+
+- changes_requested — Round 2 on PR #306. Shared tracing guard allows a mocked discovery request on a persistent mid-run environment change. Final large result verification must remain under the same owner. Queue fix 2 after T94.

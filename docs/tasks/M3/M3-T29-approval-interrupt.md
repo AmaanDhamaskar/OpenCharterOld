@@ -16,7 +16,7 @@ Pause an interactive proposal at a durable human checkpoint and allow a separate
 
 ## Scope
 
-packages/agent/src/assistant approval node, apps/worker/src/agent/resume and docs/agent-interrupt.md. No browser trust, alternate closure path or direct SQL.
+packages/agent/src/assistant approval graph, minimal exports, tests and docs/agent-interrupt.md. Inject trusted proposal, decision and execution operations. T91 and T92 supply the private production adapters. No browser trust, alternate closure path or direct SQL.
 
 ## May touch
 
@@ -28,8 +28,8 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
-- [ ] Accept a proposal only from a deliberate trusted user selection on an authorized run. Persist the exact pending action and use the pinned LangGraph interrupt API. Reload the stored decision and exact bound state on resume. A model message, arbitrary resume value, new grant or replacement action cannot confer permission. Delegate only approved execution to T26 and record the terminal result.
-- [ ] Prove real graph restart, duplicate interrupts and resumes, edit, rejection, expiry, forged decision, grant change, stale obligation and recovery from lost worker responses. Verify encrypted audit order contains the initiating input, proposal, approver reference and outcome with no accessible credentials.
+- [ ] Accept a proposal only from a deliberate trusted user selection on an authorized run. Persist the exact pending action and use the pinned LangGraph interrupt API. Reload the stored decision and exact bound state on resume. A model message, arbitrary resume value, new grant or replacement action cannot confer permission. Delegate only approved execution to the injected T26 contract and record the terminal result. Bind any scalar resume to independent verification before effect dispatch. Keep a replacement separate from the original pause.
+- [ ] Prove real graph restart, duplicate interrupts and resumes, edit, rejection, expiry, forged decision, grant change, stale obligation and recovery from lost worker responses. Use the actual T66 saver and verified journal contract with synthetic adapters. Verify audit order contains the initiating input, proposal, approver reference and outcome with no accessible credentials.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Check success and denial paths. Run isolated `pnpm test:db` for database changes and `pnpm test:e2e` for browser changes.
 - [ ] Document behavior, configuration and dependency licences. Use mocked providers only. No real data, live models or credential output.
 
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T78. T27 defines and tests the exclusive invocation contract around the graph. T78 binds it to T77 before any worker route or poller can invoke a graph.
 
 - todo — Also depends on M3-T80. Split T13 transport and durable receipt verification out of T29 so graph recovery can be reviewed independently.
+
+- todo — T29 owns the compiled graph and recovery contract. T91 and T92 verify encrypted history and production worker integration separately.

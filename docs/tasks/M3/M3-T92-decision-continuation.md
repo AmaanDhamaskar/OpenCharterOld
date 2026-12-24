@@ -1,0 +1,42 @@
+# M3-T92 Resume the approved graph under an exact decision lease
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T92-decision-continuation |
+| Base | milestone/M3 |
+| Depends on | T26, T29, T58, T68, T78, T91 |
+| Requirements | AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Connect the encrypted graph to a background decision job without using an interactive bearer.
+
+## Scope
+
+Private apps/worker/src/agent/resume, targeted tests and docs/decision-continuation.md. No new effect path, polling, migration or web route.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Under T78, bind T58 journal recovery and the authenticated pause to the exact T68 decision resolution before T26 can execute. Preserve T26 receipt verification and redaction. Treat an edit as terminal for the original action. Ensure replacements need a distinct approval and job and can complete without supplying an answer to an unrelated pause. Keep settlement consistent with T77 even if related jobs arrive out of order.
+- [ ] Exercise the actual T29 graph and T26 adapter with synthetic leased jobs. Cover a decision that arrives before a durable pause, restart with a committed execution but missing reply, cancellation, expiration, rejection, edit followed by a separate approval, wrong job, lease loss, revoked authority and mismatched history. Confirm the ordered encrypted record through the result, with no duplicate effect or credentials. Document safe handling and recovery of interrupted, partial and terminal runs.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — T27 currently binds interactive sessions. T58 must supply the leased checkpoint path before wiring production continuation.

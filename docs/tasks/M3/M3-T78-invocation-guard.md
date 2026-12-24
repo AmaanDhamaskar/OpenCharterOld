@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | done |
 | Branch | task/M3-T78-invocation-guard |
 | Base | milestone/M3 |
 | Depends on | T17, T27, T30, T77, T85 |
@@ -50,3 +50,9 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Also depends on M3-T85. Fix 1 must consume the timed verification before dispatch and during work. Use independent clocks and delayed replies to prove early cancellation. The same invocation cannot gain time.
 
 - changes_requested — Fix 1 assigned at d49f443. Use T85 verify_agent_invocation_timed before dispatch and on rechecks. Anchor the conservative deadline before each verification, account for fractional time, delays and earlier token expiry, never extend it. Prove safe takeover with independent clocks.
+
+- in_review — PR #299 at 880ec51. Hosted run 51553419275 passed. Independent review assigned. Round 2 checks T85 time sampling, slow clocks, network latency, microsecond timestamps and earlier access token expiry.
+
+- in_review — APPROVE. Hosted run 51553419275 passed. Round 2 approved. T85 server time and the monotonic timer now bound ownership even under clock skew and latency. T84 checks actual commit-only gateway behavior before use.
+
+- done — PR #299 squash-merged at 135d312. Round 2 approved. T85 server time and the monotonic timer now bound ownership even under clock skew and latency. T84 checks actual commit-only gateway behavior before use.

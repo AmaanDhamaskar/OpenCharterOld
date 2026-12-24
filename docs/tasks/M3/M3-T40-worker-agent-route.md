@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T40-worker-agent-route |
 | Base | milestone/M3 |
-| Depends on | T28, T29, T36, T39, T78, T82, T84 |
+| Depends on | T28, T29, T36, T39, T78, T82, T84, T88, T91 |
 | Requirements | AG-1, AG-2, AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -46,3 +46,7 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T82. The web server registers the run first. Verify the exact request ID and run by replaying T07 with independently verified authority before T78. Never substitute a second run. Bind the stored graph input to the same command on retry.
 
 - todo — Also depends on M3-T84. Require verified T78 gateway behavior before connecting the graph.
+
+- todo — Also depends on M3-T88. Use T88 for non-effectful execution and T29 for human checkpoints. T40 retains private transport, trusted request verification and activation.
+
+- todo — Also depends on M3-T91. Use T91 for the deliberate proposal path.

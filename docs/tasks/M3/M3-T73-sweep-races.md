@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_review |
 | Branch | task/M3-T73-sweep-races |
 | Base | milestone/M3 |
 | Depends on | T67, T72, T87 |
@@ -42,3 +42,13 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify overlapping schedule and event transactions after both producers land.
 
 - todo — Also depends on M3-T87. Use the same verified local image and keep T87 preflight checks when adding the seventh race suite.
+
+- in_progress — Verify event, due tick and first-claim races with synchronized transactions, including active attempts, pause and revocation. Preserve T87 image setup and all existing checks.
+
+- in_review — PR #312 at 53fb376. Hosted run 51570216781 passed. Independent review assigned. Check real barriers, exact database postconditions and ACL and RLS denials for the private test fixture.
+
+- changes_requested — Round 1 on PR #312. RLS and SELECT denials can mask unintended table and column grants.
+
+- changes_requested — Fix 1 assigned at 53fb376. Verify effective ACLs separately for every role and exercise mutation RLS independently from SELECT privileges on the isolated fixture.
+
+- in_review — PR #312 at 6fb2a1a. Hosted run 51573947618 passed. Independent review assigned. Round 2 checks independent privilege and policy assertions plus all sweep concurrency cases.
