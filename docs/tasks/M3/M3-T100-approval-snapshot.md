@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T100-approval-snapshot |
 | Base | milestone/M3 |
 | Depends on | T14, T76, T89 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #317 at 825087f. Hosted run 51593248196 passed. Independent review assigned. Round 2 checks full and legacy receipts under separate-session rollback, commit overlap and execution after 04820.
 
 - in_review — APPROVE. Hosted run 51593248196 passed. Round 2 approved. Migration 04820 returns the exact original review, decision and eligible edit evidence. Both receipt paths verified across transaction boundaries.
+
+- done — PR #317 squash-merged at d807408. Round 2 approved. Migration 04820 returns the exact original review, decision and eligible edit evidence. Both receipt paths verified across transaction boundaries.
