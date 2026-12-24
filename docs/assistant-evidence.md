@@ -12,8 +12,10 @@ Keep the exact selection with the request across T82 registration and the
 private transport. The question, selections, grant and bearer stay on the
 server boundary.
 
-Register the returned `selection` through T82. Call the returned
-`bindRegistration` with T82's exact registered request and original bearer.
+Call the accepted selection's `register()` to invoke T82 with the original
+verified session and exact grant. T82 checks both against live authority before
+creating a run. Call `bindRegistration` on the accepted selection with T82's
+exact registered request and original bearer.
 It yields a callback for the [T79 projector](assistant-browser-stream.md).
 Invoke it with the validated final result and projector signal. When it
 returns true, run T82's final recheck with the same request and signal before
@@ -26,8 +28,10 @@ summaries are replayed for the pinned revision and inclusive cutoff. The
 verifier checks the typed subject, share value, reporting basis and ordered
 posting references. Vault answers, partial excerpts and summaries use the
 existing authenticated audited review adapter and RLS catalog. The verifier
-checks the current version and its stored title, the exact page and UTF-16
-spans, and any cited human decisions. Compliance answers must match the
+checks the version is the current extractable head and the title matches
+before opening the page and again after the audited reads. The exact page and
+UTF-16 spans must match, including every confirmation or correction whose
+source is fully contained in a returned excerpt. Compliance answers must match the
 explicit selection and current obligation facts. Financing terms must match
 the offline simulator interpreter and still require explicit confirmation.
 

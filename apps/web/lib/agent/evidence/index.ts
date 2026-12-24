@@ -16,6 +16,7 @@ import {
   AgentRunError,
   openAgentRunSession,
   readAgentRunGrant,
+  registerInteractiveAgentRun,
   validateAgentRunRequest,
   withAgentRunDeadline,
 } from "../run/index.ts";
@@ -200,8 +201,11 @@ export function authorizeAssistantSelection(
     }
 
     return Object.freeze({
-      get selection() {
-        return structuredClone({ workspace, command });
+      register() {
+        return registerInteractiveAgentRun(
+          { workspace, command, session, run },
+          cancellation,
+        );
       },
       get complianceSelection() {
         return structuredClone(complianceSelection);

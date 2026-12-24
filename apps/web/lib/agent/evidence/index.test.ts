@@ -31,8 +31,9 @@ vi.mock("../../compliance/operations.ts", () => ({
   listObligations: mocks.obligations,
 }));
 vi.mock("../../vault/listing.ts", () => ({ getVaultVersion: mocks.version }));
-vi.mock("../../vault/term-review.ts", () => ({
-  readVaultTermReview: mocks.page,
+vi.mock(import("../../vault/index.ts"), async (original) => ({
+  ...(await original()),
+  vaultJson: mocks.page,
 }));
 vi.mock(import("@opencharter/core/server/equity-ledger"), async (original) => ({
   ...(await original()),
@@ -108,6 +109,11 @@ const fakeFetch = vi.fn(async (url: URL, init: RequestInit) => {
   return proposalReply.clone();
 });
 
+const currentVersion = {
+  document: { privileged: false, head: { id: version }, title: "Fictional" },
+  version: { media_type: "application/pdf" },
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("fetch", fakeFetch);
@@ -122,10 +128,7 @@ beforeEach(() => {
   proposalReply = Response.json({}, { status: 403 });
   mocks.obligation.mockResolvedValue(openObligation);
   mocks.obligations.mockResolvedValue({ items: [] });
-  mocks.version.mockResolvedValue({
-    document: { privileged: false, head: { id: version }, title: "Fictional" },
-    version: { media_type: "application/pdf" },
-  });
+  mocks.version.mockResolvedValue(currentVersion);
 });
 
 afterEach(() => {
@@ -199,6 +202,37 @@ it("binds the command, exact grant and bearer", async () => {
     check({ kind: result.kind, obligations: [openResult] }, signal()),
   ).resolves.toBe(false);
 });
+
+it.each(["membership", "session"])(
+  "refuses to register an accepted selection after a change to the %s",
+  async (changed) => {
+    const accepted = await authorizeAssistantSelection(
+      {
+        workspace: "compliance",
+        command: obligationCommand,
+        complianceSelection: exact,
+      },
+      signal(),
+    );
+    if (changed === "membership") {
+      grantRow = [{ ...membership, updated_at: "2026-12-01T00:00:00.012301Z" }];
+    } else {
+      const originalSession = mocks.session.getMockImplementation()?.();
+      mocks.session.mockReturnValue({
+        ...originalSession,
+        bearer: "Bearer different-synthetic-session",
+      });
+    }
+    await expect(accepted.register()).rejects.toMatchObject({
+      code: changed === "membership" ? "forbidden" : "unauthenticated",
+    });
+    expect(
+      fakeFetch.mock.calls.every(
+        ([url]) => url.pathname === "/rest/v1/memberships",
+      ),
+    ).toBe(true);
+  },
+);
 
 it("checks explicit Compliance selections and list bounds", async () => {
   const input = { command: obligationCommand, workspace: "compliance" };
@@ -316,6 +350,40 @@ const reviewed = {
   reviewedValue: quote,
 } as const;
 const vault: Vault = { original: [citation], reviewed: [reviewed] };
+const decision = {
+  proposalIndex: 0,
+  actorId: actor,
+  createdAt: timestamp,
+  decisionId: reviewed.decisionId,
+  action: reviewed.action,
+  reviewedValue: reviewed.reviewedValue,
+};
+const review = {
+  companyId: company,
+  userId: actor,
+  documentId: doc,
+  versionId: version,
+  page: 1,
+  status: "ready",
+  isCurrent: true,
+  hasPdf: true,
+  pageCount: 1,
+  proposalCount: 1,
+  pageText: "A " + quote,
+  decisions: [decision],
+  proposals: [
+    {
+      field: "party",
+      value: quote,
+      source: {
+        page: citation.page,
+        start: citation.start,
+        end: citation.end,
+        quote,
+      },
+    },
+  ],
+};
 
 it("checks Vault evidence in answers, partial results and drafts", async () => {
   const command = {
@@ -323,14 +391,7 @@ it("checks Vault evidence in answers, partial results and drafts", async () => {
     question: "Find Fictional",
     output: "answer",
   } as const;
-  const review = {
-    status: "ready",
-    isCurrent: true,
-    pageText: "A " + quote,
-    decisions: [{ ...reviewed, proposalIndex: 0 }],
-    proposals: [{ field: "party", source: citation }],
-  };
-  mocks.page.mockResolvedValue({ ok: true, review });
+  mocks.page.mockResolvedValue(review);
   const accepted = await authorizeAssistantSelection(
     { workspace: "compliance", command },
     signal(),
@@ -381,110 +442,258 @@ it("checks Vault evidence in answers, partial results and drafts", async () => {
       signal(),
     ),
   ).resolves.toBe(false);
-  mocks.version.mockResolvedValueOnce({ document: { privileged: true } });
-  await expect(check(partial, signal())).resolves.toBe(false);
-  mocks.version.mockResolvedValueOnce({
+  const pageReads = mocks.page.mock.calls.length;
+  const stale = {
     document: { privileged: false, head: { id: id(99) }, title: "Fictional" },
     version: { media_type: "application/pdf" },
+  };
+  mocks.version.mockResolvedValueOnce({ document: { privileged: true } });
+  await expect(check(partial, signal())).resolves.toBe(false);
+  mocks.version.mockResolvedValueOnce(stale);
+  await expect(check(partial, signal())).resolves.toBe(false);
+  mocks.version.mockResolvedValueOnce({
+    ...currentVersion,
+    version: { media_type: "text/plain" },
   });
   await expect(check(partial, signal())).resolves.toBe(false);
+  expect(mocks.page).toHaveBeenCalledTimes(pageReads);
+
+  mocks.version
+    .mockResolvedValueOnce(currentVersion)
+    .mockResolvedValueOnce(stale);
+  await expect(check(partial, signal())).resolves.toBe(false);
+  expect(mocks.page).toHaveBeenCalledTimes(pageReads + 1);
 });
 
-it("checks the exact ledger revision, cutoff, values and rows", async () => {
-  const filename = new URL(
-    "../../../../../packages/equity/test/fixtures/lumen-labs-ocf/manifest.json",
-    import.meta.url,
-  );
-  const manifest = JSON.parse(readFileSync(filename, "utf8"));
-  const { issuer } = manifest;
-  const line = {
-    rowId: id(10),
-    ocfId: issuer.id,
-    objectType: issuer.object_type,
-    position: 1,
-    postedRevision: "1",
-    kind: "answer",
-  } as const;
-  const snapshot = {
-    companyId: company,
-    revision: "1",
-    objects: [
-      {
-        id: line.rowId,
-        company_id: company,
-        ocf_id: line.ocfId,
-        object_type: line.objectType,
-        position: 1,
-        ledger_revision: "1",
-        payload: issuer,
-      },
-    ],
-  };
-  const selection = {
-    revision: "1",
-    membershipId: member,
-    membershipUpdatedAt: membership.updated_at,
-  };
-  mocks.ledger.mockResolvedValue({ snapshot, selection });
+it("requires newly recorded Vault corrections inside cited spans", async () => {
   const command = {
-    task: "equity_cap_table",
+    task: "vault_read",
+    question: "Find Fictional",
     output: "answer",
-    revision: "1",
-    asOf: "2026-12-01",
-    question: { kind: "outstanding" },
   } as const;
   const accepted = await authorizeAssistantSelection(
-    { workspace: "equity", command },
+    { workspace: "compliance", command },
     signal(),
   );
   const check = accepted.bindRegistration(
-    registered(command, "equity"),
+    registered(command, "compliance"),
     bearer,
   );
-  const ledger: Ledger = {
-    question: command.question,
-    value: { unit: "shares", shares: "0" },
-    evidence: {
-      companyId: company,
-      revision: "1",
-      asOf: command.asOf,
-      lines: [line],
-    },
+  const answer = {
+    kind: "vault_answer" as const,
+    vault: { original: [citation], reviewed: [] },
   };
-  const result = { kind: "ledger_answer", ledger } as const;
-  await expect(check(result, signal())).resolves.toBe(true);
-  for (const evidence of [
-    { ...ledger.evidence, asOf: "2025-01-01" },
-    { ...ledger.evidence, lines: [{ ...line, position: 2 }] },
-  ]) {
-    await expect(
-      check({ ...result, ledger: { ...ledger, evidence } }, signal()),
-    ).resolves.toBe(false);
-  }
+  mocks.page.mockResolvedValue({ ...review, decisions: [] });
+  await expect(check(answer, signal())).resolves.toBe(true);
+
+  const correction = {
+    action: "correct",
+    reviewedValue: "Fictional corrected party",
+  } as const;
+  mocks.page.mockResolvedValue({
+    ...review,
+    decisions: [{ ...decision, ...correction }],
+  });
+  await expect(check(answer, signal())).resolves.toBe(false);
   await expect(
     check(
       {
-        kind: "ledger_answer",
-        ledger: { ...ledger, value: { unit: "shares", shares: "1" } },
+        ...answer,
+        vault: { ...vault, reviewed: [{ ...reviewed, ...correction }] },
       },
       signal(),
     ),
-  ).resolves.toBe(false);
-  mocks.ledger.mockResolvedValueOnce({
-    snapshot,
-    selection: { ...selection, revision: "2" },
-  });
-  await expect(check(result, signal())).resolves.toBe(false);
-  await expect(
-    authorizeAssistantSelection(
-      {
-        workspace: "equity",
-        command: { ...command, question: { kind: "holder", id: "missing" } },
-      },
-      signal(),
-    ),
-  ).rejects.toThrow("forbidden");
+  ).resolves.toBe(true);
 });
+
+const lumen = new URL(
+  "../../../../../packages/equity/test/fixtures/lumen-labs-ocf/",
+  import.meta.url,
+);
+
+type LedgerFixtureObject = { id: string; object_type: string };
+
+function lumenFixture<T>(name: string): T {
+  return JSON.parse(readFileSync(new URL(name + ".json", lumen), "utf8")) as T;
+}
+
+function lumenItems(name: string) {
+  return lumenFixture<{ items: LedgerFixtureObject[] }>(name).items;
+}
+function postedRows(
+  records: LedgerFixtureObject[],
+  revision: string,
+  firstId: number,
+) {
+  return records.map((payload, i) => ({
+    id: id(firstId + i),
+    company_id: company,
+    ocf_id: payload.id,
+    object_type: payload.object_type,
+    position: i + 1,
+    ledger_revision: revision,
+    payload,
+  }));
+}
+
+it.each(["outstanding", "fully_diluted"] as const)(
+  "replays dated Lumen %s and verifies the ordered posting evidence",
+  async (kind) => {
+    const { issuer } = lumenFixture<{ issuer: LedgerFixtureObject }>(
+      "manifest",
+    );
+    const transactions = lumenItems("transactions");
+    const namedTransactions = (names: string[]) =>
+      names.map((name) => {
+        const transaction = transactions.find(
+          ({ id }) => id === "lumen-tx-" + name,
+        );
+        if (!transaction) throw new Error("Missing dated Lumen transaction");
+        return transaction;
+      });
+    const initial = postedRows(
+      [
+        issuer,
+        ...lumenItems("stock-classes"),
+        ...lumenItems("stakeholders"),
+        ...lumenItems("stock-legend-templates"),
+        ...namedTransactions(["issue-founder-a", "issue-founder-b"]),
+      ],
+      "1",
+      20,
+    );
+    const later = postedRows(
+      namedTransactions([
+        "issue-warrant",
+        "exercise-warrant",
+        "issue-from-warrant",
+      ]),
+      "2",
+      50,
+    );
+    const snapshot = {
+      companyId: company,
+      revision: "2",
+      objects: [...initial, ...later],
+    };
+    const selection = {
+      revision: snapshot.revision,
+      membershipId: member,
+      membershipUpdatedAt: membership.updated_at,
+    };
+    mocks.ledger.mockResolvedValue({ snapshot, selection });
+    const command = {
+      task: "equity_cap_table",
+      output: "answer",
+      revision: snapshot.revision,
+      asOf: "2024-03-04",
+      question: { kind },
+    } as const;
+    const accepted = await authorizeAssistantSelection(
+      { workspace: "equity", command },
+      signal(),
+    );
+    const check = accepted.bindRegistration(
+      registered(command, "equity"),
+      bearer,
+    );
+    const answerIds = new Set([
+      "lumen-issuer",
+      "lumen-tx-issue-founder-a",
+      "lumen-tx-issue-founder-b",
+      ...(kind === "fully_diluted" ? ["lumen-common"] : []),
+    ]);
+    const line = (
+      row: (typeof initial)[number],
+    ): Ledger["evidence"]["lines"][number] => ({
+      rowId: row.id,
+      ocfId: row.ocf_id,
+      objectType: row.object_type,
+      position: row.position,
+      postedRevision: row.ledger_revision,
+      kind: answerIds.has(row.ocf_id) ? "answer" : "replay",
+    });
+    const lines = initial.map(line);
+    const ledger: Ledger = {
+      question: command.question,
+      value:
+        kind === "outstanding"
+          ? { unit: "shares", shares: "9175000" }
+          : {
+              unit: "common-equivalent shares",
+              shares: "9175000",
+              basisClassId: "lumen-common",
+            },
+      evidence: {
+        companyId: company,
+        revision: snapshot.revision,
+        asOf: command.asOf,
+        lines,
+      },
+    };
+    const result = { kind: "ledger_answer", ledger } as const;
+    await expect(check(result, signal())).resolves.toBe(true);
+    for (const evidence of [
+      { ...ledger.evidence, asOf: "2024-03-03" },
+      {
+        ...ledger.evidence,
+        lines: [
+          { ...lines[0], rowId: lines[1].rowId },
+          { ...lines[1], rowId: lines[0].rowId },
+          ...lines.slice(2),
+        ],
+      },
+      { ...ledger.evidence, lines: [...lines, line(later[0])] },
+    ]) {
+      await expect(
+        check({ ...result, ledger: { ...ledger, evidence } }, signal()),
+      ).resolves.toBe(false);
+    }
+
+    // The 25,000 warrant shares are only issued after the selected cutoff.
+    await expect(
+      check(
+        {
+          ...result,
+          ledger: { ...ledger, value: { ...ledger.value, shares: "9200000" } },
+        },
+        signal(),
+      ),
+    ).resolves.toBe(false);
+    if (ledger.value.unit === "common-equivalent shares") {
+      await expect(
+        check(
+          {
+            ...result,
+            ledger: {
+              ...ledger,
+              value: {
+                ...ledger.value,
+                basisClassId: "lumen-bridge-preferred",
+              },
+            },
+          },
+          signal(),
+        ),
+      ).resolves.toBe(false);
+    }
+
+    mocks.ledger.mockResolvedValueOnce({
+      snapshot,
+      selection: { ...selection, revision: "1" },
+    });
+    await expect(check(result, signal())).resolves.toBe(false);
+    await expect(
+      authorizeAssistantSelection(
+        {
+          workspace: "equity",
+          command: { ...command, question: { kind: "holder", id: "missing" } },
+        },
+        signal(),
+      ),
+    ).rejects.toThrow("forbidden");
+  },
+);
 
 it("checks financing terms against the offline interpreter", async () => {
   const command = {

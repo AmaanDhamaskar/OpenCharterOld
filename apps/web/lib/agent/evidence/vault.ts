@@ -1,17 +1,14 @@
 import "server-only";
 
 import { getVaultVersion } from "../../vault/listing.ts";
-import { readVaultTermReview } from "../../vault/term-review.ts";
+import {
+  matchesCurrentVaultTermReviewVersion,
+  readVaultTermReview,
+} from "../../vault/term-review.ts";
 import { AgentRunError } from "../run/index.ts";
 import type { Run, Vault } from "./contracts.ts";
 
 type Citation = Vault["original"][number];
-
-const extractable = new Set([
-  "application/pdf",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-]);
 
 export async function readSelectedVersion(
   run: Run,
@@ -47,8 +44,11 @@ export async function verifyVault(
     if (group) group.push(citation);
     else pages.set(key, [citation]);
   }
+  const reviewed = new Map(
+    vault.reviewed.map((term) => [term.decisionId, term]),
+  );
   for (const citations of pages.values()) {
-    const { documentId, versionId, page } = citations[0];
+    const { documentId, versionId, page, title } = citations[0];
     const result = await readVaultTermReview(
       {
         companyId: run.companyId,
@@ -59,7 +59,7 @@ export async function verifyVault(
       },
       page,
       signal,
-      bearer,
+      { expectedBearer: bearer, title },
     );
     signal.throwIfAborted();
     if (!result.ok) {
@@ -77,39 +77,45 @@ export async function verifyVault(
       return false;
     }
 
-    for (const term of vault.reviewed) {
-      if (term.versionId !== versionId || term.page !== page) continue;
-      const decision = review.decisions.find(
-        ({ decisionId }) => decisionId === term.decisionId,
-      );
-      if (
-        !decision ||
-        decision.action !== term.action ||
-        decision.reviewedValue !== term.reviewedValue
-      ) {
-        return false;
-      }
+    for (const decision of review.decisions) {
+      if (decision.action === "dismiss") continue;
       const { field, source } = review.proposals[decision.proposalIndex];
       if (
-        field !== term.field ||
         source.page !== page ||
-        source.start !== term.start ||
-        source.end !== term.end ||
-        source.quote !== term.quote
+        !citations.some(
+          ({ start, end }) => start <= source.start && end >= source.end,
+        )
+      ) {
+        continue;
+      }
+
+      const term = reviewed.get(decision.decisionId);
+      if (
+        !term ||
+        term.documentId !== documentId ||
+        term.versionId !== versionId ||
+        term.page !== page ||
+        term.field !== field ||
+        term.start !== source.start ||
+        term.end !== source.end ||
+        term.quote !== source.quote ||
+        term.action !== decision.action ||
+        term.reviewedValue !== decision.reviewedValue
       ) {
         return false;
       }
+      reviewed.delete(decision.decisionId);
     }
   }
+
+  if (reviewed.size !== 0) return false;
 
   // The audited reads can outlast a head or title change.
   for (const citation of documents.values()) {
     const selected = await readSelectedVersion(run, citation, bearer, signal);
     if (
       !selected ||
-      selected.document.head.id !== citation.versionId ||
-      selected.document.title !== citation.title ||
-      !extractable.has(selected.version.media_type)
+      !matchesCurrentVaultTermReviewVersion(selected, citation)
     ) {
       return false;
     }

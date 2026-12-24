@@ -67,6 +67,23 @@ function failure(error: unknown): Failure {
   return { ok: false, code: "unavailable" };
 }
 
+const extractable = new Set([
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+]);
+
+export function matchesCurrentVaultTermReviewVersion(
+  selection: NonNullable<Awaited<ReturnType<typeof getVaultVersion>>>,
+  expected: { versionId: string; title: string },
+) {
+  return (
+    selection.document.head.id === expected.versionId &&
+    selection.document.title === expected.title &&
+    extractable.has(selection.version.media_type)
+  );
+}
+
 async function selectVisibleVersion(
   target: z.output<typeof targetSchema>,
   signal: AbortSignal,
@@ -165,7 +182,7 @@ export async function readVaultTermReview(
   displayed: VaultTermReviewTarget,
   page: unknown,
   signal = new AbortController().signal,
-  expectedBearer?: string,
+  current?: { expectedBearer: string; title: string },
 ): Promise<ReviewResult> {
   const target = targetSchema.safeParse(displayed);
   if (!target.success) return { ok: false, code: "invalid_request" };
@@ -178,17 +195,26 @@ export async function readVaultTermReview(
   if (!request.success) return { ok: false, code: "invalid_request" };
 
   try {
-    const { controls } = await selectVisibleVersion(
+    const selection = await selectVisibleVersion(
       target.data,
       signal,
-      expectedBearer,
+      current?.expectedBearer,
     );
+    if (
+      current &&
+      !matchesCurrentVaultTermReviewVersion(selection, {
+        versionId,
+        title: current.title,
+      })
+    ) {
+      return { ok: false, code: "not_found" };
+    }
     const review = await vaultJson(
       "review",
       request.data,
       reviewRequestSchema,
       reviewResponseSchema,
-      controls,
+      selection.controls,
     );
     if (
       !hasValidReviewState(review) ||
