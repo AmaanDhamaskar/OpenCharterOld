@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T77-run-invocations |
 | Base | milestone/M3 |
 | Depends on | T07, T08, T30, T68 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #293 at 1a49e74. Hosted run 49724831056 passed. Independent review assigned. Review migration 04651, original session binding, concurrent ownership and guarded release or finish.
 
 - in_review — PR #293 at 1a49e74. Fresh reviewer assigned to resume round 1 after session interruption. CI passed, no verdict recovered.
+
+- changes_requested — Round 1 on PR #293. A failed or cancelled run can strand a committed sibling receipt. Direct RLS and separate transaction tests are missing.
