@@ -235,7 +235,11 @@ function choose(command: unknown, snapshot: unknown = reviewed) {
 }
 
 function lookup(command: unknown, knownId?: string) {
-  return recoverAgentApproval({ review: reviewed, command, decisionId: knownId });
+  return recoverAgentApproval({
+    review: reviewed,
+    command,
+    decisionId: knownId,
+  });
 }
 
 describe("agent approvals", () => {
@@ -379,9 +383,8 @@ describe("agent approvals", () => {
       p_evidence_document_id: edit.evidence_document_id,
       p_evidence_document_version_id: edit.evidence_document_version_id,
     });
-    expect(await lookup({ ...edit, evidence_document_version_id: other })).toEqual(
-      { status: "unavailable" },
-    );
+    const changed = { ...edit, evidence_document_version_id: other };
+    expect(await lookup(changed)).toEqual({ status: "unavailable" });
     expect(decisions()).toHaveLength(1);
   });
 

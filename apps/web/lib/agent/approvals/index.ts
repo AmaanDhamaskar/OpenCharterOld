@@ -231,7 +231,8 @@ export function decideAgentApproval(
           p_decision: command.decision,
           ...(command.decision === "edit" && {
             p_evidence_document_id: command.evidence_document_id,
-            p_evidence_document_version_id: command.evidence_document_version_id,
+            p_evidence_document_version_id:
+              command.evidence_document_version_id,
           }),
         }),
       );

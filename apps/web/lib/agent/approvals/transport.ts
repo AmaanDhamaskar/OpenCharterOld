@@ -113,7 +113,10 @@ type RpcName =
   | "decide_agent_action"
   | "read_agent_action_outcome";
 
-export async function openAdministrator(companyId: string, signal: AbortSignal) {
+export async function openAdministrator(
+  companyId: string,
+  signal: AbortSignal,
+) {
   const config = supabaseConfig();
   if (!config) throw new Error("unavailable");
   const { url, key } = config;
