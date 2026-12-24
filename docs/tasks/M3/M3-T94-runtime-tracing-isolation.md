@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T94-runtime-tracing-isolation |
 | Base | milestone/M3 |
 | Depends on | T52, T27 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #311 at 3e7b1df. Hosted run 51573237674 passed. Independent review assigned. Round 2 verifies plain tool checks, sibling error isolation, suppressed retry diagnostics and all prior privacy tests.
 
 - in_review — APPROVE. Hosted run 51573237674 passed. Round 2 approved. Guard pinned callback setup, nested calls, retries and tool dispatch. Recheck these internal integrations on each LangChain or LangGraph upgrade.
+
+- done — PR #311 squash-merged at 1b21df2. Round 2 approved. Guard pinned callback setup, nested calls, retries and tool dispatch. Recheck these internal integrations on each LangChain or LangGraph upgrade.
