@@ -379,6 +379,12 @@ begin
       token := (claim ->> 'lease_token')::uuid;
       fence := gen_random_uuid();
       owner := (public.acquire_agent_invocation(home, run, fence, null, job, token) ->> 'invocation_id')::uuid;
+      perform pg_temp.deny_job_history(format(
+        'select * from public.reserve_sweep_model_call(%L,%L,%L,%L,%L,%L,gen_random_uuid(),1,1,1,10,10,100,100)',
+        home, run, job, token, owner, fence), 'P0002', 'decision invocation cannot reserve a sweep model call');
+      perform pg_temp.deny_job_history(format(
+        'select * from public.settle_sweep_model_call(%L,%L,%L,%L,%L,%L,gen_random_uuid(),''uncertain'',null,null,null)',
+        home, run, job, token, owner, fence), 'P0002', 'decision invocation cannot settle a sweep model call');
       action := case when decision = edit_decision then root_action else replacement_action end;
       binding := array[home, run, job, token, owner, fence, action, decision];
       invalid := binding;
