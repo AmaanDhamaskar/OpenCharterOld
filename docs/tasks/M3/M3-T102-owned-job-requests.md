@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T102-owned-job-requests |
 | Base | milestone/M3 |
 | Depends on | T55, T78, T84 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #323 at 43b1383. Hosted run 51609879761 passed. Independent review assigned. Round 2 covers the full guard, canonical T08 envelopes and deliberate interruption before append confirmation.
 
 - in_review — APPROVE. Hosted run 51609879761 passed. Round 2 approved. Exact job ownership, canonical envelopes and settlement denial during outstanding writes verified.
+
+- done — PR #323 squash-merged at 3f22707. Round 2 approved. Exact job ownership, canonical envelopes and settlement denial during outstanding writes verified.
