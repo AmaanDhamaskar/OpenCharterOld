@@ -63,3 +63,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #293 at 2946d37. Hosted run 51516071819 passed. Independent review queued for the next slot. Round 3 checks both decision and finish commit orders after the same-repository publication block was resolved.
 
 - in_review — PR #293 at 2946d37. Independent review assigned for round 3. Both commit orders passed in hosted run 51516071819.
+
+- in_review — APPROVE. Hosted run 51516071819 passed. Round 3 approved. Verified invocation ownership, RLS, sibling receipt recovery, expiry under lock and both decision and cancellation commit orders in isolated sessions.
