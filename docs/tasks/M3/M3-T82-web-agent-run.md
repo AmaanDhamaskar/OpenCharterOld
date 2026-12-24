@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T82-web-agent-run |
 | Base | milestone/M3 |
 | Depends on | T02, T07, T39, T77 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #304 at 6f678c1. Hosted run 51549142363 passed. Independent review assigned. The registration adapter verifies both durable run identity and request mapping, then rechecks the original bearer and actor before release.
 
 - in_review — APPROVE. Hosted run 51549142363 passed. Round 1 approved. The broker can register a trusted command, confirm the exact T07 request and run, and recheck the original bearer and grant before final release.
+
+- done — PR #304 squash-merged at 63cb2c1. Round 1 approved. The broker can register a trusted command, confirm the exact T07 request and run, and recheck the original bearer and grant before final release.
