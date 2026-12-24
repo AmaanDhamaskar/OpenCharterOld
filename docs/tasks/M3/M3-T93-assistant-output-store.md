@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T93-assistant-output-store |
 | Base | milestone/M3 |
 | Depends on | T17, T28, T39, T60, T74, T78 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #319. Malformed bearer errors need redaction. In-flight cancellation can cross the final read handoff.
 
 - changes_requested — Fix 1 assigned at 82d878c. Reject malformed claims with a fixed error. Recheck ownership, deadline and cancellation before returning. Clear withheld copies and exercise cancellation and ownership loss with an intact durable frame.
+
+- in_review — PR #319 at 08001ec. Hosted run 51595436252 passed. Independent review assigned. Round 2 checks redaction and read handoff cancellation or ownership loss with intact committed history.
