@@ -256,7 +256,7 @@ function AssistantInteraction({
       </p>
       {closure && failure && failure !== "denied" && (
         <p>
-          Check the approvals inbox for an existing proposal before trying again.
+          Check the approvals inbox for an existing proposal before retrying.
         </p>
       )}
       <div className={styles.response} aria-busy={busy}>

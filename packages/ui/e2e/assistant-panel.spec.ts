@@ -47,6 +47,11 @@ function requests(page: Page) {
   return page.evaluate(() => globalThis.assistantFixture.requests());
 }
 
+async function wasCancelled(page: Page) {
+  const [call] = await requests(page);
+  return call?.aborted && call.cancelled;
+}
+
 async function finish(page: Page, index: number, name: string) {
   await page.evaluate(
     ({ index, name }) => {
@@ -160,10 +165,7 @@ test("cancels a buffered result while awaiting EOF", async ({ page }) => {
 
   await expect(status(page)).toHaveText("Request cancelled.");
   await expect(action(page, "Send request")).toBeFocused();
-  await expect.poll(async () => (await requests(page))[0]).toMatchObject({
-    aborted: true,
-    cancelled: true,
-  });
+  await expect.poll(() => wasCancelled(page)).toBe(true);
   await expect(page.getByRole("article")).toHaveCount(0);
 
   await action(page, "Retry request").click();
@@ -199,7 +201,7 @@ test("discards a response from the previous workspace", async ({ page }) => {
     mock.result(0, "document");
     mock.deliver(0);
   });
-  await expect.poll(async () => (await requests(page))[0].cancelled).toBe(true);
+  await expect.poll(() => wasCancelled(page)).toBe(true);
   await expect(status(page)).toHaveText("Capitalization answer ready.");
   await expect(page.getByText("Fictional services agreement")).toHaveCount(0);
 
@@ -225,10 +227,7 @@ test("clears the question and buffered result on identity change", async ({
   await expect.poll(async () => (await requests(page))[0]?.reads).toBe(3);
 
   await page.getByRole("button", { name: "Switch identity" }).click();
-  await expect.poll(async () => (await requests(page))[0]).toMatchObject({
-    aborted: true,
-    cancelled: true,
-  });
+  await expect.poll(() => wasCancelled(page)).toBe(true);
   await expect(status(page)).toBeEmpty();
   await expect(page.getByRole("article")).toHaveCount(0);
   await choose(page, "Workspace", "Company record");
@@ -282,7 +281,7 @@ test("expires the transport and cancels any late body", async ({ page }) => {
   await expect(status(page)).toHaveText("The request timed out.");
   expect((await requests(page))[0].aborted).toBe(true);
   await page.evaluate(() => globalThis.assistantFixture.deliver(0));
-  await expect.poll(async () => (await requests(page))[0].cancelled).toBe(true);
+  await expect.poll(() => wasCancelled(page)).toBe(true);
   await expect(page.getByRole("article")).toHaveCount(0);
 });
 
