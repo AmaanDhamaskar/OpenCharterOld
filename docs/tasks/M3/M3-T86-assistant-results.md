@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T86-assistant-results |
 | Base | milestone/M3 |
 | Depends on | T39, T79 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #335. A document title with no visible characters loses its source identity in read-only citations.
 
 - changes_requested — Fix 2 assigned at 5afc865. Preserve the original inert title and display the pinned public version for invisible titles. Verify original and reviewed citations via T79 browser frames.
+
+- in_review — PR #335 at 308f1c7. Hosted run 51655336347 passed. Independent review assigned. Round 3 verifies preserved titles, pinned document references, compact layout and keyboard access when a title is invisible.
