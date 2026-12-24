@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #324 at 5d6696f. Hosted run 51609317212 passed. Independent review assigned. Verify original-session binding, evidence checks before settlement, T93 partial evidence and completed checkpoint recovery.
 
 - changes_requested — Round 1 on PR #324. Equivalent trusted requests with reordered keys can fail recovery and lose a completed answer.
+
+- changes_requested — Fix 1 assigned at 5d6696f. Serialize the validated T39 request consistently for T28 and T93. Cover reordered fields and denial of changed values on restart.
