@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #335 at 5afc865. Hosted run 51649507032 passed. Independent review assigned. Round 2 verifies both proposal references in read-only and interactive views and ledger object labels.
 
 - changes_requested — Round 2 on PR #335. A document title with no visible characters loses its source identity in read-only citations.
+
+- changes_requested — Fix 2 assigned at 5afc865. Preserve the original inert title and display the pinned public version for invisible titles. Verify original and reviewed citations via T79 browser frames.
