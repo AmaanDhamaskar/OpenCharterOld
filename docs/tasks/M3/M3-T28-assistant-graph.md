@@ -60,3 +60,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #306 at 78d3237. Hosted run 51561664837 passed. Independent review assigned. Round 2 checks preserved citations, restart and tracing at the actual model boundary. T93 supplies the store for T88. Check whether persistent runtime tracing changes require additional safeguards.
 
 - changes_requested — Round 2 on PR #306. Shared tracing guard allows a mocked discovery request on a persistent mid-run environment change. Final large result verification must remain under the same owner. Queue fix 2 after T94.
+
+- changes_requested — Fix 2 assigned at 74199be. Integrated T94 at 9171ad4 with the task diff verified unchanged. Apply its guard at skill dispatch and downstream reader and interpreter calls after authorization awaits. Retain hostile flags through initial and recovered operation. Keep every result read and verification under the same live owner until durable completion, then expose the final only after confirmed settlement.
