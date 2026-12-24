@@ -129,6 +129,7 @@ type Rpc = {
   p_evidence_document_version_id: string;
 };
 type AppendMode = "normal" | "refuse" | "drop-before" | "drop-after";
+type ProposalTimes = { proposed_at: string; expires_at: string };
 
 const cleanups: (() => Promise<void>)[] = [];
 
@@ -187,9 +188,7 @@ async function fixture(boundSession = session, assistantReads = false) {
     evidenceAvailable: true,
     loseProposalReply: false,
     proposeRequests: [] as string[],
-    proposal: undefined as
-      | { proposed_at: string; expires_at: string }
-      | undefined,
+    proposal: undefined as ProposalTimes | undefined,
   };
   const ledgerRows = assistantReads ? ledgerReader().objects : [];
   const server = createServer(async (request, response) => {
