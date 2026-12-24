@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T75-compliance-gateway |
 | Base | milestone/M3 |
 | Depends on | T36, T69 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #297 at 59adfe1. Hosted run 51534766987 passed. Independent review assigned. Round 2 covers the revised chronology fixture with the earliest deadline last by ID and a tie over the page boundary.
 
 - in_review — APPROVE. Hosted run 51534766987 passed. Round 2 approved. Verified the real gateway, chronology and exact counts across pages, stale and foreign rows, and zero facts released after authority loss.
+
+- done — PR #297 squash-merged at 87c4728. Round 2 approved. Verified the real gateway, chronology and exact counts across pages, stale and foreign rows, and zero facts released after authority loss.
