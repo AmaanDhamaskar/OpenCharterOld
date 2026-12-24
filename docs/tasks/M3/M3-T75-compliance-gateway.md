@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T75-compliance-gateway |
 | Base | milestone/M3 |
 | Depends on | T36, T69 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Give T36’s real gateway exercise its own test change after T69. T36 owns worker composition, T75 verifies real pagination and authority.
+
+- in_progress — Exercise the real T36 Compliance reader through the disposable authenticated gateway in hosted tests. Preserve existing browser and gateway checks.
