@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T112-owned-sweep-facts |
 | Base | milestone/M3 |
 | Depends on | T57, T78, T99, T102 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Extend the T99 first-page verification to complete pinned T57 facts and bounded review receipts under T78. Verify commit-only audit behavior.
 
 - in_review — PR #337 at 8d7d2fd. Hosted run 51651346309 passed. Independent review assigned. Check pinned T57 pages, authenticated review receipts, exact grants, T99 enrollment and commit-only gateway probes.
+
+- changes_requested — Round 1 on PR #337. Large T57 pages, impossible targeted selections and exact ledger integer spelling need fixes.
