@@ -1,0 +1,27 @@
+.content {
+  display: grid;
+  justify-items: start;
+  gap: var(--oc-space-3, 0.75rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.content h3,
+.details dt {
+  font-weight: 600;
+}
+
+.details {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.details dd + dt {
+  margin-top: 0.5rem;
+}
+
+.text {
+  width: 100%;
+  min-width: 0;
+  white-space: pre-wrap;
+}
