@@ -116,6 +116,21 @@ const results = {
     },
   },
   vault: { kind: "vault_answer", vault },
+  invisibleTitle: {
+    kind: "vault_answer",
+    vault: {
+      original: [
+        { ...vault.original[0], title: "\u00a0" },
+        {
+          ...vault.original[1],
+          documentId: id(9),
+          versionId: id(10),
+          title: "\u200b",
+        },
+      ],
+      reviewed: [{ ...vault.reviewed[0], title: "\u00a0" }],
+    },
+  },
   obligations: {
     kind: "obligations_answer",
     obligations: [

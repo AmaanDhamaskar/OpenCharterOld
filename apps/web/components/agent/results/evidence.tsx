@@ -126,6 +126,9 @@ const fieldLabels = {
   discount: "Discount",
 } satisfies Record<VaultResult["reviewed"][number]["field"], string>;
 
+const visibleTitleCharacter =
+  /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Control}\u2800]/u;
+
 function VaultCitation({
   source,
   onOpenCitation,
@@ -134,6 +137,8 @@ function VaultCitation({
   onOpenCitation?: OpenCitation;
 }) {
   const { documentId, versionId, title, page, start, end } = source;
+  const hasVisibleTitle = visibleTitleCharacter.test(title);
+
   return (
     <CitationControl
       locator={{
@@ -146,9 +151,18 @@ function VaultCitation({
       }}
       onOpenCitation={onOpenCitation}
     >
-      <bdi>{title.trim() ? title : "Untitled document"}</bdi> · Page {page}
-      {" · "}
-      Offset {start}–{end}
+      <span>
+        <bdi>{title}</bdi>
+        {hasVisibleTitle ? (
+          " · "
+        ) : (
+          <>
+            Document version <bdi className="font-mono">{versionId}</bdi>
+            {" · "}
+          </>
+        )}
+        Page {page} · Offset {start}–{end}
+      </span>
     </CitationControl>
   );
 }

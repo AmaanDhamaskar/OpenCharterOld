@@ -92,6 +92,53 @@ test("opens the exact sparse span and shows reviewed values", async ({
   });
 });
 
+test("identifies document versions when stored titles are invisible", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`${fixture("invisibleTitle")}&readonly`);
+  const result = page.getByRole("article", { name: "Document answer" });
+  const original = `Document version ${id(2)} · Page 1 · Offset 3–69`;
+  const sparse = `Document version ${id(10)} · Page 17 · Offset 30–32`;
+  const reviewed = `Document version ${id(2)} · Page 1 · Offset 3–15`;
+  for (const [name, title] of [
+    [original, "\u00a0"],
+    [sparse, "\u200b"],
+    [reviewed, "\u00a0"],
+  ]) {
+    const label = result.getByText(name, { exact: true });
+    await expect(label).toBeVisible();
+    expect(await label.locator("bdi").first().textContent()).toBe(title);
+  }
+  await expect(result.getByRole("button")).toHaveCount(0);
+  await expect(result.getByRole("link")).toHaveCount(0);
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBe(320);
+
+  await page.goto(fixture("invisibleTitle"));
+  await page.keyboard.press("Tab");
+  await expect(result.getByRole("button", { name: original })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expectCitation(page, {
+    kind: "document_span",
+    documentId: id(1),
+    versionId: id(2),
+    page: 1,
+    start: 3,
+    end: 69,
+  });
+
+  await result.getByRole("button", { name: reviewed }).press("Enter");
+  await expectCitation(page, {
+    kind: "document_span",
+    documentId: id(1),
+    versionId: id(2),
+    page: 1,
+    start: 3,
+    end: 15,
+  });
+});
+
 test("shows obligation status and opens the exact revision", async ({
   page,
 }) => {
