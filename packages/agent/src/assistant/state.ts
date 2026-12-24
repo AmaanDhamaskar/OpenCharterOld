@@ -50,11 +50,13 @@ export const assistantGraphInputSchema = z.strictObject({
   mode: z.enum(["deterministic", "model"]),
 });
 
+const frameChunk = z
+  .string()
+  .min(1)
+  .max(chunkSize)
+  .regex(/^[A-Za-z0-9_-]+$/u);
 const storedOutcome = z.strictObject({
-  frame: z
-    .array(z.string().min(1).max(chunkSize).regex(/^[A-Za-z0-9_-]+$/u))
-    .min(1)
-    .max(maxChunks),
+  frame: z.array(frameChunk).min(1).max(maxChunks),
   gaps: z.array(z.string().max(512)).max(16),
   failedAttempt: failedAttempt.nullable(),
 });
