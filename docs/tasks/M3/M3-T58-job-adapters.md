@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T58-job-adapters |
 | Base | milestone/M3 |
 | Depends on | T17, T18, T27, T35, T55, T56, T98, T99, T112 |
@@ -60,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 waits for M3-T117. T77 does not return a job attempt and caps the returned expiry. Use T117 before dispatch, then bound stalled callbacks without releasing an active owner.
 
 - changes_requested — Fix 1 assigned at 5001235. T117 merged and integrated. Require its exact claim check before either dispatch and bound the caller wait on cancellation or owner expiry while preserving fenced cleanup. Test both callback paths.
+
+- in_review — PR #340 at 6f86ba1. Hosted run 51674726443 passed. Independent review assigned. Round 2 checks T117 before acquisition, altered attempts and expiry, and bounded caller waits during stalled callbacks.
