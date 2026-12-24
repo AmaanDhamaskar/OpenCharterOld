@@ -29,7 +29,6 @@ const maxRecords = 128;
 const maxRecordBytes = 64 * 1024;
 const maxHistoryBytes = 2 * 1024 * 1024;
 const deadlineMs = 10_000;
-const checkpoint = "checkpoint";
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 function decode(plaintext: Buffer) {
@@ -54,27 +53,28 @@ function conflict(): never {
 async function collect(
   journal: BoundAgentJournal,
   activity: Activity,
+  purpose: "checkpoint" | "output",
   nextPlaintextBytes?: number,
 ) {
   const { signal, check } = activity;
   check();
   const snapshot = await journal.recover(signal, nextPlaintextBytes);
-  const checkpoints = snapshot.references.filter(
-    ({ purpose }) => purpose === checkpoint,
+  const references = snapshot.references.filter(
+    (reference) => reference.purpose === purpose,
   );
-  if (checkpoints.length > maxRecords) throw new AgentJournalError("invalid");
+  if (references.length > maxRecords) throw new AgentJournalError("invalid");
 
   const records: string[] = [];
   let size = 0;
   let index = 0;
-  while (index < checkpoints.length) {
-    const page: Reference[] = [checkpoints[index++]];
+  while (index < references.length) {
+    const page: Reference[] = [references[index++]];
     while (
-      index < checkpoints.length &&
+      index < references.length &&
       page.length < maxPageSize &&
-      checkpoints[index].sequence === page[page.length - 1].sequence + 1
+      references[index].sequence === page[page.length - 1].sequence + 1
     ) {
-      page.push(checkpoints[index++]);
+      page.push(references[index++]);
     }
     check();
     const events = await journal.read(page, signal);
@@ -92,7 +92,7 @@ async function collect(
     }
   }
 
-  if (checkpoints.length > 0) {
+  if (references.length > 0) {
     check();
     const final = await journal.recover(signal, nextPlaintextBytes);
     if (!samePrefix(snapshot, final)) conflict();
@@ -104,6 +104,7 @@ async function collect(
 export function createCheckpointJournal(
   journal: BoundAgentJournal,
   cancellation: AbortSignal,
+  purpose: "checkpoint" | "output" = "checkpoint",
 ) {
   async function run<Result>(
     work: (activity: Activity) => Promise<Result>,
@@ -125,7 +126,7 @@ export function createCheckpointJournal(
   return {
     read() {
       return run(async (activity) => {
-        const { snapshot, records } = await collect(journal, activity);
+        const { snapshot, records } = await collect(journal, activity, purpose);
         return { revision: snapshot.committedLastSequence, records };
       });
     },
@@ -145,7 +146,7 @@ export function createCheckpointJournal(
         if (size > maxRecordBytes) throw new AgentJournalError("invalid");
 
         const { signal, check } = activity;
-        const current = await collect(journal, activity, size);
+        const current = await collect(journal, activity, purpose, size);
         if (current.snapshot.committedLastSequence !== expectedRevision)
           conflict();
         if (
@@ -164,11 +165,7 @@ export function createCheckpointJournal(
           if (decode(bytes) !== payload) throw new AgentJournalError("invalid");
           check();
           signal.addEventListener("abort", clear, { once: true });
-          prepared = await journal.prepare(
-            { sequence, purpose: checkpoint },
-            bytes,
-            signal,
-          );
+          prepared = await journal.prepare({ sequence, purpose }, bytes, signal);
         } finally {
           signal.removeEventListener("abort", clear);
           clear();

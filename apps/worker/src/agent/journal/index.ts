@@ -6,6 +6,7 @@ import {
   type CompanyKeyWrapper,
 } from "@opencharter/signing";
 import { jwtPayload } from "../../holder-replay/transport.ts";
+import type { JobJournalOperation } from "../invocations/job-journal.ts";
 import {
   claimsSchema,
   manifestPageSchema,
@@ -69,8 +70,7 @@ type Activity = {
 
 type OpenedAgentEvent = { receipt: AgentJournalReceipt; plaintext: Buffer };
 
-type JournalOptions = {
-  env: NodeJS.ProcessEnv;
+export type JournalKeyOptions = {
   companyKeys: CompanyKeyWrapper;
   readWrappedCompanyKey: (
     companyId: string,
@@ -79,11 +79,25 @@ type JournalOptions = {
   timeoutMs?: number;
 };
 
+type VerifiedBinding = {
+  companyId: string;
+  runId: string;
+  actorId?: string;
+  check(): void;
+  verifyKeyAccess?(): Promise<void>;
+  confirmDescriptor?(event: AgentJournalReference): Promise<void>;
+  request(
+    call: JobJournalOperation,
+    signal: AbortSignal,
+    ciphertextAllowance?: number,
+  ): Promise<{ rows: unknown[]; bodyBytes: number }>;
+};
+
 async function resolveSession(
   input: AgentJournalSession,
   transport: JournalTransport,
   activity: Activity,
-) {
+): Promise<VerifiedBinding> {
   const session = sessionSchema.parse(input);
   const { run, runId, accessToken } = session;
   if (run.kind !== "interactive") throw new AgentJournalError("invalid");
@@ -100,43 +114,56 @@ async function resolveSession(
   await transport.verifyUser(accessToken, run.userId, activity.signal);
   check();
 
+  const args = {
+    p_company_id: run.companyId,
+    p_actor_id: run.userId,
+    p_membership_id: run.membershipId,
+    p_membership_updated_at: run.membershipUpdatedAt,
+    p_workspace_scope: run.workspace,
+    p_task: run.task,
+    p_run_id: runId,
+    p_verified_claims: claims,
+  };
   return {
     companyId: run.companyId,
     runId,
     actorId: run.userId,
     check,
-    args: {
-      p_company_id: run.companyId,
-      p_actor_id: run.userId,
-      p_membership_id: run.membershipId,
-      p_membership_updated_at: run.membershipUpdatedAt,
-      p_workspace_scope: run.workspace,
-      p_task: run.task,
-      p_run_id: runId,
-      p_verified_claims: claims,
+    request(call, signal, ciphertextAllowance) {
+      return transport.rpc(
+        call.operation,
+        { ...args, ...call.args },
+        call.operation === "read" ? call.args.p_limit : 1,
+        signal,
+        check,
+        ciphertextAllowance,
+      );
     },
   };
 }
 
-type VerifiedSession = Awaited<ReturnType<typeof resolveSession>>;
-
 function matches(
   row: AgentJournalReceipt,
-  session: VerifiedSession,
+  session: VerifiedBinding,
   expected: AgentJournalReference,
 ) {
-  return (
-    row.company_id === session.companyId &&
-    row.run_id === session.runId &&
-    row.actor_id === session.actorId &&
-    row.sequence === expected.sequence &&
-    row.payload_id === expected.payloadId &&
-    row.purpose === expected.purpose
-  );
+  if (
+    row.company_id !== session.companyId ||
+    row.run_id !== session.runId ||
+    (session.actorId !== undefined && row.actor_id !== session.actorId) ||
+    row.sequence !== expected.sequence ||
+    row.payload_id !== expected.payloadId ||
+    row.purpose !== expected.purpose
+  ) {
+    return false;
+  }
+  // T55 derives the actor from the run. Require its receipts to agree.
+  session.actorId ??= row.actor_id;
+  return true;
 }
 
 function encryptionContext(
-  session: VerifiedSession,
+  session: VerifiedBinding,
   { payloadId, purpose }: AgentJournalReference,
 ) {
   return {
@@ -149,7 +176,7 @@ function encryptionContext(
 
 function openEvent(
   key: Buffer,
-  session: VerifiedSession,
+  session: VerifiedBinding,
   expected: AgentJournalReference,
   envelope: unknown,
 ) {
@@ -179,13 +206,26 @@ function sameEnvelope(
 
 export function createAgentJournal({
   env,
-  companyKeys,
-  readWrappedCompanyKey,
-  timeoutMs = deadlineLimitMs,
-}: JournalOptions) {
+  ...options
+}: JournalKeyOptions & { env: NodeJS.ProcessEnv }) {
   const transport = createJournalTransport(env);
+  if (!transport) return null;
+  return createJournalOperations(
+    options,
+    (input: AgentJournalSession, activity) =>
+      resolveSession(input, transport, activity),
+  );
+}
+
+export function createJournalOperations<Binding>(
+  {
+    companyKeys,
+    readWrappedCompanyKey,
+    timeoutMs = deadlineLimitMs,
+  }: JournalKeyOptions,
+  resolve: (input: Binding, activity: Activity) => Promise<VerifiedBinding>,
+) {
   if (
-    !transport ||
     !Number.isInteger(timeoutMs) ||
     timeoutMs < 1 ||
     timeoutMs > deadlineLimitMs
@@ -193,11 +233,9 @@ export function createAgentJournal({
     return null;
   }
 
-  const journalTransport = transport;
-
   async function run<Result>(
     cancellation: AbortSignal,
-    work: (activity: Activity, rpc: JournalTransport) => Promise<Result>,
+    work: (activity: Activity) => Promise<Result>,
   ): Promise<Result> {
     if (cancellation.aborted) throw new AgentJournalError("cancelled");
     const deadline = performance.now() + timeoutMs;
@@ -214,7 +252,7 @@ export function createAgentJournal({
         onAbort = () => reject(new AgentJournalError("cancelled"));
         signal.addEventListener("abort", onAbort, { once: true });
       });
-      const pending = work({ signal, check }, journalTransport);
+      const pending = work({ signal, check });
       return await Promise.race([interrupted, pending]);
     } catch (error) {
       if (timeout.signal.aborted || performance.now() >= deadline) {
@@ -233,20 +271,19 @@ export function createAgentJournal({
   }
 
   async function readAfter(
-    rpc: JournalTransport,
-    session: VerifiedSession,
+    session: VerifiedBinding,
     sequence: number,
     limit: number,
     activity: Activity,
     ciphertextAllowance?: number,
   ) {
     session.check();
-    const reply = await rpc.rpc(
-      "read",
-      { ...session.args, p_after_sequence: sequence, p_limit: limit },
-      limit,
+    const reply = await session.request(
+      {
+        operation: "read",
+        args: { p_after_sequence: sequence, p_limit: limit },
+      },
       activity.signal,
-      session.check,
       ciphertextAllowance,
     );
     session.check();
@@ -254,25 +291,23 @@ export function createAgentJournal({
   }
 
   async function readManifest(
-    rpc: JournalTransport,
-    session: VerifiedSession,
+    session: VerifiedBinding,
     after: number,
     through: number | null,
     limit: number,
     activity: Activity,
   ) {
     session.check();
-    const { rows } = await rpc.rpc(
-      "manifest",
+    const { rows } = await session.request(
       {
-        ...session.args,
-        p_after_sequence: after,
-        p_through_sequence: through,
-        p_limit: limit,
+        operation: "manifest",
+        args: {
+          p_after_sequence: after,
+          p_through_sequence: through,
+          p_limit: limit,
+        },
       },
-      1,
       activity.signal,
-      session.check,
     );
     const [page] = manifestPageSchema.parse(rows);
     const head = through ?? page.committed_last_sequence;
@@ -293,25 +328,19 @@ export function createAgentJournal({
     return page;
   }
 
-  async function checkGrant(
-    rpc: JournalTransport,
-    session: VerifiedSession,
-    activity: Activity,
-  ) {
+  async function checkGrant(session: VerifiedBinding, activity: Activity) {
     // No later sequence can exist. Check authority without fetching content.
-    const { rows } = await readAfter(rpc, session, maxSequence, 1, activity);
+    const { rows } = await readAfter(session, maxSequence, 1, activity);
     if (rows.length !== 0) throw new Error();
   }
 
   async function readExact(
-    rpc: JournalTransport,
-    session: VerifiedSession,
+    session: VerifiedBinding,
     expected: readonly AgentJournalReference[],
     activity: Activity,
     ciphertextAllowance?: number,
   ) {
     const { rows, bodyBytes } = await readAfter(
-      rpc,
       session,
       expected[0].sequence - 1,
       expected.length,
@@ -328,7 +357,7 @@ export function createAgentJournal({
   }
 
   async function withKey<Result>(
-    session: VerifiedSession,
+    session: VerifiedBinding,
     activity: Activity,
     work: (key: Buffer) => Result,
   ) {
@@ -336,6 +365,10 @@ export function createAgentJournal({
     const { companyId } = session;
     const wrapped = await readWrappedCompanyKey(companyId, activity.signal);
     session.check();
+    if (session.verifyKeyAccess) {
+      await session.verifyKeyAccess();
+      session.check();
+    }
     const key = companyKeys.unwrapCompanyKey(companyId, wrapped);
     try {
       return work(key);
@@ -344,7 +377,7 @@ export function createAgentJournal({
     }
   }
 
-  function readPrepared(input: PreparedAgentEvent, session: VerifiedSession) {
+  function readPrepared(input: PreparedAgentEvent, session: VerifiedBinding) {
     const parsed = preparedSchema.safeParse(input);
     if (
       !parsed.success ||
@@ -357,12 +390,15 @@ export function createAgentJournal({
   }
 
   async function confirm(
-    rpc: JournalTransport,
-    session: VerifiedSession,
+    session: VerifiedBinding,
     event: PreparedAgentEvent,
     activity: Activity,
   ) {
-    const { rows } = await readExact(rpc, session, [event], activity);
+    if (session.confirmDescriptor) {
+      await session.confirmDescriptor(event);
+      session.check();
+    }
+    const { rows } = await readExact(session, [event], activity);
     const { envelope, ...receipt } = rows[0];
     if (!sameEnvelope(envelope, event.envelope)) throw new Error();
     return receipt;
@@ -370,12 +406,12 @@ export function createAgentJournal({
 
   return {
     prepare(
-      input: AgentJournalSession,
+      input: Binding,
       event: { sequence: number; purpose: AgentJournalReference["purpose"] },
       plaintext: Uint8Array,
       signal: AbortSignal,
     ): Promise<PreparedAgentEvent> {
-      return run(signal, async (activity, rpc) => {
+      return run(signal, async (activity) => {
         const parsed = prepareSchema.safeParse(event);
         if (!parsed.success || !types.isUint8Array(plaintext)) {
           throw new AgentJournalError("invalid");
@@ -390,20 +426,20 @@ export function createAgentJournal({
         // Authenticate the sequence within the sealed plaintext.
         const framed = Buffer.alloc(sequenceBytes + size);
         const clear = () => framed.fill(0);
-        let session: VerifiedSession;
+        let session: VerifiedBinding;
         let prepared: PreparedAgentEvent;
         try {
           activity.signal.addEventListener("abort", clear, { once: true });
           framed.writeUInt32BE(parsed.data.sequence, 0);
           framed.set(plaintext, sequenceBytes);
-          session = await resolveSession(input, rpc, activity);
-          await checkGrant(rpc, session, activity);
+          session = await resolve(input, activity);
+          await checkGrant(session, activity);
           const ref = { ...parsed.data, payloadId: randomUUID() };
           const context = encryptionContext(session, ref);
           const envelope = await withKey(session, activity, (key) =>
             sealAgentPayload(key, context, framed),
           );
-          await checkGrant(rpc, session, activity);
+          await checkGrant(session, activity);
           const { companyId, runId } = context;
           prepared = { ...ref, companyId, runId, envelope };
         } finally {
@@ -416,37 +452,36 @@ export function createAgentJournal({
     },
 
     append(
-      input: AgentJournalSession,
+      input: Binding,
       prepared: PreparedAgentEvent,
       signal: AbortSignal,
     ): Promise<AgentJournalReceipt> {
-      return run(signal, async (activity, rpc) => {
+      return run(signal, async (activity) => {
         const snapshot = preparedSchema.parse(prepared);
-        const session = await resolveSession(input, rpc, activity);
+        const session = await resolve(input, activity);
         const event = readPrepared(snapshot, session);
-        await checkGrant(rpc, session, activity);
+        await checkGrant(session, activity);
         await withKey(session, activity, (key) => {
           openEvent(key, session, event, event.envelope).fill(0);
         });
         session.check();
-        const { rows } = await rpc.rpc(
-          "append",
+        const { rows } = await session.request(
           {
-            ...session.args,
-            p_sequence: event.sequence,
-            p_payload_id: event.payloadId,
-            p_purpose: event.purpose,
-            p_envelope: event.envelope,
+            operation: "append",
+            args: {
+              p_sequence: event.sequence,
+              p_payload_id: event.payloadId,
+              p_purpose: event.purpose,
+              p_envelope: event.envelope,
+            },
           },
-          1,
           activity.signal,
-          session.check,
         );
         session.check();
         if (rows.length !== 1) throw new Error();
         const proposed = receiptSchema.parse(rows[0]);
         if (!matches(proposed, session, event)) throw new Error();
-        const committed = await confirm(rpc, session, event, activity);
+        const committed = await confirm(session, event, activity);
         if (proposed.created_at !== committed.created_at) throw new Error();
         session.check();
         return committed;
@@ -454,30 +489,30 @@ export function createAgentJournal({
     },
 
     confirm(
-      input: AgentJournalSession,
+      input: Binding,
       prepared: PreparedAgentEvent,
       signal: AbortSignal,
     ): Promise<AgentJournalReceipt> {
-      return run(signal, async (activity, rpc) => {
+      return run(signal, async (activity) => {
         const snapshot = preparedSchema.parse(prepared);
-        const session = await resolveSession(input, rpc, activity);
+        const session = await resolve(input, activity);
         const event = readPrepared(snapshot, session);
-        const receipt = await confirm(rpc, session, event, activity);
+        const receipt = await confirm(session, event, activity);
         await withKey(session, activity, (key) => {
           openEvent(key, session, event, event.envelope).fill(0);
         });
-        await checkGrant(rpc, session, activity);
+        await checkGrant(session, activity);
         session.check();
         return receipt;
       });
     },
 
     recover(
-      input: AgentJournalSession,
+      input: Binding,
       signal: AbortSignal,
       nextPlaintextBytes?: number,
     ) {
-      return run(signal, async (activity, rpc) => {
+      return run(signal, async (activity) => {
         let remainingCiphertextChars = maxRecoveryCiphertextChars;
         if (nextPlaintextBytes !== undefined) {
           if (
@@ -492,15 +527,8 @@ export function createAgentJournal({
             ((nextPlaintextBytes + sequenceBytes) * 4) / 3,
           );
         }
-        const session = await resolveSession(input, rpc, activity);
-        let page = await readManifest(
-          rpc,
-          session,
-          0,
-          null,
-          maxPageSize,
-          activity,
-        );
+        const session = await resolve(input, activity);
+        let page = await readManifest(session, 0, null, maxPageSize, activity);
         const head = page.through_sequence;
         if (nextPlaintextBytes !== undefined && head >= maxRecoveryEvents) {
           throw new Error();
@@ -522,7 +550,6 @@ export function createAgentJournal({
           }
 
           const { rows, bodyBytes } = await readExact(
-            rpc,
             session,
             expected,
             activity,
@@ -551,7 +578,6 @@ export function createAgentJournal({
 
           if (page.next_after_sequence === null) break;
           page = await readManifest(
-            rpc,
             session,
             page.next_after_sequence,
             head,
@@ -560,7 +586,7 @@ export function createAgentJournal({
           );
         }
 
-        const final = await readManifest(rpc, session, head, head, 1, activity);
+        const final = await readManifest(session, head, head, 1, activity);
         session.check();
         return {
           committedLastSequence: head,
@@ -571,11 +597,11 @@ export function createAgentJournal({
     },
 
     read(
-      input: AgentJournalSession,
+      input: Binding,
       references: readonly AgentJournalReference[],
       signal: AbortSignal,
     ): Promise<OpenedAgentEvent[]> {
-      return run(signal, async (activity, rpc) => {
+      return run(signal, async (activity) => {
         const expected = pageSchema.parse(references);
         const first = expected[0].sequence;
         const ids = new Set(expected.map(({ payloadId }) => payloadId));
@@ -585,10 +611,14 @@ export function createAgentJournal({
         ) {
           throw new AgentJournalError("invalid");
         }
-        const session = await resolveSession(input, rpc, activity);
-        const { rows } = await readExact(rpc, session, expected, activity);
+        const session = await resolve(input, activity);
+        const { rows } = await readExact(session, expected, activity);
         const opened: OpenedAgentEvent[] = [];
+        const clear = () => {
+          for (const event of opened) event.plaintext.fill(0);
+        };
         try {
+          activity.signal.addEventListener("abort", clear, { once: true });
           await withKey(session, activity, (key) => {
             for (const [index, { envelope, ...receipt }] of rows.entries()) {
               session.check();
@@ -598,12 +628,14 @@ export function createAgentJournal({
               opened.push({ receipt, plaintext });
             }
           });
-          await checkGrant(rpc, session, activity);
+          await checkGrant(session, activity);
           session.check();
           return opened;
         } catch (error) {
-          for (const event of opened) event.plaintext.fill(0);
+          clear();
           throw error;
+        } finally {
+          activity.signal.removeEventListener("abort", clear);
         }
       });
     },
