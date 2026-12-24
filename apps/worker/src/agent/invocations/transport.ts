@@ -8,7 +8,7 @@ import type { claimsSchema } from "../journal/schema.ts";
 
 const paths = {
   acquire: "/rest/v1/rpc/acquire_agent_invocation",
-  verify: "/rest/v1/rpc/verify_agent_invocation",
+  verify: "/rest/v1/rpc/verify_agent_invocation_timed",
   release: "/rest/v1/rpc/release_agent_invocation",
   finish: "/rest/v1/rpc/finish_agent_invocation",
 } as const;

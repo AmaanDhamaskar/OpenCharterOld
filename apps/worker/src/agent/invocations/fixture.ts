@@ -27,11 +27,13 @@ type Receipt = {
   expires_at: string;
 };
 
+type Reply = Receipt & { server_now?: string };
+
 type Owner = { fence: string; token: string | undefined; grant: Receipt };
 type Operation = "acquire" | "verify" | "release" | "finish";
 const procedures = new Map<string, Operation>([
   ["/rest/v1/rpc/acquire_agent_invocation", "acquire"],
-  ["/rest/v1/rpc/verify_agent_invocation", "verify"],
+  ["/rest/v1/rpc/verify_agent_invocation_timed", "verify"],
   ["/rest/v1/rpc/release_agent_invocation", "release"],
   ["/rest/v1/rpc/finish_agent_invocation", "finish"],
 ]);
@@ -51,10 +53,12 @@ export function invocationDatabase(
     terminal: undefined as string | undefined,
     durationMs: 120_000,
     rollbackAcquire: false,
+    now: () => Date.now(),
+    beforeVerify: undefined as (() => void) | undefined,
     respond(
       _operation: Operation,
       _response: ServerResponse,
-      _receipt: Receipt,
+      _receipt: Reply,
       send: () => void,
     ) {
       send();
@@ -70,6 +74,8 @@ export function invocationDatabase(
     if (!operation) return false;
     const args = value as Args;
     calls.push({ operation, args });
+    if (operation === "verify") state.beforeVerify?.();
+    const now = state.now();
     const job = jobs.get(args.p_job_id ?? "");
     const interactive = args.p_job_id === undefined;
     const allowed = interactive
@@ -80,11 +86,9 @@ export function invocationDatabase(
         args.p_verified_claims.role === "authenticated"
       : args.p_verified_claims === undefined &&
         job?.token === args.p_lease_token &&
-        (job?.expiry ?? 0) > Date.now();
+        (job?.expiry ?? 0) > now;
     const expected =
-      owner && Date.parse(owner.grant.expires_at) > Date.now()
-        ? owner
-        : undefined;
+      owner && Date.parse(owner.grant.expires_at) > now ? owner : undefined;
     const owns =
       expected &&
       expected.fence === args.p_fence &&
@@ -110,7 +114,7 @@ export function invocationDatabase(
       job_id: args.p_job_id ?? null,
       invocation_id: randomUUID(),
       expires_at: new Date(
-        Math.min(Date.now() + state.durationMs, job?.expiry ?? Infinity),
+        Math.min(now + state.durationMs, job?.expiry ?? Infinity),
       ).toISOString(),
     };
     if (operation === "acquire" && !state.rollbackAcquire) {
@@ -120,7 +124,11 @@ export function invocationDatabase(
       owner = undefined;
       if (operation === "finish") state.terminal = args.p_status;
     }
-    state.respond(operation, response, grant, () => {
+    const reply =
+      operation === "verify"
+        ? { ...grant, server_now: new Date(now).toISOString() }
+        : grant;
+    state.respond(operation, response, reply, () => {
       if (operation === "release" || operation === "finish") {
         response.writeHead(204, { "Content-Range": "0-0/*" }).end();
       } else {
@@ -129,7 +137,7 @@ export function invocationDatabase(
             "Content-Type": "application/json",
             "Content-Range": "0-0/*",
           })
-          .end(JSON.stringify(grant));
+          .end(JSON.stringify(reply));
       }
     });
     return true;

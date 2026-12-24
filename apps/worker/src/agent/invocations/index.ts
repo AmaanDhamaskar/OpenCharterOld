@@ -26,6 +26,7 @@ const receiptSchema = z.strictObject({
   invocation_id: z.uuidv4(),
   expires_at: timestamp,
 });
+const timedReceiptSchema = receiptSchema.extend({ server_now: timestamp });
 const jobSchema = z
   .strictObject({
     company_id: id,
@@ -54,6 +55,12 @@ type Authority =
 type Work<Result> = (ownership: RunInvocationOwnership) => Promise<Result>;
 type Finish<Result> = (result: Result) => RunStatus | undefined;
 
+function timestampMicros(value: string) {
+  // After validation, Date.parse retains the whole milliseconds and any offset.
+  const subMs = /\.\d{3}(\d{1,3})/u.exec(value)?.[1] ?? "";
+  return BigInt(Date.parse(value)) * 1_000n + BigInt(subMs.padEnd(3, "0"));
+}
+
 function unavailable() {
   return new Error("AGENT_INVOCATION_UNAVAILABLE");
 }
@@ -74,23 +81,24 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     const owner = new AbortController();
     const signal = AbortSignal.any([callerSignal, owner.signal]);
     let deadline = performance.now() + invocationLimitMs;
-    let expiry = Infinity;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     function check() {
-      if (Date.now() >= expiry || performance.now() >= deadline) owner.abort();
+      if (performance.now() >= deadline) owner.abort();
       if (signal.aborted) throw unavailable();
     }
 
     function tighten(cutoff: number) {
-      expiry = Math.min(expiry, cutoff);
-      deadline = Math.min(deadline, performance.now() + (expiry - Date.now()));
       check();
+      if (timer && cutoff >= deadline) return;
+      deadline = Math.min(deadline, cutoff);
+      const remainingMs = Math.floor(deadline - performance.now());
+      if (remainingMs < 1) {
+        owner.abort();
+        throw unavailable();
+      }
       clearTimeout(timer);
-      timer = setTimeout(
-        () => owner.abort(),
-        Math.ceil(deadline - performance.now()),
-      );
+      timer = setTimeout(() => owner.abort(), remainingMs);
       timer.unref();
     }
 
@@ -123,13 +131,11 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     async function bind() {
       if (authority.kind === "job") {
         const job = jobSchema.parse(authority.claim);
-        const leaseExpiry = Date.parse(job.lease_expires_at);
-        tighten(leaseExpiry);
         return {
           companyId: job.company_id,
           runId: job.run_id,
           jobId: job.job_id,
-          leaseExpiry,
+          authorityExpiry: timestampMicros(job.lease_expires_at),
           args: { p_job_id: job.job_id, p_lease_token: job.lease_token },
         };
       }
@@ -140,23 +146,21 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
       const { exp, ...claims } = claimsSchema.parse(readClaims(accessToken));
       if (run.kind !== "interactive" || claims.sub !== run.userId)
         throw unavailable();
-      tighten(exp * 1000);
       await request((signal) => verifyUser(accessToken, run.userId, signal));
       return {
         companyId: run.companyId,
         runId,
         jobId: null,
-        leaseExpiry: Infinity,
+        authorityExpiry: BigInt(exp) * 1_000_000n,
         args: { p_verified_claims: claims },
       };
     }
 
     try {
-      let grant: Receipt;
       let verify: RunInvocationOwnership["verify"];
       let settle: (status?: RunStatus) => Promise<void>;
       try {
-        tighten(Infinity);
+        tighten(deadline);
         const binding = await bind();
         const fence = randomUUID();
         const args = {
@@ -165,46 +169,55 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
           p_fence: fence,
           ...binding.args,
         };
-        const readGrant = (value: unknown) => {
-          const receipt = receiptSchema.parse(value);
+        const checkGrant = (receipt: Receipt) => {
           if (
             receipt.company_id !== binding.companyId ||
             receipt.run_id !== binding.runId ||
             receipt.job_id !== binding.jobId ||
             receipt.invocation_id === fence ||
             ("p_lease_token" in args &&
-              receipt.invocation_id === args.p_lease_token) ||
-            Date.parse(receipt.expires_at) > binding.leaseExpiry
+              receipt.invocation_id === args.p_lease_token)
           ) {
             throw unavailable();
           }
-          return receipt;
         };
 
-        grant = readGrant(
+        const grant = receiptSchema.parse(
           await request((signal, check) =>
             post({ operation: "acquire", args }, signal, check),
           ),
         );
-        tighten(Date.parse(grant.expires_at));
+        checkGrant(grant);
+        const expiry = timestampMicros(grant.expires_at);
+        if (binding.jobId !== null && expiry > binding.authorityExpiry) {
+          throw unavailable();
+        }
+        const authorityCutoff =
+          expiry < binding.authorityExpiry ? expiry : binding.authorityExpiry;
         const owned = { ...args, p_invocation_id: grant.invocation_id };
 
         verify = async (parent) => {
           try {
-            const current = readGrant(
+            const sentAt = performance.now();
+            const current = timedReceiptSchema.parse(
               await request(
                 (signal, check) =>
                   post({ operation: "verify", args: owned }, signal, check),
                 parent,
               ),
             );
+            checkGrant(current);
             if (
               current.invocation_id !== grant.invocation_id ||
               current.expires_at !== grant.expires_at
             ) {
               throw unavailable();
             }
-            check();
+            const remainingMs =
+              (authorityCutoff - timestampMicros(current.server_now)) / 1_000n;
+            if (remainingMs <= 0n) throw unavailable();
+            // Anchor before the request to charge time spent in transit.
+            tighten(sentAt + Number(remainingMs));
           } catch {
             owner.abort();
             throw unavailable();

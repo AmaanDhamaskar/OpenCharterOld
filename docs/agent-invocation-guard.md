@@ -12,20 +12,26 @@ abort signal to either function.
 The worker independently verifies the interactive bearer with Supabase Auth.
 T77 checks its original session and current grant against the selected company
 and run. For a job it checks the exact live lease. T77 issues one grant for
-the run across both paths. Before calling the worker callback, the guard verifies
-the exact company, run, job, invocation ID and deadline in a separate request.
-A conflicting or ambiguous grant fails closed. A lost acquisition reply leaves
-the slot available for recovery at its database expiry.
+the run across both paths. The guard calls
+[`verify_agent_invocation_timed`](agent-invocations.md#worker-deadlines) before
+dispatch and on every owner check. This separate request verifies the exact
+company, run, job, invocation ID and expiry and samples PostgreSQL time after
+the ownership checks. A conflicting or ambiguous grant fails closed. A lost
+acquisition reply leaves the slot available for recovery at its database expiry.
 
 The callback receives a signal and a current-owner check. Use the signal for
 all in-flight work and call `verify(signal)` at sensitive boundaries. The
 checkpoint invoker checks ownership around journal work and decision lookup and
 before graph dispatch. The signal aborts on the caller's cancellation, elapsed
-deadline or failed verification. The guard uses the earliest of the caller's
-cancellation, local 120-second bound, access token or job lease expiry, and
-verified database deadline. It bounds each request to ten seconds and checks
-local deadlines again when control returns to the worker. Any change to the
-verified deadline requires a fresh invocation.
+deadline or failed verification. The guard subtracts the database sample from
+the earliest of the verified invocation, access token or job lease expiry and
+rounds down to milliseconds. It adds that duration to the worker's monotonic
+time before each verification request to account for time in transit. It
+rejects a cutoff already reached by the time the reply arrives and keeps the
+earliest cutoff across rechecks, including the worker's 120-second bound.
+The guard limits each request to ten seconds and checks local deadlines again
+when control returns to the worker. A changed database expiry requires a fresh
+invocation.
 
 The guard waits for the callback to settle. It checks ownership again before
 releasing it, including after a failed append. Release leaves a paused or
