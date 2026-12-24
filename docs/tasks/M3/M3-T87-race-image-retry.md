@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Retry only transient setup failures for the pinned image. Keep all six race checks mandatory with their own time limits.
 
 - in_review — PR #307 at 0efb7cf. Hosted run 51557895101 passed. Independent review assigned. Check timeout and retry classification, image pin and all six race suites.
+
+- in_review — APPROVE. Hosted run 51557895101 passed. Round 1 approved. Bounded transient pulls for the pinned PostgreSQL image. Seven mocked cases and all six real concurrency checks passed.
