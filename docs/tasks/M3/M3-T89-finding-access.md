@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T89-finding-access |
 | Base | milestone/M3 |
 | Depends on | T32 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Migration 04810. Verify T32 source_fact_version separately from material version. Keep current and eligible evidence scoped through listing and exact dismissal. Include guest, operator and tenant isolation, cursor and stale state tests.
 
 - in_review — PR #314 at 8b4ce2d. Hosted run 51580728009 passed. Independent review assigned. Check exact current source eligibility, roles, retries and audit. T90 owns multi-transaction race coverage.
+
+- changes_requested — Round 1 on PR #314. Clock corrections can conceal a new review. Another authorized actor must not appropriate the dismissal receipt.
