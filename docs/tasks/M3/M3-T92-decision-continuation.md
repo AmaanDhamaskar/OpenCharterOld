@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T92-decision-continuation |
 | Base | milestone/M3 |
 | Depends on | T26, T29, T58, T68, T78, T91, T101, T108 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T108. Use the T108 decision owner and atomic settlement path. Exercise both claim orders and no second job settlement by the poller.
 
 - todo — T108 owns the T101 transport and T107 settlement under the exact invocation. T92 verifies the graph and durable result.
+
+- in_progress — Use T58 and T108 to resume the exact T29 pause and verify the durable outcome. Require separate replacement approval and T26 execution confirmation. Cover both decision orders and expiry after resolution.
