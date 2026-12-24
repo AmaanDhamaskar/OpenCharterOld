@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T112-owned-sweep-facts |
 | Base | milestone/M3 |
 | Depends on | T57, T78, T99, T102 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Verify live binding, exact T57 revision and commit-only gateway behavior on review receipts. Preserve the redacted eligibility data for T113.
 
 - todo — Keep the T99 projection private to verified worker adapters. Verify the exact job and invocation before pinning any enrollment fields and reject substitutions on first use.
+
+- in_progress — Extend the T99 first-page verification to complete pinned T57 facts and bounded review receipts under T78. Verify commit-only audit behavior.
