@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T93-assistant-output-store |
 | Base | milestone/M3 |
 | Depends on | T17, T28, T39, T60, T74, T78 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #319 at 08001ec. Hosted run 51595436252 passed. Independent review assigned. Round 2 checks redaction and read handoff cancellation or ownership loss with intact committed history.
 
 - in_review — APPROVE. Hosted run 51595436252 passed. Round 2 approved. Verified encrypted large frames and citations on restart, redacted bearer denials and cancellation at handoff. T88 integrates the store.
+
+- done — PR #319 squash-merged at 88360aa. Round 2 approved. Verified encrypted large frames and citations on restart, redacted bearer denials and cancellation at handoff. T88 integrates the store.
