@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T107-decision-settlement |
 | Base | milestone/M3 |
 | Depends on | T57, T68, T77, T101 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #330. T30 can cancel a sibling after an authority loss without the run lock, permitting stale intermediate settlement.
 
 - changes_requested — Fix 1 assigned at 2ec88af. Serialize cancellation and settlement, test distinct reviewers on two connections, and document expiry at the locked read.
+
+- in_review — PR #330 at 971b163. Hosted run 51629174103 passed. Independent review assigned. Round 2 covers serialized revoked reviewer cancellation, visibility and stale expectation denial.
