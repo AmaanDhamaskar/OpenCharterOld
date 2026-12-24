@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T77-run-invocations |
 | Base | milestone/M3 |
 | Depends on | T07, T08, T30, T68 |
@@ -65,3 +65,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #293 at 2946d37. Independent review assigned for round 3. Both commit orders passed in hosted run 51516071819.
 
 - in_review — APPROVE. Hosted run 51516071819 passed. Round 3 approved. Verified invocation ownership, RLS, sibling receipt recovery, expiry under lock and both decision and cancellation commit orders in isolated sessions.
+
+- done — PR #293 squash-merged at 954512b. Round 3 approved. Verified invocation ownership, RLS, sibling receipt recovery, expiry under lock and both decision and cancellation commit orders in isolated sessions.
