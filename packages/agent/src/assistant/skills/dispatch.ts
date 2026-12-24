@@ -78,8 +78,10 @@ type DispatchResult = {
 };
 
 const failure = (code: Failure["code"]): Failure => ({ kind: "failure", code });
-const missing = { kind: "incomplete", reason: "missing_evidence" } as const;
-const unsupported = { kind: "incomplete", reason: "unsupported" } as const;
+const missing = () =>
+  ({ kind: "incomplete", reason: "missing_evidence" }) as const;
+const unsupported = () =>
+  ({ kind: "incomplete", reason: "unsupported" }) as const;
 
 async function ledgerResult(
   plan: AssistantSkillPlan,
@@ -118,7 +120,7 @@ async function ledgerResult(
       gaps: draft.gaps,
     };
   }
-  if (answer.status !== "answered") return { result: missing };
+  if (answer.status !== "answered") return { result: missing() };
   const subjectLabel =
     answer.presentation &&
     projectLedgerWireSubjectLabel(answer.presentation.subjectLabel);
@@ -173,7 +175,7 @@ async function vaultResult(
     if (draft.status !== "draft") return { result: failure("denied") };
     const documents = draft.documents;
     const vault = documents ? projectVaultWireEvidence(documents) : null;
-    if (vault === undefined) return { result: missing };
+    if (vault === undefined) return { result: missing() };
     return {
       result: {
         kind: "record_draft",
@@ -185,9 +187,9 @@ async function vaultResult(
     };
   }
 
-  if (!answer.original.length) return { result: missing };
+  if (!answer.original.length) return { result: missing() };
   const vault = projectVaultWireEvidence(answer);
-  if (!vault) return { result: missing };
+  if (!vault) return { result: missing() };
   return {
     result:
       answer.status === "grounded"
@@ -199,7 +201,7 @@ async function vaultResult(
 function obligationsResult(read: ObligationRead, companyId: string): Result {
   if (read.kind === "gap") {
     return read.reason === "missing_or_changed"
-      ? missing
+      ? missing()
       : failure(read.reason);
   }
   if (read.coverage === "partial") {
@@ -217,7 +219,7 @@ function obligationsResult(read: ObligationRead, companyId: string): Result {
       citation.revision !== revision ||
       ids.has(obligationId)
     ) {
-      return missing;
+      return missing();
     }
     ids.add(obligationId);
     obligations.push({
@@ -263,7 +265,7 @@ async function execute(
           { interpretOffline },
         );
         if (draft.status === "denied") return { result: failure("denied") };
-        if (draft.status === "unsupported") return { result: unsupported };
+        if (draft.status === "unsupported") return { result: unsupported() };
         return {
           result: {
             kind: "financing_draft",
@@ -321,7 +323,7 @@ export async function runAssistantSkill(
     const event: FinalEvent = { type: "final", result: outcome.result };
     // Validate the complete result against T39 correlation and byte limits.
     const valid = !!encodeAgentFrame(request, 1, event);
-    if (!valid) event.result = missing;
+    if (!valid) event.result = missing();
     return {
       event,
       history: {
