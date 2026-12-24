@@ -22,7 +22,10 @@ type ComplianceSelection =
     };
 
 export type AssistantSubmission = { workspace: WorkspaceScope } & (
-  | { command: Exclude<Command, ComplianceCommand>; complianceSelection?: never }
+  | {
+      command: Exclude<Command, ComplianceCommand>;
+      complianceSelection?: never;
+    }
   | { command: ComplianceCommand; complianceSelection: ComplianceSelection }
 );
 

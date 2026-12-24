@@ -81,7 +81,12 @@ function statusText(state: ReturnType<typeof useAssistantRequest>["state"]) {
   }
 }
 
-const retryable = new Set(["cancelled", "timeout", "unavailable", "invalid_stream"]);
+const retryable = new Set([
+  "cancelled",
+  "timeout",
+  "unavailable",
+  "invalid_stream",
+]);
 
 export function AssistantPanel({ contextKey, ...props }: PanelProps) {
   const title = useId();
@@ -114,8 +119,12 @@ function AssistantInteraction({
   const [review, setReview] = useState<ClosureReview>();
   const { state, start, cancel, clear } = useAssistantRequest(transport);
 
-  const workspace = workspaces.find((item) => item.workspace === selectedWorkspace);
-  const option = workspace?.requests.find((item) => item.id === selectedRequest);
+  const workspace = workspaces.find(
+    (item) => item.workspace === selectedWorkspace,
+  );
+  const option = workspace?.requests.find(
+    (item) => item.id === selectedRequest,
+  );
   const limit = option ? questionLimits[option.command.task] : 0;
   const submission =
     workspace && option
@@ -223,7 +232,11 @@ function AssistantInteraction({
             disabled={!busy && !submission}
             onClick={busy ? cancel : undefined}
           >
-            {busy ? "Cancel request" : closure ? "Review proposal" : "Send request"}
+            {busy
+              ? "Cancel request"
+              : closure
+                ? "Review proposal"
+                : "Send request"}
           </Button>
           {canRetry && (
             <Button
@@ -242,7 +255,9 @@ function AssistantInteraction({
         {statusText(state)}
       </p>
       {closure && failure && failure !== "denied" && (
-        <p>Check the approvals inbox for an existing proposal before trying again.</p>
+        <p>
+          Check the approvals inbox for an existing proposal before trying again.
+        </p>
       )}
       <div className={styles.response} aria-busy={busy}>
         {result && (
@@ -275,15 +290,22 @@ function AssistantInteraction({
             <dl className={styles.selection}>
               <div>
                 <dt>Obligation</dt>
-                <dd><bdi>{review.obligationLabel}</bdi></dd>
+                <dd>
+                  <bdi>{review.obligationLabel}</bdi>
+                </dd>
               </div>
               <div>
                 <dt>Evidence</dt>
-                <dd><bdi>{review.evidenceLabel}</bdi></dd>
+                <dd>
+                  <bdi>{review.evidenceLabel}</bdi>
+                </dd>
               </div>
             </dl>
             <div className={styles.actions}>
-              <Button ref={confirmCancelRef} onClick={() => setReview(undefined)}>
+              <Button
+                ref={confirmCancelRef}
+                onClick={() => setReview(undefined)}
+              >
                 Cancel
               </Button>
               <Button
