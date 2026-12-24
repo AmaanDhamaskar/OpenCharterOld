@@ -1,0 +1,42 @@
+# M3-T119 Bind an authorized source request to the released answer
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T119-assistant-source-route |
+| Base | milestone/M3 |
+| Depends on | T41, T42, T118 |
+| Requirements | AG-1, AG-2, AG-5, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Allow T43 to call T118 with the exact trusted result released by T41, without accepting authority or a private result from the browser.
+
+## Scope
+
+Web assistant route, authenticated source POST, private web handoff and client transport in apps/web/lib/agent, tests and docs/assistant-source.md. No shell changes, worker grants, database writes, browser persistence or new keys.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Bind the source request to a single verified response after clean EOF and successful T115 and T82 checks. Keep T39, the internal result and all private authority server-side. Use a bounded, short-lived server memory handoff with a fresh opaque reference, hashed at rest and useless without matching live credentials. Keep only a digest of the bearer and compare a freshly verified bearer before passing it to T118. No stored tokens, disk writes, shared caches or sensitive logs. Deny on eviction, mismatch, expiry or restart. Document deployment and routing assumptions.
+- [ ] Require a same-origin authenticated, uncached, bounded POST with a typed locator. Release only T118 display data. Supply T43 with tested browser transport for T42 and T118, including fixed handling of T41 pre-stream denials without retry. Test wrong users, companies, grants, revoked sessions, invalid and unreleased references, expiry, replay across results, cancellation and stale or overlapping requests. The client must forget the previous reference on a new submission or context change.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — T118 needs the original server-side request and released result. T41 exposes only public events and retains no session state. Review this handoff separately before T43 connects the shell.
