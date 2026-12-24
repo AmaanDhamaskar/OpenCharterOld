@@ -198,6 +198,36 @@ begin
 
   reset role;
 
+  -- Keep T77 on the real clock and make T85 sample at the acquired deadline.
+  -- The sequence records a sample even when the rejected statement rolls back.
+  begin
+    create schema invocation_time_test;
+    create sequence invocation_time_test.samples;
+    create function invocation_time_test.clock_timestamp()
+    returns timestamptz language plpgsql as $clock$
+    begin
+      perform pg_catalog.nextval('invocation_time_test.samples');
+      return pg_catalog.current_setting('opencharter.test_invocation_sample')::timestamptz;
+    end;
+    $clock$;
+    revoke all on function invocation_time_test.clock_timestamp() from public;
+    grant usage on schema invocation_time_test to service_role;
+    grant usage on sequence invocation_time_test.samples to service_role;
+    grant execute on function invocation_time_test.clock_timestamp() to service_role;
+    alter function public.verify_agent_invocation_timed(uuid, uuid, uuid, uuid, jsonb, uuid, uuid)
+      set search_path = invocation_time_test, pg_catalog, pg_temp;
+
+    perform set_config('opencharter.test_invocation_sample', v_acquired ->> 'expires_at', true);
+    set local role service_role;
+    perform pg_temp.deny_agent_invocation(
+      v_verify_timed, 'P0002', 'deadline elapsed at the timed verification sample');
+    reset role;
+    perform pg_temp.assert_agent_invocation(
+      (select is_called from invocation_time_test.samples), 'timed verify sampled after T77 accepted the owner');
+    raise exception 'Roll back invocation clock override' using errcode = 'OC080';
+  exception when sqlstate 'OC080' then null;
+  end;
+
   -- Exercise policy behavior with table access granted inside a rolled-back
   -- subtransaction. service_role has BYPASSRLS and uses the ACL checks above.
   begin
