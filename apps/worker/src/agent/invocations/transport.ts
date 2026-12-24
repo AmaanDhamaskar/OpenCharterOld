@@ -54,7 +54,7 @@ type JobBindingArgs = {
   p_fence: string;
 };
 
-type SweepEnrollmentCall = {
+type SweepEnrollment = {
   operation: "readSweepEnrollment";
   args: JobBindingArgs & {
     p_offset: 0;
@@ -148,7 +148,7 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
   const service = credential;
   const send = origin.protocol === "https:" ? requestHttps : requestHttp;
   function post(
-    call: InvocationCall | SweepBudgetCall | SweepEnrollmentCall,
+    call: InvocationCall | SweepBudgetCall | SweepEnrollment,
     signal: AbortSignal,
     check: () => void,
   ): Promise<unknown>;
@@ -158,11 +158,7 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
     check: () => void,
   ): ReturnType<typeof readRows>;
   async function post(
-    call:
-      | InvocationCall
-      | JobJournalCall
-      | SweepBudgetCall
-      | SweepEnrollmentCall,
+    call: InvocationCall | JobJournalCall | SweepBudgetCall | SweepEnrollment,
     signal: AbortSignal,
     check: () => void,
   ) {
