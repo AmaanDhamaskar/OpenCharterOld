@@ -11,6 +11,7 @@ import {
 } from "@opencharter/core";
 import type { DocumentDecisionEncryptionContext } from "@opencharter/signing";
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import {
   defineVaultHandler,
   type VaultIdentity,
