@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T108-decision-owner |
 | Base | milestone/M3 |
 | Depends on | T78, T84, T102, T107, T112 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T112. Serialize T78 invocation transport edits after T112.
 
 - in_progress — Bind T101 lineage and T107 settlement under T78. Verify ordering, lost replies and the commit-only gateway without exposing invocation credentials.
+
+- in_review — PR #339 at 7604bf9. Hosted run 51661115110 passed. Independent review assigned. Round 1 checks leased decision lineage, explicit settlement, stale sibling denial and actual gateway probes.
