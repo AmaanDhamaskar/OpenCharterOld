@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T101-decision-lineage |
 | Base | milestone/M3 |
 | Depends on | T55, T68, T77, T100 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T30 claims do not include the original actor or grant. Supply the current verified binding to T92 without a bearer.
 
 - in_progress — Migration 04910. Derive the original action and verified actor and grant from the current decision job. Preserve T68 and T77. Handle successive edits, out-of-order work and pending replacements in T92.
+
+- in_review — PR #322 at 3cf24ef. Hosted run 51603664748 passed. Independent review assigned. Verify root and replacement authority with exact leased decisions and both claim orders.
