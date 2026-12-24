@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 33cd3b0. Test acceptance at each limit and cumulative overflow, including multiple individually valid instruments causing a reader-level denial. No partial input.
 
 - in_review — PR #345 at d5dc2ea. Hosted run 51683714300 passed. Independent review assigned. Round 2 checks cumulative ciphertext, projection and reviewed page limits across instruments.
+
+- in_review — APPROVE. Hosted run 51683714300 passed. Round 2 approved. Checked 16 MiB per cumulative byte limit and 512 total review pages. Larger inputs fail as a whole.
