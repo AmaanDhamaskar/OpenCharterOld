@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Preserve the full browser isolation and real installed export checks. Adjust only the bounded timeout for the TypeScript program case.
 
 - in_review — PR #315 at f698502. Hosted run 51583405484 passed. Independent review assigned. Verify the case-specific 15 second timeout and unchanged Node and browser resolution assertions.
+
+- in_review — APPROVE. Hosted run 51583405484 passed. Round 1 approved. Only the installed Node export test gets 15 seconds. Browser and private export assertions unchanged.
