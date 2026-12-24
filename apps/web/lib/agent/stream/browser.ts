@@ -5,6 +5,7 @@ import {
 } from "@opencharter/core/agent-browser-events";
 import { z } from "zod";
 
+const lastSequence = assistantBrowserLimits.frames - 1;
 const frameSchema = z.strictObject({
   version: z.literal(1),
   streamId: z
@@ -12,7 +13,7 @@ const frameSchema = z.strictObject({
     .regex(
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
     ),
-  sequence: z.int().min(0).max(assistantBrowserLimits.frames - 1),
+  sequence: z.int().min(0).max(lastSequence),
   event: assistantBrowserEventSchema,
 });
 
