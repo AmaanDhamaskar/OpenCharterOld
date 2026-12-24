@@ -168,6 +168,7 @@ async function fixture(boundSession = session, assistantReads = false) {
     ledgerReads: 0,
     obligationRevision: 1,
     obligationReads: 0,
+    listObligations: false,
     unownedRead: false,
     revokeAtLedgerRead: undefined as number | undefined,
   };
@@ -260,10 +261,13 @@ async function fixture(boundSession = session, assistantReads = false) {
         state.unownedRead ||=
           lastOperation !== "verify" || invocation.state.terminal !== undefined;
         const selection = url.searchParams;
+        const [id, status, revision] = state.listObligations
+          ? [null, null, null]
+          : [`eq.${obligationId}`, "eq.open", "eq.1"];
         if (
-          selection.get("id") !== `eq.${obligationId}` ||
-          selection.get("status") !== "eq.open" ||
-          selection.get("revision") !== "eq.1"
+          selection.get("id") !== id ||
+          selection.get("status") !== status ||
+          selection.get("revision") !== revision
         ) {
           return reply(response, 403, {});
         }
@@ -2220,6 +2224,106 @@ it.each([false, true])(
   20_000,
 );
 
+it("recovers a holder answer with reordered nested T39 question fields", async () => {
+  const id = "lumen-holder-founder-a";
+  const command = {
+    ...workerLedgerCommand,
+    question: { kind: "holder", id },
+  } as const;
+  const f = await workerAssistantFixture(command);
+  f.state.refuseFinish = true;
+  const first = f.start();
+  await first.done;
+  expect((await f.collect(first.frames)).at(-1)).toEqual(
+    unavailableAssistantFrame,
+  );
+  expect(f.invocation.state.terminal).toBeUndefined();
+
+  f.state.refuseFinish = false;
+  f.invocation.state.now = () =>
+    Date.now() + f.invocation.state.durationMs + 1;
+  const request = {
+    ...f.request,
+    command: { ...command, question: { id, kind: "holder" as const } },
+  };
+  const second = f.start({
+    mode: "recover",
+    registration: { ...f.registration, request },
+  });
+  await second.done;
+  expect((await f.collect(second.frames)).at(-1)).toMatchObject({
+    type: "final",
+    result: { kind: "ledger_answer", ledger: { question: command.question } },
+  });
+  expect(f.invocation.state.terminal).toBe("succeeded");
+}, 20_000);
+
+it.each(["reordered fields", "changed revision", "unset status"] as const)(
+  "recovers the registered Compliance selection with %s",
+  async (recovery) => {
+    const f = await workerAssistantFixture({
+      task: "compliance_obligations",
+      question: "When is the annual review?",
+    });
+    f.state.listObligations = recovery === "unset status";
+    const complianceSelection = f.state.listObligations
+      ? ({ kind: "list" } as const)
+      : ({ kind: "exact", obligationId, revision: 1, status: "open" } as const);
+    f.state.refuseFinish = true;
+    const first = f.start({
+      registration: { ...f.registration, complianceSelection },
+    });
+    await first.done;
+    expect((await f.collect(first.frames)).at(-1)).toEqual(
+      unavailableAssistantFrame,
+    );
+    expect(f.invocation.state.terminal).toBeUndefined();
+    const firstReads = f.state.obligationReads;
+    expect(firstReads).toBeGreaterThan(0);
+
+    f.state.refuseFinish = false;
+    f.invocation.state.now = () =>
+      Date.now() + f.invocation.state.durationMs + 1;
+    const changed = recovery === "changed revision";
+    const restartedSelection = f.state.listObligations
+      ? ({ status: undefined, kind: "list" } as const)
+      : ({
+          status: "open",
+          revision: changed ? 2 : 1,
+          obligationId,
+          kind: "exact",
+        } as const);
+    const second = f.start({
+      mode: "recover",
+      registration: {
+        ...f.registration,
+        complianceSelection: restartedSelection,
+      },
+    });
+    await second.done;
+    const final = (await f.collect(second.frames)).at(-1);
+    if (changed) {
+      expect(final).toEqual({
+        type: "final",
+        result: { kind: "failure", code: "denied" },
+      });
+      expect(f.state.obligationReads).toBe(firstReads);
+    } else {
+      expect(final).toMatchObject({
+        type: "final",
+        result: {
+          kind: "obligations_answer",
+          obligations: [{ obligationId, revision: 1 }],
+        },
+      });
+      expect(f.state.obligationReads).toBeGreaterThan(firstReads);
+    }
+    expect(f.invocation.state.terminal).toBe(changed ? "failed" : "succeeded");
+    expect(f.state.unownedRead).toBe(false);
+  },
+  20_000,
+);
+
 it("denies substituted commands, sessions and live grants before ownership", async () => {
   const f = await workerAssistantFixture();
   const alternate = assistantFixture({ ...workerLedgerCommand, revision: "2" });
@@ -2341,6 +2445,7 @@ it.each(["append", "settlement", "authority", "cancelled"] as const)(
 
 it.each([
   "confirmed",
+  "reordered registration",
   "changed command",
   "corrupt frame",
   "substituted reader",
@@ -2394,7 +2499,32 @@ it.each([
     f.invocation.state.now = () =>
       Date.now() + f.invocation.state.durationMs + 1;
     let request = f.request;
-    if (recovery === "changed command") {
+    const changedCommand = recovery === "changed command";
+    if (recovery === "reordered registration") {
+      const { requestId, run, runId } = f.request.binding;
+      request = {
+        command: {
+          output: command.output,
+          question: command.question,
+          task: command.task,
+        },
+        binding: {
+          run: {
+            workspace: run.workspace,
+            task: command.task,
+            kind: "interactive",
+            membershipUpdatedAt: run.membershipUpdatedAt,
+            membershipId: run.membershipId,
+            userId: run.userId,
+            companyId: run.companyId,
+          },
+          requestId,
+          runId,
+        },
+        version: 1,
+      };
+      expect(encodeAgentRequest(request)).not.toEqual(f.bytes);
+    } else if (changedCommand) {
       const commandChange = { ...command, question: "Other term" };
       request = assistantFixture(commandChange).request;
     } else if (recovery === "corrupt frame") {
@@ -2412,14 +2542,14 @@ it.each([
     const second = f.start(
       {
         mode: "recover",
-        bytes: encodeAgentRequest(request)!,
+        bytes: changedCommand ? encodeAgentRequest(request)! : f.bytes,
         registration: { ...f.registration, request },
       },
       modelConfig,
     );
     await second.done;
     const final = (await f.collect(second.frames, request)).at(-1);
-    if (recovery === "confirmed") {
+    if (recovery === "confirmed" || recovery === "reordered registration") {
       expect(final).toMatchObject({
         type: "final",
         result: {

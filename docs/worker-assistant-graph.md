@@ -29,12 +29,16 @@ releasing a read result.
 
 Each invocation uses one T78 owner for T27 checkpoint access, T93 large-result
 storage and the graph’s final verification. The worker rechecks cited ledger
-rows, current cited vault page pins and Compliance revisions under that owner. Partial evidence keeps its T39 coverage status. A recovered
-completed checkpoint skips model and skill dispatch and repeats current
-authorization and citation checks. Large results use the original encrypted
-tool-result frame. A missing or changed reference fails closed. The worker
-returns data after the guard confirms terminal success. Unconfirmed settlement
-withholds the result. A terminal run rejects a new invocation.
+rows, current cited vault page pins and Compliance revisions under that owner.
+Partial evidence keeps its T39 coverage status. The worker serializes the
+validated T39 request in schema field order. A completed checkpoint can
+recover when the same registration is rebuilt with reordered properties.
+Changed request values or a changed Compliance selection fail recovery.
+A recovered completed checkpoint skips model and skill dispatch and repeats
+current authorization and citation checks. Large results use the original
+encrypted tool-result frame. A missing or changed reference fails closed.
+The worker returns data after the guard confirms terminal success. Unconfirmed
+settlement withholds the result. A terminal run rejects a new invocation.
 
 Use the existing [journal setup](agent-journal.md), verified
 [invocation gateway](agent-invocation-guard.md),

@@ -92,21 +92,32 @@ export function createWorkerAssistant(options: WorkerOptions) {
     const registered = registeredBytes && parseAgentRequest(registeredBytes);
     if (
       !request ||
-      !registeredBytes ||
       !registered ||
       !isDeepStrictEqual(request, registered) ||
-      request.command.task === "compliance_close"
+      registered.command.task === "compliance_close"
     ) {
       denied();
     }
 
-    const { binding, command } = request;
+    // T28 compares the saved request byte for byte. Use T39's parsed field
+    // order for every invocation, including the registered request for T93.
+    const canonicalBytes = encodeAgentRequest(registered);
+    if (!canonicalBytes) denied();
+
+    const { binding, command } = registered;
     const { run, runId } = binding;
     if (run.kind !== "interactive") denied();
     const originalSessionId = registration.originalSessionId;
     const complianceSelection = registration.complianceSelection && {
       ...registration.complianceSelection,
     };
+    // An unset list status is omitted from the checkpoint JSON.
+    if (
+      complianceSelection?.kind === "list" &&
+      complianceSelection.status === undefined
+    ) {
+      delete complianceSelection.status;
+    }
     const session: AgentJournalSession = {
       run,
       runId,
@@ -195,7 +206,7 @@ export function createWorkerAssistant(options: WorkerOptions) {
     }
 
     const graph = createAssistantGraph({
-      bytes: registeredBytes,
+      bytes: canonicalBytes,
       accepted: { binding, command, complianceSelection },
       authority,
       createReaders,
