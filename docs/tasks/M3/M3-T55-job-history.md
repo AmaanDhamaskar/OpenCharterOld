@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T55-job-history |
 | Base | milestone/M3 |
 | Depends on | T08, T30, T31, T32, T59, T68, T77, T83, T89, T100 |
@@ -58,3 +58,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #321 at 2b24fc2. Hosted run 51598115474 passed. Independent review assigned. Check job lease and invocation fencing, after-session decisions, sweep authority, exact sequence and T08 and T59 compatibility. T103 covers separate-transaction regressions.
 
 - in_review — APPROVE. Hosted run 51598115474 passed. Round 1 approved. Migration 04900 binds the journal to active leases and invocation ownership. Both edit delivery orders tested. T103 verifies races.
+
+- done — PR #321 squash-merged at b3d28af. Round 1 approved. Migration 04900 binds the journal to active leases and invocation ownership. Both edit delivery orders tested. T103 verifies races.
