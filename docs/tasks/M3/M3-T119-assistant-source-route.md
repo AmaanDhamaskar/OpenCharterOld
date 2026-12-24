@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T119-assistant-source-route |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T118 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T118 needs the original server-side request and released result. T41 exposes only public events and retains no session state. Review this handoff separately before T43 connects the shell.
+
+- in_progress — Bind T118 to a verified T41 result with a bounded handoff and fresh credentials. Cover T42 denial and reset behavior before T43.
