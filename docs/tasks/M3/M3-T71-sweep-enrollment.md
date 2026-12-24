@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T71-sweep-enrollment |
 | Base | milestone/M3 |
 | Depends on | T30, T68, T76 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate schedule control and RLS from dispatch so the authority model receives its own review.
 
 - todo — Also depends on M3-T76. T14 exposes review and decision calls only. T44 needs authorized enumeration and an independent committed receipt read. Serialize this migration before T71.
+
+- in_progress — Migration 04655 assigned after T76. Verify administrative enrollment, cadence and invalidation under the exact current grant. Keep dispatch in T31.
