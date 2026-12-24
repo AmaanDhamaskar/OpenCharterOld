@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T36-worker-run-inputs |
 | Base | milestone/M3 |
 | Depends on | T17, T23, T24, T25, T63, T64, T65 |
@@ -60,3 +60,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #290 at a45fa4f. Fresh reviewer assigned to resume round 2 after session interruption. CI passed, no verdict recovered.
 
 - in_review — APPROVE. Hosted run 49724389391 passed. Round 2 approved. All three interactive readers are run-bound. Equity checks the active run after final membership and ledger confirmation. T75 owns the Compliance gateway walkthrough.
+
+- done — PR #290 squash-merged at df5431e. Round 2 approved. All three interactive readers are run-bound. Equity checks the active run after final membership and ledger confirmation. T75 owns the Compliance gateway walkthrough.
