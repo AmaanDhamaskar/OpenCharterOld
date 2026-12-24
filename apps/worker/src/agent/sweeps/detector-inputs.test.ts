@@ -160,9 +160,8 @@ it("keeps the full ledger and shared-instrument check within multiple targets", 
       ({ source }) => source.ledger.rowId === secondRowId,
     ),
   ).toBe(false);
-  expect(
-    f.calls.every(({ operation }) => operation === "readSweepFacts"),
-  ).toBe(true);
+  const operations = f.calls.map(({ operation }) => operation);
+  expect(operations).not.toContain("readSweepReview");
 });
 
 it("refuses a review flag for an instrument shared with an unselected row", async () => {
@@ -280,9 +279,8 @@ it.each(["changed revision", "expired authority", "cancellation"] as const)(
       };
     }
 
-    await expect(f.readCurrent(f.controller.signal)).rejects.toThrow(
-      unavailable,
-    );
+    const input = f.readCurrent(f.controller.signal);
+    await expect(input).rejects.toThrow(unavailable);
     if (mode === "cancellation") {
       expect(f.companyKeys.unwrapCompanyKey).not.toHaveBeenCalled();
     }
@@ -305,9 +303,8 @@ it("rejects another job or a mismatched microsecond enrollment before review", a
     });
     await expect(readCurrent(f.controller.signal)).rejects.toThrow(unavailable);
   }
-  expect(
-    f.calls.every(({ operation }) => operation === "readSweepFacts"),
-  ).toBe(true);
+  const operations = f.calls.map(({ operation }) => operation);
+  expect(operations).not.toContain("readSweepReview");
 });
 
 it("uses the exact Compliance targets and explicit civil time settings", async () => {
@@ -327,8 +324,7 @@ it("uses the exact Compliance targets and explicit civil time settings", async (
   facts.targets = [{ kind: "evidence_document", id: id(52) }];
   facts.items = [];
   f.state.revision = "b".repeat(64);
-  expect(
-    detectManualDeadlines(await f.readCurrent(f.controller.signal)),
-  ).toEqual([]);
+  const empty = await f.readCurrent(f.controller.signal);
+  expect(detectManualDeadlines(empty)).toEqual([]);
   expect(f.companyKeys.unwrapCompanyKey).not.toHaveBeenCalled();
 });

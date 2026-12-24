@@ -179,7 +179,7 @@ export function ownedFacts(
     attempt: 1,
     invocation_id: id(44),
     job_kind: jobKind,
-  };
+  } as const;
   const binding: SweepAdapters["binding"] = {
     companyId: scope.companyId,
     userId: scope.userId,
