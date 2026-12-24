@@ -115,7 +115,9 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
       ) {
         response.writeHead(401).end();
       } else {
-        respond(response, { id: actor, is_anonymous: false });
+        response
+          .writeHead(200, { "Content-Type": "application/json" })
+          .end(JSON.stringify({ id: actor, is_anonymous: false }));
       }
       return;
     }

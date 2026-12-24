@@ -17,8 +17,11 @@ export function createSweepGuardedModelCall(
   }
 
   return createMeteredModelCall({
-    companyId,
-    runId,
+    identify: (callId) => ({
+      p_company_id: companyId,
+      p_run_id: runId,
+      p_call_id: callId,
+    }),
     settings,
     task: sweepModelTask,
     runHalt: sharedModelRunHalt(companyId, runId),

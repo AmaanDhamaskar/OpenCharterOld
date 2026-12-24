@@ -14,6 +14,7 @@ import {
   settlementRows,
   type BudgetActivity,
   type BudgetDatabase,
+  type ModelCallIdentity,
   type ModelReservation,
   type ModelSettlement,
   type ReservationReceipt,
@@ -131,42 +132,39 @@ export function createGuardedModelCall({
     p_verified_claims: Object.freeze(claims),
   };
   return createMeteredModelCall({
-    companyId: run.companyId,
-    runId,
+    identify: (callId) => ({
+      ...authority,
+      p_company_id: run.companyId,
+      p_run_id: runId,
+      p_call_id: callId,
+    }),
     settings,
     task,
     timeoutMs,
     runHalt,
     database: {
       reserve: (args, activity) =>
-        database.rpc(
-          "reserve_agent_model_call",
-          Object.freeze({ ...args, ...authority }),
-          activity,
-        ),
+        database.rpc("reserve_agent_model_call", args, activity),
       settle: (args, activity) =>
-        database.rpc(
-          "settle_agent_model_call",
-          Object.freeze({ ...args, ...authority }),
-          activity,
-        ),
+        database.rpc("settle_agent_model_call", args, activity),
       confirm: (args, receipt, state, activity) =>
-        database.confirm(
-          Object.freeze({ ...args, ...authority }),
-          receipt,
-          state,
-          activity,
-        ),
+        database.confirm(args, receipt, state, activity),
       check: () => database.checkSession(),
     },
   });
 }
 
-type MeterDatabase = {
-  reserve(args: ModelReservation, activity: BudgetActivity): Promise<unknown>;
-  settle(args: ModelSettlement, activity: BudgetActivity): Promise<unknown>;
+type MeterDatabase<Identity extends ModelCallIdentity> = {
+  reserve(
+    args: ModelReservation & Identity,
+    activity: BudgetActivity,
+  ): Promise<unknown>;
+  settle(
+    args: ModelSettlement & Identity,
+    activity: BudgetActivity,
+  ): Promise<unknown>;
   confirm(
-    args: ModelReservation,
+    args: ModelReservation & Identity,
     receipt: ReservationReceipt,
     state: "reserved" | "settled",
     activity: BudgetActivity,
@@ -175,18 +173,16 @@ type MeterDatabase = {
 };
 
 /** Shared metering for the private interactive and owned sweep adapters. */
-export function createMeteredModelCall({
-  companyId,
-  runId,
+export function createMeteredModelCall<Identity extends ModelCallIdentity>({
+  identify,
   database,
   settings,
   task,
   timeoutMs = maxTimeoutMs,
   runHalt,
 }: {
-  companyId: string;
-  runId: string;
-  database: MeterDatabase;
+  identify: (callId: string) => Identity;
+  database: MeterDatabase<Identity>;
   settings: ModelSettings;
   task: ModelTask;
   timeoutMs?: number;
@@ -233,11 +229,7 @@ export function createMeteredModelCall({
       return denied;
     }
 
-    const identity = {
-      p_company_id: companyId,
-      p_run_id: runId,
-      p_call_id: callId,
-    };
+    const identity = identify(callId);
     const reserve = Object.freeze({
       ...identity,
       p_input_tokens: maximum.inputTokens,
@@ -308,7 +300,7 @@ export function createMeteredModelCall({
         ? "invalid"
         : "uncertain";
     if (settlement.kind === "halt") runHalt.halt();
-    const settle: ModelSettlement = Object.freeze({
+    const settle = Object.freeze({
       ...identity,
       p_outcome: outcome,
       p_reported_input_tokens: report?.inputTokens ?? null,
