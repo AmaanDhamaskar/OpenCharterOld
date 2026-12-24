@@ -135,9 +135,8 @@ it.each(["root first", "replacement first"])(
       });
     }
     expect(f.executions).toEqual([f.replacementActionId]);
-    const decisions = f.plaintext().filter((entry) =>
-      entry.includes('"kind":"decision"'),
-    );
+    const rows = f.plaintext();
+    const decisions = rows.filter((row) => row.includes('"kind":"decision"'));
     expect(decisions).toHaveLength(1);
     expect(decisions[0]).toContain(root.claim.decision_id);
     expect(decisions[0]).not.toContain(replacement.claim.decision_id);
