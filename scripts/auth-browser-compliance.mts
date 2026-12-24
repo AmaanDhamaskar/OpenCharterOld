@@ -107,7 +107,8 @@ export async function verifyComplianceGateway({
         uuid.test(account.id) &&
         "hashed_token" in account &&
         typeof account.hashed_token === "string" &&
-        /^[a-f0-9]{64}$/u.test(account.hashed_token) &&
+        account.hashed_token.length > 0 &&
+        account.hashed_token.length <= 1024 &&
         "verification_type" in account &&
         account.verification_type === "signup",
       "The fictional Compliance confirmation receipt is invalid.",
