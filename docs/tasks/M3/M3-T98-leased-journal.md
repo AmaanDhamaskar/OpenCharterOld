@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] For shared journal operations recheck the exact applicable authority, caller cancellation and operation deadline at result release after all cleanup. Enforce the interactive bearer expiry as well as T78 job ownership on their respective paths. Fail with the expected fixed errors and erase any withheld plaintext.
+- [ ] Add controlled-clock interactive read tests covering bearer expiry, deadline expiry and caller cancellation during read and outer operation cleanup. Assert withheld bytes are cleared and current authority still succeeds. Keep prior leased capacity, cancellation, original session and independent confirmation regressions.
 - [ ] Under T78 job ownership use the committed T55 binding and preserve T17, T60 and T74 limits, authenticated metadata, session separation, exact event identity, company key handling and independent confirmation. Refresh authority around asynchronous operations, respect deadlines and erase owned plaintext. Use only the allowed job purposes for each kind.
 - [ ] Test encrypted restart for each permitted job type, a lost write response, exact retry, changed grant, wrong run or tenant, substituted decision, stale lease, missing or corrupt pages, capacity, rejected rollback, cancellation and attempts to substitute interactive access. Keep existing interactive journal tests green.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -62,3 +64,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #327 at 2a77ada. Hosted run 51625934245 passed. Independent review assigned. Round 3 checks independent caller cancellation, operation deadline and owner after cleanup, including plaintext erasure.
 
 - changes_requested — Round 3 on PR #327. Interactive reads now have cleanup after the final session check, yet only leased reads discard withheld plaintext on late expiry.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I verified that 2a77ada checks release only for a leased owner after removing the abort handlers on both paths. Reassign PR #327 to protect both readers, since releasing plaintext after expiry would regress T17.
