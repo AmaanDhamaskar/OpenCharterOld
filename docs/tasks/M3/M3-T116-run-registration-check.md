@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement migration 05155 before T114. Verify original session, request and run together without any registration writes.
 
 - in_review — PR #334 at 3269c4d. Hosted run 51639615929 passed. Independent review assigned. Verify original session, exact grant, run and request within 15 minutes with no registry, invocation or journal writes.
+
+- in_review — APPROVE. Hosted run 51639615929 passed. Round 1 approved. Migration 05155 verifies both IDs under the initiating session and live grant. Registry, invocation and journal write guards passed.
