@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T35-sweep-graphs |
 | Base | milestone/M3 |
 | Depends on | T22, T27, T32, T33, T34, T95 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #320 at e26a949. Hosted run 51602614023 passed. Independent review assigned. Round 2 checks disposition revalidation, recovery output durability under the shared revision and schema-valid wording substitutions.
 
 - in_review — APPROVE. Hosted run 51602614023 passed. Round 2 approved. Rechecked dispositions suppress duplicate calls. Encrypted recovery records confirm current filings and explanations across interruption.
+
+- done — PR #320 squash-merged at d3fba6d. Round 2 approved. Rechecked dispositions suppress duplicate calls. Encrypted recovery records confirm current filings and explanations across interruption.
