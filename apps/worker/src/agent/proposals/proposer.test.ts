@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
+import type { Socket } from "node:net";
 import { deriveAgentRunGrant } from "@opencharter/core";
 import { describe, expect, it } from "vitest";
 import { createAgentClosureProposer } from "./index.ts";
@@ -98,6 +99,8 @@ function startFixture({
 } = {}) {
   const trace: string[] = [];
   const posts: object[] = [];
+  const runChecks: unknown[] = [];
+  const proposalConnections = new Set<Socket>();
   const secretsScoped: boolean[] = [];
   const tokens: string[] = [];
   const now = Date.now();
@@ -150,6 +153,7 @@ function startFixture({
     for await (const chunk of incoming) chunks.push(chunk as Buffer);
     const body = Buffer.concat(chunks).toString("utf8");
     if (read) {
+      runChecks.push(JSON.parse(body));
       reads++;
       if (onRead) onRead(response, reads);
       else {
@@ -169,6 +173,7 @@ function startFixture({
       response.writeHead(404).end();
       return;
     }
+    proposalConnections.add(incoming.socket);
     posts.push(JSON.parse(body) as object);
     if (onProposal) onProposal(response, posts.length, row);
     else send(response, [row]);
@@ -178,6 +183,8 @@ function startFixture({
   return {
     trace,
     posts,
+    runChecks,
+    proposalConnections,
     secretsScoped,
     tokens,
     async adapter() {
@@ -228,21 +235,30 @@ describe("private closure proposal transport", () => {
       expect(fixture.tokens.every((value) => value === `Bearer ${token}`)).toBe(
         true,
       );
-      expect(fixture.posts).toEqual(
-        Array.from({ length: 2 }, () => ({
-          p_company_id: companyId,
-          p_actor_id: userId,
-          p_membership_id: membershipId,
-          p_membership_updated_at: membershipUpdatedAt,
-          p_run_id: runId,
-          p_verified_claims: claims,
-          p_request_id: prepared.requestId,
-          p_obligation_id: obligationId,
-          p_obligation_revision: 2,
-          p_evidence_document_id: documentId,
-          p_evidence_document_version_id: versionId,
-        })),
-      );
+      const binding = {
+        p_company_id: companyId,
+        p_actor_id: userId,
+        p_membership_id: membershipId,
+        p_membership_updated_at: membershipUpdatedAt,
+        p_run_id: runId,
+      };
+      const runCheck = {
+        ...binding,
+        p_workspace_scope: "compliance",
+        p_task: "compliance_close",
+      };
+      const proposal = {
+        ...binding,
+        p_verified_claims: claims,
+        p_request_id: prepared.requestId,
+        p_obligation_id: obligationId,
+        p_obligation_revision: 2,
+        p_evidence_document_id: documentId,
+        p_evidence_document_version_id: versionId,
+      };
+      expect(fixture.runChecks).toEqual([runCheck, runCheck]);
+      expect(fixture.posts).toEqual([proposal, proposal]);
+      expect(fixture.proposalConnections.size).toBe(2);
     } finally {
       await fixture.close();
     }
@@ -264,7 +280,7 @@ describe("private closure proposal transport", () => {
     }
   });
 
-  it.each([1, 2])("recovers the exact request after lost reply %i", async (lost) => {
+  it.each([1, 2])("retries exactly after lost reply %i", async (lost) => {
     const fixture = startFixture({
       onProposal(response, sequence, row) {
         if (sequence === lost) response.destroy();
@@ -309,7 +325,11 @@ describe("private closure proposal transport", () => {
         }),
       ).toThrow("The closure proposal request is invalid.");
       await expect(
-        proposer.submit(grant, { ...prepared, p_effect: "close" }, userBearer()),
+        proposer.submit(
+          grant,
+          { ...prepared, p_effect: "close" },
+          userBearer(),
+        ),
       ).rejects.toMatchObject({ code: "invalid" });
       await expect(
         proposer.submit(grant, prepared, userBearer({ session_id: id("99") })),
@@ -408,7 +428,8 @@ describe("private closure proposal transport", () => {
     });
     const conflicting = startFixture({
       onProposal(response, sequence, row) {
-        send(response, [sequence === 1 ? row : { ...row, action_id: id("99") }]);
+        const reply = sequence === 1 ? row : { ...row, action_id: id("99") };
+        send(response, [reply]);
       },
     });
     try {

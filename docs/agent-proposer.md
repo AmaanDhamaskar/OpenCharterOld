@@ -29,22 +29,29 @@ Resolve its current status through the authorized decision and execution paths.
 4. Call `submit(grant, prepared, userBearer, signal)` with the current Core
    grant for the same run and the initiating session's current bearer.
    The worker independently verifies the bearer through Supabase Auth and
-   checks the exact run and live grant through `read_agent_run`.
-   `propose_obligation_closure` locks and rechecks run, grant, session,
-   obligation and evidence on each dispatch. Only the fixed proposal RPC
-   receives service credentials and the minimal verified session claims.
+   uses the same bearer to check the exact run and live grant through
+   `read_agent_run`. The fixed service RPC, `propose_obligation_closure`,
+   checks the supplied live session, run, grant, obligation and evidence
+   under database locks on each dispatch. It receives service credentials
+   and the minimal verified session claims.
+
+The caller ties the verified session to the deliberate selection and the
+run. The adapter matches each verified bearer to that prepared session.
+T13 rechecks the supplied session's live authority on each request. T77
+checks the original run session in its separate graph invocation guard.
+[T77 invocation ownership](tasks/M3/M3-T77-run-invocations.md)
 
 ## Confirmation and recovery
 
 The service transport sends two independent requests with identical
 arguments on separate connections. The adapter requires an exact T13 receipt
 from each, with the same original action ID and database timestamps. It
-checks the 24-hour expiry with microsecond precision. T13 binds the request
-UUID and originating session during dispatch. The database receipt has no
-request UUID or session field, so the adapter links the confirmed receipt
-to the request it submitted. A fresh Auth and exact run authority check
-precedes release. Every operation has one monotonic deadline of at most
-ten seconds and accepts cancellation.
+checks the 24-hour expiry with microsecond precision. T13 reserves the
+request UUID per company and actor and checks the exact run, grant,
+obligation revision and evidence pair on retry. The adapter links the
+database receipt to its request UUID. A fresh Auth and exact run authority
+check precedes release. Every operation has one monotonic deadline of at
+most ten seconds and accepts cancellation.
 
 After a lost response, restart, timeout or other ambiguous outcome, keep
 the original binding and retry it with current authority from the original

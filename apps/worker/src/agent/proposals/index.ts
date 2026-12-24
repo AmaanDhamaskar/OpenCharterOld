@@ -221,13 +221,15 @@ export function createAgentClosureProposer({
           p_obligation_id: selection.obligationId,
           p_obligation_revision: prepared.displayedObligation.revision,
           p_evidence_document_id: selection.evidence.document_id,
-          p_evidence_document_version_id: selection.evidence.document_version_id,
+          p_evidence_document_version_id:
+            selection.evidence.document_version_id,
         };
 
         async function verifyAuthority() {
           activity.check();
           await verifyUser(userBearer, prepared.userId, signal);
           const reply = await readRun(
+            userBearer,
             {
               ...binding,
               p_workspace_scope: "compliance",

@@ -116,8 +116,7 @@ export function createClosureTransport(env: NodeJS.ProcessEnv) {
       if ([401, 403, 404].includes(response.statusCode ?? 0)) {
         throw new ClosureRpcRefusal("denied");
       }
-      if (response.statusCode === 409)
-        throw new ClosureRpcRefusal("conflict");
+      if (response.statusCode === 409) throw new ClosureRpcRefusal("conflict");
       return await readJson(response);
     } finally {
       response?.destroy();
@@ -131,7 +130,13 @@ export function createClosureTransport(env: NodeJS.ProcessEnv) {
       return send("read_agent_run", token, publicKey, args, activity);
     },
     propose(args: object, activity: Activity) {
-      return send("propose_obligation_closure", service, service, args, activity);
+      return send(
+        "propose_obligation_closure",
+        service,
+        service,
+        args,
+        activity,
+      );
     },
   };
 }
