@@ -1,16 +1,18 @@
 const maxDepth = 16;
 const maxTokens = 1024;
+const canonicalInteger = /^(?:0|-?[1-9][0-9]{0,15})$/u;
+// PostgreSQL jsonb preserves trailing fractional zeros on exact integers.
+const ledgerInteger = /^-?(?:0|[1-9][0-9]{0,15})(?:\.0+)?$/u;
 
 // The caller bounds response bytes. Auth metadata may contain any JSON number.
 export function decodeUniqueJson(
   source: string,
   integerRpc = false,
-  bounds = { depth: maxDepth, tokens: maxTokens },
+  bounds = { depth: maxDepth, tokens: maxTokens, integer: canonicalInteger },
 ): unknown {
   const tokens = /[{}[\]"]|[^ \t\r\n,:{}[\]"]+/gu;
   const stringBoundary = /["\\]/gu;
   const memberSeparator = /[ \t\r\n]*:/y;
-  const integer = /^(?:0|-?[1-9][0-9]{0,15})$/u;
   const containers: (Set<string> | null)[] = [];
   let tokenCount = 0;
 
@@ -56,7 +58,8 @@ export function decodeUniqueJson(
         const literal = token[0];
         if (
           integerRpc &&
-          (!integer.test(literal) || !Number.isSafeInteger(Number(literal)))
+          (!bounds.integer.test(literal) ||
+            !Number.isSafeInteger(Number(literal)))
         ) {
           throw new Error();
         }
@@ -71,10 +74,14 @@ export function decodeIntegerRpcJson(source: string): unknown {
   return decodeUniqueJson(source, true);
 }
 
-export function decodeSweepRpcJson(source: string): unknown {
+export function decodeSweepRpcJson(
+  source: string,
+  ledgerFacts: boolean,
+): unknown {
   // T57 embeds OCF data, which allows 40 levels inside a ledger object.
   return decodeUniqueJson(source, true, {
     depth: 48,
     tokens: 6_500_000,
+    integer: ledgerFacts ? ledgerInteger : canonicalInteger,
   });
 }

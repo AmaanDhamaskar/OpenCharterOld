@@ -22,10 +22,12 @@ The snapshot carries the T02 grant and bounded facts. Keep the private
 binding and all reader functions in the worker adapter.
 
 Equity returns the ordered ledger, including nontransaction objects,
-transaction selection and redacted instrument eligibility. Decimal amounts
-and revisions remain strings. A targeted Equity sweep keeps the full
-ledger, even when its target set is empty. Compliance returns only open
-manual occurrences in scope. A null target set represents a full scan.
+transaction selection and redacted instrument eligibility. The reader
+rejects a selection when the visible targets and link state rule it out.
+Decimal amounts and revisions remain strings. OCF integer values may have a
+zero-only fractional part in the database response. A targeted Equity sweep
+keeps the full ledger, even when its target set is empty. Compliance returns
+only open manual occurrences in scope. A null target set represents a full scan.
 An empty target set stays empty. A Compliance evidence-document target
 does not select an open manual occurrence.
 
@@ -39,9 +41,12 @@ shape, including dismissed decisions, then rechecks the pinned revision.
 These receipts stay encrypted and private to the worker. Recheck again after
 any subsequent evidence processing and before using the snapshot.
 
-The reader requests 50 facts per page and permits at most 5,000 facts,
-12 MiB of item JSON per page, and 16 MiB for the serialized ledger rows or
-Compliance occurrences. Review derivatives can contain at most 8 MiB of
+The reader starts with 50 facts per page. On a verified T57 limit error
+it halves the page size, retaining the offset and any pinned revision.
+It carries that smaller size forward and fails if a one-row request still
+exceeds the limit. It permits at most 5,000 facts, 12 MiB of item JSON
+per page, and 16 MiB for the serialized ledger rows or Compliance
+occurrences. Review derivatives can contain at most 8 MiB of
 ciphertext before encoding. The decision manifest permits up to 128
 decisions and 16 KiB of ciphertext per decision. T78 supplies the
 ten-second request timeout, invocation deadline and cancellation.

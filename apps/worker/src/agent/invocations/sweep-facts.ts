@@ -7,6 +7,7 @@ import {
   parseSweepPage,
   parseSweepReview,
   reviewMaterial,
+  sweepPageLimitExceeded,
   type ComplianceSweepItem,
   type EquitySweepItem,
   type SweepFactCall,
@@ -29,6 +30,30 @@ function freeze<T>(data: T): Readonly<T> {
   return data;
 }
 
+function matchesSelection(
+  transaction: NonNullable<EquitySweepItem["transaction"]>,
+  targets: Page["targets"],
+) {
+  if (targets === null) return transaction.selected;
+
+  const instrumentTargeted = targets.some(
+    (target) =>
+      target.kind === "evidence_document" &&
+      target.id === transaction.instrument?.document_id,
+  );
+  if (instrumentTargeted) return transaction.selected;
+  if (!transaction.selected) return true;
+
+  // T57 omits posting and consent IDs and redacts unavailable instruments.
+  return targets.some(
+    (target) =>
+      target.kind === "equity_posting" ||
+      (target.kind === "evidence_document" &&
+        (transaction.consent_linked ||
+          transaction.instrument_status === "unavailable")),
+  );
+}
+
 function appendEquity(
   item: EquitySweepItem,
   items: EquitySweepItem[],
@@ -47,15 +72,7 @@ function appendEquity(
     row.ledger_revision !== expectedRevision ||
     row.position !== (sameRevision ? previous.position + 1 : 1) ||
     (sameRevision && row.source !== previous.source) ||
-    (transaction &&
-      ((page.targets === null && !transaction.selected) ||
-        (page.targets?.length === 0 && transaction.selected) ||
-        (!transaction.selected &&
-          page.targets?.some(
-            (target) =>
-              target.kind === "evidence_document" &&
-              target.id === transaction.instrument?.document_id,
-          ))))
+    (transaction && !matchesSelection(transaction, page.targets))
   ) {
     throw unavailable();
   }
@@ -97,19 +114,30 @@ export function createOwnedSweepReader({
         revision: string | null,
         signal: AbortSignal,
       ) {
-        const args = {
-          p_offset: offset,
-          p_limit: limit,
-          p_expected_revision: revision,
-        };
-        return parseSweepPage(
-          await exchange({ operation: "readSweepFacts", args }, signal),
-          args,
-          privateValues,
-        );
+        for (;;) {
+          const args = {
+            p_offset: offset,
+            p_limit: limit,
+            p_expected_revision: revision,
+          };
+          const reply = await exchange(
+            { operation: "readSweepFacts", args },
+            signal,
+          );
+          if (reply !== sweepPageLimitExceeded) {
+            return { page: parseSweepPage(reply, args, privateValues), limit };
+          }
+          if (limit === 1) throw unavailable();
+          limit = Math.floor(limit / 2);
+        }
       }
 
-      const first = await readPage(0, pageSize, null, signal);
+      const { page: first, limit: firstLimit } = await readPage(
+        0,
+        pageSize,
+        null,
+        signal,
+      );
       const projection = projectSweepGrant(first.binding, owner, privateValues);
       if (!projection) throw unavailable();
       const grant = deriveAgentRunGrant(projection.authority, projection.run);
@@ -142,6 +170,7 @@ export function createOwnedSweepReader({
       }
 
       let page = first;
+      let limit = firstLimit;
       for (;;) {
         assertPinned(page);
         for (const item of page.items) {
@@ -184,7 +213,12 @@ export function createOwnedSweepReader({
         }
 
         if (page.next_offset === null) break;
-        page = await readPage(page.next_offset, pageSize, revision, signal);
+        ({ page, limit } = await readPage(
+          page.next_offset,
+          limit,
+          revision,
+          signal,
+        ));
       }
 
       if (
@@ -214,7 +248,7 @@ export function createOwnedSweepReader({
         item: Item | undefined,
         signal: AbortSignal,
       ) {
-        const current = await readPage(offset, 1, revision, signal);
+        const { page: current } = await readPage(offset, 1, revision, signal);
         assertPinned(current);
         const expectedNext = offset + 1 < items.length ? offset + 1 : null;
         if (

@@ -17,6 +17,7 @@ import {
 export { ledgerByteLimit, rowLimit };
 export const pageSize = 50;
 export const factItemByteLimit = 12 * 1024 * 1024;
+export const sweepPageLimitExceeded = Symbol();
 
 const maxOffset = rowLimit - 1;
 const offset = z.int().min(0).max(maxOffset);

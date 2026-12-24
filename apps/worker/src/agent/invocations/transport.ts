@@ -1,6 +1,6 @@
 import { request as requestHttp, type IncomingMessage } from "node:http";
 import { request as requestHttps } from "node:https";
-import type { z } from "zod";
+import { z } from "zod";
 import { parseEquityRpcOrigin } from "../../equity-rpc-transport.ts";
 import { isServiceCredential } from "../../holder-replay/transport.ts";
 import {
@@ -12,7 +12,11 @@ import { maxCiphertextChars, type claimsSchema } from "../journal/schema.ts";
 import { readRows, rowOverheadBytes } from "../journal/transport.ts";
 import type { JobJournalOperation } from "./job-journal.ts";
 import type { SweepBudgetOperation } from "./sweep-budget.ts";
-import type { SweepFactCall } from "./sweep-facts-schema.ts";
+import {
+  factItemByteLimit,
+  sweepPageLimitExceeded,
+  type SweepFactCall,
+} from "./sweep-facts-schema.ts";
 
 const paths = {
   acquire: "/rest/v1/rpc/acquire_agent_invocation",
@@ -32,7 +36,13 @@ const jsonType =
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const limit = 1024;
 // T57 caps the item JSON at 12 MiB. Allow room for its binding and targets.
-const sweepFactLimit = 12 * 1024 * 1024 + 4096;
+const sweepFactLimit = factItemByteLimit + 4096;
+const sweepFactLimitError = z.strictObject({
+  code: z.literal("54000"),
+  details: z.null(),
+  hint: z.null(),
+  message: z.literal("Sweep fact limit exceeded"),
+});
 const sweepReviewLimit = 12 * 1024 * 1024;
 
 type InvocationArgs = {
@@ -88,6 +98,7 @@ async function readResponse(
   empty: boolean,
   responseLimit: number,
   decode: (source: string) => unknown,
+  status = empty ? 204 : 200,
 ) {
   const header = (name: string) => response.headersDistinct[name]?.join(",");
   const preference = header("preference-applied");
@@ -95,6 +106,7 @@ async function readResponse(
   const length = header("content-length");
   const contentRange = header("content-range");
   if (
+    response.statusCode !== status ||
     (preference !== undefined && preference.trim() !== "tx=commit") ||
     (header("content-encoding") ?? "identity").toLowerCase() !== "identity" ||
     header("trailer") !== undefined ||
@@ -104,12 +116,10 @@ async function readResponse(
       contentRange !== "0-0/1" &&
       !(empty && contentRange === "*/*")) ||
     (empty
-      ? response.statusCode !== 204 ||
-        header("content-type") !== undefined ||
+      ? header("content-type") !== undefined ||
         length !== undefined ||
         transfer !== undefined
-      : response.statusCode !== 200 ||
-        !jsonType.test(header("content-type") ?? "") ||
+      : !jsonType.test(header("content-type") ?? "") ||
         (transfer !== undefined &&
           (transfer !== "chunked" || length !== undefined)) ||
         (length !== undefined &&
@@ -219,12 +229,23 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
         }[call.operation];
         return await readRows(response, responseLimit);
       }
-      if (operation === "readSweepFacts" || operation === "readSweepReview") {
+      const facts = operation === "readSweepFacts";
+      if (facts && response.statusCode === 500) {
+        await readResponse(
+          response,
+          false,
+          limit,
+          (source) => sweepFactLimitError.parse(decodeUniqueJson(source)),
+          500,
+        );
+        return sweepPageLimitExceeded;
+      }
+      if (facts || operation === "readSweepReview") {
         return await readResponse(
           response,
           false,
-          operation === "readSweepFacts" ? sweepFactLimit : sweepReviewLimit,
-          decodeSweepRpcJson,
+          facts ? sweepFactLimit : sweepReviewLimit,
+          (source) => decodeSweepRpcJson(source, facts),
         );
       }
       return await readResponse(

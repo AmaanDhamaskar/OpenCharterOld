@@ -2,10 +2,12 @@ import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import { afterEach, expect, it, vi } from "vitest";
 import type { RunInvocationOwnership } from "../checkpoints/invoke.ts";
+import { decodeIntegerRpcJson } from "../journal/rpc-json.ts";
 import type { AgentJournalSession } from "../journal/schema.ts";
 import { createAgentInvocationGuard } from "./index.ts";
 import type { JobJournalRequest } from "./job-journal.ts";
 import { invocationDatabase } from "./fixture.ts";
+import { factItemByteLimit } from "./sweep-facts-schema.ts";
 
 const company = "00000000-0000-4000-8000-000000000001";
 const run = "00000000-0000-4000-8000-000000000002";
@@ -1045,6 +1047,191 @@ it.each([true, false])(
         args: { ...f.state.calls[1].args, ...args },
       })),
     );
+  },
+);
+
+const factLimitFailure = {
+  code: "54000",
+  details: null,
+  hint: null,
+  message: "Sweep fact limit exceeded",
+};
+
+it.each([0, 50])(
+  "reduces an oversized Equity page at offset %s and completes the scan",
+  async (offset) => {
+    const f = await fixture();
+    const worker = f.worker();
+    const source = sweepFactFixture(true, 101);
+    const comment = "x".repeat(320 * 1024);
+    for (const [index, item] of source.items.entries()) {
+      if (!item.row) throw new Error();
+      item.row.ledger_revision = String(Math.floor(index / 20) + 1);
+      item.row.position = (index % 20) + 1;
+      if (index >= offset && index < offset + 40) {
+        Object.assign(item.row.payload, { comments: [comment] });
+      }
+    }
+    f.journalRpc.mockImplementation((_path, args, response) => {
+      const page = source.page(args);
+      if (Buffer.byteLength(JSON.stringify(page.items)) > factItemByteLimit) {
+        response
+          .writeHead(500, { "Content-Type": "application/json" })
+          .end(JSON.stringify(factLimitFailure));
+      } else {
+        writeJson(response, { ...page, ledger_revision: "6" });
+      }
+      return true;
+    });
+
+    const claim = { ...f.claim, kind: source.kind, decision_id: null };
+    await worker.job(claim, f.signal, async (owner) => {
+      const { snapshot } = await worker.sweepFacts(owner, f.signal);
+      expect(snapshot.items).toEqual(source.items);
+    });
+    const coordinates = f.journalRpc.mock.calls.map(([, args]) => {
+      const { p_offset, p_limit, p_expected_revision } = args as {
+        p_offset: number;
+        p_limit: number;
+        p_expected_revision: string | null;
+      };
+      return [p_offset, p_limit, p_expected_revision];
+    });
+    expect(coordinates).toEqual([
+      [0, 50, null],
+      ...(offset === 0
+        ? [
+            [0, 25, null],
+            [25, 25, sweepRevision],
+          ]
+        : [[50, 50, sweepRevision]]),
+      [50, 25, sweepRevision],
+      [75, 25, sweepRevision],
+      [100, 25, sweepRevision],
+      [100, 1, sweepRevision],
+    ]);
+  },
+  15_000,
+);
+
+it.each(["limit", "non-limit", "rollback", "duplicate code"] as const)(
+  "withholds a sweep snapshot on a %s error and bounds any retry",
+  async (mode) => {
+    const f = await fixture();
+    const worker = f.worker();
+    const body = JSON.stringify({
+      ...factLimitFailure,
+      ...(mode === "non-limit" && { code: "P0002" }),
+    });
+    f.journalRpc.mockImplementation((_path, _args, response) => {
+      response
+        .writeHead(500, {
+          "Content-Type": "application/json",
+          ...(mode === "rollback" && { "Preference-Applied": "tx=rollback" }),
+        })
+        .end(
+          mode === "duplicate code" ? '{"code":"P0002",' + body.slice(1) : body,
+        );
+      return true;
+    });
+
+    await expect(
+      worker.job({ ...f.claim, ...sweep }, f.signal, (owner) =>
+        worker.sweepFacts(owner, f.signal),
+      ),
+    ).rejects.toThrow(unavailable);
+    expect(f.journalRpc.mock.calls.map(([, args]) => args)).toEqual(
+      (mode === "limit" ? [50, 25, 12, 6, 3, 1] : [50]).map((p_limit) => ({
+        ...f.state.calls[1].args,
+        p_offset: 0,
+        p_limit,
+        p_expected_revision: null,
+      })),
+    );
+  },
+);
+
+it.each([
+  ["evidence_document", other, "current", false, true, false],
+  ["evidence_document", other, "missing", false, true, false],
+  ["evidence_document", instrument.document_id, "current", false, false, false],
+  ["evidence_document", instrument.document_id, "current", false, true, true],
+  ["evidence_document", other, "current", true, true, true],
+  ["evidence_document", other, "unavailable", false, true, true],
+  ["equity_posting", other, "missing", false, true, true],
+] as const)(
+  "checks an Equity target %s %s for %s instrument, consent %s, selected %s",
+  async (kind, id, status, consentLinked, selected, accepted) => {
+    const f = await fixture();
+    const worker = f.worker();
+    const source = sweepFactFixture(true, 2);
+    const transaction = source.items[1]?.transaction;
+    if (!transaction) throw new Error();
+    Object.assign(transaction, {
+      selected,
+      consent_linked: consentLinked,
+      instrument_status: status,
+      instrument: status === "current" ? instrument : null,
+      review_available: false,
+    });
+    f.journalRpc.mockImplementation((_path, args, response) => {
+      writeJson(response, { ...source.page(args), targets: [{ kind, id }] });
+      return true;
+    });
+
+    const claim = { ...f.claim, kind: source.kind, decision_id: null };
+    const snapshot = worker.job(claim, f.signal, async (owner) => {
+      const owned = await worker.sweepFacts(owner, f.signal);
+      return owned.snapshot;
+    });
+    if (accepted) {
+      await expect(snapshot).resolves.toMatchObject({
+        items: source.items,
+        targets: [{ kind, id }],
+      });
+    } else {
+      await expect(snapshot).rejects.toThrow(unavailable);
+    }
+  },
+);
+
+it.each([
+  ["1.0", true],
+  ["1.00000000000000000", true],
+  ["1.00000000000000001", false],
+  ["9007199254740992.0", false],
+] as const)(
+  "reads the exact OCF integer spelling %s only when safe",
+  async (seniority, accepted) => {
+    const f = await fixture();
+    const worker = f.worker();
+    const source = sweepFactFixture(true, 1);
+    const item = source.items[0];
+    if (!item?.row) throw new Error();
+    item.row.object_type = "STOCK_CLASS";
+    item.row.payload.object_type = "STOCK_CLASS";
+    Object.assign(item.row.payload, { seniority: 1 });
+    f.journalRpc.mockImplementation((_path, args, response) => {
+      const body = JSON.stringify(source.page(args)).replace(
+        '"seniority":1',
+        '"seniority":' + seniority,
+      );
+      response.writeHead(200, { "Content-Type": "application/json" }).end(body);
+      return true;
+    });
+
+    const claim = { ...f.claim, kind: source.kind, decision_id: null };
+    const snapshot = worker.job(claim, f.signal, async (owner) => {
+      const owned = await worker.sweepFacts(owner, f.signal);
+      return owned.snapshot;
+    });
+    if (accepted) {
+      await expect(snapshot).resolves.toMatchObject({ items: [item] });
+    } else {
+      await expect(snapshot).rejects.toThrow(unavailable);
+    }
+    const integerRpc = '{"number":' + seniority + "}";
+    expect(() => decodeIntegerRpcJson(integerRpc)).toThrow();
   },
 );
 
