@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T57-sweep-facts |
 | Base | milestone/M3 |
 | Depends on | T31, T32, T56 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #326. Protect unrelated findings when an instrument cannot qualify for preview. Prove review reads stay within the exact batch.
 
 - changes_requested — Fix 1 assigned at 201211b. Give T111 and T113 a redacted suppression signal aligned to T32. Add multi-target, protected-link and Vault audit tests. Document commit-only gateway checks.
+
+- in_review — PR #326 at 8e4b5a0. Hosted run 51620028907 passed. Independent review assigned. Round 2 covers protected links, redacted suppression with valid consent filings and precise review denials for unselected instruments.
