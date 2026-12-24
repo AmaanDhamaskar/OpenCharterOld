@@ -401,7 +401,8 @@ it("recovers a lost committed output reply and retries only an identical seal wh
   f.state.modes.push("drop-committed");
   await f.own(({ outputJournal }) => outputJournal.append(0, "recovery"));
   expect(f.appends).toHaveLength(1);
-  const afterAppend = f.operations.slice(f.operations.lastIndexOf("append") + 1);
+  const appendIndex = f.operations.lastIndexOf("append");
+  const afterAppend = f.operations.slice(appendIndex + 1);
   expect(afterAppend).toEqual(expect.arrayContaining(["manifest", "read"]));
 
   f.reclaim();
@@ -494,7 +495,8 @@ it("enforces checkpoint and output capacity against the authenticated prefix", a
     await expect(outputJournal.append(129, "excess")).rejects.toMatchObject({
       code: "invalid",
     });
-    await expect(journal.append(129, "é".repeat(32_769))).rejects.toMatchObject({
+    const oversized = "é".repeat(32_769);
+    await expect(journal.append(129, oversized)).rejects.toMatchObject({
       code: "invalid",
     });
     await expect(journal.read()).resolves.toEqual({
@@ -568,9 +570,9 @@ it("rejects interactive, copied and released ownership", async () => {
       "AGENT_INVOCATION_UNAVAILABLE",
     );
     const otherGuard = f.worker();
-    expect(() => createLeasedAgentJournal(otherGuard, owner, f.options)).toThrow(
-      "AGENT_INVOCATION_UNAVAILABLE",
-    );
+    const bindToOtherGuard = () =>
+      createLeasedAgentJournal(otherGuard, owner, f.options);
+    expect(bindToOtherGuard).toThrow("AGENT_INVOCATION_UNAVAILABLE");
     leased = createLeasedCheckpointStorage(guard, owner, f.options);
   });
   await expect(leased?.journal.read()).rejects.toMatchObject({

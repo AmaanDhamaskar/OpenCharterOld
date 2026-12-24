@@ -165,7 +165,11 @@ export function createCheckpointJournal(
           if (decode(bytes) !== payload) throw new AgentJournalError("invalid");
           check();
           signal.addEventListener("abort", clear, { once: true });
-          prepared = await journal.prepare({ sequence, purpose }, bytes, signal);
+          prepared = await journal.prepare(
+            { sequence, purpose },
+            bytes,
+            signal,
+          );
         } finally {
           signal.removeEventListener("abort", clear);
           clear();

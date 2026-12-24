@@ -507,11 +507,7 @@ export function createJournalOperations<Binding>(
       });
     },
 
-    recover(
-      input: Binding,
-      signal: AbortSignal,
-      nextPlaintextBytes?: number,
-    ) {
+    recover(input: Binding, signal: AbortSignal, nextPlaintextBytes?: number) {
       return run(signal, async (activity) => {
         let remainingCiphertextChars = maxRecoveryCiphertextChars;
         if (nextPlaintextBytes !== undefined) {
