@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T56 tests mixed accounting in rollback fixtures. The concurrent T10 CI harness stops at 04250, before the shared metering routines.
+
+- todo — Clarify docs/sweep-metering.md as requested in T56 review. Expiry is checked at the end of the RPC. Verify the committed receipt separately before provider dispatch.
