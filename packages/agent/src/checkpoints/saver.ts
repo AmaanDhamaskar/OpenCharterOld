@@ -7,6 +7,7 @@ import {
   type Checkpoint,
   type CheckpointMetadata,
   type CheckpointTuple,
+  type StateSnapshot,
 } from "@langchain/langgraph";
 import { runWithAgentPrivacy } from "../privacy/runtime.ts";
 import {
@@ -48,6 +49,14 @@ type ResumeGraph<Output> = {
   checkpointer?: BaseCheckpointSaver | boolean;
   config?: RunnableConfig;
   invoke(input: null, options: InvocationConfig): Promise<Output>;
+};
+
+export type CheckpointGraph<Input, Output> = Omit<
+  ResumeGraph<Output>,
+  "invoke"
+> & {
+  getState(config: InvocationConfig): Promise<StateSnapshot>;
+  invoke(input: Input | null, options: InvocationConfig): Promise<Output>;
 };
 
 function interrupts(snapshot: Snapshot) {
@@ -179,6 +188,7 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
     checkpointId: string,
     interruptId: string,
     decision: unknown,
+    signal?: AbortSignal,
   ): Promise<Output> {
     if (graph.checkpointer !== this) invalid();
     await this.#commit((current) => {
@@ -205,6 +215,7 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
       runWithAgentPrivacy(graph, "invoke", null, {
         ...this.#config(checkpointId),
         durability: "sync",
+        signal,
       }),
     );
   }

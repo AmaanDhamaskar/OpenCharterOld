@@ -8,3 +8,8 @@ export {
   type ModelTask,
 } from "./models/settings/index.ts";
 export { assessModelUsage, reserveModelUsage } from "./models/usage/index.ts";
+export type { GraphData } from "./checkpoints/format.ts";
+export {
+  type CheckpointGraph,
+  JournalCheckpointSaver,
+} from "./checkpoints/saver.ts";
