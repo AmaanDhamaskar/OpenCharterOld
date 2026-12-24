@@ -11,7 +11,11 @@ import {
   _CONTEXT_VARIABLES_KEY,
 } from "@langchain/core/singletons";
 import { StructuredTool } from "@langchain/core/tools";
-import { CompiledStateGraph, type StreamMode } from "@langchain/langgraph";
+import {
+  CompiledStateGraph,
+  type RetryPolicy,
+  type StreamMode,
+} from "@langchain/langgraph";
 
 const disabledSwitches = new Set([
   "LANGCHAIN_DEBUG",
@@ -63,18 +67,25 @@ const optionsIndex = {
 
 type Operation = keyof typeof optionsIndex;
 type OperationMethod = (...args: never[]) => unknown;
-type PrivacyScope = { environmentFailure?: AgentRuntimePrivacyError };
+type PrivacyScope = { environmentFailed?: true };
+type RetrySettings = { retryPolicy?: RetryPolicy };
+type RetryGraph = Pick<
+  CompiledStateGraph,
+  "getSubgraphs" | "nodes" | "retryPolicy"
+>;
 
 const privateExecution = new AsyncLocalStorage<PrivacyScope>();
 const guardedDispatches = new WeakSet<object>();
+const guardedRetrySettings = new WeakSet<RetrySettings>();
 const disabledContext = Object.freeze({ tracingEnabled: false });
 const childConfigKey = Symbol.for("lc:child_config");
+const graphCallKey = "__pregel_call";
 
 const callbackStreamModes = new Set<StreamMode>(["messages", "tools"]);
 
 function checkEnvironment(scope = privateExecution.getStore()) {
-  if (scope?.environmentFailure) {
-    throw scope.environmentFailure;
+  if (scope?.environmentFailed) {
+    throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSAFE_ENVIRONMENT");
   }
   for (const name of Object.keys(process.env)) {
     if (!/^(LANGCHAIN_|LANGGRAPH_|LANGSMITH_|OTEL_)/i.test(name)) {
@@ -86,15 +97,94 @@ function checkEnvironment(scope = privateExecution.getStore()) {
       !(value === "false" && disabledSwitches.has(name.toUpperCase())) &&
       !(name.toUpperCase() === "OTEL_SDK_DISABLED" && value === "true")
     ) {
-      const error = new AgentRuntimePrivacyError(
-        "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
-      );
       if (scope) {
-        scope.environmentFailure = error;
+        scope.environmentFailed = true;
       }
-      throw error;
+      throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSAFE_ENVIRONMENT");
     }
   }
+}
+
+/**
+ * Call a plain tool immediately inside a guarded invocation, after
+ * the caller has completed its authorization awaits.
+ */
+export function runPlainToolWithAgentPrivacy<Result>(
+  dispatch: () => Result,
+): Result {
+  const scope = privateExecution.getStore();
+  if (!scope) {
+    throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSUPPORTED_OPERATION");
+  }
+  checkEnvironment(scope);
+  return dispatch();
+}
+
+function quietRetryPolicy(policy: RetryPolicy | undefined) {
+  return policy && { ...policy, logWarning: false };
+}
+
+function guardRetrySettings(target: RetrySettings) {
+  if (!target.retryPolicy || guardedRetrySettings.has(target)) {
+    return;
+  }
+
+  // Pinned LangGraph reads these fields when preparing a task or tick.
+  // Each guarded run receives quiet policies. Outside calls keep the originals.
+  let policy: RetryPolicy | undefined = target.retryPolicy;
+  Object.defineProperty(target, "retryPolicy", {
+    configurable: true,
+    enumerable: true,
+    get() {
+      return privateExecution.getStore() ? quietRetryPolicy(policy) : policy;
+    },
+    set(value: RetryPolicy | undefined) {
+      policy = value;
+    },
+  });
+  guardedRetrySettings.add(target);
+}
+
+function guardGraphRetries(graph: RetryGraph, visited = new Set<RetryGraph>()) {
+  if (visited.has(graph)) {
+    return;
+  }
+  visited.add(graph);
+  guardRetrySettings(graph);
+  for (const node of Object.values(graph.nodes)) {
+    guardRetrySettings(node);
+  }
+  for (const [, subgraph] of graph.getSubgraphs()) {
+    guardGraphRetries(subgraph, visited);
+  }
+}
+
+function guardTaskConfig(config: RuntimeOptions | undefined) {
+  const call: unknown = config?.configurable?.[graphCallKey];
+  if (typeof call !== "function") {
+    return config;
+  }
+  return {
+    ...config,
+    configurable: {
+      ...config?.configurable,
+      // Functional tasks can supply a retry policy when they are scheduled.
+      [graphCallKey]: (
+        func: unknown,
+        name: string,
+        input: unknown,
+        options: { retry?: RetryPolicy },
+      ) => {
+        checkEnvironment();
+        return Reflect.apply(call, undefined, [
+          func,
+          name,
+          input,
+          { ...options, retry: quietRetryPolicy(options.retry) },
+        ]);
+      },
+    },
+  };
 }
 
 function checkCallbacks(callbacks: unknown) {
@@ -173,7 +263,7 @@ function installPrivacyHooks() {
       ? disabledContext
       : Object.freeze({
           ...disabledContext,
-          extra: Object.freeze({ [childConfigKey]: config }),
+          extra: Object.freeze({ [childConfigKey]: guardTaskConfig(config) }),
         });
     return this.getInstance().run(context, callback);
   };
@@ -290,6 +380,8 @@ export function runWithAgentPrivacy<
   installPrivacyHooks();
   if (isChat) {
     guardDispatch(runtime, "_generate");
+  } else if (isGraph) {
+    guardGraphRetries(runtime);
   }
 
   // A nested call has a fresh Core context and shares the enclosing failure

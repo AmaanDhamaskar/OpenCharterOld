@@ -14,6 +14,12 @@ journal is the application audit trail. `runWithAgentPrivacy` in
   positional chat generation argument before starting the operation. Only chat generation
   methods accept array options for stop sequences. Other operations require object options
   when supplied.
+- Call `runPlainToolWithAgentPrivacy(() => tool(...args))` inside a guarded graph node,
+  immediately after authorization, deadline and cancellation checks that precede a plain
+  tool call. Finish those checks and prepare the arguments before entering the callback.
+  For the M3-T28 assistant execution node, the callback should directly call
+  `runAssistantSkill` with the authorized readers and inputs. Import the helper from the
+  internal runtime module.
 - Build graphs, models and plain options in trusted worker code. Keep callbacks out of graph
   nodes and provider adapters. Use typed graph updates or custom events for progress. The
   boundary denies graph message and tool stream modes because LangGraph adds callbacks for
@@ -34,8 +40,10 @@ verbosity flags to `false` or leave them unset. The guard rejects nonempty `LANG
 implementation and `OTEL_SDK_DISABLED=true`. The same fixed diagnostic,
 `AGENT_RUNTIME_UNSAFE_ENVIRONMENT`, covers unsafe settings detected before invocation, at a later
 dispatch boundary or during settlement. A denial detected during execution also blocks later
-work in that asynchronous scope, including pending work and nested calls. Once the process
-settings are safe, a new invocation or checkpoint recovery can proceed in its own scope.
+work in that asynchronous scope, including pending work and nested calls. Each denied task
+gets its own error so LangGraph can annotate it and route sibling failures independently.
+Once the process settings are safe, a new invocation or checkpoint recovery can proceed in its
+own scope.
 
 Each guarded operation starts with a fresh disabled tracing context. The guard rejects active
 ambient tracing contexts and context variables. It checks call options, instance settings,
@@ -51,22 +59,25 @@ for graph work without constructing a LangSmith run tree or reading a LangSmith 
 The guard also checks the environment at entry to the chat generation adapter or Core tool handler,
 since the pinned runtimes can yield after callback configuration. The adapters are scoped by Node
 async-local storage and delegate to the original methods outside a guarded operation.
-Process flags, credentials and network transports keep their normal process-wide behavior.
+Guarded graphs also turn off LangGraph's retry warnings through the pinned `logWarning`
+policy option. This covers graph defaults, node policies and functional tasks scheduled
+inside a graph. Retries still use their configured conditions, limits and backoff. Outside
+the guarded scope, LangGraph uses the original retry policies. Use the encrypted run journal
+for worker diagnostics.
 
 ## Runtime limits
 
 The boundary loads the Node LangGraph entry point to initialize the shared async-local storage.
 Build graph and model instances in trusted code and keep their configuration stable throughout
-execution. Use normal LangGraph nodes or Core tools for tool dispatch and the guard for each
-model call.
-Environment checks run at the pinned dispatch boundaries and at settlement. Work that has
-already entered an authorized transport is subject to that transport's cancellation and
-authorization rules.
+execution. Use the internal guard for each plain tool and model call. Environment checks
+run at the dispatch boundaries and at settlement. Work that has already entered an
+authorized transport is subject to that transport's cancellation and authorization rules.
 
 The boundary covers implicit tracing and diagnostics from the pinned runtimes. The worker
 assumes trusted dependencies and runs without preloaded instrumentation, independent
 OpenTelemetry exporters, direct LangSmith clients, or detached work started outside the guarded
-scope. Review the callback and child-context adapters when updating any runtime pin.
+scope. Review the callback, child-context and retry policy adapters when updating any
+runtime pin.
 
 ## Pinned behavior and licences
 
@@ -77,15 +88,18 @@ scope. Review the callback and child-context adapters when updating any runtime 
   [child context][core-context], [chat methods][chat] and [tool dispatch][tools].
 - LangGraph 1.8.1 (MIT) initializes Node async-local storage and configures the real compiled
   graph through Core's callback manager. [Node entry point][node], [Pregel config][graph-config]
-  and [Pregel runtime][pregel].
+  and [Pregel runtime][pregel]. The runtime prepares node and functional task retries
+  from separate policies. It enables retry warnings by default and annotates individual
+  task errors for routing. [Task scheduling][graph-call], [retry policy][retry-policy],
+  [retry loop][retry] and [runner][runner].
 - LangSmith 0.14.6 (MIT) is already transitive. Its shared context and client can choose
   tracing transport and read deployment configuration. [Shared context][context] and
   [client][client]. See [decision 0019][decision] for dependency pins and licences.
 
 The regression tests use compiled graphs, a checkpoint saver and the pinned fake chat model.
 They mock provider, network, console and callback sinks and keep hostile settings active through
-dispatch and settlement. Separate cases cover failure, pending work, overlapping calls and
-recovery with safe settings. Dependency versions and licences are unchanged.
+dispatch and settlement. Separate cases cover same-node tool dispatch, retry diagnostics,
+sibling error routing, pending work, overlapping calls and recovery with safe settings.
 
 [callbacks]: https://github.com/langchain-ai/langchainjs/blob/%40langchain/core%401.5.5/libs/langchain-core/src/callbacks/manager.ts
 [flags]: https://github.com/langchain-ai/langchainjs/blob/%40langchain/core%401.5.5/libs/langchain-core/src/utils/callbacks.ts
@@ -96,6 +110,10 @@ recovery with safe settings. Dependency versions and licences are unchanged.
 [graph-config]: https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/pregel/utils/config.ts
 [node]: https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/index.ts
 [pregel]: https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/pregel/index.ts
+[graph-call]: https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/pregel/call.ts
+[retry-policy]: https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/pregel/utils/index.ts
+[retry]: https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/pregel/retry.ts
+[runner]: https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/pregel/runner.ts
 [context]: https://github.com/langchain-ai/langsmith-javascript/blob/v0.14.6/src/lib/singletons/traceable.ts
 [client]: https://github.com/langchain-ai/langsmith-javascript/blob/v0.14.6/src/lib/client.ts
 [decision]: decisions/0019-agent-runtime.md

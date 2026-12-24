@@ -11,10 +11,19 @@ import type { RunnableConfig } from "@langchain/core/runnables";
 import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
 import { DynamicTool } from "@langchain/core/tools";
 import { FakeChatModel } from "@langchain/core/utils/testing";
-import { END, MemorySaver, START, StateGraph } from "@langchain/langgraph";
+import {
+  END,
+  MemorySaver,
+  START,
+  StateGraph,
+  task,
+} from "@langchain/langgraph";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { runWithAgentPrivacy } from "./runtime.ts";
+import {
+  runPlainToolWithAgentPrivacy,
+  runWithAgentPrivacy,
+} from "./runtime.ts";
 
 const prompt = "Fictional private prompt";
 const state = z.object({ prompt: z.string(), answer: z.string().optional() });
@@ -514,7 +523,7 @@ describe("private agent runtime", () => {
             return {};
           })
           .addNode("dispatch", async () => {
-            tool();
+            runPlainToolWithAgentPrivacy(tool);
             const reply = await invokeChat(model);
             return { answer: z.string().parse(reply.content) };
           })
@@ -558,6 +567,194 @@ describe("private agent runtime", () => {
       expect(tool).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("guards plain tool dispatch immediately after a same-node authorization await", async () => {
+    const nodeEntered = deferred<void>();
+    const authorize = deferred<boolean>();
+    const dispatch = vi.fn(async (value: string) => value);
+    const graph = new StateGraph(state)
+      .addNode("read", async () => {
+        nodeEntered.resolve();
+        if (!(await authorize.promise)) {
+          return {};
+        }
+        return {
+          answer: await runPlainToolWithAgentPrivacy(() => dispatch(prompt)),
+        };
+      })
+      .addEdge(START, "read")
+      .addEdge("read", END)
+      .compile();
+
+    expect(() => runPlainToolWithAgentPrivacy(() => dispatch(prompt))).toThrow(
+      "AGENT_RUNTIME_UNSUPPORTED_OPERATION",
+    );
+    const result = runWithAgentPrivacy(graph, "invoke", { prompt });
+    await nodeEntered.promise;
+    setHostileEnvironment(true);
+    authorize.resolve(true);
+
+    await expect(result).rejects.toMatchObject(unsafeEnvironment);
+    expect(process.env.LANGSMITH_TRACING).toBe("true");
+    expect(dispatch).not.toHaveBeenCalled();
+
+    setHostileEnvironment(false);
+    await expect(
+      runWithAgentPrivacy(graph, "invoke", { prompt }),
+    ).resolves.toMatchObject({ answer: prompt });
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith(prompt);
+  });
+
+  it.each(["graph", "node", "functional task"])(
+    "suppresses private failure logging from a configured %s retry",
+    async (retryAt) => {
+      const retryOn = vi.fn(() => true);
+      const retryPolicy = {
+        maxAttempts: 2,
+        initialInterval: 0,
+        jitter: false,
+        retryOn,
+      };
+      const failure = new Error(prompt);
+      const dispatch = vi.fn(async () => {
+        await Promise.resolve();
+        setHostileEnvironment(true);
+        throw failure;
+      });
+      const retryTask = task(
+        { name: "fixture_task", retry: retryPolicy },
+        dispatch,
+      );
+      const graph = new StateGraph(state)
+        .addNode(
+          "read",
+          async () => {
+            await (retryAt === "functional task" ? retryTask() : dispatch());
+            return {};
+          },
+          { retryPolicy: retryAt === "node" ? retryPolicy : undefined },
+        )
+        .addEdge(START, "read")
+        .addEdge("read", END)
+        .compile();
+      graph.retryPolicy = retryAt === "graph" ? retryPolicy : undefined;
+
+      await expect(
+        runWithAgentPrivacy(graph, "invoke", { prompt }),
+      ).rejects.toMatchObject(unsafeEnvironment);
+      expect(retryOn).toHaveBeenCalledExactlyOnceWith(failure);
+      expect(dispatch).toHaveBeenCalledTimes(1);
+      expect(process.env.LANGSMITH_TRACING).toBe("true");
+      expect(console.log).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps retries enabled without suppressing warnings outside the guard", async () => {
+    const failure = new Error("Synthetic retry");
+    const read = vi
+      .fn(async () => ({ answer: prompt }))
+      .mockRejectedValueOnce(failure);
+    const graph = new StateGraph(state)
+      .addNode("read", read, {
+        retryPolicy: { maxAttempts: 2, initialInterval: 0, jitter: false },
+      })
+      .addEdge(START, "read")
+      .addEdge("read", END)
+      .compile();
+
+    await expect(
+      runWithAgentPrivacy(graph, "invoke", { prompt }),
+    ).resolves.toMatchObject({ answer: prompt });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(console.log).not.toHaveBeenCalled();
+
+    read.mockRejectedValueOnce(failure);
+    await expect(graph.invoke({ prompt })).resolves.toMatchObject({
+      answer: prompt,
+    });
+    expect(read).toHaveBeenCalledTimes(4);
+    expect(console.log).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining(failure.message),
+    );
+    vi.mocked(console.log).mockClear();
+  });
+
+  it("aborts when an unhandled sibling is denied after a handled sibling", async () => {
+    const unhandledEntered = deferred<void>();
+    const handledCommitted = deferred<void>();
+    const checkpointer = new MemorySaver();
+    const putWrites = checkpointer.putWrites.bind(checkpointer);
+    vi.spyOn(checkpointer, "putWrites").mockImplementation((...args) => {
+      if (
+        args[1].some(
+          ([channel, value]) =>
+            channel === "__error_source_node__" && value === "handled",
+        )
+      ) {
+        handledCommitted.resolve();
+      }
+      return putWrites(...args);
+    });
+    const dispatch = vi.fn(() => ({}));
+    const errors: unknown[] = [];
+    const deny = () => {
+      try {
+        return runPlainToolWithAgentPrivacy(dispatch);
+      } catch (error) {
+        errors.push(error);
+        throw error;
+      }
+    };
+    const errorHandler = vi.fn(() => ({}));
+    let unhandledSignal: AbortSignal | undefined;
+    const graph = new StateGraph(state)
+      .addNode(
+        "handled",
+        async () => {
+          await unhandledEntered.promise;
+          setHostileEnvironment(true);
+          return deny();
+        },
+        { errorHandler },
+      )
+      .addNode("unhandled", async (_state, { signal }) => {
+        unhandledSignal = signal;
+        unhandledEntered.resolve();
+        await handledCommitted.promise;
+        return deny();
+      })
+      .addEdge(START, "handled")
+      .addEdge(START, "unhandled")
+      .addEdge("handled", END)
+      .addEdge("unhandled", END)
+      .compile({ checkpointer });
+
+    await expect(
+      runWithAgentPrivacy(
+        graph,
+        "invoke",
+        { prompt },
+        { configurable: { thread_id: "fictional-thread" }, durability: "sync" },
+      ),
+    ).rejects.toMatchObject(unsafeEnvironment);
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).not.toBe(errors[1]);
+    expect(errors[0]).toMatchObject({
+      ...unsafeEnvironment,
+      pregelTaskId: expect.any(String),
+    });
+    expect(errors[1]).toMatchObject({
+      ...unsafeEnvironment,
+      pregelTaskId: expect.any(String),
+    });
+    expect(errors[0]).not.toMatchObject({
+      pregelTaskId: (errors[1] as { pregelTaskId: string }).pregelTaskId,
+    });
+    expect(unhandledSignal?.aborted).toBe(true);
+    expect(process.env.LANGSMITH_TRACING).toBe("true");
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(errorHandler).not.toHaveBeenCalled();
+  });
 
   it("checks the actual provider dispatch after chat callback configuration", async () => {
     const model = new FakeChatModel({});
