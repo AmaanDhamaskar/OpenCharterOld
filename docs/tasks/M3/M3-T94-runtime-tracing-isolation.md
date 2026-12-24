@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T94-runtime-tracing-isolation |
 | Base | milestone/M3 |
 | Depends on | T52, T27 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Review T28 round 2 and exercise persistent hostile settings through later callback configuration. Keep T52 entry protections intact.
 
 - in_review — PR #311 at 474afcf. Hosted run 51569202832 passed. Independent review assigned. Verify pinned dispatch and callback internals, behavior under persistent flag changes and isolation of unrelated calls before T28 resumes.
+
+- changes_requested — Round 1 on PR #311. Same-node plain tools need an explicit dispatch check, retries can log private errors, and sibling tasks share a mutable denial error.
