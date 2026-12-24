@@ -1,0 +1,42 @@
+# M3-T91 Bind deliberate closure selections to an encrypted graph pause
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T91-closure-invocation |
+| Base | milestone/M3 |
+| Depends on | T29, T78, T80, T82 |
+| Requirements | AG-5, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Run the interactive part of T29 under T78 with a verified user selection and prove a durable pause before the route reports it.
+
+## Scope
+
+Private apps/worker/src/agent/closure, tests and docs/worker-closure.md. No HTTP registration, job consumption, package API changes or effect execution.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Connect T80 to the actual T29 graph and T27 invoker. Require the initiating live session, active grant, exact registered run and authorized displayed state. Check T39 command binding on restart. Use the same prepared request after a lost response. Hold the invocation until durable pause and release are verified. Never infer that the proposal is still pending from its submission receipt.
+- [ ] Test the compiled graph and encrypted journal with synthetic configuration, denial and restart. Include a lost proposal response, duplicate requests, substitution of the selection, run or initiating session, revocation, cancellation and inability to confirm a durable checkpoint. No model, effect, extra permission, credential persistence or client-controlled recovery path.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Split the interactive worker from the T29 graph. Keep T88 limited to reads and drafts.
