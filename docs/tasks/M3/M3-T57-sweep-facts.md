@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T57-sweep-facts |
 | Base | milestone/M3 |
 | Depends on | T31, T32, T56 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Executor assigned migration 05100. Bind paged facts to exact live sweep authority and eligible sources, including event targets.
 
 - in_review — PR #326 at 201211b. Hosted run 51615991060 passed. Independent review assigned. Verify binding, sensitive source exclusion, pinned paging and review audits. T111 through T113 cover worker and multi-target integration.
+
+- changes_requested — Round 1 on PR #326. Protect unrelated findings when an instrument cannot qualify for preview. Prove review reads stay within the exact batch.
