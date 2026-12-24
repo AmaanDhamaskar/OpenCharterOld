@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T118-assistant-source |
 | Base | milestone/M3 |
 | Depends on | T79, T86, T115 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #344 at 46a08df. Hosted run 51681621374 passed. Independent review assigned. Round 2 checks database session cutoff, exact run identity and release state before and after source access.
 
 - in_review — APPROVE. Hosted run 51681621374 passed. Round 2 approved. All four citation types require the released run, live database session and exact grant before and after lookup.
+
+- done — PR #344 squash-merged at d28f5e5. Round 2 approved. All four citation types require the released run, live database session and exact grant before and after lookup.
