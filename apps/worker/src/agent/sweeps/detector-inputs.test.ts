@@ -12,6 +12,7 @@ import {
   secondRowId,
   targetBatch,
 } from "../../../../../packages/agent/src/sweeps/integrity/integrity.fixture.ts";
+import type { TermProposalPage } from "../../documents/proposals.ts";
 import type {
   EquitySweepItem,
   SweepPage,
@@ -20,10 +21,13 @@ import {
   complianceFacts,
   decisionIds,
   encryptedReview,
+  encryptedReviewPages,
   id,
   ownedFacts,
+  reviewCompanyKeys,
 } from "./detector-inputs.fixture.ts";
 import { createSweepDetectorInputReader } from "./detector-inputs.ts";
+import { createReviewLimits } from "./review-pages.ts";
 
 const unavailable = "AGENT_INVOCATION_UNAVAILABLE";
 const reviewSource = { scope, instrument };
@@ -361,3 +365,145 @@ it("uses the exact Compliance targets and explicit civil time settings", async (
   expect(detectManualDeadlines(empty)).toEqual([]);
   expect(f.companyKeys.unwrapCompanyKey).not.toHaveBeenCalled();
 });
+
+const halfReviewByteLimit = 8 * 1024 * 1024;
+
+it("accepts 16 MiB of cumulative ciphertext and rejects one extra byte", () => {
+  const limits = createReviewLimits();
+  const ciphertext = Buffer.alloc(halfReviewByteLimit).toString("base64url");
+
+  limits.addCiphertext(ciphertext);
+  expect(() => limits.addCiphertext(ciphertext)).not.toThrow();
+  expect(() => limits.addCiphertext("AA")).toThrow();
+});
+
+it.each([0, 1])(
+  "checks the cumulative projection limit at 16 MiB plus %i bytes",
+  (extraBytes) => {
+    const limits = createReviewLimits();
+    // The JSON string adds two bytes for its quotes.
+    const page = "é".repeat((halfReviewByteLimit - 2) / 2);
+    limits.addPage(page);
+
+    const addFinalPage = () => limits.addPage(page + "x".repeat(extraBytes));
+    if (extraBytes === 0) expect(addFinalPage).not.toThrow();
+    else expect(addFinalPage).toThrow();
+  },
+);
+
+function instrumentReviews(pageSets: TermProposalPage[][]) {
+  const companyKeys = reviewCompanyKeys();
+  return pageSets.map((pages, index) => {
+    const instrument = {
+      document_id: id(100 + index * 2),
+      document_version_id: id(101 + index * 2),
+    };
+    const review = encryptedReviewPages({ scope, instrument }, pages, {
+      companyKeys,
+      decisionIdStart: 1_000 + index * 128,
+    });
+    return { instrument, ...review };
+  });
+}
+
+function batchReader(reviews: ReturnType<typeof instrumentReviews>) {
+  const facts = equityFacts();
+  const sample = facts.items[2];
+  facts.items = facts.items.slice(0, 2);
+  for (const [index, { instrument }] of reviews.entries()) {
+    const ocfId = `fictional-issuance-${instrument.document_id}`;
+    facts.items.push({
+      row: {
+        ...sample.row,
+        id: id(200 + index),
+        position: index + 3,
+        ocf_id: ocfId,
+        payload: {
+          ...sample.row.payload,
+          id: ocfId,
+          security_id: `${ocfId}-security`,
+        },
+      },
+      transaction: { ...sample.transaction!, instrument },
+    });
+  }
+
+  const f = ownedFacts(facts, reviews[0]);
+  for (const [index, { receipts }] of reviews.entries()) {
+    f.receiptsByOffset.set(index + 2, receipts);
+  }
+  return f;
+}
+
+function pagesWithReview(count: number, value = "Fictional Holder") {
+  return Array.from({ length: count }, (_, index) => ({
+    page: index + 1,
+    text: `Party: ${value}`,
+  }));
+}
+
+it(
+  "returns all 512 reviewed pages and rejects the full input at 513",
+  async () => {
+    const pages = pagesWithReview(64);
+    const reviews = instrumentReviews([
+      ...Array.from({ length: 8 }, () => pages),
+      pagesWithReview(1),
+    ]);
+    const atLimit = batchReader(reviews.slice(0, -1));
+    const input = await atLimit.readCurrent(atLimit.controller.signal);
+    expect(input).toMatchObject({
+      vaultSources: reviews.slice(0, -1).map(({ instrument }) => ({
+        versionId: instrument.document_version_id,
+        reviewPages: pages.map(({ page }) => ({ page })),
+      })),
+    });
+    const finalReview = batchReader(reviews.slice(-1));
+    await expect(
+      finalReview.readCurrent(finalReview.controller.signal),
+    ).resolves.toHaveProperty("vaultSources.0.reviewPages.0.page", 1);
+    const overLimit = batchReader(reviews);
+    await expect(
+      overLimit.readCurrent(overLimit.controller.signal),
+    ).rejects.toThrow(unavailable);
+  },
+  30_000,
+);
+
+it.each(["ciphertext bytes", "projection bytes"] as const)(
+  "rejects cumulative %s across individually readable reviews",
+  async (limit) => {
+    // Unreviewed text exercises ciphertext without inflating projections.
+    // Long confirmed values inflate every page's full decision manifest.
+    const pages =
+      limit === "ciphertext bytes"
+        ? [
+            ...pagesWithReview(1),
+            ...Array.from({ length: 16 }, (_, index) => ({
+              page: index + 2,
+              text: "界".repeat(60 * 1024),
+            })),
+          ]
+        : pagesWithReview(96, "F".repeat(256));
+    const count = limit === "ciphertext bytes" ? 6 : 2;
+    const reviews = instrumentReviews(
+      Array.from({ length: count }, () => pages),
+    );
+    const belowLimit = batchReader(reviews.slice(0, -1));
+    await expect(
+      belowLimit.readCurrent(belowLimit.controller.signal),
+    ).resolves.toHaveProperty(
+      `vaultSources.${count - 2}.reviewPages.0.page`,
+      1,
+    );
+    const finalReview = batchReader(reviews.slice(-1));
+    await expect(
+      finalReview.readCurrent(finalReview.controller.signal),
+    ).resolves.toHaveProperty("vaultSources.0.reviewPages.0.page", 1);
+    const overLimit = batchReader(reviews);
+    await expect(
+      overLimit.readCurrent(overLimit.controller.signal),
+    ).rejects.toThrow(unavailable);
+  },
+  30_000,
+);

@@ -6,7 +6,10 @@ import {
 } from "@opencharter/signing";
 import { vi } from "vitest";
 import { serializeExtractionPayloads } from "../../documents/extraction-payloads.ts";
-import { extractTermProposals } from "../../documents/proposals.ts";
+import {
+  extractTermProposals,
+  type TermProposalPage,
+} from "../../documents/proposals.ts";
 import { sealTermDecisionPayload } from "../../documents/term-decision-payloads.ts";
 import { createOwnedSweepReader } from "../invocations/sweep-facts.ts";
 import type {
@@ -37,27 +40,51 @@ type Facts = {
 
 export const decisionIds = [id(90), id(91)];
 
+type ReviewSource = { scope: Scope; instrument: Instrument };
+
+export function reviewCompanyKeys() {
+  const masterKey = generateCompanyKey();
+  vi.stubEnv("APP_ENCRYPTION_KEY", masterKey.toString("base64"));
+  masterKey.fill(0);
+  return loadMasterKey();
+}
+
 export function encryptedReview(
-  { scope, instrument }: { scope: Scope; instrument: Instrument },
+  source: ReviewSource,
   secondLine = "Valuation Cap: USD 5,000,000",
   secondAction: "dismiss" | "confirm" = "dismiss",
   firstLine = "Purchase Amount: USD 9,007,199,254,740,993.0600",
+) {
+  return encryptedReviewPages(
+    source,
+    [
+      { page: 1, text: firstLine },
+      { page: 2, text: secondLine },
+    ],
+    { dismissProposalIndex: secondAction === "dismiss" ? 1 : undefined },
+  );
+}
+
+export function encryptedReviewPages(
+  { scope, instrument }: ReviewSource,
+  pages: TermProposalPage[],
+  {
+    companyKeys = reviewCompanyKeys(),
+    decisionIdStart = 90,
+    dismissProposalIndex,
+  }: {
+    companyKeys?: ReturnType<typeof loadMasterKey>;
+    decisionIdStart?: number;
+    dismissProposalIndex?: number;
+  } = {},
 ) {
   const source = {
     companyId: scope.companyId,
     documentId: instrument.document_id,
     versionId: instrument.document_version_id,
   };
-  const masterKey = generateCompanyKey();
   const key = generateCompanyKey();
-  vi.stubEnv("APP_ENCRYPTION_KEY", masterKey.toString("base64"));
-  masterKey.fill(0);
-  const companyKeys = loadMasterKey();
   const wrappedKey = companyKeys.wrapCompanyKey(source.companyId, key);
-  const pages = [
-    { page: 1, text: firstLine },
-    { page: 2, text: secondLine },
-  ];
   const proposals = extractTermProposals(pages);
   const dbScope = {
     company_id: scope.companyId,
@@ -75,11 +102,13 @@ export function encryptedReview(
     wrapped_key: wrappedKey,
     encrypted_payload: sealDocumentPayload(key, { ...source, purpose }, bytes),
   });
-  const decision = (proposalIndex: number, action: "confirm" | "dismiss") => {
+  const decision = (proposalIndex: number) => {
+    const action =
+      proposalIndex === dismissProposalIndex ? "dismiss" : "confirm";
     const context = {
       ...source,
       purpose: "decision",
-      decisionId: decisionIds[proposalIndex],
+      decisionId: id(decisionIdStart + proposalIndex),
       actorId: id(92),
       proposalIndex,
       action,
@@ -113,7 +142,7 @@ export function encryptedReview(
         decisions: {
           ...dbScope,
           wrapped_key: wrappedKey,
-          decisions: [decision(0, "confirm"), decision(1, secondAction)],
+          decisions: proposals.map((_, index) => decision(index)),
         },
       },
     };
@@ -191,6 +220,7 @@ export function ownedFacts(
   };
   const calls: SweepFactCall[] = [];
   const receipts: Partial<Record<Material, unknown>> = { ...review?.receipts };
+  const receiptsByOffset = new Map<number, typeof receipts>();
   const companyBuffers: Buffer[] = [];
   let pin: string | undefined;
 
@@ -199,9 +229,9 @@ export function ownedFacts(
     async exchange(call) {
       calls.push(call);
       if (call.operation === "readSweepReview") {
-        const { p_material } = call.args;
+        const { p_material, p_offset } = call.args;
         state.afterReview(p_material);
-        return receipts[p_material];
+        return (receiptsByOffset.get(p_offset) ?? receipts)[p_material];
       }
       const { p_offset: offset, p_limit: limit } = call.args;
       const end = offset + limit;
@@ -265,6 +295,7 @@ export function ownedFacts(
     binding,
     controller,
     receipts,
+    receiptsByOffset,
     calls,
     state,
   };
