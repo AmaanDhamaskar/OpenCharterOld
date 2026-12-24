@@ -176,7 +176,15 @@ const vaultResult = released(
     kind: "vault_answer",
     vault: {
       original: [
-        { documentId, versionId, page: 17, start: 2, end: 4, title, quote: "🦉" },
+        {
+          documentId,
+          versionId,
+          page: 17,
+          start: 2,
+          end: 4,
+          title,
+          quote: "🦉",
+        },
       ],
       reviewed: [],
     },
@@ -383,9 +391,7 @@ it("opens the exact UTF-16 passage through audited review", async () => {
     currentOnly: true,
   });
   for (const forged of [{ page: 16 }, { start: 3 }, { end: 3 }, { end: 1 }]) {
-    await expect(
-      open(vaultResult, { ...span, ...forged }),
-    ).resolves.toBeNull();
+    await expect(open(vaultResult, { ...span, ...forged })).resolves.toBeNull();
   }
   expect(mocks.review).toHaveBeenCalledTimes(1);
 
@@ -398,12 +404,10 @@ it("opens the exact UTF-16 passage through audited review", async () => {
     mocks.review.mockResolvedValueOnce({ ...page, ...mismatch });
     await expect(open(vaultResult, span)).resolves.toBeNull();
   }
-  mocks.version
-    .mockResolvedValueOnce(currentVersion)
-    .mockResolvedValueOnce({
-      ...currentVersion,
-      document: { ...currentVersion.document, head: { id: id(91) } },
-    });
+  mocks.version.mockResolvedValueOnce(currentVersion).mockResolvedValueOnce({
+    ...currentVersion,
+    document: { ...currentVersion.document, head: { id: id(91) } },
+  });
   await expect(open(vaultResult, span)).resolves.toBeNull();
 });
 

@@ -1,7 +1,10 @@
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { AssistantResults } from "../../../apps/web/components/agent/results";
-import { AssistantSourceViewer } from "../../../apps/web/components/agent/source";
+import {
+  AssistantSourceViewer,
+  useOpenAssistantCitation,
+} from "../../../apps/web/components/agent/source";
 import "./fixtures.css";
 
 const id = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
@@ -20,6 +23,11 @@ const result = {
   kind: "vault_answer",
   vault: { original: [original], reviewed: [] },
 };
+
+function Results() {
+  const openCitation = useOpenAssistantCitation();
+  return <AssistantResults result={result} onOpenCitation={openCitation} />;
+}
 
 function Fixture() {
   const [context, setContext] = React.useState(0);
@@ -57,9 +65,7 @@ function Fixture() {
         contextKey={String(context)}
         loadSource={loadSource}
       >
-        {(openCitation) => (
-          <AssistantResults result={result} onOpenCitation={openCitation} />
-        )}
+        <Results />
       </AssistantSourceViewer>
     </main>
   );

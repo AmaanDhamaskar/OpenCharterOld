@@ -16,7 +16,8 @@ const ocfId = z
     (value) =>
       value.length > 0 &&
       value.length <= 256 &&
-      !/[\0\uD800-\uDFFF]/u.test(value),
+      !value.includes("\0") &&
+      !/[\uD800-\uDFFF]/u.test(value),
   );
 const version = { documentId: id, versionId: id };
 
@@ -105,6 +106,7 @@ export function citesObligation(
         result.obligationRevision === revision
     : result.kind === "obligations_answer" &&
         result.obligations.some(
-          (row) => row.obligationId === obligationId && row.revision === revision,
+          (row) =>
+            row.obligationId === obligationId && row.revision === revision,
         );
 }

@@ -1,7 +1,14 @@
 "use client";
 
 import { Button, Dialog } from "@opencharter/ui";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type {
   AssistantSource,
   LoadAssistantSource,
@@ -13,8 +20,14 @@ import styles from "./source.module.css";
 type Props = {
   contextKey: string;
   loadSource: LoadAssistantSource;
-  children: (openCitation: OpenCitation) => ReactNode;
+  children: ReactNode;
 };
+
+const CitationContext = createContext<OpenCitation | undefined>(undefined);
+
+export function useOpenAssistantCitation() {
+  return useContext(CitationContext);
+}
 
 type View =
   | { status: "loading" }
@@ -72,8 +85,8 @@ function SourceInteraction({
   }
 
   return (
-    <>
-      {children(openCitation)}
+    <CitationContext.Provider value={openCitation}>
+      {children}
       <Dialog
         open={view !== null}
         onOpenChange={(open) => {
@@ -97,7 +110,7 @@ function SourceInteraction({
           <Button onClick={close}>Back to assistant</Button>
         </div>
       </Dialog>
-    </>
+    </CitationContext.Provider>
   );
 }
 
@@ -169,7 +182,9 @@ function SourceRecord({ source }: { source: AssistantSource }) {
             {source.kind === "document_span" && (
               <>
                 <dt>Page {source.page}</dt>
-                <dd>UTF-16 offsets {source.start}–{source.end}</dd>
+                <dd>
+                  UTF-16 offsets {source.start}–{source.end}
+                </dd>
               </>
             )}
           </dl>

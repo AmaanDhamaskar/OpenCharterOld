@@ -1,8 +1,9 @@
 # Open an assistant source
 
 T43 can wrap the panel with `AssistantSourceViewer` from
-`apps/web/components/agent/source` and pass the render callback's
-`openCitation` to the panel's `onOpenCitation`. Give the viewer a new
+`apps/web/components/agent/source` and pass
+`useOpenAssistantCitation()` from a descendant to the panel's
+`onOpenCitation`. Give the viewer a new
 `contextKey` when the authorized workspace, session or released result
 changes. The key controls only local component state. Closing the dialog
 returns keyboard focus to the citation. Closing or changing context
