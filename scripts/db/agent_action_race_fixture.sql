@@ -7,7 +7,7 @@ create view action_race.cases with (security_invoker = true) as
 select a.company_id, fixture.name, a.obligation_id, a.run_id, a.id as action_id,
   r.id as review_id, d.id as decision_id
 from (values ('repeat'), ('human'), ('rejected'), ('expiry'), ('revoked'),
-  ('finish-owner'), ('decision-first'), ('finish-first')) as fixture(name)
+  ('finish-owner'), ('decision-first'), ('finish-first'), ('inbox')) as fixture(name)
 join opencharter_private.agent_actions as a
   on a.company_id = md5('tenant')::uuid and a.obligation_id = md5(fixture.name || '-obligation')::uuid
 join opencharter_private.agent_action_reviews as r
@@ -128,7 +128,7 @@ begin
     review_id := (public.review_agent_action(tenant, approver, md5('admin-grant')::uuid, grant_version,
       action_id) ->> 'review_id')::uuid;
     reset role;
-    if p_name not in ('rejected', 'decision-first', 'finish-first') then
+    if p_name not in ('rejected', 'decision-first', 'finish-first', 'inbox') then
       perform action_race.decide(action_id, review_id, 'approve');
     end if;
   end if;
