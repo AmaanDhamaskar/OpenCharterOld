@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Migration 04660 assigned. Bind both scheduled job kinds to T71 enrollment versions before dispatch. Verify paused and superseded work cannot use the T30 lease or T77 invocation.
 
 - in_review — PR #300 at 003b08a. Hosted run 51539551073 passed. Independent review assigned. Migration 04660 adds immutable schedule bindings for dispatch through settlement. All checks passed after an image registry rate limit.
+
+- in_review — APPROVE. Hosted run 51539551073 passed. Round 1 approved. Migration 04660 pins T71 schedule versions on sweep runs. Claims prefer eligible jobs. Pause and reschedule invalidate old jobs, leases and invocations.
