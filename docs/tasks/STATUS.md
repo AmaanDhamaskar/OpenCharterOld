@@ -413,6 +413,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T114](M3/M3-T114-proposal-confirmation.md) | Verify the initiating user’s exact pending proposal | done | `task/M3-T114-proposal-confirmation` | 2 | PR #336 squash-merged at 49c9e70. Round 2 approved. Migration 05160 supports original proposer confirmation with full timestamp precision. Verified expiry during reads and independently matched role denials. |
 | [M3-T115](M3/M3-T115-assistant-evidence.md) | Verify selected resources and final evidence on the web server | in_review | `task/M3-T115-assistant-evidence` | 3 | PR #338 at c6f6dfc. Hosted run 51667898474 passed. Independent review assigned. Round 4 checks production commit-only gateway verification and rollback denial before key unwrap for each audited read. |
 | [M3-T116](M3/M3-T116-run-registration-check.md) | Confirm the original interactive request without creating a run | done | `task/M3-T116-run-registration-check` | 1 | PR #334 squash-merged at 327b555. Round 1 approved. Migration 05155 verifies both IDs under the initiating session and live grant. Registry, invocation and journal write guards passed. |
+| [M3-T117](M3/M3-T117-verify-job-claim.md) | Verify the complete claim against a live job lease | todo | `task/M3-T117-verify-job-claim` | 0 | T58 review identified that T77 verifies active ownership but its public receipt omits the decision job attempt. A separately checked claim avoids a breaking change to T77. |
 
 ## Local verification environment
 
