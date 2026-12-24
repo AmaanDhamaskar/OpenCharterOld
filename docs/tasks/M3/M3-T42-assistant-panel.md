@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T42-assistant-panel |
 | Base | milestone/M3 |
 | Depends on | T39, T79, T86 |
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T86. Use T86 for final rendering. Include a deterministic test cancelling after the decoder has buffered a final frame while waiting for EOF, as suggested by the T79 reviewer. Keep live context and focus checks in T42.
 
 - in_progress — Use T79 and T86 with injected transport for the explicit workspace, T39 command and optional Compliance selection. Test cancellation while waiting for EOF, stale contexts, accessible controls and focus. T43 owns shell and navigation.
+
+- in_review — PR #342 at 2fb8f80. Hosted run 51673348913 passed. Independent review assigned. Round 1 verifies selection, confirmation, T79 cancellation before EOF, context changes, accessibility and retry behavior.
