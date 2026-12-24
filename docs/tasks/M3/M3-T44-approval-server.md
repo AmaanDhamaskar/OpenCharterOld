@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #313. Queue fix 1 after T100. T76 omits historical proposal and replacement evidence needed to verify an exact committed edit.
 
 - changes_requested — Fix 1 queued. Integrated T100 and T96 at 9a788dd with the task diff unchanged. Verify the entire T14 review and edit binding using the new 04820 receipt on all outcome paths.
+
+- changes_requested — Fix 1 assigned at 9a788dd. Use T100 read_agent_action_receipt. Verify every submitted T14 field and replacement evidence on all decision and recovery paths, even after replacement rejection or expiry. Do not rely on the pending list for historical receipt identity.
