@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T80-closure-proposer |
 | Base | milestone/M3 |
 | Depends on | T02, T12, T13, T17 |
@@ -61,3 +61,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #294 at 2310c5e. Round 2 reviewer assigned to verify duplicate-aware JWT handling and actual evidence denial.
 
 - in_review — APPROVE. Hosted run 51520725785 passed. Round 2 approved. Confirmed exact T13 receipt on independent connections. Fractional metadata is allowed, ambiguous identity and evidence denial stop submission. T77 verifies the original session.
+
+- done — PR #294 squash-merged at 4d02754. Round 2 approved. Confirmed exact T13 receipt on independent connections. Fractional metadata is allowed, ambiguous identity and evidence denial stop submission. T77 verifies the original session.
