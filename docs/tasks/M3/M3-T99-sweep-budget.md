@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T99-sweep-budget |
 | Base | milestone/M3 |
 | Depends on | T18, T22, T56, T62, T78, T98, T102, T110 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Wait for T98 changes to the same T78 transport. Pin the T110 drafting settings and operation ID throughout reservation, dispatch and settlement.
 
 - in_progress — Bind T110 preparation to T56 through T78. Verify exact sweep authority and shared spend controls through settlement.
+
+- in_review — PR #333 at 913afee. Hosted run 51637393115 passed. Independent review assigned. Check exact T78 ownership, private T56 billing, T110 settings, one provider dispatch and durable settlement. T112 and T58 will supply verified T57 data.
