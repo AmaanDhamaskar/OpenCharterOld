@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #292 at f31f2a7. Hosted run 49724206256 passed. Independent review assigned. Verify lease binding, committed execution and lost-response recovery.
 
 - in_review — PR #292 at f31f2a7. CI passed. Round 1 verdict not recovered. Fresh review queued.
+
+- in_review — PR #292 at f31f2a7. Fresh reviewer assigned to resume round 1 after session interruption. CI passed, no verdict recovered.
