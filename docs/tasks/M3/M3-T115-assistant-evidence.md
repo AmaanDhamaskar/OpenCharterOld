@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T115-assistant-evidence |
 | Base | milestone/M3 |
 | Depends on | T39, T79, T82, T88, T91, T114 |
@@ -62,3 +62,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 3 on PR #338. Current-only reads use the general Vault client without T64 gateway verification.
 
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I verified the complete PR #338 diff through 0f42465 and the default RPC wiring in worker-vault.ts. General Vault reads can accept rolled-back audits. Reassign the current-only reader including apps/worker/src/worker-vault.ts, documents/term-review.ts and focused reuse of T64. Preserve earlier fixes.
+
+- in_review — PR #338 at c6f6dfc. Hosted run 51667898474 passed. Independent review assigned. Round 4 checks production commit-only gateway verification and rollback denial before key unwrap for each audited read.
