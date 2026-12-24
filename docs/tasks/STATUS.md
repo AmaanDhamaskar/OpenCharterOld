@@ -405,6 +405,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T106](M3/M3-T106-history-worker.md) | Verify current resource access before releasing interactive history | todo | `task/M3-T106-history-worker` | 0 | Separate T50 worker authorization and audit from browser integration. |
 | [M3-T107](M3/M3-T107-decision-settlement.md) | Atomically release and settle an intermediate decision job | todo | `task/M3-T107-decision-settlement` | 0 | Separate T77 release and T30 completion let a sibling acquire between commits. Both workers can observe remaining work, then leave a running run with no jobs. Serialize the two operations. |
 | [M3-T108](M3/M3-T108-decision-owner.md) | Bind decision lineage and atomic settlement to the live worker owner | todo | `task/M3-T108-decision-owner` | 0 | Keep the new leased decision operations in the guard so T92 can work entirely with verified data. |
+| [M3-T109](M3/M3-T109-sweep-metering-races.md) | Race sweep and interactive reservations against one monthly budget | todo | `task/M3-T109-sweep-metering-races` | 0 | T56 tests mixed accounting in rollback fixtures. The concurrent T10 CI harness stops at 04250, before the shared metering routines. |
 
 ## Local verification environment
 
