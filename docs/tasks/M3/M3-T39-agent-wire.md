@@ -101,3 +101,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Rewritten task assigned at f0c2935. Preserve stored titles and verify the T24 producer boundaries on PR #276.
 
 - in_review — PR #276 at 035098c. Hosted run 51514838448 passed. Independent review queued for the next slot. Round 9 verifies verbatim stored titles with the real T24 producer.
+
+- in_review — PR #276 at 035098c. Independent review assigned for round 9, covering verbatim stored titles in answers and drafts.
