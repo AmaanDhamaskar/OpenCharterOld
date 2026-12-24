@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #327 at 9e5f14a. Hosted run 51621155854 passed. Independent review assigned. Round 2 covers event and ciphertext capacity, sealed retries and monotonic checks including post-cleanup deadlines.
 
 - changes_requested — Round 2 on PR #327. The operation can time out or the caller can cancel during cleanup while the owner remains live.
+
+- changes_requested — Fix 2 assigned at 9e5f14a. Recheck operation timeout, cancellation and owner at release. Prove withheld plaintext is zeroed in both cases and preserve prior coverage.
