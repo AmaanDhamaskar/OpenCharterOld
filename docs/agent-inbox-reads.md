@@ -1,0 +1,57 @@
+# Agent approvals inbox and decision receipts
+
+Migration 04652 adds two RPCs for the T44 approvals server. Use the verified administrator's
+Supabase access token, company ID, actor ID and exact membership ID and version. Preserve the
+membership timestamp as a string with its full microsecond precision. Both calls check the
+current account, session, admin grant and Compliance access. They read proposal metadata and
+existing receipts under those checks. [Human decisions](agent-decisions.md)
+
+## Pending actions
+
+Call `list_pending_agent_actions` with `p_limit` between 1 and 50. The default is 25. The
+first call omits the cursor. For the next page pass the last row's exact `proposed_at` and
+`action_id` as `p_before_proposed_at` and `p_before_action_id`. The cursor is exclusive.
+Results are ordered newest first by timestamp and action ID. A short page ends the scan.
+Each page uses a fresh snapshot, so intervening decisions and expiry can remove entries.
+
+A row describes an undecided action within its validity window, on a queued, running or
+succeeded run. It refers to the current open manual obligation revision and the exact
+evidence version of a nonprivileged Compliance document in that company. The original
+evidence remains eligible when a newer version is added. The row contains the company,
+action, originating run and proposer IDs, effect, obligation ID and revision, evidence IDs
+and proposal and expiry times. Use the existing authorized resource readers for display
+details. An administrator opens a separate `review_agent_action` before deciding an action.
+
+## Recover an exact outcome
+
+Call `read_agent_action_outcome` in a fresh request after an uncertain decision response.
+Pass the original `p_action_id` and `p_review_id` with the same actor, session and exact
+grant used for review. Pass `p_decision_id` when known. When the decision response was lost,
+omit that ID to find the decision made by the same actor on that exact review. Check the
+returned company, action, review, reviewer, decision and expected choice before using a
+receipt. The call requires live access to the original evidence.
+
+| Status        | Meaning                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pending`     | The exact review exists and no decision has committed. The action is currently eligible for review.                      |
+| `approved`    | The exact approval has committed and the action is still eligible. The worker independently authorizes execution.        |
+| `executed`    | An execution receipt has committed for the exact approval. The response includes its ID and time.                        |
+| `rejected`    | A rejection has committed for the exact review.                                                                          |
+| `edited`      | The original action has a committed edit. The response includes the linked replacement ID when its evidence is eligible. |
+| `expired`     | The action window has elapsed without execution. A committed approval, if any, remains in the response.                  |
+| `unavailable` | The run or obligation revision has changed. The response retains a matching committed approval when present.             |
+
+A missing or mismatched review, supplied decision ID or evidence pair returns `P0002`. A
+decision rolled back before commit leaves the review and a null decision on lookup by review.
+A stale grant, inactive account or expired session returns `42501`. An edit's replacement
+has its own action, review and decision IDs. Use those IDs for its independent outcome lookup.
+
+The RPCs return IDs and timestamps without session IDs, lease tokens or document content.
+The read path acquires the existing authority locks and leaves proposals, journals, queue jobs
+and obligations untouched. Approval and execution remain in the existing guarded routines.
+[T14 and T68](agent-decision-jobs.md) · [T77](agent-invocations.md)
+
+The migration uses existing configuration and adds no dependencies. The repository is licensed
+AGPL-3.0-or-later. Run the rollback suite with `pnpm test:db` on isolated Supabase.
+[Migration](../supabase/migrations/20261201004652_agent_inbox_reads.sql) ·
+[Database tests](../supabase/tests/agent_inbox_reads.sql)
