@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T27-checkpoint-saver |
 | Base | milestone/M3 |
 | Depends on | T01, T17, T52, T60, T66, T74 |
@@ -71,3 +71,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 2 on PR #295. Fix 2 queued. The initial input can fit the byte limit while its checkpoint exceeds it. Account for all record bounds before acquiring ownership.
 
 - changes_requested — Fix 2 assigned at 47f7c94. Validate the full initial checkpoint’s byte, depth and node bounds before ownership. Cover the reported near-limit case, valid bounded input and guard against callback or graph invocation on denial. Retain all restart and decision tests.
+
+- in_review — PR #295 at 035d196. Hosted run 51523812904 passed. Independent review assigned. Round 3 checks full initial record limits before dispatch.
