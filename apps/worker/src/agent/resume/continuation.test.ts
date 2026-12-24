@@ -26,6 +26,13 @@ it("waits for a durable pause and recovers a committed execution with a missing 
   expect(f.events).toEqual([]);
 
   await f.pause();
+  const interrupt = f.events.pop();
+  if (!interrupt) throw new Error("Expected an interrupt");
+  expect(f.plaintext().join("")).not.toContain('["__interrupt__",');
+  await expect(f.run(job.claim)).resolves.toEqual({ settlement: "released" });
+  expect(f.requests).not.toContain(executeRpc);
+  expect(f.settlements).toEqual([]);
+  f.events.push(interrupt);
   f.state.dropExecutionReply = true;
   await expect(f.run(job.claim)).rejects.toThrow(unavailable);
   expect(f.executions).toEqual([f.proposal.action_id]);
@@ -78,7 +85,9 @@ it.each(["rejected", "expired"] as const)(
     const f = await continuationFixture(cleanups);
     await f.pause();
     const job = f.job(status);
-    await expect(f.run(job.claim)).resolves.toEqual({ settlement: "succeeded" });
+    await expect(f.run(job.claim)).resolves.toEqual({
+      settlement: "succeeded",
+    });
     expect(f.requests).not.toContain(executeRpc);
     expect(f.plaintext().join("")).toContain(`"status":"${status}"`);
     expect(f.settlements).toHaveLength(1);

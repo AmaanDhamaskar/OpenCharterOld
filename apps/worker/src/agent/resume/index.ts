@@ -48,7 +48,9 @@ function verifyOutcome(
   approvalWindow?: { proposed_at: string; expires_at: string },
 ) {
   const { receipt, ...decision } =
-    outcome.status === "executed" ? outcome : { ...outcome, receipt: undefined };
+    outcome.status === "executed"
+      ? outcome
+      : { ...outcome, receipt: undefined };
   if (!isDeepStrictEqual(decision, lineage.decision)) unavailable();
   if (
     receipt &&
@@ -110,7 +112,11 @@ export function createWorkerDecisionContinuation({
           const history = await readHistory();
           if (!history) return { result: undefined };
           const isRoot = lineage.decision.action_id === lineage.root.action_id;
-          if (!isRoot && history.outcome && history.outcome.status !== "edited") {
+          if (
+            !isRoot &&
+            history.outcome &&
+            history.outcome.status !== "edited"
+          ) {
             unavailable();
           }
           const replacement = await readReplacementHistory(
@@ -217,10 +223,8 @@ export function createWorkerDecisionContinuation({
           const current = await refresh();
           verifyOutcome(durable, current, isRoot ? current.root : undefined);
           if (durable.status === "executed") {
-            const independentlyConfirmed = confirmed ?? (await confirmExecution());
-            if (!isDeepStrictEqual(durable, independentlyConfirmed)) {
-              unavailable();
-            }
+            const execution = confirmed ?? (await confirmExecution());
+            if (!isDeepStrictEqual(durable, execution)) unavailable();
           }
           // Only the latest T108 lineage can select atomic job settlement.
           return { result: undefined, durableLineage: latest };
