@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Migration 04655 assigned after T76. Verify administrative enrollment, cadence and invalidation under the exact current grant. Keep dispatch in T31.
 
 - in_review — PR #298 at 1a1dfcb. Hosted run 51534946715 passed. Independent review assigned. Migration 04655 supports admin-approved enrollment, pause and reschedule. T83 now covers job authorization before T31 tick dispatch.
+
+- in_review — APPROVE. Hosted run 51534946715 passed. Round 1 approved. Migration 04655 protects opt-in Equity and Compliance schedules. Admin approval and the exact version are required for enrollment, pause and cadence changes from 1 to 10,080 minutes.
