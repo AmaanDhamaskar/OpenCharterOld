@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T28-assistant-graph |
 | Base | milestone/M3 |
 | Depends on | T05, T22, T23, T24, T25, T27, T52, T81 |
@@ -70,3 +70,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 3 on PR #306. Verified a restart gap after final checkpoint commit and before owner settlement.
 
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I read the graph and T27 invoker. Existing start and recover both deny this state. Reassign PR #306 at cde75ce with a narrow opt-in T27 path that preserves existing callers. T88 owns production wiring.
+
+- in_review — PR #306 at 8fa42ac. Hosted run 51583039925 passed. Independent review assigned. Round 4 checks recovery across final checkpoint commit before settlement using real T27, T28 and T78. T96 addresses two more five-second timeouts on this head.
