@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
+import { loadMasterKey } from "@opencharter/signing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { requestModelJson } from "../../../../../packages/agent/src/models/transport/index.ts";
 import {
@@ -10,6 +11,8 @@ import {
 } from "../../../../../packages/agent/src/sweeps/graphs/explanation.ts";
 import { invocationDatabase } from "../invocations/fixture.ts";
 import { createAgentInvocationGuard } from "../invocations/index.ts";
+import { createAgentJobAdapters } from "../jobs/index.ts";
+import type { AgentJournalRow } from "../journal/schema.ts";
 import { createWorkerSweepExplainer } from "./index.ts";
 
 vi.mock("../../../../../packages/agent/src/models/transport/index.ts");
@@ -129,8 +132,14 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
     settlementFailure: false,
     reply: respond,
     factsReply: respond,
+    completeFacts: false,
+    journalAppend: (_row: AgentJournalRow): "commit" | "lost" | "drop" =>
+      "commit",
   };
 
+  const rows: AgentJournalRow[] = [];
+  const journalAppends: AgentJournalRow[] = [];
+  const revision = "a".repeat(64);
   const server = createServer(async (request, response) => {
     if (request.url === "/auth/v1/user") {
       auth();
@@ -185,8 +194,9 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
       factReads.push(args);
       if (
         args.p_offset !== 0 ||
-        args.p_limit !== 1 ||
-        args.p_expected_revision !== null ||
+        (args.p_limit !== 1 && !(hooks.completeFacts && args.p_limit === 50)) ||
+        (args.p_expected_revision !== null &&
+          !(hooks.completeFacts && args.p_expected_revision === revision)) ||
         Object.keys(args).length !== 9
       ) {
         response.writeHead(400).end();
@@ -195,7 +205,7 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
       const equity = kind === "record_integrity_sweep";
       hooks.factsReply(response, {
         ...binding(activeAttempt),
-        revision: "a".repeat(64),
+        revision,
         ledger_revision: equity ? "9007199254740993" : null,
         targets: null,
         offset: 0,
@@ -238,6 +248,67 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
               },
             ],
       });
+      return;
+    }
+    if (operation === "read_agent_job_manifest") {
+      const after = Number(args.p_after_sequence);
+      const through = Number(args.p_through_sequence ?? rows.length);
+      const end = Math.min(through, after + Number(args.p_limit));
+      respond(response, [
+        {
+          company_id: company,
+          run_id: run,
+          run_status: "running",
+          committed_last_sequence: rows.length,
+          through_sequence: through,
+          next_after_sequence: end < through ? end : null,
+          entries: rows
+            .slice(after, end)
+            .map(({ sequence, payload_id, purpose }) => ({
+              sequence,
+              payload_id,
+              purpose,
+            })),
+        },
+      ]);
+      return;
+    }
+    if (operation === "read_agent_job_events") {
+      const after = Number(args.p_after_sequence);
+      response
+        .writeHead(200, { "Content-Type": "application/json" })
+        .end(JSON.stringify(rows.slice(after, after + Number(args.p_limit))));
+      return;
+    }
+    if (operation === "append_agent_job_event") {
+      const receipt = {
+        company_id: company,
+        run_id: run,
+        actor_id: actor,
+        sequence: args.p_sequence as number,
+        payload_id: args.p_payload_id as string,
+        created_at: membershipVersion + "Z",
+        purpose: args.p_purpose as AgentJournalRow["purpose"],
+      };
+      const row = { ...receipt, envelope: args.p_envelope as string };
+      journalAppends.push(row);
+      const existing = rows[row.sequence - 1];
+      if (
+        existing
+          ? JSON.stringify(existing) !== JSON.stringify(row)
+          : row.sequence !== rows.length + 1
+      ) {
+        response.writeHead(409).end();
+        return;
+      }
+      const mode = hooks.journalAppend(row);
+      if (mode === "drop") {
+        response.destroy();
+        return;
+      }
+      if (!existing) rows.push(row);
+      if (mode === "lost") response.destroy();
+      else respond(response, [receipt]);
       return;
     }
     if (
@@ -430,6 +501,27 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
     exchanges,
     factReads,
     guard,
+    journalAppends,
+    rows,
+    newJobAdapters() {
+      hooks.completeFacts = true;
+      vi.stubEnv("APP_ENCRYPTION_KEY", Buffer.alloc(32, 1).toString("base64"));
+      const companyKeys = loadMasterKey();
+      const key = Buffer.alloc(32, 2);
+      const wrapped = companyKeys.wrapCompanyKey(company, key);
+      key.fill(0);
+      return createAgentJobAdapters({
+        guard: createAgentInvocationGuard(env)!,
+        env,
+        journal: {
+          companyKeys,
+          async readWrappedCompanyKey(companyId) {
+            expect(companyId).toBe(company);
+            return wrapped;
+          },
+        },
+      });
+    },
     hooks,
     invocation: invocation.state,
     lease,
@@ -1041,4 +1133,177 @@ it("repeats an exact settlement after a lost acknowledgement", async () => {
   expect(f.eventLog).toEqual([reserve, reserve, settle, settle, reserve]);
   expect(f.exchanges[2]).toEqual(f.exchanges[3]);
   expect(provider).toHaveBeenCalledOnce();
+});
+
+type BindSweepOperations = Parameters<
+  ReturnType<typeof createAgentJobAdapters>["runSweep"]
+>[2];
+
+function sweepOperations() {
+  const durable = new Map<string, unknown>();
+  const file = vi.fn();
+  const bind = ({
+    binding,
+    facts,
+  }: Parameters<BindSweepOperations>[0]): Awaited<
+    ReturnType<BindSweepOperations>
+  > => ({
+    async readCurrent(signal) {
+      await facts.recheck(signal);
+      return {
+        companyId: binding.companyId,
+        now: "2026-11-30T12:00:00Z",
+        timeZone: "UTC",
+        leadDays: 2,
+        occurrences: facts.snapshot.items,
+      };
+    },
+    async preview() {
+      return "new";
+    },
+    async file(fact, filingId) {
+      file(filingId);
+      const receipt = {
+        company_id: binding.companyId,
+        run_id: binding.runId,
+        job_id: binding.jobId,
+        attempt: binding.attempt,
+        filing_id: filingId,
+        finding_id: randomUUID(),
+        version: 1,
+        workspace: fact.workspace,
+        fact_key: fact.fact_key,
+        fact_version: fact.fact_version,
+        severity: "medium",
+      };
+      durable.set(filingId, receipt);
+      return receipt;
+    },
+    async readReceipt(_fact, filingId) {
+      return durable.get(filingId) ?? null;
+    },
+  });
+  return { bind, file };
+}
+
+it("reclaims encrypted history and confirms a lost recovery output reply", async () => {
+  const f = await fixture("compliance_sweep");
+  const operations = sweepOperations();
+  provider.mockImplementation(async () => f.model());
+  // Stop after durable explanation and before filing. The next attempt reads
+  // the checkpoint under a new lease and confirms its own committed receipt.
+  const fail = vi.fn(async () => {
+    throw new Error("Synthetic filing outage");
+  });
+  await expect(
+    f.newJobAdapters().runSweep(f.lease(), f.signal, (context) => ({
+      ...operations.bind(context),
+      file: fail,
+    })),
+  ).rejects.toThrow("SWEEP_GRAPH_UNAVAILABLE");
+  expect(fail).toHaveBeenCalledTimes(1);
+  expect(f.rows.some((row) => row.purpose === "checkpoint")).toBe(true);
+  expect(f.invocation.terminal).toBeUndefined();
+
+  f.hooks.journalAppend = (row) =>
+    row.purpose === "output" ? "lost" : "commit";
+  const claim = f.lease(2);
+  const result = await f
+    .newJobAdapters()
+    .runSweep(claim, f.signal, operations.bind);
+  expect(result.filings).toEqual([
+    {
+      factKey: expect.any(String),
+      filingId: operations.file.mock.calls[0][0],
+      explanation: { ...f.result, source: "model" },
+    },
+  ]);
+  expect(f.invocation.terminal).toBe("succeeded");
+  expect(operations.file).toHaveBeenCalledTimes(1);
+  expect(provider).toHaveBeenCalledTimes(1);
+  expect(f.auth).not.toHaveBeenCalled();
+  const output = f.rows.filter((row) => row.purpose === "output");
+  expect(output).toHaveLength(1);
+  expect(f.journalAppends.filter((row) => row.purpose === "output")).toEqual(
+    output,
+  );
+  expect(output[0].sequence).toBe(f.rows.length);
+  const persisted = JSON.stringify(f.rows);
+  for (const value of [
+    f.result.summary,
+    factText,
+    providerKey,
+    claim.lease_token,
+  ]) {
+    expect(persisted).not.toContain(value);
+  }
+}, 20_000);
+
+it("never dispatches a second provider attempt after an ambiguous checkpoint write", async () => {
+  const f = await fixture("compliance_sweep");
+  const operations = sweepOperations();
+  provider.mockImplementation(async () => {
+    f.hooks.journalAppend = () => "drop";
+    return f.model();
+  });
+  await expect(
+    f.newJobAdapters().runSweep(f.lease(), f.signal, operations.bind),
+  ).rejects.toThrow();
+  expect(f.durable.size).toBe(1);
+  expect(f.invocation.terminal).toBeUndefined();
+  expect(provider).toHaveBeenCalledTimes(1);
+
+  f.hooks.journalAppend = () => "commit";
+  const recovered = await f
+    .newJobAdapters()
+    .runSweep(f.lease(2), f.signal, operations.bind);
+  expect(recovered.filings[0].explanation?.source).toBe("fallback");
+  expect(f.invocation.terminal).toBe("succeeded");
+  expect(provider).toHaveBeenCalledTimes(1);
+  const reservations = f.exchanges.filter(({ operation }) => operation === reserve);
+  expect(reservations.length).toBeGreaterThan(3);
+  expect(new Set(reservations.map(({ args }) => args.p_call_id)).size).toBe(1);
+}, 20_000);
+
+it.each([
+  "wrong tenant",
+  "forged lease",
+  "substituted facts",
+  "rolled back facts",
+  "caller cancellation",
+  "revoked grant",
+  "expired lease",
+] as const)("withholds graph dispatch after %s", async (failure) => {
+  const f = await fixture("compliance_sweep");
+  const claim = f.lease();
+  const driver = f.newJobAdapters();
+  const controller = new AbortController();
+  if (failure === "substituted facts") {
+    f.hooks.factsReply = (response, value) =>
+      respond(response, { ...(value as object), company_id: randomUUID() });
+  }
+  if (failure === "rolled back facts") {
+    f.hooks.factsReply = (response, value) =>
+      respond(response, value, "tx=rollback");
+  }
+  if (failure === "wrong tenant") claim.company_id = randomUUID();
+  if (failure === "forged lease") claim.lease_token = randomUUID();
+  const bind = vi.fn<BindSweepOperations>((context) => {
+    if (failure === "caller cancellation") controller.abort();
+    if (failure === "revoked grant") f.invocation.revoked = true;
+    if (failure === "expired lease") {
+      f.invocation.jobs.set(claim.job_id, {
+        token: claim.lease_token,
+        expiry: 0,
+      });
+    }
+    return sweepOperations().bind(context);
+  });
+  await expect(
+    driver.runSweep(claim, controller.signal, bind),
+  ).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+  expect(provider).not.toHaveBeenCalled();
+  expect(f.exchanges).toEqual([]);
+  expect(f.rows).toEqual([]);
+  expect(f.invocation.terminal).toBeUndefined();
 });

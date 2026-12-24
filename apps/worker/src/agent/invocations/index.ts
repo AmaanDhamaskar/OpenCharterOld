@@ -53,7 +53,7 @@ const receiptSchema = z.strictObject({
   expires_at: timestamp,
 });
 const timedReceiptSchema = receiptSchema.extend({ server_now: timestamp });
-const jobSchema = z
+export const agentJobClaimSchema = z
   .strictObject({
     company_id: id,
     run_id: id,
@@ -202,7 +202,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
 
     async function bind() {
       if (authority.kind === "job") {
-        const job = jobSchema.parse(authority.claim);
+        const job = agentJobClaimSchema.parse(authority.claim);
         if (
           completion.durableResult !== undefined &&
           job.kind !== "action_resume"
