@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use the real detectors and T32 request format. Recheck each citation and full review manifest from trusted inputs. T89 also verifies the full manifest for read freshness. Internal files only.
 
 - in_review — PR #316 at 8359bfc. Hosted run 51587277455 passed. Independent review assigned. Check full and cited review order, fresh evidence, conflicting inputs and T32 compatibility.
+
+- in_review — APPROVE. Hosted run 51587277455 passed. Round 1 approved. Replays trusted T33 and T34 detectors before emitting T32 coordinates. Preserves full manifest and citation order.
