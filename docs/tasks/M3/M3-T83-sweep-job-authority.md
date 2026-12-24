@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T83-sweep-job-authority |
 | Base | milestone/M3 |
 | Depends on | T30, T68, T71, T77 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T30 checks the admin grant but predates schedule versions. Separate lease enforcement from T31 dispatch so pause and re-enrollment invalidate queued and running work.
+
+- in_progress — Migration 04660 assigned. Bind both scheduled job kinds to T71 enrollment versions before dispatch. Verify paused and superseded work cannot use the T30 lease or T77 invocation.
