@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T80-closure-proposer |
 | Base | milestone/M3 |
 | Depends on | T02, T12, T13, T17 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #294 at c768afc. Hosted run 51513744821 passed. Independent review queued for the next slot. Round 1 covers authorized proposal submission, exact durable confirmation and session binding.
 
 - in_review — PR #294 at c768afc. Independent review assigned for round 1. Verify exact authenticated run and proposal receipt confirmation.
+
+- changes_requested — Round 1 on PR #294. Fix 1 queued. Accept unrelated fractional JWT metadata with strict duplicate rejection and exact integer expiry. Exercise T13’s actual privileged evidence error.
