@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Register the T39 run from an independently accepted command, verify T07 with the original actor and membership, and supply T41’s recheck. Keep the credential and binding on the server.
 
 - in_review — PR #304 at 6f678c1. Hosted run 51549142363 passed. Independent review assigned. The registration adapter verifies both durable run identity and request mapping, then rechecks the original bearer and actor before release.
+
+- in_review — APPROVE. Hosted run 51549142363 passed. Round 1 approved. The broker can register a trusted command, confirm the exact T07 request and run, and recheck the original bearer and grant before final release.
