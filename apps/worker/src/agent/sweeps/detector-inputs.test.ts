@@ -442,33 +442,29 @@ function pagesWithReview(count: number, value = "Fictional Holder") {
   }));
 }
 
-it(
-  "returns all 512 reviewed pages and rejects the full input at 513",
-  async () => {
-    const pages = pagesWithReview(64);
-    const reviews = instrumentReviews([
-      ...Array.from({ length: 8 }, () => pages),
-      pagesWithReview(1),
-    ]);
-    const atLimit = batchReader(reviews.slice(0, -1));
-    const input = await atLimit.readCurrent(atLimit.controller.signal);
-    expect(input).toMatchObject({
-      vaultSources: reviews.slice(0, -1).map(({ instrument }) => ({
-        versionId: instrument.document_version_id,
-        reviewPages: pages.map(({ page }) => ({ page })),
-      })),
-    });
-    const finalReview = batchReader(reviews.slice(-1));
-    await expect(
-      finalReview.readCurrent(finalReview.controller.signal),
-    ).resolves.toHaveProperty("vaultSources.0.reviewPages.0.page", 1);
-    const overLimit = batchReader(reviews);
-    await expect(
-      overLimit.readCurrent(overLimit.controller.signal),
-    ).rejects.toThrow(unavailable);
-  },
-  30_000,
-);
+it("returns 512 reviewed pages and rejects 513", async () => {
+  const pages = pagesWithReview(64);
+  const reviews = instrumentReviews([
+    ...Array.from({ length: 8 }, () => pages),
+    pagesWithReview(1),
+  ]);
+  const atLimit = batchReader(reviews.slice(0, -1));
+  const input = await atLimit.readCurrent(atLimit.controller.signal);
+  expect(input).toMatchObject({
+    vaultSources: reviews.slice(0, -1).map(({ instrument }) => ({
+      versionId: instrument.document_version_id,
+      reviewPages: pages.map(({ page }) => ({ page })),
+    })),
+  });
+  const finalReview = batchReader(reviews.slice(-1));
+  await expect(
+    finalReview.readCurrent(finalReview.controller.signal),
+  ).resolves.toHaveProperty("vaultSources.0.reviewPages.0.page", 1);
+  const overLimit = batchReader(reviews);
+  await expect(
+    overLimit.readCurrent(overLimit.controller.signal),
+  ).rejects.toThrow(unavailable);
+}, 30_000);
 
 it.each(["ciphertext bytes", "projection bytes"] as const)(
   "rejects cumulative %s across individually readable reviews",
