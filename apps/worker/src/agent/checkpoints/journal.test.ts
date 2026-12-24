@@ -2240,8 +2240,7 @@ it("recovers a holder answer with reordered nested T39 question fields", async (
   expect(f.invocation.state.terminal).toBeUndefined();
 
   f.state.refuseFinish = false;
-  f.invocation.state.now = () =>
-    Date.now() + f.invocation.state.durationMs + 1;
+  f.invocation.state.now = () => Date.now() + f.invocation.state.durationMs + 1;
   const request = {
     ...f.request,
     command: { ...command, question: { id, kind: "holder" as const } },
