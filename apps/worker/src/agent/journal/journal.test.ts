@@ -505,7 +505,7 @@ describe("interactive agent journal", () => {
     { code: "timeout", cleanup: "operation" },
     { code: "cancelled", cleanup: "read" },
     { code: "cancelled", cleanup: "operation" },
-  ])(
+  ] as const)(
     "clears withheld interactive plaintext on $code during $cleanup cleanup",
     async ({ code, cleanup }) => {
       const { journal, wrapped } = await fixture();
