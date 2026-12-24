@@ -97,3 +97,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 8 on PR #276. The wire rejects a stored U+00A0 title confirmed valid in M1-T35.
 
 - changes_requested — Task rewritten after round 8 under protocol §4.5. I reviewed PR #276 at f0c2935, the vault schema and M1-T35’s database probe. JavaScript trim erases a nonbreaking space and cannot represent the database collation. Use the producer schema for stored titles and preserve the stricter correction rules. Rewrite queued for the next free executor.
+
+- changes_requested — Rewritten task assigned at f0c2935. Preserve stored titles and verify the T24 producer boundaries on PR #276.
