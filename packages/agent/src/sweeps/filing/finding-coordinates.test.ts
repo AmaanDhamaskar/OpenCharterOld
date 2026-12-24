@@ -316,15 +316,12 @@ it("rechecks exact target and instrument eligibility before emitting coordinates
 it("verifies a selected document's term without opening off-target review pages", () => {
   const input = targetBatch();
   const [proposed] = termFindings(input);
-  const inaccessibleReview = {
-    ...reviewPage([purchase]),
-    get pageText(): never {
+  input.vaultSources.unshift({
+    ...source(),
+    revision: input.scope.revision,
+    get reviewPages(): never {
       throw new Error("Unexpected review access");
     },
-  };
-  input.vaultSources.unshift({
-    ...source([inaccessibleReview]),
-    revision: input.scope.revision,
   });
   const current = { ...input, targetTransactionRowIds: [offTargetRowId] };
   expect(equity(proposed, current)).toMatchObject({
