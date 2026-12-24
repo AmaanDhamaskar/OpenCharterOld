@@ -115,6 +115,7 @@ export async function continuationFixture(cleanups: (() => Promise<void>)[]) {
     refuseSettlement: false,
     loseAfterApprovalWrite: false,
     lineageReads: 0,
+    lineageDecision: (decision: Resolution): Resolution => decision,
     onLineage: () => {},
   };
   vi.stubEnv("APP_ENCRYPTION_KEY", Buffer.alloc(32, 1).toString("base64"));
@@ -279,7 +280,7 @@ export async function continuationFixture(cleanups: (() => Promise<void>)[]) {
       case "read_agent_decision_lineage":
         if (state.expireOnLineageRead === state.lineageReads + 1) expire(job);
         send(response, {
-          decision: job.decision,
+          decision: state.lineageDecision(job.decision),
           actor_id: actorId,
           membership_id: memberId,
           membership_updated_at: "2026-01-01T01:00:00.000001+01:00",

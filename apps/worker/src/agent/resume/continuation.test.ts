@@ -4,6 +4,8 @@ import { continuationFixture } from "./fixture.ts";
 const cleanups: (() => Promise<void>)[] = [];
 const unavailable = "WORKER_DECISION_CONTINUATION_UNAVAILABLE";
 const executeRpc = "/rest/v1/rpc/execute_agent_action_job";
+const resolveRpc = "/rest/v1/rpc/resolve_agent_action_job";
+const lineageRpc = "/rest/v1/rpc/read_agent_decision_lineage";
 
 beforeEach(() => {
   for (const name of Object.keys(process.env)) {
@@ -105,21 +107,71 @@ it("journals expiry after resolution and before execution can commit", async () 
   expect(f.plaintext().join("")).toContain('"status":"expired"');
 });
 
-it("journals expiry between the two pre-dispatch reads", async () => {
+it.each([
+  { phase: "initial", read: 1 },
+  { phase: "pre-dispatch", read: 4 },
+])("journals expiry between the two $phase reads", async ({ read }) => {
   const f = await continuationFixture(cleanups);
   await f.pause();
   const job = f.job("approved");
-  // Initial binding, resume verification, and graph resolution see approval.
-  f.state.expireOnLineageRead = 4;
+  job.claim.attempt = 4;
+  f.db.registerClaim(job.claim);
+  f.state.expireOnLineageRead = read;
 
   await expect(f.run(job.claim)).resolves.toEqual({ settlement: "succeeded" });
   expect(f.requests).not.toContain(executeRpc);
   expect(f.executions).toEqual([]);
-  expect(f.plaintext().join("")).toContain('"status":"expired"');
+  const outcome = f.plaintext().find((row) => row.includes('["outcome",'));
+  expect(outcome).toContain('"status":"expired"');
   expect(f.settlements).toEqual([
     { jobId: job.claim.job_id, outcome: "succeeded" },
   ]);
 });
+
+it.each([
+  { mismatch: "rejected decision", lineageReads: 1, resolutions: 1 },
+  { mismatch: "different review", lineageReads: 1, resolutions: 1 },
+  { mismatch: "approval on retry", lineageReads: 1, resolutions: 2 },
+  { mismatch: "different pause on retry", lineageReads: 2, resolutions: 2 },
+])(
+  "denies a $mismatch during initial lineage verification",
+  async ({ mismatch, lineageReads, resolutions }) => {
+    const f = await continuationFixture(cleanups);
+    await f.pause();
+    const job = f.job("approved");
+    const before = f.plaintext();
+
+    if (mismatch === "different pause on retry") {
+      f.state.expireOnLineageRead = 1;
+      f.state.rootRequestId = f.proposal.action_id;
+      f.state.onLineage = () => {
+        f.state.rootRequestId = f.proposal.requestId;
+      };
+    } else {
+      f.state.lineageDecision = (decision) => ({
+        ...decision,
+        status: mismatch === "rejected decision" ? "rejected" : "expired",
+        review_id:
+          mismatch === "different review"
+            ? f.proposal.action_id
+            : decision.review_id,
+        replacement_action_id: null,
+        execution_id: null,
+      });
+    }
+
+    await expect(f.run(job.claim)).rejects.toThrow(unavailable);
+    expect(f.requests.filter((path) => path === resolveRpc)).toHaveLength(
+      resolutions,
+    );
+    expect(f.requests.filter((path) => path === lineageRpc)).toHaveLength(
+      lineageReads,
+    );
+    expect(f.requests).not.toContain(executeRpc);
+    expect(f.plaintext()).toEqual(before);
+    expect(f.settlements).toEqual([]);
+  },
+);
 
 it.each(["root first", "replacement first"])(
   "keeps an independently approved replacement separate when claimed %s",

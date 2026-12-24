@@ -127,20 +127,8 @@ export function createWorkerDecisionContinuation({
           if (isRoot && replacement.outcome) unavailable();
 
           let latest = lineage;
-          const readCurrentLineage = async () => {
-            try {
-              return await readLineage();
-            } catch {
-              // T68 and T101 can observe opposite sides of the expiry boundary.
-              if (latest.decision.status !== "approved") unavailable();
-              await verify();
-              const current = await readLineage();
-              if (current.decision.status !== "expired") unavailable();
-              return current;
-            }
-          };
           const refresh = async () => {
-            const current = await readCurrentLineage();
+            const current = await readLineage();
             if (
               !isDeepStrictEqual(
                 lineageIdentity(current),

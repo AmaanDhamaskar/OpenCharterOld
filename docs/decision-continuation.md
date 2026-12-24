@@ -24,11 +24,13 @@ dispatch. T26 executes closures and independently confirms the committed
 receipt. The worker matches that receipt to the exact action, decision,
 review, approver, evidence and incremented obligation revision. An approval
 that expires before execution is recorded as expired when the live decision
-resolution confirms expiry. If the lineage refresh fails while the last
-verified status is approved, the worker verifies ownership again and retries
-once. It accepts the retry only if the exact decision is now expired. An
-execution already committed remains recoverable after the approval window
-closes.
+resolution confirms expiry. During the initial lineage read or any refresh,
+T68 can see approval just before T101 sees expiry. If the status is the only
+difference, the worker rereads both under the same verified owner and
+requires the exact expired decision and unchanged lineage. The new read
+supplies the current remaining-work flag. Other disagreements prevent
+continuation. A committed execution remains recoverable after the approval
+window closes.
 
 An edit closes the original action. A replacement has its own review,
 decision and job. T101 authenticates its edit chain back to the same
