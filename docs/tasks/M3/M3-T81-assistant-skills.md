@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T81-assistant-skills |
 | Base | milestone/M3 |
 | Depends on | T05, T23, T24, T25, T36, T39 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #301. Missing evidence drafts and oversized partial responses obscure gaps. T28 also needs fixed failure metadata for attempted calls.
 
 - changes_requested — Fix 2 assigned at 485e290. Cover incomplete and oversized results for both answer and summary. Retain T25 gaps and record safe server-only failure metadata distinguishing attempted calls from missing readers. Keep live access and evidence withholding intact.
+
+- in_review — PR #301 at b67e65e. Hosted run 51549875585 passed. Independent review assigned. Round 3 checks empty drafts, oversized partial results and server-only metadata for failed attempts.
