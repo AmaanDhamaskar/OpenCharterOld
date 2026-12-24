@@ -88,8 +88,9 @@ export function createAssistantGraph({
   const boundary = createAgentInputBoundary(authority, accepted.binding.run);
   if (!boundary || boundary.grant.kind !== "interactive") return undefined;
   const { grant } = boundary;
-  const plan = prepareAssistantSkill(bytes, accepted, grant);
-  if (!plan) return undefined;
+  const prepared = prepareAssistantSkill(bytes, accepted, grant);
+  if (!prepared) return undefined;
+  const plan = prepared;
   const { request, call } = plan;
   const { binding } = request;
   const intentSchema = assistantReadIntentSchema(request.command);
