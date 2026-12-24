@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at f122508. Use live second selection and session fixtures. Fail interrupt persistence after proposal and verify safe recovery of the original action.
 
 - in_review — PR #329 at 52bf5bb. Hosted run 51629404998 passed. Independent review assigned. Round 2 verifies revised fixtures reach saved selection comparison, T78 second session denial and interrupt failure after submission.
+
+- in_review — APPROVE. Hosted run 51629404998 passed. Round 2 approved. Exact closure selection, session ownership and encrypted pause recovery verified without a second proposal.
