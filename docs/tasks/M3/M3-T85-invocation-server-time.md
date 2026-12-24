@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T85-invocation-server-time |
 | Base | milestone/M3 |
 | Depends on | T77, T83 |
@@ -53,3 +53,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #303 at 0e5a80e. Hosted run 51548374999 passed. Independent review assigned. Round 2 covers expiry exactly at the post-verification database clock sample with T77 running on its normal clock.
 
 - in_review — APPROVE. Hosted run 51548374999 passed. Round 2 approved. Migration 04670 returns PostgreSQL time under the T77 lock. Controlled rollback test proves denial exactly at expiry after T77 accepts the live owner.
+
+- done — PR #303 squash-merged at 94b1112. Round 2 approved. Migration 04670 returns PostgreSQL time under the T77 lock. Controlled rollback test proves denial exactly at expiry after T77 accepts the live owner.
