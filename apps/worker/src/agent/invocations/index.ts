@@ -395,14 +395,18 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
                 track,
                 database: {
                   reserve: (args, activity) =>
-                    exchangeBudget(
-                      { operation: "reserveSweep", args },
-                      activity,
+                    track(() =>
+                      exchangeBudget(
+                        { operation: "reserveSweep", args },
+                        activity,
+                      ),
                     ),
                   settle: (args, activity) =>
-                    exchangeBudget(
-                      { operation: "settleSweep", args },
-                      activity,
+                    track(() =>
+                      exchangeBudget(
+                        { operation: "settleSweep", args },
+                        activity,
+                      ),
                     ),
                   check: checkActive,
                 },
