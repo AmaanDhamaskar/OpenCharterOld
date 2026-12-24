@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T108-decision-owner |
 | Base | milestone/M3 |
 | Depends on | T78, T84, T102, T107, T112 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #339 at 7604bf9. Hosted run 51661115110 passed. Independent review assigned. Round 1 checks leased decision lineage, explicit settlement, stale sibling denial and actual gateway probes.
 
 - in_review — APPROVE. Hosted run 51661115110 passed. Round 1 approved. T101 lineage and T107 settlement use the exact active owner. T92 must verify the durable result before selecting settlement.
+
+- done — PR #339 squash-merged at 8898de2. Round 1 approved. T101 lineage and T107 settlement use the exact active owner. T92 must verify the durable result before selecting settlement.
