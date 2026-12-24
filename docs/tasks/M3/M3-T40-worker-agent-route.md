@@ -58,3 +58,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 1 on PR #332. T07 replay can create a queued run for a mismatched request ID. Fix 1 waits for T116 read-only registration verification.
 
 - changes_requested — Also depends on M3-T116. Replace T07 registration replay with exact read-only confirmation and test that mismatches create no run. Document the 15-minute limit.
+
+- changes_requested — Fix 1 assigned at f37f957. Use T116 for the preflight check without creating a run on rejected requests. Exercise a valid run with a new request ID and document the retry limit.
