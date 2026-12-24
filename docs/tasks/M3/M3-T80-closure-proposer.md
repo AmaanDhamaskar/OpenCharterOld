@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement the worker-only T13 proposal adapter, with exact independent confirmation and no decision or execution capability.
 
 - in_progress — Usage limit interrupted the executor after opening PR #294 at f563a15. Hosted run 49726254944 failed lint. Resume on this branch, executor restart queued.
+
+- in_progress — Replacement executor assigned to PR #294 at f563a15. Repair formatting, confirm the authenticated run RPC arguments and document what T13 checks versus the original session check by T77. Verify all hosted checks.
