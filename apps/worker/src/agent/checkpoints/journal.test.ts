@@ -265,7 +265,16 @@ async function fixture() {
       rows.push(...batch.map(row));
     }
   }
-  return { journal, newJournal, bind, cancellation, prepare, rows, seed, state };
+  return {
+    journal,
+    newJournal,
+    bind,
+    cancellation,
+    prepare,
+    rows,
+    seed,
+    state,
+  };
 }
 
 describe("encrypted checkpoint journal", () => {
@@ -660,9 +669,8 @@ describe("exclusive encrypted checkpoint invocation", () => {
     expect(f.state.sentPlaintext).toBe(false);
     const { revision, records } = await f.bind().read();
     expect(revision).toBe(records.length + 1);
-    expect(records.some((record) => record.includes(session.accessToken))).toBe(
-      false,
-    );
+    const { accessToken } = session;
+    expect(records.some((record) => record.includes(accessToken))).toBe(false);
     expect(
       records
         .map((record) => JSON.parse(record))
