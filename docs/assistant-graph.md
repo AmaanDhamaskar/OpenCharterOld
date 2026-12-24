@@ -21,17 +21,25 @@ and credentials outside the checkpoint.
    offline interpreter and requires confirmation. Closure belongs to the
    separately approved action path.
 3. In the `stream` execution callback, pass `data`, `inputSchema` and `compile`
-   to the T27 interactive checkpoint invoker under T78 ownership. Start
-   with the supplied `input` and `signal`. For recovery, rebuild the same
-   registered request and current capabilities and call T27's `recover(signal)`.
-   Bind `checkAccess` to the original live session, run and grant. Bind
-   `verifyResult` to current access to each cited resource, version, revision
-   and selection. A denial withholds the result.
+   to the T27 interactive checkpoint invoker. Supply an `exclusive` adapter
+   that calls the T78 interactive guard once with the trusted binding and
+   signal. Inside that guard's owned callback, await T27's `work(ownership)`,
+   then call and await `invocation.complete(state)` with the durable state it
+   returned. This final read and citation check uses the same owner and
+   signal as the graph. Use the boolean from `complete` in T78's terminal
+   status selector to choose `succeeded` for a verified result or `failed`
+   for a failure. Return the state to T27 after T78 confirms settlement.
+   Await T27's `start(input, signal)` or `recover(signal)` before resolving
+   the execution callback. For recovery, rebuild the same registered request
+   and current capabilities. Bind `checkAccess` to the original live
+   session, run and grant. Bind `verifyResult` to current access to each
+   cited resource, version, revision and selection.
 4. Forward the frames to the private T39 response and propagate disconnection
    through the cancellation signal. The stream emits up to three progress
-   frames and one final frame after durable graph completion and another live
-   result check. A recovered run can skip completed progress steps. A canceled
-   consumer receives no final frame.
+   frames and one final frame. It withholds a verified result until T78
+   confirms terminal success. An unconfirmed settlement yields a fixed
+   unavailable failure. A recovered run can skip completed progress steps.
+   A canceled consumer receives no final frame.
 
 The graph follows a fixed selection, execution and verification sequence.
 Each invocation has a deadline of at most 30 seconds and one model intent and
@@ -69,25 +77,28 @@ rechecks current authority before continuing. The store capability, credentials,
 attempt metadata and checkpoint representation stay private. The HTTP route
 and approval continuation are separate worker integrations.
 
-T27 applies T52 on initial and recovery dispatch and state reads. T22 applies it
-again at the pinned chat invocation. LangChain Core 1.5.5 checks
-`LANGCHAIN_TRACING`, `LANGCHAIN_TRACING_V2`, `LANGSMITH_TRACING` and
-`LANGSMITH_TRACING_V2` and can install configure-hook and verbose callbacks.
-LangGraph 1.8.1 configures the same Core callback manager and inherits runnable
-settings through shared async-local storage. LangSmith 0.14.6 supplies that
-shared context. The T52 guard rejects ambient tracing, callback and diagnostic
-configuration on each entry. Use the existing worker privacy configuration and
-dedicated account.
+T27 applies the runtime privacy guard on initial and recovery dispatch and
+state reads. T22 applies the guard again at the pinned chat invocation. The
+assistant checks the live privacy environment before starting the skill, at
+reader provisioning and before calling each reader or offline interpreter.
+These checks cover work that resumes after an authorization await. LangChain
+Core 1.5.5 checks `LANGCHAIN_TRACING`, `LANGCHAIN_TRACING_V2`,
+`LANGSMITH_TRACING` and `LANGSMITH_TRACING_V2` and can install configure-hook
+and verbose callbacks. LangGraph 1.8.1 configures the same Core callback
+manager and inherits runnable settings through shared async-local storage.
+LangSmith 0.14.6 supplies that shared context. The guard rejects hostile
+environment and callback settings through dispatch and settlement. Use the
+existing worker privacy configuration and dedicated account.
 
 No new settings or dependencies are needed. The existing LangGraph, LangChain
 Core, LangGraph Checkpoint, LangSmith and Zod dependencies use MIT. OpenCharter
 uses AGPL-3.0-or-later. Tests use the fictional Lumen fixture, injected readers,
-an in-memory checkpoint journal, an in-memory output store and mocked model
-transport. Tracing tests also change the environment after the compiled graph
-enters selection on initial dispatch and recovery. They check denial at the
-pinned chat boundary and restore the environment before the graph's next
-operation. Production worker settings must stay stable during invocation,
-as described in the T52 runtime contract.
+an in-memory checkpoint journal, an owner-bound output store and mocked model
+transport. Tracing tests leave hostile environment settings enabled through
+initial and recovered dispatch while asserting that provider, network,
+callback and console sinks stay idle. Large-result tests check that every
+read and verification happens under one live owner and that the final result
+stays private through settlement.
 
 [Private protocol](agent-wire.md) · [Runtime privacy](agent-privacy.md) ·
 [Checkpoint invoker](agent-checkpoints.md) · [Skills](assistant-skills.md) ·

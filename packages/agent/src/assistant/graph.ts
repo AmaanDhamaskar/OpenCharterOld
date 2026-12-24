@@ -11,6 +11,7 @@ import type {
   CheckpointGraph,
   JournalCheckpointSaver,
 } from "../checkpoints/saver.ts";
+import { runPlainToolWithAgentPrivacy } from "../privacy/runtime.ts";
 import {
   assistantModelSources,
   assistantReadIntentSchema,
@@ -70,6 +71,8 @@ type Invocation = Readonly<{
     saver: JournalCheckpointSaver,
     context: InvocationContext,
   ): CheckpointGraph<AssistantInput, AssistantState>;
+  /** Recheck the durable graph result before the invocation owner settles. */
+  complete(state: unknown): Promise<boolean>;
 }>;
 type Progress = Extract<AgentWireEvent, { type: "progress" }>["step"];
 
@@ -112,10 +115,17 @@ export function createAssistantGraph({
     );
   }
 
-  async function live(signal: AbortSignal, context?: InvocationContext) {
+  function matchesOwner(context: InvocationContext) {
+    return matchesAgentBinding(
+      { ...context.binding, requestId: binding.requestId },
+      binding,
+    );
+  }
+
+  async function live(signal: AbortSignal, context: InvocationContext) {
     try {
       signal.throwIfAborted();
-      await context?.verify();
+      await context.verify();
       const permitted = await checkAccess(binding, grant, signal);
       signal.throwIfAborted();
       return permitted === true;
@@ -127,7 +137,7 @@ export function createAssistantGraph({
   async function verify(
     event: FinalEvent,
     signal: AbortSignal,
-    context?: InvocationContext,
+    context: InvocationContext,
   ): Promise<boolean> {
     if (!(await live(signal, context))) return false;
     const permitted = await verifyResult(plan, grant, event, signal);
@@ -135,9 +145,9 @@ export function createAssistantGraph({
   }
 
   return {
-    /** Execute through the owned T27 invoker and emit bounded T39 frames. */
+    /** Execute through T27 and await confirmed owner settlement. */
     async stream(
-      execute: (invocation: Invocation) => Promise<AssistantState>,
+      execute: (invocation: Invocation) => Promise<void>,
       cancellation: AbortSignal,
       write: (frame: Uint8Array) => void,
       deadlineMs = maxDeadlineMs,
@@ -180,12 +190,41 @@ export function createAssistantGraph({
         nextProgress = index + 1;
       };
 
+      let ownerContext: InvocationContext | undefined;
       const compile: Invocation["compile"] = (saver, context) => {
+        if (ownerContext) throw new Error("ASSISTANT_INVALID_INVOCATION");
+        ownerContext = context;
         const current = AbortSignal.any([signal, context.signal]);
-        const bound = matchesAgentBinding(
-          { ...context.binding, requestId: binding.requestId },
-          binding,
-        );
+        const bound = matchesOwner(context);
+        function guardTool<Args extends unknown[], Result>(
+          tool: (...args: Args) => Result,
+        ) {
+          return (...args: Args) => {
+            checkDeadline();
+            current.throwIfAborted();
+            return runPlainToolWithAgentPrivacy(() => tool(...args));
+          };
+        }
+
+        const createPrivateReaders: Options["createReaders"] = (
+          readerContext,
+        ) => {
+          const readers = createReaders(readerContext);
+          if (!readers) return null;
+          const { readLedger, vaultReaders, readObligations } = readers;
+          return {
+            readLedger: readLedger && guardTool(readLedger),
+            vaultReaders: vaultReaders && {
+              checkAccess: guardTool(
+                vaultReaders.checkAccess.bind(vaultReaders),
+              ),
+              search: guardTool(vaultReaders.search.bind(vaultReaders)),
+              readPage: guardTool(vaultReaders.readPage.bind(vaultReaders)),
+            },
+            readObligations: readObligations && guardTool(readObligations),
+          };
+        };
+
         const permitted = (state: AssistantState) =>
           bound && matchesInput(state) && live(current, context);
         const saveOutcome = async ({
@@ -252,24 +291,25 @@ export function createAssistantGraph({
             progress("working");
             let result: Awaited<ReturnType<typeof runAssistantSkill>>;
             try {
-              checkDeadline();
-              current.throwIfAborted();
               const readers = bindAssistantSkillReaders(
                 plan,
                 grant,
-                createReaders,
+                guardTool(createPrivateReaders),
               );
-              result = await runAssistantSkill(
-                plan,
-                grant,
-                {
-                  readers,
-                  checkAccess: (_binding, _grant, signal) =>
-                    live(signal, context),
-                  interpretFinancingOffline,
-                  signal: current,
-                },
-                readModel ? route.call : undefined,
+              const dependencies: SkillDependencies = {
+                readers,
+                checkAccess: (_binding, _grant, signal) =>
+                  live(signal, context),
+                interpretFinancingOffline:
+                  interpretFinancingOffline &&
+                  guardTool(interpretFinancingOffline),
+                signal: current,
+              };
+              const proposedCall = readModel ? route.call : undefined;
+              checkDeadline();
+              current.throwIfAborted();
+              result = await runPlainToolWithAgentPrivacy(() =>
+                runAssistantSkill(plan, grant, dependencies, proposedCall),
               );
             } catch {
               result = { event: fail("unavailable") };
@@ -310,32 +350,56 @@ export function createAssistantGraph({
           .withConfig({ recursionLimit: 6 });
       };
 
-      const finish = async () => {
-        const state = await execute({
-          data: assistantGraphData,
-          input,
-          inputSchema: assistantGraphInputSchema,
-          compile,
-          signal,
-        });
+      const verifyFinal = async (
+        state: AssistantState,
+        context: InvocationContext,
+      ) => {
         checkDeadline();
-        if (!matchesInput(state)) return fail("denied");
+        const current = AbortSignal.any([signal, context.signal]);
+        if (!matchesOwner(context) || !matchesInput(state)) {
+          return fail("denied");
+        }
         if (state.verificationFailure !== null) {
           return fail(state.verificationFailure ?? "unavailable");
         }
-        if (!(await live(signal))) return fail("denied");
+        if (!(await live(current, context))) return fail("denied");
         const event = await readAssistantOutcome(
           request,
           state.outcome,
           outputStore,
-          signal,
+          current,
         );
         if (event.result.kind === "failure") return event;
-        // T27 has confirmed durable completion. Auth and citation access may
-        // have changed since the saved verification ran.
-        if (!(await verify(event, signal))) return fail("denied");
+        if (!(await verify(event, current, context))) return fail("denied");
         progress("verifying");
         return event;
+      };
+
+      let final: FinalEvent | undefined;
+      let completing = false;
+      const complete: Invocation["complete"] = async (state) => {
+        if (!ownerContext || completing) {
+          throw new Error("ASSISTANT_INVALID_INVOCATION");
+        }
+        completing = true;
+        final = await verifyFinal(
+          assistantStateSchema.parse(state),
+          ownerContext,
+        );
+        return final.result.kind !== "failure";
+      };
+
+      const finish = async () => {
+        await execute({
+          data: assistantGraphData,
+          input,
+          inputSchema: assistantGraphInputSchema,
+          compile,
+          complete,
+          signal,
+        });
+        checkDeadline();
+        return final ?? fail("unavailable");
       };
 
       let cancel = () => {};

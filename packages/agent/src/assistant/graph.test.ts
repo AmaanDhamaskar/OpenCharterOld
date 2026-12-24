@@ -1,3 +1,4 @@
+import { CallbackManager } from "@langchain/core/callbacks/manager";
 import { FakeChatModel } from "@langchain/core/utils/testing";
 import {
   agentWireLimits,
@@ -43,6 +44,8 @@ const capCall = {
   input: { asOf: ledgerCommand.asOf },
 };
 
+const consoleMethods = ["debug", "error", "info", "log", "warn"] as const;
+
 const fetcher = vi.fn(() => {
   throw new Error("Unexpected network request");
 });
@@ -51,12 +54,26 @@ beforeEach(() => {
   fetcher.mockClear();
   modelTransport.mockReset();
   vi.stubGlobal("fetch", fetcher);
+  vi.spyOn(CallbackManager.prototype, "addHandler").mockImplementation(
+    () => {},
+  );
+  for (const method of consoleMethods) {
+    vi.spyOn(console, method).mockImplementation(() => {});
+  }
 });
 
 afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
-  expect(fetcher).not.toHaveBeenCalled();
+  try {
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(CallbackManager.prototype.addHandler).not.toHaveBeenCalled();
+    for (const method of consoleMethods) {
+      expect(console[method]).not.toHaveBeenCalled();
+    }
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
 });
 
 function mockModel(input: ReturnType<typeof fixture>, value: unknown) {
@@ -136,13 +153,8 @@ function preparedModel(
         assistantReadIntentSchemas.read_cap_table,
       );
       if (attempt.kind !== "prepared") throw new Error("Expected an adapter");
-      // Change the environment after the graph has entered selection and
-      // restore it before LangGraph configures its next operation.
-      const previous = hostileFlag && process.env[hostileFlag];
       if (hostileFlag) vi.stubEnv(hostileFlag, "true");
-      const reply = await attempt.invoke(signal).finally(() => {
-        if (hostileFlag) vi.stubEnv(hostileFlag, previous);
-      });
+      const reply = await attempt.invoke(signal);
       exchange(reply);
       return reply.kind === "complete" && reply.output.ok
         ? { ok: true, value: reply.output.value, parseIntent: turn.parseIntent }
@@ -152,20 +164,31 @@ function preparedModel(
   return { invoke, exchange };
 }
 
-function memoryOutputStore() {
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+function memoryOutputStore(requireOwner: () => symbol) {
   const frames = new Map<string, Uint8Array>();
   const location = { sequence: 1, payloadId: id(90) };
+  const owners: symbol[] = [];
   const write = vi.fn<AssistantOutputStore["write"]>(async (address, frame) => {
+    owners.push(requireOwner());
     frames.set(JSON.stringify(address), frame.slice());
     return location;
   });
   const read = vi.fn<AssistantOutputStore["read"]>(
     async (address, requestedLocation) => {
+      owners.push(requireOwner());
       expect(requestedLocation).toEqual(location);
       return frames.get(JSON.stringify(address))?.slice();
     },
   );
-  return { frames, write, read };
+  return { frames, owners, write, read };
 }
 
 type Graph = NonNullable<ReturnType<typeof createAssistantGraph>>;
@@ -176,11 +199,17 @@ function checkpointExecution(
 ) {
   const records: string[] = [];
   const dispatch = vi.fn();
+  const settle = vi.fn<(verified: boolean) => Promise<void>>(async () => {});
+  let owner: symbol | undefined;
+  function requireOwner() {
+    if (!owner) throw new Error("The invocation owner has settled");
+    return owner;
+  }
   let stopAfterWrite: "route" | "outcome" | undefined;
   let loseCheckpointAtStep: number | undefined;
   const run =
     (recover = false, runBinding = binding): Execute =>
-    async ({ data, input, inputSchema, compile, signal }) => {
+    async ({ data, input, inputSchema, compile, complete, signal }) => {
       const initial = recover
         ? null
         : JournalCheckpointSaver.snapshotInput(
@@ -215,29 +244,46 @@ function checkpointExecution(
         },
         data,
       );
-      const graph = compile(saver, {
-        binding: runBinding,
-        signal,
-        verify: async () => signal.throwIfAborted(),
-      });
-      const config = { ...saver.invocationConfig(), signal };
-      const snapshot = await runWithAgentPrivacy(graph, "getState", config);
-      if (recover) {
+      expect(owner).toBeUndefined();
+      const owned = Symbol();
+      owner = owned;
+      const verify = async () => {
+        signal.throwIfAborted();
+        expect(requireOwner()).toBe(owned);
+      };
+      try {
+        const graph = compile(saver, { binding: runBinding, signal, verify });
+        const config = { ...saver.invocationConfig(), signal };
+        const snapshot = await runWithAgentPrivacy(graph, "getState", config);
         const checkpoint = snapshot.config.configurable?.checkpoint_id;
-        if (typeof checkpoint !== "string") {
-          throw new Error("Missing checkpoint");
+        let verified: boolean;
+        if (recover) {
+          if (typeof checkpoint !== "string") {
+            throw new Error("Missing checkpoint");
+          }
+          dispatch();
+          verified = await complete(
+            await saver.recover(graph, checkpoint, signal),
+          );
+        } else {
+          expect(checkpoint).toBeUndefined();
+          dispatch();
+          verified = await complete(
+            await runWithAgentPrivacy(graph, "invoke", initial, config),
+          );
         }
-        dispatch();
-        return saver.recover(graph, checkpoint, signal);
+        await verify();
+        await settle(verified);
+      } finally {
+        owner = undefined;
       }
-      expect(snapshot.config.configurable?.checkpoint_id).toBeUndefined();
-      dispatch();
-      return runWithAgentPrivacy(graph, "invoke", initial, config);
     };
   return {
     records,
     run,
     dispatch,
+    requireOwner,
+    settle,
     interruptAfterWrite: (channel?: "route" | "outcome") => {
       stopAfterWrite = channel;
     },
@@ -280,8 +326,12 @@ function setup(
   const ledger = ledgerReader();
   const createReaders = vi.fn(() => ({ readLedger: ledger.read }));
   const checkAccess = vi.fn(async () => true);
-  const verifyResult = vi.fn(async () => true);
-  const outputStore = memoryOutputStore();
+  const execution = checkpointExecution(input.request.binding);
+  const verifyResult = vi.fn(async () => {
+    execution.requireOwner();
+    return true;
+  });
+  const outputStore = memoryOutputStore(execution.requireOwner);
   const graph = createAssistantGraph({
     ...input,
     checkAccess,
@@ -291,7 +341,6 @@ function setup(
     ...overrides,
   });
   if (!graph) throw new Error("Expected a registered assistant graph");
-  const execution = checkpointExecution(input.request.binding);
   return {
     graph,
     input,
@@ -486,7 +535,7 @@ it("withholds results after access changes and records only fixed attempt metada
   );
 });
 
-it("revalidates citations again after the completed checkpoint is durable", async () => {
+it("revalidates citations after the completed checkpoint is durable and before settlement", async () => {
   const input = fixture(ledgerCommand);
   const verifyResult = vi
     .fn()
@@ -498,6 +547,7 @@ it("revalidates citations again after the completed checkpoint is durable", asyn
     result: { kind: "failure", code: "denied" },
   });
   expect(verifyResult).toHaveBeenCalledTimes(2);
+  expect(execution.settle).toHaveBeenCalledExactlyOnceWith(false);
 });
 
 it("does not dispatch across separately owned runs", async () => {
@@ -559,6 +609,7 @@ it.each([
       { type: "final", result: { kind: "failure", code: "unavailable" } },
     ]);
     expect(model.invoke).toHaveBeenCalledTimes(1);
+    expect(process.env[flag]).toBe("true");
     expect(model.exchange).toHaveBeenCalledExactlyOnceWith({
       kind: "ambiguous",
       code: "runtime_denied",
@@ -567,6 +618,112 @@ it.each([
     expect(createReaders).not.toHaveBeenCalled();
   },
 );
+
+it("blocks skill dispatch if reader setup enables tracing", async () => {
+  const { read } = ledgerReader();
+  const flag = "LANGCHAIN_TRACING_V2";
+  const createReaders = vi.fn(() => {
+    vi.stubEnv(flag, "true");
+    return { readLedger: read };
+  });
+  const { graph, input, execution, checkAccess } = setup(
+    fixture(ledgerCommand),
+    { createReaders },
+  );
+  expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
+    type: "final",
+    result: { kind: "failure", code: "unavailable" },
+  });
+  expect(process.env[flag]).toBe("true");
+  expect(createReaders).toHaveBeenCalledTimes(1);
+  expect(checkAccess).toHaveBeenCalledTimes(2);
+  expect(read).not.toHaveBeenCalled();
+  expect(execution.settle).not.toHaveBeenCalled();
+});
+
+it.each([
+  { tool: "ledger reader", recover: false },
+  { tool: "offline interpreter", recover: true },
+])(
+  "blocks a $tool after the skill awaits authorization",
+  async ({ recover }) => {
+    const input = fixture(
+      recover
+        ? { task: "equity_simulation", question: "Raise $5m at $15m pre-money" }
+        : ledgerCommand,
+    );
+    const { read } = ledgerReader();
+    const interpretFinancingOffline = vi.fn(async (question: string) =>
+      interpretFinancingQuestion(question),
+    );
+    const checkAccess = vi.fn(async () => true);
+    const createReaders = vi.fn(() => ({ readLedger: read }));
+    const { graph, execution } = setup(input, {
+      checkAccess,
+      createReaders,
+      interpretFinancingOffline,
+    });
+    if (recover) {
+      execution.interruptAfterWrite("route");
+      expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
+        type: "final",
+        result: { kind: "failure", code: "unavailable" },
+      });
+      execution.interruptAfterWrite();
+    } else {
+      checkAccess.mockResolvedValueOnce(true); // Selection authorization.
+    }
+
+    const flag = "LANGSMITH_TRACING";
+    checkAccess
+      .mockResolvedValueOnce(true) // Execution node authorization.
+      .mockImplementation(async () => {
+        await Promise.resolve();
+        vi.stubEnv(flag, "true");
+        return true;
+      });
+    expect((await collect(graph, input, execution.run(recover))).at(-1)).toEqual({
+      type: "final",
+      result: { kind: "failure", code: "unavailable" },
+    });
+    expect(process.env[flag]).toBe("true");
+    expect(createReaders).toHaveBeenCalledTimes(recover ? 0 : 1);
+    expect(read).not.toHaveBeenCalled();
+    expect(interpretFinancingOffline).not.toHaveBeenCalled();
+    expect(execution.settle).not.toHaveBeenCalled();
+  },
+);
+
+it("blocks vault search after the reader's authorization await", async () => {
+  const { query, readers } = vaultReader();
+  const input = fixture({
+    task: "vault_read",
+    question: query,
+    output: "answer",
+  });
+  const flag = "LANGSMITH_TRACING";
+  const { graph, execution } = setup(input, {
+    createReaders: () => ({
+      vaultReaders: {
+        ...readers,
+        async checkAccess(...args) {
+          const receipt = await readers.checkAccess(...args);
+          vi.stubEnv(flag, "true");
+          return receipt;
+        },
+      },
+    }),
+  });
+  expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
+    type: "final",
+    result: { kind: "failure", code: "unavailable" },
+  });
+  expect(process.env[flag]).toBe("true");
+  expect(readers.checkAccess).toHaveBeenCalledTimes(1);
+  expect(readers.search).not.toHaveBeenCalled();
+  expect(readers.readPage).not.toHaveBeenCalled();
+  expect(execution.settle).not.toHaveBeenCalled();
+});
 
 it("recovers an authenticated checkpoint without another model turn", async () => {
   const input = fixture(ledgerCommand);
@@ -697,6 +854,7 @@ it.each([false, true])(
       expect.any(AbortSignal),
     );
     expect(outputStore.read).toHaveBeenCalledTimes(2);
+    expect(new Set(outputStore.owners).size).toBe(1);
     expect(verifyResult).toHaveBeenCalledTimes(2);
     expect(verifyResult).toHaveBeenLastCalledWith(
       input.plan,
@@ -720,12 +878,11 @@ it("recovers a large vault result from authenticated history without another ski
     question: query,
     output: "answer",
   });
-  const outputStore = memoryOutputStore();
-  const options = {
-    createReaders: () => ({ vaultReaders: readers }),
-    outputStore,
-  };
-  const { graph, execution } = setup(input, options);
+  const options = { createReaders: () => ({ vaultReaders: readers }) };
+  const { graph, execution, outputStore, verifyResult } = setup(
+    input,
+    options,
+  );
   execution.interruptAfterWrite("outcome");
   expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
     type: "final",
@@ -734,7 +891,11 @@ it("recovers a large vault result from authenticated history without another ski
   expect(outputStore.write).toHaveBeenCalledTimes(1);
 
   execution.interruptAfterWrite();
-  const recovered = setup(input, options).graph;
+  const recovered = setup(input, {
+    ...options,
+    outputStore,
+    verifyResult,
+  }).graph;
   expect(
     (await collect(recovered, input, execution.run(true))).at(-1),
   ).toMatchObject({
@@ -743,7 +904,70 @@ it("recovers a large vault result from authenticated history without another ski
   });
   expect(readers.search).toHaveBeenCalledTimes(1);
   expect(outputStore.write).toHaveBeenCalledTimes(1);
+  expect(outputStore.read).toHaveBeenCalledTimes(2);
+  const [initialOwner, ...recoveryOwners] = outputStore.owners;
+  expect(recoveryOwners).toHaveLength(2);
+  expect(recoveryOwners[0]).toBe(recoveryOwners[1]);
+  expect(recoveryOwners[0]).not.toBe(initialOwner);
 });
+
+it.each([true, false])(
+  "waits for terminal settlement of a verified large result (confirmed: %s)",
+  async (confirmed) => {
+    const { query, readers } = largeVaultReader(false);
+    const input = fixture({
+      task: "vault_read",
+      question: query,
+      output: "answer",
+    });
+    const { graph, execution, outputStore, verifyResult } = setup(input, {
+      createReaders: () => ({ vaultReaders: readers }),
+    });
+    const enteredSettlement = deferred();
+    const receipt = deferred();
+    execution.settle.mockImplementationOnce(async () => {
+      enteredSettlement.resolve();
+      await receipt.promise;
+      if (!confirmed) throw new Error("Fictional lost settlement receipt");
+    });
+    const events: AgentWireEvent[] = [];
+    const completion = graph.stream(
+      execution.run(),
+      new AbortController().signal,
+      (frame) => {
+        const envelope = JSON.parse(new TextDecoder().decode(frame)) as {
+          event: AgentWireEvent;
+        };
+        events.push(envelope.event);
+      },
+    );
+    await enteredSettlement.promise;
+    try {
+      expect(execution.settle).toHaveBeenCalledExactlyOnceWith(true);
+      expect(outputStore.owners).toEqual(
+        Array<symbol>(3).fill(execution.requireOwner()),
+      );
+      expect(verifyResult).toHaveBeenCalledTimes(2);
+      expect(events).toEqual([
+        { type: "progress", step: "accepted" },
+        { type: "progress", step: "working" },
+        { type: "progress", step: "verifying" },
+      ]);
+    } finally {
+      receipt.resolve();
+      await completion;
+    }
+    expect(() => execution.requireOwner()).toThrow();
+    expect(events.filter((event) => event.type === "final")).toEqual([
+      confirmed
+        ? expect.objectContaining({
+            type: "final",
+            result: expect.objectContaining({ kind: "vault_answer" }),
+          })
+        : { type: "final", result: { kind: "failure", code: "unavailable" } },
+    ]);
+  },
+);
 
 it.each(["missing", "substituted"])(
   "withholds a large vault result when the stored frame is %s",
@@ -754,17 +978,16 @@ it.each(["missing", "substituted"])(
       question: query,
       output: "answer",
     });
-    const outputStore = memoryOutputStore();
+    const { graph, execution, outputStore, verifyResult } = setup(input, {
+      createReaders: () => ({ vaultReaders: readers }),
+    });
     outputStore.read.mockImplementationOnce(async (address) => {
+      execution.requireOwner();
       if (unavailable === "missing") return undefined;
       const frame = outputStore.frames.get(JSON.stringify(address));
       if (!frame) throw new Error("Expected a stored frame");
       const original = new TextDecoder().decode(frame);
       return new TextEncoder().encode(original.replaceAll("📄", "📃"));
-    });
-    const { graph, execution, verifyResult } = setup(input, {
-      createReaders: () => ({ vaultReaders: readers }),
-      outputStore,
     });
     expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
       type: "final",
