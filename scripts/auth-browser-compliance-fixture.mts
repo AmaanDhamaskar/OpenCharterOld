@@ -33,7 +33,8 @@ export function complianceBrowserFixture(userId: string) {
   const versionId = randomUUID();
 
   const facts = Array.from({ length: 25 }, (_, index) => {
-    const suffix = String(index + 1).padStart(12, "0");
+    // Give the earliest deadline the highest ID so an ID-only sort fails both lists.
+    const suffix = String(index === 0 ? 26 : index + 1).padStart(12, "0");
     const day = String(index < 8 ? index + 1 : index).padStart(2, "0");
     const obligationId = `00000000-0000-4000-8000-${suffix}`;
     const revision = 1;
