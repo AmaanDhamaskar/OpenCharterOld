@@ -607,6 +607,11 @@ function deferred() {
 }
 
 const input = { topic: "private synthetic checkpoint topic" };
+type CheckpointInput = z.infer<typeof checkpointInputSchema>;
+type CheckpointState = CheckpointInput & {
+  summary?: string;
+  approved?: boolean;
+};
 
 async function invocationFixture(
   useDatabaseOwner = false,
@@ -649,7 +654,7 @@ async function invocationFixture(
     useDatabaseOwner ? store.invocationGuard().interactive : own();
 
   const worker = (binding = boundSession) =>
-    createInteractiveCheckpointInvoker({
+    createInteractiveCheckpointInvoker<CheckpointInput, CheckpointState>({
       journal: store.newJournal(),
       session: binding,
       exclusive: exclusive(),
