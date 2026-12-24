@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 8b4ce2d. Bind the full ordered manifest under T32 filing locks without changing material-version rules. Test nonmonotonic time and second-actor denial. Limit changes to 04810, tests and docs.
 
 - in_review — PR #314 at 81fb70d. Hosted run 51584472793 passed. Independent review assigned. Round 2 checks exact manifest capture on the head and filing, independent of timestamp and material version, and second-actor denial.
+
+- in_review — APPROVE. Hosted run 51584472793 passed. Round 2 approved. Migration 04810 gates pages and dismissal on current sources and the full verified manifest. Older term findings need a fresh filing. Extend the Vault check for M4 seals.
