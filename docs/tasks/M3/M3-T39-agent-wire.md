@@ -129,3 +129,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at 820e9df. Hosted run 51530280319 passed. Independent review assigned. Round 12 covers recorded confirmations and corrections against the original M1 extraction and T24 answers and drafts.
 
 - changes_requested — Round 12 on PR #276. A confirmation mismatch masks the 513-unit reviewed quote boundary.
+
+- changes_requested — Rewritten task fix 1 assigned at 820e9df. Use an independently valid correction and a matching 512-unit positive control in both outputs. Check adjacent negative fixtures for the same masking without changing production behavior.
