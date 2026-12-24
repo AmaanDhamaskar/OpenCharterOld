@@ -50,6 +50,12 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 const firstRow = (body: unknown) =>
   Array.isArray(body) && body.length === 1 ? body[0] : undefined;
 
+function isUnavailable(error: unknown) {
+  return (
+    error instanceof Error && error.message === "AGENT_INVOCATION_UNAVAILABLE"
+  );
+}
+
 export async function verifyDecisionGateway(fixture: Fixture) {
   const {
     first,
@@ -177,8 +183,7 @@ export async function verifyDecisionGateway(fixture: Fixture) {
 
     const edited = await decide(rootId, "edit");
     requireCheck(
-      typeof edited.replacement === "string" &&
-        uuid.test(edited.replacement),
+      typeof edited.replacement === "string" && uuid.test(edited.replacement),
       "The edit did not create a fictional replacement action.",
     );
     const replacementId: string = edited.replacement;
@@ -314,6 +319,22 @@ export async function verifyDecisionGateway(fixture: Fixture) {
                 grantTime === Date.parse(membershipUpdatedAt),
               "The worker returned the wrong fictional decision lineage.",
             );
+            if (remaining) {
+              let dispatched = false;
+              const contender = second.decisionJob(
+                sibling,
+                owner.signal,
+                async () => {
+                  dispatched = true;
+                },
+                () => undefined,
+              );
+              const denied = await contender.then(() => false, isUnavailable);
+              requireCheck(
+                denied && !dispatched,
+                "The sibling acquired an invocation before settlement.",
+              );
+            }
             const journal = guard.jobJournal(owner);
             const payloadId = randomUUID();
             const envelope = {
@@ -363,12 +384,7 @@ export async function verifyDecisionGateway(fixture: Fixture) {
           (lineage) => lineage,
         );
         if (mode === "stale") {
-          const unavailable = await settle.then(
-            () => false,
-            (error: unknown) =>
-              error instanceof Error &&
-              error.message === "AGENT_INVOCATION_UNAVAILABLE",
-          );
+          const unavailable = await settle.then(() => false, isUnavailable);
           const committed = await state({ runId });
           const current = committed.jobs.find(({ id }) => id === job.job_id);
           const cancelled = committed.jobs.find(({ id }) => id === siblingId);
