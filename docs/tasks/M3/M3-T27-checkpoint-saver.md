@@ -53,3 +53,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Bind T66 and T74 under T52. Define and test an exclusive invocation contract covering pause lookup, decision verification and persistence, and graph dispatch across workers. T78 implements the database owner. Minimal Agent root exports for this adapter only.
 
 - in_progress — Published branch remains at d9487a4 without an implementation commit. Executor restart queued.
+
+- in_progress — Replacement executor assigned on the unchanged task branch at d9487a4. Follow the original T66, T74 and T52 integration scope with T78 owning database serialization.
