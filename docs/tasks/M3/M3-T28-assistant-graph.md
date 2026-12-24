@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T28-assistant-graph |
 | Base | milestone/M3 |
 | Depends on | T05, T22, T23, T24, T25, T27, T52, T81 |
@@ -74,3 +74,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #306 at 8fa42ac. Hosted run 51583039925 passed. Independent review assigned. Round 4 checks recovery across final checkpoint commit before settlement using real T27, T28 and T78. T96 addresses two more five-second timeouts on this head.
 
 - in_review — APPROVE. Hosted run 51583039925 passed. Round 4 approved. Real T27 restart after final checkpoint under T78 verified without duplicate calls. Large results keep citations. T96 addresses the earlier installed export timeouts.
+
+- done — PR #306 squash-merged at 2ec41ee. Round 4 approved. Real T27 restart after final checkpoint under T78 verified without duplicate calls. Large results keep citations. T96 addresses the earlier installed export timeouts.
