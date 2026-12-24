@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T72-sweep-events |
 | Base | milestone/M3 |
 | Depends on | T31 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Separate event handling from periodic ticks and keep all target metadata tenant-scoped.
+
+- in_progress — Use migration 04750 and the private T83 producer. Preserve T71 lock order, coalesce under a bounded durable reference and account for changes while a tick is pending or running.

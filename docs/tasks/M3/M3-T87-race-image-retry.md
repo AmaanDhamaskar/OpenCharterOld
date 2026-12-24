@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T87-race-image-retry |
 | Base | milestone/M3 |
 | Depends on | T67, T76 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — The image pull in the inbox step has interrupted hosted runs including T81 job 159308553854. Only retry transient setup failures, never a failed race assertion.
+
+- in_progress — Retry only transient setup failures for the pinned image. Keep all six race checks mandatory with their own time limits.
