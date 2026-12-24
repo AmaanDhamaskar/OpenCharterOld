@@ -9,29 +9,26 @@ import {
   reviewResponseSchema,
   type ReviewRequest,
 } from "@opencharter/core";
-import {
-  openDocumentPayload,
-  type CompanyKeyWrapper,
-  type DocumentDecisionEncryptionContext,
-  type WrappedCompanyKey,
-} from "@opencharter/signing";
+import type { DocumentDecisionEncryptionContext } from "@opencharter/signing";
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import {
   defineVaultHandler,
   type VaultIdentity,
   type VaultResult,
 } from "../vault.ts";
-import { readExtractionPayloads } from "./extraction-payloads.ts";
 import { createReviewRpc } from "./review-rpc.ts";
-import type {
-  reviewDerivativeReceipt,
-  statusReceipt,
-  VersionArgs,
-} from "./review-rpc-schema.ts";
+import {
+  matchesReadyStatus,
+  openReviewDecisions,
+  openReviewEvidence,
+  withReviewCompanyKey,
+  type ReviewCompanyKeys,
+  type ReviewSource,
+  type ReviewStatus,
+} from "./review-material.ts";
+import type { VersionArgs } from "./review-rpc-schema.ts";
 import type { VaultRpcError, VaultServiceRpc } from "./service-rpc.ts";
 import {
-  openTermDecisionPayload,
   sealTermDecisionPayload,
   TermDecisionPayloadError,
 } from "./term-decision-payloads.ts";
@@ -48,32 +45,18 @@ const rpcFailureStatus = {
   unavailable: 503,
 } as const satisfies Record<VaultRpcError, number>;
 
-type Status = z.infer<typeof statusReceipt>;
-type Derivative = z.infer<typeof reviewDerivativeReceipt>;
 type ReviewRpc = ReturnType<typeof createReviewRpc>;
-type Source = Pick<
-  DocumentDecisionEncryptionContext,
-  "companyId" | "documentId" | "versionId"
->;
 
 function versionArgs({
   documentId,
   versionId,
-}: Omit<Source, "companyId">): VersionArgs {
+}: Omit<ReviewSource, "companyId">): VersionArgs {
   return { p_document_id: documentId, p_version_id: versionId };
-}
-
-function matchesReadyStatus(derivative: Derivative, status: Status) {
-  return (
-    derivative.text_status === "text" &&
-    derivative.page_count === status.page_count &&
-    derivative.proposal_count === status.proposal_count
-  );
 }
 
 export function createTermReviewHandlers(
   rpc: VaultServiceRpc,
-  companyKeys: Pick<CompanyKeyWrapper, "unwrapCompanyKey">,
+  companyKeys: ReviewCompanyKeys,
   {
     currentOnlyRpc,
     guardCurrentPage,
@@ -92,7 +75,7 @@ export function createTermReviewHandlers(
     { readReviewDerivative }: ReviewRpc,
     identity: VaultIdentity,
     version: VersionArgs,
-    status: Status,
+    status: ReviewStatus,
     signal: AbortSignal,
   ) {
     const text = await readReviewDerivative(identity, version, "text", signal);
@@ -115,48 +98,6 @@ export function createTermReviewHandlers(
       text: text.data,
       suggestions: suggestions.data,
     } as const;
-  }
-
-  function withCompanyKey<T>(
-    companyId: string,
-    wrappedKey: WrappedCompanyKey,
-    open: (key: Buffer) => T,
-  ): T {
-    const key = companyKeys.unwrapCompanyKey(companyId, wrappedKey);
-    try {
-      return open(key);
-    } finally {
-      key.fill(0);
-    }
-  }
-
-  function openEvidence(
-    source: Source,
-    text: Derivative,
-    suggestions: Derivative,
-  ) {
-    const open = ({ derivative, wrapped_key, encrypted_payload }: Derivative) =>
-      withCompanyKey(source.companyId, wrapped_key, (key) =>
-        openDocumentPayload(
-          key,
-          { ...source, purpose: derivative },
-          encrypted_payload,
-        ),
-      );
-    let textBytes: Buffer | undefined;
-    let suggestionsBytes: Buffer | undefined;
-    try {
-      textBytes = open(text);
-      suggestionsBytes = open(suggestions);
-      return readExtractionPayloads(textBytes, suggestionsBytes, {
-        page_count: text.page_count,
-        proposal_count: text.proposal_count,
-        text_status: text.text_status,
-      });
-    } finally {
-      textBytes?.fill(0);
-      suggestionsBytes?.fill(0);
-    }
   }
 
   const review = defineVaultHandler(
@@ -229,44 +170,17 @@ export function createTermReviewHandlers(
           }
         }
         signal.throwIfAborted();
-        const { pages, proposals } = openEvidence(
+        const { pages, proposals } = openReviewEvidence(
+          companyKeys,
           source,
           evidence.text,
           evidence.suggestions,
         );
-        const decisions = withCompanyKey(
-          source.companyId,
-          records.data.wrapped_key,
-          (key) =>
-            records.data.decisions.map((entry) => {
-              const {
-                decision_id: decisionId,
-                proposal_index: proposalIndex,
-                action,
-                actor_id: actorId,
-              } = entry;
-              const { reviewedValue } = openTermDecisionPayload(
-                key,
-                {
-                  ...source,
-                  purpose: "decision",
-                  decisionId,
-                  proposalIndex,
-                  action,
-                  actorId,
-                },
-                proposals,
-                entry.decision_envelope,
-              );
-              return {
-                decisionId,
-                proposalIndex,
-                action,
-                actorId,
-                createdAt: entry.created_at,
-                reviewedValue,
-              };
-            }),
+        const decisions = openReviewDecisions(
+          companyKeys,
+          source,
+          records.data,
+          proposals,
         );
         content = {
           pageText: pages[request.page - 1].text,
@@ -317,7 +231,8 @@ export function createTermReviewHandlers(
         documentId: request.documentId,
         versionId: request.versionId,
       };
-      const { proposals } = openEvidence(
+      const { proposals } = openReviewEvidence(
+        companyKeys,
         source,
         evidence.text,
         evidence.suggestions,
@@ -336,7 +251,8 @@ export function createTermReviewHandlers(
           : { action: request.action };
       let envelope;
       try {
-        envelope = withCompanyKey(
+        envelope = withReviewCompanyKey(
+          companyKeys,
           source.companyId,
           evidence.text.wrapped_key,
           (key) => sealTermDecisionPayload(key, context, proposals, review),
