@@ -43,7 +43,9 @@ The handoff holds up to 64 results for two minutes in the Node web
 process. Both routes must reach the same running web process and
 JavaScript realm. Use one web process or route both requests for the
 same browser session to the same process. Route bundles in that realm
-share the same process memory. Process restarts, eviction, expiry and
+share the same process memory. A timer started with the Node web instance
+removes expired entries every second. Lookups enforce the deadline even
+when cleanup is delayed. Process restarts, eviction, expiry and
 routing to a different process make the citation unavailable. Keep
 response headers and request bodies out of logs and disable caching,
 buffering and retries on both routes. The handoff uses no durable or

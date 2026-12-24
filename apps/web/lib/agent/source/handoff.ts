@@ -6,6 +6,7 @@ import type { Result } from "../evidence/contracts.ts";
 
 const capacity = 64;
 const ttlMs = 120_000;
+const sweepIntervalMs = 1_000;
 const storeKey = Symbol.for("opencharter.assistant.released-results.v1");
 
 type Entry = Readonly<{
@@ -13,24 +14,29 @@ type Entry = Readonly<{
   result: Exclude<Result, { kind: "failure" }>;
   bearerDigest: Buffer;
   expiresAt: number;
-  timer: NodeJS.Timeout;
 }>;
 
 // Node route bundles may each load their own copy of this module.
 const runtime = globalThis as typeof globalThis & {
-  [storeKey]?: Map<string, Entry>;
+  [storeKey]?: { entries: Map<string, Entry>; sweeping: boolean };
 };
-const entries = (runtime[storeKey] ??= new Map());
+const store = (runtime[storeKey] ??= { entries: new Map(), sweeping: false });
+const { entries } = store;
 
 function digest(value: string) {
   return createHash("sha256").update(value).digest();
 }
 
-function remove(key: string) {
-  const entry = entries.get(key);
-  if (!entry) return;
-  clearTimeout(entry.timer);
-  entries.delete(key);
+/** Start expiry cleanup from Node web startup, outside any request context. */
+export function startAssistantReleaseExpiry() {
+  if (store.sweeping) return;
+  store.sweeping = true;
+  setInterval(() => {
+    const now = performance.now();
+    for (const [key, entry] of entries) {
+      if (entry.expiresAt <= now) entries.delete(key);
+    }
+  }, sweepIntervalMs).unref();
 }
 
 export function createAssistantResultReference() {
@@ -46,13 +52,12 @@ export function rememberAssistantRelease(
   const key = digest(reference).toString("hex");
   if (entries.has(key)) throw new Error("Duplicate assistant reference");
   const oldest = entries.keys().next();
-  if (entries.size >= capacity && !oldest.done) remove(oldest.value);
+  if (entries.size >= capacity && !oldest.done) entries.delete(oldest.value);
   entries.set(key, {
     request,
     result,
     bearerDigest: digest(bearer),
     expiresAt: performance.now() + ttlMs,
-    timer: setTimeout(() => remove(key), ttlMs).unref(),
   });
 }
 
@@ -66,7 +71,7 @@ export function findAssistantRelease(
   const isLive = () =>
     entries.get(key) === entry && performance.now() < entry.expiresAt;
   if (!isLive()) {
-    remove(key);
+    entries.delete(key);
     return null;
   }
   const { run } = entry.request.binding;

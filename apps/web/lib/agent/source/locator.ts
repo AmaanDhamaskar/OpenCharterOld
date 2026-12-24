@@ -3,7 +3,7 @@ import "server-only";
 import type { Result } from "../evidence/contracts.ts";
 import type { citationLocator } from "./protocol.ts";
 
-type Locator = z.output<typeof citationLocator>;
+type Locator = ReturnType<typeof citationLocator.parse>;
 
 export function citedLedgerLine(
   result: Result,
@@ -11,7 +11,11 @@ export function citedLedgerLine(
 ) {
   if (result.kind !== "ledger_answer" && result.kind !== "record_draft") return;
   const evidence = result.ledger?.evidence;
-  if (evidence?.revision !== locator.revision || evidence.asOf !== locator.asOf)
+  if (
+    !evidence ||
+    evidence.revision !== locator.revision ||
+    evidence.asOf !== locator.asOf
+  )
     return;
   return evidence.lines.find(
     (line) =>
