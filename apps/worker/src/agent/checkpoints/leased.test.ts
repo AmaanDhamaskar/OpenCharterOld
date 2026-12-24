@@ -990,11 +990,15 @@ it("resumes a restricted decision from a separate encrypted pause", async () => 
     throw new Error("Unexpected effect");
   });
   const guard = f.worker();
-  const driver = createAgentJobAdapters({ guard, journal: f.options, env: f.env });
-  const settled = await driver.runDecision(f.claim, f.signal, async (context) => {
+  const driver = createAgentJobAdapters({
+    guard,
+    journal: f.options,
+    env: f.env,
+  });
+  const settled = await driver.runDecision(f.claim, f.signal, async (scope) => {
     const { checkpointSaver, lineage, ownership, readLineage, outputJournal } =
-      context;
-    expect(Object.keys(context)).not.toContain("explain");
+      scope;
+    expect(Object.keys(scope)).not.toContain("explain");
     expect(await guard.sweepBudget(ownership, {})).toBeUndefined();
     const job = {
       company_id: lineage.decision.company_id,
@@ -1024,7 +1028,13 @@ it("resumes a restricted decision from a separate encrypted pause", async () => 
       job,
       lineage.decision,
     );
-    const value = await saver.resume(resume, checkpointId, pause.id, answer, signal);
+    const value = await saver.resume(
+      resume,
+      checkpointId,
+      pause.id,
+      answer,
+      signal,
+    );
     expect(value.outcome?.status).toBe("rejected");
     const output = "synthetic verified decision result";
     const { revision } = await outputJournal.read();
@@ -1048,11 +1058,14 @@ it("resumes a restricted decision from a separate encrypted pause", async () => 
 
 it("rejects mixed job kinds and never retries an ambiguous decision settlement", async () => {
   const f = await fixture("action_resume");
-  const driver = createAgentJobAdapters({ guard: f.worker(), journal: f.options });
+  const driver = createAgentJobAdapters({
+    guard: f.worker(),
+    journal: f.options,
+  });
   const unexpected = vi.fn();
-  await expect(
-    driver.runSweep(f.claim, f.signal, unexpected),
-  ).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+  await expect(driver.runSweep(f.claim, f.signal, unexpected)).rejects.toThrow(
+    "AGENT_INVOCATION_UNAVAILABLE",
+  );
   await expect(
     driver.runDecision(
       { ...f.claim, kind: "interactive", decision_id: null },

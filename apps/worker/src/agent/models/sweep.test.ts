@@ -125,6 +125,8 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
   const exchanges: { operation: string; args: Record<string, unknown> }[] = [];
   const factReads: Record<string, unknown>[] = [];
   const durable = new Map<string, { state: BudgetState; owner: unknown }>();
+  const journalAppend: (row: AgentJournalRow) => "commit" | "lost" | "drop" =
+    () => "commit";
   const hooks = {
     denied: false,
     commitReserve: true,
@@ -133,8 +135,7 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
     reply: respond,
     factsReply: respond,
     completeFacts: false,
-    journalAppend: (_row: AgentJournalRow): "commit" | "lost" | "drop" =>
-      "commit",
+    journalAppend,
   };
 
   const rows: AgentJournalRow[] = [];
@@ -290,7 +291,10 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
         created_at: membershipVersion + "Z",
         purpose: args.p_purpose as AgentJournalRow["purpose"],
       };
-      const row = { ...receipt, envelope: args.p_envelope as string };
+      const row = {
+        ...receipt,
+        envelope: args.p_envelope as AgentJournalRow["envelope"],
+      };
       journalAppends.push(row);
       const existing = rows[row.sequence - 1];
       if (
@@ -1260,7 +1264,9 @@ it("never dispatches a second provider attempt after an ambiguous checkpoint wri
   expect(recovered.filings[0].explanation?.source).toBe("fallback");
   expect(f.invocation.terminal).toBe("succeeded");
   expect(provider).toHaveBeenCalledTimes(1);
-  const reservations = f.exchanges.filter(({ operation }) => operation === reserve);
+  const reservations = f.exchanges.filter(
+    ({ operation }) => operation === reserve,
+  );
   expect(reservations.length).toBeGreaterThan(3);
   expect(new Set(reservations.map(({ args }) => args.p_call_id)).size).toBe(1);
 }, 20_000);

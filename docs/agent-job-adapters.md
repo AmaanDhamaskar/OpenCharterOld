@@ -36,7 +36,7 @@ acquiring current ownership.
 ## Decision jobs
 
 Use `runDecision(claim, signal, run)` for a recorded `action_resume` job. The
-private continuation receives the T108-verified lineage, a renewal of that
+private continuation receives the T108-verified lineage, a fresh read of that
 lineage under the same owner, the T66 saver factory and the T98 output
 journal. The continuation verifies the authenticated pause and durable
 decision result before returning the latest exact lineage as
