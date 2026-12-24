@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T115-assistant-evidence |
 | Base | milestone/M3 |
 | Depends on | T39, T79, T82, T88, T91, T114 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at e4ee06e. Include the T82 pre-create grant check in the web reader scope. Verify the exact original session and grant, current Vault versions and complete T24 decisions. Test nonzero dated Lumen balances and reporting basis.
 
 - in_review — PR #338 at 7b27fda. Hosted run 51660545830 passed. Independent review assigned. Round 2 verifies the T82 session and grant before registration, current Vault eligibility and corrections, and dated Lumen evidence.
+
+- changes_requested — Round 2 on PR #338. Require a current head immediately before worker decryption. Reject decision changes across pages.
