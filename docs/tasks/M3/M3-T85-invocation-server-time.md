@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T85-invocation-server-time |
 | Base | milestone/M3 |
 | Depends on | T77, T83 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Add a timed worker-only T77 verification RPC in migration 04670. Exercise both interactive and job authority and prove that repeated checks cannot extend the expiry.
 
 - in_review — PR #303 at 2eb752e. Hosted run 51544239717 passed. Independent review assigned. Migration 04670 exposes a database clock sample after T77 checks. T78 fix 1 will consume the timed response.
+
+- changes_requested — Round 1 on PR #303. The old expiry test fails inside T77 and cannot detect a missing T85 guard.

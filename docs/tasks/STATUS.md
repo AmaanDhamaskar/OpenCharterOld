@@ -381,7 +381,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T82](M3/M3-T82-web-agent-run.md) | Register and confirm the exact interactive run on the web server | todo | `task/M3-T82-web-agent-run` | 0 | Split authenticated registration from T41 transport. T39 requires a run ID before the private request is encoded. |
 | [M3-T83](M3/M3-T83-sweep-job-authority.md) | Bind sweep jobs to the exact active enrollment | done | `task/M3-T83-sweep-job-authority` | 1 | PR #300 squash-merged at 1bebec8. Round 1 approved. Migration 04660 pins T71 schedule versions on sweep runs. Claims prefer eligible jobs. Pause and reschedule invalidate old jobs, leases and invocations. |
 | [M3-T84](M3/M3-T84-invocation-gateway.md) | Verify graph ownership through the disposable gateway | todo | `task/M3-T84-invocation-gateway` | 0 | T77 release and finish return no body. Confirm both the actual gateway response and durable state under T78 in the isolated stack. |
-| [M3-T85](M3/M3-T85-invocation-server-time.md) | Return PostgreSQL time with verified invocation ownership | in_review | `task/M3-T85-invocation-server-time` | 0 | PR #303 at 2eb752e. Hosted run 51544239717 passed. Independent review assigned. Migration 04670 exposes a database clock sample after T77 checks. T78 fix 1 will consume the timed response. |
+| [M3-T85](M3/M3-T85-invocation-server-time.md) | Return PostgreSQL time with verified invocation ownership | changes_requested | `task/M3-T85-invocation-server-time` | 1 | Round 1 on PR #303. The old expiry test fails inside T77 and cannot detect a missing T85 guard. |
 
 ## Local verification environment
 
