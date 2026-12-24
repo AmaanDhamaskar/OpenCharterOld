@@ -1,18 +1,13 @@
-import { useState } from "react";
+import * as React from "react";
 import { createRoot } from "react-dom/client";
-import {
-  AssistantResults,
-  type AssistantCitationLocator,
-  type AssistantResult,
-  type FinancingProposal,
-} from "../../../apps/web/components/agent/results";
+import { AssistantResults } from "../../../apps/web/components/agent/results";
 import {
   encodeAssistantBrowserFrame,
   readAssistantBrowserStream,
 } from "../../../apps/web/lib/agent/stream/browser";
 import "./fixtures.css";
 
-const id = (n: number) =>
+const id = (n) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const day = "2027-01-14";
 const hostile = '<img src=x onerror="alert(1)"> javascript:alert(1)';
@@ -64,7 +59,7 @@ const vault = {
       reviewedValue: originalAmount.slice(4),
     },
   ],
-} satisfies Extract<AssistantResult, { kind: "vault_answer" }>["vault"];
+};
 
 const ledger = {
   question: { kind: "fully_diluted" },
@@ -95,7 +90,7 @@ const ledger = {
       },
     ],
   },
-} satisfies Extract<AssistantResult, { kind: "ledger_answer" }>["ledger"];
+};
 
 const proposal = {
   cash: "9007199254740993.000001",
@@ -105,9 +100,9 @@ const proposal = {
   poolValue: "5.2500",
   poolTiming: "post-money",
   leadCash: null,
-} satisfies FinancingProposal;
+};
 
-const results: Record<string, AssistantResult> = {
+const results = {
   ledger: { kind: "ledger_answer", ledger },
   long: {
     kind: "ledger_answer",
@@ -171,15 +166,9 @@ const results: Record<string, AssistantResult> = {
   unavailable: { kind: "failure", code: "unavailable" },
 };
 
-function Fixture({
-  result,
-  interactive,
-}: {
-  result: AssistantResult;
-  interactive: boolean;
-}) {
-  const [citation, setCitation] = useState<AssistantCitationLocator>();
-  const [handoff, setHandoff] = useState<Readonly<FinancingProposal>>();
+function Fixture({ result, interactive }) {
+  const [citation, setCitation] = React.useState();
+  const [handoff, setHandoff] = React.useState();
   return (
     <main className="p-4">
       <AssistantResults
@@ -202,7 +191,7 @@ async function mount() {
   const name = query.get("result") ?? "ledger";
   if (!Object.hasOwn(results, name)) throw new Error("Unknown result fixture");
   const result = results[name];
-  const stream = new ReadableStream<Uint8Array>({
+  const stream = new ReadableStream({
     start(controller) {
       controller.enqueue(
         encodeAssistantBrowserFrame(id(90), 0, {
