@@ -1,6 +1,4 @@
 -- Isolate these fixtures from the older enrollment and scheduler suites.
-savepoint sweep_event_fixtures;
-
 create function pg_temp.sweep_event_assert(ok boolean, label text)
 returns void language plpgsql as $$
 begin
@@ -96,6 +94,7 @@ declare
     'sub', other, 'role', 'authenticated', 'is_anonymous', false, 'session_id', other_session
   )::text;
   payload constant jsonb := '{"formatVersion":1,"nonce":"AAAAAAAAAAAAAAAA","ciphertext":"","tag":"AAAAAAAAAAAAAAAAAAAAAA"}';
+  derivative constant jsonb := payload || '{"ciphertext":"QUJDRA"}';
   sealed_media constant text := 'application/pkcs7-mime';
   equity_schedule uuid;
   compliance_schedule uuid;
@@ -223,6 +222,36 @@ begin
   perform pg_temp.sweep_event_assert(not exists (select 1 from opencharter_private.sweep_tick_state
     where company_id in (home, away)), 'event-only work preserves the periodic cadence');
 
+  -- Reviewing the current Equity evidence changes facts independently of its version.
+  set local role service_role;
+  perform public.claim_document_extraction_job(home);
+  perform public.claim_document_extraction_job(home);
+  perform public.complete_document_extraction_job(home, doc, doc_v1, 1, 'text', 1, 3,
+    derivative, derivative, null);
+  perform public.record_document_term_decision(home, other, doc, doc_v1, gen_random_uuid(), 2, 'dismiss', derivative);
+  reset role;
+  perform pg_temp.sweep_event_assert(not exists (select 1 from opencharter_private.sweep_event_state
+    where company_id = home and schedule_id = equity_schedule), 'dismissed candidates add no detector facts');
+  begin
+    set local role service_role;
+    perform public.record_document_term_decision(home, other, doc, doc_v1, gen_random_uuid(), 0, 'confirm', derivative);
+    reset role;
+    perform pg_temp.sweep_event_assert(exists (select 1 from opencharter_private.sweep_event_state
+      where company_id = home and schedule_id = equity_schedule), 'confirmed terms publish a change');
+    raise sqlstate 'OC072';
+  exception when sqlstate 'OC072' then null;
+  end;
+  perform pg_temp.sweep_event_assert(not exists (select 1 from opencharter_private.sweep_event_state
+    where company_id = home and schedule_id = equity_schedule), 'review rollback leaves no work');
+  set local role service_role;
+  perform public.record_document_term_decision(home, other, doc, doc_v1, gen_random_uuid(), 0, 'confirm', derivative);
+  perform public.record_document_term_decision(home, other, doc, doc_v1, gen_random_uuid(), 1, 'correct', derivative);
+  reset role;
+  perform pg_temp.sweep_event_assert((select targets = array[
+      row('evidence_document', doc)::opencharter_private.sweep_target
+    ] from opencharter_private.sweep_event_state where company_id = home and schedule_id = equity_schedule),
+    'confirmed and corrected terms coalesce to the current evidence document');
+
   -- A new unsupported head removes previously eligible evidence even from a queued run.
   set local role service_role;
   perform public.append_vault_document_version(home, other, doc, doc_v2, doc_v1, sealed_media, 0,
@@ -266,6 +295,20 @@ begin
     and (select cardinality(targets) = 2 from opencharter_private.sweep_event_state
       where company_id = home and schedule_id = compliance_schedule),
     'changes during a lease wait for one follow-up and leave the leased batch stable');
+  set local role service_role;
+  perform public.finish_agent_job(home, compliance_run, (claim->>'job_id')::uuid,
+    (claim->>'lease_token')::uuid, 'retry');
+  reset role;
+  perform pg_temp.sweep_event_assert(opencharter_private.dispatch_due_sweeps() = 0,
+    'a queued retry retains its original detector batch');
+  update opencharter_private.agent_jobs set available_at = clock_timestamp() - interval '1 second'
+  where company_id = home and run_id = compliance_run;
+  set local role service_role;
+  claim := public.claim_agent_job(home);
+  reset role;
+  perform pg_temp.sweep_event_assert((claim->>'run_id')::uuid = compliance_run and claim->>'attempt' = '2'
+    and (select cardinality(targets) = 2 from opencharter_private.sweep_event_state
+      where company_id = home and schedule_id = compliance_schedule), 'retry does not consume newer events');
   set local role service_role;
   perform public.finish_agent_job(home, compliance_run, (claim->>'job_id')::uuid,
     (claim->>'lease_token')::uuid, 'complete');
@@ -370,7 +413,8 @@ begin
     end loop;
     reset role;
   end loop;
+  raise sqlstate 'OC172';
+exception when sqlstate 'OC172' then
+  null;
 end;
 $$;
-
-rollback to savepoint sweep_event_fixtures;

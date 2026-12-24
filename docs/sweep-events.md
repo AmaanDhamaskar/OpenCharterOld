@@ -7,6 +7,7 @@ approved Equity or Compliance schedule governs both cadence and event work.
 | --- | --- | --- |
 | Approved native or imported ledger posting | Equity record integrity | Posting UUID |
 | Nonprivileged vault evidence gets a new head in Equity or Compliance | The same workspace's sweep | Document UUID |
+| Confirmed or corrected term on current eligible Equity evidence | Equity record integrity | Document UUID |
 | Obligation creation, material edit or completion | Compliance deadlines | Obligation UUID |
 
 Evidence eligibility uses the vault's PDF, DOCX and PPTX allowlist and the
@@ -51,9 +52,7 @@ the exact current enrollment and filters each reference against live source
 metadata. A null result denotes a scope scan. An empty array denotes a
 targeted batch with no currently eligible references. The downstream worker
 adapter must validate its lease and recheck source authority when reading
-facts. An event reference grants no access to the underlying record. The
-work does not change the ledger, complete obligations or write findings.
-
+facts. An event reference grants no access to the underlying record. 
 Use the existing cron configuration and activation procedures. There are no
 new settings or dependencies. The migration and tests use AGPL-3.0-or-later.
 The rollback tests use synthetic fixtures through `pnpm test:db`.

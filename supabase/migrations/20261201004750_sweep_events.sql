@@ -164,6 +164,30 @@ begin
 end;
 $$;
 
+create function opencharter_private.queue_sweep_evidence_review()
+returns trigger
+language plpgsql security definer
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  if exists (
+    select 1 from public.documents as d
+    cross join lateral (
+      select v.id, v.media_type from public.document_versions as v
+      where v.company_id = d.company_id and v.document_id = d.id
+      order by v.version_number desc limit 1
+    ) as head
+    where d.company_id = new.company_id and d.id = new.document_id
+      and d.workspace_scope = 'equity' and not d.privileged
+      and head.id = new.document_version_id and opencharter_private.sweep_evidence_media(head.media_type)
+  ) then
+    perform opencharter_private.record_sweep_event(new.company_id, 'equity',
+      row('evidence_document', new.document_id)::opencharter_private.sweep_target);
+  end if;
+  return null;
+end;
+$$;
+
 create trigger sweep_event_equity_posting after insert on public.equity_postings
 for each row execute function opencharter_private.queue_sweep_posting_or_obligation();
 create trigger sweep_event_obligation_create after insert on public.obligations
@@ -176,6 +200,9 @@ when ((old.title, old.kind, old.cadence, old.due_on, old.owner_id, old.status, o
 execute function opencharter_private.queue_sweep_posting_or_obligation();
 create trigger sweep_event_evidence_version after insert on public.document_versions
 for each row execute function opencharter_private.queue_sweep_evidence_version();
+create trigger sweep_event_evidence_review after insert on public.document_term_decisions
+for each row when (new.action in ('confirm', 'correct'))
+execute function opencharter_private.queue_sweep_evidence_review();
 
 -- Source reads here use indexed scoped metadata only and never lock a business row.
 create function opencharter_private.eligible_sweep_targets(
@@ -447,6 +474,7 @@ revoke all on function
   opencharter_private.sweep_evidence_head_media(uuid, uuid),
   opencharter_private.queue_sweep_posting_or_obligation(),
   opencharter_private.queue_sweep_evidence_version(),
+  opencharter_private.queue_sweep_evidence_review(),
   opencharter_private.eligible_sweep_targets(uuid, text, opencharter_private.sweep_target[]),
   opencharter_private.coalesce_queued_sweep_targets(uuid, uuid, text, boolean, opencharter_private.sweep_target[]),
   opencharter_private.attach_sweep_events_on_first_claim(),
