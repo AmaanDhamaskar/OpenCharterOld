@@ -82,8 +82,11 @@ declare
   away uuid := gen_random_uuid();
   actor uuid := gen_random_uuid();
   other uuid := gen_random_uuid();
+  guest uuid := gen_random_uuid();
   session_id uuid := gen_random_uuid();
   other_session uuid := gen_random_uuid();
+  guest_session uuid := gen_random_uuid();
+  guest_email text := guest::text || '@example.test';
   home_grant public.memberships;
   away_grant public.memberships;
   other_grant public.memberships;
@@ -92,6 +95,9 @@ declare
   )::text;
   other_claims text := jsonb_build_object(
     'sub', other, 'role', 'authenticated', 'is_anonymous', false, 'session_id', other_session
+  )::text;
+  guest_claims text := jsonb_build_object(
+    'sub', guest, 'role', 'authenticated', 'is_anonymous', false, 'session_id', guest_session
   )::text;
   payload constant jsonb := '{"formatVersion":1,"nonce":"AAAAAAAAAAAAAAAA","ciphertext":"","tag":"AAAAAAAAAAAAAAAAAAAAAA"}';
   derivative constant jsonb := payload || '{"ciphertext":"QUJDRA"}';
@@ -123,10 +129,14 @@ declare
 begin
   insert into auth.users (id, email, email_confirmed_at, is_anonymous)
   values (actor, actor::text || '@example.test', now(), false),
-    (other, other::text || '@example.test', now(), false);
-  insert into auth.sessions (id, user_id) values (session_id, actor), (other_session, other);
+    (other, other::text || '@example.test', now(), false),
+    (guest, guest_email, now(), false);
+  insert into auth.sessions (id, user_id)
+  values (session_id, actor), (other_session, other), (guest_session, guest);
   insert into public.companies (id, name)
   values (home, 'Fictional Event Home'), (away, 'Fictional Event Away');
+  insert into public.invitations (company_id, email, role, token_hash)
+  values (home, guest_email, 'guest', repeat(md5(guest::text), 2));
   insert into public.memberships (company_id, user_id, role) values (home, actor, 'admin')
     returning * into home_grant;
   insert into public.memberships (company_id, user_id, role) values (away, actor, 'admin')
@@ -383,18 +393,25 @@ begin
   perform pg_temp.sweep_event_obligation(home, other, '2027-04-02');
   reset role;
 
-  -- Exercise RLS apart from ACLs for every membership role, an outsider and anon.
+  -- Exercise RLS apart from ACLs for members, an invited guest, an outsider and anon.
+  perform pg_temp.sweep_event_assert(not exists (select 1 from public.memberships
+    where user_id = guest), 'invited guest has no company membership');
   grant usage on schema opencharter_private to anon;
   grant select, insert, update, delete on opencharter_private.sweep_event_state,
     opencharter_private.sweep_run_targets to anon, authenticated;
-  foreach app_role in array array['anon', 'admin', 'member', 'counsel', 'finance', 'advisor', 'outsider'] loop
+  foreach app_role in array array['anon', 'admin', 'member', 'counsel', 'finance', 'advisor', 'guest', 'outsider'] loop
     if app_role = 'anon' then
+      perform set_config('request.jwt.claims', '{"role":"anon"}', true);
       set local role anon;
+    elsif app_role = 'guest' then
+      perform set_config('request.jwt.claims', guest_claims, true);
+      set local role authenticated;
     elsif app_role = 'outsider' then
       perform set_config('request.jwt.claims', claims, true);
       set local role authenticated;
     else
       update public.memberships set role = app_role where company_id = home and id = other_grant.id;
+      perform set_config('request.jwt.claims', other_claims, true);
       set local role authenticated;
     end if;
     foreach table_name in array array['sweep_event_state', 'sweep_run_targets'] loop

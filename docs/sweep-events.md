@@ -52,7 +52,7 @@ the exact current enrollment and filters each reference against live source
 metadata. A null result denotes a scope scan. An empty array denotes a
 targeted batch with no currently eligible references. The downstream worker
 adapter must validate its lease and recheck source authority when reading
-facts. An event reference grants no access to the underlying record. 
+facts. An event reference grants no access to the underlying record.
 Use the existing cron configuration and activation procedures. There are no
 new settings or dependencies. The migration and tests use AGPL-3.0-or-later.
 The rollback tests use synthetic fixtures through `pnpm test:db`.
