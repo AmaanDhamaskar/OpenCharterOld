@@ -13,14 +13,17 @@ the exclusive owner for the exact leased company, run and job attempt.
    authoritative filing support.
 2. **Deduplicate** through the T32 preview. A duplicate or dismissed finding
    skips explanation generation. T32 decides whether a change is material.
-3. **Explain** with the optional metered adapter. The adapter receives fixed
-   wording choices and a proposed review step. The graph validates the reply
-   with Zod and accepts only one offered summary with the original step. It
-   uses the first summary and the same review step when the adapter is
-   disabled, declines the call or returns an invalid response. If a deadline
-   passes during the workflow, the graph refreshes its summary without another
-   model call. The encrypted history records the wording choice. T32 supplies
-   the inbox review step.
+3. **Explain** with the optional metered adapter. Before considering an
+   explanation for a saved `new` disposition, the graph derives current
+   coordinates through T95 and asks T32 for the live disposition. A duplicate
+   or dismissal since dedupe suppresses the model call, including after a
+   restart. The adapter receives fixed wording choices and a proposed review
+   step. The graph validates the reply with Zod and accepts only one offered
+   summary with the original step. It uses the first summary and the same
+   review step when the adapter is disabled, declines the call or returns an
+   invalid response. If a deadline passes during the workflow, the graph
+   refreshes its summary without another model call. The encrypted history
+   records the wording choice. T32 supplies the inbox review step.
 4. **File** even for duplicate and dismissed facts. T95 reconstructs the exact
    request from freshly read projections before every preview, write and
    receipt lookup. This refreshes eligible versions, full review manifests,
@@ -35,7 +38,7 @@ choices and filing IDs to the T58 encrypted journal. Each operation checks
 ownership and cancellation before dispatch and after the reply. T94 checks
 the live privacy environment after authorization waits. Review quotes, legal
 source text, provider requests, credentials and lease tokens stay out of the
-checkpoint. The graph can write only T32 inbox findings.
+checkpoint. Its filing capability is limited to T32 inbox findings.
 
 Use a fresh graph instance with a live owner to recover after an interruption.
 An exact filing has a stable UUID for the job attempt and current verified
@@ -46,14 +49,35 @@ confirmation even when the encrypted checkpoint already recorded completion.
 A new attempt files current eligible facts under its own lease and checks its
 own receipts. Unavailable or changed evidence fails closed.
 
+Before returning verified recovery results, the graph commits a version 1
+`sweep_recovery` record under the encrypted journal's `output` purpose. The
+record binds the exact company, run, job, workspace and attempt to the ordered
+fact keys, verified filing IDs and bounded explanation notes. If time advances
+and wording changes, the record includes the new fallback. Recovery always
+rechecks current evidence and receipts. When the latest recovered record
+matches the verified result, the graph reuses that record. If the filing
+commits before the output append, the next invocation recovers the receipt
+and retries the output. If the output commits before its reply is lost, the
+next invocation confirms the same record in the authenticated journal.
+
 T37 supplies narrowly scoped source and finding operations, including live
 eligibility for event targets and complete projections. T58 supplies the
-owner-bound journal, cancellation deadline, guarded model usage and
-settlement. Model reservations use the stable call ID across retries of the
-same material fact. Keep that ID inside the metering adapter and enforce the
-shared reservation before sending the fixed instruction and wording choices
-to a provider. The graph accepts no provider credentials or configuration.
-Use the existing worker model settings and disabled tracing configuration.
+owner-bound checkpoint and output journals, cancellation deadline, guarded
+model usage and settlement. The output adapter uses T55 and T98 for the same
+leased run as the checkpoint adapter. Its `read` returns the complete ordered
+sweep recovery output prefix and the authenticated head sequence of the full
+journal. Its `append` takes that sequence and returns after confirming a durable
+append in a separate request. Both operations enforce the live invocation and
+shared history limits. The graph bounds the recovery output prefix to 128
+records, 64 KiB per record and 2 MiB total. These output events stay outside
+the T66 checkpoint record array. They advance the shared journal revision
+and count toward the full encrypted history limits.
+
+Model reservations use the stable call ID across retries of the same material
+fact. Keep that ID inside the metering adapter and enforce the shared
+reservation before sending the fixed instruction and wording choices to a
+provider. The graph accepts no provider credentials or configuration. Use
+existing worker model settings and disabled tracing configuration.
 
 Tests run compiled graphs with synthetic inputs, mocked providers and an
 in-memory journal exercising the real T66 format. The change adds no

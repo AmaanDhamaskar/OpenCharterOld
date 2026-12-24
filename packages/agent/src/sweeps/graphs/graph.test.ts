@@ -13,6 +13,7 @@ import {
   scope,
   source,
 } from "../integrity/integrity.fixture.ts";
+import { sweepExplanationSchema } from "./explanation.ts";
 import {
   createComplianceSweepGraph,
   createRecordIntegritySweepGraph,
@@ -93,6 +94,15 @@ function fixture(
     attempt: 1,
   };
   const records: string[] = [];
+  const outputs: string[] = [];
+  const revision = () => records.length + outputs.length;
+  const appendOutput: SweepAdapters["outputJournal"]["append"] = async (
+    expectedRevision,
+    payload,
+  ) => {
+    expect(expectedRevision).toBe(revision());
+    outputs.push(payload);
+  };
   const durable = new Map<string, ReturnType<typeof receipt>>();
   const readCurrent = vi.fn<SweepAdapters["readCurrent"]>(async () => input);
   const verify = vi.fn<SweepAdapters["verify"]>(async () => {});
@@ -116,12 +126,18 @@ function fixture(
     signal: new AbortController().signal,
     journal: {
       async read() {
-        return { revision: records.length, records: [...records] };
+        return { revision: revision(), records: [...records] };
       },
-      async append(revision: number, payload: string) {
-        expect(revision).toBe(records.length);
+      async append(expectedRevision: number, payload: string) {
+        expect(expectedRevision).toBe(revision());
         records.push(payload);
       },
+    },
+    outputJournal: {
+      async read() {
+        return { revision: revision(), records: [...outputs] };
+      },
+      append: vi.fn(appendOutput),
     },
     verify,
     readCurrent,
@@ -135,6 +151,8 @@ function fixture(
     binding,
     durable,
     records,
+    outputs,
+    appendOutput,
     readCurrent,
     verify,
     preview,
@@ -217,6 +235,59 @@ it("uses fallback after budget denial and rejects injected model output", async 
   expect(recorded).not.toContain(amount.value);
   expect(recorded).not.toContain("Send it now.");
 });
+
+it.each(["summary", "proposedNextStep"] as const)(
+  "uses fallback for a schema-valid substitution of %s",
+  async (field) => {
+    const f = fixture(deadlines);
+    f.explain.mockImplementationOnce(async (request) => ({
+      summary: request.summaries[1],
+      proposedNextStep: request.proposedNextStep,
+      [field]: "Send the notice to the recipient now.",
+    }));
+    const result = await createComplianceSweepGraph(f.adapters).run();
+    expect(f.explain).toHaveBeenCalledTimes(1);
+    const response: unknown = await f.explain.mock.results[0].value;
+    expect(sweepExplanationSchema.safeParse(response).success).toBe(true);
+    expect(result.filings[0].explanation).toEqual({
+      summary: "The recorded manual deadline is approaching.",
+      proposedNextStep: "Review the deadline with the designated reviewer.",
+      source: "fallback",
+    });
+    expect(f.records.join("")).not.toContain("Send the notice");
+    expect(f.file).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each(["duplicate", "dismissed"] as const)(
+  "skips model spend when a saved new preview becomes %s before restart",
+  async (disposition) => {
+    const f = fixture(deadlines);
+    f.preview
+      .mockResolvedValueOnce("new")
+      .mockRejectedValueOnce(new Error("Fictional preview failure"));
+    await expect(createComplianceSweepGraph(f.adapters).run()).rejects.toThrow(
+      "SWEEP_GRAPH_UNAVAILABLE",
+    );
+    expect(f.preview).toHaveBeenCalledTimes(2);
+    expect(f.explain).not.toHaveBeenCalled();
+    expect(f.file).not.toHaveBeenCalled();
+
+    f.preview.mockResolvedValue(disposition);
+    f.readCurrent.mockResolvedValue({
+      ...deadlines,
+      occurrences: [{ ...occurrence, revision: 2 }],
+    });
+    const result = await createComplianceSweepGraph(f.adapters).run();
+    expect(f.preview).toHaveBeenCalledTimes(3);
+    expect(f.preview.mock.calls[2][0]).toMatchObject({
+      fact_version: "2:2028-02-29",
+    });
+    expect(f.explain).not.toHaveBeenCalled();
+    expect(result.filings[0].explanation).toBeNull();
+    expect(f.file.mock.calls[0][0].fact_version).toBe("2:2028-02-29");
+  },
+);
 
 it("refreshes a dismissed deadline without a model call", async () => {
   const f = fixture(deadlines);
@@ -325,11 +396,90 @@ it("recovers a lost reply and rechecks completion on a reclaimed lease", async (
   expect(recovered.filings[0].filingId).toBe(f.file.mock.calls[0][1]);
 
   f.binding.attempt = 2;
+  f.readCurrent.mockResolvedValue({
+    ...deadlines,
+    now: "2028-03-01T08:00:00Z",
+  });
   const reclaimed = await createComplianceSweepGraph(f.adapters).run();
   expect(f.explain).toHaveBeenCalledTimes(1);
   expect(f.file).toHaveBeenCalledTimes(2);
-  expect(reclaimed.filings[0].filingId).not.toBe(recovered.filings[0].filingId);
-  expect(f.durable.get(reclaimed.filings[0].filingId)?.attempt).toBe(2);
+  const [filing] = reclaimed.filings;
+  expect(filing.filingId).not.toBe(recovered.filings[0].filingId);
+  expect(f.durable.get(filing.filingId)?.attempt).toBe(2);
+  expect(filing.explanation).toEqual({
+    summary: "The recorded manual deadline has passed.",
+    proposedNextStep: "Review the deadline with the designated reviewer.",
+    source: "fallback",
+  });
+  expect(f.outputs).toHaveLength(2);
+  expect(JSON.parse(f.outputs[1])).toEqual({
+    companyId: f.binding.companyId,
+    runId: f.binding.runId,
+    jobId: f.binding.jobId,
+    workspace: "compliance",
+    attempt: 2,
+    version: 1,
+    kind: "sweep_recovery",
+    filings: [
+      {
+        factKey: filing.factKey,
+        filingId: filing.filingId,
+        note: {
+          kind: "overdue",
+          choice: "fallback",
+          proposedNextStep: filing.explanation?.proposedNextStep,
+        },
+      },
+    ],
+  });
+
+  expect(await createComplianceSweepGraph(f.adapters).run()).toEqual(reclaimed);
+  expect(f.outputs).toHaveLength(2);
+  expect(f.file).toHaveBeenCalledTimes(2);
+  expect(f.explain).toHaveBeenCalledTimes(1);
+});
+
+it.each([false, true])(
+  "retries recovery output after an unavailable append with commit %s",
+  async (committed) => {
+    const f = fixture(deadlines);
+    await createComplianceSweepGraph(f.adapters).run();
+    f.binding.attempt = 2;
+    f.adapters.outputJournal.append.mockImplementationOnce(
+      async (revision, payload) => {
+        if (committed) await f.appendOutput(revision, payload);
+        throw new Error("Fictional recovery output reply loss");
+      },
+    );
+
+    await expect(createComplianceSweepGraph(f.adapters).run()).rejects.toThrow(
+      "SWEEP_GRAPH_UNAVAILABLE",
+    );
+    expect(f.file).toHaveBeenCalledTimes(2);
+    expect(f.outputs).toHaveLength(committed ? 1 : 0);
+
+    const result = await createComplianceSweepGraph(f.adapters).run();
+    expect(result.filings[0].filingId).toBe(f.file.mock.calls[1][1]);
+    expect(f.file).toHaveBeenCalledTimes(2);
+    expect(f.explain).toHaveBeenCalledTimes(1);
+    expect(f.outputs).toHaveLength(1);
+    expect(f.adapters.outputJournal.append).toHaveBeenCalledTimes(
+      committed ? 1 : 2,
+    );
+    expect(f.outputs[0]).toBe(f.adapters.outputJournal.append.mock.calls[0][1]);
+  },
+);
+
+it("rejects a recovery output journal bound to a different job", async () => {
+  const f = fixture(deadlines);
+  await createComplianceSweepGraph(f.adapters).run();
+  await createComplianceSweepGraph(f.adapters).run();
+  f.outputs[0] = f.outputs[0].replace(f.binding.jobId, id(99));
+  await expect(createComplianceSweepGraph(f.adapters).run()).rejects.toThrow(
+    "SWEEP_GRAPH_UNAVAILABLE",
+  );
+  expect(f.file).toHaveBeenCalledTimes(1);
+  expect(f.adapters.outputJournal.append).toHaveBeenCalledTimes(1);
 });
 
 it("uses a current fallback when a deadline passes during explanation", async () => {
@@ -438,4 +588,10 @@ it("fits the maximum plan in real T66 history and rejects overflow", async () =>
   expect(sizes.reduce((total, value) => total + value, 0)).toBeLessThanOrEqual(
     MAX_HISTORY_BYTES,
   );
+
+  const checkpointCount = f.records.length;
+  expect(await createComplianceSweepGraph(f.adapters).run()).toEqual(result);
+  expect(f.records).toHaveLength(checkpointCount);
+  expect(f.outputs).toHaveLength(1);
+  expect(Buffer.byteLength(f.outputs[0])).toBeLessThanOrEqual(MAX_RECORD_BYTES);
 });

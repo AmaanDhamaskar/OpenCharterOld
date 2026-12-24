@@ -25,6 +25,7 @@ import {
   findingReceipt,
   id,
   maxFindings,
+  prepareRecoveryOutput,
   sweepBindingSchema,
   sweepGraphData,
   sweepInput,
@@ -43,6 +44,8 @@ export type SweepCoordinates = NonNullable<
 export type SweepAdapters = {
   binding: SweepBinding;
   journal: CheckpointJournal;
+  /** Reads and appends authenticated sweep recovery events under T08's output purpose. */
+  outputJournal: CheckpointJournal;
   signal: AbortSignal;
   verify(signal: AbortSignal): Promise<void>;
   readCurrent(signal: AbortSignal): Promise<unknown>;
@@ -186,7 +189,7 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
     return { fact, finding };
   }
 
-  async function dispatch(operation: () => Promise<unknown>) {
+  async function dispatch<Value>(operation: () => Promise<Value>) {
     const value = await runPlainToolWithAgentPrivacy(async () => {
       try {
         return await operation();
@@ -196,6 +199,12 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
     });
     await verify();
     return value;
+  }
+
+  async function previewCurrent(item: PlanFact) {
+    const { fact, finding } = await current(item);
+    const value = await dispatch(() => adapters.preview(fact, signal));
+    return { finding, disposition: checked(dispositionSchema, value) };
   }
 
   async function fileAll(
@@ -298,9 +307,8 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
       if (!plan) rejected();
       const preview = [];
       for (const item of plan) {
-        const { fact } = await current(item);
-        const value = await dispatch(() => adapters.preview(fact, signal));
-        preview.push(checked(dispositionSchema, value));
+        const { disposition } = await previewCurrent(item);
+        preview.push(disposition);
       }
       return { preview };
     })
@@ -312,7 +320,12 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
           notes.push(null);
           continue;
         }
-        const { finding } = await current(item);
+        // T32 owns the disposition and it may have changed since dedupe.
+        const { finding, disposition } = await previewCurrent(item);
+        if (disposition !== "new") {
+          notes.push(null);
+          continue;
+        }
         const kind = explanationKind(finding);
         const request = explanationRequest(
           operationId(["sweep-explanation", binding.jobId, item.material]),
@@ -378,7 +391,24 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
       let { filingIds, notes } = complete;
       if (checkpointId !== undefined) {
         const recovery = new StateGraph({ state: completedSweep })
-          .addNode("confirm", async ({ plan, notes }) => fileAll(plan, notes))
+          .addNode("confirm", async ({ plan, notes }) => {
+            const verified = await fileAll(plan, notes);
+            const filings = plan.map(({ key }, index) => ({
+              factKey: key,
+              filingId: verified.filingIds[index],
+              note: verified.notes[index],
+            }));
+            const { outputJournal } = adapters;
+            const history = await dispatch(() => outputJournal.read());
+            const payload = prepareRecoveryOutput(binding, filings, history);
+            if (payload !== null) {
+              await verify();
+              await dispatch(() =>
+                outputJournal.append(history.revision, payload),
+              );
+            }
+            return verified;
+          })
           .addEdge(START, "confirm")
           .addEdge("confirm", END)
           .compile();
