@@ -71,13 +71,13 @@ export function createClosureTransport(env: NodeJS.ProcessEnv) {
   const service = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!journal || !origin || !publicKey || !service) return null;
 
-  async function send(
+  const send = async (
     procedure: "read_agent_run" | "propose_obligation_closure",
     credential: string,
     key: string,
     args: object,
     activity: Activity,
-  ) {
+  ) => {
     const url = new URL(`/rest/v1/rpc/${procedure}`, origin);
     const body = JSON.stringify(args);
     const length = Buffer.byteLength(body);
@@ -122,7 +122,7 @@ export function createClosureTransport(env: NodeJS.ProcessEnv) {
       response?.destroy();
       if (!outgoing.writableFinished) outgoing.destroy();
     }
-  }
+  };
 
   return {
     verifyUser: journal.verifyUser,
