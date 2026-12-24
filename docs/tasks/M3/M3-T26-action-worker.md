@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #292 at f31f2a7. CI passed. Round 1 verdict not recovered. Fresh review queued.
 
 - in_review — PR #292 at f31f2a7. Fresh reviewer assigned to resume round 1 after session interruption. CI passed, no verdict recovered.
+
+- in_review — APPROVE. Hosted run 49724206256 passed. Round 1 approved. The worker verifies the exact leased decision and independently confirms the committed execution ID before releasing T15’s receipt.
