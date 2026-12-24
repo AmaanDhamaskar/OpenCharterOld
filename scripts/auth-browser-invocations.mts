@@ -575,8 +575,11 @@ export async function verifyInvocationGateway({
       await rollbackPreference(await create(), "release");
       await rollbackPreference(await create(), "finish");
     }
+    return;
   } catch (error) {
     if (error instanceof CheckFailure) throw error;
-    throw new Error("Could not verify the disposable invocation gateway.");
   }
+
+  // Unexpected transport and parse errors can contain private response data.
+  throw new Error("Could not verify the disposable invocation gateway.");
 }
