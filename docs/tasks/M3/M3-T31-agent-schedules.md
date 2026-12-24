@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Migration 04700 assigned. Use T83 for both dispatch paths and T71 for eligibility. Prove bounded and idempotent UTC ticks, missed ticks and rollback. Keep relevant record events in T72.
 
 - in_review — PR #305 at cea2add. Hosted run 51553748252 passed. Independent review assigned. Migration 04700 dispatches up to 32 schedules per tick via the T83 producer. T72 handles relevant events and T73 covers races.
+
+- in_review — APPROVE. Hosted run 51553748252 passed. Round 1 approved. Migration 04700 handles up to 32 eligible schedules per minute, coalesces missed ticks and retries failed enqueue after five minutes. Verify pg_cron activation on deployment.
