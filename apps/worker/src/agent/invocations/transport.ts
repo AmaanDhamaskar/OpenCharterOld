@@ -98,7 +98,7 @@ type DecisionCall =
     };
 
 type SweepCall = SweepBudgetCall | BoundSweepFactCall;
-type VerifyJobClaimCall = {
+type JobClaimCall = {
   operation: "verifyJobClaim";
   args: {
     p_company_id: string;
@@ -111,11 +111,7 @@ type VerifyJobClaimCall = {
     p_lease_expires_at: string;
   };
 };
-type ScalarCall =
-  | InvocationCall
-  | DecisionCall
-  | SweepCall
-  | VerifyJobClaimCall;
+type ScalarCall = InvocationCall | DecisionCall | SweepCall | JobClaimCall;
 
 type JobJournalCall = {
   operation: JobJournalOperation["operation"];

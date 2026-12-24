@@ -1357,7 +1357,8 @@ it.each(["caller cancellation", "owner expiry"] as const)(
       return sweepOperations().bind(context);
     });
     const outcome = result.catch((error: unknown) => error);
-    const operations = () => f.invocation.calls.map(({ operation }) => operation);
+    const operations = () =>
+      f.invocation.calls.map(({ operation }) => operation);
 
     try {
       await Promise.race([entered.promise, result]);
