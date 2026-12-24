@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #331 at 03d79e6. Hosted run 51634432597 passed. Independent review assigned. Verify T57 multi-target and empty selections, protected instruments, independent consent findings and changed targets at recovery.
 
 - changes_requested — Round 1 on PR #331. T95 parses off-target review pages before comparing document and version IDs.
+
+- changes_requested — Fix 1 assigned at 03d79e6. Limit the T95 coordinate helper to matching document and version before reading reviewPages. Guard the entire off-target field in the regression.
