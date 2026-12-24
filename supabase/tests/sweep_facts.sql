@@ -169,7 +169,7 @@ begin
   perform public.create_vault_document(away, actor, foreign_doc, gen_random_uuid(), 'Fictional foreign source',
     'equity', 'equity', false, 'application/pdf', 0, repeat('0', 64), original);
   perform public.create_vault_document(home, actor, legal_doc, gen_random_uuid(), 'Fictional legal source',
-    'legal', 'legal', false, 'application/pdf', 0, repeat('0', 64), original);
+    'contracts', 'legal', false, 'application/pdf', 0, repeat('0', 64), original);
   perform public.create_vault_document(home, actor, sealed_doc, sealed_version, 'Fictional sealed format',
     'equity', 'equity', false, 'application/octet-stream', 0, repeat('0', 64), original);
   perform public.create_vault_document(home, actor, close_doc, close_version, 'Fictional closure evidence',
@@ -325,10 +325,10 @@ begin
   perform pg_temp.sweep_fact_denied(format('select pg_temp.sweep_fact_page(%L)', bad), 'P0002', 'cross-tenant run');
   perform pg_temp.sweep_fact_denied(format('select pg_temp.sweep_fact_page(%L,1,1,%L)', targeted_equity, revision),
     'P0002', 'revision cannot cross invocations');
+  reset role;
   perform pg_temp.sweep_fact_assert(not has_function_privilege('service_role',
     'opencharter_private.sweep_review_digest(uuid,uuid,uuid)', 'execute'),
     'service role has no private source primitive');
-  reset role;
 
   perform pg_temp.sweep_fact_assert((select count(*) from public.audit_log as l
     where l.company_id = home and l.action = 'vault.document.read' and l.resource_id = doc
