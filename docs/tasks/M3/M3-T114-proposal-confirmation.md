@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T114-proposal-confirmation |
 | Base | milestone/M3 |
 | Depends on | T13, T14, T76, T77, T91, T100, T107, T116 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T13 permits non-admin proposers. T76 and T100 require an admin. T79 requires the broker to confirm the pending receipt without creating a review or submitting a second proposal.
 
 - todo — Also depends on M3-T116. Run migration 05155 before 05160. T114 confirms an existing proposal separately.
+
+- in_progress — Implement migration 05160 for the original proposer to verify a committed pending proposal. Preserve admin decision and worker execution boundaries.
