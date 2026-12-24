@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #326 at 201211b. Hosted run 51615991060 passed. Independent review assigned. Verify binding, sensitive source exclusion, pinned paging and review audits. T111 through T113 cover worker and multi-target integration.
 
 - changes_requested — Round 1 on PR #326. Protect unrelated findings when an instrument cannot qualify for preview. Prove review reads stay within the exact batch.
+
+- changes_requested — Fix 1 assigned at 201211b. Give T111 and T113 a redacted suppression signal aligned to T32. Add multi-target, protected-link and Vault audit tests. Document commit-only gateway checks.
