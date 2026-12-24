@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T58-job-adapters |
 | Base | milestone/M3 |
 | Depends on | T17, T18, T27, T35, T55, T56, T98, T99, T112 |
@@ -64,3 +64,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #340 at 6f86ba1. Hosted run 51674726443 passed. Independent review assigned. Round 2 checks T117 before acquisition, altered attempts and expiry, and bounded caller waits during stalled callbacks.
 
 - in_review — APPROVE. Hosted run 51674726443 passed. Round 2 approved. Both adapters verify the full claim and bound stalled callbacks. Verified encrypted recovery, one provider attempt and restricted decision resume.
+
+- done — PR #340 squash-merged at 8930a79. Round 2 approved. Both adapters verify the full claim and bound stalled callbacks. Verified encrypted recovery, one provider attempt and restricted decision resume.
