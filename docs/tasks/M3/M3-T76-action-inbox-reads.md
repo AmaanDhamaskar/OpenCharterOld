@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T76-action-inbox-reads |
 | Base | milestone/M3 |
 | Depends on | T14, T15, T68, T77 |
@@ -55,3 +55,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #296 at d80a93a. Hosted run 51530713095 passed. Independent review assigned. Round 2 verifies receipt snapshots during approval and execution. All six race suites and browser tests passed after an earlier Playwright package installation timeout.
 
 - in_review — APPROVE. Hosted run 51530713095 passed. Round 2 approved. Migration 04652 adds pending pages and exact receipt reads for live Compliance admins. Six concurrency suites passed, including rollback, concurrent approval recovery and execution visibility.
+
+- done — PR #296 squash-merged at 239336f. Round 2 approved. Migration 04652 adds pending pages and exact receipt reads for live Compliance admins. Six concurrency suites passed, including rollback, concurrent approval recovery and execution visibility.
