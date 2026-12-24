@@ -85,15 +85,16 @@ function frame(
 }
 
 const servers = new Set<Server>();
+
+function close(server: Server) {
+  return new Promise<void>((resolve) => {
+    server.close(() => resolve());
+    server.closeAllConnections();
+  });
+}
+
 afterEach(async () => {
-  await Promise.all(
-    Array.from(servers, (server) =>
-      new Promise<void>((resolve) => {
-        server.close(() => resolve());
-        server.closeAllConnections();
-      }),
-    ),
-  );
+  await Promise.all([...servers].map(close));
   servers.clear();
 });
 
@@ -163,13 +164,12 @@ async function fixture(overrides: Partial<Worker> = {}, deadlineMs?: number) {
     SUPABASE_SERVICE_ROLE_KEY: "fictional-service",
   });
   if (!supabase) throw new Error("Test gateway setup failed.");
-  const assistant = vi.fn<Worker["assistant"]>(
-    async ({ registration, write }) => {
-      write(frame(registration.request, 0, accepted));
-      state.status = "succeeded";
-      write(frame(registration.request, 1, answer));
-    },
-  );
+  const assistant = vi.fn<Worker["assistant"]>(async (input) => {
+    const { registration, write } = input;
+    write(frame(registration.request, 0, accepted));
+    state.status = "succeeded";
+    write(frame(registration.request, 1, answer));
+  });
   const propose = vi.fn<Worker["closure"]>();
   const worker: Worker = {
     brokerSecret,
@@ -294,9 +294,8 @@ describe("private agent run route", () => {
   it("scopes the worker-only key lookup to one company", async () => {
     const { state, supabase } = await fixture();
     const signal = new AbortController().signal;
-    await expect(
-      supabase.readWrappedCompanyKey(companyId, signal),
-    ).resolves.toEqual({ formatVersion: 1 });
+    const wrapped = await supabase.readWrappedCompanyKey(companyId, signal);
+    expect(wrapped).toEqual({ formatVersion: 1 });
     expect(state.calls[0]).toMatchObject({
       path: "/rest/v1/company_keys",
       authorization: "Bearer fictional-service",
@@ -324,7 +323,7 @@ describe("private agent run route", () => {
     expect((await fetch(origin + "/holder")).status).toBe(405);
   });
 
-  it("rejects oversized bodies, ambiguous selections and approvals", async () => {
+  it("rejects oversized bodies, invalid selections and approvals", async () => {
     const { send, state } = await fixture();
     const oversized = "x".repeat(agentWireLimits.requestBytes + 1);
     expect((await send(request, {}, undefined, oversized)).status).toBe(413);
@@ -349,9 +348,8 @@ describe("private agent run route", () => {
       state.membershipVersion = "2026-01-02T03:04:05.123457+00:00";
       state.status = "succeeded";
     });
-    await expect(collect(await send())).rejects.toMatchObject({
-      code: "invalid_stream",
-    });
+    const reading = send().then((response) => collect(response));
+    await expect(reading).rejects.toMatchObject({ code: "invalid_stream" });
   });
 
   it("rejects invalid frames without forwarding data", async () => {
@@ -380,7 +378,7 @@ describe("private agent run route", () => {
           stopped();
         },
       },
-      500,
+      1_000,
     );
     const response = await send();
     const reading = collect(response);
