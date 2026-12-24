@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T98-leased-journal |
 | Base | milestone/M3 |
 | Depends on | T17, T55, T60, T74, T78, T102 |
@@ -58,3 +58,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #327. The operation can time out or the caller can cancel during cleanup while the owner remains live.
 
 - changes_requested — Fix 2 assigned at 9e5f14a. Recheck operation timeout, cancellation and owner at release. Prove withheld plaintext is zeroed in both cases and preserve prior coverage.
+
+- in_review — PR #327 at 2a77ada. Hosted run 51625934245 passed. Independent review assigned. Round 3 checks independent caller cancellation, operation deadline and owner after cleanup, including plaintext erasure.
