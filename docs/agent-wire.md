@@ -18,8 +18,9 @@ worker. The request is a description of the selected run and establishes no auth
 [Run grants](agent-grants.md) · [Run authority](agent-run-authority.md)
 
 A capitalization command pins the ledger revision, cutoff and typed question. Holder and
-class IDs come from authorized selections. Vault and obligations commands carry a bounded
-question. Financing carries the explicitly submitted question. Build model messages through
+class IDs come from authorized selections and retain their exact OCF spelling. Vault and
+obligations commands carry a bounded question. Financing carries the explicitly submitted
+question. Build model messages through
 T05 with labelled text and opaque source handles. Keep the wire envelope, run binding,
 trusted identifiers and closure selection on the server.
 [Input boundary](agent-inputs.md)
@@ -54,14 +55,24 @@ verify sender identity, evidence and receipt provenance.
 The request limit is 8 KiB, each frame allows 128 KiB before LF, and the entire stream
 allows 256 KiB including delimiters. The frame count and evidence lists also have fixed
 bounds. Native share totals are exact, unsigned whole-number strings of up to 515 digits.
-Fully diluted amounts preserve Equity's exact common-equivalent strings, including
-`numerator/denominator` fractions. Vault answers and record summaries can carry up to eight
-unique original spans across two documents, with one version per document and up to 128
-reviewed terms per document. Ledger evidence uses unique row IDs, OCF IDs and posting
-positions within each revision. Row and OCF IDs allow up to 256 UTF-16 units. Evidence is
-ordered by numeric posting revision and then position, with gaps allowed for cutoff
-filtering. Vault citations preserve nonempty stored titles verbatim, including whitespace,
-up to 255 Unicode code points. Citation text is well-formed Unicode and excludes NUL.
+Fully diluted amounts preserve Equity's exact common-equivalent integers and
+`numerator/denominator` fractions, with up to 512 digits per component. Ledger evidence
+uses unique row IDs, OCF IDs and posting positions within each revision. OCF IDs in
+selections, reporting bases and citations are nonempty strings of up to 256 UTF-16 units.
+They preserve whitespace and Unicode exactly and reject NUL and unpaired surrogates.
+The ledger reader supplies row UUIDs, within the wire's 256-unit row ID limit.
+Evidence is ordered by numeric posting revision and then position, with gaps allowed for
+cutoff filtering.
+
+Use `projectLedgerWireSubjectLabel` to copy an optional T23 presentation label into an
+answer. It preserves empty labels and whitespace within the 200 UTF-16 unit limit.
+If T23's truncation splits a surrogate pair, the helper projects the complete prefix.
+Keep the label as escaped display text and use the exact identifier for navigation.
+
+Vault answers and record summaries can carry up to eight unique original spans across two
+documents, with one version per document and up to 128 reviewed terms per document.
+Vault citations preserve nonempty stored titles verbatim, including whitespace, up to 255
+Unicode code points. Citation text is well-formed Unicode and excludes NUL.
 Page numbers are one-based and capped at 256. Offsets are bounded by 65,536 UTF-16 units
 per page. Original quotes can span up to 2,048 UTF-16 units. They must agree at each shared
 offset when they overlap on the same page of a document version. Reviewed quotes and

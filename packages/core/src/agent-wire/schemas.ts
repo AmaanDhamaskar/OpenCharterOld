@@ -15,22 +15,21 @@ export const agentWireLimits = Object.freeze({
 });
 
 const id = z.guid().refine((value) => value === value.toLowerCase());
-const text = (limit: number) =>
+const utf16Text = (limit: number) =>
   z
     .string()
-    .min(1)
     .max(limit, { abort: true })
     .refine(
-      (value) =>
-        value.trim().length > 0 &&
-        !value.includes("\0") &&
-        !/[\uD800-\uDFFF]/u.test(value),
+      (value) => !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value),
       { abort: true },
     );
+const text = (limit: number) =>
+  utf16Text(limit).refine((value) => value.trim().length > 0, { abort: true });
 
-// Audited page offsets and ledger field limits use JavaScript string length.
-const utf16Text = (limit: number) =>
-  text(limit).refine((value) => value.length <= limit, { abort: true });
+// Equity compares OCF identifiers exactly. T23 limits them in UTF-16 units.
+const ocfIdentifier = utf16Text(256).min(1);
+const maxLedgerLabelUnits = 200;
+const ledgerSubjectLabel = utf16Text(maxLedgerLabelUnits);
 
 const revision = z
   .string()
@@ -46,8 +45,8 @@ const binding = z.strictObject({
 const ledgerQuestion = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("outstanding") }),
   z.strictObject({ kind: z.literal("fully_diluted") }),
-  z.strictObject({ kind: z.literal("holder"), id: text(256) }),
-  z.strictObject({ kind: z.literal("class"), id: text(256) }),
+  z.strictObject({ kind: z.literal("holder"), id: ocfIdentifier }),
+  z.strictObject({ kind: z.literal("class"), id: ocfIdentifier }),
 ]);
 const ledgerSelection = {
   revision,
@@ -98,8 +97,8 @@ const ledgerEvidence = z
     lines: z
       .array(
         z.strictObject({
-          rowId: utf16Text(256),
-          ocfId: utf16Text(256),
+          rowId: text(256),
+          ocfId: ocfIdentifier,
           objectType: z.string().regex(/^[A-Z_0-9]{1,100}$/u),
           postedRevision: revision.refine((value) => value !== "0"),
           position: positiveInt,
@@ -141,10 +140,9 @@ const amount = z.string().regex(/^(?:0|[1-9][0-9]{0,29})(?:\.[0-9]{1,12})?$/u);
 // stock splits in Equity. Summing the positions can add up to three digits.
 const shares = z.string().regex(/^(?:0|[1-9][0-9]{0,514})$/u);
 // Equity serializes exact integers and ratios with up to 512 digits per component.
-const equivalentShares = z.union([
-  text(128).regex(/^[0-9]+(?:\.[0-9]+)?$/u),
-  z.string().regex(/^[1-9][0-9]{0,511}(?:\/(?:[2-9]|[1-9][0-9]{1,511}))?$/u),
-]);
+const equivalentShares = z
+  .string()
+  .regex(/^(?:0|[1-9][0-9]{0,511}(?:\/(?:[2-9]|[1-9][0-9]{1,511}))?)$/u);
 const ledger = z.strictObject({
   question: ledgerQuestion,
   value: z.discriminatedUnion("unit", [
@@ -152,12 +150,25 @@ const ledger = z.strictObject({
     z.strictObject({
       unit: z.literal("common-equivalent shares"),
       shares: equivalentShares,
-      basisClassId: utf16Text(256).nullable(),
+      basisClassId: ocfIdentifier.nullable(),
     }),
   ]),
   evidence: ledgerEvidence,
-  subjectLabel: utf16Text(200).optional(),
+  subjectLabel: ledgerSubjectLabel.optional(),
 });
+
+/** Project the optional display label from an authorized T23 answer. */
+export function projectLedgerWireSubjectLabel(
+  value: string,
+): string | undefined {
+  // T23 slices at 200 units, which can leave the first half of a surrogate pair.
+  const label =
+    value.length === maxLedgerLabelUnits
+      ? value.replace(/[\uD800-\uDBFF]$/u, "")
+      : value;
+  const projected = ledgerSubjectLabel.safeParse(label);
+  return projected.success ? projected.data : undefined;
+}
 
 const searchResult = vaultSearchResponseSchema.shape.results.element;
 const reviewProposal = reviewResponseSchema.shape.proposals.out.element.shape;
@@ -169,7 +180,7 @@ const span = {
     abort: true,
   }),
   page: z.int().min(1).max(256),
-  quote: utf16Text(2_048),
+  quote: text(2_048),
   start: z.int().min(0, { abort: true }).max(65535, { abort: true }),
   end: z.int().min(1, { abort: true }).max(65536, { abort: true }),
 };

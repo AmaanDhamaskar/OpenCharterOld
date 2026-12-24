@@ -14,6 +14,9 @@ import classes from "../../../equity/test/golden/class-history.json" with { type
 import {
   deriveAgentRunGrant,
   encodeAgentFrame,
+  encodeAgentRequest,
+  parseAgentRequest,
+  projectLedgerWireSubjectLabel,
   projectVaultWireEvidence,
   readAgentStream,
   type AgentWireEvent,
@@ -94,28 +97,49 @@ async function rejectFrame(request: AgentWireRequest, event: AgentWireEvent) {
 
 type Payload = LedgerSnapshot["objects"][number]["payload"];
 
+const nonbreakingSpace = "\u00a0";
+const maxOcfIdentifier = "🦉".repeat(128);
+const invalidOcfIdentifiers = ["", "\0", "\ud800", maxOcfIdentifier + "x"];
+
 async function readLedger(
   request: AgentWireRequest,
   quantities: readonly string[],
+  {
+    commonId = "common",
+    classLabel = "Fictional Common",
+    holderId = "holder",
+    holderLabel = "Fictional holder",
+  } = {},
 ) {
   // Reuse the Equity class fixture's original 3:2 conversion right.
   const asOf = "2024-03-01";
   // Imported JSON's inferred union adds optional undefined keys. Equity validates
   // the actual OCF objects when the skill reads the fixture.
-  const classRecords = classes.records.slice(0, 3) as unknown as Payload[];
-  const incorporation: Payload[] = [
-    ...classRecords.map((record) =>
-      record.id === "common"
-        ? { ...record, initial_shares_authorized: "UNLIMITED" }
-        : record,
-    ),
+  const [issuer, common, preferred] = classes.records;
+  const rights = preferred.conversion_rights;
+  if (!rights) throw new Error("Expected a fictional conversion right");
+  const incorporation = [
+    issuer,
     {
-      id: "holder",
+      ...common,
+      id: commonId,
+      name: classLabel,
+      initial_shares_authorized: "UNLIMITED",
+    },
+    {
+      ...preferred,
+      conversion_rights: rights.map((right) => ({
+        ...right,
+        converts_to_stock_class_id: commonId,
+      })),
+    },
+    {
+      id: holderId,
       object_type: "STAKEHOLDER",
       stakeholder_type: "INSTITUTION",
-      name: { legal_name: "Fictional holder" },
+      name: { legal_name: holderLabel },
     },
-  ];
+  ] as unknown as Payload[];
   const issuance = (
     stockClass: string,
     lot: string,
@@ -126,7 +150,7 @@ async function readLedger(
     object_type: "TX_STOCK_ISSUANCE",
     security_id: lot,
     custom_id: lot,
-    stakeholder_id: "holder",
+    stakeholder_id: holderId,
     stock_class_id: stockClass,
     date,
     quantity,
@@ -139,20 +163,21 @@ async function readLedger(
   const postings = [
     incorporation,
     [
-      issuance("common", "future-2", "1", "2024-04-01"),
-      issuance("common", "common-lot", quantities[0], asOf),
+      issuance(commonId, "future-2", "1", "2024-04-01"),
+      issuance(commonId, "common-lot", quantities[0], asOf),
     ],
     ...Array.from({ length: 7 }, (_, index) => [
-      issuance("common", `future-${index + 3}`, "1", "2024-04-01"),
+      issuance(commonId, `future-${index + 3}`, "1", "2024-04-01"),
     ]),
     [issuance("preferred", "preferred-lot", quantities[1], asOf)],
   ];
   if (request.command.task !== "equity_cap_table") {
     throw new Error("Expected an equity cap table request");
   }
-  const { revision, question } = request.command;
+  const { revision, question, output } = request.command;
+  const grant = issuedGrant(request);
   const result = await answerLedger(
-    issuedGrant(request),
+    grant,
     { tool: "read_cap_table", input: {} },
     { revision, asOf, question },
     async (selection) => ({
@@ -186,10 +211,30 @@ async function readLedger(
     }),
   );
   if (result.status !== "answered") throw new Error("Expected a ledger answer");
+
+  if (output === "record_summary") {
+    const draft = draftRecordSummary(grant, {
+      ledger: { grant, answer: result, revision, asOf },
+    });
+    if (draft.status !== "draft" || !draft.capitalization) {
+      throw new Error("Expected a T25 record draft with ledger evidence");
+    }
+    expect(draft.capitalization.measure).toBe(result.question.kind);
+    return {
+      question: result.question,
+      value: draft.capitalization.value,
+      evidence: draft.capitalization.citation,
+    };
+  }
+
+  const subjectLabel = result.presentation
+    ? projectLedgerWireSubjectLabel(result.presentation.subjectLabel)
+    : undefined;
   return {
     question: result.question,
     value: result.value,
     evidence: result.evidence,
+    ...(subjectLabel === undefined ? {} : { subjectLabel }),
   };
 }
 
@@ -439,6 +484,89 @@ function vaultEvent(
   };
 }
 
+describe("ledger subject answers", () => {
+  it.each([
+    {
+      kind: "holder",
+      selector: nonbreakingSpace,
+      label: "",
+      expectedLabel: "",
+    },
+    {
+      kind: "class",
+      selector: nonbreakingSpace,
+      label: nonbreakingSpace,
+      expectedLabel: nonbreakingSpace,
+    },
+    {
+      kind: "holder",
+      selector: maxOcfIdentifier,
+      label: "🦉".repeat(100),
+      expectedLabel: "🦉".repeat(100),
+    },
+    {
+      kind: "class",
+      selector: maxOcfIdentifier,
+      label: "x".repeat(199) + "🦉",
+      expectedLabel: "x".repeat(199),
+    },
+  ] as const)(
+    "preserves the selected $kind identifier and valid label text",
+    async ({ kind, selector, label, expectedLabel }) => {
+      const request = {
+        version: 1,
+        binding: bind("equity_cap_table"),
+        command: {
+          task: "equity_cap_table",
+          output: "answer",
+          revision: "10",
+          asOf: "2024-03-01",
+          question: { kind, id: selector },
+        },
+      } satisfies AgentWireRequest;
+      const encoded = encodeAgentRequest(request);
+      if (!encoded) throw new Error("Expected a valid typed selection");
+      expect(parseAgentRequest(encoded)).toEqual(request);
+
+      const fixture =
+        kind === "holder"
+          ? { holderId: selector, holderLabel: label }
+          : { commonId: selector, classLabel: label };
+      const ledger = await readLedger(request, ["10", "3"], fixture);
+      expect(ledger).toMatchObject({
+        question: { kind, id: selector },
+        subjectLabel: expectedLabel,
+      });
+      expect(ledger.evidence.lines).toContainEqual(
+        expect.objectContaining({ ocfId: selector, kind: "answer" }),
+      );
+      await roundTrip(request, ledgerEvent("answer", ledger));
+
+      for (const invalidId of invalidOcfIdentifiers) {
+        const invalid = {
+          ...request,
+          command: { ...request.command, question: { kind, id: invalidId } },
+        };
+        expect(encodeAgentRequest(invalid)).toBeUndefined();
+        const raw = new TextEncoder().encode(JSON.stringify(invalid));
+        expect(parseAgentRequest(raw)).toBeUndefined();
+      }
+
+      for (const subjectLabel of [
+        "x".repeat(201),
+        "\0",
+        "\ud800",
+        "x".repeat(199) + "\ud800",
+      ]) {
+        await rejectFrame(
+          request,
+          ledgerEvent("answer", { ...ledger, subjectLabel }),
+        );
+      }
+    },
+  );
+});
+
 describe.each(["answer", "record_summary"] as const)(
   "%s wire contract",
   (output) => {
@@ -451,7 +579,14 @@ describe.each(["answer", "record_summary"] as const)(
           shares: "29/2",
           basisClassId: "common",
         },
-        invalidShares: ["29/0", "29/02", "29/-2", `${"1".repeat(513)}/2`],
+        invalidShares: [
+          "29/0",
+          "29/02",
+          "29/-2",
+          "029",
+          "14.5",
+          `${"1".repeat(513)}/2`,
+        ],
       },
       {
         kind: "outstanding",
@@ -483,6 +618,62 @@ describe.each(["answer", "record_summary"] as const)(
             ledgerEvent(output, {
               ...ledger,
               value: { ...ledger.value, shares },
+            }),
+          );
+        }
+      },
+    );
+
+    it.each([nonbreakingSpace, maxOcfIdentifier])(
+      "preserves the T23 reporting basis and exact OCF citations",
+      async (commonId) => {
+        const request = {
+          version: 1,
+          binding: bind("equity_cap_table"),
+          command: {
+            task: "equity_cap_table",
+            output,
+            revision: "10",
+            asOf: "2024-03-01",
+            question: { kind: "fully_diluted" },
+          },
+        } satisfies AgentWireRequest;
+        const ledger = await readLedger(request, ["10", "3"], { commonId });
+        expect(ledger.value).toEqual({
+          unit: "common-equivalent shares",
+          shares: "29/2",
+          basisClassId: commonId,
+        });
+        expect(ledger.evidence.lines).toContainEqual(
+          expect.objectContaining({
+            ocfId: commonId,
+            objectType: "STOCK_CLASS",
+            kind: "answer",
+          }),
+        );
+        await roundTrip(request, ledgerEvent(output, ledger));
+
+        const [first, ...rest] = ledger.evidence.lines;
+        for (const invalidId of invalidOcfIdentifiers) {
+          await rejectFrame(
+            request,
+            ledgerEvent(output, {
+              ...ledger,
+              evidence: {
+                ...ledger.evidence,
+                lines: [{ ...first, ocfId: invalidId }, ...rest],
+              },
+            }),
+          );
+          await rejectFrame(
+            request,
+            ledgerEvent(output, {
+              ...ledger,
+              value: {
+                unit: "common-equivalent shares",
+                shares: "29/2",
+                basisClassId: invalidId,
+              },
             }),
           );
         }

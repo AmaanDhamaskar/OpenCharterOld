@@ -139,6 +139,7 @@ export type {
 export {
   agentWireLimits,
   matchesAgentBinding,
+  projectLedgerWireSubjectLabel,
   projectVaultWireEvidence,
 } from "./agent-wire/schemas.ts";
 export type { AgentWireEvent, AgentWireRequest } from "./agent-wire/schemas.ts";
