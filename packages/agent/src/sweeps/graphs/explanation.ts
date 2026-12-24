@@ -72,7 +72,10 @@ export function chooseExplanation(
 ): SweepNote {
   const parsed = sweepExplanationSchema.safeParse(value);
   const note = { kind, proposedNextStep: request.proposedNextStep };
-  if (!parsed.success || parsed.data.proposedNextStep !== note.proposedNextStep) {
+  if (
+    !parsed.success ||
+    parsed.data.proposedNextStep !== note.proposedNextStep
+  ) {
     return { ...note, choice: "fallback" };
   }
   const { summary } = parsed.data;

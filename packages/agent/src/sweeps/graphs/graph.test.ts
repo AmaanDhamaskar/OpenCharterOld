@@ -422,9 +422,14 @@ it("fits the maximum plan in real T66 history and rejects overflow", async () =>
   ).rejects.toThrow("SWEEP_GRAPH_UNAVAILABLE");
   expect(oversized.preview).not.toHaveBeenCalled();
   const f = fixture({ ...deadlines, occurrences: occurrences.slice(1) });
-  f.preview.mockResolvedValue("duplicate");
-  const result = await createComplianceSweepGraph(f.adapters).run();
+  const result = await createComplianceSweepGraph({
+    ...f.adapters,
+    explain: undefined,
+  }).run();
   expect(result.filings).toHaveLength(maxFindings);
+  expect(
+    result.filings.every(({ explanation }) => explanation?.source === "fallback"),
+  ).toBe(true);
   expect(f.explain).not.toHaveBeenCalled();
   expect(f.records.length).toBeLessThanOrEqual(MAX_RECORDS);
   const sizes = f.records.map((value) => Buffer.byteLength(value));

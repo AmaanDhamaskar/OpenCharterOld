@@ -218,7 +218,9 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
       ]);
 
       function confirm(value: unknown) {
-        const receipt = checked(findingReceipt, value);
+        const parsed = findingReceipt.safeParse(value);
+        if (!parsed.success) rejected("UNAVAILABLE");
+        const receipt = parsed.data;
         if (
           receipt.company_id !== binding.companyId ||
           receipt.run_id !== binding.runId ||
@@ -268,10 +270,10 @@ function createSweepGraph(workspace: Workspace, adapters: SweepAdapters) {
       const note = notes[index];
       const kind = explanationKind(finding);
       const { proposedNextStep } = finding;
+      const matches =
+        note?.kind === kind && note.proposedNextStep === proposedNextStep;
       currentNotes.push(
-        note && (note.kind !== kind || note.proposedNextStep !== proposedNextStep)
-          ? { kind, choice: "fallback", proposedNextStep }
-          : note,
+        note && !matches ? { kind, choice: "fallback", proposedNextStep } : note,
       );
     }
     await verify();
