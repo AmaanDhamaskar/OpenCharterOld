@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T81-assistant-skills |
 | Base | milestone/M3 |
 | Depends on | T05, T23, T24, T25, T36, T39 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Split the deterministic skill dispatcher from T28. T28 still owns grant derivation, bounded graph execution, model intent checks, history and streaming.
 
 - in_progress — Connect the authorized T23–T25 skills to T39 with trusted T36-compatible readers and live grant checks. Keep dispatch internal to the agent package.
+
+- in_review — PR #301 at 383d385. Hosted run 51540589986 passed. Independent review assigned. Round 1 checks authorized reads and drafts against T39. T28 owns graph and history integration.
