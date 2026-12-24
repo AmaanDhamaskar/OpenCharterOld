@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T86-assistant-results |
 | Base | milestone/M3 |
 | Depends on | T39, T79 |
@@ -65,3 +65,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I checked the full PR #335 diff at 308f1c7 and T39’s real T23 nonbreaking-space test. A blank reporting basis makes a share value ambiguous even when the typed locator is correct. Reassign the view and browser tests with explicit identifier coverage.
 
 - in_review — PR #335 at ef0cf54. Hosted run 51659001770 passed. Independent review assigned. Round 4 checks visible identifiers in answers, drafts and citations and preserves exact OCF navigation values.
+
+- changes_requested — Round 4 on PR #335. Duplicate titles and a literal OCF ID matching a fallback can make distinct sources look identical.
