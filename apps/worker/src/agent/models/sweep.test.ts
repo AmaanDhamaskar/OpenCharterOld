@@ -70,6 +70,14 @@ afterEach(async () => {
   for (const close of closeServers.splice(0)) await close();
 });
 
+function deferred() {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { resolve, promise };
+}
+
 function respond(
   response: ServerResponse,
   value: unknown,
@@ -799,8 +807,8 @@ it.each(["cancelled", "timed out"] as const)(
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const f = await fixture();
     const optional = new AbortController();
-    const rechecking = Promise.withResolvers<void>();
-    const checked = Promise.withResolvers<void>();
+    const rechecking = deferred();
+    const checked = deferred();
     let confirming = false;
     f.hooks.reply = (response, value) => {
       if (f.eventLog.length === 2 && f.eventLog.at(-1) === reserve) {
