@@ -39,6 +39,11 @@ Both paths serialize on the exact run before checking the invocation slot. The d
 bounds the slot to 120 seconds and to the earlier T30 lease or interactive session expiry.
 The worker must also honor the verified access token and its own request deadline.
 
+T14 reviews and decisions lock the originating run before the obligation, evidence and action.
+A decision that commits first queues its continuation before the worker can check for unsettled
+jobs. If failure or cancellation commits first, the review or decision returns SQLSTATE `P0002`.
+Queued, running and succeeded runs remain eligible for T14 decisions and T68 continuation jobs.
+
 The private slot holds tenant and run IDs, a random invocation ID, the owner session or job
 attempt, an expiry and the SHA-256 digest of the worker's fence. The migration uses the same
 PostgreSQL UUID and digest functions as T30. Releasing or finishing requires both the live

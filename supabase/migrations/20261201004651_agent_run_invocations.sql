@@ -77,6 +77,55 @@ begin
 end;
 $$;
 
+create or replace function opencharter_private.lock_pending_agent_action(p_company_id uuid, p_action_id uuid)
+returns opencharter_private.agent_actions
+language plpgsql
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  proposal opencharter_private.agent_actions;
+  obligation public.obligations;
+begin
+  -- Proposal identity is immutable. Read its keys before locking in T13 order:
+  -- run, obligation, evidence, then action. A replacement also references the same run.
+  select a.* into proposal from opencharter_private.agent_actions as a
+  where a.company_id = p_company_id and a.id = p_action_id;
+  if not found then
+    raise exception 'Agent action unavailable' using errcode = 'P0002';
+  end if;
+
+  -- Lock before the obligation and evidence so the decision and its queued
+  -- continuation serialize with invocation finish. T30 accepts continuations
+  -- on succeeded runs, including decisions on edited actions.
+  perform 1 from opencharter_private.agent_runs as r
+  where r.company_id = p_company_id and r.id = proposal.run_id
+    and r.status in ('queued', 'running', 'succeeded')
+  for no key update of r;
+  if not found then
+    raise exception 'Agent action run unavailable' using errcode = 'P0002';
+  end if;
+  obligation := opencharter_private.lock_open_obligation(
+    p_company_id, proposal.obligation_id, proposal.obligation_revision
+  );
+  if obligation.source_type <> 'manual' then
+    raise exception 'Open manual obligation unavailable' using errcode = 'P0002';
+  end if;
+
+  perform opencharter_private.require_agent_action_evidence(
+    p_company_id, proposal.evidence_document_id, proposal.evidence_document_version_id
+  );
+  perform 1 from opencharter_private.agent_actions as a
+  where a.company_id = p_company_id and a.id = p_action_id for no key update;
+  if exists (
+    select 1 from opencharter_private.agent_action_decisions as d
+    where d.company_id = p_company_id and d.action_id = p_action_id
+  ) then
+    raise exception 'Agent action already decided' using errcode = '23505';
+  end if;
+  return proposal;
+end;
+$$;
+
 create table opencharter_private.agent_run_invocations (
   company_id uuid not null,
   run_id uuid not null,
@@ -316,8 +365,8 @@ begin
     raise exception 'Invalid agent invocation run status' using errcode = '22023';
   end if;
   -- T30 cannot reclaim or resolve a continuation on a failed or cancelled
-  -- run. Holding the run lock serializes this check with sibling settlement
-  -- and effect execution, including an execution whose response was lost.
+  -- run. The run lock serializes this check with decision recording, sibling
+  -- settlement and effect execution, including an execution whose response was lost.
   if p_status in ('failed', 'cancelled') and exists (
     select 1 from opencharter_private.agent_jobs as j
     where j.company_id = owned.company_id and j.run_id = owned.run_id
