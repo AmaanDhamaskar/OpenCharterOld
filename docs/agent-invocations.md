@@ -26,8 +26,10 @@ Existing reads, encrypted history and T30 and T68 operations continue to use the
    `finish_agent_invocation` after the final result is durable to set the run to `succeeded`,
    `failed` or `cancelled` and release ownership. With a job-backed invocation, that call also
    settles the exact T30 job in the same transaction. Success completes the job. Failure or
-   cancellation fails the job. Use release for an intermediate action decision when the same run
-   still has work.
+   cancellation fails the job. Failure and cancellation return SQLSTATE `55000` while another
+   decision job on the run is queued or leased, including a lease awaiting expiry recovery.
+   Release the invocation and use T30 to settle its job so the other continuation can recover.
+   Use release for an intermediate action decision when the same run still has work.
 
 ## Authority and recovery
 
@@ -52,6 +54,7 @@ runs, and its state updates leave journal entries, decisions and receipts intact
 
 The migration adds no configuration keys or dependencies. Code uses the repository's
 AGPL-3.0-or-later licence. Run the rollback suite on isolated local Supabase with `pnpm test:db`.
+The hosted job also runs the separate-connection tests in a disposable PostgreSQL instance.
 [Migration](../supabase/migrations/20261201004651_agent_run_invocations.sql) ·
 [Rollback tests](../supabase/tests/agent_run_invocations.sql) ·
 [T30 queue](decisions/0021-agent-queue.md) · [T68 decision jobs](agent-decision-jobs.md)

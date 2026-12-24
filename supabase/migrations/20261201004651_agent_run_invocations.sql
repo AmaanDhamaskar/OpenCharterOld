@@ -315,6 +315,17 @@ begin
   if p_status is null or p_status not in ('succeeded', 'failed', 'cancelled') then
     raise exception 'Invalid agent invocation run status' using errcode = '22023';
   end if;
+  -- T30 cannot reclaim or resolve a continuation on a failed or cancelled
+  -- run. Holding the run lock serializes this check with sibling settlement
+  -- and effect execution, including an execution whose response was lost.
+  if p_status in ('failed', 'cancelled') and exists (
+    select 1 from opencharter_private.agent_jobs as j
+    where j.company_id = owned.company_id and j.run_id = owned.run_id
+      and j.kind = 'action_resume' and j.status in ('queued', 'leased')
+      and j.id is distinct from p_job_id
+  ) then
+    raise exception 'Agent invocation has unsettled continuations' using errcode = '55000';
+  end if;
   if p_job_id is not null then
     -- T30 needs the nonterminal run. Settle this exact job first, in the same
     -- transaction as the terminal run status and invocation release.

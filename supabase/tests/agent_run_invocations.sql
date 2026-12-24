@@ -44,6 +44,7 @@ declare
   v_release text;
   v_finish text;
   v_role text;
+  v_rows bigint;
   v_job jsonb;
   v_other_job jsonb;
   v_job_id uuid;
@@ -51,7 +52,9 @@ declare
   v_token uuid;
   v_other_token uuid;
   v_action uuid;
-  v_receipt uuid := gen_random_uuid();
+  v_decision uuid;
+  v_receipt jsonb;
+  v_resolved jsonb;
   v_obligation uuid := gen_random_uuid();
   v_document uuid := gen_random_uuid();
   v_version uuid := gen_random_uuid();
@@ -152,6 +155,37 @@ begin
     v_company, v_run, v_other_fence, v_claims), 'P0002', 'competing fence on the same run');
 
   reset role;
+
+  -- Exercise policy behavior with table access granted inside a rolled-back
+  -- subtransaction. service_role has BYPASSRLS and uses the ACL checks above.
+  begin
+    grant usage on schema opencharter_private to anon, authenticated;
+    grant select, insert, update, delete on opencharter_private.agent_run_invocations to anon, authenticated;
+    foreach v_role in array array['anon', 'authenticated'] loop
+      execute format('set local role %I', v_role);
+      perform pg_temp.assert_agent_invocation(
+        row_security_active('opencharter_private.agent_run_invocations'::regclass),
+        v_role || ' tests have RLS active');
+      perform pg_temp.assert_agent_invocation(
+        (select count(*) = 0 from opencharter_private.agent_run_invocations), v_role || ' RLS hides the active slot');
+      perform pg_temp.deny_agent_invocation(format(
+        'insert into opencharter_private.agent_run_invocations (company_id, run_id, fence_digest, expires_at, session_id)
+         values (%L, %L, sha256(uuid_send(%L::uuid)), clock_timestamp() + interval ''120 seconds'', %L)',
+        v_company, v_other_run, v_other_fence, v_session), '42501', v_role || ' RLS prevents insert');
+
+      -- Avoid column reads and RETURNING so SELECT policy cannot mask writes.
+      update opencharter_private.agent_run_invocations set expires_at = clock_timestamp();
+      get diagnostics v_rows = row_count;
+      perform pg_temp.assert_agent_invocation(v_rows = 0, v_role || ' RLS prevents update');
+      delete from opencharter_private.agent_run_invocations;
+      get diagnostics v_rows = row_count;
+      perform pg_temp.assert_agent_invocation(v_rows = 0, v_role || ' RLS prevents delete');
+      reset role;
+    end loop;
+    raise exception 'Roll back invocation table test grants' using errcode = 'OC079';
+  exception when sqlstate 'OC079' then null;
+  end;
+
   perform pg_temp.assert_agent_invocation((select i.fence_digest = sha256(uuid_send(v_fence))
     from opencharter_private.agent_run_invocations as i where i.company_id = v_company and i.run_id = v_run),
     'store a fence digest');
@@ -241,6 +275,12 @@ begin
   perform pg_temp.deny_agent_invocation(format('select public.acquire_agent_invocation(%L,%L,%L,null,%L,%L)',
     v_company, v_run, v_other_fence, v_job_id, v_other_token), 'P0002', 'lease token for another job');
 
+  -- The first worker executes its approved effect but loses the response.
+  v_resolved := public.resolve_agent_action_job(v_company, v_run, v_job_id, v_token);
+  v_action := (v_resolved ->> 'action_id')::uuid;
+  v_decision := (v_resolved ->> 'decision_id')::uuid;
+  v_receipt := public.execute_agent_action_job(v_company, v_run, v_job_id, v_token, v_action, v_decision);
+
   reset role;
   v_cutoff := clock_timestamp();
   update opencharter_private.agent_jobs as j set lease_expires_at = v_cutoff
@@ -256,22 +296,32 @@ begin
   v_acquired := public.acquire_agent_invocation(v_company, v_run, v_other_fence,
     p_job_id => v_other_job_id, p_lease_token => v_other_token);
   v_next_owner := (v_acquired ->> 'invocation_id')::uuid;
-  v_action := (public.resolve_agent_action_job(v_company, v_run, v_other_job_id, v_other_token)
-    ->> 'action_id')::uuid;
-  reset role;
-  insert into opencharter_private.agent_action_executions
-    (company_id, action_id, id, obligation_id, executed_at)
-  values (v_company, v_action, v_receipt, v_obligation, now());
+  perform pg_temp.deny_agent_invocation(format('select public.finish_agent_invocation(%L,%L,%L,%L,%L,null,%L,%L)',
+    v_company, v_run, v_next_owner, v_other_fence, 'failed', v_other_job_id, v_other_token),
+    '55000', 'failure must preserve the expired sibling lease recovery path');
+  perform pg_temp.deny_agent_invocation(format('select public.finish_agent_invocation(%L,%L,%L,%L,%L,null,%L,%L)',
+    v_company, v_run, v_next_owner, v_other_fence, 'cancelled', v_other_job_id, v_other_token),
+    '55000', 'cancellation must preserve the expired sibling lease recovery path');
+  perform pg_temp.assert_agent_invocation(public.verify_agent_invocation(v_company, v_run,
+    v_next_owner, v_other_fence, p_job_id => v_other_job_id, p_lease_token => v_other_token) = v_acquired,
+    'a denied terminal transition leaves the current invocation and job active');
 
-  set local role service_role;
+  v_job := public.claim_agent_job(v_company);
+  v_token := (v_job ->> 'lease_token')::uuid;
+  v_resolved := public.resolve_agent_action_job(v_company, v_run, v_job_id, v_token);
+  perform pg_temp.assert_agent_invocation((v_job ->> 'job_id')::uuid = v_job_id
+    and (v_job ->> 'attempt')::integer = 2
+    and v_resolved ->> 'status' = 'executed' and v_resolved -> 'execution_id' = v_receipt -> 'execution_id'
+    and public.execute_agent_action_job(v_company, v_run, v_job_id, v_token, v_action, v_decision) = v_receipt,
+    'T68 recovers the original sibling receipt after reclaim');
   perform public.finish_agent_invocation(v_company, v_run, v_next_owner, v_other_fence, 'succeeded',
     p_job_id => v_other_job_id, p_lease_token => v_other_token);
   perform pg_temp.deny_agent_invocation(format('select public.acquire_agent_invocation(%L,%L,%L,%L)',
     v_company, v_run, gen_random_uuid(), v_claims), 'P0002', 'terminal run cannot reopen');
-  v_job := public.claim_agent_job(v_company);
-  v_token := (v_job ->> 'lease_token')::uuid;
-  perform pg_temp.assert_agent_invocation((v_job ->> 'job_id')::uuid = v_job_id,
-    'T68 can still recover existing jobs on a succeeded run');
+  perform pg_temp.assert_agent_invocation(
+    public.resolve_agent_action_job(v_company, v_run, v_job_id, v_token) = v_resolved,
+    'T68 can still resolve an existing job on a succeeded run');
+  perform public.finish_agent_job(v_company, v_run, v_job_id, v_token, 'complete');
   perform pg_temp.deny_agent_invocation(format('select public.acquire_agent_invocation(%L,%L,%L,null,%L,%L)',
     v_company, v_run, gen_random_uuid(), v_job_id, v_token), 'P0002', 'terminal run cannot dispatch a job graph');
 
@@ -280,8 +330,9 @@ begin
   reset role;
   perform pg_temp.assert_agent_invocation((select j.status = 'succeeded'
     from opencharter_private.agent_jobs as j where j.company_id = v_company and j.id = v_other_job_id)
-    and (select e.id = v_receipt from opencharter_private.agent_action_executions as e
-      where e.company_id = v_company and e.action_id = v_action), 'finish settles the exact job and retains the receipt');
+    and (select count(*) = 1 from opencharter_private.agent_action_executions as e
+      where e.company_id = v_company and e.action_id = v_action and e.id = (v_receipt ->> 'execution_id')::uuid),
+    'finish settles the exact job and retains the receipt');
 
   update public.memberships as m set role = 'member', workspace_scopes = array['compliance']
   where m.company_id = v_company and m.id = v_grant.id;
