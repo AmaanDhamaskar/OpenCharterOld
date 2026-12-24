@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -127,3 +127,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Rewritten task assigned at 469c8f4 to verify reviewed quotes and derive exact confirmed values under M1 rules. Keep previous coverage and distinguish checks requiring a complete page.
 
 - in_review — PR #276 at 820e9df. Hosted run 51530280319 passed. Independent review assigned. Round 12 covers recorded confirmations and corrections against the original M1 extraction and T24 answers and drafts.
+
+- changes_requested — Round 12 on PR #276. A confirmation mismatch masks the 513-unit reviewed quote boundary.
