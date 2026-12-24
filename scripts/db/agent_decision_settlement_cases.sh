@@ -184,3 +184,81 @@ worker_request fresh-settlement "select public.settle_agent_decision_job(
   $home, '$run_id', '$job_id', '$token', '$refreshed_owner', $fence, '$action_id', '$decision_id', 'succeeded');" \
   >/dev/null 2>&1 || fail 'The new owner could not settle after rereading remaining work.'
 echo 'Settlement rejected the stale expectation and expired owner after waits, and recovery finished the run.'
+
+# A revoked reviewer denies claim authority before the run lock. Commit the
+# revocation separately so it cannot itself block the other reviewer's settlement.
+sql setup >/dev/null 2>&1 <<'SQL' || fail 'Could not prepare the distinct-reviewer cancellation race.'
+select action_race.seed('inbox');
+select action_race.seed('rejected', run_id) from action_race.cases where name = 'inbox';
+select action_race.decide(action_id, review_id, 'reject') from action_race.cases where name = 'rejected';
+
+do $race$
+declare
+  company constant uuid := md5('tenant')::uuid;
+  reviewer constant uuid := md5('closer')::uuid;
+  reviewer_grant constant uuid := md5('closer-grant')::uuid;
+  grant_version constant timestamptz := '2026-01-01T00:00:00Z';
+  current_action uuid;
+  current_review uuid;
+begin
+  select action_id into strict current_action from action_race.cases where name = 'inbox';
+  perform set_config('request.jwt.claims', action_race.claims('closer')::text, true);
+  set local role authenticated;
+  current_review := (public.review_agent_action(company, reviewer, reviewer_grant, grant_version,
+    current_action) ->> 'review_id')::uuid;
+  perform public.decide_agent_action(company, reviewer, reviewer_grant, grant_version,
+    current_action, current_review, 'reject', null, null);
+  reset role;
+end;
+$race$;
+
+update opencharter_private.agent_jobs as j
+set available_at = clock_timestamp() - interval '1 minute'
+  + case fixture.name when 'inbox' then interval '0 seconds' else interval '1 second' end
+from action_race.cases as fixture
+where j.company_id = fixture.company_id and j.decision_id = fixture.decision_id
+  and fixture.name in ('inbox', 'rejected');
+SQL
+
+claim_and_acquire cancellation-survivor
+worker_request survivor-output "select * from public.append_agent_job_event(
+  $binding, 1, md5('survivor-output')::uuid, 'output', $envelope);" >/dev/null 2>&1 ||
+  fail 'Could not journal the surviving decision.'
+sql revoker -c 'select action_race.revoke_approver();' >/dev/null 2>&1 ||
+  fail 'Could not revoke the sibling reviewer grant.'
+remaining=$(worker_request survivor-lineage "select public.read_agent_decision_lineage($binding)
+  ->> 'has_remaining_decision_work';" 2>/dev/null) || fail 'Could not read remaining work after revocation.'
+[[ "$remaining" == true ]] || fail 'The sibling must count as remaining work until it is cancelled.'
+
+start_writer sibling-cancellation "set local role service_role; select public.claim_agent_job($home) is null;" \
+  'The denied claimant did not reach its pause after cancellation.'
+worker_request survivor-settlement "
+do \$race\$ begin
+  perform public.settle_agent_decision_job($binding, 'intermediate');
+  raise exception 'A stale intermediate request ignored the sibling cancellation';
+exception when object_not_in_prerequisite_state then
+  if sqlerrm <> 'Agent decision remaining work changed' then raise; end if;
+end; \$race\$;" >/dev/null 2>&1 &
+contender_pid=$!
+wait_for_blocker survivor-settlement sibling-cancellation 'Settlement did not wait on the revoked sibling cancellation.'
+commit_settlement_race sibling-cancellation
+
+remaining=$(worker_request after-cancellation "select public.read_agent_decision_lineage($binding)
+  ->> 'has_remaining_decision_work';" 2>/dev/null) || fail 'The stale request consumed the surviving binding.'
+[[ "$remaining" == false ]] || fail 'The committed cancellation still counted as remaining work.'
+worker_request survivor-finish "select public.settle_agent_decision_job($binding, 'succeeded');" >/dev/null 2>&1 ||
+  fail 'The surviving owner could not finish the run after cancellation.'
+
+completed=$(sql observer -c "select r.status = 'succeeded'
+  and exists (select 1 from opencharter_private.agent_jobs as j
+    where j.company_id = r.company_id and j.run_id = r.id and j.id = '$job_id' and j.status = 'succeeded')
+  and exists (select 1 from opencharter_private.agent_jobs as j
+    join opencharter_private.agent_action_decisions as d on d.company_id = j.company_id and d.id = j.decision_id
+    where j.company_id = r.company_id and j.run_id = r.id and j.status = 'cancelled'
+      and j.terminal_code = 'authority_revoked' and d.decided_by = md5('admin')::uuid)
+  and not exists (select 1 from opencharter_private.agent_run_invocations as i
+    where i.company_id = r.company_id and i.run_id = r.id)
+  from opencharter_private.agent_runs as r where r.company_id = $home and r.id = '$run_id';" 2>/dev/null) ||
+  fail 'Could not inspect the cancellation and settlement result.'
+[[ "$completed" == t ]] || fail 'The race did not leave the sibling cancelled and the surviving run finished.'
+echo 'Settlement waited for the revoked sibling cancellation, rejected the stale outcome and finished with the live owner.'

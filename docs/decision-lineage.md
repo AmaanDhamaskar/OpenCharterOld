@@ -65,12 +65,16 @@ before retrying. A lost reply can leave the job complete and the invocation rele
 Repeating the old call then fails its lease check. Retries must use verified state and a
 current owner.
 
+T30 cancellation of a sibling decision job shares the settlement run lock, including when
+the sibling's reviewer loses authority. If cancellation commits first, settlement reads the
+sibling as cancelled and excludes it from remaining work.
+
 An undecided replacement that expires without a human decision produces no decision job.
-If it expires before settlement, the fresh lineage read excludes it. If it expires after
-intermediate settlement and there is no sibling, no worker wakes up to finish the run.
-The run stays active for separate reconciliation, without a synthetic approval, rejection,
-receipt or journal entry. An expired job lease or invocation fence requires a fresh,
-authorized claim and owner before settlement.
+The locked lineage read excludes replacements that have already expired. A replacement can
+also expire after that read, including before an intermediate settlement commits. If there is
+no sibling, no worker wakes up to finish the run. The run stays active for separate
+reconciliation, without a synthetic approval, rejection, receipt or journal entry. An expired
+job lease or invocation fence requires a fresh, authorized claim and owner before settlement.
 
 No environment variables, dependencies or licences change. The repository uses AGPL-3.0-or-later.
 Run the rollback fixtures through `pnpm test:db` on isolated Supabase and run
