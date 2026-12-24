@@ -112,6 +112,31 @@ function ledgerWithBasis(basisClassId) {
 
 const invisibleBasisLedger = ledgerWithBasis("\u00a0");
 
+const unicodeClassLedger = {
+  ...ledger,
+  value: {
+    unit: "common-equivalent shares",
+    shares: "29/2",
+    basisClassId: "caf\u00e9",
+  },
+  evidence: {
+    ...ledger.evidence,
+    lines: [
+      {
+        ...ledger.evidence.lines[0],
+        ocfId: "caf\u00e9",
+        objectType: "STOCK_CLASS",
+      },
+      {
+        ...ledger.evidence.lines[1],
+        ocfId: "cafe\u0301",
+        objectType: "STOCK_CLASS",
+        kind: "answer",
+      },
+    ],
+  },
+};
+
 const proposal = {
   cash: "9007199254740993.000001",
   valuation: null,
@@ -144,6 +169,16 @@ const results = {
   spacedBasis: {
     kind: "ledger_answer",
     ledger: ledgerWithBasis(" A  B "),
+  },
+  unicodeBasis: { kind: "ledger_answer", ledger: unicodeClassLedger },
+  unicodeBasisDraft: {
+    kind: "record_draft",
+    ledger: {
+      ...unicodeClassLedger,
+      value: { ...unicodeClassLedger.value, basisClassId: "cafe\u0301" },
+    },
+    vault: null,
+    partialSearch: false,
   },
   invisibleHolder: {
     kind: "ledger_answer",

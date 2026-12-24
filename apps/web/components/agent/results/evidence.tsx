@@ -24,13 +24,10 @@ function ledgerObjectLabel(objectType: string): string {
 }
 
 function LedgerIdentifier({ id }: { id: string }) {
-  const characters = Array.from(id);
-  const hasInvisibleCharacter = characters.some(
-    (character) => character !== " " && !hasVisibleText(character),
-  );
+  const hasOnlyPrintableAscii = !/[^ -~]/u.test(id);
   const hasCollapsibleSpaces =
     id.startsWith(" ") || id.endsWith(" ") || id.includes("  ");
-  if (!hasInvisibleCharacter && !hasCollapsibleSpaces) {
+  if (hasOnlyPrintableAscii && !hasCollapsibleSpaces) {
     return (
       <span>
         ID · <bdi className="font-mono">{id}</bdi>
@@ -38,7 +35,7 @@ function LedgerIdentifier({ id }: { id: string }) {
     );
   }
 
-  const codePoints = characters
+  const codePoints = Array.from(id)
     .map((character) => {
       const hex = character.codePointAt(0)!.toString(16).toUpperCase();
       return `U+${hex.padStart(4, "0")}`;

@@ -122,6 +122,69 @@ for (const [name, heading, basisId, label] of [
   });
 }
 
+const unicodeClassSources = [
+  {
+    ocfId: "caf\u00e9",
+    label: "ID code points (U+0063 U+0061 U+0066 U+00E9)",
+    rowId: hostile,
+    position: 8,
+  },
+  {
+    ocfId: "cafe\u0301",
+    label: "ID code points (U+0063 U+0061 U+0066 U+0065 U+0301)",
+    rowId: id(5),
+    position: 9,
+  },
+].map((source) => ({
+  ...source,
+  name: `${source.label} · Revision 9007199254740994, line ${source.position}`,
+}));
+
+for (const [name, heading, basis] of [
+  ["unicodeBasis", "Capitalization answer", unicodeClassSources[0]],
+  ["unicodeBasisDraft", "Record summary", unicodeClassSources[1]],
+] as const) {
+  test(`distinguishes canonically equivalent class IDs in ${name}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(`${fixture(name)}&readonly`);
+    const result = page.getByRole("article", { name: heading });
+    const basisValue = result.getByText(
+      `Common-equivalent shares · Class ${basis.label}`,
+      { exact: true },
+    );
+    await expect(basisValue).toBeVisible();
+    for (const { name } of unicodeClassSources) {
+      await expect(result.getByText(name, { exact: true })).toBeVisible();
+    }
+    await expect(result.getByRole("button")).toHaveCount(0);
+    await expect(result.getByRole("link")).toHaveCount(0);
+    const width = await page.evaluate(
+      () => document.documentElement.scrollWidth,
+    );
+    expect(width).toBe(320);
+
+    await page.goto(fixture(name));
+    await expect(basisValue).toBeVisible();
+    for (const { name, rowId, ocfId, position } of unicodeClassSources) {
+      const citation = result.getByRole("button", { name, exact: true });
+      await page.keyboard.press("Tab");
+      await expect(citation).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expectCitation(page, {
+        kind: "ledger_line",
+        revision: "9223372036854775807",
+        asOf: "2027-01-14",
+        rowId,
+        ocfId,
+        postedRevision: "9007199254740994",
+        position,
+      });
+    }
+  });
+}
+
 test("identifies the holder when both its label and ID are invisible", async ({
   page,
 }) => {

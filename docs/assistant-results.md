@@ -9,11 +9,13 @@ context changes. T42 owns progress, cancellation and live announcements.
 The view displays ledger amounts and financing assumptions directly from the
 wire strings. It groups digits without numeric conversion and preserves
 fractions, decimal precision, reporting basis and snapshot revision.
-Reporting bases, ledger sources and holder or share class fallbacks label
-literal OCF identifiers with “ID ·”. Identifiers that contain invisible
-characters or spaces that would collapse are shown as a labeled sequence
-of Unicode code points in order. Ledger source buttons pass the exact OCF
-identifier from the browser frame.
+Reporting bases, ledger sources and holder or share class fallbacks show
+OCF identifiers containing only printable ASCII with the label “ID ·”
+when their spaces display as written. Identifiers with non-ASCII
+characters, controls or spaces that would collapse show a labeled sequence
+of Unicode code points in order. Canonically equivalent spellings have
+distinct labels. Ledger source buttons pass the exact OCF identifier from
+the browser frame.
 
 Vault excerpts show their original text. Recorded reviews show their own
 confirmation or correction, with a citation to the original span. Every
