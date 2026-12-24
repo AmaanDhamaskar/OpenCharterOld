@@ -4,7 +4,7 @@ import {
   type AgentRunGrant,
 } from "@opencharter/core";
 import { z } from "zod";
-import { decodeIntegerRpcJson } from "../journal/rpc-json.ts";
+import { decodeUniqueJson } from "../journal/rpc-json.ts";
 import { claimsSchema } from "../journal/schema.ts";
 import { AgentJournalDenied } from "../journal/transport.ts";
 import { ClosureRpcRefusal, createClosureTransport } from "./transport.ts";
@@ -97,6 +97,20 @@ function parseSelection(grant: AgentRunGrant, input: Prepared["selection"]) {
   return selection;
 }
 
+function decodeJwtClaims(source: string): unknown {
+  decodeUniqueJson(source);
+  return JSON.parse(
+    source,
+    (key: string, value: unknown, context?: { source?: string }) => {
+      // Check the wire expiry before numeric rounding can hide a fraction.
+      if (key === "exp" && !/^[1-9][0-9]*$/u.test(context?.source ?? "")) {
+        return undefined;
+      }
+      return value;
+    },
+  );
+}
+
 function timestampMicros(value: string) {
   const wholeSecond = value.replace(/\.\d+/u, "");
   const fraction = /\.(\d+)/u.exec(value)?.[1] ?? "";
@@ -187,7 +201,7 @@ export function createAgentClosureProposer({
 
         const jwt = Buffer.from(userBearer.split(".")[1], "base64url");
         const parsedClaims = claimsSchema.safeParse(
-          decodeIntegerRpcJson(utf8.decode(jwt)),
+          decodeJwtClaims(utf8.decode(jwt)),
         );
         if (
           !parsedClaims.success ||

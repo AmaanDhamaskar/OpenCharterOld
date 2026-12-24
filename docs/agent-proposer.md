@@ -28,8 +28,10 @@ Resolve its current status through the authorized decision and execution paths.
    authorizes the display, and controls all entry points to the adapter.
 4. Call `submit(grant, prepared, userBearer, signal)` with the current Core
    grant for the same run and the initiating session's current bearer.
-   The worker independently verifies the bearer through Supabase Auth and
-   uses the same bearer to check the exact run and live grant through
+   The worker rejects duplicate JWT members and requires a positive integer
+   expiry. Unrelated metadata may contain fractional numbers. The worker
+   independently verifies the bearer through Supabase Auth and uses the
+   same bearer to check the exact run and live grant through
    `read_agent_run`. The fixed service RPC, `propose_obligation_closure`,
    checks the supplied live session, run, grant, obligation and evidence
    under database locks on each dispatch. It receives service credentials
@@ -59,7 +61,9 @@ session. The first request may have committed. A retry can create a
 previously unrecorded proposal or confirm the original proposal. Both
 successful responses must agree before the worker releases a receipt.
 Concurrent deliveries each require confirmation. An inaccessible, expired
-or conflicting submission remains unconfirmed. A different selection needs
+or conflicting submission remains unconfirmed. When PostgREST reports
+inaccessible evidence, the adapter returns the fixed `unavailable` error
+without a confirmation call. A different selection needs
 a new deliberate interaction and a new prepared request. The adapter cannot
 recover through a different session, run or grant.
 

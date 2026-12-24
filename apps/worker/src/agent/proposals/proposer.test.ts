@@ -60,10 +60,12 @@ const selected = {
   },
 };
 
-const jwt = (claims: object) =>
+const jwt = (payload: object | string) =>
   [
     Buffer.from('{"alg":"HS256"}').toString("base64url"),
-    Buffer.from(JSON.stringify(claims)).toString("base64url"),
+    Buffer.from(
+      typeof payload === "string" ? payload : JSON.stringify(payload),
+    ).toString("base64url"),
     Buffer.alloc(32, 6).toString("base64url"),
   ].join(".");
 const publicKey = "sb_publishable_fictional_test_value";
@@ -264,6 +266,62 @@ describe("private closure proposal transport", () => {
     }
   });
 
+  it("verifies a bearer with fractional user metadata and submits only the bound claims", async () => {
+    const fixture = startFixture();
+    try {
+      const proposer = await fixture.adapter();
+      const prepared = proposer.prepare(grant, selected);
+      const token = userBearer({
+        user_metadata: { score: 1.25, preferences: [{ exp: 0.75 }] },
+      });
+      await expect(
+        proposer.submit(grant, prepared, token),
+      ).resolves.toMatchObject({ action_id: actionId });
+      expect(fixture.trace).toEqual([
+        "auth",
+        "run",
+        "proposal",
+        "proposal",
+        "auth",
+        "run",
+      ]);
+      expect(fixture.tokens).toEqual(Array(4).fill(`Bearer ${token}`));
+      expect(fixture.posts).toHaveLength(2);
+      for (const post of fixture.posts) {
+        expect(post).toHaveProperty("p_verified_claims", claims);
+      }
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("rejects duplicate JWT members and noninteger wire expiry before Auth", async () => {
+    const fixture = startFixture();
+    try {
+      const proposer = await fixture.adapter();
+      const prepared = proposer.prepare(grant, selected);
+      const expiry = Math.floor(Date.now() / 1000) + 60;
+      const base = JSON.stringify(claims).slice(0, -1);
+      const ambiguous = [
+        `{"session_\\u0069d":"${id("99")}",${base.slice(1)},"exp":${expiry}}`,
+        `${base},"exp":${expiry},"user_metadata":{"score":1.25,"score":2.5}}`,
+      ];
+      for (const payload of ambiguous) {
+        await expect(
+          proposer.submit(grant, prepared, jwt(payload)),
+        ).rejects.toMatchObject({ code: "unavailable" });
+      }
+      for (const value of [`${expiry}.5`, `${expiry}.000000001`]) {
+        await expect(
+          proposer.submit(grant, prepared, jwt(`${base},"exp":${value}}`)),
+        ).rejects.toMatchObject({ code: "denied" });
+      }
+      expect(fixture.trace).toEqual([]);
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it("confirms concurrent deliveries independently", async () => {
     const fixture = startFixture();
     try {
@@ -448,7 +506,35 @@ describe("private closure proposal transport", () => {
     }
   });
 
-  it("withholds errors from the evidence check and rejects access loss after confirmation", async () => {
+  it("withholds the PostgREST evidence error and stops before confirmation", async () => {
+    const fixture = startFixture({
+      onProposal(response) {
+        response.statusCode = 500;
+        send(response, {
+          code: "P0002",
+          details: null,
+          hint: null,
+          message: "Compliance evidence version unavailable",
+        });
+      },
+    });
+    try {
+      const proposer = await fixture.adapter();
+      const prepared = proposer.prepare(grant, selected);
+      const result = proposer.submit(grant, prepared, userBearer());
+      await expect(result).rejects.toMatchObject({
+        code: "unavailable",
+        message: "The closure proposal could not be verified.",
+      });
+      await expect(result).rejects.not.toHaveProperty("cause");
+      expect(fixture.trace).toEqual(["auth", "run", "proposal"]);
+      expect(fixture.posts).toHaveLength(1);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("withholds proposal refusal details and rejects access loss after confirmation", async () => {
     const privileged = startFixture({
       onProposal(response) {
         response.writeHead(403).end("synthetic privileged evidence detail");
