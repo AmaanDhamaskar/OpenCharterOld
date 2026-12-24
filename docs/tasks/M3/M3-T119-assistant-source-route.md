@@ -16,7 +16,7 @@ Allow T43 to call T118 with the exact trusted result released by T41, without ac
 
 ## Scope
 
-Web assistant route, authenticated source POST, private web handoff and client transport in apps/web/lib/agent, the T42 transport reset hook in apps/web/components/agent, tests and docs/assistant-source.md and docs/agent-panel.md. No shell changes, worker grants, database writes, browser persistence or new keys.
+Web assistant route, authenticated source POST, handoff cleanup at Node startup in apps/web/instrumentation.ts, private web handoff and client transport in apps/web/lib/agent, the T42 transport reset hook in apps/web/components/agent, tests and docs/assistant-source.md, docs/agent-panel.md and decision 0022. No shell changes, worker grants, database writes, browser persistence or new keys.
 
 ## May touch
 
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Bind T118 to a verified T41 result with a bounded handoff and fresh credentials. Cover T42 denial and reset behavior before T43.
 
 - in_progress — T42 clears completed results without notifying its transport. Allow a minimal reset hook for clearing, cancellation and unmount so T119 also forgets the source reference.
+
+- in_progress — Use a startup cleanup timer for the private handoff so request context cannot retain credentials through a per-request timer. Enforce expiry at lookup regardless of timer delays.
