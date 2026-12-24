@@ -36,9 +36,11 @@ const reviewInput = z.object({
   scope: equityScope,
   vaultSources: z.array(z.unknown()),
 });
-const reviewSource = equityScope.extend({
+const reviewSourceScope = equityScope.extend({
   documentId: id,
   versionId: id,
+});
+const reviewSource = reviewSourceScope.extend({
   workspace: z.literal("equity"),
   privileged: z.literal(false),
   sealed: z.literal(false),
@@ -57,22 +59,23 @@ function readReviewDecisionIds(
 ): string[] | null {
   const { scope, vaultSources } = reviewInput.parse(input);
   for (const candidate of vaultSources) {
-    const bound = equityScope.safeParse(candidate);
-    if (!bound.success || !isDeepStrictEqual(bound.data, scope)) continue;
-
-    const parsed = reviewSource.safeParse(candidate);
-    if (!parsed.success) continue;
-    const { documentId, versionId, reviewPages } = parsed.data;
+    const bound = reviewSourceScope.safeParse(candidate);
+    if (!bound.success) continue;
+    const { documentId, versionId, ...sourceScope } = bound.data;
     if (
       documentId !== instrument.documentId ||
-      versionId !== instrument.versionId
+      versionId !== instrument.versionId ||
+      !isDeepStrictEqual(sourceScope, scope)
     ) {
       continue;
     }
 
+    const parsed = reviewSource.safeParse(candidate);
+    if (!parsed.success) continue;
+
     // A matched T33 term proves all eligible pages carry the same ready
     // manifest. Each page includes every recorded decision in proposal order.
-    for (const page of reviewPages) {
+    for (const page of parsed.data.reviewPages) {
       const review = reviewResponseSchema.parse(page);
       if (
         review.status === "ready" &&
