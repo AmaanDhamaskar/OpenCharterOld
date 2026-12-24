@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T88-worker-assistant-graph |
 | Base | milestone/M3 |
-| Depends on | T17, T22, T27, T28, T36, T60, T78, T81, T82 |
+| Depends on | T17, T22, T27, T28, T36, T60, T78, T81, T82, T93 |
 | Requirements | AG-1, AG-2, AG-6, AG-7, AG-9 |
 | Security-sensitive | yes |
 
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T36 readers require active runs while T82 releases read results only after success. Verify this ordering independently of the HTTP route.
+
+- todo — Also depends on M3-T93. Use T93 in T28, including restart of an answer larger than an inline checkpoint.

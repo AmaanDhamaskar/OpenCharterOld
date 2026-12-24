@@ -389,6 +389,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T90](M3/M3-T90-finding-races.md) | Race new findings against duplicate reports and human dismissals | todo | `task/M3-T90-finding-races` | 0 | Split concurrent checks from rollback tests. Serialize CI registration after T73. |
 | [M3-T91](M3/M3-T91-closure-invocation.md) | Bind deliberate closure selections to an encrypted graph pause | todo | `task/M3-T91-closure-invocation` | 0 | Split the interactive worker from the T29 graph. Keep T88 limited to reads and drafts. |
 | [M3-T92](M3/M3-T92-decision-continuation.md) | Resume the approved graph under an exact decision lease | todo | `task/M3-T92-decision-continuation` | 0 | T27 currently binds interactive sessions. T58 must supply the leased checkpoint path before wiring production continuation. |
+| [M3-T93](M3/M3-T93-assistant-output-store.md) | Recover large cited results from encrypted tool history | todo | `task/M3-T93-assistant-output-store` | 0 | T28 round 1 exposed a size gap between the 64 KiB journal checkpoint and the 128 KiB wire frame. Bind larger frames to the existing tool-result journal. |
 
 ## Local verification environment
 
