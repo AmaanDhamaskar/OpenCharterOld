@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T99-sweep-budget |
 | Base | milestone/M3 |
-| Depends on | T18, T22, T56, T62, T78 |
+| Depends on | T18, T22, T56, T62, T78, T110 |
 | Requirements | AG-3, AG-7, AG-9 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Keep scheduled explanations within the same verified spend controls as interacti
 
 ## Scope
 
-Private apps/worker/src/agent budget and internal model registry integration, tests and docs/sweep-budget.md. No polling, provider changes, SQL, runtime startup or new route.
+Private apps/worker/src/agent budget, the T78 private guard and transport for the two T56 calls only, and internal model registry integration, tests and docs/sweep-budget.md. No polling, provider changes, SQL, runtime startup or new route.
 
 ## May touch
 
@@ -40,3 +40,7 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Split T56 worker metering from T58 leased invocation so both receive focused security reviews.
+
+- todo — Also depends on M3-T110. Use the T110 internal preparation through the existing T22 registry bridge at apps/worker/src/agent/models/index.ts. Never weaken the interactive-only guard.
+
+- todo — Follow T102 for private fence injection. Only the exact verified sweep owner can issue T56 operations. Use the whole company's shared ceiling and T35 stable call ID.
