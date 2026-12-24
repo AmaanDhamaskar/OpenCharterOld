@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T81-assistant-skills |
 | Base | milestone/M3 |
 | Depends on | T05, T23, T24, T25, T36, T39 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Split the deterministic skill dispatcher from T28. T28 still owns grant derivation, bounded graph execution, model intent checks, history and streaming.
+
+- in_progress — Connect the authorized T23–T25 skills to T39 with trusted T36-compatible readers and live grant checks. Keep dispatch internal to the agent package.
