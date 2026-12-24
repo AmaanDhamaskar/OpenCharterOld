@@ -474,7 +474,7 @@ describe("private agent runtime", () => {
       LANGSMITH_TRACING: "true",
       LANGSMITH_DEBUG: "true",
       LANGSMITH_ENDPOINT: "https://tracing.example.invalid",
-      LANGSMITH_TRACING_MODE: prompt,
+      LANGSMITH_TRACING_MODE: "langsmith",
     })) {
       vi.stubEnv(name, active ? value : undefined);
     }
@@ -569,6 +569,7 @@ describe("private agent runtime", () => {
     const provider = vi.spyOn(model, "_generate");
     const later = Promise.withResolvers<void>();
     const outcome = Promise.withResolvers<unknown>();
+    const withoutCoreContext = Promise.withResolvers<unknown>();
     const nested = buildGraph(model);
 
     const graph = buildGraph(model, async () => {
@@ -577,12 +578,20 @@ describe("private agent runtime", () => {
         .then(outcome.resolve, outcome.resolve);
       await Promise.resolve();
       setHostileEnvironment(true);
-      await expect(invokeGraph(nested)).rejects.toMatchObject(unsafeEnvironment);
+      await expect(invokeGraph(nested)).rejects.toMatchObject(
+        unsafeEnvironment,
+      );
+      await storage
+        .run(undefined, () => model.invoke(prompt))
+        .then(withoutCoreContext.resolve, withoutCoreContext.resolve);
       throw new Error(prompt);
     });
 
     await expect(invokeGraph(graph)).rejects.toMatchObject(unsafeEnvironment);
-    expect(process.env.LANGSMITH_TRACING_MODE).toBe(prompt);
+    expect(process.env.LANGSMITH_TRACING_MODE).toBe("langsmith");
+    await expect(withoutCoreContext.promise).resolves.toMatchObject(
+      unsafeEnvironment,
+    );
     expect(provider).not.toHaveBeenCalled();
 
     setHostileEnvironment(false);
@@ -590,6 +599,23 @@ describe("private agent runtime", () => {
     await expect(outcome.promise).resolves.toMatchObject(unsafeEnvironment);
     expect(provider).not.toHaveBeenCalled();
     await expect(invokeGraph(nested)).resolves.toMatchObject({ answer: prompt });
+  });
+
+  it("withholds results when the final node leaves hostile settings active", async () => {
+    const graph = new StateGraph(state)
+      .addNode("final", async () => {
+        await Promise.resolve();
+        setHostileEnvironment(true);
+        return { answer: prompt };
+      })
+      .addEdge(START, "final")
+      .addEdge("final", END)
+      .compile();
+
+    await expect(
+      runWithAgentPrivacy(graph, "invoke", { prompt }),
+    ).rejects.toMatchObject(unsafeEnvironment);
+    expect(process.env.LANGSMITH_TRACING).toBe("true");
   });
 
   it("keeps overlapping invocations and outside callback dispatch separate", async () => {
