@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T98-leased-journal |
 | Base | milestone/M3 |
 | Depends on | T17, T55, T60, T74, T78, T102 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Executor assigned the T55 journal via T102 under exact ownership. Include the confirmed output operations for T35 recovery.
 
 - in_review — PR #327 at 6fb0ad1. Hosted run 51615818517 passed. Independent review assigned. Verify T55 and T102 lease binding, T60 pre-decode limits, independent commits and encrypted recovery views.
+
+- changes_requested — Round 1 on PR #327. A direct append can exceed recovery capacity. Synchronous cleanup can cross the deadline before cancellation fires.
