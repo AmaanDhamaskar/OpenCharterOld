@@ -45,8 +45,8 @@ declare
   run uuid;
   target uuid;
   request uuid;
-  documents uuid[];
-  versions uuid[];
+  evidence_documents uuid[];
+  evidence_versions uuid[];
   actions uuid[];
   decisions uuid[];
   claim_order integer[];
@@ -87,8 +87,8 @@ begin
     review_session := gen_random_uuid();
     request := gen_random_uuid();
     target := gen_random_uuid();
-    documents := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
-    versions := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
+    evidence_documents := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
+    evidence_versions := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
     actions := array[]::uuid[];
     decisions := array[]::uuid[];
     sibling_claim := null;
@@ -111,10 +111,10 @@ begin
       'nonce', repeat('A', 16), 'ciphertext', repeat('A', 43), 'tag', repeat('A', 22)));
     for i in 1..3 loop
       insert into public.documents (company_id, id, title, folder, workspace_scope, privileged, created_by)
-      values (home, documents[i], 'Fictional evidence', 'compliance', 'compliance', false, reviewer);
+      values (home, evidence_documents[i], 'Fictional evidence', 'compliance', 'compliance', false, reviewer);
       insert into public.document_versions (company_id, id, document_id, version_number,
         media_type, size_bytes, content_sha256, encrypted_payload, created_by)
-      values (home, versions[i], documents[i], 1, 'application/pdf', 0, repeat('0', 64), evidence_envelope, reviewer);
+      values (home, evidence_versions[i], evidence_documents[i], 1, 'application/pdf', 0, repeat('0', 64), evidence_envelope, reviewer);
     end loop;
     perform set_config('request.jwt.claims', review_claims::text, true);
     insert into public.obligations (company_id, id, title, kind, due_on, owner_id, rule_reference,
@@ -140,7 +140,7 @@ begin
           proposed_at, expires_at
         ) values (
           home, actions[i], run, case when i = 1 then request else gen_random_uuid() end,
-          actor, actor_grant.id, actor_grant.updated_at, target, 1, documents[i], versions[i],
+          actor, actor_grant.id, actor_grant.updated_at, target, 1, evidence_documents[i], evidence_versions[i],
           proposal_time + (i - 1) * interval '1 hour', proposal_time + (i + 23) * interval '1 hour'
         );
       end loop;
@@ -164,7 +164,7 @@ begin
       set local role service_role;
       select a.* into strict proposal from public.propose_obligation_closure(
         home, actor, actor_grant.id, actor_grant.updated_at, run, actor_claims, request,
-        target, 1, documents[1], versions[1]) as a;
+        target, 1, evidence_documents[1], evidence_versions[1]) as a;
       reset role;
       actions[1] := proposal.action_id;
       proposal_time := proposal.proposed_at;
@@ -175,7 +175,7 @@ begin
         review_id := (public.review_agent_action(home, reviewer, review_grant.id, review_grant.updated_at,
           actions[i]) ->> 'review_id')::uuid;
         outcome := public.decide_agent_action(home, reviewer, review_grant.id, review_grant.updated_at,
-          actions[i], review_id, 'edit', documents[i + 1], versions[i + 1]);
+          actions[i], review_id, 'edit', evidence_documents[i + 1], evidence_versions[i + 1]);
         decisions[i] := (outcome ->> 'decision_id')::uuid;
         actions[i + 1] := (outcome ->> 'replacement_action_id')::uuid;
       end loop;
@@ -235,9 +235,9 @@ begin
         'membership_updated_at', actor_grant.updated_at, 'effect', 'close_obligation',
         'obligation_id', target, 'obligation_revision', 1,
         'root', jsonb_build_object('action_id', actions[1], 'request_id', request,
-          'evidence_document_id', documents[1], 'evidence_document_version_id', versions[1],
+          'evidence_document_id', evidence_documents[1], 'evidence_document_version_id', evidence_versions[1],
           'proposed_at', proposal_time, 'expires_at', proposal_time + interval '24 hours'),
-        'evidence_document_id', documents[action_index], 'evidence_document_version_id', versions[action_index],
+        'evidence_document_id', evidence_documents[action_index], 'evidence_document_version_id', evidence_versions[action_index],
         'has_remaining_decision_work', remaining
       ), mode || ' exact authorized projection and remaining work');
       reset role;
@@ -287,14 +287,14 @@ begin
         -- withdrawn root evidence without changing the recorded action.
         alter table public.documents disable trigger documents_enforce_privilege;
         update public.documents set workspace_scope = 'legal', privileged = true
-        where company_id = home and id = documents[1];
+        where company_id = home and id = evidence_documents[1];
         alter table public.documents enable trigger documents_enforce_privilege;
         set local role service_role;
         perform pg_temp.deny_decision_lineage(binding, 'P0002', 'ineligible root evidence');
         reset role;
         alter table public.documents disable trigger documents_enforce_privilege;
         update public.documents set workspace_scope = 'compliance', privileged = false
-        where company_id = home and id = documents[1];
+        where company_id = home and id = evidence_documents[1];
         alter table public.documents enable trigger documents_enforce_privilege;
 
         update opencharter_private.agent_run_invocations set expires_at = clock_timestamp() - interval '1 second'
