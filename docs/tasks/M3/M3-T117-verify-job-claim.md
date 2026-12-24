@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T117-verify-job-claim |
 | Base | milestone/M3 |
 | Depends on | T30, T68, T77, T85, T107 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T58 review identified that T77 verifies active ownership but its public receipt omits the decision job attempt. A separately checked claim avoids a breaking change to T77.
+
+- in_progress — Add a service-only check of the exact claim, including attempt and lease expiry, without changing the job. T58 will verify it before dispatch.
