@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T113-sweep-detector-inputs |
 | Base | milestone/M3 |
 | Depends on | T33, T34, T35, T64, T95, T111, T112 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Build T35 detector inputs using T112’s verified sweep snapshot and review reads under T58. Verify T95 manifests and protected-link handling before opening evidence.
 
 - in_review — PR #345 at 33cd3b0. Hosted run 51680098606 passed. Independent review assigned. Round 1 checks exact read scope, complete T95 manifests, shared Vault decoding and Equity and Compliance detector integration.
+
+- changes_requested — Round 1 on PR #345. Add missing boundary coverage for both 16 MiB caps and the 512-page limit.
