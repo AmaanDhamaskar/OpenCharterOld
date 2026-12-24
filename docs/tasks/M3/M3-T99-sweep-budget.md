@@ -60,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #333 at de28c95. Hosted run 51641704016 passed. Independent review assigned. Round 2 verifies first-use T57 enrollment and continued ownership after canceled or timed-out reservation confirmation.
 
 - changes_requested — Round 2 on PR #333. T56 receipts permit fractional JSON that rounds to an exact token or charge count.
+
+- changes_requested — Fix 2 assigned at de28c95. Use T62 exact integer decoding for T56 budget operations. Test raw malformed amounts before dispatch and output without weakening other response boundaries.
