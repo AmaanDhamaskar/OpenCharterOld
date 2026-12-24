@@ -1,0 +1,47 @@
+# Authenticated web assistant route
+
+The browser posts JSON to `/api/agent` with the selected `workspace`, the
+typed T39 `command`, and `complianceSelection` for a Compliance obligations
+command. The selection is an explicit list or exact obligation filter.
+A closure command carries the displayed obligation revision and evidence
+version and can request a proposal for human approval.
+
+Send a same-origin POST from the configured `APP_URL` and keep questions
+in the body. The web server checks the exact `Origin` and `Host` and the
+Fetch Metadata site when present. It accepts uncompressed, UTF-8 JSON of
+up to 8 KiB on a URL without query parameters. Body and selection validation
+reject duplicate keys, extra authority fields and invalid commands.
+
+The web server verifies the current interactive identity, company, selected
+workspace grant and deliberate resource selection with
+[T115](assistant-evidence.md). The accepted selection registers the exact
+run with [T82](agent-web-run.md). The broker freshly verifies the original
+bearer, derives its Auth session UUID and binds the same registration to
+the [T40 private request](agent-private-route.md). Each submission dispatches
+once. The browser never receives a private worker URL, token or binding.
+
+The worker response must be an uncached, identity-encoded, complete HTTP/1.1
+NDJSON response within the [T39 limits](agent-wire.md). The web server
+projects only [T79 browser events](assistant-browser-stream.md). After clean
+worker EOF, it verifies the returned evidence and any proposal receipt with
+T115 and rechecks the original live session, grant and run through T82.
+Only authorized data is released. Denials and failures before streaming
+use fixed HTTP codes and a JSON error code. Stream failures yield a fixed
+failure event when possible or fail the stream, withholding the final data.
+
+The request deadline is 60 seconds from the start of body processing
+through stream completion, including final evidence and authority checks.
+Individual adapters retain their shorter deadlines. Disconnecting or
+cancelling the response cancels the upstream read. Keep proxy buffering,
+caching, compression and retries disabled for the assistant path. Requests
+and responses can contain private company data. Keep payload and header
+logging disabled. Browser responses always use `Cache-Control: private, no-store`.
+
+Set the existing `VAULT_WORKER_ORIGIN` to the deployment-controlled private
+HTTPS origin or literal loopback HTTP and set `WORKER_SECRET` on the broker
+and worker to the same 32 to 128 character Base64url value. Follow the
+worker activation and gateway verification steps before enabling the path.
+The web broker uses the existing Supabase public settings and the original
+verified user bearer. No new dependencies are required. OpenCharter is
+AGPL-3.0-or-later and the existing Zod dependency is MIT. Tests use fictional
+records and mocked services.
