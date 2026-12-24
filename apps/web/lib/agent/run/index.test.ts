@@ -1,4 +1,5 @@
 import {
+  agentRunRequestSchema,
   encodeAgentRequest,
   parseAgentRequest,
   type AgentWireRequest,
@@ -42,12 +43,14 @@ function closeSelection() {
   };
 }
 
+let expiry: number;
+
 function session(overrides = {}) {
   return {
     status: "authorized",
     verified: { user: { id: actor, is_anonymous: false } },
     bearer,
-    expiry: Date.now() + 60_000,
+    expiry,
     companyId: company,
     ...overrides,
   };
@@ -130,6 +133,7 @@ const fakeFetch = vi.fn(async (url: URL, init: RequestInit) => {
 });
 
 beforeEach(() => {
+  expiry = Date.now() + 60_000;
   getEquityWorkerSession.mockReset().mockResolvedValue(session());
   vi.stubGlobal("fetch", fakeFetch);
   fakeFetch.mockClear();
@@ -164,14 +168,47 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function accepted(
+  selection: Pick<
+    Parameters<typeof registerInteractiveAgentRun>[0],
+    "workspace" | "command"
+  >,
+) {
+  const run = agentRunRequestSchema.parse({
+    kind: "interactive",
+    companyId: company,
+    userId: actor,
+    membershipId: member,
+    membershipUpdatedAt: membershipTime + "Z",
+    workspace: selection.workspace,
+    task: selection.command.task,
+  });
+  if (run.kind !== "interactive") throw new Error("Expected interactive grant");
+  return {
+    ...selection,
+    session: {
+      url: "https://supabase.example",
+      key: "test-key",
+      companyId: company,
+      userId: actor,
+      bearer,
+      expiry,
+    },
+    run,
+  };
+}
+
 function register() {
-  return registerInteractiveAgentRun(question, new AbortController().signal);
+  return registerInteractiveAgentRun(
+    accepted(question),
+    new AbortController().signal,
+  );
 }
 
 function registerClosure() {
   receipt.task = "compliance_close";
   return registerInteractiveAgentRun(
-    closeSelection(),
+    accepted(closeSelection()),
     new AbortController().signal,
   );
 }
@@ -181,7 +218,7 @@ describe("interactive registration", () => {
     receipt.task = "compliance_close";
     const selection = closeSelection();
     const creating = registerInteractiveAgentRun(
-      selection,
+      accepted(selection),
       new AbortController().signal,
     );
     selection.command.evidence.document_version_id = other;
@@ -359,7 +396,7 @@ describe("interactive registration", () => {
     const command = { ...question.command, runId: other };
     await expect(
       registerInteractiveAgentRun(
-        { workspace: question.workspace, command },
+        accepted({ workspace: question.workspace, command }),
         new AbortController().signal,
       ),
     ).rejects.toMatchObject({ code: "invalid_request" });
@@ -466,7 +503,7 @@ it("blocks cancellation while a confirmation reply is arriving", async () => {
     return response;
   };
   await expect(
-    registerInteractiveAgentRun(question, controller.signal),
+    registerInteractiveAgentRun(accepted(question), controller.signal),
   ).rejects.toMatchObject({ code: "cancelled", message: "cancelled" });
   expect(writes).toHaveLength(1);
 });
@@ -475,7 +512,10 @@ it("blocks release after cancellation or bearer expiry", async () => {
   const controller = new AbortController();
   const live = session();
   getEquityWorkerSession.mockResolvedValue(live);
-  const grant = await registerInteractiveAgentRun(question, controller.signal);
+  const grant = await registerInteractiveAgentRun(
+    accepted(question),
+    controller.signal,
+  );
   const final = new AbortController();
   final.abort();
   await expect(

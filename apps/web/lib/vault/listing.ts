@@ -237,7 +237,11 @@ async function readVersions(
   selection: DocumentSelection,
   limit: number,
   filter?: { id: string } | { before: number },
-  controls?: { signal: AbortSignal; expectedUserId: string },
+  controls?: {
+    signal: AbortSignal;
+    expectedUserId: string;
+    expectedBearer?: string;
+  },
 ) {
   const exactId = filter && "id" in filter ? filter.id : undefined;
   const before = filter && "before" in filter ? filter.before : undefined;
@@ -329,7 +333,11 @@ export async function listVaultVersions(input: z.input<typeof historyInput>) {
 
 export async function getVaultVersion(
   input: z.input<typeof versionInput>,
-  controls?: { signal: AbortSignal; expectedUserId: string },
+  controls?: {
+    signal: AbortSignal;
+    expectedUserId: string;
+    expectedBearer?: string;
+  },
 ) {
   const { versionId, ...selection } = parse(
     versionInput,

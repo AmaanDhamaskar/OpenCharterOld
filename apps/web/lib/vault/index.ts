@@ -27,6 +27,7 @@ type VaultRequestControls = {
   signal: AbortSignal;
   expectedCompanyId: string;
   expectedUserId: string;
+  expectedBearer?: string;
 };
 
 type VaultDownloadControls = VaultRequestControls & { expectedBearer: string };
@@ -71,7 +72,7 @@ async function callVault(
   payload: unknown,
   payloadSchema: z.ZodObject,
   kind: PrivateWorkerResponseKind,
-  controls?: VaultRequestControls & { expectedBearer?: string },
+  controls?: VaultRequestControls,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const controller = new AbortController();
   const signal = controls

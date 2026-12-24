@@ -49,7 +49,11 @@ async function readJson(
 export async function readVaultMetadata(
   makeParams: (companyId: string) => URLSearchParams,
   expectedCompanyId?: string,
-  controls?: { signal: AbortSignal; expectedUserId: string },
+  controls?: {
+    signal: AbortSignal;
+    expectedUserId: string;
+    expectedBearer?: string;
+  },
 ) {
   const controller = new AbortController();
   const signal = controls
@@ -69,7 +73,9 @@ export async function readVaultMetadata(
     const { bearer, companyId, expiry } = session;
     if (
       (expectedCompanyId !== undefined && companyId !== expectedCompanyId) ||
-      (controls && session.userId !== controls.expectedUserId)
+      (controls && session.userId !== controls.expectedUserId) ||
+      (controls?.expectedBearer !== undefined &&
+        bearer !== controls.expectedBearer)
     ) {
       throw new VaultError("forbidden");
     }

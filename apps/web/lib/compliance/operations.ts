@@ -6,6 +6,7 @@ import {
   ObligationError,
   parse,
   withComplianceSession,
+  type ComplianceReadControls,
   type ComplianceSession,
 } from "./access";
 import {
@@ -40,11 +41,15 @@ function position(row: Obligation) {
   return { dueOn: row.due_on, id: row.id };
 }
 
-export async function listObligations(input: z.input<typeof listInput> = {}) {
+export async function listObligations(
+  input: z.input<typeof listInput> = {},
+  controls?: ComplianceReadControls,
+) {
   const { limit, cursor, status } = parse(listInput, input, "invalid_request");
   return withComplianceSession(async ({ access, request }) => {
     const params = obligationParams(access.companyId);
     params.set("order", "due_on.asc,id.asc");
+    if (controls) params.set("source_type", "eq.manual");
     params.set("limit", String(limit + 1));
     if (status) params.set("status", `eq.${status}`);
     if (cursor) {
@@ -79,7 +84,7 @@ export async function listObligations(input: z.input<typeof listInput> = {}) {
       items: rows.slice(0, limit),
       nextCursor: rows.length > limit ? position(rows[limit - 1]) : null,
     };
-  });
+  }, controls);
 }
 
 async function readObligation(
@@ -101,10 +106,12 @@ async function readObligation(
 
 export async function getObligation(
   input: z.input<typeof obligationSelection>,
+  controls?: ComplianceReadControls,
 ) {
   const { obligationId } = parse(obligationSelection, input, "invalid_request");
-  return withComplianceSession((session) =>
-    readObligation(session, obligationId),
+  return withComplianceSession(
+    (session) => readObligation(session, obligationId),
+    controls,
   );
 }
 
