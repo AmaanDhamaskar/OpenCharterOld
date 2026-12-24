@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T89-finding-access |
 | Base | milestone/M3 |
 | Depends on | T32 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Split human access from T32 service writes. Keep migrations ordered before T55.
+
+- in_progress — Migration 04810. Verify T32 source_fact_version separately from material version. Keep current and eligible evidence scoped through listing and exact dismissal. Include guest, operator and tenant isolation, cursor and stale state tests.
