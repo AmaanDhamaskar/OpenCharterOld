@@ -59,6 +59,15 @@ const publicKey = token("anon");
 type Resolution = z.output<typeof actionResolution>;
 type Claim = z.output<typeof actionJob>;
 type Job = { claim: Claim; decision: Resolution; settled: boolean };
+type CheckpointRecord =
+  | { kind: "writes"; taskId: string }
+  | {
+      kind: "checkpoint";
+      checkpoint: {
+        channel_values: Record<string, unknown>;
+        channel_versions: Record<string, number>;
+      };
+    };
 type Args = {
   p_company_id: string;
   p_run_id: string;
@@ -101,6 +110,7 @@ export async function continuationFixture(cleanups: (() => Promise<void>)[]) {
     rootRequestId: proposal.requestId,
     awaitingReplacement: false,
     expireAtExecution: false,
+    expireOnLineageRead: 0,
     dropExecutionReply: false,
     refuseSettlement: false,
     loseAfterApprovalWrite: false,
@@ -128,28 +138,43 @@ export async function continuationFixture(cleanups: (() => Promise<void>)[]) {
     }
   }
 
-  function seedCheckpoint(payload: string) {
-    const sequence = events.length + 1;
+  function sealCheckpoint(
+    row: Omit<AgentJournalRow, "envelope">,
+    payload: string,
+  ) {
     const plaintext = Buffer.alloc(4 + Buffer.byteLength(payload));
-    plaintext.writeUInt32BE(sequence);
+    plaintext.writeUInt32BE(row.sequence);
     plaintext.write(payload, 4);
+    try {
+      return {
+        ...row,
+        envelope: sealAgentPayload(key, context(row), plaintext),
+      };
+    } finally {
+      plaintext.fill(0);
+    }
+  }
+
+  function seedCheckpoint(payload: string) {
     const row = {
       company_id: companyId,
       run_id: runId,
       actor_id: actorId,
-      sequence,
+      sequence: events.length + 1,
       payload_id: randomUUID(),
       purpose: "checkpoint" as const,
       created_at: createdAt,
     };
-    try {
-      events.push({
-        ...row,
-        envelope: sealAgentPayload(key, context(row), plaintext),
-      });
-    } finally {
-      plaintext.fill(0);
-    }
+    events.push(sealCheckpoint(row, payload));
+  }
+
+  function expire(job: Job) {
+    job.decision = {
+      ...job.decision,
+      status: "expired",
+      execution_id: null,
+      replacement_action_id: null,
+    };
   }
 
   const server = createServer(async (request, response) => {
@@ -200,14 +225,7 @@ export async function continuationFixture(cleanups: (() => Promise<void>)[]) {
         : id(13),
     };
     if (operation === "execute_agent_action_job") {
-      if (state.expireAtExecution) {
-        job.decision = {
-          ...job.decision,
-          status: "expired",
-          execution_id: null,
-          replacement_action_id: null,
-        };
-      }
+      if (state.expireAtExecution) expire(job);
       if (
         job.decision.status !== "approved" &&
         job.decision.status !== "executed"
@@ -259,6 +277,7 @@ export async function continuationFixture(cleanups: (() => Promise<void>)[]) {
     const head = events.length;
     switch (operation) {
       case "read_agent_decision_lineage":
+        if (state.expireOnLineageRead === state.lineageReads + 1) expire(job);
         send(response, {
           decision: job.decision,
           actor_id: actorId,
@@ -496,6 +515,18 @@ export async function continuationFixture(cleanups: (() => Promise<void>)[]) {
       const continuation = createWorkerDecisionContinuation(options);
       if (!continuation) throw new Error();
       return continuation(claim, caller.signal);
+    },
+    rewriteCheckpoint(
+      index: number,
+      update: (record: CheckpointRecord) => void,
+    ) {
+      const row = events[index];
+      if (row?.purpose !== "checkpoint") {
+        throw new Error("Expected a checkpoint");
+      }
+      const record = JSON.parse(reveal(row)) as CheckpointRecord;
+      update(record);
+      events[index] = sealCheckpoint(row, JSON.stringify(record));
     },
     plaintext() {
       return events.map(reveal);

@@ -13,7 +13,8 @@ the originating and reviewing grants remain eligible.
 The worker matches the authenticated interrupt and stored request against the
 root action, initiating grant, run, company, request ID, original evidence,
 obligation revision and proposal window from T101. It preserves microseconds
-when comparing timestamps. If the proposal exists before the interrupt
+when comparing timestamps and verifies that T29 scheduled the interrupt's task
+as the approval node. If the proposal exists before the interrupt
 commits, the worker releases the invocation for retry. The interactive
 proposal path can recover the pause.
 
@@ -23,8 +24,11 @@ dispatch. T26 executes closures and independently confirms the committed
 receipt. The worker matches that receipt to the exact action, decision,
 review, approver, evidence and incremented obligation revision. An approval
 that expires before execution is recorded as expired when the live decision
-resolution confirms expiry. An execution already committed remains
-recoverable after the approval window closes.
+resolution confirms expiry. If the lineage refresh fails while the last
+verified status is approved, the worker verifies ownership again and retries
+once. It accepts the retry only if the exact decision is now expired. An
+execution already committed remains recoverable after the approval window
+closes.
 
 An edit closes the original action. A replacement has its own review,
 decision and job. T101 authenticates its edit chain back to the same
@@ -39,9 +43,10 @@ Use a fresh verified claim to recover after cancellation, lease expiry or
 ambiguous delivery. When a closure committed before the response arrived,
 T26 recovers its original receipt under a current lease. When the resumed
 task write already committed, T66 replays that write to advance the graph.
-When the graph already completed, the worker verifies the durable result
-against a fresh T108 resolution and confirms any execution receipt through
-T26. Replacement results are reread after append and checked on restart.
+When the final checkpoint is present, the worker verifies that T29 has no
+scheduled tasks. It checks the durable result against a fresh T108 resolution
+and confirms any execution receipt through T26. The worker rereads the
+replacement result after append and checks it again on restart.
 Both journals share the same ordered event sequence.
 
 A malformed or mismatched pause, unconfirmed outcome or lost authority

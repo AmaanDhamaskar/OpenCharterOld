@@ -1,8 +1,12 @@
 import {
+  closureApprovalGraphData,
   closureApprovalInputSchema,
   closureApprovalProposalSchema,
   closureApprovalStateSchema,
-  type JournalCheckpointSaver,
+  type ClosureDecisionJob,
+  compileClosureApprovalGraph,
+  JournalCheckpointSaver,
+  runWithAgentPrivacy,
 } from "@opencharter/agent";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
@@ -26,9 +30,43 @@ const interrupt = z.tuple([
   z.strictObject({ id: z.string(), value: closureApprovalProposalSchema }),
 ]);
 
+type CheckpointTuple = NonNullable<
+  Awaited<ReturnType<JournalCheckpointSaver["getTuple"]>>
+>;
+
+function readScheduledState(
+  tuple: CheckpointTuple,
+  job: ClosureDecisionJob,
+  signal: AbortSignal,
+) {
+  const deny = async () => unavailable();
+  class SnapshotSaver extends JournalCheckpointSaver {
+    override async getTuple() {
+      // Derive the task from the checkpoint, independently of its writes.
+      return { ...tuple, pendingWrites: [] };
+    }
+  }
+  const saver = new SnapshotSaver(
+    job.run_id,
+    { read: deny, append: deny },
+    closureApprovalGraphData,
+  );
+  const graph = compileClosureApprovalGraph(saver, {
+    kind: "decision",
+    job,
+    signal,
+    verify: deny,
+    resolve: deny,
+    execute: deny,
+  });
+  return runWithAgentPrivacy(graph, "getState", { ...tuple.config, signal });
+}
+
 export async function readClosureHistory(
   saver: JournalCheckpointSaver,
   lineage: DecisionLineage,
+  job: ClosureDecisionJob,
+  signal: AbortSignal,
 ) {
   const { decision, root } = lineage;
   const config = saver.invocationConfig();
@@ -132,6 +170,19 @@ export async function readClosureHistory(
           !isDeepStrictEqual(head.checkpoint.channel_values.outcome, outcome))
       ) {
         unavailable();
+      }
+      const pause = await readScheduledState(tuple, job, signal);
+      const [approval] = pause.tasks;
+      if (
+        pause.tasks.length !== 1 ||
+        approval?.name !== "approval" ||
+        approval.id !== taskId
+      ) {
+        unavailable();
+      }
+      if (completed) {
+        const final = await readScheduledState(head, job, signal);
+        if (final.tasks.length || final.next.length) unavailable();
       }
       saved = {
         checkpointId: tuple.checkpoint.id,

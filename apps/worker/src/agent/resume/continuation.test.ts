@@ -105,6 +105,22 @@ it("journals expiry after resolution and before execution can commit", async () 
   expect(f.plaintext().join("")).toContain('"status":"expired"');
 });
 
+it("journals expiry between the two pre-dispatch reads", async () => {
+  const f = await continuationFixture(cleanups);
+  await f.pause();
+  const job = f.job("approved");
+  // Initial binding, resume verification, and graph resolution see approval.
+  f.state.expireOnLineageRead = 4;
+
+  await expect(f.run(job.claim)).resolves.toEqual({ settlement: "succeeded" });
+  expect(f.requests).not.toContain(executeRpc);
+  expect(f.executions).toEqual([]);
+  expect(f.plaintext().join("")).toContain('"status":"expired"');
+  expect(f.settlements).toEqual([
+    { jobId: job.claim.job_id, outcome: "succeeded" },
+  ]);
+});
+
 it.each(["root first", "replacement first"])(
   "keeps an independently approved replacement separate when claimed %s",
   async (order) => {
@@ -168,6 +184,52 @@ it("rejects a foreign job and a lineage that disagrees with authenticated histor
   expect(f.events).toHaveLength(before);
   expect(f.requests).not.toContain(executeRpc);
   expect(f.settlements).toEqual([]);
+});
+
+it("rejects an authenticated interrupt for the wrong task", async () => {
+  const f = await continuationFixture(cleanups);
+  await f.pause();
+  const replacement = f.job("approved", true);
+  const index = f
+    .plaintext()
+    .findIndex((row) => row.includes('["__interrupt__",'));
+  f.rewriteCheckpoint(index, (record) => {
+    if (record.kind !== "writes") throw new Error("Expected an interrupt");
+    record.taskId = "1c2b3a49-8b5c-5d3d-b3ea-aa4f0c389113";
+  });
+  const before = f.plaintext();
+
+  await expect(f.run(replacement.claim)).rejects.toThrow(unavailable);
+  expect(f.plaintext()).toEqual(before);
+  expect(f.requests).not.toContain(executeRpc);
+  expect(f.settlements).toEqual([]);
+});
+
+it("rejects an authenticated checkpoint with work scheduled", async () => {
+  const f = await continuationFixture(cleanups);
+  await f.pause();
+  const root = f.job("edited");
+  f.state.awaitingReplacement = true;
+  await expect(f.run(root.claim)).resolves.toEqual({
+    settlement: "intermediate",
+  });
+  f.state.awaitingReplacement = false;
+  const replacement = f.job("approved", true);
+  f.rewriteCheckpoint(f.events.length - 1, (record) => {
+    if (record.kind !== "checkpoint") throw new Error("Expected a checkpoint");
+    const { channel_values, channel_versions } = record.checkpoint;
+    const trigger = "branch:to:approval";
+    channel_values[trigger] = "approval";
+    channel_versions[trigger] = (channel_versions[trigger] ?? 0) + 1;
+  });
+  const before = f.plaintext();
+
+  await expect(f.run(replacement.claim)).rejects.toThrow(unavailable);
+  expect(f.plaintext()).toEqual(before);
+  expect(f.requests).not.toContain(executeRpc);
+  expect(f.settlements).toEqual([
+    { jobId: root.claim.job_id, outcome: "intermediate" },
+  ]);
 });
 
 it.each(["cancellation", "lease loss", "revocation"])(

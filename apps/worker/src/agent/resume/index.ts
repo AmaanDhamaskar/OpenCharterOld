@@ -108,7 +108,8 @@ export function createWorkerDecisionContinuation({
           const signal = ownership.signal;
           const verify = () => ownership.verify(signal);
           const saver = checkpointSaver(closureApprovalGraphData);
-          const readHistory = () => readClosureHistory(saver, lineage);
+          const readHistory = () =>
+            readClosureHistory(saver, lineage, job, signal);
           const history = await readHistory();
           if (!history) return { result: undefined };
           const isRoot = lineage.decision.action_id === lineage.root.action_id;
@@ -126,8 +127,20 @@ export function createWorkerDecisionContinuation({
           if (isRoot && replacement.outcome) unavailable();
 
           let latest = lineage;
+          const readCurrentLineage = async () => {
+            try {
+              return await readLineage();
+            } catch {
+              // T68 and T101 can observe opposite sides of the expiry boundary.
+              if (latest.decision.status !== "approved") unavailable();
+              await verify();
+              const current = await readLineage();
+              if (current.decision.status !== "expired") unavailable();
+              return current;
+            }
+          };
           const refresh = async () => {
-            const current = await readLineage();
+            const current = await readCurrentLineage();
             if (
               !isDeepStrictEqual(
                 lineageIdentity(current),
