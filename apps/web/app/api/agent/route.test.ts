@@ -17,10 +17,16 @@ import {
   vi,
 } from "vitest";
 import {
+  createAssistantResultReference,
+  rememberAssistantRelease,
+} from "../../../lib/agent/source/handoff.ts";
+import { assistantResultReferenceHeader } from "../../../lib/agent/source/protocol.ts";
+import {
   readAssistantBrowserStream,
   type AssistantBrowserEvent,
 } from "../../../lib/agent/stream/browser.ts";
 import { POST } from "./route.ts";
+import { POST as readSource } from "./source/route.ts";
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -80,6 +86,8 @@ const membership = {
   workspace_scopes: ["compliance"],
 };
 const obligationRow = {
+  company_id: company,
+  rule_reference: "Fictional rule",
   id: obligation,
   revision: 3,
   status: "open",
@@ -139,6 +147,7 @@ let readStatus: "succeeded" | "running" | "cancelled";
 let expectedTask: "compliance_close" | "compliance_obligations";
 let proposal: Response;
 let proposalReads: number;
+let sessionRevoked: boolean;
 let completedEvidence: boolean;
 let afterEvidenceGrant: () => void;
 let afterCreate: () => void;
@@ -228,6 +237,7 @@ const rpc = vi.fn(async (url: URL, init: RequestInit) => {
   expect(url.pathname).toBe("/rest/v1/rpc/read_agent_run");
   expect(args.p_run_id).toBe(run);
   reads++;
+  if (sessionRevoked) return new Response(null, { status: 403 });
   return Response.json([
     { ...receipt, status: observed.length ? readStatus : "queued" },
   ]);
@@ -257,6 +267,7 @@ beforeEach(() => {
   expectedTask = "compliance_obligations";
   proposal = Response.json({}, { status: 403 });
   proposalReads = 0;
+  sessionRevoked = false;
   completedEvidence = false;
   afterEvidenceGrant = () => {};
   afterCreate = () => {};
@@ -672,7 +683,202 @@ it.each(["request", "response", "deadline"])(
       await expect(final).rejects.toMatchObject({ code: "cancelled" });
     }
     await closed;
+    await expectUnavailable(
+      response.headers.get(assistantResultReferenceHeader),
+    );
     expect(mocks.obligation).toHaveBeenCalledTimes(1);
     expect(reads).toBe(1);
   },
 );
+
+const locator = {
+  kind: "obligation",
+  obligationId: obligation,
+  revision: 3,
+} as const;
+
+function sourceRequest(
+  reference: string | null,
+  target: { revision: number } = locator,
+  options: { body?: string; headers?: HeadersInit; signal?: AbortSignal } = {},
+) {
+  const headers = new Headers({
+    Host: "app.example",
+    Origin: app,
+    "Content-Type": "application/json",
+    "Sec-Fetch-Site": "same-origin",
+  });
+  new Headers(options.headers).forEach((value, key) => headers.set(key, value));
+  return new Request(app + "/api/agent/source", {
+    method: "POST",
+    headers,
+    body: options.body ?? JSON.stringify({ reference, locator: target }),
+    signal: options.signal,
+  });
+}
+
+async function releasedReference() {
+  const response = await submit();
+  expect(await browserEvents(response)).toEqual([accepted, result]);
+  return response.headers.get(assistantResultReferenceHeader);
+}
+
+async function expectUnavailable(reference: string | null) {
+  const response = await readSource(sourceRequest(reference));
+  expect(response.status).toBe(404);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(await response.json()).toEqual({ code: "unavailable" });
+}
+
+it("opens the exact released source from a separately loaded route module", async () => {
+  const broker = await submit();
+  const reference = broker.headers.get(assistantResultReferenceHeader);
+  expect(reference).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+  await expectUnavailable(reference);
+  expect(await browserEvents(broker)).toEqual([accepted, result]);
+
+  vi.resetModules();
+  const source = await import("./source/route.ts");
+  const response = await source.POST(
+    sourceRequest(reference, locator, {
+      headers: { Authorization: "Bearer ignored-browser-value" },
+    }),
+  );
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(await response.json()).toEqual({
+    ...locator,
+    title,
+    dueOn: obligationRow.due_on,
+    status: "open",
+    ruleReference: obligationRow.rule_reference,
+  });
+  expect(creates).toHaveLength(2);
+  expect(observed).toHaveLength(1);
+  expect(reads).toBe(4);
+});
+
+it.each(["actor", "company", "bearer", "grant", "revocation"] as const)(
+  "withholds a released source after a %s change",
+  async (change) => {
+    const reference = await releasedReference();
+    const current = mocks.session.getMockImplementation()!();
+    if (change === "actor") {
+      mocks.session.mockReturnValue({
+        ...current,
+        verified: { user: { id: otherTenant } },
+      });
+    } else if (change === "company") {
+      mocks.session.mockReturnValue({ ...current, companyId: otherTenant });
+    } else if (change === "bearer") {
+      mocks.session.mockReturnValue(fixtureIdentity({ sessionId: otherTenant }));
+    } else if (change === "grant") {
+      memberRows = [{ ...membership, updated_at: "2026-12-02T01:02:03.123456Z" }];
+    } else {
+      sessionRevoked = true;
+    }
+    await expectUnavailable(reference);
+    expect(mocks.obligation).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("rejects unrelated references, unknown fields and cross-origin source requests", async () => {
+  await expectUnavailable(createAssistantResultReference());
+  const reference = await releasedReference();
+  for (const body of [
+    JSON.stringify({ reference: "invalid", locator }),
+    JSON.stringify({ reference, locator: { ...locator, companyId: company } }),
+    JSON.stringify({ reference, locator, request: observed[0].request }),
+    '{"reference":"a","reference":"b","locator":{}}',
+  ]) {
+    expect(
+      (await readSource(sourceRequest(reference, locator, { body }))).status,
+    ).toBe(400);
+  }
+  const foreign = sourceRequest(reference, locator, {
+    headers: { Origin: "https://foreign.example" },
+  });
+  expect((await readSource(foreign)).status).toBe(403);
+  expect(
+    (
+      await readSource(
+        sourceRequest(reference, locator, { body: "x".repeat(2049) }),
+      )
+    ).status,
+  ).toBe(413);
+  expect(mocks.obligation).toHaveBeenCalledTimes(2);
+});
+
+it("keeps two released results bound to their own locators", async () => {
+  const first = await releasedReference();
+  observed = [];
+  const [firstRow] = result.result.obligations;
+  const next = { ...firstRow, revision: 4 };
+  mocks.obligation.mockReturnValue({
+    ...obligationRow,
+    revision: next.revision,
+  });
+  reply = (request, response) => {
+    streamHeaders(response);
+    response.write(frame(request, 0, accepted));
+    response.end(
+      frame(request, 1, {
+        type: "final",
+        result: { kind: "obligations_answer", obligations: [next] },
+      }),
+    );
+  };
+  const response = await submit({
+    body: JSON.stringify({
+      ...input,
+      complianceSelection: { ...input.complianceSelection, revision: 4 },
+    }),
+  });
+  expect(await browserEvents(response)).toEqual([
+    accepted,
+    { type: "final", result: { kind: "obligations_answer", obligations: [next] } },
+  ]);
+  const second = response.headers.get(assistantResultReferenceHeader);
+  const nextLocator = { ...locator, revision: 4 };
+  expect(second).not.toBe(first);
+  expect((await readSource(sourceRequest(first, nextLocator))).status).toBe(404);
+  await expectUnavailable(second);
+  expect((await readSource(sourceRequest(second, nextLocator))).status).toBe(200);
+});
+
+it("denies an expired or evicted reference", async () => {
+  const reference = await releasedReference();
+  const then = performance.now() + 120_000;
+  const clock = vi.spyOn(performance, "now").mockReturnValue(then);
+  await expectUnavailable(reference);
+  clock.mockRestore();
+
+  observed = [];
+  const second = await releasedReference();
+  const [{ request }] = observed;
+  const { bearer } = mocks.session.getMockImplementation()!();
+  for (let index = 0; index < 64; index++) {
+    rememberAssistantRelease(
+      createAssistantResultReference(),
+      request,
+      result.result,
+      bearer,
+    );
+  }
+  await expectUnavailable(second);
+});
+
+it("drops a source when the request is cancelled during the lookup", async () => {
+  const reference = await releasedReference();
+  const controller = new AbortController();
+  mocks.obligation.mockImplementation(() => {
+    controller.abort();
+    return obligationRow;
+  });
+  const response = await readSource(
+    sourceRequest(reference, locator, { signal: controller.signal }),
+  );
+  expect(response.status).toBe(404);
+  expect(await response.json()).toEqual({ code: "unavailable" });
+});

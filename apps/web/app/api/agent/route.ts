@@ -1,16 +1,24 @@
 import "server-only";
 
 import { agentWireLimits } from "@opencharter/core";
-import { decodeProposalJsonBytes } from "@opencharter/equity/server";
 import { authorizeAssistantSelection } from "../../../lib/agent/evidence/index.ts";
 import { utcMicros } from "../../../lib/agent/evidence/contracts.ts";
+import {
+  assistantResponseHeaders,
+  checkAssistantPost,
+  readAssistantPost,
+} from "../../../lib/agent/post.ts";
 import { AgentRunError } from "../../../lib/agent/run/index.ts";
+import {
+  createAssistantResultReference,
+  rememberAssistantRelease,
+} from "../../../lib/agent/source/handoff.ts";
+import { assistantResultReferenceHeader } from "../../../lib/agent/source/protocol.ts";
 import { projectAssistantBrowserStream } from "../../../lib/agent/stream/server.ts";
 import {
   createAgentWorkerTransport,
   verifyAgentBrokerSession,
 } from "../../../lib/agent/transport.ts";
-import { appOrigin } from "../../../lib/auth/config.ts";
 
 export const runtime = "nodejs";
 
@@ -25,84 +33,18 @@ const statuses = {
   unavailable: 503,
   timeout: 504,
 } as const;
-const headers = {
-  "Cache-Control": "private, no-store",
-  "X-Content-Type-Options": "nosniff",
-};
-const jsonType =
-  /^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu;
-
-async function readSubmission(
-  body: ReadableStream<Uint8Array>,
-  signal: AbortSignal,
-  length: string | null,
-) {
-  signal.throwIfAborted();
-  const reader = body.getReader();
-  const cancel = () => void reader.cancel().catch(() => {});
-  signal.addEventListener("abort", cancel, { once: true });
-
-  const bytes = new Uint8Array(agentWireLimits.requestBytes);
-  let size = 0;
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      signal.throwIfAborted();
-      if (done) break;
-      if (size + value.byteLength > bytes.length)
-        return { code: "too_large" } as const;
-      bytes.set(value, size);
-      size += value.byteLength;
-    }
-    const decoded = decodeProposalJsonBytes(bytes.subarray(0, size));
-    return decoded.ok && (length === null || size === Number(length))
-      ? { input: decoded.value }
-      : ({ code: "invalid_request" } as const);
-  } catch {
-    signal.throwIfAborted();
-    return { code: "invalid_request" } as const;
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    cancel();
-    reader.releaseLock();
-  }
-}
 
 export async function POST(request: Request) {
   function fail(code: keyof typeof statuses) {
     if (!request.bodyUsed) void request.body?.cancel().catch(() => {});
-    return Response.json({ code }, { status: statuses[code], headers });
+    return Response.json(
+      { code },
+      { status: statuses[code], headers: assistantResponseHeaders },
+    );
   }
 
-  const origin = appOrigin();
-  if (!origin) return fail("unavailable");
-  const fetchSite = request.headers.get("Sec-Fetch-Site");
-  if (
-    request.headers.get("Origin") !== origin.origin ||
-    request.headers.get("Host")?.toLowerCase() !== origin.host ||
-    (fetchSite !== null && fetchSite !== "same-origin")
-  ) {
-    return fail("forbidden");
-  }
-
-  if (
-    new URL(request.url).search ||
-    request.headers.has("Sec-Purpose") ||
-    request.headers.has("Purpose") ||
-    !request.body
-  ) {
-    return fail("invalid_request");
-  }
-  if (
-    !jsonType.test(request.headers.get("Content-Type") ?? "") ||
-    request.headers.has("Content-Encoding")
-  ) {
-    return fail("unsupported_format");
-  }
-  const length = request.headers.get("Content-Length");
-  if (length !== null && !/^\d+$/u.test(length)) return fail("invalid_request");
-  if (length !== null && Number(length) > agentWireLimits.requestBytes)
-    return fail("too_large");
+  const boundary = checkAssistantPost(request, agentWireLimits.requestBytes);
+  if (boundary.code) return fail(boundary.code);
 
   const expires = performance.now() + deadlineMs;
   const timeout = AbortSignal.timeout(deadlineMs);
@@ -112,7 +54,12 @@ export async function POST(request: Request) {
     if (performance.now() >= expires) throw new AgentRunError("timeout");
   }
   try {
-    const submission = await readSubmission(request.body, signal, length);
+    const submission = await readAssistantPost(
+      boundary.body,
+      signal,
+      boundary.length,
+      agentWireLimits.requestBytes,
+    );
     check(signal);
     if (submission.code) return fail(submission.code);
 
@@ -146,6 +93,7 @@ export async function POST(request: Request) {
     );
     try {
       check(signal);
+      const reference = createAssistantResultReference();
       return new Response(
         projectAssistantBrowserStream(
           upstream,
@@ -173,10 +121,13 @@ export async function POST(request: Request) {
             }
           },
           signal,
+          (result) =>
+            rememberAssistantRelease(reference, registered, result, bearer),
         ),
         {
           headers: {
-            ...headers,
+            ...assistantResponseHeaders,
+            [assistantResultReferenceHeader]: reference,
             "Content-Type": "application/x-ndjson; charset=utf-8",
           },
         },

@@ -9,17 +9,45 @@ changes. The key controls only local component state. Closing the dialog
 returns keyboard focus to the citation. Closing or changing context
 cancels a pending read and discards late replies.
 
-The viewer calls its `loadSource(locator, signal)` prop on demand. T43
-uses the authenticated transport from T119 to submit the opaque result
-reference and typed locator in an uncached request. T119 keeps the
-original registered T39 request, the final result released after T115
-and T82 checks, and only a digest of the original bearer in its private
-handoff. It verifies the bearer for each source request and compares it
-with that digest before calling `readAssistantSource(released, locator,
-signal)` from `apps/web/lib/agent/source`. The reader receives the
-freshly verified bearer for that call alongside the trusted request and
-result. Forward cancellation and return only the display projection or
-the fixed unavailable state.
+Create one `createAssistantBrowserTransport()` from
+`apps/web/lib/agent/browser-transport.ts` for each authorized panel context.
+Pass its `transport` to the panel and its `loadSource` to the viewer.
+Keep the instance stable for ordinary renders. Call `reset()` when
+discarding the instance, including on shell context changes. The panel
+also invokes the transport reset on clear, cancel and unmount. Starting a
+submission aborts the previous request and forgets its reference.
+Starting a source read aborts a pending source read. Late replies from
+superseded work are discarded.
+
+The successful assistant HTTP response carries an opaque
+`X-OpenCharter-Result-Reference` header. The browser transport uses it
+only when the existing T79 reader verifies a successful final event and
+clean EOF. It sends `{ reference, locator }` to `POST /api/agent/source`
+when the user opens a citation. The endpoint requires the configured
+`APP_URL` origin, matching host and same-origin Fetch Metadata when
+present. It accepts uncompressed UTF-8 JSON of at most 2 KiB with a
+strict typed locator. Responses are private and uncached. A source
+request has a ten-second deadline and returns the display projection
+or a fixed unavailable response.
+
+The broker binds the reference to the original registered T39 request
+and result at final release, after clean worker EOF and successful T115
+and T82 rechecks. The private handoff stores SHA-256 digests of the
+256-bit random reference and original bearer. The source route verifies
+a fresh session, matches the exact actor, company and bearer digest,
+and passes only the freshly verified bearer with that request and
+result to `readAssistantSource`. The reference can open citations
+from its own result repeatedly while live.
+
+The handoff holds up to 64 results for two minutes in the Node web
+process. Both routes must reach the same running web process and
+JavaScript realm. Use one web process or route both requests for the
+same browser session to the same process. Route bundles in that realm
+share the same process memory. Process restarts, eviction, expiry and
+routing to a different process make the citation unavailable. Keep
+response headers and request bodies out of logs and disable caching,
+buffering and retries on both routes. The handoff uses no durable or
+shared storage.
 
 Before opening a source and again before showing it, the reader verifies
 the original company, actor, bearer and exact live workspace grant. T82's

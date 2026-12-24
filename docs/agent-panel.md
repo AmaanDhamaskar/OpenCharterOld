@@ -36,15 +36,14 @@ The injected `transport(submission, signal)` submits
 broker and returns the response body for that call. Pass the signal through
 to the fetch. The broker is responsible for authorization, provenance,
 correlation and the [T79 projection](assistant-browser-stream.md).
-T43's transport distinguishes T41's pre-stream JSON denials using the
-broker's documented HTTP status and fixed error code. For a recognized
-denial, consume the broker response and return a body with one
-`encodeAssistantBrowserFrame` frame using a fresh public stream ID,
-sequence zero and `{ type: "final", result: { kind: "failure", code: "denied" } }`.
-Close that body after the frame. The panel announces access denial and
-suppresses retry. Only pass the projected T79 stream through to the panel.
-Reject transport failures and unrecognized HTTP responses. The panel
-has no deployment settings and does not persist submissions or results.
+Use the [assistant browser transport](assistant-source.md) in T43.
+It turns HTTP 401 with `unauthenticated` and HTTP 403 with `forbidden`
+into a single T79 denial frame. The panel announces access denial and
+suppresses retry. Other unsuccessful HTTP responses are transport
+failures. The transport passes only T79 public frames to the panel
+and keeps the current source reference in memory. The panel invokes
+a transport's optional `reset` when clearing or unmounting the interaction.
+The panel has no deployment settings or browser persistence.
 
 Each request uses its own cancellation signal and a one-minute client
 deadline covering transport and body reads. T79 enforces its frame and

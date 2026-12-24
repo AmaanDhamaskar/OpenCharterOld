@@ -33,15 +33,24 @@ export function useAssistantRequest(transport: AssistantTransport) {
     request.controller.abort();
   }, []);
 
-  useLayoutEffect(() => abort, [abort]);
+  const resetTransport = transport.reset;
+  useLayoutEffect(
+    () => () => {
+      abort();
+      resetTransport?.();
+    },
+    [abort, resetTransport],
+  );
 
   function clear() {
     abort();
+    resetTransport?.();
     setState({ kind: "idle" });
   }
 
   function cancel() {
     abort();
+    resetTransport?.();
     setState({ kind: "interrupted", reason: "cancelled" });
   }
 
