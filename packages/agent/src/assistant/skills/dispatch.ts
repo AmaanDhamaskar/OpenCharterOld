@@ -237,8 +237,8 @@ async function execute(
   dependencies: SkillDependencies,
   signal: AbortSignal,
 ): Promise<Outcome> {
-  const { readLedger, vaultReaders, readObligations, interpretFinancingOffline } =
-    dependencies;
+  const { readLedger, vaultReaders, readObligations } = dependencies;
+  const { interpretFinancingOffline } = dependencies;
   const { command, binding } = plan.request;
   switch (command.task) {
     case "equity_cap_table":
