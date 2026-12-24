@@ -700,6 +700,51 @@ describe.each(["answer", "record_summary"] as const)(
       }
     });
 
+    it("enforces unique reviewed terms and visible corrections", async () => {
+      const request = {
+        version: 1,
+        binding: bind("vault_read"),
+        command: { task: "vault_read", question: "Fee", output },
+      } satisfies AgentWireRequest;
+      const { hit, review } = reviewedPage(6);
+      const [proposal] = review.proposals;
+      const [confirmation, correction] = review.decisions;
+      const invisible = "\u200B";
+      const correctedValue = `${invisible}USD 2`;
+      const audited = {
+        ...review,
+        proposalCount: 2,
+        proposals: [
+          { ...proposal, value: invisible },
+          { ...proposal, field: "liabilityCap" },
+        ],
+        decisions: [
+          { ...confirmation, reviewedValue: invisible },
+          { ...correction, action: "correct", reviewedValue: correctedValue },
+        ],
+      };
+      const vault = projectRead(
+        output,
+        await readVault(request, [{ hit, review: audited }], [hit], "Fee"),
+      );
+      expect(vault.reviewed).toMatchObject([
+        { action: "confirm", reviewedValue: invisible },
+        { action: "correct", reviewedValue: correctedValue },
+      ]);
+      await roundTrip(request, vaultEvent(output, vault));
+
+      const [confirmed, corrected] = vault.reviewed;
+      for (const reviewed of [
+        [confirmed, { ...corrected, field: confirmed.field }],
+        [confirmed, { ...corrected, decisionId: confirmed.decisionId }],
+        [confirmed, { ...corrected, reviewedValue: invisible }],
+      ]) {
+        const invalid = { ...vault, reviewed };
+        expect(projectVaultWireEvidence(invalid)).toBeUndefined();
+        await rejectFrame(request, vaultEvent(output, invalid));
+      }
+    });
+
     it("round-trips T24 reviews and rejects forged evidence", async () => {
       const request = {
         version: 1,

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { agentRunRequestSchema } from "../agent-grants.ts";
 import { civilDateSchema, utcTimestampSchema } from "../company-record.ts";
-import { reviewResponseSchema } from "../term-review.ts";
+import { decideRequestSchema, reviewResponseSchema } from "../term-review.ts";
 import {
   vaultSearchLimits,
   vaultSearchResponseSchema,
@@ -161,6 +161,7 @@ const ledger = z.strictObject({
 
 const searchResult = vaultSearchResponseSchema.shape.results.element;
 const reviewProposal = reviewResponseSchema.shape.proposals.out.element.shape;
+const reviewCorrection = decideRequestSchema.shape.correction;
 const span = {
   documentId: id,
   versionId: id,
@@ -256,20 +257,34 @@ const vault = z
               { abort: true },
             ),
           })
-          .refine(exactSpan, { abort: true }),
+          .refine(exactSpan, { abort: true })
+          .refine(
+            ({ action, reviewedValue }) =>
+              action !== "correct" ||
+              reviewCorrection.safeParse(reviewedValue).success,
+            { abort: true },
+          ),
       )
       .max(maxReviewedTerms, { abort: true }),
   })
   .refine(({ original, reviewed }) => {
     const ids = new Set<string>();
+    const terms = new Set<string>();
     const counts = new Map<string, number>();
     return reviewed.every((review) => {
-      const count = (counts.get(review.documentId) ?? 0) + 1;
-      if (count > maxReviewedTermsPerDocument || ids.has(review.decisionId)) {
+      const { documentId, versionId, page, start, end, field } = review;
+      const term = [documentId, versionId, page, start, end, field].join(":");
+      const count = (counts.get(documentId) ?? 0) + 1;
+      if (
+        count > maxReviewedTermsPerDocument ||
+        ids.has(review.decisionId) ||
+        terms.has(term)
+      ) {
         return false;
       }
-      counts.set(review.documentId, count);
+      counts.set(documentId, count);
       ids.add(review.decisionId);
+      terms.add(term);
       return original.some(
         (source) =>
           source.documentId === review.documentId &&

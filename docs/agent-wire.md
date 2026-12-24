@@ -65,7 +65,9 @@ up to 256. Offsets are bounded by 65,536 UTF-16 units per page. Original quotes 
 to 2,048 UTF-16 units. They must agree at each shared offset when they overlap on the same
 page of a document version. Reviewed quotes and values allow up to 512 UTF-16 units,
 matching the term proposal schema. Reviewed quotes must lie inside original excerpts and
-quote the same text.
+quote the same text. Decision IDs are unique within the review list. Each document,
+version, page, span and field combination can appear once. Corrections must contain a
+visible character.
 
 Use `projectVaultWireEvidence` from `@opencharter/core` with the authorized T24
 answer or the `documents` from a T25 record draft. The helper copies document ID,
