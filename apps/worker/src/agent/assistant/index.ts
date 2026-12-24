@@ -18,7 +18,10 @@ import {
   type ExclusiveRunInvocation,
 } from "../checkpoints/invoke.ts";
 import { createAgentInvocationGuard } from "../invocations/index.ts";
-import { createAgentJournal, type AgentJournalSession } from "../journal/index.ts";
+import {
+  createAgentJournal,
+  type AgentJournalSession,
+} from "../journal/index.ts";
 import { createWorkerModelRegistry } from "../models/index.ts";
 import { createAgentRunReaders } from "../readers/index.ts";
 import { createComplianceTransport } from "../readers/compliance/transport.ts";
@@ -108,19 +111,18 @@ export function createWorkerAssistant(options: WorkerOptions) {
       runId,
       accessToken: registration.accessToken,
     };
-    const history = (() => {
-      try {
-        return createAssistantOutputHistory({
-          journal,
-          guard,
-          session,
-          originalSessionId,
-          registeredRequest: registered,
-        });
-      } catch {
-        denied();
-      }
-    })();
+    let history: ReturnType<typeof createAssistantOutputHistory>;
+    try {
+      history = createAssistantOutputHistory({
+        journal,
+        guard,
+        session,
+        originalSessionId,
+        registeredRequest: registered,
+      });
+    } catch {
+      denied();
+    }
 
     let current: Awaited<ReturnType<NonNullable<typeof authorize>>>;
     try {
@@ -216,7 +218,9 @@ export function createWorkerAssistant(options: WorkerOptions) {
             binding: plan.request.binding,
             grant,
             ledgerRevision:
-              command.task === "equity_cap_table" ? command.revision : undefined,
+              command.task === "equity_cap_table"
+                ? command.revision
+                : undefined,
             complianceSelection: plan.complianceSelection,
           }),
         );
@@ -231,22 +235,21 @@ export function createWorkerAssistant(options: WorkerOptions) {
     }
     await graph.stream(
       async (invocation) => {
-        const exclusive: ExclusiveRunInvocation<AgentJournalSession> = (
+        const exclusive: ExclusiveRunInvocation<AgentJournalSession> = async (
           binding,
           signal,
           work,
         ) => {
-          let verified = false;
-          return history.exclusive(
+          const { state } = await history.exclusive(
             binding,
             signal,
             async (ownership) => {
               const state = await work(ownership);
-              verified = await invocation.complete(state);
-              return state;
+              return { state, verified: await invocation.complete(state) };
             },
-            () => (verified ? "succeeded" : "failed"),
+            ({ verified }) => (verified ? "succeeded" : "failed"),
           );
+          return state;
         };
         const invoker = createInteractiveCheckpointInvoker({
           journal,

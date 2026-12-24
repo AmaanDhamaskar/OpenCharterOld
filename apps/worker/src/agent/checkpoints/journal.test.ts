@@ -164,7 +164,6 @@ async function fixture(boundSession = session, assistantReads = false) {
     sentPlaintext: false,
     refuseFinish: false,
     membershipRole: "admin",
-    changedRevision: false,
     ledgerReads: 0,
     unownedRead: false,
     revokeAtLedgerRead: undefined as number | undefined,
@@ -258,14 +257,17 @@ async function fixture(boundSession = session, assistantReads = false) {
         state.unownedRead ||=
           lastOperation !== "verify" || invocation.state.terminal !== undefined;
         if (url.searchParams.get("limit") === "1") {
-          const { id, company_id, ledger_revision, position } = ledgerRows.at(-1)!;
+          const { id, company_id, ledger_revision, position } =
+            ledgerRows.at(-1)!;
           return exact(
-            [{
-              id,
-              company_id,
-              ledger_revision: state.changedRevision ? "2" : ledger_revision,
-              position,
-            }],
+            [
+              {
+                id,
+                company_id,
+                ledger_revision,
+                position,
+              },
+            ],
             ledgerRows.length,
           );
         }
@@ -273,7 +275,8 @@ async function fixture(boundSession = session, assistantReads = false) {
           return reply(response, 403, {});
         }
         state.ledgerReads++;
-        if (state.ledgerReads === state.revokeAtLedgerRead) state.revoked = true;
+        if (state.ledgerReads === state.revokeAtLedgerRead)
+          state.revoked = true;
         return exact(ledgerRows, ledgerRows.length);
       }
       return reply(response, 404, {});
@@ -1973,7 +1976,8 @@ async function workerAssistantFixture(
 ) {
   const input = assistantFixture(command);
   const { run, runId } = input.request.binding;
-  if (run.kind !== "interactive") throw new Error("Expected interactive fixture");
+  if (run.kind !== "interactive")
+    throw new Error("Expected interactive fixture");
   const boundSession = { run, runId, accessToken: session.accessToken };
   const f = await fixture(boundSession, true);
   const modelKey = "synthetic-worker-model-fixture";
@@ -2002,10 +2006,7 @@ async function workerAssistantFixture(
     return stream;
   }
 
-  async function collect(
-    frames: Uint8Array[],
-    request = input.request,
-  ) {
+  async function collect(frames: Uint8Array[], request = input.request) {
     const events: AgentWireEvent[] = [];
     const source = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -2013,7 +2014,8 @@ async function workerAssistantFixture(
         controller.close();
       },
     });
-    for await (const event of readAgentStream(source, request)) events.push(event);
+    for await (const event of readAgentStream(source, request))
+      events.push(event);
     return events;
   }
   function start(
@@ -2106,7 +2108,11 @@ it("denies substituted commands, sessions and live grants before ownership", asy
     {
       registration: {
         ...f.registration,
-        accessToken: token({ ...claims, session_id: otherId, exp: 4_000_000_000 }),
+        accessToken: token({
+          ...claims,
+          session_id: otherId,
+          exp: 4_000_000_000,
+        }),
       },
     },
   ]) {
@@ -2137,8 +2143,12 @@ it("rejects a closure even when its wire command matches registration", async ()
 });
 
 it("uses only the injected offline financing interpreter", async () => {
-  const question = "Model a one million dollar round at four million pre-money.";
-  const f = await workerAssistantFixture({ task: "equity_simulation", question });
+  const question =
+    "Model a one million dollar round at four million pre-money.";
+  const f = await workerAssistantFixture({
+    task: "equity_simulation",
+    question,
+  });
   const interpretFinancingOffline = vi.fn(async () => ({
     status: "proposal",
     proposal: {
@@ -2152,7 +2162,10 @@ it("uses only the injected offline financing interpreter", async () => {
     },
   }));
   const model = vi.spyOn(workerModels, "createWorkerModelRegistry");
-  const { frames, done } = f.start({}, { interpretFinancingOffline, env: { LLM_ENABLED: "1" } });
+  const { frames, done } = f.start(
+    {},
+    { interpretFinancingOffline, env: { LLM_ENABLED: "1" } },
+  );
   await done;
   expect((await f.collect(frames)).at(-1)).toMatchObject({
     type: "final",
@@ -2205,11 +2218,20 @@ it.each(["append", "settlement", "authority", "cancelled"] as const)(
   20_000,
 );
 
-it.each(["confirmed", "changed command", "corrupt frame", "substituted reader"] as const)(
+it.each([
+  "confirmed",
+  "changed command",
+  "corrupt frame",
+  "substituted reader",
+] as const)(
   "recovers an encrypted partial result with %s",
   async (recovery) => {
     const { query, readers, target, decisionCount } = largeVaultReader(true);
-    const command = { task: "vault_read", question: query, output: "answer" } as const;
+    const command = {
+      task: "vault_read",
+      question: query,
+      output: "answer",
+    } as const;
     const f = await workerAssistantFixture(command);
     vi.spyOn(vaultReaderAdapter, "createVaultAnswerReaders").mockReturnValue(
       readers as unknown as NonNullable<
@@ -2220,7 +2242,7 @@ it.each(["confirmed", "changed command", "corrupt frame", "substituted reader"] 
     const invoke = vi.fn(async () => ({
       ok: true as const,
       value: { call, evidence: [] },
-      parseIntent: () => ({ call }),
+      parseIntent: () => ({ call, evidence: [] }),
     }));
     vi.spyOn(workerModels, "createWorkerModelRegistry").mockReturnValue({
       getModel: () => ({ invoke }),
@@ -2231,7 +2253,9 @@ it.each(["confirmed", "changed command", "corrupt frame", "substituted reader"] 
     const modelConfig = { env: { LLM_ENABLED: "1" } };
     const first = f.start({}, modelConfig);
     await first.done;
-    expect((await f.collect(first.frames)).at(-1)).toEqual(unavailableAssistantFrame);
+    expect((await f.collect(first.frames)).at(-1)).toEqual(
+      unavailableAssistantFrame,
+    );
     expect(f.invocation.state.terminal).toBeUndefined();
     const outputs = f.rows.filter(({ purpose }) => purpose === "tool-result");
     expect(outputs).toHaveLength(1);
@@ -2246,16 +2270,22 @@ it.each(["confirmed", "changed command", "corrupt frame", "substituted reader"] 
     });
 
     f.state.refuseFinish = false;
-    f.invocation.state.now = () => Date.now() + f.invocation.state.durationMs + 1;
+    f.invocation.state.now = () =>
+      Date.now() + f.invocation.state.durationMs + 1;
     let request = f.request;
     if (recovery === "changed command") {
-      request = assistantFixture({ ...command, question: "Other term" }).request;
+      request = assistantFixture({ ...command, question: "Other term" })
+        .request;
     } else if (recovery === "corrupt frame") {
       outputs[0].envelope.tag = "A".repeat(22);
     } else if (recovery === "substituted reader") {
       const original = readers.checkAccess.getMockImplementation()!;
       readers.checkAccess.mockImplementation(async (scope, pages, signal) =>
-        original(scope, pages.map((page) => ({ ...page, versionId: otherId })), signal),
+        original(
+          scope,
+          pages.map((page) => ({ ...page, versionId: otherId })),
+          signal,
+        ),
       );
     }
     const second = f.start(
@@ -2284,7 +2314,10 @@ it.each(["confirmed", "changed command", "corrupt frame", "substituted reader"] 
       expect(f.invocation.state.terminal).toBe("succeeded");
       expect(second.frames.at(-1)!.byteLength).toBeGreaterThan(36_000);
     } else {
-      expect(final).toMatchObject({ type: "final", result: { kind: "failure" } });
+      expect(final).toMatchObject({
+        type: "final",
+        result: { kind: "failure" },
+      });
       expect(f.invocation.state.terminal).not.toBe("succeeded");
     }
     expect(invoke).toHaveBeenCalledOnce();
@@ -2292,11 +2325,15 @@ it.each(["confirmed", "changed command", "corrupt frame", "substituted reader"] 
     expect(readers.readPage).toHaveBeenCalledOnce();
     expect(f.state.unownedRead).toBe(false);
     expect(f.state.sentPlaintext).toBe(false);
-    expect(f.rows.filter(({ purpose }) => purpose === "tool-result")).toHaveLength(1);
+    expect(
+      f.rows.filter(({ purpose }) => purpose === "tool-result"),
+    ).toHaveLength(1);
     const output = Buffer.concat(second.frames).toString("utf8");
-    expect([f.registration.accessToken, f.modelKey, serviceKey].some(
-      (value) => output.includes(value) || records.join("\n").includes(value),
-    )).toBe(false);
+    expect(
+      [f.registration.accessToken, f.modelKey, serviceKey].some(
+        (value) => output.includes(value) || records.join("\n").includes(value),
+      ),
+    ).toBe(false);
   },
   20_000,
 );

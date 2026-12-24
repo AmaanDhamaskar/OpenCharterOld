@@ -11,7 +11,9 @@ import { isDeepStrictEqual } from "node:util";
 import { answerLedger } from "../../../../../packages/agent/src/skills/ledger/answer.ts";
 import type { createAgentRunReaders } from "../readers/index.ts";
 
-type Plan = Parameters<Parameters<typeof createAssistantGraph>[0]["verifyResult"]>[0];
+type Plan = Parameters<
+  Parameters<typeof createAssistantGraph>[0]["verifyResult"]
+>[0];
 type Result = Extract<AgentWireEvent, { type: "final" }>["result"];
 type Vault = Extract<Result, { kind: "vault_answer" }>["vault"];
 type Ledger = Extract<Result, { kind: "ledger_answer" }>["ledger"];
@@ -57,7 +59,13 @@ async function verifyVault(
   if (command.task !== "vault_read" || !readers.vaultReaders) return false;
   const { companyId, userId, membershipId, membershipUpdatedAt, workspace } =
     binding.run;
-  const scope = { companyId, userId, membershipId, membershipUpdatedAt, workspace };
+  const scope = {
+    companyId,
+    userId,
+    membershipId,
+    membershipUpdatedAt,
+    workspace,
+  };
   const targets = new Map<string, ReviewRequest>();
   // T39 requires each reviewed term to be within an original span on its page.
   for (const { documentId, versionId, page } of vault.original) {
@@ -113,13 +121,15 @@ export async function verifyAssistantResult(
     current.coverage === "complete" &&
     isDeepStrictEqual(
       result.obligations,
-      current.facts.map(({ obligationId, revision, status, dueOn, source }) => ({
-        obligationId,
-        revision,
-        status,
-        dueOn,
-        title: source.title,
-      })),
+      current.facts.map(
+        ({ obligationId, revision, status, dueOn, source }) => ({
+          obligationId,
+          revision,
+          status,
+          dueOn,
+          title: source.title,
+        }),
+      ),
     )
   );
 }
