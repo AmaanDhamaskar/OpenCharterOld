@@ -45,6 +45,7 @@ const detectors = {
 };
 type SweepKind = keyof typeof detectors;
 type BudgetState = "reserved" | "settled" | "retained" | "halted";
+type JournalAppend = (row: AgentJournalRow) => "commit" | "lost" | "drop";
 
 function token(claims: object) {
   return [
@@ -125,8 +126,7 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
   const exchanges: { operation: string; args: Record<string, unknown> }[] = [];
   const factReads: Record<string, unknown>[] = [];
   const durable = new Map<string, { state: BudgetState; owner: unknown }>();
-  const journalAppend: (row: AgentJournalRow) => "commit" | "lost" | "drop" =
-    () => "commit";
+  const journalAppend: JournalAppend = () => "commit";
   const hooks = {
     denied: false,
     commitReserve: true,
