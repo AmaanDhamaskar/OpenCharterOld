@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T73-sweep-races |
 | Base | milestone/M3 |
 | Depends on | T67, T72, T87 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #312 at 6fb2a1a. Hosted run 51573947618 passed. Independent review assigned. Round 2 checks independent privilege and policy assertions plus all sweep concurrency cases.
 
 - in_review — APPROVE. Hosted run 51573947618 passed. Round 2 approved. Seven concurrent suites passed including overlapping event and tick delivery, first claim and retry, pause and revocation. Fixture ACLs verified separately from policies.
+
+- done — PR #312 squash-merged at c9cfdd7. Round 2 approved. Seven concurrent suites passed including overlapping event and tick delivery, first claim and retry, pause and revocation. Fixture ACLs verified separately from policies.
