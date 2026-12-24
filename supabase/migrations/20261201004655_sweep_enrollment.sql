@@ -34,6 +34,11 @@ language plpgsql
 set search_path = pg_catalog, pg_temp
 as $$
 begin
+  -- Borrow the interactive session and workspace checks. This creates no run or tool grant.
+  perform opencharter_private.require_interactive_agent_grant(
+    p_company_id, p_actor_id, p_membership_id, p_membership_updated_at,
+    p_workspace_scope, 'vault_read', p_lock_company => true
+  );
   if not exists (
     select 1 from public.memberships as m
     where m.company_id = p_company_id and m.user_id = p_actor_id and m.id = p_membership_id
@@ -45,11 +50,6 @@ begin
       ('compliance', 'compliance_deadlines'))) is not true then
     raise exception 'Unsupported sweep scope' using errcode = '22023';
   end if;
-  -- Borrow the interactive session and workspace checks. This creates no run or tool grant.
-  perform opencharter_private.require_interactive_agent_grant(
-    p_company_id, p_actor_id, p_membership_id, p_membership_updated_at,
-    p_workspace_scope, 'vault_read', p_lock_company => true
-  );
 end;
 $$;
 
@@ -138,16 +138,16 @@ begin
     returning * into saved;
   end if;
 
-  -- An existing row or first enrollment's unique slot can block until the session expires.
-  perform opencharter_private.require_sweep_schedule_admin(
-    p_company_id, p_actor_id, p_membership_id, p_membership_updated_at, p_workspace_scope, p_task
-  );
   perform opencharter_private.record_access_approval(
     p_company_id, 'sweep_schedule.' || p_operation, 'sweep_schedules', saved.id,
     jsonb_build_object(
       'previous', to_jsonb(prior), 'current', to_jsonb(saved),
       'operator_membership_id', p_membership_id, 'operator_membership_updated_at', p_membership_updated_at
     ), p_approved
+  );
+  -- An existing row or first enrollment's unique slot can block until the session expires.
+  perform opencharter_private.require_sweep_schedule_admin(
+    p_company_id, p_actor_id, p_membership_id, p_membership_updated_at, p_workspace_scope, p_task
   );
   return query select saved.id, saved.enabled, saved.cadence_minutes, saved.version, saved.updated_at;
 end;

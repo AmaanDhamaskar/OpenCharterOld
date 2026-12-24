@@ -84,7 +84,7 @@ begin
   insert into public.companies (id, name)
   values (home, 'Fictional Enrollment'), (other, 'Fictional Other Company');
   insert into public.invitations (company_id, email, role, token_hash)
-  values (home, pg_temp.sweep_id('guest')::text || '@example.test', 'guest', repeat('8', 64));
+  values (home, pg_temp.sweep_id('guest')::text || '@example.test', 'guest', repeat(md5(pg_temp.sweep_id('guest-invite')::text), 2));
   insert into public.memberships (company_id, user_id, role, workspace_scopes)
   select company, pg_temp.sweep_id(name), role, scopes from (values
     (home, 'admin', 'admin', '{}'::text[]), (home, 'backup', 'admin', '{}'::text[]),
@@ -256,6 +256,8 @@ begin
   perform set_config('request.jwt.claims', pg_temp.sweep_claims(backup_grant.user_id,
     pg_temp.sweep_id('backup-session')), true);
   set local role authenticated;
+  perform pg_temp.sweep_deny(format('select pg_temp.sweep_read(%L, %L, %L)',
+    admin_grant, 'record', 'record_integrity'), '42501', 'invalid scope cannot expose another admin grant');
   result := pg_temp.sweep_change(backup_grant, 'equity', 'record_integrity', 'reschedule', 1, 30);
   perform pg_temp.sweep_assert(result -> 'enabled' = 'true' and result -> 'version' = '2'
     and result -> 'cadence_minutes' = '30', 'reschedule from another admin');
