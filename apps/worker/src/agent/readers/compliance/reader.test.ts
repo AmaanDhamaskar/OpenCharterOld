@@ -2,6 +2,7 @@ import { createServer, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import { deriveAgentRunGrant, type AgentRunRequest } from "@opencharter/core";
 import { afterEach, describe, expect, it } from "vitest";
+import { createAgentRunReaders } from "../index.ts";
 import { createComplianceReader } from "./index.ts";
 
 const uuid = (n: number) =>
@@ -202,13 +203,15 @@ async function fixture({
   const address = server.address();
   if (!address || typeof address === "string")
     throw new Error("Fixture port unavailable");
-  const reader = createComplianceReader({
+  const env = {
     NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${address.port}`,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: fakeKey,
-  });
+  };
+  const reader = createComplianceReader(env);
   if (!reader) throw new Error("Fixture reader unavailable");
 
   return {
+    env,
     read: reader.read,
     input: {
       grant,
@@ -447,4 +450,35 @@ it("stops a pending read on cancellation and releases no facts", async () => {
     reason: "cancelled",
   });
   expect(calls).toHaveLength(3);
+});
+
+it("requires an empty tool input for the bound Compliance selection", async () => {
+  const { input, env, calls } = await fixture({ rows: [row(1), row(2)] });
+  const readers = createAgentRunReaders(env, {
+    ...input,
+    complianceSelection: exact,
+  });
+  if (!readers) throw new Error("Expected bound Compliance reader");
+  expect(readers.readLedger).toBeNull();
+  expect(readers.vaultReaders).toBeNull();
+  const call = { tool: "read_obligations", input: {} };
+  expect(
+    await readers.readObligations(
+      { ...call, input: { obligationId: row(2).id } },
+      input.signal,
+    ),
+  ).toEqual({ kind: "gap", reason: "denied" });
+  expect(calls).toEqual([]);
+  const result = await readers.readObligations(call, input.signal);
+  expect(result).toMatchObject({ kind: "verified", coverage: "complete" });
+  if (result.kind !== "verified") throw new Error("Expected one verified fact");
+  expect(result.facts).toHaveLength(1);
+  expect(result.facts[0]).toMatchObject({
+    citation: {
+      companyId: company,
+      obligationId: exact.obligationId,
+      revision: exact.revision,
+    },
+    source: { kind: "untrusted_record_text", title: instruction },
+  });
 });

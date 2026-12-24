@@ -4,16 +4,9 @@ import {
   type AgentRunGrant,
 } from "@opencharter/core";
 import { z } from "zod";
-import {
-  claimsSchema,
-  sessionSchema,
-  type AgentJournalSession,
-} from "../../journal/schema.ts";
-import {
-  AccessDenied,
-  createComplianceTransport,
-  readClaims,
-} from "./transport.ts";
+import type { AgentJournalSession } from "../../journal/schema.ts";
+import { bindAgentReadSession } from "../run-session.ts";
+import { AccessDenied, createComplianceTransport } from "./transport.ts";
 
 const deadlineMs = 10_000;
 const maxFacts = 24;
@@ -58,15 +51,6 @@ const rowSchema = z.strictObject({
   last_reviewed_on: civilDateSchema,
 });
 const rowsSchema = z.array(rowSchema).max(pageSize);
-const runReceipt = z.tuple([
-  z.strictObject({
-    run_id: id,
-    workspace_scope: z.literal("compliance"),
-    task: z.enum(["compliance_obligations", "compliance_close"]),
-    status: z.enum(["queued", "running", "succeeded", "failed", "cancelled"]),
-    created_at: z.iso.datetime({ offset: true }),
-  }),
-]);
 
 function toFact(row: z.infer<typeof rowSchema>) {
   return {
@@ -129,24 +113,19 @@ export function createComplianceReader(env: NodeJS.ProcessEnv) {
       ]);
       try {
         signal.throwIfAborted();
-        const { run, runId, accessToken } = sessionSchema.parse(input.session);
         const { grant } = input;
         if (
-          run.kind !== "interactive" ||
-          run.workspace !== "compliance" ||
-          (run.task !== "compliance_obligations" &&
-            run.task !== "compliance_close") ||
-          !parseAgentToolCall(grant, { tool: "read_obligations", input: {} }) ||
-          grant.kind !== run.kind ||
-          grant.task !== run.task ||
-          grant.workspace !== run.workspace ||
-          grant.companyId !== run.companyId ||
-          grant.userId !== run.userId ||
-          grant.membershipId !== run.membershipId ||
-          grant.membershipUpdatedAt !== run.membershipUpdatedAt
+          !parseAgentToolCall(grant, { tool: "read_obligations", input: {} })
         ) {
           throw new AccessDenied();
         }
+        const active = bindAgentReadSession(
+          input.session,
+          input.originalSessionId,
+          grant,
+          client,
+        );
+        const { run, accessToken } = active;
         const selection = selectionSchema.parse(input.selection);
         if (
           run.task === "compliance_close" &&
@@ -155,40 +134,9 @@ export function createComplianceReader(env: NodeJS.ProcessEnv) {
           throw new AccessDenied();
         }
 
-        const claims = claimsSchema.safeParse(readClaims(accessToken));
-        if (
-          !claims.success ||
-          claims.data.sub !== run.userId ||
-          claims.data.session_id !== input.originalSessionId
-        ) {
-          throw new AccessDenied();
-        }
-        const expiry = claims.data.exp * 1000;
         const check = () => {
-          signal.throwIfAborted();
+          active.checkExpiry(signal);
           if (performance.now() >= deadline) throw new Error();
-          if (expiry <= Date.now()) throw new AccessDenied();
-        };
-        const args = {
-          p_company_id: run.companyId,
-          p_actor_id: run.userId,
-          p_membership_id: run.membershipId,
-          p_membership_updated_at: run.membershipUpdatedAt,
-          p_workspace_scope: run.workspace,
-          p_task: run.task,
-          p_run_id: runId,
-        };
-        const checkRun = async () => {
-          check();
-          const { data } = await client.readRun(accessToken, args, signal);
-          const [receipt] = runReceipt.parse(data);
-          if (
-            receipt.run_id !== runId ||
-            receipt.task !== run.task ||
-            (receipt.status !== "queued" && receipt.status !== "running")
-          ) {
-            throw new AccessDenied();
-          }
         };
 
         const query = new URLSearchParams({
@@ -259,13 +207,13 @@ export function createComplianceReader(env: NodeJS.ProcessEnv) {
         };
 
         check();
-        await client.verifyUser(accessToken, run.userId, signal);
-        await checkRun();
+        await active.verifyUser(signal);
+        await active.checkRun(signal);
         const snapshot = await readSelection();
         const confirmed = await readSelection();
         const same = JSON.stringify(snapshot) === JSON.stringify(confirmed);
         const facts = snapshot.rows.map(toFact);
-        await checkRun();
+        await active.checkRun(signal);
         check();
 
         if (!same || (selection.kind === "exact" && facts.length !== 1)) {
