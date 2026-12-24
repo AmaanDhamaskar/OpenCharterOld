@@ -5,6 +5,7 @@ import { loadMasterKey } from "@opencharter/signing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   checkpointGraphData,
+  checkpointInputSchema,
   compileCheckpointFixture,
 } from "../../../../../packages/agent/src/checkpoints/fixtures/interactive.ts";
 import {
@@ -580,12 +581,14 @@ async function invocationFixture() {
   }
   const store = await fixture();
   const active = new Map<string, AbortController>();
+  const acquire = vi.fn();
   const summary = vi.fn();
   const modelCalled = vi.fn();
   const beforeModel = vi.fn(async () => {});
   const verifyDecision = vi.fn(async () => true);
   const own: () => ExclusiveRunInvocation<AgentJournalSession> =
     () => async (binding, _signal, work) => {
+      acquire();
       const key = [binding.run.companyId, binding.runId].join("/");
       if (active.has(key)) throw new Error("SYNTHETIC_RUN_BUSY");
       const owner = new AbortController();
@@ -609,6 +612,7 @@ async function invocationFixture() {
       session: binding,
       exclusive: own(),
       data: checkpointGraphData,
+      inputSchema: checkpointInputSchema,
       compile: (saver, context) =>
         compileCheckpointFixture(saver, summary, modelCalled, async () => {
           await context.verify();
@@ -630,6 +634,7 @@ async function invocationFixture() {
 
   return {
     ...store,
+    acquire,
     active,
     beforeModel,
     modelCalled,
@@ -642,6 +647,117 @@ async function invocationFixture() {
 }
 
 describe("exclusive encrypted checkpoint invocation", () => {
+  it("rejects invalid input before acquiring ownership", async () => {
+    const f = await invocationFixture();
+    const getter = vi.fn(() => "synthetic value");
+    const accessor = {
+      ...input,
+      detail: {
+        get note() {
+          return getter();
+        },
+      },
+    };
+    const unsafeInputs = [
+      accessor,
+      {},
+      { topic: 4 },
+      { ...input, approved: true },
+      { topic: "x".repeat(8193) },
+      { ...input, detail: new Proxy({ note: "synthetic value" }, {}) },
+    ];
+    const worker = f.worker();
+    for (const unsafe of unsafeInputs) {
+      expect(() => worker.start(unsafe as typeof input, f.signal)).toThrow(
+        "AGENT_CHECKPOINT_INVOCATION_INVALID",
+      );
+    }
+    expect(getter).not.toHaveBeenCalled();
+    expect(f.acquire).not.toHaveBeenCalled();
+    expect(f.rows).toHaveLength(0);
+  });
+
+  it("snapshots input before asynchronous work", async () => {
+    const f = await invocationFixture();
+    const original = { ...input, detail: { note: "synthetic original" } };
+    const result = f.worker().start(original, f.signal);
+    original.topic = "synthetic replacement";
+    original.detail.note = "synthetic replacement";
+
+    await expect(result).resolves.toMatchObject({
+      ...input,
+      detail: { note: "synthetic original" },
+      __interrupt__: [{ value: { proposal: "synthetic draft" } }],
+    });
+    const { records } = await f.bind().read();
+    expect(JSON.parse(records[0])).toMatchObject({
+      checkpoint: {
+        channel_values: {
+          __start__: { ...input, detail: { note: "synthetic original" } },
+        },
+      },
+    });
+  });
+
+  it.each([1, 2])(
+    "recovers before the first pause with %i durable records",
+    async (durable) => {
+      const f = await invocationFixture();
+      await expect(f.worker().recover(f.signal)).rejects.toThrow(
+        "AGENT_CHECKPOINT_INVOCATION_INVALID",
+      );
+      f.state.appendModes.push(
+        ...Array.from({ length: durable }, () => "normal" as const),
+        "refuse",
+      );
+      await expect(f.worker().start(input, f.signal)).rejects.toThrow(
+        "AGENT_CHECKPOINT_UNAVAILABLE",
+      );
+      expect(f.rows).toHaveLength(durable);
+      await expect(f.worker().start(input, f.signal)).rejects.toThrow(
+        "AGENT_CHECKPOINT_INVOCATION_INVALID",
+      );
+      await expect(f.worker().readPause(f.signal)).resolves.toBeUndefined();
+
+      vi.stubEnv("LANGSMITH_TRACING", "true");
+      await expect(f.worker().recover(f.signal)).rejects.toThrow(
+        "AGENT_RUNTIME_UNSAFE_ENVIRONMENT",
+      );
+      vi.stubEnv("LANGSMITH_TRACING", undefined);
+      f.state.revoked = true;
+      await expect(f.worker().recover(f.signal)).rejects.toThrow(
+        "AGENT_CHECKPOINT_UNAVAILABLE",
+      );
+      f.state.revoked = false;
+      expect(f.rows).toHaveLength(durable);
+
+      await expect(f.worker().recover(f.signal)).resolves.toMatchObject({
+        __interrupt__: [{ value: { proposal: "synthetic draft" } }],
+      });
+      const pause = await f.worker().readPause(f.signal);
+      if (!pause) throw new Error("Expected a committed pause");
+      const pausedCount = f.rows.length;
+      await expect(f.worker().recover(f.signal)).rejects.toThrow(
+        "AGENT_CHECKPOINT_INVOCATION_INVALID",
+      );
+      expect(f.rows).toHaveLength(pausedCount);
+      expect(f.modelCalled).not.toHaveBeenCalled();
+      expect(f.verifyDecision).not.toHaveBeenCalled();
+
+      await expect(f.worker().resume(pause, f.signal)).resolves.toMatchObject({
+        ...input,
+        approved: true,
+      });
+      const completedCount = f.rows.length;
+      await expect(f.worker().recover(f.signal)).rejects.toThrow(
+        "AGENT_CHECKPOINT_INVOCATION_INVALID",
+      );
+      expect(f.rows).toHaveLength(completedCount);
+      expect(f.summary).toHaveBeenCalledTimes(1);
+      expect(f.modelCalled).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("restores a compiled graph and pending writes from a fresh worker", async () => {
     const f = await invocationFixture();
     await f.seed([{ purpose: "input", payload: "synthetic input audit" }]);

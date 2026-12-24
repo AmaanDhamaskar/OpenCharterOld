@@ -1,10 +1,10 @@
-import { types } from "node:util";
 import {
   type CheckpointGraph,
   type GraphData,
   JournalCheckpointSaver,
   runWithAgentPrivacy,
 } from "@opencharter/agent";
+import type { z } from "zod";
 import type { AgentJournalSession } from "../journal/index.ts";
 import { sessionSchema } from "../journal/schema.ts";
 import { createInteractiveCheckpointJournal } from "./index.ts";
@@ -52,6 +52,7 @@ type InvocationOptions<Input, Output> = {
   session: AgentJournalSession;
   exclusive: ExclusiveRunInvocation<InteractiveBinding>;
   data: GraphData;
+  inputSchema: z.ZodType<Input>;
   compile(
     saver: JournalCheckpointSaver,
     context: InvocationContext,
@@ -97,6 +98,7 @@ export function createInteractiveCheckpointInvoker<
   session,
   exclusive,
   data,
+  inputSchema,
   compile,
   verifyDecision,
 }: InvocationOptions<Input, Output>) {
@@ -169,12 +171,14 @@ export function createInteractiveCheckpointInvoker<
 
   return {
     start(input: Input, signal: AbortSignal) {
-      if (
-        input === null ||
-        typeof input !== "object" ||
-        types.isProxy(input) ||
-        Object.getPrototypeOf(input) !== Object.prototype
-      ) {
+      let initial: Input;
+      try {
+        initial = JournalCheckpointSaver.snapshotInput(
+          input,
+          inputSchema,
+          data,
+        );
+      } catch {
         invalid();
       }
       return owned(signal, async ({ graph, saver, readState, context }) => {
@@ -182,10 +186,28 @@ export function createInteractiveCheckpointInvoker<
         if (snapshot.config.configurable?.checkpoint_id !== undefined)
           invalid();
         await context.verify();
-        return runWithAgentPrivacy(graph, "invoke", input, {
+        return runWithAgentPrivacy(graph, "invoke", initial, {
           ...saver.invocationConfig(),
           signal: context.signal,
         });
+      });
+    },
+
+    recover(signal: AbortSignal) {
+      return owned(signal, async ({ graph, saver, readState, context }) => {
+        const snapshot = await readState();
+        const checkpointId: unknown =
+          snapshot.config.configurable?.checkpoint_id;
+        // Tasks with durable pending writes still need checkpoint advancement.
+        if (
+          typeof checkpointId !== "string" ||
+          snapshot.tasks.length === 0 ||
+          findPause(snapshot)
+        ) {
+          invalid();
+        }
+        await context.verify();
+        return saver.recover(graph, checkpointId, context.signal);
       });
     },
 

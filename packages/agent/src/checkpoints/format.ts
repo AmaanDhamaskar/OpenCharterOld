@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { isDeepStrictEqual, types } from "node:util";
 import { z } from "zod";
 
@@ -138,7 +139,10 @@ export function getInterruptId(value: unknown): string {
   return parsed(interruptWrite, value)[0].id;
 }
 
-function validateValue(schema: z.ZodType, value: unknown) {
+function validateValue<Value>(
+  schema: z.ZodType<Value>,
+  value: unknown,
+): asserts value is Value {
   if (!isDeepStrictEqual(parsed(schema, value), value)) invalid();
 }
 
@@ -248,6 +252,23 @@ export function graphFormat(data: GraphData) {
 
   return {
     validate,
+    snapshotInput<Input extends Record<string, unknown>>(
+      value: unknown,
+      schema: z.ZodType<Input>,
+    ): Input {
+      const snapshot = plain(value);
+      if (
+        value === null ||
+        typeof value !== "object" ||
+        Object.getPrototypeOf(value) !== Object.prototype ||
+        Buffer.byteLength(JSON.stringify(snapshot)) > MAX_RECORD_BYTES
+      ) {
+        invalid();
+      }
+      validateChannel("__start__", snapshot);
+      validateValue(schema, snapshot);
+      return snapshot;
+    },
     decode(payload: string): RecordV1 {
       let value: unknown;
       try {

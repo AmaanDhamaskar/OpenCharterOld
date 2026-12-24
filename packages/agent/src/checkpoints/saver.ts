@@ -9,6 +9,7 @@ import {
   type CheckpointTuple,
   type StateSnapshot,
 } from "@langchain/langgraph";
+import type { z } from "zod";
 import { runWithAgentPrivacy } from "../privacy/runtime.ts";
 import {
   checkpointIdSchema,
@@ -179,8 +180,37 @@ export class JournalCheckpointSaver extends BaseCheckpointSaver {
     this.#format = graphFormat(data);
   }
 
+  static snapshotInput<Input extends Record<string, unknown>>(
+    input: unknown,
+    schema: z.ZodType<Input>,
+    data: GraphData,
+  ): Input {
+    return graphFormat(data).snapshotInput(input, schema);
+  }
+
   invocationConfig(): InvocationConfig {
     return { ...this.#config(), durability: "sync" };
+  }
+
+  async recover<Output>(
+    graph: ResumeGraph<Output>,
+    checkpointId: string,
+    signal: AbortSignal,
+  ): Promise<Output> {
+    if (graph.checkpointer !== this) invalid();
+    const { current } = await this.#read();
+    if (
+      !current ||
+      current.item.checkpoint.id !== checkpointId ||
+      interrupts(current).length > 0
+    ) {
+      invalid();
+    }
+    return runWithAgentPrivacy(graph, "invoke", null, {
+      ...this.#config(checkpointId),
+      durability: "sync",
+      signal,
+    });
   }
 
   async resume<Output>(

@@ -6,10 +6,13 @@ import type { JournalCheckpointSaver } from "../saver.ts";
 
 const state = z.strictObject({
   topic: z.string(),
+  detail: z.strictObject({ note: z.string() }).optional(),
   summary: z.string().optional(),
   approved: z.boolean().optional(),
 });
 const proposal = z.strictObject({ proposal: z.literal("synthetic draft") });
+
+export const checkpointInputSchema = state.pick({ topic: true, detail: true });
 
 export const checkpointGraphData = {
   channels: state.shape,
