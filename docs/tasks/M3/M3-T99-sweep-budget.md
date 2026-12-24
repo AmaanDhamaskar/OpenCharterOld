@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T99-sweep-budget |
 | Base | milestone/M3 |
 | Depends on | T18, T22, T56, T57, T62, T78, T98, T102, T110 |
@@ -58,3 +58,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 913afee. Verify the first binding independently via T57. Isolate accounting cancellation, await cleanup and prove deterministic fallback under a live T78 owner.
 
 - in_review — PR #333 at de28c95. Hosted run 51641704016 passed. Independent review assigned. Round 2 verifies first-use T57 enrollment and continued ownership after canceled or timed-out reservation confirmation.
+
+- changes_requested — Round 2 on PR #333. T56 receipts permit fractional JSON that rounds to an exact token or charge count.
