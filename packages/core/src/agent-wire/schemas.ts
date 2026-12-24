@@ -28,7 +28,8 @@ const text = (limit: number) =>
 const utf16Text = (limit: number) =>
   z
     .string()
-    .refine((value) => value.length <= limit && safeText(value), { abort: true });
+    .refine((value) => value.length <= limit, { abort: true })
+    .refine(safeText, { abort: true });
 
 // Equity compares OCF identifiers exactly. T23 limits them in UTF-16 units.
 const ocfIdentifier = utf16Text(256).min(1);
