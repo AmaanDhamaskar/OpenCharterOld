@@ -90,6 +90,17 @@ export type VaultServiceRpc = <Shape extends z.ZodRawShape>(
   { ok: true; data: z.output<StrictResultSchema<Shape>> } | RpcFailure
 >;
 
+export function createCommitOnlyVaultServiceRpc(
+  env: NodeJS.ProcessEnv = process.env,
+): VaultServiceRpc | null {
+  // The operator verifies the exact gateway used by the RPC transport.
+  const gateway = env.AGENT_VAULT_COMMIT_ONLY_GATEWAY;
+  if (!gateway || gateway !== env.NEXT_PUBLIC_SUPABASE_URL) return null;
+  return createVaultServiceRpc(env, undefined, {
+    checkTransactionPreference: true,
+  });
+}
+
 export function createVaultServiceRpc(
   env: NodeJS.ProcessEnv = process.env,
   timeoutMs?: number,

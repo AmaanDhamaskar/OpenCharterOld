@@ -68,6 +68,13 @@ describe("worker term review", () => {
 
   it("opens a current-only review after checking the head on both sides of the audited reads", async () => {
     const f = await setup();
+    const decision = f.storeDismissal(otherId);
+    f.intercept(({ procedure }, reply) =>
+      procedure === procedures.derivative
+        ? { ...reply, preferenceApplied: "tx=commit" }
+        : undefined,
+    );
+
     const response = await f.post("review", {
       ...reviewRequest,
       currentOnly: true,
@@ -76,7 +83,10 @@ describe("worker term review", () => {
     expect(reviewResponseSchema.parse(await response.json())).toMatchObject({
       isCurrent: true,
       pageText: pages[1].text,
+      proposals,
+      decisions: [decision],
     });
+    expect(f.unwrapCompanyKey).toHaveBeenCalledTimes(3);
     expect(f.calls.map(({ procedure }) => procedure)).toEqual([
       procedures.status,
       procedures.derivative,
@@ -85,6 +95,56 @@ describe("worker term review", () => {
       procedures.status,
     ]);
   });
+
+  it.each(["unconfigured", "mismatched"] as const)(
+    "denies current-only reads with a %s gateway and permits historical review",
+    async (gateway) => {
+      const f = await setup(gateway);
+      await expectFailure(
+        await f.post("review", { ...reviewRequest, currentOnly: true }),
+        503,
+      );
+      expect(f.calls).toEqual([]);
+      expect(f.unwrapCompanyKey).not.toHaveBeenCalled();
+
+      f.access.current = false;
+      const response = await f.post("review", reviewRequest);
+      expect(response.status).toBe(200);
+      expect(reviewResponseSchema.parse(await response.json())).toMatchObject({
+        isCurrent: false,
+        pageText: pages[1].text,
+      });
+      expect(f.unwrapCompanyKey).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it.each([
+    ["text", 2],
+    ["suggestions", 3],
+    ["decisions", 4],
+  ] as const)(
+    "denies a rollback-marked %s receipt before any key unwrap",
+    async (material, expectedCalls) => {
+      const f = await setup();
+      f.intercept(({ procedure, args }, reply) => {
+        const matches =
+          material === "decisions"
+            ? procedure === procedures.decisions
+            : procedure === procedures.derivative &&
+              args.p_derivative === material;
+        return matches
+          ? { ...reply, preferenceApplied: "tx=rollback" }
+          : undefined;
+      });
+
+      await expectFailure(
+        await f.post("review", { ...reviewRequest, currentOnly: true }),
+        503,
+      );
+      expect(f.calls).toHaveLength(expectedCalls);
+      expect(f.unwrapCompanyKey).not.toHaveBeenCalled();
+    },
+  );
 
   it("denies a current-only review when the head advances before the worker reads it", async () => {
     const f = await setup();
@@ -100,8 +160,6 @@ describe("worker term review", () => {
 
   it("denies a head advance during the audited reads before opening any ciphertext", async () => {
     const f = await setup();
-    // Opening this payload for the requested version would fail authentication.
-    f.envelopes.text = f.seal("text", pages, otherId);
     f.intercept(({ procedure }) => {
       if (procedure === procedures.decisions) f.access.current = false;
       return undefined;
@@ -111,6 +169,7 @@ describe("worker term review", () => {
       await f.post("review", { ...reviewRequest, currentOnly: true }),
       404,
     );
+    expect(f.unwrapCompanyKey).not.toHaveBeenCalled();
     expect(f.calls.map(({ procedure }) => procedure)).toEqual([
       procedures.status,
       procedures.derivative,

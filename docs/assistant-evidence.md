@@ -56,7 +56,19 @@ honors caller cancellation.
 
 The verifier reuses the existing Supabase public settings and authenticated
 web readers, including the configured Vault review transport. The web server
-uses the original user bearer for these reads and T114. There are no new
-settings, migrations or dependencies. It uses existing OpenCharter code under
-AGPL-3.0-or-later and Zod 4.6.7 under MIT. Tests use fictional fixtures and
-require no live models.
+uses the original user bearer for these reads and T114.
+
+Current-only reviews require the worker's
+`AGENT_VAULT_COMMIT_ONLY_GATEWAY` to equal its `NEXT_PUBLIC_SUPABASE_URL`.
+Verify durable audits through the actual service-role RPC gateway in an
+isolated deployment before setting this value. Follow
+[the T64 deployment and verification procedure](agent-vault-reader.md#deployment-and-verification)
+for text, suggestions and decision receipts and for any gateway configuration
+change. The worker checks each of those receipts for a rollback or conflicting
+transaction preference before unwrapping any key. Missing verification or a
+rejected receipt makes the current-only page unavailable. Human historical
+reviews continue to use the authenticated review path.
+
+There are no new settings, migrations or dependencies. The verifier uses
+existing OpenCharter code under AGPL-3.0-or-later and Zod 4.6.7 under MIT.
+Tests use fictional fixtures and require no live models.

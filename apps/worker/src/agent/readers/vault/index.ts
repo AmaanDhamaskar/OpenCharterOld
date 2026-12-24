@@ -19,7 +19,7 @@ import {
   rankPassages,
 } from "../../../documents/ranking.ts";
 import { createReviewRpc } from "../../../documents/review-rpc.ts";
-import { createVaultServiceRpc } from "../../../documents/service-rpc.ts";
+import { createCommitOnlyVaultServiceRpc } from "../../../documents/service-rpc.ts";
 import { createTermReviewHandlers } from "../../../documents/term-review.ts";
 import {
   openSearchPages,
@@ -42,14 +42,10 @@ export function createVaultAnswerReaders(
   accessToken: string,
   companyKeys: Pick<CompanyKeyWrapper, "unwrapCompanyKey">,
 ) {
-  // The deployment must independently verify the configured gateway.
-  const gateway = env.AGENT_VAULT_COMMIT_ONLY_GATEWAY;
-  if (!gateway || gateway !== env.NEXT_PUBLIC_SUPABASE_URL) return null;
+  const rpc = createCommitOnlyVaultServiceRpc(env);
+  if (!rpc) return null;
   const selection = createVaultSelection(env, grant, accessToken);
-  const rpc = createVaultServiceRpc(env, undefined, {
-    checkTransactionPreference: true,
-  });
-  if (!selection || !rpc) return null;
+  if (!selection) return null;
   const { readSearchText } = createReviewRpc(rpc);
   const identity = Object.freeze({
     companyId: grant.companyId,
@@ -63,13 +59,11 @@ export function createVaultAnswerReaders(
       try {
         const page = reviewRequestSchema.parse(input);
         const before = await selection.checkAccess(scope, [page], signal);
-        const { review } = createTermReviewHandlers(
-          rpc,
-          companyKeys,
-          async (target, signal) => {
+        const { review } = createTermReviewHandlers(rpc, companyKeys, {
+          async guardCurrentPage(target, signal) {
             await selection.checkAccess(before.scope, [target], signal);
           },
-        );
+        });
         const result = await review(page, identity, signal);
         if (result.status !== 200) throw unavailable();
 

@@ -50,6 +50,7 @@ const rpcFailureStatus = {
 
 type Status = z.infer<typeof statusReceipt>;
 type Derivative = z.infer<typeof reviewDerivativeReceipt>;
+type ReviewRpc = ReturnType<typeof createReviewRpc>;
 type Source = Pick<
   DocumentDecisionEncryptionContext,
   "companyId" | "documentId" | "versionId"
@@ -73,15 +74,22 @@ function matchesReadyStatus(derivative: Derivative, status: Status) {
 export function createTermReviewHandlers(
   rpc: VaultServiceRpc,
   companyKeys: Pick<CompanyKeyWrapper, "unwrapCompanyKey">,
-  guardCurrentPage?: (
-    request: ReviewRequest,
-    signal: AbortSignal,
-  ) => Promise<void>,
+  {
+    currentOnlyRpc,
+    guardCurrentPage,
+  }: {
+    currentOnlyRpc?: VaultServiceRpc | null;
+    guardCurrentPage?: (
+      request: ReviewRequest,
+      signal: AbortSignal,
+    ) => Promise<void>;
+  } = {},
 ) {
-  const { getStatus, readReviewDerivative, readDecisions, recordDecision } =
-    createReviewRpc(rpc);
+  const standardReview = createReviewRpc(rpc);
+  const currentReview = currentOnlyRpc ? createReviewRpc(currentOnlyRpc) : null;
 
   async function readEvidence(
+    { readReviewDerivative }: ReviewRpc,
     identity: VaultIdentity,
     version: VersionArgs,
     status: Status,
@@ -154,8 +162,10 @@ export function createTermReviewHandlers(
   const review = defineVaultHandler(
     reviewPayloadSchema,
     async (request, identity, signal): Promise<VaultResult> => {
+      const reads = request.currentOnly ? currentReview : standardReview;
+      if (!reads) return { status: 503 };
       const version = versionArgs(request);
-      const result = await getStatus(identity, version, signal);
+      const result = await reads.getStatus(identity, version, signal);
       if (!result.ok) return { status: rpcFailureStatus[result.error] };
 
       const status = result.data;
@@ -192,15 +202,21 @@ export function createTermReviewHandlers(
         decisions: [],
       };
       if (status.status === "ready") {
-        const evidence = await readEvidence(identity, version, status, signal);
+        const evidence = await readEvidence(
+          reads,
+          identity,
+          version,
+          status,
+          signal,
+        );
         if (!evidence.ok) return { status: rpcFailureStatus[evidence.error] };
-        const records = await readDecisions(identity, version, signal);
+        const records = await reads.readDecisions(identity, version, signal);
         if (!records.ok) return { status: rpcFailureStatus[records.error] };
 
         // Recheck eligibility after the audited reads, before opening any payload.
         if (guardCurrentPage) await guardCurrentPage(request, signal);
         if (request.currentOnly) {
-          const latest = await getStatus(identity, version, signal);
+          const latest = await reads.getStatus(identity, version, signal);
           if (!latest.ok) return { status: rpcFailureStatus[latest.error] };
           if (!latest.data.is_current || latest.data.status !== "ready")
             return { status: 404 };
@@ -275,7 +291,7 @@ export function createTermReviewHandlers(
     async (request, identity, signal): Promise<VaultResult> => {
       if (!hasValidDecideAction(request)) return { status: 400 };
       const version = versionArgs(request);
-      const result = await getStatus(identity, version, signal);
+      const result = await standardReview.getStatus(identity, version, signal);
       if (!result.ok) return { status: rpcFailureStatus[result.error] };
       const status = result.data;
       if (
@@ -286,7 +302,13 @@ export function createTermReviewHandlers(
       )
         return { status: 404 };
 
-      const evidence = await readEvidence(identity, version, status, signal);
+      const evidence = await readEvidence(
+        standardReview,
+        identity,
+        version,
+        status,
+        signal,
+      );
       if (!evidence.ok) return { status: rpcFailureStatus[evidence.error] };
       signal.throwIfAborted();
 
@@ -329,7 +351,7 @@ export function createTermReviewHandlers(
       }
 
       signal.throwIfAborted();
-      const written = await recordDecision(
+      const written = await standardReview.recordDecision(
         identity,
         {
           ...version,

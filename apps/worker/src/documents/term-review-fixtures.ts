@@ -75,18 +75,23 @@ async function listen(server: Server) {
 }
 
 type Call = { procedure: string; args: Record<string, unknown> };
-type Reply = { body: Record<string, unknown>; http?: number };
+type Reply = {
+  body: Record<string, unknown>;
+  http?: number;
+  preferenceApplied?: string;
+};
 type Intercept = (call: Call, reply: Reply) => Reply | undefined;
 
-export async function setup() {
+export async function setup(
+  gateway: "verified" | "unconfigured" | "mismatched" = "verified",
+) {
   const companyKey = generateCompanyKey();
   const masterKey = generateCompanyKey();
   keys.push(companyKey, masterKey);
   vi.stubEnv("APP_ENCRYPTION_KEY", masterKey.toString("base64"));
-  const wrappedKey = loadMasterKey().wrapCompanyKey(
-    source.companyId,
-    companyKey,
-  );
+  const companyKeys = loadMasterKey();
+  const wrappedKey = companyKeys.wrapCompanyKey(source.companyId, companyKey);
+  const unwrapCompanyKey = vi.fn(companyKeys.unwrapCompanyKey);
   const seal = (
     purpose: "text" | "suggestions",
     data: unknown,
@@ -217,10 +222,13 @@ export async function setup() {
   const upstream = await listen(
     createServer(async (request, response) => {
       const path = new URL(request.url!, "http://127.0.0.1").pathname;
-      const send = (body: unknown, status = 200) =>
+      const send = (body: unknown, status = 200, preference?: string) => {
+        if (preference !== undefined)
+          response.setHeader("Preference-Applied", preference);
         response
           .writeHead(status, { "Content-Type": "application/json" })
           .end(JSON.stringify(body));
+      };
       if (path === "/auth/v1/user") return send({ id: userId });
       if (path === "/rest/v1/memberships")
         return send(
@@ -236,17 +244,30 @@ export async function setup() {
       };
       calls.push(call);
       const fallback = result(call);
-      const { body, http } = intercept?.(call, fallback) ?? fallback;
-      return send(body, http);
+      const { body, http, preferenceApplied } =
+        intercept?.(call, fallback) ?? fallback;
+      return send(body, http, preferenceApplied);
     }),
   );
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", upstream);
+  vi.stubEnv(
+    "AGENT_VAULT_COMMIT_ONLY_GATEWAY",
+    {
+      verified: upstream,
+      unconfigured: undefined,
+      mismatched: "http://127.0.0.1:1",
+    }[gateway],
+  );
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "synthetic-public-key");
   vi.stubEnv(
     "SUPABASE_SERVICE_ROLE_KEY",
     `${Buffer.from('{"alg":"HS256"}').toString("base64url")}.${Buffer.from('{"role":"service_role"}').toString("base64url")}.${randomBytes(32).toString("base64url")}`,
   );
-  const worker = await listen(createHealthServer(createWorkerVaultOptions()));
+  const worker = await listen(
+    createHealthServer(
+      createWorkerVaultOptions({ ...companyKeys, unwrapCompanyKey }),
+    ),
+  );
   const post = (
     operation: "review" | "decide",
     payload: object,
@@ -269,6 +290,7 @@ export async function setup() {
     records,
     seal,
     storeDismissal,
+    unwrapCompanyKey,
     intercept(next: Intercept) {
       intercept = next;
     },
