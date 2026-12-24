@@ -59,3 +59,28 @@ document identifiers, content, and database and Auth diagnostics private.
 The reader uses `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 It adds no configuration, dependency, migration or model calls. The existing
 Zod dependency uses MIT. OpenCharter code uses AGPL-3.0-or-later.
+
+## Disposable gateway verification
+
+The hosted `verify` workflow runs this check through `pnpm test:e2e:auth`.
+The launcher signs in a fictional finance user and creates a real interactive
+run in its disposable Supabase project. The worker composition uses that
+actor's session and public key for every read. The check verifies both passes
+and the gateway's exact count acknowledgements over an ordered page boundary,
+including a due-date tie, an empty filter and a partial result capped at 24
+facts. An exact selection matches the current revision and manually recorded
+source. A stale revision returns a gap. The actor's direct Data API query for
+the foreign company returns no rows under RLS.
+
+The completed fixture has an exact vault evidence version. Its obligation
+citation contains only the company, obligation and revision. A test-only
+loopback relay forwards the gateway responses and removes the fixture's
+Compliance scope after both successful passes and before the final run
+authority request. The gateway denies that request and the reader releases
+no facts. The relay checks gateway status and count metadata in memory.
+The launcher reports fixed diagnostics without session or record data.
+
+This check uses the existing loopback stack and Auth configuration. It adds
+no deployment setting, migration, dependency or live model call. Keep the
+deployment gateway's exact count acknowledgement and content range behavior
+compatible with the reader before enabling it.

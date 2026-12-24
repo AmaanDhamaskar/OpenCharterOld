@@ -18,6 +18,7 @@ import {
   browserDatabaseCommand,
   inspectBrowserDatabase,
 } from "./auth-browser-database.mts";
+import { verifyComplianceGateway } from "./auth-browser-compliance.mts";
 import { holderBrowserFixture } from "./auth-browser-holder-fixture.mts";
 import {
   assertCallbackTraceClean,
@@ -462,33 +463,36 @@ async function run() {
           { signal: cancellation.signal },
         );
 
-        const auditFailure =
-          "Could not query the disposable vault audit fixture.";
+        const fixtureFailure =
+          "Could not query the disposable gateway fixtures.";
         const inspection = await docker(
           inspectBrowserDatabase(projectId),
-          auditFailure,
+          fixtureFailure,
           setup,
         );
-        const auditDb = browserDatabaseCommand(
+        const fixtureDb = browserDatabaseCommand(
           inspection.stdout.trim(),
           projectId,
           workdir,
         );
-        await verifyVaultAuditCommits({
+        const gatewayFixture = {
           apiPort,
           anonKey,
           serviceKey,
           signal: cancellation.signal,
           async query(sql, signal) {
             const { stdout } = await docker(
-              [...auditDb, "--command", sql],
-              auditFailure,
+              [...fixtureDb, "--command", sql],
+              fixtureFailure,
               { signal, timeout: 10_000 },
             );
             return stdout.trim();
           },
-        });
+        };
+        await verifyVaultAuditCommits(gatewayFixture);
         process.stdout.write("Disposable vault gateway audit checks passed.\n");
+        await verifyComplianceGateway(gatewayFixture);
+        process.stdout.write("Disposable Compliance gateway checks passed.\n");
 
         const extractionCompanyId = withExtraction
           ? await createExtractionCompany(projectId, workdir)
