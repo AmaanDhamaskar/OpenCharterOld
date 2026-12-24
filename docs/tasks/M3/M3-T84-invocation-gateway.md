@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T84-invocation-gateway |
 | Base | milestone/M3 |
 | Depends on | T69, T75, T77, T78, T83 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T77 release and finish return no body. Confirm both the actual gateway response and durable state under T78 in the isolated stack.
 
 - in_progress — Verify the real T78 guard and committed T77 state for interactive and job-backed release and finish, including rollback preferences. Keep the test local to the disposable gateway.
+
+- in_review — PR #309 at 1842379. Hosted run 51564623543 passed. Independent review assigned. Verify disposable credentials, actual guard calls, independent state checks and ignored rollback preferences.
