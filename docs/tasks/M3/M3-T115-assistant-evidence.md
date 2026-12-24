@@ -1,0 +1,42 @@
+# M3-T115 Verify selected resources and final evidence on the web server
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T115-assistant-evidence |
+| Base | milestone/M3 |
+| Depends on | T39, T79, T82, T88, T91, T114 |
+| Requirements | AG-1, AG-2, AG-5, AG-6, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Independently confirm the exact authorized selection before T82 and the evidence returned through T79 before any sensitive output reaches the browser.
+
+## Scope
+
+Server-only apps/web/lib/agent/evidence, existing authorized web readers as needed, tests and docs/assistant-evidence.md. No new route, service credentials, direct worker imports or UI.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Under the current company, verified user and exact workspace grant, bind T39 commands and any separate Compliance selection to authorized records and explicit intent. Reject unverifiable references. For final rechecks implement the T79 server authority contract using existing authorized sources. Validate the exact selected ledger revision, cutoff and cited rows, Vault version, page and spans, current obligations, proposal receipt via T114 and other returned evidence as applicable. Include partial and draft variants. Let T41 call T82 after these checks.
+- [ ] Exercise valid results and forged bindings, fake citations, substituted selections, inaccessible material, expired or decided proposals, stale grants, changed sources, cancellation, bounded timeouts and malformed responses. Never use result text as an authority, open links supplied by the model or return private records to the browser. Document any required trusted server inputs.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — Separate server resource verification from T41 transport. Follow docs/assistant-browser-stream.md and reuse the authenticated readers for each domain.

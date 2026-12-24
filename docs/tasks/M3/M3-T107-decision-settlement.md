@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T107-decision-settlement |
 | Base | milestone/M3 |
 | Depends on | T57, T68, T77, T101 |
@@ -52,3 +52,7 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 2ec88af. Serialize cancellation and settlement, test distinct reviewers on two connections, and document expiry at the locked read.
 
 - in_review — PR #330 at 971b163. Hosted run 51629174103 passed. Independent review assigned. Round 2 covers serialized revoked reviewer cancellation, visibility and stale expectation denial.
+
+- in_review — APPROVE. Hosted run 51629174103 passed. Round 2 approved. Verified atomic settlement with competing jobs and a revoked reviewer. T51 should document reconciliation when the last sibling is canceled after intermediate settlement.
+
+- done — PR #330 squash-merged at e12ab57. Round 2 approved. Verified atomic settlement with competing jobs and a revoked reviewer. T51 should document reconciliation when the last sibling is canceled after intermediate settlement.

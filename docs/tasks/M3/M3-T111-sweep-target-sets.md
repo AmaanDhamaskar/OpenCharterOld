@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | done |
 | Branch | task/M3-T111-sweep-target-sets |
 | Base | milestone/M3 |
 | Depends on | T33, T35, T57, T72, T95 |
@@ -42,3 +42,17 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T33 only accepts a single target. T57 returns an entire ledger with per-transaction selection flags even for empty or multi-target jobs.
 
 - todo — Follow T57 review round 1. Carry its redacted instrument eligibility through T33, T95 and T35. Suppress unsupported instrument findings before preview without losing other eligible findings. Verify an unrelated finding can still file.
+
+- in_progress — Implement exact T57 selections and respect protected instrument eligibility in T33, T95 and T35. Keep other eligible findings.
+
+- in_review — PR #331 at 03d79e6. Hosted run 51634432597 passed. Independent review assigned. Verify T57 multi-target and empty selections, protected instruments, independent consent findings and changed targets at recovery.
+
+- changes_requested — Round 1 on PR #331. T95 parses off-target review pages before comparing document and version IDs.
+
+- changes_requested — Fix 1 assigned at 03d79e6. Limit the T95 coordinate helper to matching document and version before reading reviewPages. Guard the entire off-target field in the regression.
+
+- in_review — PR #331 at 2e221af. Hosted run 51637788029 passed. Independent review assigned. Round 2 verifies T95 filters by document and version before reading any off-target pages.
+
+- in_review — APPROVE. Hosted run 51637788029 passed. Round 2 approved. Verified multi-target and empty selections, protected sources, independent consent findings and T95 checks before accessing review pages.
+
+- done — PR #331 squash-merged at 12c47d3. Round 2 approved. Verified multi-target and empty selections, protected sources, independent consent findings and T95 checks before accessing review pages.

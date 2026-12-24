@@ -22,6 +22,25 @@ Compliance closure proposal run have different task bindings. The registry also 
 fixed task names of the two scheduled kinds. Scheduling and provider state use later integration
 paths. [Core agent grant catalogue](agent-grants.md)
 
+## Confirm the original registration
+
+Migration 05155 adds `verify_agent_run_registration` for the private route. Call it with the
+user's verified access token and pass the same company, actor, membership ID, exact version,
+workspace and task as registration, plus both `p_request_id` and `p_run_id`. Use the token from
+the original Auth session. A session from a second sign-in for the same user cannot confirm the
+registration.
+
+The RPC checks the live T07 grant and T77 session binding and returns the same five receipt
+fields as `create_agent_run`. The stored interactive run must be queued or running and less
+than 15 minutes old according to the database clock. A mismatch, missing provenance or an
+expired registration returns SQLSTATE `42501`. This check reads the registry without creating or
+updating a run, acquiring an invocation or adding a journal entry. The receipt describes the run
+at the time of the check. Dispatch still requires the [worker invocation checks](agent-invocations.md).
+
+Apply migration 05155 using the existing deployment process. It adds no configuration or
+dependencies and uses the repository's AGPL-3.0-or-later licence.
+[Rollback tests](../supabase/tests/agent_run_registration_check.sql)
+
 ## Live checks
 
 Call the RPCs over the Supabase Data API with the user's verified access token. They require the

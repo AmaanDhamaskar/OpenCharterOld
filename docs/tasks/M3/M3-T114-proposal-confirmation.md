@@ -1,0 +1,44 @@
+# M3-T114 Verify the initiating user’s exact pending proposal
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T114-proposal-confirmation |
+| Base | milestone/M3 |
+| Depends on | T13, T14, T76, T77, T91, T100, T107, T116 |
+| Requirements | AG-5, AG-6, AG-9, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Give the broker an independent, read-only confirmation before it releases a pending action to an authorized proposer.
+
+## Scope
+
+Migration 05160, isolated database tests and docs/agent-actions.md. No table grants, new review rights, service access from the web, action changes or execution.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Use the verified user and exact live original company, actor, session, grant, Compliance closure run, request ID and action ID. Return only a matching, committed, unexpired, undecided root proposal for the original request on a running run. Recheck the obligation revision and eligibility of the exact evidence pair. Supply enough fields to compare all T39 proposal data and preserve timestamp precision. Do not expose other actions, reviewer details, session IDs or private bindings.
+- [ ] Test authorized admins, members and finance proposers and denial for other roles, another admin, another session, different tenants, changed or restored grants, substituted request, run or action, a rolled-back proposal, expired, decided and edited proposals, invalid evidence and stale obligations. Verify no writes or grants beyond this authenticated read and keep admin inbox checks unchanged.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — T13 permits non-admin proposers. T76 and T100 require an admin. T79 requires the broker to confirm the pending receipt without creating a review or submitting a second proposal.
+
+- todo — Also depends on M3-T116. Run migration 05155 before 05160. T114 confirms an existing proposal separately.

@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T98-leased-journal |
 | Base | milestone/M3 |
 | Depends on | T17, T55, T60, T74, T78, T102 |
@@ -68,3 +68,7 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I verified that 2a77ada checks release only for a leased owner after removing the abort handlers on both paths. Reassign PR #327 to protect both readers, since releasing plaintext after expiry would regress T17.
 
 - in_review — PR #327 at ece0d2c. Hosted run 51630156373 passed. Independent review assigned. Round 4 checks the common post-cleanup release guard and withheld buffers for leased and interactive callers.
+
+- in_review — APPROVE. Hosted run 51630156373 passed. Round 4 approved. Verified shared cleanup checks for both authority paths, ciphertext bounds, exact retries and clearing withheld plaintext.
+
+- done — PR #327 squash-merged at ffdafcd. Round 4 approved. Verified shared cleanup checks for both authority paths, ciphertext bounds, exact retries and clearing withheld plaintext.

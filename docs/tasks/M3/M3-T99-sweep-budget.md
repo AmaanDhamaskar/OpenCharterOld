@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | changes_requested |
 | Branch | task/M3-T99-sweep-budget |
 | Base | milestone/M3 |
-| Depends on | T18, T22, T56, T62, T78, T98, T102, T110 |
+| Depends on | T18, T22, T56, T57, T62, T78, T98, T102, T110 |
 | Requirements | AG-3, AG-7, AG-9 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Keep scheduled explanations within the same verified spend controls as interacti
 
 ## Scope
 
-Private apps/worker/src/agent budget, the T78 private guard and transport for the two T56 calls only, and internal model registry integration, tests and docs/sweep-budget.md. No polling, provider changes, SQL, runtime startup or new route.
+Private apps/worker/src/agent budget, the T78 private guard and transport for the two T56 calls and a bounded T57 enrollment check only, and internal model registry integration, tests and docs/sweep-budget.md. No polling, provider changes, SQL, runtime startup or new route.
 
 ## May touch
 
@@ -46,3 +46,13 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Follow T102 for private fence injection. Only the exact verified sweep owner can issue T56 operations. Use the whole company's shared ceiling and T35 stable call ID.
 
 - todo — Wait for T98 changes to the same T78 transport. Pin the T110 drafting settings and operation ID throughout reservation, dispatch and settlement.
+
+- in_progress — Bind T110 preparation to T56 through T78. Verify exact sweep authority and shared spend controls through settlement.
+
+- in_review — PR #333 at 913afee. Hosted run 51637393115 passed. Independent review assigned. Check exact T78 ownership, private T56 billing, T110 settings, one provider dispatch and durable settlement. T112 and T58 will supply verified T57 data.
+
+- changes_requested — Round 1 on PR #333. Reject substitution on first bind. Keep optional explanation cancellation and deadlines distinct from loss of T78 ownership.
+
+- changes_requested — Round 1 scope clarification. Verify the exact enrollment from T57 inside the private guard before first bind. T112 retains full pagination, review reads and reuse of this verified binding. Keep the existing strict limits for other operations.
+
+- changes_requested — Fix 1 assigned at 913afee. Verify the first binding independently via T57. Isolate accounting cancellation, await cleanup and prove deterministic fallback under a live T78 owner.

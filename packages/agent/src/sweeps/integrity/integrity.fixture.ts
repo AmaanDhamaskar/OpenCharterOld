@@ -15,6 +15,16 @@ export const consent = { document_id: id("12"), document_version_id: id("13") };
 export const rowId = id("14");
 export const secondRowId = id("15");
 export const signatureEvidenceId = id("16");
+export const protectedRowId = id("30");
+export const offTargetRowId = id("31");
+export const protectedInstrument = {
+  document_id: id("32"),
+  document_version_id: id("33"),
+};
+export const offTargetInstrument = {
+  document_id: id("34"),
+  document_version_id: id("35"),
+};
 
 const issuer = {
   id: "fictional-issuer",
@@ -157,4 +167,61 @@ export function source(reviewPages: unknown[] = []) {
     signature: null,
     reviewPages,
   };
+}
+
+export function targetBatch() {
+  const input = scan(true);
+  const { snapshot, selection } = input.ledger;
+  input.scope.revision = selection.revision = snapshot.revision = "3";
+  const secondPosting = snapshot.objects[3];
+  secondPosting.ledger_revision = "2";
+  secondPosting.position = 1;
+  for (const [id, link, revision, position, customId] of [
+    [protectedRowId, protectedInstrument, "2", 2, "SAFE-3"],
+    [offTargetRowId, offTargetInstrument, "3", 1, "SAFE-4"],
+  ] as const) {
+    const ocfId = `fictional-issuance-${customId}`;
+    snapshot.objects.push({
+      ...secondPosting,
+      id,
+      ledger_revision: revision,
+      position,
+      ocf_id: ocfId,
+      payload: {
+        ...issuance,
+        id: ocfId,
+        security_id: `${ocfId}-security`,
+        custom_id: customId,
+      },
+    });
+    snapshot.postedEvidence.push({
+      transaction_row_id: id,
+      transaction_id: ocfId,
+      instrument: link,
+      consent: null,
+    });
+  }
+
+  const review = reviewPage([
+    {
+      field: "amount",
+      label: "Purchase Amount",
+      value: "USD 9007199254740993.06",
+    },
+  ]);
+  const offTargetReview = {
+    ...review,
+    documentId: offTargetInstrument.document_id,
+    versionId: offTargetInstrument.document_version_id,
+  };
+  input.vaultSources = [
+    { ...source([review]), revision: snapshot.revision },
+    {
+      ...source([offTargetReview]),
+      revision: snapshot.revision,
+      documentId: offTargetReview.documentId,
+      versionId: offTargetReview.versionId,
+    },
+  ];
+  return input;
 }

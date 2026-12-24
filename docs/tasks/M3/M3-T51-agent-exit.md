@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T103. Require current journal concurrency checks in the exit suite.
 
 - todo — Also depends on M3-T109. Verify synchronized mixed reservations against the updated accounting functions.
+
+- todo — Document reconciliation for active runs when the final replacement expires or the last sibling is canceled after T107 intermediate settlement. Include safe inspection of immutable decisions and receipts. Never recommend replaying effects. Retain the integrated exit checks and repeat them at milestone review.

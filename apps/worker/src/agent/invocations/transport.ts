@@ -52,6 +52,7 @@ type JobJournalCall = {
     p_decision_id: string | null;
   } & JobJournalOperation["args"];
   maxRows: number;
+  ciphertextAllowance?: number;
 };
 
 async function readResponse(response: IncomingMessage, empty: boolean) {
@@ -172,8 +173,14 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
       });
       if ("maxRows" in call) {
         if (response.headersDistinct.location) throw new Error();
+        const pageCiphertextLimit = call.maxRows * maxCiphertextChars;
         const responseLimit = {
-          read: call.maxRows * (maxCiphertextChars + rowOverheadBytes),
+          read:
+            Math.min(
+              call.ciphertextAllowance ?? pageCiphertextLimit,
+              pageCiphertextLimit,
+            ) +
+            call.maxRows * rowOverheadBytes,
           manifest: rowOverheadBytes + call.maxRows * 128,
           append: rowOverheadBytes,
         }[call.operation];

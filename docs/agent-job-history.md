@@ -31,11 +31,11 @@ path and T15 approval. Rejection, edit and an expired approval can be journaled 
 
 An edited action and its replacement have separate decisions and leases. Verify the original
 graph pause against the exact decision before supplying a resume value. Handle a replacement's
-independent decision without answering the original pause. Under T77, release ownership and
-settle each intermediate job through T30 while any related continuation still needs to journal.
-This includes a replacement awaiting its own review and decision. Either delivery order shares
-the same run's ordered journal. Terminal runs cannot use these history RPCs. T68 retains its
-existing receipt recovery for a succeeded run. [Graph continuation](agent-interrupt.md)
+independent decision without answering the original pause. Use
+[atomic settlement](decision-lineage.md#settle-the-current-job) after journaling the outcome.
+This keeps the run open for a sibling job or a replacement awaiting its own review and decision.
+Either delivery order shares the same run's ordered journal. Terminal runs cannot use these
+history RPCs. T68 retains its existing receipt recovery for a succeeded run. [Graph continuation](agent-interrupt.md)
 
 ## Journal operations
 
