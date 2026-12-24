@@ -1,5 +1,10 @@
 import styles from "./results.module.css";
-import { CitationControl, CivilDate, groupDigits } from "./presentation";
+import {
+  CitationControl,
+  CivilDate,
+  groupDigits,
+  hasVisibleText,
+} from "./presentation";
 import type { LedgerResult, OpenCitation, VaultResult } from "./result-types";
 
 const ledgerLabels = {
@@ -16,6 +21,17 @@ function ledgerObjectLabel(objectType: string): string {
     .trim()
     .toLowerCase();
   return label ? label.charAt(0).toUpperCase() + label.slice(1) : objectType;
+}
+
+function LedgerIdentifier({ id }: { id: string }) {
+  if (hasVisibleText(id)) return <bdi className="font-mono">{id}</bdi>;
+
+  const codePoints = Array.from(id, (character) => {
+    const hex = character.codePointAt(0)!.toString(16).toUpperCase();
+    return `U+${hex.padStart(4, "0")}`;
+  }).join(" ");
+
+  return <bdi className="font-mono">ID code points ({codePoints})</bdi>;
 }
 
 export function LedgerEvidence({
@@ -42,7 +58,11 @@ export function LedgerEvidence({
           <div>
             <dt>{question.kind === "holder" ? "Holder" : "Share class"}</dt>
             <dd>
-              <bdi>{subjectLabel?.trim() ? subjectLabel : subject}</bdi>
+              {subjectLabel && hasVisibleText(subjectLabel) ? (
+                <bdi>{subjectLabel}</bdi>
+              ) : (
+                <LedgerIdentifier id={subject} />
+              )}
             </dd>
           </div>
         )}
@@ -63,7 +83,7 @@ export function LedgerEvidence({
                   "No basis class was supplied"
                 ) : (
                   <>
-                    Class <bdi>{value.basisClassId}</bdi>
+                    Class <LedgerIdentifier id={value.basisClassId} />
                   </>
                 )}
               </>
@@ -93,8 +113,10 @@ export function LedgerEvidence({
                   }}
                   onOpenCitation={onOpenCitation}
                 >
-                  <bdi>{ocfId}</bdi>
-                  {` · Revision ${postedRevision}, line ${position}`}
+                  <span>
+                    <LedgerIdentifier id={ocfId} />
+                    {` · Revision ${postedRevision}, line ${position}`}
+                  </span>
                 </CitationControl>
                 <p className={styles.detail}>
                   {kind === "answer" ? "Answer source" : "Replay source"} ·{" "}
@@ -126,9 +148,6 @@ const fieldLabels = {
   discount: "Discount",
 } satisfies Record<VaultResult["reviewed"][number]["field"], string>;
 
-const visibleTitleCharacter =
-  /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Control}\u2800]/u;
-
 function VaultCitation({
   source,
   onOpenCitation,
@@ -137,7 +156,7 @@ function VaultCitation({
   onOpenCitation?: OpenCitation;
 }) {
   const { documentId, versionId, title, page, start, end } = source;
-  const hasVisibleTitle = visibleTitleCharacter.test(title);
+  const hasVisibleTitle = hasVisibleText(title);
 
   return (
     <CitationControl

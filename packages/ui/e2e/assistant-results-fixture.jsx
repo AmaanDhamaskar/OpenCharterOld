@@ -91,6 +91,27 @@ const ledger = {
   },
 };
 
+const invisibleBasisId = "\u00a0";
+const invisibleBasisLedger = {
+  ...ledger,
+  value: {
+    unit: "common-equivalent shares",
+    shares: "29/2",
+    basisClassId: invisibleBasisId,
+  },
+  evidence: {
+    ...ledger.evidence,
+    lines: [
+      {
+        ...ledger.evidence.lines[0],
+        ocfId: invisibleBasisId,
+        objectType: "STOCK_CLASS",
+      },
+      { ...ledger.evidence.lines[1], ocfId: "o".repeat(256) },
+    ],
+  },
+};
+
 const proposal = {
   cash: "9007199254740993.000001",
   valuation: null,
@@ -103,6 +124,22 @@ const proposal = {
 
 const results = {
   ledger: { kind: "ledger_answer", ledger },
+  invisibleBasis: { kind: "ledger_answer", ledger: invisibleBasisLedger },
+  invisibleBasisDraft: {
+    kind: "record_draft",
+    ledger: invisibleBasisLedger,
+    vault: null,
+    partialSearch: false,
+  },
+  invisibleHolder: {
+    kind: "ledger_answer",
+    ledger: {
+      ...ledger,
+      question: { kind: "holder", id: "\u2800\u{e0100}" },
+      subjectLabel: "\u200b",
+      value: { unit: "shares", shares: "7" },
+    },
+  },
   long: {
     kind: "ledger_answer",
     ledger: {
@@ -147,6 +184,13 @@ const results = {
         title: "Example completed obligation",
         dueOn: day,
         status: "completed",
+      },
+      {
+        obligationId: id(11),
+        revision: 3,
+        title: "\u200b",
+        dueOn: "2027-01-15",
+        status: "open",
       },
     ],
   },

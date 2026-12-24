@@ -7,7 +7,10 @@ const hostile = '<img src=x onerror="alert(1)"> javascript:alert(1)';
 const fixture = (result: string) => `/assistant-results.html?result=${result}`;
 
 async function expectCitation(page: Page, locator: object) {
-  await expect(page.locator("#citation")).toHaveText(JSON.stringify(locator));
+  const output = page.locator("#citation");
+  const expected = JSON.stringify(locator);
+  await expect(output).toHaveText(expected);
+  expect(await output.textContent()).toBe(expected);
 }
 
 test("renders exact ledger fractions, basis and replay references", async ({
@@ -45,6 +48,63 @@ test("renders exact ledger fractions, basis and replay references", async ({
     postedRevision: "9007199254740994",
     position: 8,
   });
+});
+
+for (const [name, heading] of [
+  ["invisibleBasis", "Capitalization answer"],
+  ["invisibleBasisDraft", "Record summary"],
+]) {
+  test(`identifies an invisible ledger basis in ${heading}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(`${fixture(name)}&readonly`);
+    const result = page.getByRole("article", { name: heading });
+    const basis = "Common-equivalent shares · Class ID code points (U+00A0)";
+    const line = "ID code points (U+00A0) · Revision 9007199254740994, line 8";
+    const longLine = `${"o".repeat(256)} · Revision 9007199254740994, line 9`;
+
+    await expect(result.getByText(basis, { exact: true })).toBeVisible();
+    await expect(result.getByText(line, { exact: true })).toBeVisible();
+    await expect(result.getByText(longLine, { exact: true })).toBeVisible();
+    await expect(
+      result.getByText("29/2 common-equivalent shares"),
+    ).toBeVisible();
+    await expect(result.getByRole("button")).toHaveCount(0);
+    await expect(result.getByRole("link")).toHaveCount(0);
+    const width = await page.evaluate(
+      () => document.documentElement.scrollWidth,
+    );
+    expect(width).toBe(320);
+
+    await page.goto(fixture(name));
+    await expect(result.getByText(basis, { exact: true })).toBeVisible();
+    const citation = result.getByRole("button", { name: line, exact: true });
+    await page.keyboard.press("Tab");
+    await expect(citation).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expectCitation(page, {
+      kind: "ledger_line",
+      revision: "9223372036854775807",
+      asOf: "2027-01-14",
+      rowId: hostile,
+      ocfId: "\u00a0",
+      postedRevision: "9007199254740994",
+      position: 8,
+    });
+  });
+}
+
+test("identifies the holder when both its label and ID are invisible", async ({
+  page,
+}) => {
+  await page.goto(`${fixture("invisibleHolder")}&readonly`);
+  const result = page.getByRole("article", { name: "Capitalization answer" });
+  await expect(result.getByText("Holder", { exact: true })).toBeVisible();
+  await expect(
+    result.getByText("ID code points (U+2800 U+E0100)", { exact: true }),
+  ).toBeVisible();
+  await expect(result.getByRole("button")).toHaveCount(0);
 });
 
 test("opens the exact sparse span and shows reviewed values", async ({
@@ -155,6 +215,19 @@ test("shows obligation status and opens the exact revision", async ({
     obligationId: id(6),
     revision: 7,
   });
+
+  const invisibleTitleSource = `Obligation ${id(11)} · Revision 3`;
+  await result.getByRole("button", { name: invisibleTitleSource }).click();
+  await expectCitation(page, {
+    kind: "obligation",
+    obligationId: id(11),
+    revision: 3,
+  });
+
+  await page.goto(`${fixture("obligations")}&readonly`);
+  await expect(result.getByText(invisibleTitleSource)).toBeVisible();
+  await expect(result.getByRole("button")).toHaveCount(0);
+  await expect(result.getByRole("link")).toHaveCount(0);
 
   await page.goto(fixture("empty"));
   await expect(

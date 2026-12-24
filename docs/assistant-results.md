@@ -8,12 +8,16 @@ context changes. T42 owns progress, cancellation and live announcements.
 
 The view displays ledger amounts and financing assumptions directly from the
 wire strings. It groups digits without numeric conversion and preserves
-fractions, decimal precision, reporting basis and snapshot revision. Vault
-excerpts show their original text and exact locations. Recorded reviews
+fractions, decimal precision, reporting basis and snapshot revision. If a
+ledger identifier has no visible characters, the basis, ledger source
+label and holder or share class fallback show its Unicode code points in
+order. Ledger source buttons still pass the exact original OCF identifier.
+Vault excerpts show their original text and exact locations. Recorded reviews
 show their own confirmation or correction, with a citation to the original
 span. Original and reviewed citations preserve the stored title as text.
 If the title has no visible characters, the citation shows the pinned
-public document version ID, including in the read-only view. Drafts and
+public document version ID, including in the read-only view. An obligation
+citation with an invisible title shows its obligation ID. Drafts and
 incomplete answers disclose evidence gaps and retain available excerpts.
 A pending closure shows the proposed effect, expiry, obligation ID and
 revision, and pinned evidence document version ID. These references

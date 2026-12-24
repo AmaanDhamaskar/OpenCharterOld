@@ -4,7 +4,12 @@ import { useId } from "react";
 import { StatusPill } from "@opencharter/ui";
 import { LedgerEvidence, VaultEvidence } from "./evidence";
 import { FinancingDraft } from "./financing-draft";
-import { CitationControl, CivilDate, UtcTime } from "./presentation";
+import {
+  CitationControl,
+  CivilDate,
+  hasVisibleText,
+  UtcTime,
+} from "./presentation";
 import styles from "./results.module.css";
 import type {
   AssistantResult,
@@ -109,7 +114,16 @@ function ResultBody({
                   locator={{ kind: "obligation", obligationId, revision }}
                   onOpenCitation={onOpenCitation}
                 >
-                  <bdi>{title}</bdi> · Revision {revision}
+                  <span>
+                    <bdi>{title}</bdi>
+                    {!hasVisibleText(title) && (
+                      <span>
+                        Obligation{" "}
+                        <bdi className="font-mono">{obligationId}</bdi>
+                      </span>
+                    )}
+                    {` · Revision ${revision}`}
+                  </span>
                 </CitationControl>
                 <p className={styles.detail}>
                   {status === "open" ? "Open" : "Completed"} · Due{" "}

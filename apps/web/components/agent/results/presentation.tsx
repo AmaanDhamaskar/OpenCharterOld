@@ -6,6 +6,13 @@ const civilDateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
+const visibleCharacter =
+  /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Control}\u2800]/u;
+
+export function hasVisibleText(value: string): boolean {
+  return visibleCharacter.test(value);
+}
+
 export function CivilDate({ date }: { date: string }) {
   return <time dateTime={date}>{civilDateFormat.format(new Date(date))}</time>;
 }
