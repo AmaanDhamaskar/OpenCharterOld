@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 2ec88af. Serialize cancellation and settlement, test distinct reviewers on two connections, and document expiry at the locked read.
 
 - in_review — PR #330 at 971b163. Hosted run 51629174103 passed. Independent review assigned. Round 2 covers serialized revoked reviewer cancellation, visibility and stale expectation denial.
+
+- in_review — APPROVE. Hosted run 51629174103 passed. Round 2 approved. Verified atomic settlement with competing jobs and a revoked reviewer. T51 should document reconciliation when the last sibling is canceled after intermediate settlement.
