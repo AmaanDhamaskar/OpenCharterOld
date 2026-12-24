@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T27-checkpoint-saver |
 | Base | milestone/M3 |
 | Depends on | T01, T17, T52, T60, T66, T74 |
@@ -59,3 +59,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #295 at 7d94d42. Hosted run 51512954904 passed. Independent review queued for the next slot. Round 1 covers encrypted graph pause and resume under exclusive ownership.
 
 - in_review — PR #295 at 7d94d42. Round 1 independent review assigned for encrypted graph pause and resume under exclusive ownership.
+
+- changes_requested — Round 1 on PR #295. Fix 1 queued. An unfinished checkpoint before the first pause cannot resume. Snapshot and validate bounded plain data before the graph sees input.
