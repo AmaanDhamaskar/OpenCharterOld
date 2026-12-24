@@ -105,3 +105,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at 035098c. Independent review assigned for round 9, covering verbatim stored titles in answers and drafts.
 
 - changes_requested — Round 9 on PR #276. T24 titles now pass. The ledger wire still rejects a nonempty nonbreaking-space OCF identifier accepted by Equity and T23. Rewritten task fix 1 queued.
+
+- changes_requested — Rewritten task fix 1 assigned at 035098c. Match Equity and T23 identifiers without trim, including selection, reporting basis and citation. Audit every other ledger text field against the authoritative producer for encoding, whitespace and limits. Include real T23 round trips in answers and drafts and preserve all prior regressions.
