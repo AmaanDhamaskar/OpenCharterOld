@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T28-assistant-graph |
 | Base | milestone/M3 |
 | Depends on | T05, T22, T23, T24, T25, T27, T52, T81 |
@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T81. Split the deterministic skill dispatcher from T28. T28 still owns grant derivation, bounded graph execution, model intent checks, history and streaming.
 
 - in_progress — Use T81 for validated, grant-bound calls and preserve its server-only attempt metadata. Compile the bounded graph for T27. Keep all credential-bearing adapters and live capabilities outside checkpoint state.
+
+- in_review — PR #306 at c026522. Hosted run 51555896400 passed. Independent review assigned. Check the compiled graph, tracing isolation, live access, and bounded encrypted history.
