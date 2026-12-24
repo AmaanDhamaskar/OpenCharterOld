@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T40-worker-agent-route |
 | Base | milestone/M3 |
 | Depends on | T28, T29, T36, T39, T78, T82, T84, T88, T91 |
@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T88. Use T88 for non-effectful execution and T29 for human checkpoints. T40 retains private transport, trusted request verification and activation.
 
 - todo — Also depends on M3-T91. Use T91 for the deliberate proposal path.
+
+- in_progress — Implement the disabled-by-default private route using T88 and T91. Verify the exact registered command and recheck authority through final output.
