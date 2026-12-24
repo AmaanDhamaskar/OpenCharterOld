@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T26-action-worker |
 | Base | milestone/M3 |
 | Depends on | T12, T15, T68 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #292 at f31f2a7. Fresh reviewer assigned to resume round 1 after session interruption. CI passed, no verdict recovered.
 
 - in_review — APPROVE. Hosted run 49724206256 passed. Round 1 approved. The worker verifies the exact leased decision and independently confirms the committed execution ID before releasing T15’s receipt.
+
+- done — PR #292 squash-merged at e8dbba5. Round 1 approved. The worker verifies the exact leased decision and independently confirms the committed execution ID before releasing T15’s receipt.
