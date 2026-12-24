@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T88-worker-assistant-graph |
 | Base | milestone/M3 |
 | Depends on | T17, T22, T27, T28, T36, T60, T78, T81, T82, T93 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T36 readers require active runs while T82 releases read results only after success. Verify this ordering independently of the HTTP route.
 
 - todo — Also depends on M3-T93. Use T93 in T28, including restart of an answer larger than an inline checkpoint.
+
+- in_progress — Executor assigned to bind non-effectful T28 runs to T78. Cover T93 recovery before verified settlement.
