@@ -6,6 +6,7 @@ create table opencharter_private.agent_findings (
   source_id uuid not null,
   fact_key text collate "C" not null check (length(fact_key) between 1 and 200),
   version integer not null check (version > 0),
+  source_fact_version jsonb not null,
   severity text not null check (severity in ('medium', 'high')),
   last_detected_at timestamptz not null,
   dismissed_at timestamptz,
@@ -40,6 +41,7 @@ create table opencharter_private.agent_finding_filings (
   attempt integer not null check (attempt between 1 and 4),
   finding_id uuid not null,
   version integer not null,
+  source_fact_version jsonb not null,
   reported_severity text not null check (reported_severity in ('medium', 'high')),
   recorded_at timestamptz not null,
   primary key (company_id, id),
@@ -98,7 +100,8 @@ declare
   deadline_state text := p_fact ->> 'deadline_state';
   ledger_revision text := p_fact ->> 'ledger_revision';
   submitted_version jsonb := p_fact -> 'fact_version';
-  review_manifest jsonb;
+  ledger_money jsonb;
+  cited_review_ids jsonb;
   consent_document uuid;
   instrument_document uuid;
   instrument_version uuid;
@@ -240,9 +243,22 @@ begin
       elsif detector_kind = 'signature_evidence_missing' then
         fact.proposed_next_step := 'Ask counsel to verify signature evidence for this instrument version.';
       else
-        -- Review contents are sealed. Compare exact manifest metadata and accept
-        -- only affirmative receipt IDs in the order used by the detector.
+        -- Match T33's recorded monetary fields without interpreting amounts.
+        -- T95 verifies the encrypted proposal field and exact citation.
+        ledger_money := case
+          when term_field = 'amount' then transaction_row.payload -> 'investment_amount'
+          when jsonb_typeof(transaction_row.payload -> 'conversion_triggers') = 'array' then
+            case when jsonb_array_length(transaction_row.payload -> 'conversion_triggers') = 1 then
+              transaction_row.payload #> '{conversion_triggers,0,conversion_right,conversion_mechanism,conversion_valuation_cap}'
+            end
+        end;
         if transaction_row.object_type <> 'TX_CONVERTIBLE_ISSUANCE'
+          or jsonb_typeof(ledger_money -> 'currency') is distinct from 'string'
+          or jsonb_typeof(ledger_money -> 'amount') is distinct from 'string'
+          or ledger_money is distinct from
+            jsonb_build_object('currency', ledger_money -> 'currency', 'amount', ledger_money -> 'amount')
+          or (ledger_money ->> 'currency') collate "C" !~ '^[A-Z]{3}$'
+          or (ledger_money ->> 'amount') collate "C" !~ '^[+-]?[0-9]{1,64}([.][0-9]{1,64})?$'
           or jsonb_typeof(submitted_version -> 5) is distinct from 'array'
           or exists (
             select 1 from public.equity_postings as j
@@ -255,16 +271,18 @@ begin
           ) then
           raise exception 'Sweep finding unavailable' using errcode = 'P0002';
         end if;
+        -- Require the full current review manifest and a nonempty ordered
+        -- subset of its affirmative decisions on this exact instrument version.
         select coalesce(jsonb_agg(d.id order by d.proposal_index), '[]'::jsonb),
           jsonb_agg(d.id order by d.proposal_index) filter (
             where d.action in ('confirm', 'correct') and (submitted_version -> 5) @> jsonb_build_array(d.id)
           )
-        into review_ids, review_manifest
+        into review_ids, cited_review_ids
         from public.document_term_decisions as d
         where d.company_id = p_company_id and d.document_id = instrument_document
           and d.document_version_id = instrument_version;
         if review_ids is distinct from (p_fact -> 'review_decision_ids')
-          or review_manifest is null or review_manifest is distinct from (submitted_version -> 5) then
+          or cited_review_ids is null or cited_review_ids is distinct from (submitted_version -> 5) then
           raise exception 'Sweep finding unavailable' using errcode = 'P0002';
         end if;
         fact.proposed_next_step := 'Ask counsel to reconcile the reviewed instrument term with the posted transaction.';
@@ -274,7 +292,7 @@ begin
     fact.fact_version := jsonb_build_array(transaction_row.ledger_revision::text, transaction_row.position,
       case when detector_kind in ('signature_evidence_missing', 'instrument_term_mismatch') then instrument_document end,
       case when detector_kind in ('signature_evidence_missing', 'instrument_term_mismatch') then instrument_version end,
-      null::uuid, review_manifest);
+      null::uuid, cited_review_ids);
     fact.severity := case detector_kind when 'instrument_term_mismatch' then 'high' else 'medium' end;
   end if;
 
@@ -298,20 +316,25 @@ declare
   fact opencharter_private.verified_sweep_finding;
   disposition text;
   current_fact_version jsonb;
+  current_deadline date;
 begin
   fact := opencharter_private.verify_sweep_finding(p_company_id, p_run_id, p_job_id, p_lease_token, p_fact);
-  select case when f.dismissed_at is null then 'duplicate' else 'dismissed' end, v.fact_version
-  into disposition, current_fact_version
+  select case when f.dismissed_at is null then 'duplicate' else 'dismissed' end, v.fact_version, v.deadline
+  into disposition, current_fact_version, current_deadline
   from opencharter_private.agent_findings as f
   join opencharter_private.agent_finding_versions as v
     on (v.company_id, v.finding_id, v.version) = (f.company_id, f.id, f.version)
   where f.company_id = p_company_id and f.workspace_scope = fact.workspace_scope
     and f.fact_key = fact.fact_key;
+  if not found then return 'new'; end if;
   if jsonb_typeof(current_fact_version -> 5) = 'array'
     and not ((fact.fact_version -> 5) @> (current_fact_version -> 5)) then
     raise exception 'Sweep finding unavailable' using errcode = 'P0002';
   end if;
-  if fact.fact_version is distinct from current_fact_version then return 'new'; end if;
+  if (case fact.workspace_scope when 'compliance' then fact.deadline is distinct from current_deadline
+    else fact.fact_version is distinct from current_fact_version end) then
+    return 'new';
+  end if;
   return disposition;
 end;
 $$;
@@ -326,7 +349,7 @@ as $$
   select jsonb_build_object('company_id', p_filing.company_id, 'run_id', p_filing.run_id,
     'job_id', p_filing.job_id, 'attempt', p_filing.attempt, 'filing_id', p_filing.id,
     'finding_id', p_filing.finding_id, 'version', p_filing.version, 'workspace', p_fact.workspace_scope,
-    'fact_key', p_fact.fact_key, 'fact_version', p_fact.fact_version, 'severity', p_filing.reported_severity);
+    'fact_key', p_fact.fact_key, 'fact_version', p_filing.source_fact_version, 'severity', p_filing.reported_severity);
 $$;
 
 create function public.read_sweep_finding_receipt(
@@ -343,11 +366,10 @@ begin
   fact := opencharter_private.verify_sweep_finding(p_company_id, p_run_id, p_job_id, p_lease_token, p_fact);
   select x.* into filing from opencharter_private.agent_finding_filings as x
   join opencharter_private.agent_findings as f on (f.company_id, f.id) = (x.company_id, x.finding_id)
-  join opencharter_private.agent_finding_versions as v
-    on (v.company_id, v.finding_id, v.version) = (x.company_id, x.finding_id, x.version)
   where x.company_id = p_company_id and x.run_id = p_run_id and x.job_id = p_job_id and x.attempt = fact.attempt
     and x.id = p_filing_id and x.reported_severity = fact.severity
-    and f.workspace_scope = fact.workspace_scope and f.fact_key = fact.fact_key and v.fact_version = fact.fact_version;
+    and f.workspace_scope = fact.workspace_scope and f.fact_key = fact.fact_key
+    and x.source_fact_version = fact.fact_version;
   if not found then return null; end if;
   return opencharter_private.sweep_finding_receipt(filing, fact);
 end;
@@ -363,7 +385,7 @@ as $$
 declare
   fact opencharter_private.verified_sweep_finding;
   head opencharter_private.agent_findings;
-  previous_version jsonb;
+  previous_fact opencharter_private.agent_finding_versions;
   filing opencharter_private.agent_finding_filings;
   receipt jsonb;
   recorded_at timestamptz;
@@ -381,8 +403,10 @@ begin
   end if;
 
   insert into opencharter_private.agent_findings (
-    company_id, workspace_scope, source_id, fact_key, version, severity, last_detected_at
-  ) values (p_company_id, fact.workspace_scope, fact.source_id, fact.fact_key, 1, fact.severity, clock_timestamp())
+    company_id, workspace_scope, source_id, fact_key, version, source_fact_version, severity, last_detected_at
+  ) values (
+    p_company_id, fact.workspace_scope, fact.source_id, fact.fact_key, 1, fact.fact_version, fact.severity, clock_timestamp()
+  )
   on conflict (company_id, workspace_scope, fact_key) do nothing;
 
   select f.* into strict head from opencharter_private.agent_findings as f
@@ -391,17 +415,22 @@ begin
   perform opencharter_private.lock_agent_job_lease(p_company_id, p_run_id, p_job_id, p_lease_token);
   recorded_at := clock_timestamp();
 
-  select v.fact_version into previous_version from opencharter_private.agent_finding_versions as v
+  select v.* into previous_fact from opencharter_private.agent_finding_versions as v
   where (v.company_id, v.finding_id, v.version) = (head.company_id, head.id, head.version);
-  material_change := not found or previous_version is distinct from fact.fact_version;
+  -- Only the civil date is material for the same open manual occurrence.
+  -- The exact detector version remains on the head and every filing receipt.
+  material_change := not found or case fact.workspace_scope
+    when 'compliance' then previous_fact.deadline is distinct from fact.deadline
+    else previous_fact.fact_version is distinct from fact.fact_version
+  end;
   -- Affirmative decisions for one instrument version are immutable. An older
   -- subset cannot supersede a material version already filed for the same term.
-  if material_change and jsonb_typeof(previous_version -> 5) = 'array'
-    and not ((fact.fact_version -> 5) @> (previous_version -> 5)) then
+  if material_change and jsonb_typeof(previous_fact.fact_version -> 5) = 'array'
+    and not ((fact.fact_version -> 5) @> (previous_fact.fact_version -> 5)) then
     raise exception 'Sweep finding unavailable' using errcode = 'P0002';
   end if;
   if material_change then
-    if previous_version is not null then head.version := head.version + 1; end if;
+    if previous_fact.version is not null then head.version := head.version + 1; end if;
     insert into opencharter_private.agent_finding_versions (
       company_id, finding_id, version, fact_version, deadline, proposed_next_step, recorded_at
     ) values (
@@ -410,7 +439,8 @@ begin
   end if;
 
   update opencharter_private.agent_findings as f
-  set version = head.version, severity = case when material_change or fact.severity = 'high'
+  set version = head.version, source_fact_version = fact.fact_version,
+    severity = case when material_change or fact.severity = 'high'
       then fact.severity else f.severity end,
     last_detected_at = recorded_at,
     dismissed_at = case when not material_change then f.dismissed_at end,
@@ -418,9 +448,10 @@ begin
   where (f.company_id, f.id) = (head.company_id, head.id);
 
   insert into opencharter_private.agent_finding_filings (
-    company_id, id, run_id, job_id, attempt, finding_id, version, reported_severity, recorded_at
+    company_id, id, run_id, job_id, attempt, finding_id, version, source_fact_version, reported_severity, recorded_at
   ) values (
-    head.company_id, p_filing_id, p_run_id, p_job_id, fact.attempt, head.id, head.version, fact.severity, recorded_at
+    head.company_id, p_filing_id, p_run_id, p_job_id, fact.attempt, head.id, head.version,
+    fact.fact_version, fact.severity, recorded_at
   ) on conflict (company_id, id) do nothing returning * into filing;
   if not found then raise exception 'Sweep finding unavailable' using errcode = 'P0002'; end if;
 

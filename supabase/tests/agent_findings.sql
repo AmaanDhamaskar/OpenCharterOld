@@ -72,6 +72,18 @@ returns jsonb language sql as $$
     'fact_version', jsonb_build_array(row_revision, 1, document_id, version_id, null::uuid, null::uuid));
 $$;
 
+create function pg_temp.finding_term(
+  tenant uuid, source_id uuid, term_field text, row_revision text, ledger_revision text,
+  document_id uuid, version_id uuid, review_ids jsonb, citation_ids jsonb
+)
+returns jsonb language sql as $$
+  select pg_temp.finding_integrity(tenant, source_id, 'instrument_term_mismatch',
+    row_revision, ledger_revision, document_id, version_id)
+    || jsonb_build_object('fact_key', concat_ws(':', 'equity', tenant, source_id, 'instrument_term_mismatch', term_field),
+      'term_field', term_field, 'review_decision_ids', review_ids,
+      'fact_version', jsonb_build_array(row_revision, 1, document_id, version_id, null::uuid, citation_ids));
+$$;
+
 do $$
 declare
   home uuid := gen_random_uuid();
@@ -81,10 +93,14 @@ declare
   doc uuid := gen_random_uuid();
   doc_v1 uuid := gen_random_uuid();
   doc_v2 uuid := gen_random_uuid();
+  cap_doc uuid := gen_random_uuid();
+  cap_version uuid := gen_random_uuid();
+  cap_term_receipt uuid := gen_random_uuid();
   close_doc uuid := gen_random_uuid();
   close_version uuid := gen_random_uuid();
   term_receipt uuid := gen_random_uuid();
   extra_term_receipt uuid := gen_random_uuid();
+  dismissed_term_receipt uuid := gen_random_uuid();
   claims text := jsonb_build_object(
     'sub', admin_actor, 'session_id', admin_session, 'role', 'authenticated', 'is_anonymous', false
   )::text;
@@ -99,20 +115,24 @@ declare
   equity_token uuid;
   compliance_token uuid;
   transaction_id uuid;
+  cap_transaction_id uuid;
   obligation uuid;
   other_obligation uuid;
   foreign_obligation uuid;
   deadline jsonb;
   overdue jsonb;
+  title_change jsonb;
   changed jsonb;
   missing jsonb;
   signature jsonb;
   terms jsonb;
   newer_terms jsonb;
+  cap_terms jsonb;
   receipt jsonb;
   replay jsonb;
   filing_id uuid := gen_random_uuid();
   second_id uuid := gen_random_uuid();
+  title_filing_id uuid := gen_random_uuid();
   changed_filing_id uuid := gen_random_uuid();
   stable_id uuid;
   sql_role text;
@@ -140,20 +160,35 @@ begin
   perform public.create_vault_document(home, admin_actor, doc, doc_v1, 'Fictional instrument',
     'equity', 'equity', false, 'application/pdf', 0, repeat('0', 64), payload);
   perform public.claim_document_extraction_job(home);
-  perform public.complete_document_extraction_job(home, doc, doc_v1, 1, 'text', 1, 2, envelope, envelope, null);
+  perform public.complete_document_extraction_job(home, doc, doc_v1, 1, 'text', 1, 3, envelope, envelope, null);
   perform public.record_document_term_decision(home, admin_actor, doc, doc_v1, term_receipt, 0, 'confirm', envelope);
+  perform public.create_vault_document(home, admin_actor, cap_doc, cap_version, 'Fictional capped instrument',
+    'equity', 'equity', false, 'application/pdf', 0, repeat('0', 64), payload);
+  perform public.claim_document_extraction_job(home);
+  perform public.complete_document_extraction_job(home, cap_doc, cap_version, 1, 'text', 1, 1, envelope, envelope, null);
+  perform public.record_document_term_decision(home, admin_actor, cap_doc, cap_version, cap_term_receipt, 0, 'correct', envelope);
   perform public.create_vault_document(home, admin_actor, close_doc, close_version, 'Fictional closure evidence',
     'compliance', 'compliance', false, 'application/pdf', 0, repeat('0', 64), payload);
   reset role;
 
   perform pg_temp.finding_post(grant_row, 0,
     '[{"id":"fictional-convertible","object_type":"TX_CONVERTIBLE_ISSUANCE",
-       "investment_amount":{"amount":"10.00","currency":"USD"}}]',
+       "investment_amount":{"amount":"10.00","currency":"USD"},
+       "conversion_triggers":[{"conversion_right":{"conversion_mechanism":{"type":"SAFE_CONVERSION"}}}]}]',
     jsonb_build_array(jsonb_build_object('transaction_id', 'fictional-convertible', 'kind', 'instrument',
       'document_id', doc, 'document_version_id', doc_v1)));
   select o.id into strict transaction_id from public.ocf_objects as o
   where o.company_id = home and o.ocf_id = 'fictional-convertible';
-  perform pg_temp.finding_post(grant_row, 1, '[{"id":"fictional-newer-issuer","object_type":"ISSUER"}]');
+  perform pg_temp.finding_post(grant_row, 1,
+    '[{"id":"fictional-capped-convertible","object_type":"TX_CONVERTIBLE_ISSUANCE",
+       "investment_amount":{"amount":"5.00","currency":"USD"},
+       "conversion_triggers":[{"conversion_right":{"conversion_mechanism":{
+         "type":"SAFE_CONVERSION","conversion_valuation_cap":{"amount":"100.00","currency":"USD"}}}}]},
+      {"id":"fictional-newer-issuer","object_type":"ISSUER"}]',
+    jsonb_build_array(jsonb_build_object('transaction_id', 'fictional-capped-convertible', 'kind', 'instrument',
+      'document_id', cap_doc, 'document_version_id', cap_version)));
+  select o.id into strict cap_transaction_id from public.ocf_objects as o
+  where o.company_id = home and o.ocf_id = 'fictional-capped-convertible';
 
   set local role authenticated;
   obligation := (public.save_obligation(home, 'Fictional deadline', 'deadline', '2027-04-03', admin_actor,
@@ -243,15 +278,46 @@ begin
   perform pg_temp.finding_assert((select dismissed_by = admin_actor and severity = 'high'
     from opencharter_private.agent_findings where company_id = home and id = stable_id), 'dismissal remains stored');
   set local role authenticated;
-  perform public.save_obligation(home, 'Fictional deadline', 'deadline', '2027-04-09', admin_actor,
+  perform public.save_obligation(home, 'Fictional renamed deadline', 'deadline', '2027-04-03', admin_actor,
     'Fictional rule', 'Fictional source', '2027-01-01', null, obligation, 1);
   reset role;
   set local role service_role;
-  changed := pg_temp.finding_deadline(home, obligation, 2, '2027-04-09');
+  title_change := pg_temp.finding_deadline(home, obligation, 2, '2027-04-03');
+  perform pg_temp.finding_assert(public.check_sweep_finding(
+    home, compliance.run_id, compliance.job_id, compliance_token, title_change) = 'dismissed',
+    'title-only edit preserves dismissal in preview');
+  perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
+    home, compliance.run_id, compliance.job_id, compliance_token, deadline), 'P0002', 'stale title revision in preview');
+  perform pg_temp.finding_denied(format('select public.read_sweep_finding_receipt(%L,%L,%L,%L,%L,%L)',
+    home, compliance.run_id, compliance.job_id, compliance_token, deadline, filing_id), 'P0002', 'stale title revision in receipt');
+  perform pg_temp.finding_assert(public.read_sweep_finding_receipt(
+    home, compliance.run_id, compliance.job_id, compliance_token, title_change, filing_id) is null,
+    'current title revision cannot reuse the original receipt');
+  replay := public.file_sweep_finding(home, compliance.run_id, compliance.job_id, compliance_token,
+    title_change, title_filing_id);
+  perform pg_temp.finding_assert(replay->>'version' = '1' and replay->>'finding_id' = stable_id::text
+    and replay->'fact_version' = title_change->'fact_version'
+    and replay = public.read_sweep_finding_receipt(home, compliance.run_id, compliance.job_id,
+      compliance_token, title_change, title_filing_id), 'title-only filing retains material version with exact current receipt');
+  reset role;
+  perform pg_temp.finding_assert((select f.dismissed_by = admin_actor and f.dismissed_at is not null
+    and f.severity = 'high' and f.source_fact_version = title_change->'fact_version'
+    and v.fact_version = deadline->'fact_version'
+    from opencharter_private.agent_findings as f
+    join opencharter_private.agent_finding_versions as v
+      on (v.company_id, v.finding_id, v.version) = (f.company_id, f.id, f.version)
+    where f.company_id = home and f.id = stable_id), 'head advances source freshness while preserving dismissal and history');
+
+  set local role authenticated;
+  perform public.save_obligation(home, 'Fictional renamed deadline', 'deadline', '2027-04-09', admin_actor,
+    'Fictional rule', 'Fictional source', '2027-01-01', null, obligation, 2);
+  reset role;
+  set local role service_role;
+  changed := pg_temp.finding_deadline(home, obligation, 3, '2027-04-09');
   perform pg_temp.finding_denied(format('select public.file_sweep_finding(%L,%L,%L,%L,%L,%L)',
     home, compliance.run_id, compliance.job_id, compliance_token, deadline, gen_random_uuid()), 'P0002', 'obsolete backfill');
   perform pg_temp.finding_denied(format('select public.read_sweep_finding_receipt(%L,%L,%L,%L,%L,%L)',
-    home, compliance.run_id, compliance.job_id, compliance_token, deadline, filing_id), 'P0002', 'stale receipt source');
+    home, compliance.run_id, compliance.job_id, compliance_token, title_change, title_filing_id), 'P0002', 'stale receipt source');
   perform pg_temp.finding_assert(public.check_sweep_finding(
     home, compliance.run_id, compliance.job_id, compliance_token, changed) = 'new', 'material change is new');
   replay := public.file_sweep_finding(home, compliance.run_id, compliance.job_id, compliance_token,
@@ -263,16 +329,18 @@ begin
     from opencharter_private.agent_findings where company_id = home and id = stable_id)
     and (select array_agg(v.deadline order by v.version) = array[date '2027-04-03', date '2027-04-09']
       from opencharter_private.agent_finding_versions as v where v.company_id = home and v.finding_id = stable_id)
-    and (select count(*) = 3 from public.audit_log where company_id = home
-      and resource_id = stable_id and action = 'agent.finding.filed'),
-    'material history and exactly three audit receipts survive the reopen');
+    and (select count(*) = 4 from public.audit_log where company_id = home
+      and resource_id = stable_id and action = 'agent.finding.filed')
+    and (select details->>'material_change' = 'false' from public.audit_log where company_id = home
+      and resource_id = stable_id and action = 'agent.finding.filed' and details->>'filing_id' = title_filing_id::text),
+    'material history and all four audit receipts survive the reopen');
 
   missing := pg_temp.finding_integrity(home, transaction_id, 'corporate_consent_missing', '1', '2');
   signature := pg_temp.finding_integrity(home, transaction_id, 'signature_evidence_missing', '1', '2', doc, doc_v1);
-  terms := jsonb_build_object('workspace', 'equity', 'source_id', transaction_id, 'kind', 'instrument_term_mismatch',
-    'fact_key', concat_ws(':', 'equity', home, transaction_id, 'instrument_term_mismatch', 'amount'),
-    'term_field', 'amount', 'ledger_revision', '2', 'review_decision_ids', jsonb_build_array(term_receipt),
-    'fact_version', jsonb_build_array('1', 1, doc, doc_v1, null::uuid, jsonb_build_array(term_receipt)));
+  terms := pg_temp.finding_term(home, transaction_id, 'amount', '1', '2', doc, doc_v1,
+    jsonb_build_array(term_receipt), jsonb_build_array(term_receipt));
+  cap_terms := pg_temp.finding_term(home, cap_transaction_id, 'valuationCap', '2', '2', cap_doc, cap_version,
+    jsonb_build_array(cap_term_receipt), jsonb_build_array(cap_term_receipt));
   set local role service_role;
   perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
     home, equity.run_id, equity.job_id, equity_token, missing || '{"ledger_revision":"1"}'), 'P0002', 'stale ledger snapshot');
@@ -287,11 +355,38 @@ begin
   perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
     home, equity.run_id, equity.job_id, equity_token, terms || '{"review_decision_ids":[]}'),
     'P0002', 'review manifest must be complete');
+  perform pg_temp.finding_denied(format('select public.file_sweep_finding(%L,%L,%L,%L,%L,%L)',
+    home, equity.run_id, equity.job_id, equity_token,
+    pg_temp.finding_term(home, transaction_id, 'valuationCap', '1', '2', doc, doc_v1,
+      jsonb_build_array(term_receipt), jsonb_build_array(term_receipt)), gen_random_uuid()),
+    'P0002', 'a convertible without a recorded cap cannot file a cap mismatch');
+  perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
+    home, equity.run_id, equity.job_id, equity_token,
+    pg_temp.finding_term(home, transaction_id, 'amount', '1', '2', doc, doc_v1,
+      jsonb_build_array(term_receipt), jsonb_build_array(term_receipt, cap_term_receipt))),
+    'P0002', 'an affirmative decision from another instrument cannot be cited');
+  replay := public.file_sweep_finding(home, equity.run_id, equity.job_id, equity_token, cap_terms, gen_random_uuid());
+  perform pg_temp.finding_assert(replay->'fact_version' = cap_terms->'fact_version'
+    and replay->>'severity' = 'high', 'a single recorded cap supports the corrected-term receipt');
   replay := public.file_sweep_finding(home, equity.run_id, equity.job_id, equity_token, terms, gen_random_uuid());
   perform pg_temp.finding_assert(replay->>'severity' = 'high' and replay->>'version' = '1', 'exact affirmative term receipt');
   perform public.record_document_term_decision(home, admin_actor, doc, doc_v1, extra_term_receipt, 1, 'confirm', envelope);
-  newer_terms := terms || jsonb_build_object('review_decision_ids', jsonb_build_array(term_receipt, extra_term_receipt),
-    'fact_version', jsonb_build_array('1', 1, doc, doc_v1, null::uuid, jsonb_build_array(term_receipt, extra_term_receipt)));
+  perform public.record_document_term_decision(home, admin_actor, doc, doc_v1, dismissed_term_receipt, 2, 'dismiss', envelope);
+  newer_terms := pg_temp.finding_term(home, transaction_id, 'amount', '1', '2', doc, doc_v1,
+    jsonb_build_array(term_receipt, extra_term_receipt, dismissed_term_receipt),
+    jsonb_build_array(term_receipt, extra_term_receipt));
+  perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
+    home, equity.run_id, equity.job_id, equity_token,
+    newer_terms || jsonb_build_object('review_decision_ids', jsonb_build_array(extra_term_receipt, term_receipt, dismissed_term_receipt))),
+    'P0002', 'the complete review manifest must be in proposal-index order');
+  perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
+    home, equity.run_id, equity.job_id, equity_token,
+    jsonb_set(newer_terms, '{fact_version,5}', jsonb_build_array(extra_term_receipt, term_receipt))),
+    'P0002', 'cited affirmative decisions must be in proposal-index order');
+  perform pg_temp.finding_denied(format('select public.file_sweep_finding(%L,%L,%L,%L,%L,%L)',
+    home, equity.run_id, equity.job_id, equity_token,
+    jsonb_set(newer_terms, '{fact_version,5}', jsonb_build_array(term_receipt, extra_term_receipt, dismissed_term_receipt)),
+    gen_random_uuid()), 'P0002', 'a dismissal belongs to the manifest and cannot be cited as affirmative');
   perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
     home, equity.run_id, equity.job_id, equity_token, terms), 'P0002', 'stale term manifest after review changes');
   replay := public.file_sweep_finding(home, equity.run_id, equity.job_id, equity_token, newer_terms, gen_random_uuid());
@@ -434,12 +529,12 @@ begin
     'filing leaves the underlying occurrence and approval state untouched');
   begin
     set local role authenticated;
-    perform public.close_obligation(home, obligation, 2, close_doc, close_version);
+    perform public.close_obligation(home, obligation, 3, close_doc, close_version);
     reset role;
     set local role service_role;
     perform pg_temp.finding_denied(format('select public.check_sweep_finding(%L,%L,%L,%L,%L)',
       home, compliance.run_id, compliance.job_id, compliance_token,
-      pg_temp.finding_deadline(home, obligation, 3, '2027-04-09')), 'P0002', 'completed occurrence cannot be filed');
+      pg_temp.finding_deadline(home, obligation, 4, '2027-04-09')), 'P0002', 'completed occurrence cannot be filed');
     reset role;
     raise sqlstate 'OC032';
   exception when sqlstate 'OC032' then null;

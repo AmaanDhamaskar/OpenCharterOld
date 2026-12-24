@@ -2,7 +2,8 @@
 
 Migration 04800 gives the scheduled Equity and Compliance sweeps a private finding store.
 A finding is scoped by company, workspace and the detector's stable fact key. Its current
-version points to material history. Each filing has an independently readable receipt.
+version points to material history and its source version records the latest verified
+detector fact version. Each filing has an independently readable receipt.
 Table access is revoked for the service role and every human role, including invited guests.
 The three operations below are available to the worker through its private service client.
 
@@ -18,7 +19,7 @@ All three operations take `p_company_id`, `p_run_id`, `p_job_id`, `p_lease_token
 
 Preview is advisory. Filing independently verifies the source and serializes with the
 finding head. The receipt identifies the company, run, job, attempt, filing and finding,
-and includes the workspace, exact fact key, material fact version, finding version and
+and includes the workspace, exact fact key, submitted detector fact version, material finding version and
 reported severity. A rolled-back filing has no independently readable receipt.
 Once the lease expires or its authority changes, all three operations fail closed.
 The receipt lookup also revalidates source eligibility and the submitted version.
@@ -43,9 +44,16 @@ text remains in its originating record and follows its access rules.
   Claims about a missing link use the original approved posting evidence.
 - A term mismatch additionally supplies the detector's `term_field` and
   `review_decision_ids`, the full array of decision IDs in proposal-index order from
-  the audited review response, including dismissals. Storage checks all cited decision
-  IDs against current affirmative decisions on the exact eligible version. The
-  deterministic detector verifies the reviewed terms and their source spans.
+  the audited review response, including dismissals. SQL checks the clear ledger data
+  for a supported convertible issuance field. It accepts an investment amount or a
+  valuation cap on a single conversion trigger, with the same money shape as T33.
+  SQL verifies the complete current review manifest and the ordered set of cited
+  affirmative decisions on the exact eligible instrument version.
+- The proposal fields, reviewed values and source quotes are encrypted. Before
+  previewing or filing, the trusted worker must use [T95](tasks/M3/M3-T95-finding-coordinates.md)
+  to rerun the deterministic detector on current audited inputs and derive the exact
+  field and citation IDs from that result. T35 and T37 require that verification,
+  including during graph recovery.
 - Signature evidence is limited to `signature_evidence_missing` in M3. Filing an
   `instrument_unsigned` fact requires authoritative signing evidence from a later
   milestone. Unavailable instruments can be reported through their ledger row without
@@ -62,13 +70,20 @@ that metadata becomes available.
 
 ## Dismissals and history
 
-An equivalent filing reuses both the finding and its current version. Its dismissal
-survives reruns and severity changes. A different verified material fact advances the
-same finding to a new version and clears the active dismissal. Historical source
-versions cannot replace current material. The filing history and audit rows identify
-each accepted submission and its material version. T89 uses the tenant-scoped finding
-head and exact material version for human reads and dismissal. T90 covers multi-session
-serialization.
+An equivalent filing reuses the finding and its material version. Its dismissal
+survives reruns and severity changes. For the same open manual occurrence, the civil
+deadline determines material identity. A title edit changes the exact T34 revision
+and preserves the dismissal. A changed deadline advances the finding version and
+clears the active dismissal.
+
+Filing stores the exact detector version in `source_fact_version` on the head and in
+each receipt row. The material history retains the detector version that created
+each material version. File verified duplicates and dismissed facts when refreshing
+source freshness or severity. Preview does not write. T89 uses the head's latest
+`source_fact_version` for current source checks and the exact finding version for
+dismissal. A stale revision cannot be filed or read through receipt lookup, and the
+current revision cannot verify a receipt bound to a previous revision. T90 covers
+multi-session serialization.
 
 No new dependencies or environment variables are required. OpenCharter code is
 AGPL-3.0-or-later. The implementation uses the existing PostgreSQL and Supabase
