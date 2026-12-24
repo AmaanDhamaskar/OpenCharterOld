@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T100-approval-snapshot |
 | Base | milestone/M3 |
 | Depends on | T14, T76, T89 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T44 review exposed missing authoritative evidence after proposals leave the pending list. Run after 04810 and before T55. Unblocks T44 fix 1.
+
+- in_progress — Migration 04820. Address the T44 review gap through a new immutable proposal and outcome projection with exact eligible edited evidence. Keep current T76 access rules.
