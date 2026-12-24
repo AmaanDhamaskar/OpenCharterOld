@@ -28,6 +28,8 @@ Unrelated modules, applied migrations, other tasks, reviews and the build ledger
 
 ## Acceptance criteria
 
+- [ ] Preserve every stored title accepted by the T24 vault search schema without trimming. Keep NUL exclusion, well-formed Unicode, nonempty text and the 255-code-point limit. Exercise the M1-T35 U+00A0 case through real T24 output, projection, encoding and decoding in both answers and record drafts. Retain rejection tests for invalid titles and verify original and reviewed evidence stay aligned.
+- [ ] Compare the other citation text fields with their actual producer validators for whitespace and Unicode compatibility. Retain each field’s domain checks and prior regressions, including visible corrections, review uniqueness and exact bounds. Do not change producers, storage or grants.
 - [ ] Project trusted T24 citations for answers and record drafts into one strict wire format using document ID, version ID, title, page, exact UTF-16 start and end, quote and applicable review fields. Keep occurrence internal to T24 and reject any occurrence field on the wire. Never infer counts from partial pages. Remove the unnecessary counting implementation and tests specific to that implementation. Document projection and live reauthorization on navigation.
 - [ ] Exercise real T24 output, including the aa gap with both valid counts 2 and 4, the ab gap, overlapping and adjacent UTF-16 spans and sparse pages. Prove valid projections stream correctly, and reject injected counts including impossible 3 or 4 in both answers and drafts. Preserve identity, quote consistency, all prior size, order and permission checks and the ledger regressions. No T24 or access changes.
 - [ ] Match T23 ledger identity and ordering. Require unique OCF IDs, row IDs and revision and position pairs, ascending by numeric revision then position. Allow gaps due to cutoff filters. Test rejection and valid gaps for answer and draft frames, including streaming, while preserving all prior regressions.
@@ -93,3 +95,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at f0c2935. Hosted run 51510467099 passed. Independent review assigned. Round 8 checks reviewed term identity and corrections in answers and drafts.
 
 - changes_requested — Round 8 on PR #276. The wire rejects a stored U+00A0 title confirmed valid in M1-T35.
+
+- changes_requested — Task rewritten after round 8 under protocol §4.5. I reviewed PR #276 at f0c2935, the vault schema and M1-T35’s database probe. JavaScript trim erases a nonbreaking space and cannot represent the database collation. Use the producer schema for stored titles and preserve the stricter correction rules. Rewrite queued for the next free executor.
