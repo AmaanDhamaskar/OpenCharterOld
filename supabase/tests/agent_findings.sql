@@ -145,6 +145,7 @@ declare
   missing jsonb;
   signature jsonb;
   terms jsonb;
+  refreshed_terms jsonb;
   newer_terms jsonb;
   cap_terms jsonb;
   receipt jsonb;
@@ -152,6 +153,9 @@ declare
   filing_id uuid := gen_random_uuid();
   second_id uuid := gen_random_uuid();
   title_filing_id uuid := gen_random_uuid();
+  term_filing_id uuid := gen_random_uuid();
+  legacy_term_filing_id uuid := gen_random_uuid();
+  refreshed_term_filing_id uuid := gen_random_uuid();
   changed_filing_id uuid := gen_random_uuid();
   stable_id uuid;
   sql_role text;
@@ -165,6 +169,7 @@ declare
   away_grant public.memberships;
   persona_grant public.memberships;
   dismissal jsonb;
+  term_dismissal jsonb;
   consent_id uuid;
   signature_id uuid;
   term_id uuid;
@@ -335,15 +340,38 @@ begin
   end;
 
   dismissal := pg_temp.dismiss_finding(grant_row, 'compliance', stable_id, 1);
+  reset role;
+  persona := gen_random_uuid();
+  persona_session := gen_random_uuid();
+  insert into auth.users (id, email, email_confirmed_at, is_anonymous)
+  values (persona, persona::text || '@example.test', now(), false);
+  insert into auth.sessions (id, user_id) values (persona_session, persona);
+  insert into public.memberships (company_id, user_id, role)
+  values (home, persona, 'admin') returning * into persona_grant;
+
+  perform set_config('request.jwt.claims', jsonb_build_object(
+    'sub', persona, 'session_id', persona_session, 'role', 'authenticated', 'is_anonymous', false
+  )::text, true);
+  set local role authenticated;
+  perform pg_temp.finding_assert(pg_temp.finding_page(persona_grant, 'compliance') = '{}'::uuid[],
+    'second admin has a live grant in the same workspace');
+  perform pg_temp.finding_denied(format('select pg_temp.dismiss_finding(%L,%L,%L,1)',
+    persona_grant, 'compliance', stable_id), 'P0002', 'second admin cannot claim the existing dismissal');
+  reset role;
+
+  perform set_config('request.jwt.claims', claims, true);
+  set local role authenticated;
   perform pg_temp.finding_assert(dismissal->>'finding_id' = stable_id::text
     and dismissal->>'version' = '1' and dismissal->>'dismissed_by' = admin_actor::text
     and dismissal = pg_temp.dismiss_finding(grant_row, 'compliance', stable_id, 1)
     and pg_temp.finding_page(grant_row, 'compliance') = '{}'::uuid[],
-    'exact dismissal hides finding and same actor retry returns the original outcome');
-  perform pg_temp.finding_assert((select count(*) = 1 from public.audit_log as a
-    where a.company_id = home and a.resource_id = stable_id and a.action = 'agent.finding.dismissed'
-      and a.details = '{"workspace":"compliance","version":1}'::jsonb and a.created_by = admin_actor
-      and a.created_at = (dismissal->>'dismissed_at')::timestamptz), 'dismissal audit is exact and written once');
+    'original actor still receives the exact receipt');
+  perform pg_temp.finding_assert((select count(*) = 1 and bool_and(
+      a.details = '{"workspace":"compliance","version":1}'::jsonb and a.created_by = admin_actor
+      and a.created_at = (dismissal->>'dismissed_at')::timestamptz)
+    from public.audit_log as a
+    where a.company_id = home and a.resource_id = stable_id and a.action = 'agent.finding.dismissed'),
+    'the original dismissal audit is exact and written once');
   reset role;
   set local role service_role;
   perform pg_temp.finding_assert(public.check_sweep_finding(
@@ -462,7 +490,7 @@ begin
   cap_id := (replay->>'finding_id')::uuid;
   perform pg_temp.finding_assert(replay->'fact_version' = cap_terms->'fact_version'
     and replay->>'severity' = 'high', 'a single recorded cap supports the corrected-term receipt');
-  replay := public.file_sweep_finding(home, equity.run_id, equity.job_id, equity_token, terms, gen_random_uuid());
+  replay := public.file_sweep_finding(home, equity.run_id, equity.job_id, equity_token, terms, term_filing_id);
   perform pg_temp.finding_assert(replay->>'severity' = 'high' and replay->>'version' = '1', 'exact affirmative term receipt');
   term_id := (replay->>'finding_id')::uuid;
   reset role;
@@ -487,17 +515,81 @@ begin
   perform pg_temp.finding_denied(format('select public.read_vault_document_version(%L,%L,%L,%L,%L)',
     home, admin_actor, doc, doc_v1, 'view'), '42501', 'finding access does not grant content reads');
   reset role;
+
+  begin
+    -- A head and receipt filed before 04810 lack a verified full manifest.
+    update opencharter_private.agent_findings set review_decision_ids = null
+    where company_id = home and id = term_id;
+    insert into opencharter_private.agent_finding_filings (
+      company_id, id, run_id, job_id, attempt, finding_id, version, source_fact_version, reported_severity, recorded_at
+    )
+    select company_id, legacy_term_filing_id, run_id, job_id, attempt, finding_id, version,
+      source_fact_version, reported_severity, recorded_at
+    from opencharter_private.agent_finding_filings where company_id = home and id = term_filing_id;
+    set local role service_role;
+    perform pg_temp.finding_assert(public.read_sweep_finding_receipt(
+      home, equity.run_id, equity.job_id, equity_token, terms, legacy_term_filing_id) is null,
+      'legacy term receipt cannot prove the complete manifest');
+    reset role;
+    set local role authenticated;
+    perform pg_temp.finding_assert(pg_temp.finding_page(grant_row, 'equity') = array_remove(equity_ids, term_id),
+      'term finding without a verified manifest is hidden');
+    perform pg_temp.finding_denied(format('select pg_temp.dismiss_finding(%L,%L,%L,1)',
+      grant_row, 'equity', term_id), 'P0002', 'term finding without a verified manifest cannot be dismissed');
+    reset role;
+    raise sqlstate 'OC032';
+  exception when sqlstate 'OC032' then null;
+  end;
+
+  -- Represent a filing made before the clock was corrected backward.
+  update opencharter_private.agent_findings set last_detected_at = clock_timestamp() + interval '1 day'
+  where company_id = home and id = term_id;
   set local role service_role;
-  perform public.record_document_term_decision(home, admin_actor, doc, doc_v1, extra_term_receipt, 1, 'confirm', envelope);
   perform public.record_document_term_decision(home, admin_actor, doc, doc_v1, dismissed_term_receipt, 2, 'dismiss', envelope);
   reset role;
+  perform pg_temp.finding_assert(exists (
+    select 1 from public.document_term_decisions as d
+    join opencharter_private.agent_findings as f on f.company_id = d.company_id
+    where d.company_id = home and d.id = dismissed_term_receipt and f.id = term_id
+      and d.created_at <= f.last_detected_at
+  ), 'new decision has no timestamp later than filing');
   set local role authenticated;
   perform pg_temp.finding_assert(pg_temp.finding_page(grant_row, 'equity') = array_remove(equity_ids, term_id),
-    'new review manifest withdraws only the stale term finding');
+    'a changed manifest with an earlier timestamp withdraws only the stale term finding');
   perform pg_temp.finding_denied(format('select pg_temp.dismiss_finding(%L,%L,%L,1)',
-    grant_row, 'equity', term_id), 'P0002', 'updated review cannot be dismissed from stale finding');
+    grant_row, 'equity', term_id), 'P0002', 'a current material version cannot dismiss a stale manifest');
+  reset role;
+
+  refreshed_terms := terms || jsonb_build_object('review_decision_ids', jsonb_build_array(term_receipt, dismissed_term_receipt));
+  set local role service_role;
+  perform pg_temp.finding_assert(public.check_sweep_finding(
+    home, equity.run_id, equity.job_id, equity_token, refreshed_terms) = 'duplicate',
+    'a review dismissal changes freshness while preserving material identity');
+  perform pg_temp.finding_assert(public.read_sweep_finding_receipt(
+    home, equity.run_id, equity.job_id, equity_token, refreshed_terms, term_filing_id) is null,
+    'the refreshed manifest cannot verify a receipt for the previous manifest');
+  replay := public.file_sweep_finding(home, equity.run_id, equity.job_id, equity_token,
+    refreshed_terms, refreshed_term_filing_id);
+  perform pg_temp.finding_assert(replay->>'version' = '1' and replay->>'finding_id' = term_id::text
+    and replay = public.read_sweep_finding_receipt(home, equity.run_id, equity.job_id, equity_token,
+      refreshed_terms, refreshed_term_filing_id), 'fresh manifest restores the same material version');
+  reset role;
+  set local role authenticated;
+  perform pg_temp.finding_assert(pg_temp.finding_page(grant_row, 'equity') = equity_ids,
+    'freshness-only filing restores page eligibility');
+  term_dismissal := pg_temp.dismiss_finding(grant_row, 'equity', term_id, 1);
   reset role;
   set local role service_role;
+  perform public.file_sweep_finding(home, equity.run_id, equity.job_id, equity_token, refreshed_terms, gen_random_uuid());
+  reset role;
+  set local role authenticated;
+  perform pg_temp.finding_assert(pg_temp.finding_page(grant_row, 'equity') = array_remove(equity_ids, term_id)
+    and pg_temp.dismiss_finding(grant_row, 'equity', term_id, 1) = term_dismissal,
+    'equivalent term filing preserves the dismissal and its receipt');
+  reset role;
+
+  set local role service_role;
+  perform public.record_document_term_decision(home, admin_actor, doc, doc_v1, extra_term_receipt, 1, 'confirm', envelope);
   newer_terms := pg_temp.finding_term(home, transaction_id, 'amount', '1', '2', doc, doc_v1,
     jsonb_build_array(term_receipt, extra_term_receipt, dismissed_term_receipt),
     jsonb_build_array(term_receipt, extra_term_receipt));
@@ -521,6 +613,12 @@ begin
     home, equity.run_id, equity.job_id, equity_token, terms ||
       jsonb_build_object('review_decision_ids', newer_terms->'review_decision_ids'), gen_random_uuid()),
     'P0002', 'old citation subset cannot overwrite newer material');
+  reset role;
+  set local role authenticated;
+  perform pg_temp.finding_assert(pg_temp.finding_page(grant_row, 'equity') = equity_ids,
+    'changed citations reopen the dismissed term finding');
+  perform pg_temp.finding_denied(format('select pg_temp.dismiss_finding(%L,%L,%L,1)',
+    grant_row, 'equity', term_id), 'P0002', 'the old dismissal cannot apply to changed citations');
   reset role;
 
   -- An attached document target must be a current, approved link for this transaction.

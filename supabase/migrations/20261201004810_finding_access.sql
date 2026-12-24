@@ -1,3 +1,127 @@
+-- Older term filings lack a verified full manifest. A new filing ID is needed
+-- to refresh the finding. Legacy receipts cannot prove the complete manifest.
+alter table opencharter_private.agent_findings
+  add column review_decision_ids jsonb check (jsonb_typeof(review_decision_ids) = 'array');
+alter table opencharter_private.agent_finding_filings
+  add column review_decision_ids jsonb check (jsonb_typeof(review_decision_ids) = 'array');
+
+create or replace function public.read_sweep_finding_receipt(
+  p_company_id uuid, p_run_id uuid, p_job_id uuid, p_lease_token uuid, p_fact jsonb, p_filing_id uuid
+)
+returns jsonb
+language plpgsql security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  fact opencharter_private.verified_sweep_finding;
+  filing opencharter_private.agent_finding_filings;
+begin
+  fact := opencharter_private.verify_sweep_finding(p_company_id, p_run_id, p_job_id, p_lease_token, p_fact);
+  select x.* into filing from opencharter_private.agent_finding_filings as x
+  join opencharter_private.agent_findings as f on (f.company_id, f.id) = (x.company_id, x.finding_id)
+  where x.company_id = p_company_id and x.run_id = p_run_id and x.job_id = p_job_id and x.attempt = fact.attempt
+    and x.id = p_filing_id and x.reported_severity = fact.severity
+    and f.workspace_scope = fact.workspace_scope and f.fact_key = fact.fact_key
+    and x.source_fact_version = fact.fact_version
+    and x.review_decision_ids is not distinct from (p_fact -> 'review_decision_ids');
+  if not found then return null; end if;
+  return opencharter_private.sweep_finding_receipt(filing, fact);
+end;
+$$;
+
+create or replace function public.file_sweep_finding(
+  p_company_id uuid, p_run_id uuid, p_job_id uuid, p_lease_token uuid, p_fact jsonb, p_filing_id uuid
+)
+returns jsonb
+language plpgsql security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  fact opencharter_private.verified_sweep_finding;
+  head opencharter_private.agent_findings;
+  previous_fact opencharter_private.agent_finding_versions;
+  filing opencharter_private.agent_finding_filings;
+  receipt jsonb;
+  recorded_at timestamptz;
+  material_change boolean;
+begin
+  fact := opencharter_private.verify_sweep_finding(p_company_id, p_run_id, p_job_id, p_lease_token, p_fact);
+  if p_filing_id is null then raise exception 'Invalid sweep finding filing' using errcode = '22023'; end if;
+
+  select x.* into filing from opencharter_private.agent_finding_filings as x
+  where x.company_id = p_company_id and x.id = p_filing_id;
+  if found then
+    receipt := public.read_sweep_finding_receipt(p_company_id, p_run_id, p_job_id, p_lease_token, p_fact, p_filing_id);
+    if receipt is null then raise exception 'Sweep finding unavailable' using errcode = 'P0002'; end if;
+    return receipt;
+  end if;
+
+  insert into opencharter_private.agent_findings (
+    company_id, workspace_scope, source_id, fact_key, version, source_fact_version, severity, last_detected_at
+  ) values (
+    p_company_id, fact.workspace_scope, fact.source_id, fact.fact_key, 1, fact.fact_version, fact.severity, clock_timestamp()
+  )
+  on conflict (company_id, workspace_scope, fact_key) do nothing;
+
+  select f.* into strict head from opencharter_private.agent_findings as f
+  where f.company_id = p_company_id and f.workspace_scope = fact.workspace_scope and f.fact_key = fact.fact_key
+  for no key update of f;
+  perform opencharter_private.lock_agent_job_lease(p_company_id, p_run_id, p_job_id, p_lease_token);
+  recorded_at := clock_timestamp();
+
+  select v.* into previous_fact from opencharter_private.agent_finding_versions as v
+  where (v.company_id, v.finding_id, v.version) = (head.company_id, head.id, head.version);
+  -- Only the civil date is material for the same open manual occurrence.
+  -- The exact detector version remains on the head and every filing receipt.
+  material_change := not found or case fact.workspace_scope
+    when 'compliance' then previous_fact.deadline is distinct from fact.deadline
+    else previous_fact.fact_version is distinct from fact.fact_version
+  end;
+  -- Affirmative decisions for one instrument version are immutable. An older
+  -- subset cannot supersede a material version already filed for the same term.
+  if material_change and jsonb_typeof(previous_fact.fact_version -> 5) = 'array'
+    and not ((fact.fact_version -> 5) @> (previous_fact.fact_version -> 5)) then
+    raise exception 'Sweep finding unavailable' using errcode = 'P0002';
+  end if;
+  if material_change then
+    if previous_fact.version is not null then head.version := head.version + 1; end if;
+    insert into opencharter_private.agent_finding_versions (
+      company_id, finding_id, version, fact_version, deadline, proposed_next_step, recorded_at
+    ) values (
+      head.company_id, head.id, head.version, fact.fact_version, fact.deadline, fact.proposed_next_step, recorded_at
+    );
+  end if;
+
+  -- T32 verified this complete manifest while holding the instrument document lock.
+  -- Keep it separate from the cited subset that determines material identity.
+  update opencharter_private.agent_findings as f
+  set version = head.version, source_fact_version = fact.fact_version,
+    review_decision_ids = p_fact -> 'review_decision_ids',
+    severity = case when material_change or fact.severity = 'high'
+      then fact.severity else f.severity end,
+    last_detected_at = recorded_at,
+    dismissed_at = case when not material_change then f.dismissed_at end,
+    dismissed_by = case when not material_change then f.dismissed_by end
+  where (f.company_id, f.id) = (head.company_id, head.id);
+
+  insert into opencharter_private.agent_finding_filings (
+    company_id, id, run_id, job_id, attempt, finding_id, version, source_fact_version,
+    review_decision_ids, reported_severity, recorded_at
+  ) values (
+    head.company_id, p_filing_id, p_run_id, p_job_id, fact.attempt, head.id, head.version,
+    fact.fact_version, p_fact -> 'review_decision_ids', fact.severity, recorded_at
+  ) on conflict (company_id, id) do nothing returning * into filing;
+  if not found then raise exception 'Sweep finding unavailable' using errcode = 'P0002'; end if;
+
+  insert into public.audit_log (company_id, action, resource_type, resource_id, details, created_by)
+  values (p_company_id, 'agent.finding.filed', 'agent_finding', head.id,
+    jsonb_build_object('filing_id', p_filing_id, 'run_id', p_run_id, 'version', head.version,
+      'material_change', material_change), fact.actor_id);
+  perform opencharter_private.lock_agent_job_lease(p_company_id, p_run_id, p_job_id, p_lease_token);
+  return opencharter_private.sweep_finding_receipt(filing, fact);
+end;
+$$;
+
 -- Only eligible, undismissed heads contribute to a page. The ID never moves
 -- within its workspace when a duplicate is filed or a material version changes.
 create index agent_findings_page_order
@@ -85,8 +209,6 @@ declare
   posting record;
   latest_version uuid;
   eligible_media boolean;
-  cited_reviews jsonb;
-  latest_review_at timestamptz;
 begin
   if p_head.workspace_scope = 'compliance' then
     return query
@@ -148,17 +270,15 @@ begin
   end if;
 
   if kind = 'instrument_term_mismatch' then
-    -- Reviews and filings serialize on the document. A later review means
-    -- T32 must verify the new manifest before the finding can be used again.
-    select max(d.created_at), jsonb_agg(d.id order by d.proposal_index) filter (
-      where d.action in ('confirm', 'correct') and (p_head.source_fact_version -> 5) @> jsonb_build_array(d.id)
-    )
-    into latest_review_at, cited_reviews
-    from public.document_term_decisions as d
-    where d.company_id = p_head.company_id and d.document_id = posting.instrument_id
-      and d.document_version_id = latest_version;
-    if latest_review_at > p_head.last_detected_at or cited_reviews is null
-      or cited_reviews is distinct from p_head.source_fact_version -> 5
+    -- The ordered manifest includes every decision, including dismissals.
+    -- Exact equality survives wall-clock changes and fails closed for old filings.
+    if p_head.review_decision_ids is null
+      or p_head.review_decision_ids is distinct from (
+        select jsonb_agg(d.id order by d.proposal_index)
+        from public.document_term_decisions as d
+        where d.company_id = p_head.company_id and d.document_id = posting.instrument_id
+          and d.document_version_id = latest_version
+      )
       or exists (
         select 1 from public.equity_postings as j
         join public.equity_proposals as p on p.company_id = j.company_id and p.id = j.request_id

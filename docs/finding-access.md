@@ -33,9 +33,15 @@ readers. [Vault access](vault-rpc.md)
 An edited or closed obligation can invalidate a finding. A title edit needs a
 verified rerun to refresh the source revision and retains the material version.
 An instrument citation requires the same current nonprivileged Equity document
-version and the existing sweep media allowlist. A new term review requires a
-fresh filing against the current review manifest. The page filters inaccessible
-findings before applying its limit and returns no total count.
+version and the existing sweep media allowlist. Term findings require an exact match
+between the current ordered review manifest and the manifest verified under the
+filing's document lock. The manifest includes review dismissals and applies
+independently of decision timestamps and the cited decisions that determine the
+material version. A new decision withdraws the finding until it is refiled. Term
+findings filed before migration 04810 need a new filing ID to establish freshness.
+Worker receipt lookup also requires the manifest recorded with that filing. The
+page filters inaccessible findings before applying its limit and returns no total
+count.
 
 ## Dismiss an exact version
 
