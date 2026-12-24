@@ -72,3 +72,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Task rewritten after round 3 under protocol §4.5. I read the graph and T27 invoker. Existing start and recover both deny this state. Reassign PR #306 at cde75ce with a narrow opt-in T27 path that preserves existing callers. T88 owns production wiring.
 
 - in_review — PR #306 at 8fa42ac. Hosted run 51583039925 passed. Independent review assigned. Round 4 checks recovery across final checkpoint commit before settlement using real T27, T28 and T78. T96 addresses two more five-second timeouts on this head.
+
+- in_review — APPROVE. Hosted run 51583039925 passed. Round 4 approved. Real T27 restart after final checkpoint under T78 verified without duplicate calls. Large results keep citations. T96 addresses the earlier installed export timeouts.
