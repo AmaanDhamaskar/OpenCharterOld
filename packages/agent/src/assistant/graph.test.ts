@@ -682,7 +682,8 @@ it.each([
         vi.stubEnv(flag, "true");
         return true;
       });
-    expect((await collect(graph, input, execution.run(recover))).at(-1)).toEqual({
+    const events = await collect(graph, input, execution.run(recover));
+    expect(events.at(-1)).toEqual({
       type: "final",
       result: { kind: "failure", code: "unavailable" },
     });
@@ -879,10 +880,7 @@ it("recovers a large vault result from authenticated history without another ski
     output: "answer",
   });
   const options = { createReaders: () => ({ vaultReaders: readers }) };
-  const { graph, execution, outputStore, verifyResult } = setup(
-    input,
-    options,
-  );
+  const { graph, execution, outputStore, verifyResult } = setup(input, options);
   execution.interruptAfterWrite("outcome");
   expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
     type: "final",
