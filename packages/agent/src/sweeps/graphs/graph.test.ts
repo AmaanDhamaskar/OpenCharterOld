@@ -13,7 +13,7 @@ import {
   scope,
   source,
 } from "../integrity/integrity.fixture.ts";
-import { sweepExplanationSchema } from "./explanation.ts";
+import { matchSweepWording, sweepExplanationSchema } from "./explanation.ts";
 import {
   createComplianceSweepGraph,
   createRecordIntegritySweepGraph,
@@ -180,6 +180,9 @@ it("files a Compliance finding without passing source prose to the model", async
     },
   ]);
   expect(f.explain).toHaveBeenCalledTimes(1);
+  expect(
+    matchSweepWording("compliance_deadlines", f.explain.mock.calls[0][0]),
+  ).toEqual(f.explain.mock.calls[0][0]);
   expect(JSON.stringify(f.explain.mock.calls)).not.toContain(injection);
   expect(f.file.mock.calls[0][0]).toMatchObject({
     workspace: "compliance",
@@ -226,6 +229,9 @@ it("uses fallback after budget denial and rejects injected model output", async 
     source_id: rowId,
     review_decision_ids: [id(20)],
   });
+  for (const [request] of f.explain.mock.calls) {
+    expect(matchSweepWording("record_integrity", request)).toEqual(request);
+  }
   const recorded = JSON.stringify([
     f.explain.mock.calls,
     f.file.mock.calls,
