@@ -383,6 +383,7 @@ Create each task from [the template](TEMPLATE.md) in its milestone folder using 
 | [M3-T84](M3/M3-T84-invocation-gateway.md) | Verify graph ownership through the disposable gateway | todo | `task/M3-T84-invocation-gateway` | 0 | T77 release and finish return no body. Confirm both the actual gateway response and durable state under T78 in the isolated stack. |
 | [M3-T85](M3/M3-T85-invocation-server-time.md) | Return PostgreSQL time with verified invocation ownership | changes_requested | `task/M3-T85-invocation-server-time` | 1 | Fix 1 assigned at 2eb752e. Exercise the post-verification expiry guard independently under rollback. Keep actual T77 checks and the production path intact. Avoid timing-sensitive sleeps. |
 | [M3-T86](M3/M3-T86-assistant-results.md) | Render cited answers, drafts and pending proposals | todo | `task/M3-T86-assistant-results` | 0 | Separate the final result views and citation controls from the T42 panel state, streaming and keyboard interactions. |
+| [M3-T87](M3/M3-T87-race-image-retry.md) | Bound retries for the isolated PostgreSQL race image | todo | `task/M3-T87-race-image-retry` | 0 | The image pull in the inbox step has interrupted hosted runs including T81 job 159308553854. Only retry transient setup failures, never a failed race assertion. |
 
 ## Local verification environment
 

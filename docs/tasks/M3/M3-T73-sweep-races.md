@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T73-sweep-races |
 | Base | milestone/M3 |
-| Depends on | T67, T72 |
+| Depends on | T67, T72, T87 |
 | Requirements | AG-3, AG-6, AG-9, AG-10 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Verify overlapping schedule and event transactions after both producers land.
+
+- todo — Also depends on M3-T87. Use the same verified local image and keep T87 preflight checks when adding the seventh race suite.
