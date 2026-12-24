@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #335 at 35e4f29. Hosted run 51644293835 passed. Independent review assigned. Verify all eight results, citations, compact layout, inert content, evidence gaps and explicit confirmation.
 
 - changes_requested — Round 1 on PR #335. The read-only pending view does not identify its obligation and pinned evidence version.
+
+- changes_requested — Fix 1 assigned at 35e4f29. Show authorized references as inert text in both views, preserve typed controls and add browser assertions. Improve ledger labels where feasible.
