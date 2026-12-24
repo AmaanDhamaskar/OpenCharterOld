@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T98-leased-journal |
 | Base | milestone/M3 |
 | Depends on | T17, T55, T60, T74, T78, T102 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #327. A direct append can exceed recovery capacity. Synchronous cleanup can cross the deadline before cancellation fires.
 
 - changes_requested — Fix 1 assigned at 6fb0ad1. Require capacity for every leased append, preserve exact retries and verify active ownership after cleanup with controlled-clock coverage.
+
+- in_review — PR #327 at 9e5f14a. Hosted run 51621155854 passed. Independent review assigned. Round 2 covers event and ciphertext capacity, sealed retries and monotonic checks including post-cleanup deadlines.
