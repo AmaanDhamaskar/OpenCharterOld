@@ -776,20 +776,18 @@ describe.each(["answer", "record_summary"] as const)(
         [1, 17, 23, "A🦉A🦉"],
         [17, 0, 3, "X🦉"],
       ]);
-      expect(read.answer.original.map(({ occurrence }) => occurrence)).toEqual(
-        [1, 1, 2, 4, 1],
-      );
+      const { original, reviewed } = read.answer;
+      const originalCounts = original.map(({ occurrence }) => occurrence);
+      expect(originalCounts).toEqual([1, 1, 2, 4, 1]);
       expect(vault.original).toEqual(
-        read.answer.original.map(({ occurrence, ...source }) => {
+        original.map(({ occurrence, ...source }) => {
           expect(occurrence).toBeGreaterThan(0);
           return source;
         }),
       );
-      expect(read.answer.reviewed.map(({ occurrence }) => occurrence)).toEqual(
-        [2, 4],
-      );
+      expect(reviewed.map(({ occurrence }) => occurrence)).toEqual([2, 4]);
       expect(vault.reviewed).toEqual(
-        read.answer.reviewed.map(({ occurrence, ...review }) => {
+        reviewed.map(({ occurrence, ...review }) => {
           expect(occurrence).toBeGreaterThan(0);
           return review;
         }),
