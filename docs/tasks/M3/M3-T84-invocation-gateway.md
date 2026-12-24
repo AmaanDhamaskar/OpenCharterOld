@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T84-invocation-gateway |
 | Base | milestone/M3 |
 | Depends on | T69, T75, T77, T78, T83 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #309 at 1842379. Hosted run 51564623543 passed. Independent review assigned. Verify disposable credentials, actual guard calls, independent state checks and ignored rollback preferences.
 
 - in_review — APPROVE. Hosted run 51564623543 passed. Round 1 approved. Four independent rollback-preference probes and both production guard paths confirmed durable outcomes. Verify each deployment before opting in.
+
+- done — PR #309 squash-merged at 70a749d. Round 1 approved. Four independent rollback-preference probes and both production guard paths confirmed durable outcomes. Verify each deployment before opting in.
