@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -125,3 +125,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Task rewritten after round 11 under protocol §4.5. I reviewed PR #276 at 469c8f4 and traced M1’s extraction, scalar normalization, decision and replay checks. The term schema alone cannot establish that a confirmation agrees with the original. Consolidate the quote and review rules below. This supersedes any prior positive fixture with invalid synthetic terms. Queued for the next executor.
 
 - changes_requested — Rewritten task assigned at 469c8f4 to verify reviewed quotes and derive exact confirmed values under M1 rules. Keep previous coverage and distinguish checks requiring a complete page.
+
+- in_review — PR #276 at 820e9df. Hosted run 51530280319 passed. Independent review assigned. Round 12 covers recorded confirmations and corrections against the original M1 extraction and T24 answers and drafts.
