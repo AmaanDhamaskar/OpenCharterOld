@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Accept explicit T115 selections. Bind the original bearer to T40 and T79, verify all final evidence and recheck T82 before releasing results. Keep cancellation and deadlines active through clean EOF.
 
 - in_review — PR #343 at cc6a9de. Hosted run 51673552070 passed. Independent review assigned. Round 1 checks the broker, private worker transport, T115 and T82 rechecks under a 60-second deadline.
+
+- in_review — APPROVE. Hosted run 51673552070 passed. Round 1 approved. Same-origin broker verifies the original session and exact T115 evidence before the last T82 check and uncached release.
