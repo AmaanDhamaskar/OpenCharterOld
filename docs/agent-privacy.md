@@ -48,16 +48,17 @@ The guard adapts the pinned Core callback configuration and runnable context met
 a guarded scope, callback configuration checks the environment and arguments before it can
 install a handler. Core's child context carries the runnable configuration that LangGraph needs
 for graph work without constructing a LangSmith run tree or reading a LangSmith client profile.
-A guarded chat model also checks the environment immediately before its generation adapter runs,
-since the pinned chat code can yield after callback configuration. The adapters are scoped by
-Node async-local storage and delegate to the original methods outside a guarded operation.
+The guard also checks the environment at entry to the chat generation adapter or Core tool handler,
+since the pinned runtimes can yield after callback configuration. The adapters are scoped by Node
+async-local storage and delegate to the original methods outside a guarded operation.
 Process flags, credentials and network transports keep their normal process-wide behavior.
 
 ## Runtime limits
 
 The boundary loads the Node LangGraph entry point to initialize the shared async-local storage.
 Build graph and model instances in trusted code and keep their configuration stable throughout
-execution. Use normal LangGraph nodes for tool dispatch and the guard for each model call.
+execution. Use normal LangGraph nodes or Core tools for tool dispatch and the guard for each
+model call.
 Environment checks run at the pinned dispatch boundaries and at settlement. Work that has
 already entered an authorized transport is subject to that transport's cancellation and
 authorization rules.
@@ -73,7 +74,7 @@ scope. Review the callback and child-context adapters when updating any runtime 
   config, resolves tracing from the shared context and environment, and can add console and
   configure-hook callbacks. Its generation methods also accept positional callbacks.
   [Callback manager][callbacks], [flag resolution][flags], [runnable config][core-config],
-  [child context][core-context] and [chat methods][chat].
+  [child context][core-context], [chat methods][chat] and [tool dispatch][tools].
 - LangGraph 1.8.1 (MIT) initializes Node async-local storage and configures the real compiled
   graph through Core's callback manager. [Node entry point][node], [Pregel config][graph-config]
   and [Pregel runtime][pregel].
@@ -89,6 +90,7 @@ recovery with safe settings. Dependency versions and licences are unchanged.
 [callbacks]: https://github.com/langchain-ai/langchainjs/blob/%40langchain/core%401.5.5/libs/langchain-core/src/callbacks/manager.ts
 [flags]: https://github.com/langchain-ai/langchainjs/blob/%40langchain/core%401.5.5/libs/langchain-core/src/utils/callbacks.ts
 [chat]: https://github.com/langchain-ai/langchainjs/blob/%40langchain/core%401.5.5/libs/langchain-core/src/language_models/chat_models.ts
+[tools]: https://github.com/langchain-ai/langchainjs/blob/%40langchain/core%401.5.5/libs/langchain-core/src/tools/index.ts
 [core-context]: https://github.com/langchain-ai/langchainjs/blob/%40langchain/core%401.5.5/libs/langchain-core/src/singletons/async_local_storage/index.ts
 [core-config]: https://github.com/langchain-ai/langchainjs/blob/%40langchain/core%401.5.5/libs/langchain-core/src/runnables/config.ts
 [graph-config]: https://github.com/langchain-ai/langgraphjs/blob/%40langchain/langgraph%401.8.1/libs/langgraph-core/src/pregel/utils/config.ts

@@ -10,6 +10,7 @@ import {
   MockAsyncLocalStorage,
   _CONTEXT_VARIABLES_KEY,
 } from "@langchain/core/singletons";
+import { StructuredTool } from "@langchain/core/tools";
 import { CompiledStateGraph, type StreamMode } from "@langchain/langgraph";
 
 const disabledSwitches = new Set([
@@ -65,7 +66,7 @@ type OperationMethod = (...args: never[]) => unknown;
 type PrivacyScope = { environmentFailure?: AgentRuntimePrivacyError };
 
 const privateExecution = new AsyncLocalStorage<PrivacyScope>();
-const guardedModels = new WeakSet<BaseChatModel>();
+const guardedDispatches = new WeakSet<object>();
 const disabledContext = Object.freeze({ tracingEnabled: false });
 const childConfigKey = Symbol.for("lc:child_config");
 
@@ -177,23 +178,40 @@ function installPrivacyHooks() {
     return this.getInstance().run(context, callback);
   };
 
+  const tool = StructuredTool.prototype;
+  const callTool = tool.call;
+  tool.call = function (this: StructuredTool, ...args) {
+    if (privateExecution.getStore()) {
+      checkEnvironment();
+      guardDispatch(this, "_call");
+    }
+    return Reflect.apply(callTool, this, args);
+  };
+
   hooksInstalled = true;
 }
 
-function guardModelDispatch(model: BaseChatModel) {
-  if (guardedModels.has(model)) {
+function guardDispatch(runtime: object, method: "_generate" | "_call") {
+  if (guardedDispatches.has(runtime)) {
     return;
   }
-  const generate = model._generate;
-  model._generate = function (this: BaseChatModel, ...args) {
-    // Core awaits after configuring callbacks and may also await a cache
-    // read. Check again at the actual provider dispatch.
+
+  // Core awaits after configuring callbacks. Check again just before it
+  // enters the concrete chat adapter or tool implementation.
+  const dispatch: unknown = Reflect.get(runtime, method);
+  if (typeof dispatch !== "function") {
+    throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSUPPORTED_OPERATION");
+  }
+  const guarded = function (this: unknown, ...args: unknown[]) {
     if (privateExecution.getStore()) {
       checkEnvironment();
     }
-    return generate.apply(this, args);
+    return Reflect.apply(dispatch, this, args);
   };
-  guardedModels.add(model);
+  if (!Reflect.set(runtime, method, guarded)) {
+    throw new AgentRuntimePrivacyError("AGENT_RUNTIME_UNSUPPORTED_OPERATION");
+  }
+  guardedDispatches.add(runtime);
 }
 
 /**
@@ -271,7 +289,7 @@ export function runWithAgentPrivacy<
 
   installPrivacyHooks();
   if (isChat) {
-    guardModelDispatch(runtime);
+    guardDispatch(runtime, "_generate");
   }
 
   // A nested call has a fresh Core context and shares the enclosing failure

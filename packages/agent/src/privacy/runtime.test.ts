@@ -9,6 +9,7 @@ import type { BaseChatModel } from "@langchain/core/language_models/chat_models"
 import { StringPromptValue } from "@langchain/core/prompt_values";
 import type { RunnableConfig } from "@langchain/core/runnables";
 import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
+import { DynamicTool } from "@langchain/core/tools";
 import { FakeChatModel } from "@langchain/core/utils/testing";
 import { END, MemorySaver, START, StateGraph } from "@langchain/langgraph";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +18,14 @@ import { runWithAgentPrivacy } from "./runtime.ts";
 
 const prompt = "Fictional private prompt";
 const state = z.object({ prompt: z.string(), answer: z.string().optional() });
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
 
 async function invokeChat(model: BaseChatModel, options?: RunnableConfig) {
   return runWithAgentPrivacy(model, "invoke", prompt, options);
@@ -564,12 +573,40 @@ describe("private agent runtime", () => {
     expect(provider).not.toHaveBeenCalled();
   });
 
+  it("rechecks the environment at the tool handler", async () => {
+    const dispatch = vi.fn(async () => prompt);
+    const tool = new DynamicTool({
+      name: "fixture_read",
+      description: "Read a synthetic record",
+      func: dispatch,
+    });
+    Object.defineProperty(tool, "callbacks", {
+      get() {
+        queueMicrotask(() => setHostileEnvironment(true));
+        return undefined;
+      },
+    });
+    const graph = new StateGraph(state)
+      .addNode("read", async () => ({
+        answer: z.string().parse(await tool.invoke(prompt)),
+      }))
+      .addEdge(START, "read")
+      .addEdge("read", END)
+      .compile();
+
+    await expect(
+      runWithAgentPrivacy(graph, "invoke", { prompt }),
+    ).rejects.toMatchObject(unsafeEnvironment);
+    expect(process.env.LANGCHAIN_VERBOSE).toBe("true");
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it("blocks nested calls and work that outlives a failing node", async () => {
     const model = new FakeChatModel({});
     const provider = vi.spyOn(model, "_generate");
-    const later = Promise.withResolvers<void>();
-    const outcome = Promise.withResolvers<unknown>();
-    const withoutCoreContext = Promise.withResolvers<unknown>();
+    const later = deferred<void>();
+    const outcome = deferred<unknown>();
+    const withoutCoreContext = deferred<unknown>();
     const nested = buildGraph(model);
 
     const graph = buildGraph(model, async () => {
@@ -622,8 +659,8 @@ describe("private agent runtime", () => {
 
   it("keeps overlapping invocations and outside callback dispatch separate", async () => {
     const model = new FakeChatModel({});
-    const ready = Promise.withResolvers<void>();
-    const later = Promise.withResolvers<void>();
+    const ready = deferred<void>();
+    const later = deferred<void>();
     const safe = invokeGraph(
       buildGraph(model, async () => {
         ready.resolve();
