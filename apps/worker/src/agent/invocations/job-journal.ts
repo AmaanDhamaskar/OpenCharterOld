@@ -59,6 +59,7 @@ export type JobJournalOperation = z.output<typeof jobJournalOperation>;
 export type JobJournalRequest = (
   operation: JobJournalOperation,
   signal: AbortSignal,
+  ciphertextAllowance?: number,
 ) => Promise<{ rows: unknown[]; bodyBytes: number }>;
 
 const manifestReply = z.tuple([manifestSchema]);

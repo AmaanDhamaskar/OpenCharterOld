@@ -56,6 +56,9 @@ const jobSchema = z
 const statusSchema = z.enum(["succeeded", "failed", "cancelled"]);
 
 type Receipt = z.output<typeof receiptSchema>;
+type OwnedJobJournalRequest = JobJournalRequest & {
+  readonly check: () => void;
+};
 type Authority =
   | { kind: "interactive"; session: AgentJournalSession }
   | { kind: "job"; claim: unknown };
@@ -84,7 +87,10 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
   const post = transport;
   const verifyUser = journal.verifyUser;
   const resolveAction = actions.resolve;
-  const journals = new WeakMap<RunInvocationOwnership, JobJournalRequest>();
+  const journals = new WeakMap<
+    RunInvocationOwnership,
+    OwnedJobJournalRequest
+  >();
   const keys = [serviceKey, anonKey];
 
   async function own<Result>(
@@ -179,7 +185,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     try {
       let verify: RunInvocationOwnership["verify"];
       let settle: (status?: RunStatus) => Promise<void>;
-      let journalRequest: JobJournalRequest | undefined;
+      let journalRequest: OwnedJobJournalRequest | undefined;
       try {
         tighten(deadline);
         const binding = await bind();
@@ -275,6 +281,11 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
           ];
           let actionId: string | null = null;
 
+          function checkJournal() {
+            check();
+            if (!journalActive) throw unavailable();
+          }
+
           async function whileOwned<Value>(
             parent: AbortSignal,
             send: (
@@ -288,19 +299,26 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
             const value = await request(send, parent, false).finally(() =>
               verify(parent),
             );
-            check();
-            if (parent.aborted || !journalActive) throw unavailable();
+            checkJournal();
+            if (parent.aborted) throw unavailable();
             return value;
           }
 
-          journalRequest = async (input, parent) => {
-            if (!journalActive) throw unavailable();
+          const requestJournal: JobJournalRequest = async (
+            input,
+            parent,
+            ciphertextAllowance,
+          ) => {
+            checkJournal();
             outstandingJournalRequests++;
             try {
-              check();
               const call = jobJournalOperation.parse(input);
               const payload = JSON.stringify(call.args);
               if (
+                (ciphertextAllowance !== undefined &&
+                  (call.operation !== "read" ||
+                    !Number.isSafeInteger(ciphertextAllowance) ||
+                    ciphertextAllowance < 0)) ||
                 (job.kind === "action_resume" &&
                   call.operation === "append" &&
                   call.args.p_purpose !== "checkpoint" &&
@@ -346,6 +364,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
                       p_decision_id: job.decision_id,
                     },
                     maxRows,
+                    ciphertextAllowance,
                   },
                   signal,
                   checkDispatch,
@@ -365,6 +384,9 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
               outstandingJournalRequests--;
             }
           };
+          journalRequest = Object.freeze(
+            Object.assign(requestJournal, { check: checkJournal }),
+          );
         }
       } catch {
         throw unavailable();
@@ -415,7 +437,8 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
     },
     jobJournal(ownership: RunInvocationOwnership) {
       const journalRequest = journals.get(ownership);
-      if (!journalRequest || ownership.signal.aborted) throw unavailable();
+      if (!journalRequest) throw unavailable();
+      journalRequest.check();
       return journalRequest;
     },
     job<Result>(
