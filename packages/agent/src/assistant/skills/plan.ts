@@ -6,8 +6,33 @@ import {
   type AgentToolCall,
   type AgentWireRequest,
 } from "@opencharter/core";
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
 
 type Binding = AgentWireRequest["binding"];
+type Command = AgentWireRequest["command"];
+
+const obligationStatus = z.enum(["open", "completed"]);
+const complianceSelectionSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("list"),
+    status: obligationStatus.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("exact"),
+    obligationId: z.guid().refine((id) => id === id.toLowerCase()),
+    revision: z.int().min(1).max(2_147_483_647),
+    status: obligationStatus,
+  }),
+]);
+type ComplianceSelection = z.infer<typeof complianceSelectionSchema>;
+
+type AcceptedSkill = Readonly<{
+  binding: Binding;
+  command: Command;
+  complianceSelection?: ComplianceSelection;
+}>;
+
 type ReadCall = Exclude<AgentToolCall, { tool: "draft_simulation" }>;
 type FinancingCall = {
   tool: "draft_simulation";
@@ -22,6 +47,7 @@ type Frozen<T> = T extends object
 export type AssistantSkillPlan = Frozen<{
   request: AgentWireRequest;
   call: SkillCall;
+  complianceSelection?: ComplianceSelection;
 }>;
 
 const issuedPlans = new WeakMap<AssistantSkillPlan, AgentRunGrant>();
@@ -36,7 +62,7 @@ function freeze<T>(value: T): Frozen<T> {
 
 function permittedCall(
   grant: AgentRunGrant,
-  command: AgentWireRequest["command"],
+  command: Command,
 ): SkillCall | undefined {
   const allowed = (call: ReadCall) =>
     parseAgentToolCall(grant, call) ? call : undefined;
@@ -77,24 +103,36 @@ function permittedCall(
   }
 }
 
-/** The caller supplies the trusted accepted binding from run registration. */
+/** The accepted command and selection come from authenticated registration. */
 export function prepareAssistantSkill(
   bytes: Uint8Array,
-  binding: Binding,
+  accepted: AcceptedSkill,
   grant: AgentRunGrant,
 ): AssistantSkillPlan | undefined {
   const request = parseAgentRequest(bytes);
+  const { binding, command, complianceSelection } = accepted;
   if (
     !request ||
     !matchesAgentBinding(binding, request.binding) ||
-    !matchesAgentBinding({ ...binding, run: grant }, request.binding)
+    !matchesAgentBinding({ ...binding, run: grant }, request.binding) ||
+    !isDeepStrictEqual(request.command, command)
   ) {
     return undefined;
   }
 
   const call = permittedCall(grant, request.command);
   if (!call) return undefined;
-  const plan = freeze({ request, call });
+
+  let selection: ComplianceSelection | undefined;
+  if (request.command.task === "compliance_obligations") {
+    const parsed = complianceSelectionSchema.safeParse(complianceSelection);
+    if (!parsed.success) return undefined;
+    selection = parsed.data;
+  } else if (complianceSelection !== undefined) {
+    return undefined;
+  }
+
+  const plan = freeze({ request, call, complianceSelection: selection });
   issuedPlans.set(plan, grant);
   return plan;
 }

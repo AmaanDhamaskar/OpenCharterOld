@@ -10,6 +10,7 @@ import { interpretFinancingQuestion } from "../../../../../apps/web/lib/equity/s
 import { runAssistantSkill } from "./dispatch.ts";
 import { fixture, id, ledgerReader, vaultReader } from "./fixtures.ts";
 import { prepareAssistantSkill } from "./plan.ts";
+import { bindAssistantSkillReaders, type ObligationRead } from "./readers.ts";
 
 const ledgerCommand = {
   task: "equity_cap_table",
@@ -19,10 +20,19 @@ const ledgerCommand = {
   output: "answer",
 } as const;
 
-function prepared(command: AgentWireRequest["command"]) {
-  const input = fixture(command);
-  if (!input.plan) throw new Error("Expected an authorized skill plan");
-  return { ...input, plan: input.plan };
+function prepared(...args: Parameters<typeof fixture>) {
+  const input = fixture(...args);
+  const { plan, grant } = input;
+  if (!plan) throw new Error("Expected an authorized skill plan");
+  return {
+    ...input,
+    plan,
+    bindReaders: (create: Parameters<typeof bindAssistantSkillReaders>[2]) => {
+      const readers = bindAssistantSkillReaders(plan, grant, create);
+      if (!readers) throw new Error("Expected readers bound to the plan");
+      return readers;
+    },
+  };
 }
 
 async function verifyWire(request: AgentWireRequest, event: AgentWireEvent) {
@@ -47,12 +57,19 @@ async function verifyWire(request: AgentWireRequest, event: AgentWireEvent) {
 }
 
 it("answers from exact Lumen ledger rows", async () => {
-  const { grant, request, plan } = prepared(ledgerCommand);
+  const { grant, request, plan, bindReaders } = prepared(ledgerCommand);
   const { read, objects } = ledgerReader();
   const checkAccess = vi.fn(async () => true);
+  const create = vi.fn(() => ({ readLedger: read }));
   const result = await runAssistantSkill(plan, grant, {
     checkAccess,
-    readLedger: read,
+    readers: bindReaders(create),
+  });
+  expect(create).toHaveBeenCalledExactlyOnceWith({
+    binding: request.binding,
+    grant,
+    ledgerRevision: ledgerCommand.revision,
+    complianceSelection: undefined,
   });
   expect(result.event.result).toMatchObject({
     kind: "ledger_answer",
@@ -115,16 +132,15 @@ it("answers from exact Lumen ledger rows", async () => {
 
 it("pins the holder and drafts scoped capitalization", async () => {
   const { read } = ledgerReader();
-  const dependencies = { checkAccess: async () => true, readLedger: read };
+  const checkAccess = async () => true;
   const holder = prepared({
     ...ledgerCommand,
     question: { kind: "holder", id: "lumen-holder-founder-a" },
   });
-  const answer = await runAssistantSkill(
-    holder.plan,
-    holder.grant,
-    dependencies,
-  );
+  const answer = await runAssistantSkill(holder.plan, holder.grant, {
+    checkAccess,
+    readers: holder.bindReaders(() => ({ readLedger: read })),
+  });
   expect(answer.event.result).toMatchObject({
     kind: "ledger_answer",
     ledger: {
@@ -134,11 +150,10 @@ it("pins the holder and drafts scoped capitalization", async () => {
   });
   await verifyWire(holder.request, answer.event);
   const summary = prepared({ ...ledgerCommand, output: "record_summary" });
-  const draft = await runAssistantSkill(
-    summary.plan,
-    summary.grant,
-    dependencies,
-  );
+  const draft = await runAssistantSkill(summary.plan, summary.grant, {
+    checkAccess,
+    readers: summary.bindReaders(() => ({ readLedger: read })),
+  });
   expect(draft.event.result).toMatchObject({
     kind: "record_draft",
     ledger: { value: { shares: "10000000" } },
@@ -159,7 +174,7 @@ it.each([
   "projects vault spans with partial=%s and %s",
   async (partial, output, kind) => {
     const { readers, source, query, target } = vaultReader(partial);
-    const { plan, request, grant } = prepared({
+    const { plan, request, grant, bindReaders } = prepared({
       task: "vault_read",
       question: query,
       output,
@@ -167,7 +182,10 @@ it.each([
     const result = await runAssistantSkill(
       plan,
       grant,
-      { checkAccess: async () => true, vaultReaders: readers },
+      {
+        checkAccess: async () => true,
+        readers: bindReaders(() => ({ vaultReaders: readers })),
+      },
       { tool: "read_vault", input: { query } },
     );
     expect(result.event.result).toMatchObject({
@@ -207,15 +225,59 @@ it.each([
   },
 );
 
+it.each(["answer", "record_summary"] as const)(
+  "preserves verified partial coverage without excerpts for %s",
+  async (output) => {
+    const { readers, query } = vaultReader(true, true);
+    const { plan, request, grant, bindReaders } = prepared({
+      task: "vault_read",
+      question: query,
+      output,
+    });
+    const result = await runAssistantSkill(plan, grant, {
+      checkAccess: async () => true,
+      readers: bindReaders(() => ({ vaultReaders: readers })),
+    });
+    const incomplete = { kind: "incomplete", reason: "partial_record" };
+    expect(result.event.result).toEqual(incomplete);
+    expect(result.history?.result).toEqual(incomplete);
+    expect(result.history?.gaps).toContain(
+      "The document search covered only part of the record.",
+    );
+    expect(readers.search).toHaveBeenCalledTimes(1);
+    expect(readers.readPage).not.toHaveBeenCalled();
+    await verifyWire(request, result.event);
+  },
+);
+
+it("reports missing evidence for a complete search with no hits", async () => {
+  const { readers, query } = vaultReader(false, true);
+  const { plan, request, grant, bindReaders } = prepared({
+    task: "vault_read",
+    question: query,
+    output: "answer",
+  });
+  const result = await runAssistantSkill(plan, grant, {
+    checkAccess: async () => true,
+    readers: bindReaders(() => ({ vaultReaders: readers })),
+  });
+  expect(result.event.result).toEqual({
+    kind: "incomplete",
+    reason: "missing_evidence",
+  });
+  expect(result.history?.gaps).toEqual([]);
+  await verifyWire(request, result.event);
+});
+
 it("projects verified manual obligations", async () => {
-  const { request, grant, plan } = prepared({
+  const { request, grant, plan, bindReaders } = prepared({
     task: "compliance_obligations",
     question: "Which obligations are due?",
   });
   const fact = {
     obligationId: id(12),
     revision: 2,
-    status: "open" as const,
+    status: "open" as "open" | "completed",
     dueOn: "2027-04-01",
     source: { title: "<i>Update the fictional register</i>" },
     citation: {
@@ -228,11 +290,13 @@ it("projects verified manual obligations", async () => {
   const run = (coverage: "complete" | "partial", item = fact) =>
     runAssistantSkill(plan, grant, {
       checkAccess: async () => true,
-      readObligations: async () => ({
-        kind: "verified",
-        coverage,
-        facts: [item],
-      }),
+      readers: bindReaders(() => ({
+        readObligations: async () => ({
+          kind: "verified",
+          coverage,
+          facts: [item],
+        }),
+      })),
     });
   const { event } = await run("complete");
   expect(event.result).toEqual({
@@ -253,11 +317,120 @@ it("projects verified manual obligations", async () => {
     reason: "partial_record",
   });
   const wrong = { ...fact, citation: { ...fact.citation, companyId: id(13) } };
-  expect((await run("complete", wrong)).event.result).toEqual({
-    kind: "incomplete",
-    reason: "missing_evidence",
-  });
+  for (const item of [wrong, { ...fact, status: "completed" as const }]) {
+    expect((await run("complete", item)).event.result).toEqual({
+      kind: "incomplete",
+      reason: "missing_evidence",
+    });
+  }
 });
+
+it.each([false, true])(
+  "rejects a reader for a different selection and other run=%s",
+  async (differentRun) => {
+    const command = {
+      task: "compliance_obligations",
+      question: "Which obligations are open?",
+    } as const;
+    const open = prepared(command, { kind: "list", status: "open" });
+    const grant = differentRun ? fixture(command).grant : open.grant;
+    const binding = differentRun
+      ? { ...open.request.binding, runId: id(19) }
+      : open.request.binding;
+    const complianceSelection = { kind: "list", status: "completed" } as const;
+    const bytes = encodeAgentRequest({ ...open.request, binding });
+    if (!bytes) throw new Error("Expected a fictional completed request");
+    const otherPlan = prepareAssistantSkill(
+      bytes,
+      { binding, command, complianceSelection },
+      grant,
+    );
+    if (!otherPlan) throw new Error("Expected a completed-obligation plan");
+
+    const readObligations = vi.fn(async (): Promise<ObligationRead> => ({
+      kind: "verified",
+      coverage: "complete",
+      facts: [
+        {
+          obligationId: id(12),
+          revision: 2,
+          status: "completed",
+          dueOn: "2027-04-01",
+          source: { title: "Fictional completed obligation" },
+          citation: {
+            kind: "manual_obligation",
+            companyId: grant.companyId,
+            obligationId: id(12),
+            revision: 2,
+          },
+        },
+      ],
+    }));
+    const create = vi.fn(() => ({ readObligations }));
+    const readers = bindAssistantSkillReaders(otherPlan, grant, create);
+    expect(readers).toBeDefined();
+    expect(create).toHaveBeenCalledExactlyOnceWith({
+      binding,
+      grant,
+      ledgerRevision: undefined,
+      complianceSelection,
+    });
+
+    const checkAccess = vi.fn(async () => true);
+    const denied = {
+      event: { type: "final", result: { kind: "failure", code: "denied" } },
+    };
+    expect(
+      await runAssistantSkill(open.plan, open.grant, { checkAccess, readers }),
+    ).toEqual(denied);
+    expect(
+      await runAssistantSkill(open.plan, open.grant, {
+        checkAccess,
+        readers: { readObligations },
+      }),
+    ).toEqual(denied);
+    expect(checkAccess).not.toHaveBeenCalled();
+    expect(readObligations).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  { obligationId: id(21), revision: 2 },
+  { obligationId: id(12), revision: 3 },
+])(
+  "withholds evidence outside the exact obligation selection %o",
+  async (row) => {
+    const { plan, grant, bindReaders } = prepared(
+      { task: "compliance_obligations", question: "What is due?" },
+      { kind: "exact", obligationId: id(12), revision: 2, status: "open" },
+    );
+    const readObligations = async (): Promise<ObligationRead> => ({
+      kind: "verified",
+      coverage: "complete",
+      facts: [
+        {
+          ...row,
+          status: "open",
+          dueOn: "2027-04-01",
+          source: { title: "Fictional obligation" },
+          citation: {
+            kind: "manual_obligation",
+            companyId: grant.companyId,
+            ...row,
+          },
+        },
+      ],
+    });
+    const { event } = await runAssistantSkill(plan, grant, {
+      checkAccess: async () => true,
+      readers: bindReaders(() => ({ readObligations })),
+    });
+    expect(event.result).toEqual({
+      kind: "incomplete",
+      reason: "missing_evidence",
+    });
+  },
+);
 
 it("requires confirmation of submitted financing terms", async () => {
   const question = "Raise $5m at $15m pre-money";
@@ -298,8 +471,35 @@ it("requires confirmation of submitted financing terms", async () => {
   await verifyWire(injected.request, result.event);
 });
 
+it.each([
+  ["revision", { ...ledgerCommand, revision: "2" }],
+  ["cutoff", { ...ledgerCommand, asOf: "2025-01-01" }],
+  ["subject", { ...ledgerCommand, question: { kind: "holder", id: "other" } }],
+  ["output", { ...ledgerCommand, output: "record_summary" }],
+] as const)("rejects a substituted %s before planning", (_field, command) => {
+  const { accepted, request, grant } = prepared(ledgerCommand);
+  const bytes = encodeAgentRequest({ ...request, command });
+  if (!bytes) throw new Error("Expected a valid replacement command");
+  expect(prepareAssistantSkill(bytes, accepted, grant)).toBeUndefined();
+});
+
+it("requires an independently accepted obligation selection", () => {
+  const { accepted, bytes, grant } = prepared({
+    task: "compliance_obligations",
+    question: "Which obligations are open?",
+  });
+  expect(
+    prepareAssistantSkill(
+      bytes,
+      { ...accepted, complianceSelection: undefined },
+      grant,
+    ),
+  ).toBeUndefined();
+});
+
 it("rejects substituted selections, grants and tool inputs", async () => {
-  const { bytes, request, plan, grant } = prepared(ledgerCommand);
+  const { accepted, bytes, request, plan, grant, bindReaders } =
+    prepared(ledgerCommand);
   const forged = { ...grant };
   const other = prepared(ledgerCommand);
   const denied = {
@@ -307,16 +507,29 @@ it("rejects substituted selections, grants and tool inputs", async () => {
   };
   const readLedger = ledgerReader().read;
   const checkAccess = vi.fn(async () => true);
-  const dependencies = { readLedger, checkAccess };
+  const dependencies = {
+    checkAccess,
+    readers: bindReaders(() => ({ readLedger })),
+  };
 
-  expect(prepareAssistantSkill(bytes, request.binding, forged)).toBeUndefined();
+  expect(prepareAssistantSkill(bytes, accepted, forged)).toBeUndefined();
   expect(
-    prepareAssistantSkill(bytes, { ...request.binding, runId: id(14) }, grant),
+    prepareAssistantSkill(
+      bytes,
+      { ...accepted, binding: { ...request.binding, runId: id(14) } },
+      grant,
+    ),
   ).toBeUndefined();
   expect(
     prepareAssistantSkill(
       bytes,
-      { ...request.binding, run: { ...request.binding.run, userId: id(15) } },
+      {
+        ...accepted,
+        binding: {
+          ...request.binding,
+          run: { ...request.binding.run, userId: id(15) },
+        },
+      },
       grant,
     ),
   ).toBeUndefined();
@@ -367,7 +580,7 @@ it("rejects substituted selections, grants and tool inputs", async () => {
 });
 
 it("withholds the whole result after live access loss", async () => {
-  const { grant, plan } = prepared(ledgerCommand);
+  const { grant, plan, bindReaders } = prepared(ledgerCommand);
   const { read } = ledgerReader();
   const checkAccess = vi
     .fn(async () => true)
@@ -375,7 +588,7 @@ it("withholds the whole result after live access loss", async () => {
     .mockResolvedValueOnce(false);
   const result = await runAssistantSkill(plan, grant, {
     checkAccess,
-    readLedger: read,
+    readers: bindReaders(() => ({ readLedger: read })),
   });
   expect(result).toEqual({
     event: { type: "final", result: { kind: "failure", code: "denied" } },
@@ -384,7 +597,7 @@ it("withholds the whole result after live access loss", async () => {
 });
 
 it("cancels a pending read and never releases late evidence", async () => {
-  const { grant, plan } = prepared(ledgerCommand);
+  const { grant, plan, bindReaders } = prepared(ledgerCommand);
   const controller = new AbortController();
   const { read } = ledgerReader();
   let finish = () => {};
@@ -403,7 +616,7 @@ it("cancels a pending read and never releases late evidence", async () => {
   const checkAccess = vi.fn(async () => true);
   const pending = runAssistantSkill(plan, grant, {
     checkAccess,
-    readLedger,
+    readers: bindReaders(() => ({ readLedger })),
     signal: controller.signal,
   });
   const signal = await started;

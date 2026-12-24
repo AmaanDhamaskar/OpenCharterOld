@@ -13,6 +13,11 @@ import {
   type VaultAnswerReaders,
 } from "../../skills/vault/answer.ts";
 import { canRunAssistantSkill, type AssistantSkillPlan } from "./plan.ts";
+import {
+  matchesAssistantSkillReaders,
+  type AssistantSkillReaders,
+  type ObligationRead,
+} from "./readers.ts";
 
 type FinalEvent = Extract<AgentWireEvent, { type: "final" }>;
 type Result = FinalEvent["result"];
@@ -22,42 +27,13 @@ type Obligations = Extract<
   { kind: "obligations_answer" }
 >["obligations"];
 
-type ObligationRead =
-  | {
-      kind: "verified";
-      coverage: "complete" | "partial";
-      facts: readonly (Omit<Obligations[number], "title"> & {
-        source: { title: string };
-        citation: {
-          kind: "manual_obligation";
-          companyId: string;
-          obligationId: string;
-          revision: number;
-        };
-      })[];
-    }
-  | {
-      kind: "gap";
-      reason:
-        | "denied"
-        | "missing_or_changed"
-        | "unavailable"
-        | "cancelled"
-        | "timeout";
-    };
-
 type SkillDependencies = Readonly<{
   checkAccess: (
     binding: AssistantSkillPlan["request"]["binding"],
     grant: AgentRunGrant,
     signal: AbortSignal,
   ) => Promise<boolean>;
-  readLedger?: ReadLedger | null;
-  vaultReaders?: VaultAnswerReaders | null;
-  readObligations?: (
-    call: unknown,
-    signal: AbortSignal,
-  ) => Promise<ObligationRead>;
+  readers?: AssistantSkillReaders;
   interpretFinancingOffline?: (
     question: string,
     signal: AbortSignal,
@@ -80,6 +56,9 @@ type DispatchResult = {
 const failure = (code: Failure["code"]): Failure => ({ kind: "failure", code });
 const missing = () =>
   ({ kind: "incomplete", reason: "missing_evidence" }) as const;
+const partialRecord = () =>
+  ({ kind: "incomplete", reason: "partial_record" }) as const;
+const partialSearchGap = "The document search covered only part of the record.";
 const unsupported = () =>
   ({ kind: "incomplete", reason: "unsupported" }) as const;
 
@@ -168,11 +147,24 @@ async function vaultResult(
     signal,
   );
 
+  // T24 emits this fixed outcome only after verifying a partial search.
+  const emptyPartial =
+    answer.original.length === 0 &&
+    answer.status === "incomplete" &&
+    answer.message === "The document search was partial.";
+
   if (command.output === "record_summary") {
     const draft = draftRecordSummary(grant, {
       vault: { grant, answer, currentVersions },
     });
     if (draft.status !== "draft") return { result: failure("denied") };
+    // T39 requires an excerpt to set partialSearch on a record draft.
+    if (emptyPartial) {
+      return {
+        result: partialRecord(),
+        gaps: [...draft.gaps, partialSearchGap],
+      };
+    }
     const documents = draft.documents;
     const vault = documents ? projectVaultWireEvidence(documents) : null;
     if (vault === undefined) return { result: missing() };
@@ -187,25 +179,34 @@ async function vaultResult(
     };
   }
 
-  if (!answer.original.length) return { result: missing() };
+  if (emptyPartial) {
+    return { result: partialRecord(), gaps: [partialSearchGap] };
+  }
   const vault = projectVaultWireEvidence(answer);
   if (!vault) return { result: missing() };
-  return {
-    result:
-      answer.status === "grounded"
-        ? { kind: "vault_answer", vault }
-        : { kind: "incomplete", reason: "partial_record", vault },
-  };
+  return answer.status === "grounded"
+    ? { result: { kind: "vault_answer", vault } }
+    : {
+        result: { ...partialRecord(), vault },
+        gaps: [partialSearchGap],
+      };
 }
 
-function obligationsResult(read: ObligationRead, companyId: string): Result {
+function obligationsResult(
+  read: ObligationRead,
+  companyId: string,
+  selection: NonNullable<AssistantSkillPlan["complianceSelection"]>,
+): Result {
   if (read.kind === "gap") {
     return read.reason === "missing_or_changed"
       ? missing()
       : failure(read.reason);
   }
-  if (read.coverage === "partial") {
-    return { kind: "incomplete", reason: "partial_record" };
+  if (
+    selection.kind === "exact" &&
+    (read.coverage !== "complete" || read.facts.length !== 1)
+  ) {
+    return missing();
   }
 
   const obligations: Obligations = [];
@@ -217,6 +218,10 @@ function obligationsResult(read: ObligationRead, companyId: string): Result {
       citation.companyId !== companyId ||
       citation.obligationId !== obligationId ||
       citation.revision !== revision ||
+      (selection.status !== undefined && status !== selection.status) ||
+      (selection.kind === "exact" &&
+        (obligationId !== selection.obligationId ||
+          revision !== selection.revision)) ||
       ids.has(obligationId)
     ) {
       return missing();
@@ -230,17 +235,19 @@ function obligationsResult(read: ObligationRead, companyId: string): Result {
       title: source.title,
     });
   }
-  return { kind: "obligations_answer", obligations };
+  return read.coverage === "partial"
+    ? partialRecord()
+    : { kind: "obligations_answer", obligations };
 }
 
 async function execute(
   plan: AssistantSkillPlan,
   grant: AgentRunGrant,
-  dependencies: SkillDependencies,
+  readers: AssistantSkillReaders | undefined,
+  interpretFinancingOffline: SkillDependencies["interpretFinancingOffline"],
   signal: AbortSignal,
 ): Promise<Outcome> {
-  const { readLedger, vaultReaders, readObligations } = dependencies;
-  const { interpretFinancingOffline } = dependencies;
+  const { readLedger, vaultReaders, readObligations } = readers ?? {};
   const { command, binding } = plan.request;
   switch (command.task) {
     case "equity_cap_table":
@@ -250,9 +257,15 @@ async function execute(
       if (vaultReaders) return vaultResult(plan, grant, vaultReaders, signal);
       break;
     case "compliance_obligations":
-      if (readObligations) {
+      if (readObligations && plan.complianceSelection) {
         const read = await readObligations(plan.call, signal);
-        return { result: obligationsResult(read, binding.run.companyId) };
+        return {
+          result: obligationsResult(
+            read,
+            binding.run.companyId,
+            plan.complianceSelection,
+          ),
+        };
       }
       break;
     case "equity_simulation":
@@ -292,7 +305,13 @@ export async function runAssistantSkill(
   dependencies: SkillDependencies,
   proposedCall?: unknown,
 ): Promise<DispatchResult> {
-  if (!canRunAssistantSkill(plan, grant, proposedCall)) return failed("denied");
+  const { checkAccess, readers, interpretFinancingOffline } = dependencies;
+  if (
+    !canRunAssistantSkill(plan, grant, proposedCall) ||
+    (readers !== undefined && !matchesAssistantSkillReaders(plan, readers))
+  ) {
+    return failed("denied");
+  }
 
   const parent = dependencies.signal;
   const timeout = AbortSignal.timeout(25_000);
@@ -303,11 +322,7 @@ export async function runAssistantSkill(
   const request = plan.request;
   const check = async () => {
     signal.throwIfAborted();
-    const allowed = await dependencies.checkAccess(
-      request.binding,
-      grant,
-      signal,
-    );
+    const allowed = await checkAccess(request.binding, grant, signal);
     signal.throwIfAborted();
     return allowed === true;
   };
@@ -315,7 +330,13 @@ export async function runAssistantSkill(
   async function run(): Promise<DispatchResult> {
     if (!(await check())) return failed("denied");
     signal.throwIfAborted();
-    const outcome = await execute(plan, grant, dependencies, signal);
+    const outcome = await execute(
+      plan,
+      grant,
+      readers,
+      interpretFinancingOffline,
+      signal,
+    );
     if (!(await check())) return failed("denied");
     signal.throwIfAborted();
     if (outcome.result.kind === "failure") return failed(outcome.result.code);
