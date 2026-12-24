@@ -1,8 +1,19 @@
 import { Buffer } from "node:buffer";
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
+import {
+  createAssistantGraph,
+  type AssistantReadModel,
+} from "@opencharter/agent";
+import type { AgentWireEvent } from "@opencharter/core";
 import { loadMasterKey } from "@opencharter/signing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import {
+  fixture as assistantFixture,
+  ledgerReader,
+} from "../../../../../packages/agent/src/assistant/skills/fixtures.ts";
+import { createAgentInputBoundary } from "../../../../../packages/agent/src/boundary/input.ts";
 import {
   checkpointGraphData,
   checkpointInputSchema,
@@ -27,6 +38,7 @@ import { createInteractiveCheckpointJournal } from "./index.ts";
 import {
   createInteractiveCheckpointInvoker,
   type ExclusiveRunInvocation,
+  type RunInvocationOwnership,
 } from "./invoke.ts";
 
 const companyId = "00000000-0000-4000-8000-000000000001";
@@ -116,7 +128,11 @@ function row(event: PreparedAgentEvent): Row {
   };
 }
 
-async function fixture() {
+async function fixture(boundSession = session) {
+  const {
+    run: { companyId, userId, membershipId, membershipUpdatedAt },
+    runId,
+  } = boundSession;
   vi.stubEnv("APP_ENCRYPTION_KEY", Buffer.alloc(32, 1).toString("base64"));
   const companyKeys = loadMasterKey();
   const storedKey = companyKeys.wrapCompanyKey(companyId, Buffer.alloc(32, 2));
@@ -132,7 +148,7 @@ async function fixture() {
   const server = createServer(async (request, response) => {
     const { authorization, apikey } = request.headers;
     if (request.url === "/auth/v1/user") {
-      return authorization === `Bearer ${session.accessToken}` &&
+      return authorization === `Bearer ${boundSession.accessToken}` &&
         apikey === publicKey
         ? reply(response, 200, { id: userId, is_anonymous: false })
         : reply(response, 401, {});
@@ -154,13 +170,13 @@ async function fixture() {
       state.revoked ||
       authorization !== `Bearer ${serviceKey}` ||
       apikey !== serviceKey ||
-      body.includes(session.accessToken) ||
+      body.includes(boundSession.accessToken) ||
       args.p_company_id !== companyId ||
       args.p_actor_id !== userId ||
       args.p_membership_id !== membershipId ||
       args.p_membership_updated_at !== membershipUpdatedAt ||
-      args.p_workspace_scope !== session.run.workspace ||
-      args.p_task !== session.run.task ||
+      args.p_workspace_scope !== boundSession.run.workspace ||
+      args.p_task !== boundSession.run.task ||
       args.p_run_id !== runId ||
       args.p_verified_claims.sub !== userId ||
       args.p_verified_claims.role !== "authenticated" ||
@@ -179,7 +195,7 @@ async function fixture() {
         {
           company_id: companyId,
           run_id: runId,
-          run_status: "running",
+          run_status: invocation.state.terminal ?? "running",
           committed_last_sequence: head,
           through_sequence: through,
           next_after_sequence: last < through ? last : null,
@@ -257,7 +273,7 @@ async function fixture() {
   const journal = newJournal();
   const cancellation = new AbortController();
   const { signal } = cancellation;
-  const bind = (input = session): CheckpointJournal =>
+  const bind = (input = boundSession): CheckpointJournal =>
     createInteractiveCheckpointJournal(newJournal(), input, signal);
   const prepare = (
     sequence: number,
@@ -265,7 +281,7 @@ async function fixture() {
     purpose: Row["purpose"] = "checkpoint",
   ) =>
     journal.prepare(
-      session,
+      boundSession,
       { sequence, purpose },
       typeof payload === "string" ? Buffer.from(payload) : payload,
       signal,
@@ -286,6 +302,7 @@ async function fixture() {
   return {
     journal,
     newJournal,
+    invocation,
     invocationGuard,
     bind,
     cancellation,
@@ -591,13 +608,16 @@ function deferred() {
 
 const input = { topic: "private synthetic checkpoint topic" };
 
-async function invocationFixture(useDatabaseOwner = false) {
+async function invocationFixture(
+  useDatabaseOwner = false,
+  boundSession = session,
+) {
   for (const name of Object.keys(process.env)) {
     if (/^(LANGCHAIN_|LANGGRAPH_|LANGSMITH_|OTEL_)/i.test(name)) {
       vi.stubEnv(name, undefined);
     }
   }
-  const store = await fixture();
+  const store = await fixture(boundSession);
   const active = new Map<string, AbortController>();
   const acquire = vi.fn();
   const summary = vi.fn();
@@ -628,7 +648,7 @@ async function invocationFixture(useDatabaseOwner = false) {
   const exclusive = () =>
     useDatabaseOwner ? store.invocationGuard().interactive : own();
 
-  const worker = (binding = session) =>
+  const worker = (binding = boundSession) =>
     createInteractiveCheckpointInvoker({
       journal: store.newJournal(),
       session: binding,
@@ -793,6 +813,10 @@ describe("exclusive encrypted checkpoint invocation", () => {
       await expect(f.worker().recover(f.signal)).rejects.toThrow(
         "AGENT_CHECKPOINT_INVOCATION_INVALID",
       );
+      const completedState = { completedStateSchema: checkpointInputSchema };
+      await expect(
+        f.worker().recover(f.signal, completedState),
+      ).rejects.toThrow("AGENT_CHECKPOINT_INVOCATION_INVALID");
       f.state.appendModes.push(
         ...Array.from({ length: durable }, () => "normal" as const),
         "refuse",
@@ -818,7 +842,9 @@ describe("exclusive encrypted checkpoint invocation", () => {
       f.state.revoked = false;
       expect(f.rows).toHaveLength(durable);
 
-      await expect(f.worker().recover(f.signal)).resolves.toMatchObject({
+      await expect(
+        f.worker().recover(f.signal, completedState),
+      ).resolves.toMatchObject({
         __interrupt__: [{ value: { proposal: "synthetic draft" } }],
       });
       const pause = await f.worker().readPause(f.signal);
@@ -827,6 +853,9 @@ describe("exclusive encrypted checkpoint invocation", () => {
       await expect(f.worker().recover(f.signal)).rejects.toThrow(
         "AGENT_CHECKPOINT_INVOCATION_INVALID",
       );
+      await expect(
+        f.worker().recover(f.signal, completedState),
+      ).rejects.toThrow("AGENT_CHECKPOINT_INVOCATION_INVALID");
       expect(f.rows).toHaveLength(pausedCount);
       expect(f.modelCalled).not.toHaveBeenCalled();
       expect(f.verifyDecision).not.toHaveBeenCalled();
@@ -839,11 +868,34 @@ describe("exclusive encrypted checkpoint invocation", () => {
       await expect(f.worker().recover(f.signal)).rejects.toThrow(
         "AGENT_CHECKPOINT_INVOCATION_INVALID",
       );
+      await expect(
+        f.worker().recover(f.signal, completedState),
+      ).rejects.toThrow("AGENT_CHECKPOINT_INVOCATION_INVALID");
       expect(f.rows).toHaveLength(completedCount);
       expect(f.summary).toHaveBeenCalledTimes(1);
       expect(f.modelCalled).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("denies completed-state recovery for a decision run", async () => {
+    const f = await invocationFixture(false, {
+      ...session,
+      run: { ...session.run, task: "compliance_close", workspace: "compliance" },
+    });
+    const pause = await f.pause();
+    await expect(f.worker().resume(pause, f.signal)).resolves.toMatchObject({
+      approved: true,
+    });
+    const completedStateSchema = checkpointInputSchema.extend({
+      summary: z.string(),
+      approved: z.boolean(),
+    });
+    await expect(
+      f.worker().recover(f.signal, { completedStateSchema }),
+    ).rejects.toThrow("AGENT_CHECKPOINT_INVOCATION_INVALID");
+    expect(f.verifyDecision).toHaveBeenCalledTimes(1);
+    expect(f.modelCalled).toHaveBeenCalledTimes(1);
+  });
 
   it("restores a compiled graph and pending writes from a fresh worker", async () => {
     const f = await invocationFixture();
@@ -1101,3 +1153,260 @@ it("keeps T68 decision verification and T17 append checks under the T77 owner", 
   expect(f.verifyDecision).toHaveBeenCalledTimes(1);
   expect(f.modelCalled).toHaveBeenCalledTimes(1);
 });
+
+it.each(["confirmed", "unconfirmed", "revoked", "changed request"] as const)(
+  "recovers the committed final assistant checkpoint with recovery case %s",
+  async (recovery) => {
+    const command = {
+      task: "equity_cap_table",
+      revision: "1",
+      asOf: "2025-12-31",
+      question: { kind: "fully_diluted" },
+      output: "answer",
+    } as const;
+    const request = assistantFixture(command);
+    const { run, runId } = request.request.binding;
+    if (run.kind !== "interactive")
+      throw new Error("Expected an interactive run");
+    const checkpointSession = { run, runId, accessToken: session.accessToken };
+    const f = await fixture(checkpointSession);
+    const invocationState = f.invocation.state;
+    const { signal } = f.cancellation;
+    const { read, objects } = ledgerReader();
+    const boundary = createAgentInputBoundary(request.authority, run);
+    const invoke = vi.fn<AssistantReadModel["invoke"]>(async (_, sources) => {
+      const turn = boundary?.prepareTurn(sources);
+      if (!turn) throw new Error("Expected a fictional model turn");
+      return {
+        ok: true,
+        value: {
+          call: { tool: "read_cap_table", input: { asOf: command.asOf } },
+          evidence: [],
+        },
+        parseIntent: turn.parseIntent,
+      };
+    });
+
+    let owner: RunInvocationOwnership | undefined;
+    const owners: RunInvocationOwnership[] = [];
+    const accessOwners: RunInvocationOwnership[] = [];
+    const citationOwners: RunInvocationOwnership[] = [];
+    function requireOwner() {
+      if (!owner || owner.signal.aborted)
+        throw new Error("Expected a live owner");
+      return owner;
+    }
+
+    let permitted = true;
+    let restarting = false;
+    const checkAccess = vi.fn(async () => {
+      accessOwners.push(requireOwner());
+      return permitted;
+    });
+    type VerifyResult = Parameters<
+      typeof createAssistantGraph
+    >[0]["verifyResult"];
+    const verifyResult = vi.fn<VerifyResult>(async (_plan, _grant, event) => {
+      citationOwners.push(requireOwner());
+      if (restarting && recovery === "revoked") permitted = false;
+      return (
+        event.result.kind === "ledger_answer" &&
+        event.result.ledger.evidence.lines.length > 0 &&
+        event.result.ledger.evidence.lines.every((line) => {
+          const row = objects[line.position - 1];
+          return row?.id === line.rowId && row.ocf_id === line.ocfId;
+        })
+      );
+    });
+    const verifyDecision = vi.fn(async () => {
+      throw new Error("Unexpected approval decision");
+    });
+
+    function stream(input: typeof request, events: AgentWireEvent[]) {
+      const graph = createAssistantGraph({
+        ...input,
+        model: { invoke },
+        checkAccess,
+        createReaders: () => ({ readLedger: read }),
+        verifyResult,
+        outputStore: {
+          async write() {
+            throw new Error("Unexpected external write for an inline result");
+          },
+          async read() {
+            throw new Error("Unexpected external read for an inline result");
+          },
+        },
+      });
+      if (!graph) throw new Error("Expected a registered assistant graph");
+      return graph.stream(
+        async (invocation) => {
+          const guard = f.invocationGuard();
+          let verified = false;
+          const exclusive: ExclusiveRunInvocation<AgentJournalSession> = (
+            session,
+            signal,
+            work,
+          ) =>
+            guard.interactive(
+              session,
+              signal,
+              async (ownership) => {
+                owner = ownership;
+                owners.push(ownership);
+                try {
+                  const state = await work(ownership);
+                  if (!restarting) {
+                    // Sync durability committed the final checkpoint. Lose this
+                    // worker before it can settle the run.
+                    invocationState.now = () =>
+                      Date.now() + invocationState.durationMs + 1;
+                    throw new Error("Simulated worker loss");
+                  }
+                  verified = await invocation.complete(state);
+                  return state;
+                } finally {
+                  owner = undefined;
+                }
+              },
+              () => (verified ? "succeeded" : "failed"),
+            );
+          const invoker = createInteractiveCheckpointInvoker({
+            journal: f.newJournal(),
+            session: checkpointSession,
+            exclusive,
+            data: invocation.data,
+            inputSchema: invocation.inputSchema,
+            compile: invocation.compile,
+            verifyDecision,
+          });
+          if (restarting) {
+            await invoker.recover(invocation.signal, {
+              completedStateSchema: invocation.completedStateSchema,
+            });
+          } else {
+            await invoker.start(invocation.input, invocation.signal);
+          }
+        },
+        signal,
+        (frame) => {
+          const { event } = JSON.parse(new TextDecoder().decode(frame)) as {
+            event: AgentWireEvent;
+          };
+          events.push(event);
+        },
+      );
+    }
+
+    const first: AgentWireEvent[] = [];
+    await stream(request, first);
+    const unavailable = {
+      type: "final",
+      result: { kind: "failure", code: "unavailable" },
+    };
+    expect(first.at(-1)).toEqual(unavailable);
+    expect(invocationState.terminal).toBeUndefined();
+    expect(
+      invocationState.calls.map(({ operation }) => operation),
+    ).not.toContain("finish");
+    expect(citationOwners).toEqual([owners[0]]);
+    const history = await f.bind().read();
+    const last = history.records.at(-1);
+    if (!last) throw new Error("Expected a committed final checkpoint");
+    expect(JSON.parse(last)).toMatchObject({
+      kind: "checkpoint",
+      metadata: { source: "loop" },
+      checkpoint: {
+        channel_values: {
+          outcome: { frame: expect.any(Array) },
+          verificationFailure: null,
+        },
+      },
+    });
+
+    restarting = true;
+    checkAccess.mockClear();
+    verifyResult.mockClear();
+    accessOwners.length = 0;
+    citationOwners.length = 0;
+    const reachedSettlement = deferred();
+    const receipt = deferred();
+    invocationState.respond = (operation, response, _receipt, send) => {
+      if (operation !== "finish") {
+        send();
+        return;
+      }
+      reachedSettlement.resolve();
+      void receipt.promise.then(() => {
+        if (recovery === "unconfirmed") response.destroy();
+        else send();
+      });
+    };
+
+    const recoveredRequest =
+      recovery === "changed request"
+        ? assistantFixture({ ...command, asOf: "2025-12-30" })
+        : request;
+    const events: AgentWireEvent[] = [];
+    const completion = stream(recoveredRequest, events);
+    const succeeded = recovery === "confirmed" || recovery === "unconfirmed";
+    try {
+      await Promise.race([reachedSettlement.promise, completion]);
+      expect(invocationState.terminal).toBe(succeeded ? "succeeded" : "failed");
+      expect(events.every(({ type }) => type === "progress")).toBe(true);
+      expect(owners).toHaveLength(2);
+      expect(owners[1]).not.toBe(owners[0]);
+      if (recovery === "changed request") {
+        expect(checkAccess).not.toHaveBeenCalled();
+        expect(verifyResult).not.toHaveBeenCalled();
+      } else {
+        expect(accessOwners).toEqual(
+          Array<RunInvocationOwnership>(3).fill(owners[1]),
+        );
+        expect(checkAccess).toHaveBeenLastCalledWith(
+          request.request.binding,
+          request.grant,
+          expect.any(AbortSignal),
+        );
+        expect(citationOwners).toEqual([owners[1]]);
+        expect(verifyResult).toHaveBeenCalledExactlyOnceWith(
+          request.plan,
+          request.grant,
+          expect.objectContaining({ type: "final" }),
+          expect.any(AbortSignal),
+        );
+      }
+    } finally {
+      receipt.resolve();
+      await completion;
+    }
+
+    const result =
+      recovery === "confirmed"
+        ? expect.objectContaining({
+            type: "final",
+            result: expect.objectContaining({
+              kind: "ledger_answer",
+              ledger: expect.objectContaining({
+                value: { unit: "common-equivalent shares", shares: "10000000" },
+                evidence: expect.objectContaining({
+                  revision: "1",
+                  lines: expect.arrayContaining([
+                    expect.objectContaining({
+                      ocfId: "lumen-tx-issue-founder-a",
+                    }),
+                  ]),
+                }),
+              }),
+            }),
+          })
+        : recovery === "unconfirmed"
+          ? unavailable
+          : { type: "final", result: { kind: "failure", code: "denied" } };
+    expect(events.filter(({ type }) => type === "final")).toEqual([result]);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(verifyDecision).not.toHaveBeenCalled();
+    expect(f.rows).toHaveLength(history.records.length);
+  },
+);

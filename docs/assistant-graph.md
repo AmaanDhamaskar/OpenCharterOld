@@ -29,11 +29,15 @@ and credentials outside the checkpoint.
    signal as the graph. Use the boolean from `complete` in T78's terminal
    status selector to choose `succeeded` for a verified result or `failed`
    for a failure. Return the state to T27 after T78 confirms settlement.
-   Await T27's `start(input, signal)` or `recover(signal)` before resolving
-   the execution callback. For recovery, rebuild the same registered request
-   and current capabilities. Bind `checkAccess` to the original live
-   session, run and grant. Bind `verifyResult` to current access to each
-   cited resource, version, revision and selection.
+   For a new run, await T27's `start(input, signal)`. To recover a still-active
+   read or draft, rebuild the same registered request and current capabilities
+   and await `recover(signal, { completedStateSchema })` with the schema from
+   the invocation. T27 advances outstanding tasks or, if the final checkpoint
+   already committed, loads its authenticated state without invoking the graph.
+   The same owned callback must call `invocation.complete(state)` and confirm
+   settlement in both cases. Bind `checkAccess` to the original live session,
+   run and grant. Bind `verifyResult` to current access to each cited resource,
+   version, revision and selection.
 4. Forward the frames to the private T39 response and propagate disconnection
    through the cancellation signal. The stream emits up to three progress
    frames and one final frame. It withholds a verified result until T78
@@ -98,7 +102,10 @@ transport. Tracing tests leave hostile environment settings enabled through
 initial and recovered dispatch while asserting that provider, network,
 callback and console sinks stay idle. Large-result tests check that every
 read and verification happens under one live owner and that the final result
-stays private through settlement.
+stays private through settlement. The worker integration test stops after the
+actual final checkpoint commits, acquires a fresh owner and checks authorization
+and citation verification again without repeating the model or reader. It
+withholds the answer when authorization or settlement confirmation fails.
 
 [Private protocol](agent-wire.md) · [Runtime privacy](agent-privacy.md) ·
 [Checkpoint invoker](agent-checkpoints.md) · [Skills](assistant-skills.md) ·

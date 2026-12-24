@@ -65,6 +65,7 @@ type Options = Readonly<{
 type Invocation = Readonly<{
   input: AssistantInput;
   inputSchema: typeof assistantGraphInputSchema;
+  completedStateSchema: typeof assistantStateSchema;
   data: typeof assistantGraphData;
   signal: AbortSignal;
   compile(
@@ -394,6 +395,7 @@ export function createAssistantGraph({
           data: assistantGraphData,
           input,
           inputSchema: assistantGraphInputSchema,
+          completedStateSchema: assistantStateSchema,
           compile,
           complete,
           signal,
