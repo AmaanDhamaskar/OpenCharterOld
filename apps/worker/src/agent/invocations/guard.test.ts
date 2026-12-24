@@ -338,9 +338,9 @@ it("rejects a verification reply arriving at the worker cutoff", async () => {
   };
 
   const work = vi.fn(async () => "unexpected");
-  await expect(
-    f.worker().interactive(session, f.signal, work),
-  ).rejects.toThrow(unavailable);
+  await expect(f.worker().interactive(session, f.signal, work)).rejects.toThrow(
+    unavailable,
+  );
   expect(work).not.toHaveBeenCalled();
   expect(f.state.now()).toBe(serverEpoch + 1_800);
 });
@@ -365,9 +365,9 @@ it.each([
   };
 
   const work = vi.fn(async () => "unexpected");
-  await expect(
-    f.worker().interactive(session, f.signal, work),
-  ).rejects.toThrow(unavailable);
+  await expect(f.worker().interactive(session, f.signal, work)).rejects.toThrow(
+    unavailable,
+  );
   expect(work).not.toHaveBeenCalled();
   expect(f.state.calls.map(({ operation }) => operation)).toEqual([
     "acquire",
