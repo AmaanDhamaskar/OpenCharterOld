@@ -267,7 +267,12 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
             p_job_id: job.job_id,
             p_lease_token: job.lease_token,
           };
-          const privateValues = [...keys, job.lease_token, fence];
+          const privateValues = [
+            ...keys,
+            job.lease_token,
+            fence,
+            grant.invocation_id,
+          ];
           let actionId: string | null = null;
 
           async function whileOwned<Value>(
@@ -278,15 +283,14 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
             ) => Promise<Value>,
           ) {
             await verify(parent);
-            try {
-              return await request(send, parent, false);
-            } finally {
-              // A failed RPC may have committed. Preserve live ownership for
-              // recovery while requiring a new request to prove durability.
-              await verify(parent);
-              check();
-              if (parent.aborted || !journalActive) throw unavailable();
-            }
+            // A failed RPC may have committed. Preserve live ownership for
+            // recovery while requiring a new request to prove durability.
+            const value = await request(send, parent, false).finally(() =>
+              verify(parent),
+            );
+            check();
+            if (parent.aborted || !journalActive) throw unavailable();
+            return value;
           }
 
           journalRequest = async (input, parent) => {
