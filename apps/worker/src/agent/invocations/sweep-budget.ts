@@ -2,6 +2,13 @@ import { workspaceScopesSchema } from "@opencharter/core";
 import { z } from "zod";
 import { id, type BudgetActivity } from "../budget/rpc.ts";
 
+const scheduleVersionSchema = z
+  .string()
+  .refine(
+    (value) =>
+      /^[1-9]\d{0,18}$/u.test(value) && BigInt(value) <= 9_223_372_036_854_775_807n,
+  );
+
 const identity = {
   company_id: id,
   run_id: id,
@@ -25,11 +32,7 @@ const identity = {
   role: z.literal("admin"),
   workspace_scopes: workspaceScopesSchema,
   schedule_id: id,
-  schedule_version: z.string().refine(
-    (value) =>
-      /^[1-9]\d{0,18}$/u.test(value) &&
-      BigInt(value) <= 9_223_372_036_854_775_807n,
-  ),
+  schedule_version: scheduleVersionSchema,
 };
 
 const sweepBinding = z.discriminatedUnion("job_kind", [

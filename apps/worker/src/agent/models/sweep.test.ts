@@ -303,11 +303,13 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
     summary: request.summaries[1],
     proposedNextStep: request.proposedNextStep,
   };
-  function model(usage: unknown = {
-    prompt_tokens: 7,
-    completion_tokens: 3,
-    total_tokens: 10,
-  }) {
+  function model(
+    usage: unknown = {
+      prompt_tokens: 7,
+      completion_tokens: 3,
+      total_tokens: 10,
+    },
+  ) {
     return {
       ok: true as const,
       value: {
@@ -391,7 +393,12 @@ it.each(["record_integrity_sweep", "compliance_sweep"] as const)(
 
     await expect(
       f.guard.job(claim, f.signal, async (ownership) => {
-        const input = { guard: f.guard, ownership, binding: f.binding(), env: f.env };
+        const input = {
+          guard: f.guard,
+          ownership,
+          binding: f.binding(),
+          env: f.env,
+        };
         const run = createWorkerSweepExplainer(input);
         return run?.(f.request, f.signal);
       }),
@@ -449,7 +456,7 @@ it.each(["record_integrity_sweep", "compliance_sweep"] as const)(
   },
 );
 
-it("refuses non-sweep jobs, interactive sessions and stale leases", async () => {
+it("denies interactive, decision and stale leases", async () => {
   const f = await fixture();
   const build = (ownership: Parameters<typeof f.guard.sweepBudget>[0]) =>
     createWorkerSweepExplainer({
@@ -519,21 +526,25 @@ it("binds a single exact fact grant to the live invocation", async () => {
         createWorkerSweepExplainer({ ...input, binding: changed }),
       ).toBeUndefined();
     }
-    expect(createWorkerSweepExplainer({ ...input, ...retired })).toBeUndefined();
+    expect(
+      createWorkerSweepExplainer({ ...input, ...retired }),
+    ).toBeUndefined();
     expect(
       createWorkerSweepExplainer({ ...input, guard: otherGuard }),
     ).toBeUndefined();
     const run = createWorkerSweepExplainer(input);
-    await expect(run?.(detectors.compliance_sweep.request, f.signal))
-      .resolves.toBeUndefined();
-    await expect(run?.({ ...f.request, callId: claim.lease_token }, f.signal))
-      .resolves.toBeUndefined();
+    await expect(
+      run?.(detectors.compliance_sweep.request, f.signal),
+    ).resolves.toBeUndefined();
+    await expect(
+      run?.({ ...f.request, callId: claim.lease_token }, f.signal),
+    ).resolves.toBeUndefined();
   });
   expect(f.exchanges).toEqual([]);
   expect(provider).not.toHaveBeenCalled();
 });
 
-it("declines a denied budget and rejects an explicit rollback reply", async () => {
+it("declines a denied budget and a rollback reply", async () => {
   const f = await fixture();
   f.hooks.denied = true;
   await expect(explain(f)).resolves.toBeUndefined();
@@ -594,7 +605,7 @@ it("dispatches at most once across concurrent calls and restart", async () => {
   expect(provider).toHaveBeenCalledOnce();
 });
 
-it("does not dispatch after an initial reservation response is lost", async () => {
+it("withholds dispatch when the first reservation reply is lost", async () => {
   const f = await fixture();
   f.hooks.reply = (response) => response.destroy();
   await expect(explain(f)).resolves.toBeUndefined();
@@ -614,7 +625,8 @@ it.each(["reservation", "provider", "settlement"] as const)(
     };
     f.hooks.reply = (response, value) => {
       const afterReserve = stage === "reservation" && f.eventLog.length === 2;
-      const afterSettlement = stage === "settlement" && f.eventLog.at(-1) === settle;
+      const afterSettlement =
+        stage === "settlement" && f.eventLog.at(-1) === settle;
       if (afterReserve || afterSettlement) revoke();
       respond(response, value);
     };

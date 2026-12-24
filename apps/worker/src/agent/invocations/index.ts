@@ -95,7 +95,10 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
   const post = transport;
   const verifyUser = journal.verifyUser;
   const resolveAction = actions.resolve;
-  const journals = new WeakMap<RunInvocationOwnership, OwnedJobJournalRequest>();
+  const journals = new WeakMap<
+    RunInvocationOwnership,
+    OwnedJobJournalRequest
+  >();
   const sweepBudgets = new WeakMap<RunInvocationOwnership, BindSweepBudget>();
   const keys = [serviceKey, anonKey];
 
@@ -311,7 +314,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
             ) => Promise<Value>,
           ) {
             await verify(parent);
-            // A failed RPC may have committed. Keep live ownership for recovery.
+            // A failed RPC may have committed. Keep ownership for recovery.
             const value = await request(send, parent, false).finally(() =>
               verify(parent),
             );
@@ -392,9 +395,15 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
                 track,
                 database: {
                   reserve: (args, activity) =>
-                    exchangeBudget({ operation: "reserveSweep", args }, activity),
+                    exchangeBudget(
+                      { operation: "reserveSweep", args },
+                      activity,
+                    ),
                   settle: (args, activity) =>
-                    exchangeBudget({ operation: "settleSweep", args }, activity),
+                    exchangeBudget(
+                      { operation: "settleSweep", args },
+                      activity,
+                    ),
                   check: checkActive,
                 },
               };
@@ -405,79 +414,82 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
             input,
             parent,
             ciphertextAllowance,
-          ) =>
-            track(async () => {
-              try {
-                const call = jobJournalOperation.parse(input);
-                const payload = JSON.stringify(call.args);
+          ) => {
+            checkActive();
+            outstandingWork++;
+            try {
+              const call = jobJournalOperation.parse(input);
+              const payload = JSON.stringify(call.args);
+              if (
+                (ciphertextAllowance !== undefined &&
+                  (call.operation !== "read" ||
+                    !Number.isSafeInteger(ciphertextAllowance) ||
+                    ciphertextAllowance < 0)) ||
+                (job.kind === "action_resume" &&
+                  call.operation === "append" &&
+                  call.args.p_purpose !== "checkpoint" &&
+                  call.args.p_purpose !== "output") ||
+                privateValues.some((value) => payload.includes(value))
+              ) {
+                throw unavailable();
+              }
+
+              if (job.kind === "action_resume" && actionId === null) {
+                const action = actionResolution.parse(
+                  await whileOwned(parent, (signal) =>
+                    resolveAction(lease, signal),
+                  ),
+                );
                 if (
-                  (ciphertextAllowance !== undefined &&
-                    (call.operation !== "read" ||
-                      !Number.isSafeInteger(ciphertextAllowance) ||
-                      ciphertextAllowance < 0)) ||
-                  (job.kind === "action_resume" &&
-                    call.operation === "append" &&
-                    call.args.p_purpose !== "checkpoint" &&
-                    call.args.p_purpose !== "output") ||
-                  privateValues.some((value) => payload.includes(value))
+                  action.company_id !== job.company_id ||
+                  action.run_id !== job.run_id ||
+                  action.job_id !== job.job_id ||
+                  action.decision_id !== job.decision_id ||
+                  action.action_id === action.replacement_action_id ||
+                  Object.values(action).some(
+                    (value) => value !== null && privateValues.includes(value),
+                  )
                 ) {
                   throw unavailable();
                 }
-
-                if (job.kind === "action_resume" && actionId === null) {
-                  const action = actionResolution.parse(
-                    await whileOwned(parent, (signal) =>
-                      resolveAction(lease, signal),
-                    ),
-                  );
-                  if (
-                    action.company_id !== job.company_id ||
-                    action.run_id !== job.run_id ||
-                    action.job_id !== job.job_id ||
-                    action.decision_id !== job.decision_id ||
-                    action.action_id === action.replacement_action_id ||
-                    Object.values(action).some(
-                      (value) => value !== null && privateValues.includes(value),
-                    )
-                  ) {
-                    throw unavailable();
-                  }
-                  actionId = action.action_id;
-                }
-
-                const maxRows =
-                  call.operation === "append" ? 1 : call.args.p_limit;
-                return await whileOwned(parent, async (signal, checkDispatch) => {
-                  const reply = await post(
-                    {
-                      operation: call.operation,
-                      args: {
-                        ...call.args,
-                        ...lease,
-                        p_invocation_id: grant.invocation_id,
-                        p_fence: fence,
-                        p_action_id: actionId,
-                        p_decision_id: job.decision_id,
-                      },
-                      maxRows,
-                      ciphertextAllowance,
-                    },
-                    signal,
-                    checkDispatch,
-                  );
-                  checkJobJournalReply(
-                    call,
-                    reply.rows,
-                    job.company_id,
-                    job.run_id,
-                    privateValues,
-                  );
-                  return reply;
-                });
-              } catch {
-                throw unavailable();
+                actionId = action.action_id;
               }
-            });
+
+              const maxRows =
+                call.operation === "append" ? 1 : call.args.p_limit;
+              return await whileOwned(parent, async (signal, checkDispatch) => {
+                const reply = await post(
+                  {
+                    operation: call.operation,
+                    args: {
+                      ...call.args,
+                      ...lease,
+                      p_invocation_id: grant.invocation_id,
+                      p_fence: fence,
+                      p_action_id: actionId,
+                      p_decision_id: job.decision_id,
+                    },
+                    maxRows,
+                    ciphertextAllowance,
+                  },
+                  signal,
+                  checkDispatch,
+                );
+                checkJobJournalReply(
+                  call,
+                  reply.rows,
+                  job.company_id,
+                  job.run_id,
+                  privateValues,
+                );
+                return reply;
+              });
+            } catch {
+              throw unavailable();
+            } finally {
+              outstandingWork--;
+            }
+          };
           journalRequest = Object.freeze(
             Object.assign(requestJournal, { check: checkActive }),
           );
