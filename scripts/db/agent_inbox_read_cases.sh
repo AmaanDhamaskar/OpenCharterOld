@@ -1,8 +1,10 @@
-# The agent run race harness sources this file after installing migration 04652.
-{
-  cat scripts/db/agent_action_race_fixture.sql || exit 1
-  printf '%s\n' "select action_race.seed('inbox');"
-} 2>/dev/null | sql setup >/dev/null 2>&1 || fail 'Could not prepare the synthetic inbox review.'
+# The agent run race harness sources this file after installing migration 04820.
+review_snapshot=$(
+  {
+    cat scripts/db/agent_action_race_fixture.sql || exit 1
+    printf '%s\n' "select action_race.seed('inbox');"
+  } 2>/dev/null | sql setup 2>/dev/null
+) || fail 'Could not prepare the synthetic inbox review.'
 
 uuid='^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
 case_ids=$(sql observer -c "select action_id, review_id from action_race.cases
@@ -12,14 +14,26 @@ IFS='|' read -r action_id review_id <<< "$case_ids"
 [[ "$action_id" =~ $uuid && "$review_id" =~ $uuid ]] || fail 'The inbox case did not identify one exact review.'
 
 read_receipt() {
-  local session=$1
-  sql "$session" -v "action_id=$action_id" -v "review_id=$review_id" 3>&- <<'SQL'
+  local session=$1 full_receipt=$2
+  sql "$session" -v "action_id=$action_id" -v "review_id=$review_id" \
+    -v "review_snapshot=$review_snapshot" -v "full_receipt=$full_receipt" 3>&- <<'SQL'
 begin;
 select set_config('request.jwt.claims', action_race.claims('admin')::text, true) as claims \gset
 set local role authenticated;
-select receipt ->> 'status', receipt ->> 'decision', receipt ->> 'decision_id', receipt ->> 'execution_id'
-from public.read_agent_action_outcome(md5('tenant')::uuid, md5('admin')::uuid,
+\if :full_receipt
+select receipt -> 'outcome' as outcome
+from public.read_agent_action_receipt(md5('tenant')::uuid, md5('admin')::uuid,
   md5('admin-grant')::uuid, '2026-01-01T00:00:00Z', :'action_id'::uuid, :'review_id'::uuid) as receipt
+where receipt -> 'proposal' = :'review_snapshot'::jsonb
+  and receipt -> 'replacement' = 'null'::jsonb
+\gset
+\else
+select public.read_agent_action_outcome(md5('tenant')::uuid, md5('admin')::uuid,
+  md5('admin-grant')::uuid, '2026-01-01T00:00:00Z', :'action_id'::uuid, :'review_id'::uuid) as outcome
+\gset
+\endif
+select receipt ->> 'status', receipt ->> 'decision', receipt ->> 'decision_id', receipt ->> 'execution_id', receipt
+from (values (:'outcome'::jsonb)) as outcome(receipt)
 where receipt ->> 'company_id' = md5('tenant')::uuid::text
   and receipt ->> 'action_id' = :'action_id' and receipt ->> 'review_id' = :'review_id'
   and receipt ->> 'reviewer_id' = md5('admin')::uuid::text
@@ -30,9 +44,10 @@ SQL
 }
 
 expect_receipt() {
-  local session=$1 expected=$2 message=$3 actual
-  actual=$(read_receipt "$session" 2>/dev/null) || fail "$message"
-  [[ "$actual" == "$expected" ]] || fail "$message"
+  local session=$1 expected=$2 message=$3 outcome receipt
+  outcome=$(read_receipt "$session-outcome" false 2>/dev/null) || fail "$message"
+  receipt=$(read_receipt "$session-receipt" true 2>/dev/null) || fail "$message"
+  [[ "$outcome" == "$expected|"* && "$receipt" == "$outcome" ]] || fail "$message"
 }
 
 finish_writer() {
@@ -50,14 +65,21 @@ expect_receipt before-decision 'pending|||' 'The reader did not see the exact re
 finish_writer rollback 'The administrator could not roll back the first approval.'
 expect_receipt rolled-back-decision 'pending|||' 'The reader did not see the exact review after approval rollback.'
 
-# A first lookup on a new connection must lock the execution table to prepare
-# the receipt query. Pause there after the RPC's authority check and commit
-# a new decision before the query takes its read-committed execution snapshot.
+# Both readers pause after authorization while preparing their first receipt
+# query. Commit the approval before either can take its statement snapshot.
 start_writer overlapping-decision 'lock table only opencharter_private.agent_action_executions in access exclusive mode;' \
   'The decision writer did not acquire the receipt query barrier.'
-read_receipt overlapping-reader > "$work/overlapping-reader.out" 2>/dev/null &
+(
+  read_receipt overlapping-outcome false > "$work/overlapping-outcome.out" 2>/dev/null &
+  outcome_pid=$!
+  read_receipt overlapping-receipt true > "$work/overlapping-receipt.out" 2>/dev/null &
+  receipt_pid=$!
+  wait "$outcome_pid"
+  wait "$receipt_pid"
+) &
 contender_pid=$!
-wait_for_blocker overlapping-reader overlapping-decision 'The reader did not reach preparation of the receipt query.'
+wait_for_blocker overlapping-outcome overlapping-decision 'The outcome reader did not reach the query barrier.'
+wait_for_blocker overlapping-receipt overlapping-decision 'The snapshot reader did not reach the query barrier.'
 printf '%s\n' "$decide" >&3
 finish_writer commit 'The administrator could not commit the overlapping approval.'
 wait "$contender_pid" || fail 'The overlapping lookup did not see the committed approval.'
@@ -68,7 +90,10 @@ mapfile -t written_decision < "$work/overlapping-decision.out"
   fail 'The decision writer did not record exactly one approval.'
 decision_id=${written_decision[1]}
 approval="approved|approve|$decision_id|"
-[[ $(<"$work/overlapping-reader.out") == "$approval" ]] || fail 'The overlapping lookup returned a different receipt.'
+overlapping_outcome=$(<"$work/overlapping-outcome.out")
+overlapping_receipt=$(<"$work/overlapping-receipt.out")
+[[ "$overlapping_outcome" == "$approval|"* && "$overlapping_receipt" == "$overlapping_outcome" ]] ||
+  fail 'The overlapping lookups did not return the exact committed approval.'
 expect_receipt committed-decision "$approval" 'A fresh lookup by review did not recover the exact committed approval.'
 
 # Execute through the real leased closure RPC. Keep the lease in the writer's psql
