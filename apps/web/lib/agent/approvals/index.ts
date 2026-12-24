@@ -278,8 +278,8 @@ export function recoverAgentApproval(
   cancellation?: AbortSignal,
 ) {
   return bounded(async (signal) => {
-    const { review: reviewed, command, decisionId } =
-      recoveryInput.parse(input);
+    const request = recoveryInput.parse(input);
+    const { review: reviewed, command, decisionId } = request;
     const admin = await openAdministrator(reviewed.company_id, signal);
     if (!exactReview(admin, reviewed)) return unavailable;
     const row = await readOutcome(admin, reviewed, decisionId);
