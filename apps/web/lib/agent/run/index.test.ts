@@ -1,4 +1,5 @@
 import {
+  agentRunRequestSchema,
   encodeAgentRequest,
   parseAgentRequest,
   type AgentWireRequest,
@@ -173,6 +174,16 @@ function accepted(
     "workspace" | "command"
   >,
 ) {
+  const run = agentRunRequestSchema.parse({
+    kind: "interactive",
+    companyId: company,
+    userId: actor,
+    membershipId: member,
+    membershipUpdatedAt: membershipTime + "Z",
+    workspace: selection.workspace,
+    task: selection.command.task,
+  });
+  if (run.kind !== "interactive") throw new Error("Expected interactive grant");
   return {
     ...selection,
     session: {
@@ -183,15 +194,7 @@ function accepted(
       bearer,
       expiry,
     },
-    run: {
-      kind: "interactive" as const,
-      companyId: company,
-      userId: actor,
-      membershipId: member,
-      membershipUpdatedAt: membershipTime + "Z",
-      workspace: selection.workspace,
-      task: selection.command.task,
-    },
+    run,
   };
 }
 
