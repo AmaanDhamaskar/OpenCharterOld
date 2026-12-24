@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T75-compliance-gateway |
 | Base | milestone/M3 |
 | Depends on | T36, T69 |
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Exercise the real T36 Compliance reader through the disposable authenticated gateway in hosted tests. Preserve existing browser and gateway checks.
 
 - in_review — PR #297 at 9b0cf51. Hosted run 51531314710 passed. Independent review assigned. The disposable Auth and PostgREST gateway accepted both passes. The reader withheld facts after mid-request scope revocation.
+
+- changes_requested — Round 1 on PR #297. Fixture IDs match due date order, masking ID-only sorting.
