@@ -90,7 +90,7 @@ type SweepGuard = Pick<
 >;
 
 /** Build the optional T35 callback from the trusted, verified T57 binding. */
-export function createWorkerSweepExplainer({
+export async function createWorkerSweepExplainer({
   guard,
   ownership,
   binding,
@@ -102,7 +102,7 @@ export function createWorkerSweepExplainer({
   env?: NodeJS.ProcessEnv;
 }) {
   try {
-    const budget = guard.sweepBudget(ownership, binding);
+    const budget = await guard.sweepBudget(ownership, binding);
     if (!budget) return undefined;
 
     const settings = readModelSettings(env);

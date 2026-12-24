@@ -24,6 +24,7 @@ export function createSweepGuardedModelCall(
     }),
     settings,
     task: sweepModelTask,
+    awaitAccountingCleanup: true,
     runHalt: sharedModelRunHalt(companyId, runId),
     database: {
       reserve: (args, activity) => database.reserve(callArgs(args), activity),

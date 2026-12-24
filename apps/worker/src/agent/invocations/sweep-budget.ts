@@ -36,20 +36,44 @@ const identity = {
   schedule_version: scheduleVersionSchema,
 };
 
+const recordIntegrityBinding = z.strictObject({
+  ...identity,
+  job_kind: z.literal("record_integrity_sweep"),
+  workspace: z.literal("equity"),
+  task: z.literal("record_integrity"),
+});
+const complianceBinding = z.strictObject({
+  ...identity,
+  job_kind: z.literal("compliance_sweep"),
+  workspace: z.literal("compliance"),
+  task: z.literal("compliance_deadlines"),
+});
 const sweepBinding = z.discriminatedUnion("job_kind", [
-  z.strictObject({
-    ...identity,
-    job_kind: z.literal("record_integrity_sweep"),
-    workspace: z.literal("equity"),
-    task: z.literal("record_integrity"),
-  }),
-  z.strictObject({
-    ...identity,
-    job_kind: z.literal("compliance_sweep"),
-    workspace: z.literal("compliance"),
-    task: z.literal("compliance_deadlines"),
-  }),
+  recordIntegrityBinding,
+  complianceBinding,
 ]);
+
+const firstPage = {
+  revision: z.string().regex(/^[0-9a-f]{64}$/u),
+  targets: z.array(z.unknown()).max(16).nullable(),
+  offset: z.literal(0),
+  next_offset: z.literal(1).nullable(),
+  complete: z.boolean(),
+  items: z.array(z.unknown()).max(1),
+};
+const sweepEnrollmentPage = z
+  .discriminatedUnion("job_kind", [
+    recordIntegrityBinding.extend({
+      ...firstPage,
+      ledger_revision: z.union([z.literal("0"), scheduleVersionSchema]),
+    }),
+    complianceBinding.extend({ ...firstPage, ledger_revision: z.null() }),
+  ])
+  .refine(
+    (page) =>
+      page.complete === (page.next_offset === null) &&
+      (page.complete || page.items.length === 1),
+  );
 
 type SweepBinding = z.output<typeof sweepBinding>;
 type Owner = Pick<
@@ -100,15 +124,30 @@ type SweepBudgetDatabase = {
   check(): void;
 };
 
-/** Project the T57 binding supplied by the trusted worker for this owner. */
 export function bindSweepBudgetGrant(
   binding: unknown,
   owner: Owner,
   privateValues: readonly string[],
 ) {
   const parsed = sweepBinding.safeParse(binding);
-  if (!parsed.success) return undefined;
+  if (parsed.success) return projectGrant(parsed.data, owner, privateValues);
+}
 
+/** Project only the enrollment from the bounded T57 response. */
+export function readSweepBudgetGrant(
+  reply: unknown,
+  owner: Owner,
+  privateValues: readonly string[],
+) {
+  const parsed = sweepEnrollmentPage.safeParse(reply);
+  if (parsed.success) return projectGrant(parsed.data, owner, privateValues);
+}
+
+function projectGrant(
+  binding: SweepBinding,
+  owner: Owner,
+  privateValues: readonly string[],
+) {
   const {
     company_id: companyId,
     run_id: runId,
@@ -125,7 +164,7 @@ export function bindSweepBudgetGrant(
     task,
     schedule_id: scheduleId,
     schedule_version: scheduleVersion,
-  } = parsed.data;
+  } = binding;
   if (
     companyId !== owner.company_id ||
     runId !== owner.run_id ||

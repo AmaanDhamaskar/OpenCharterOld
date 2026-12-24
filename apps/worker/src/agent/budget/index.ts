@@ -68,6 +68,7 @@ async function bounded<T>(
   deadline: number,
   work: (activity: BudgetActivity) => Promise<T>,
   cancellation?: AbortSignal,
+  awaitCleanup = false,
 ): Promise<T | undefined> {
   const remaining = deadline - performance.now();
   if (remaining <= 0 || cancellation?.aborted) return undefined;
@@ -82,6 +83,12 @@ async function bounded<T>(
   };
   let onAbort: (() => void) | undefined;
   try {
+    if (awaitCleanup) {
+      check();
+      const result = await work({ signal, check });
+      check();
+      return result;
+    }
     const interrupted = new Promise<undefined>((resolve) => {
       onAbort = () => resolve(undefined);
       signal.addEventListener("abort", onAbort, { once: true });
@@ -180,6 +187,7 @@ export function createMeteredModelCall<Identity extends ModelCallIdentity>({
   task,
   timeoutMs = maxTimeoutMs,
   runHalt,
+  awaitAccountingCleanup = false,
 }: {
   identify: (callId: string) => Identity;
   database: MeterDatabase<Identity>;
@@ -187,6 +195,7 @@ export function createMeteredModelCall<Identity extends ModelCallIdentity>({
   task: ModelTask;
   timeoutMs?: number;
   runHalt: RunHalt;
+  awaitAccountingCleanup?: boolean;
 }) {
   const evidence = readModelBillingEvidence(settings, task);
   if (
@@ -244,6 +253,7 @@ export function createMeteredModelCall<Identity extends ModelCallIdentity>({
       deadline,
       (activity) => database.reserve(reserve, activity),
       cancellation,
+      awaitAccountingCleanup,
     );
     const received = reservationRows.safeParse(rows);
     if (!received.success) return denied;
@@ -256,18 +266,28 @@ export function createMeteredModelCall<Identity extends ModelCallIdentity>({
       return denied;
     }
 
-    const result = await bounded(
+    const confirmedReservation = await bounded(
       deadline,
       async (activity) => {
-        if (runHalt.isHalted()) return undefined;
+        if (runHalt.isHalted()) return false;
         await database.confirm(reserve, receipt, "reserved", activity);
-        database.check();
-        activity.check();
-        if (runHalt.isHalted()) return undefined;
-        return invoke(activity.signal);
+        return true;
       },
       cancellation,
+      awaitAccountingCleanup,
     );
+    const result = confirmedReservation
+      ? await bounded(
+          deadline,
+          async (activity) => {
+            database.check();
+            activity.check();
+            if (runHalt.isHalted()) return undefined;
+            return invoke(activity.signal);
+          },
+          cancellation,
+        )
+      : undefined;
     let complete: Extract<ProviderOutcome<T>, { kind: "complete" }> | undefined;
     let assessment: ReturnType<typeof assessModelUsage> = {
       settlement: { kind: "halt", charge: maximum, reason: "invalid-usage" },
@@ -315,8 +335,11 @@ export function createMeteredModelCall<Identity extends ModelCallIdentity>({
     // Keep accounting possible while authority remains live after cancellation.
     // Exact retries are idempotent if the first settlement reply was lost.
     const settleOnce = () =>
-      bounded(performance.now() + timeoutMs, (activity) =>
-        database.settle(settle, activity),
+      bounded(
+        performance.now() + timeoutMs,
+        (activity) => database.settle(settle, activity),
+        undefined,
+        awaitAccountingCleanup,
       );
     const settledRows = (await settleOnce()) ?? (await settleOnce());
     const confirmed = settlementRows.safeParse(settledRows);
@@ -346,6 +369,7 @@ export function createMeteredModelCall<Identity extends ModelCallIdentity>({
           return true;
         },
         cancellation,
+        awaitAccountingCleanup,
       );
       database.check();
       if (!verified || cancellation?.aborted || performance.now() >= deadline)

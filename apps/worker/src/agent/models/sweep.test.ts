@@ -3,7 +3,11 @@ import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { requestModelJson } from "../../../../../packages/agent/src/models/transport/index.ts";
-import { explanationRequest } from "../../../../../packages/agent/src/sweeps/graphs/explanation.ts";
+import {
+  chooseExplanation,
+  describeNote,
+  explanationRequest,
+} from "../../../../../packages/agent/src/sweeps/graphs/explanation.ts";
 import { invocationDatabase } from "../invocations/fixture.ts";
 import { createAgentInvocationGuard } from "../invocations/index.ts";
 import { createWorkerSweepExplainer } from "./index.ts";
@@ -14,6 +18,7 @@ const providerKey = "synthetic-drafting-credential";
 const fallbackKey = "synthetic-default-credential";
 const callId = "00000000-0000-8000-8000-000000000001";
 const nextCallId = "00000000-0000-8000-8000-000000000002";
+const factText = "Synthetic source material. ".repeat(50);
 
 const detectors = {
   record_integrity_sweep: {
@@ -60,6 +65,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   for (const close of closeServers.splice(0)) await close();
 });
@@ -97,6 +103,7 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
   const eventLog: string[] = [];
   const auth = vi.fn();
   const exchanges: { operation: string; args: Record<string, unknown> }[] = [];
+  const factReads: Record<string, unknown>[] = [];
   const durable = new Map<string, { state: BudgetState; owner: unknown }>();
   const hooks = {
     denied: false,
@@ -104,6 +111,7 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
     commitSettle: true,
     settlementFailure: false,
     reply: respond,
+    factsReply: respond,
   };
 
   const server = createServer(async (request, response) => {
@@ -140,6 +148,48 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
     if (invocation.handle(request.url, args, response)) return;
 
     const operation = request.url?.split("/").at(-1);
+    const last = invocation.state.calls.at(-1);
+    if (
+      last?.operation !== "verify" ||
+      invocation.state.revoked ||
+      args.p_company_id !== company ||
+      args.p_run_id !== run ||
+      args.p_job_id !== job ||
+      args.p_lease_token !== last.args.p_lease_token ||
+      args.p_invocation_id !== last.args.p_invocation_id ||
+      args.p_fence !== last.args.p_fence ||
+      Object.hasOwn(args, "p_verified_claims")
+    ) {
+      response.writeHead(403).end();
+      return;
+    }
+
+    if (operation === "read_sweep_facts") {
+      factReads.push(args);
+      if (
+        args.p_offset !== 0 ||
+        args.p_limit !== 1 ||
+        args.p_expected_revision !== null ||
+        Object.keys(args).length !== 9
+      ) {
+        response.writeHead(400).end();
+        return;
+      }
+      const equity = kind === "record_integrity_sweep";
+      hooks.factsReply(response, {
+        ...binding(activeAttempt),
+        revision: "a".repeat(64),
+        ledger_revision: equity ? "9007199254740993" : null,
+        targets: null,
+        offset: 0,
+        next_offset: equity ? 1 : null,
+        complete: !equity,
+        items: equity
+          ? [{ row: { payload: { name: factText } }, transaction: null }]
+          : [{ sourceCitation: factText }],
+      });
+      return;
+    }
     if (
       operation !== "reserve_sweep_model_call" &&
       operation !== "settle_sweep_model_call"
@@ -149,20 +199,7 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
     }
     exchanges.push({ operation, args });
     eventLog.push(operation);
-    const last = invocation.state.calls.at(-1);
-    if (
-      hooks.denied ||
-      last?.operation !== "verify" ||
-      invocation.state.revoked ||
-      args.p_company_id !== company ||
-      args.p_run_id !== run ||
-      args.p_job_id !== job ||
-      args.p_lease_token !== last.args.p_lease_token ||
-      args.p_invocation_id !== last.args.p_invocation_id ||
-      args.p_fence !== last.args.p_fence ||
-      typeof args.p_call_id !== "string" ||
-      Object.hasOwn(args, "p_verified_claims")
-    ) {
+    if (hooks.denied || typeof args.p_call_id !== "string") {
       response.writeHead(403).end();
       return;
     }
@@ -264,7 +301,9 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
     LLM_INPUT_USD_PER_MILLION_TOKENS_DRAFTING: "2.500001",
     LLM_OUTPUT_USD_PER_MILLION_TOKENS_DRAFTING: "5.000001",
   };
+  let activeAttempt = 1;
   function lease(attempt = 1) {
+    activeAttempt = attempt;
     const token = randomUUID();
     const expiry = Date.now() + 60_000;
     invocation.state.jobs.set(job, { token, expiry });
@@ -339,6 +378,7 @@ async function fixture(kind: SweepKind = "record_integrity_sweep") {
     env,
     eventLog,
     exchanges,
+    factReads,
     guard,
     hooks,
     invocation: invocation.state,
@@ -369,7 +409,7 @@ function explain(
   { attempt = 1, request = f.request, signal = f.signal } = {},
 ) {
   return f.guard.job(f.lease(attempt), f.signal, async (ownership) => {
-    const invoke = createWorkerSweepExplainer({
+    const invoke = await createWorkerSweepExplainer({
       guard: f.guard,
       ownership,
       binding: f.binding(attempt),
@@ -401,7 +441,7 @@ it.each(["record_integrity_sweep", "compliance_sweep"] as const)(
           binding: f.binding(),
           env: f.env,
         };
-        const run = createWorkerSweepExplainer(input);
+        const run = await createWorkerSweepExplainer(input);
         return run?.(f.request, f.signal);
       }),
     ).resolves.toEqual(f.result);
@@ -424,6 +464,19 @@ it.each(["record_integrity_sweep", "compliance_sweep"] as const)(
       p_run_cost_limit_usd_micros: 351,
       p_monthly_ceiling_usd_micros: 900,
     });
+    expect(f.factReads).toEqual([
+      {
+        p_company_id: f.args.company,
+        p_run_id: f.args.run,
+        p_job_id: f.args.job,
+        p_lease_token: claim.lease_token,
+        p_invocation_id: first.args.p_invocation_id,
+        p_fence: first.args.p_fence,
+        p_offset: 0,
+        p_limit: 1,
+        p_expected_revision: null,
+      },
+    ]);
     expect(confirmed).toEqual(first);
     expect(final).toEqual(first);
     expect(settled.args).toMatchObject({
@@ -442,6 +495,7 @@ it.each(["record_integrity_sweep", "compliance_sweep"] as const)(
     const messages = JSON.stringify(JSON.parse(body).messages);
     expect(messages).toContain(f.request.instruction);
     expect(messages).toContain(f.request.summaries[1]);
+    expect(messages).not.toContain(factText);
     const visible = JSON.stringify([body, f.result, [...f.durable.keys()]]);
     for (const credential of [
       service,
@@ -473,11 +527,11 @@ it("denies interactive, decision and stale leases", async () => {
     { ...claim, kind: "action_resume", decision_id: randomUUID() },
   ]) {
     await f.guard.job(job, f.signal, async (ownership) => {
-      expect(build(ownership)).toBeUndefined();
+      await expect(build(ownership)).resolves.toBeUndefined();
     });
   }
   await f.guard.interactive(f.session, f.signal, async (ownership) => {
-    expect(build(ownership)).toBeUndefined();
+    await expect(build(ownership)).resolves.toBeUndefined();
   });
   const work = vi.fn(async () => {});
   await expect(f.guard.job(f.session, f.signal, work)).rejects.toThrow(
@@ -488,6 +542,7 @@ it("denies interactive, decision and stale leases", async () => {
     "AGENT_INVOCATION_UNAVAILABLE",
   );
   expect(work).not.toHaveBeenCalled();
+  expect(f.factReads).toEqual([]);
   expect(f.exchanges).toEqual([]);
   expect(provider).not.toHaveBeenCalled();
 });
@@ -503,8 +558,7 @@ it("binds a single exact fact grant to the live invocation", async () => {
   await f.guard.job(claim, f.signal, async (ownership) => {
     const binding = f.binding();
     const input = { guard: f.guard, ownership, binding, env: f.env };
-    expect(createWorkerSweepExplainer(input)).toBeDefined();
-    for (const changed of [
+    const substitutions = [
       { ...binding, company_id: randomUUID() },
       { ...binding, run_id: randomUUID() },
       { ...binding, job_id: randomUUID() },
@@ -514,7 +568,10 @@ it("binds a single exact fact grant to the live invocation", async () => {
       { ...binding, membership_updated_at: "2026-12-01T00:00:00.123457Z" },
       { ...binding, schedule_version: "13" },
       { ...binding, schedule_id: randomUUID() },
+      { ...binding, role: "finance" },
+      { ...binding, workspace_scopes: ["equity"] },
       { ...binding, workspace: "compliance" },
+      { ...binding, task: "compliance_deadlines" },
       {
         ...binding,
         job_kind: "compliance_sweep",
@@ -523,18 +580,33 @@ it("binds a single exact fact grant to the live invocation", async () => {
       },
       { ...binding, accessToken: f.session.accessToken },
       retired.binding,
-    ]) {
-      expect(
-        createWorkerSweepExplainer({ ...input, binding: changed }),
-      ).toBeUndefined();
+    ];
+    async function rejectSubstitutions() {
+      for (const binding of substitutions) {
+        await expect(
+          createWorkerSweepExplainer({ ...input, binding }),
+        ).resolves.toBeUndefined();
+      }
     }
-    expect(
+
+    await rejectSubstitutions();
+    expect(f.factReads).toHaveLength(6);
+    await expect(
       createWorkerSweepExplainer({ ...input, ...retired }),
-    ).toBeUndefined();
-    expect(
+    ).resolves.toBeUndefined();
+    await expect(
       createWorkerSweepExplainer({ ...input, guard: otherGuard }),
-    ).toBeUndefined();
-    const run = createWorkerSweepExplainer(input);
+    ).resolves.toBeUndefined();
+    const run = await createWorkerSweepExplainer({
+      ...input,
+      binding: {
+        ...binding,
+        membership_updated_at: "2026-11-30T19:00:00.123456-05:00",
+      },
+    });
+    expect(run).toBeDefined();
+    await rejectSubstitutions();
+    expect(f.factReads).toHaveLength(7);
     await expect(
       run?.(detectors.compliance_sweep.request, f.signal),
     ).resolves.toBeUndefined();
@@ -542,6 +614,70 @@ it("binds a single exact fact grant to the live invocation", async () => {
       run?.({ ...f.request, callId: claim.lease_token }, f.signal),
     ).resolves.toBeUndefined();
   });
+  expect(f.exchanges).toEqual([]);
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it.each(["foreign grant", "malformed page", "rollback", "oversized"] as const)(
+  "refuses a %s enrollment response before any accounting",
+  async (failure) => {
+    const f = await fixture();
+    f.hooks.factsReply = (response, value) => {
+      const page = value as ReturnType<typeof f.binding>;
+      switch (failure) {
+        case "foreign grant":
+          return respond(response, { ...page, invocation_id: randomUUID() });
+        case "malformed page":
+          return respond(response, { ...page, items: [{}, {}] });
+        case "rollback":
+          return respond(response, page, "tx=rollback");
+        case "oversized":
+          return response
+            .writeHead(200, {
+              "Content-Type": "application/json",
+              "Content-Length": 13 * 1024 * 1024,
+            })
+            .end();
+      }
+    };
+
+    await f.guard.job(f.lease(), f.signal, async (ownership) => {
+      await expect(
+        createWorkerSweepExplainer({
+          guard: f.guard,
+          ownership,
+          binding: f.binding(),
+          env: f.env,
+        }),
+      ).resolves.toBeUndefined();
+      await ownership.verify(ownership.signal);
+    });
+    expect(f.factReads).toHaveLength(1);
+    expect(f.exchanges).toEqual([]);
+    expect(provider).not.toHaveBeenCalled();
+  },
+);
+
+it("rejects an enrollment when authority is lost during its read", async () => {
+  const f = await fixture();
+  f.hooks.factsReply = (response, value) => {
+    f.invocation.revoked = true;
+    respond(response, value);
+  };
+  await expect(
+    f.guard.job(f.lease(), f.signal, async (ownership) => {
+      await expect(
+        createWorkerSweepExplainer({
+          guard: f.guard,
+          ownership,
+          binding: f.binding(),
+          env: f.env,
+        }),
+      ).resolves.toBeUndefined();
+      expect(ownership.signal.aborted).toBe(true);
+    }),
+  ).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+  expect(f.factReads).toHaveLength(1);
   expect(f.exchanges).toEqual([]);
   expect(provider).not.toHaveBeenCalled();
 });
@@ -582,25 +718,26 @@ it("dispatches at most once across concurrent calls and restart", async () => {
   const f = await fixture();
   provider.mockResolvedValue(f.model());
   const settled = await f.guard.job(f.lease(), f.signal, async (ownership) => {
-    const run = createWorkerSweepExplainer({
+    const run = await createWorkerSweepExplainer({
       guard: f.guard,
       ownership,
       binding: f.binding(),
       env: f.env,
-    })!;
-    return Promise.all([run(f.request, f.signal), run(f.request, f.signal)]);
+    });
+    expect(run).toBeDefined();
+    return Promise.all([run!(f.request, f.signal), run!(f.request, f.signal)]);
   });
   expect(settled.filter(Boolean)).toEqual([f.result]);
 
   const restarted = createAgentInvocationGuard(f.env)!;
   await restarted.job(f.lease(2), f.signal, async (ownership) => {
-    const run = createWorkerSweepExplainer({
+    const run = await createWorkerSweepExplainer({
       guard: restarted,
       ownership,
       binding: f.binding(2),
       env: f.env,
-    })!;
-    await expect(run(f.request, f.signal)).resolves.toBeUndefined();
+    });
+    await expect(run?.(f.request, f.signal)).resolves.toBeUndefined();
   });
   expect(f.durable.size).toBe(1);
   expect(f.durable.get(callId)?.state).toBe("settled");
@@ -639,13 +776,13 @@ it.each(["reservation", "provider", "settlement"] as const)(
     const callback = vi.fn();
     await expect(
       f.guard.job(f.lease(), f.signal, async (ownership) => {
-        const run = createWorkerSweepExplainer({
+        const run = await createWorkerSweepExplainer({
           guard: f.guard,
           ownership,
           binding: f.binding(),
           env: f.env,
-        })!;
-        callback(await run(f.request, f.signal));
+        });
+        callback(await run?.(f.request, f.signal));
       }),
     ).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
     expect(callback).toHaveBeenCalledWith(undefined);
@@ -653,6 +790,76 @@ it.each(["reservation", "provider", "settlement"] as const)(
       stage === "settlement" ? "settled" : "reserved",
     );
     expect(provider).toHaveBeenCalledTimes(stage === "reservation" ? 0 : 1);
+  },
+);
+
+it.each(["cancelled", "timed out"] as const)(
+  "keeps a live T78 owner when reservation confirmation is %s",
+  async (interruption) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const f = await fixture();
+    const optional = new AbortController();
+    const rechecking = Promise.withResolvers<void>();
+    const checked = Promise.withResolvers<void>();
+    let confirming = false;
+    f.hooks.reply = (response, value) => {
+      if (f.eventLog.length === 2 && f.eventLog.at(-1) === reserve) {
+        confirming = true;
+        if (interruption === "cancelled") optional.abort();
+        else vi.advanceTimersByTime(10_000);
+        return;
+      }
+      respond(response, value);
+    };
+
+    f.invocation.respond = (operation, _response, _receipt, send) => {
+      if (operation === "verify" && confirming) {
+        confirming = false;
+        rechecking.resolve();
+        void checked.promise.then(send);
+      } else {
+        send();
+      }
+    };
+
+    await expect(
+      f.guard.job(
+        f.lease(),
+        f.signal,
+        async (ownership) => {
+          const run = await createWorkerSweepExplainer({
+            guard: f.guard,
+            ownership,
+            binding: f.binding(),
+            env: f.env,
+          });
+          expect(run).toBeDefined();
+          const pending = run!(f.request, optional.signal);
+          try {
+            await Promise.race([rechecking.promise, pending]);
+            expect(confirming).toBe(false);
+            expect(f.eventLog).toEqual([reserve, reserve]);
+            expect(ownership.signal.aborted).toBe(false);
+          } finally {
+            checked.resolve();
+          }
+          const value = await pending;
+          await ownership.verify(ownership.signal);
+          return describeNote(
+            chooseExplanation("corporate_consent_missing", f.request, value),
+          );
+        },
+        () => "succeeded",
+      ),
+    ).resolves.toEqual({
+      summary: f.request.summaries[0],
+      proposedNextStep: f.request.proposedNextStep,
+      source: "fallback",
+    });
+    expect(f.invocation.terminal).toBe("succeeded");
+    expect(f.eventLog).toEqual([reserve, reserve, settle]);
+    expect(f.durable.get(callId)?.state).toBe("retained");
+    expect(provider).not.toHaveBeenCalled();
   },
 );
 
@@ -709,14 +916,14 @@ it.each(["invalid", "overrun"] as const)(
         LLM_PROVIDER_DRAFTING: "anthropic",
         LLM_MODEL_DRAFTING: "fixture-alternate-route",
       };
-      const run = createWorkerSweepExplainer({
+      const run = await createWorkerSweepExplainer({
         guard: f.guard,
         ownership,
         binding: f.binding(2),
         env,
-      })!;
+      });
       await expect(
-        run({ ...f.request, callId: nextCallId }, f.signal),
+        run?.({ ...f.request, callId: nextCallId }, f.signal),
       ).resolves.toBeUndefined();
     });
     expect(f.exchanges).toHaveLength(exchanges);

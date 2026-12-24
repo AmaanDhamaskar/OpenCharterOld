@@ -18,6 +18,7 @@ import {
 } from "./job-journal.ts";
 import {
   bindSweepBudgetGrant,
+  readSweepBudgetGrant,
   sweepBudgetOperation,
   type OwnedSweepBudget,
   type SweepBudgetOperation,
@@ -66,7 +67,9 @@ type Receipt = z.output<typeof receiptSchema>;
 type OwnedJobJournalRequest = JobJournalRequest & {
   readonly check: () => void;
 };
-type BindSweepBudget = (binding: unknown) => OwnedSweepBudget | undefined;
+type BindSweepBudget = (
+  binding: unknown,
+) => Promise<OwnedSweepBudget | undefined>;
 type Authority =
   | { kind: "interactive"; session: AgentJournalSession }
   | { kind: "job"; claim: unknown };
@@ -312,11 +315,12 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
               signal: AbortSignal,
               checkDispatch: () => void,
             ) => Promise<Value>,
+            verificationSignal = parent,
           ) {
-            await verify(parent);
+            await verify(verificationSignal);
             // A failed RPC may have committed. Keep ownership for recovery.
             const value = await request(send, parent, false).finally(() =>
-              verify(parent),
+              verify(verificationSignal),
             );
             checkActive();
             if (parent.aborted) throw unavailable();
@@ -334,6 +338,11 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
               invocation_id: grant.invocation_id,
               attempt: job.attempt,
               job_kind: job.kind,
+            };
+            const sweepArgs = {
+              ...lease,
+              p_invocation_id: grant.invocation_id,
+              p_fence: fence,
             };
             let pinned: string | undefined;
 
@@ -356,17 +365,14 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
                   return post(
                     {
                       operation: call.operation,
-                      args: {
-                        ...call.args,
-                        ...lease,
-                        p_invocation_id: grant.invocation_id,
-                        p_fence: fence,
-                      },
+                      args: { ...call.args, ...sweepArgs },
                     },
                     signal,
                     checkDispatch,
                   );
                 },
+                // A short accounting deadline cannot cancel ownership.
+                signal,
               );
               activity.check();
               const data = JSON.stringify(reply);
@@ -376,7 +382,7 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
               return reply;
             }
 
-            bindSweepBudget = (binding) => {
+            bindSweepBudget = async (binding) => {
               checkActive();
               const projected = bindSweepBudgetGrant(
                 binding,
@@ -388,7 +394,35 @@ export function createAgentInvocationGuard(env: NodeJS.ProcessEnv) {
               }
 
               const { pin, ...context } = projected;
-              pinned = pin;
+              if (pinned === undefined) {
+                const verified = await track(async () => {
+                  const reply = await whileOwned(signal, (signal, check) =>
+                    post(
+                      {
+                        operation: "readSweepEnrollment",
+                        args: {
+                          ...sweepArgs,
+                          p_offset: 0,
+                          p_limit: 1,
+                          p_expected_revision: null,
+                        },
+                      },
+                      signal,
+                      check,
+                    ),
+                  );
+                  return readSweepBudgetGrant(
+                    reply,
+                    budgetOwner,
+                    privateValues,
+                  );
+                });
+                checkActive();
+                if (verified?.pin !== pin || (pinned && pinned !== pin)) {
+                  return undefined;
+                }
+                pinned = verified.pin;
+              }
               return {
                 ...context,
                 signal,

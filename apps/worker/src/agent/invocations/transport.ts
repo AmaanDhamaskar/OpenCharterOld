@@ -17,6 +17,7 @@ const paths = {
   append: "/rest/v1/rpc/append_agent_job_event",
   manifest: "/rest/v1/rpc/read_agent_job_manifest",
   read: "/rest/v1/rpc/read_agent_job_events",
+  readSweepEnrollment: "/rest/v1/rpc/read_sweep_facts",
   reserveSweep: "/rest/v1/rpc/reserve_sweep_model_call",
   settleSweep: "/rest/v1/rpc/settle_sweep_model_call",
 } as const;
@@ -24,6 +25,8 @@ const jsonType =
   /^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu;
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const limit = 1024;
+// T57 caps the item JSON at 12 MiB. Allow room for its binding and targets.
+const sweepEnrollmentLimit = 12 * 1024 * 1024 + 4096;
 
 type InvocationArgs = {
   p_company_id: string;
@@ -51,6 +54,15 @@ type JobBindingArgs = {
   p_fence: string;
 };
 
+type SweepEnrollmentCall = {
+  operation: "readSweepEnrollment";
+  args: JobBindingArgs & {
+    p_offset: 0;
+    p_limit: 1;
+    p_expected_revision: null;
+  };
+};
+
 type SweepBudgetCall = {
   operation: SweepBudgetOperation["operation"];
   args: JobBindingArgs & SweepBudgetOperation["args"];
@@ -66,7 +78,11 @@ type JobJournalCall = {
   ciphertextAllowance?: number;
 };
 
-async function readResponse(response: IncomingMessage, empty: boolean) {
+async function readResponse(
+  response: IncomingMessage,
+  empty: boolean,
+  responseLimit: number,
+) {
   const header = (name: string) => response.headersDistinct[name]?.join(",");
   const preference = header("preference-applied");
   const transfer = header("transfer-encoding")?.toLowerCase();
@@ -91,7 +107,7 @@ async function readResponse(response: IncomingMessage, empty: boolean) {
         (transfer !== undefined &&
           (transfer !== "chunked" || length !== undefined)) ||
         (length !== undefined &&
-          (!/^\d+$/u.test(length) || Number(length) > limit)))
+          (!/^\d+$/u.test(length) || Number(length) > responseLimit)))
   ) {
     throw new Error();
   }
@@ -101,7 +117,7 @@ async function readResponse(response: IncomingMessage, empty: boolean) {
   for await (const chunk of response) {
     const bytes: Buffer = chunk;
     size += bytes.byteLength;
-    if (empty || size > limit) throw new Error();
+    if (empty || size > responseLimit) throw new Error();
     chunks.push(bytes);
   }
   if (
@@ -132,7 +148,7 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
   const service = credential;
   const send = origin.protocol === "https:" ? requestHttps : requestHttp;
   function post(
-    call: InvocationCall | SweepBudgetCall,
+    call: InvocationCall | SweepBudgetCall | SweepEnrollmentCall,
     signal: AbortSignal,
     check: () => void,
   ): Promise<unknown>;
@@ -142,7 +158,11 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
     check: () => void,
   ): ReturnType<typeof readRows>;
   async function post(
-    call: InvocationCall | JobJournalCall | SweepBudgetCall,
+    call:
+      | InvocationCall
+      | JobJournalCall
+      | SweepBudgetCall
+      | SweepEnrollmentCall,
     signal: AbortSignal,
     check: () => void,
   ) {
@@ -200,6 +220,7 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
       return await readResponse(
         response,
         operation === "release" || operation === "finish",
+        operation === "readSweepEnrollment" ? sweepEnrollmentLimit : limit,
       );
     } finally {
       response?.destroy();

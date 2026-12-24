@@ -10,6 +10,12 @@ with all six fractional digits. T58 and T112 supply this handoff after reading
 and checking the protected projection. The graph receives only the explanation
 callback.
 
+Before the first bind, T78 reads the first T57 page with a limit of one.
+It compares the database enrollment with the supplied binding under
+fresh ownership checks and pins the verified enrollment for that owner.
+The page items and targets stay inside the private transport boundary.
+T112 handles pagination and reviewed evidence.
+
 The T78 guard adds the lease token, invocation ID and fence to the two T56
 budget calls. Both use the same fixed commit-only gateway and service
 credential as invocation verification. The database rechecks the current
@@ -38,7 +44,11 @@ month. An exact settlement retry can recover a lost reply while ownership
 remains current. If authority is lost or no settlement commits, the maximum
 remains accounted for. The graph uses its deterministic wording if any check
 fails, including when provider transport is unavailable, output is cancelled
-or settlement cannot be confirmed.
+or settlement cannot be confirmed. Accounting cancellation and deadlines
+bound the individual requests. The worker waits for protected accounting
+cleanup and checks ownership with the invocation signal before the sweep
+continues. T78 still stops the sweep if authority expires or verification
+fails.
 
 The worker sends no provider credential, bearer, prompt or model response to
 the budget procedures. Transport authority stays inside the private worker
