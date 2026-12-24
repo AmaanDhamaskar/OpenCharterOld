@@ -25,6 +25,12 @@ import {
 } from "./transport.ts";
 
 export { AgentRunError } from "./transport.ts";
+export {
+  bounded as withAgentRunDeadline,
+  openSession as openAgentRunSession,
+  readGrant as readAgentRunGrant,
+  validateRequest as validateAgentRunRequest,
+};
 
 type AcceptedSelection = Readonly<{
   workspace: WorkspaceScope;

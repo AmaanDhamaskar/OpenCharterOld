@@ -70,11 +70,13 @@ function failure(error: unknown): Failure {
 async function selectVisibleVersion(
   target: z.output<typeof targetSchema>,
   signal: AbortSignal,
+  expectedBearer?: string,
 ) {
   const { companyId, userId, workspaceScope, documentId, versionId } = target;
   const controls = {
     expectedCompanyId: companyId,
     expectedUserId: userId,
+    expectedBearer,
     signal,
   };
   const selected = await getVaultVersion(
@@ -163,6 +165,7 @@ export async function readVaultTermReview(
   displayed: VaultTermReviewTarget,
   page: unknown,
   signal = new AbortController().signal,
+  expectedBearer?: string,
 ): Promise<ReviewResult> {
   const target = targetSchema.safeParse(displayed);
   if (!target.success) return { ok: false, code: "invalid_request" };
@@ -175,7 +178,11 @@ export async function readVaultTermReview(
   if (!request.success) return { ok: false, code: "invalid_request" };
 
   try {
-    const { controls } = await selectVisibleVersion(target.data, signal);
+    const { controls } = await selectVisibleVersion(
+      target.data,
+      signal,
+      expectedBearer,
+    );
     const review = await vaultJson(
       "review",
       request.data,
