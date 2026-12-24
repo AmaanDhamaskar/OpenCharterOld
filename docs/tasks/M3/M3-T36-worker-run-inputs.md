@@ -58,3 +58,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #290 at a45fa4f. Hosted run 49724389391 passed. Independent review assigned. Round 2 verifies a last run check following Core’s Equity confirmation.
 
 - in_review — PR #290 at a45fa4f. Fresh reviewer assigned to resume round 2 after session interruption. CI passed, no verdict recovered.
+
+- in_review — APPROVE. Hosted run 49724389391 passed. Round 2 approved. All three interactive readers are run-bound. Equity checks the active run after final membership and ledger confirmation. T75 owns the Compliance gateway walkthrough.
