@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T115-assistant-evidence |
 | Base | milestone/M3 |
 | Depends on | T39, T79, T82, T88, T91, T114 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate server resource verification from T41 transport. Follow docs/assistant-browser-stream.md and reuse the authenticated readers for each domain.
 
 - in_progress — Use current authorized readers to verify deliberate selections and final T79 evidence including T114 receipts before release. T41 wires transport and the last T82 check.
+
+- in_review — PR #338 at e4ee06e. Hosted run 51656321331 passed. Independent review assigned. Verify exact selection, live access and browser evidence including citations, drafts and T114 receipts.
