@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T43-assistant-shell |
 | Base | milestone/M3 |
-| Depends on | T41, T42, T69, T75 |
+| Depends on | T41, T42, T69, T75, T118 |
 | Requirements | AG-1, AG-2, AG-5, AG-9, ROLE-2 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Make the assistant available through the authenticated app shell with a working 
 
 ## Scope
 
-Shared apps/web workspace shell, panel integration, browser tests, disposable browser worker configuration and docs/assistant.md. No inbox logic or new permissions.
+Shared apps/web workspace shell, panel and T118 source integration, browser tests, disposable browser worker configuration and docs/assistant.md. No inbox logic or new permissions.
 
 ## May touch
 
@@ -46,3 +46,7 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T69. The gateway can return a successful read even if its transaction rolls back. Prove durable audit behavior separately from the browser assertions in T43.
 
 - todo — Also depends on M3-T75. Give T36’s real gateway exercise its own test change after T69. T36 owns worker composition, T75 verifies real pagination and authority.
+
+- todo — Also depends on M3-T118. Connect T86 through T118. Exercise the exact ledger row and document span using live workspace authority.
+
+- todo — Wire T118 source display, T42 context resets and T41 transport. Keep integrated browser tests with the production worker.

@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T47-simulator-model |
 | Base | milestone/M3 |
-| Depends on | T22, T25, T40, T41 |
+| Depends on | T22, T25, T40, T41, T115 |
 | Requirements | EQ-14, EQ-16, AG-2, AG-6, AG-7 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 ## Log
 
 - todo — Close the M2 interpreter follow-up without exposing ledger data.
+
+- todo — T115 verifies financing drafts against the offline interpreter. Preserve that check for offline answers and verify the optional path end to end, including explicit edits and confirmation. Never trust model output as evidence or repeat the provider call during verification.

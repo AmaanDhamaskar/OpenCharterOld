@@ -1,0 +1,42 @@
+# M3-T118 Open exact assistant citations under current workspace access
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T118-assistant-source |
+| Base | milestone/M3 |
+| Depends on | T79, T86, T115 |
+| Requirements | AG-1, AG-2, AG-5, ROLE-3 |
+| Security-sensitive | yes |
+
+## Goal
+
+Let a user open a cited record from a T86 result and see the exact source under fresh authority.
+
+## Scope
+
+Standalone assistant source component and supporting server code in apps/web/components/agent/source and apps/web/lib/agent/source, tests and docs/assistant-source.md. Use existing domain readers and destinations where possible. No shell, transport changes to T41, new grants or mutations.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Accept only validated T86 typed locators in the original workspace context. Reauthorize on the server against the session, company, exact live grant and permitted source before displaying anything. Verify the exact ledger revision, cutoff and posting row, obligation revision, document/version or valid UTF-16 page span as applicable. Reuse existing audited Vault access and T115 current-only reads. Keep private inputs out of links and logs. No URL or authority from result text.
+- [ ] Give T43 an accessible way to inspect the source and return to the panel. Test each kind with valid and mismatched records, revoked access, cross-company attempts and stale responses after context changes. Cover keyboard focus, hostile labels and unavailable evidence. T43 exercises the integrated real-worker walkthrough.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — The T86 locators include a precise ledger line and UTF-16 range. Existing dashboard links alone cannot identify a posting line. Separate authorization and source display from T43 navigation and browser integration.
