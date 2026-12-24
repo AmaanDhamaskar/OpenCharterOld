@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #329 at f122508. Hosted run 51625115722 passed. Independent review assigned. Check registration and selection, lost proposal replies, encrypted pauses and confirmed invocation release.
 
 - changes_requested — Round 1 on PR #329. Three tests stop before their intended checks for changed selections, substituted sessions and unconfirmed interrupts.
+
+- changes_requested — Fix 1 assigned at f122508. Use live second selection and session fixtures. Fail interrupt persistence after proposal and verify safe recovery of the original action.
