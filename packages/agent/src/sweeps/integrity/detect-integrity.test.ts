@@ -194,7 +194,8 @@ it("uses exact target membership before applying the findings limit", () => {
     findings: all.filter(
       ({ kind, source: { ledger } }) =>
         ledger.rowId === secondRowId ||
-        (ledger.rowId === protectedRowId && kind === "corporate_consent_missing"),
+        (ledger.rowId === protectedRowId &&
+          kind === "corporate_consent_missing"),
     ),
     truncated: false,
   });

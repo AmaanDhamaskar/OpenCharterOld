@@ -417,10 +417,7 @@ it.each([
     expected: [...firstPostingFacts, ...secondPostingFacts],
   },
   { scope: "no eligible targets", targets: [], expected: [] },
-])("previews, explains and files exact facts for $scope", async ({
-  targets,
-  expected,
-}) => {
+])("processes exact Equity facts for $scope", async ({ targets, expected }) => {
   const input = {
     ...targetBatch(),
     targetTransactionRowIds: targets,
