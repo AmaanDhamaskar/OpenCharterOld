@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T112-owned-sweep-facts |
 | Base | milestone/M3 |
 | Depends on | T57, T78, T99, T102 |
@@ -56,3 +56,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #337 at cdde329. Hosted run 51655052539 passed. Independent review assigned. Round 2 verifies pinned page retries, target eligibility and exact integer semantics for OCF and billing.
 
 - in_review — APPROVE. Hosted run 51655052539 passed. Round 2 approved. Verified pinned smaller pages, eligible targets, exact OCF integer handling and independently committed audits under rollback preferences.
+
+- done — PR #337 squash-merged at 687acc9. Round 2 approved. Verified pinned smaller pages, eligible targets, exact OCF integer handling and independently committed audits under rollback preferences.
