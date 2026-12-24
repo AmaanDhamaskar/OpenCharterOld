@@ -44,9 +44,9 @@ function token(role: string) {
   ].join(".");
 }
 
-function send(response: ServerResponse, body: unknown) {
+function send(response: ServerResponse, body: unknown, status = 200) {
   response
-    .writeHead(200, { "Content-Type": "application/json" })
+    .writeHead(status, { "Content-Type": "application/json" })
     .end(JSON.stringify(body));
 }
 
@@ -247,16 +247,13 @@ export async function sweepWorkerFixture(workspace: "equity" | "compliance") {
         const { p_offset: offset, p_limit: limit } = args;
         facts.push({ offset, limit });
         if (state.oversize) {
-          response
-            .writeHead(500, { "Content-Type": "application/json" })
-            .end(
-              JSON.stringify({
-                code: "54000",
-                details: null,
-                hint: null,
-                message: "Sweep fact limit exceeded",
-              }),
-            );
+          const limitError = {
+            code: "54000",
+            details: null,
+            hint: null,
+            message: "Sweep fact limit exceeded",
+          };
+          send(response, limitError, 500);
           return;
         }
         const end = offset + limit;
@@ -315,15 +312,11 @@ export async function sweepWorkerFixture(workspace: "equity" | "compliance") {
         ]);
         return;
       }
-      case "read_agent_job_events":
-        send(
-          response,
-          rows.slice(
-            args.p_after_sequence,
-            args.p_after_sequence + args.p_limit,
-          ),
-        );
+      case "read_agent_job_events": {
+        const { p_after_sequence: after, p_limit: limit } = args;
+        send(response, rows.slice(after, after + limit));
         return;
+      }
       case "append_agent_job_event": {
         if (args.p_sequence !== rows.length + 1) {
           response.writeHead(409).end();
