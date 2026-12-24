@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T119-assistant-source-route |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T118 |
@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Use a startup cleanup timer for the private handoff so request context cannot retain credentials through a per-request timer. Enforce expiry at lookup regardless of timer delays.
 
 - in_review — PR #347 at b5fd1e0. Hosted run 51686813328 passed. Independent review assigned. Round 1 checks the handoff, fresh authorization, cleared browser references and terminal denials. Two PostgreSQL image downloads failed before CI passed unchanged.
+
+- changes_requested — Round 1 on PR #347. Missing tests for unreleased source references after T82 or T115 denial and T42 reset through the panel.
