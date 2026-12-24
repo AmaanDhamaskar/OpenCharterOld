@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T27-checkpoint-saver |
 | Base | milestone/M3 |
 | Depends on | T01, T17, T52, T60, T66, T74 |
@@ -55,3 +55,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Published branch remains at d9487a4 without an implementation commit. Executor restart queued.
 
 - in_progress — Replacement executor assigned on the unchanged task branch at d9487a4. Follow the original T66, T74 and T52 integration scope with T78 owning database serialization.
+
+- in_review — PR #295 at 7d94d42. Hosted run 51512954904 passed. Independent review queued for the next slot. Round 1 covers encrypted graph pause and resume under exclusive ownership.
