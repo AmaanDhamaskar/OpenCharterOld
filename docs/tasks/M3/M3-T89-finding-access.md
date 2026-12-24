@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T89-finding-access |
 | Base | milestone/M3 |
 | Depends on | T32 |
@@ -52,3 +52,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #314 at 81fb70d. Hosted run 51584472793 passed. Independent review assigned. Round 2 checks exact manifest capture on the head and filing, independent of timestamp and material version, and second-actor denial.
 
 - in_review — APPROVE. Hosted run 51584472793 passed. Round 2 approved. Migration 04810 gates pages and dismissal on current sources and the full verified manifest. Older term findings need a fresh filing. Extend the Vault check for M4 seals.
+
+- done — PR #314 squash-merged at b2525a2. Round 2 approved. Migration 04810 gates pages and dismissal on current sources and the full verified manifest. Older term findings need a fresh filing. Extend the Vault check for M4 seals.
