@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T44-approval-server |
 | Base | milestone/M3 |
 | Depends on | T14, T15, T39, T76 |
@@ -52,3 +52,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 1 queued. Integrated T100 and T96 at 9a788dd with the task diff unchanged. Verify the entire T14 review and edit binding using the new 04820 receipt on all outcome paths.
 
 - changes_requested — Fix 1 assigned at 9a788dd. Use T100 read_agent_action_receipt. Verify every submitted T14 field and replacement evidence on all decision and recovery paths, even after replacement rejection or expiry. Do not rely on the pending list for historical receipt identity.
+
+- in_review — PR #313 at 9ddd1a6. Hosted run 51599921999 passed. Independent review assigned. Round 2 checks exact T100 historical receipt binding including both grants, original and edited evidence, on all decision paths.
