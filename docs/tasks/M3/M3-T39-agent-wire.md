@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -85,3 +85,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at b2262da. Hosted run 49724012464 passed. Independent review assigned. Round 7 verifies producer limits, UTF-16 offsets and quote projections.
 
 - in_review — PR #276 at b2262da. Fresh reviewer assigned to resume round 7 after session interruption. CI passed, no verdict recovered.
+
+- changes_requested — Round 7 on PR #276. The stream accepts conflicting decisions for one reviewed term and invisible corrections.
