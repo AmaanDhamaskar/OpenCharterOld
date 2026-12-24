@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T42-assistant-panel |
 | Base | milestone/M3 |
 | Depends on | T39, T79, T86 |
@@ -48,3 +48,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Use T79 and T86 with injected transport for the explicit workspace, T39 command and optional Compliance selection. Test cancellation while waiting for EOF, stale contexts, accessible controls and focus. T43 owns shell and navigation.
 
 - in_review — PR #342 at 2fb8f80. Hosted run 51673348913 passed. Independent review assigned. Round 1 verifies selection, confirmation, T79 cancellation before EOF, context changes, accessibility and retry behavior.
+
+- changes_requested — Round 1 on PR #342. Match T39 question lengths and explain invalid input accessibly. Identify the exact obligation and evidence version in closure confirmation.
