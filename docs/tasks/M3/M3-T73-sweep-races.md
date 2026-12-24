@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T73-sweep-races |
 | Base | milestone/M3 |
 | Depends on | T67, T72, T87 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #312. RLS and SELECT denials can mask unintended table and column grants.
 
 - changes_requested — Fix 1 assigned at 53fb376. Verify effective ACLs separately for every role and exercise mutation RLS independently from SELECT privileges on the isolated fixture.
+
+- in_review — PR #312 at 6fb2a1a. Hosted run 51573947618 passed. Independent review assigned. Round 2 checks independent privilege and policy assertions plus all sweep concurrency cases.
