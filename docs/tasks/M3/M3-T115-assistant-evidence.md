@@ -28,6 +28,8 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
+- [ ] Require T64 commit-only deployment verification for the actual configured gateway and checked transaction responses on all audited current-only reads before any key unwrap. Never fall back to general review on failure. Keep existing human historical review independent.
+- [ ] Exercise production worker wiring for successful, unconfigured, mismatched and rollback-marked gateway responses. Prove no key unwrap on denied current-only requests. Document the deployment requirement.
 - [ ] Under the current company, verified user and exact workspace grant, bind T39 commands and any separate Compliance selection to authorized records and explicit intent. Reject unverifiable references. For final rechecks implement the T79 server authority contract using existing authorized sources. Validate the exact selected ledger revision, cutoff and cited rows, Vault version, page and spans, current obligations, proposal receipt via T114 and other returned evidence as applicable. Include partial and draft variants. Let T41 call T82 after these checks.
 - [ ] Exercise valid results and forged bindings, fake citations, substituted selections, inaccessible material, expired or decided proposals, stale grants, changed sources, cancellation, bounded timeouts and malformed responses. Never use result text as an authority, open links supplied by the model or return private records to the browser. Document any required trusted server inputs.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
@@ -58,3 +60,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #338 at 0f42465. Hosted run 51664079378 passed. Independent review assigned. Round 3 checks current-only review before decryption and consistent full review state across cited pages.
 
 - changes_requested — Round 3 on PR #338. Current-only reads use the general Vault client without T64 gateway verification.
+
+- changes_requested — Task rewritten after round 3 under protocol §4.5. I verified the complete PR #338 diff through 0f42465 and the default RPC wiring in worker-vault.ts. General Vault reads can accept rolled-back audits. Reassign the current-only reader including apps/worker/src/worker-vault.ts, documents/term-review.ts and focused reuse of T64. Preserve earlier fixes.
