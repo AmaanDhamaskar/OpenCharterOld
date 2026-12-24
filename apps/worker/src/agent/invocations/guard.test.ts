@@ -44,6 +44,14 @@ const session: AgentJournalSession = {
   accessToken: token({ ...claims, exp: 4_000_000_000 }),
 };
 
+function deferred() {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { resolve, promise };
+}
+
 const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {
   vi.useRealTimers();
@@ -232,8 +240,8 @@ it("signals expiry in a callback and prevents stale cleanup", async () => {
   });
   const f = await fixture();
   f.state.durationMs = 2_000;
-  const entered = Promise.withResolvers<void>();
-  const finishOld = Promise.withResolvers<void>();
+  const entered = deferred();
+  const finishOld = deferred();
   const original = f.worker().interactive(
     session,
     f.signal,
