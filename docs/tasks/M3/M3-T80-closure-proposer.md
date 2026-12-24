@@ -57,3 +57,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at c768afc. Use duplicate-aware JWT decoding that accepts unrelated fractional metadata, while requiring unambiguous claims and integer expiry. Preserve RPC validation. Test real PostgREST P0002 evidence denial and stop without confirmation or error leakage.
 
 - in_review — PR #294 at 2310c5e. Hosted run 51520725785 passed. Independent review queued for the next slot. Round 2 verifies JWT metadata and T13 evidence denial.
+
+- in_review — PR #294 at 2310c5e. Round 2 reviewer assigned to verify duplicate-aware JWT handling and actual evidence denial.
