@@ -529,45 +529,43 @@ it.each([
 it.each([
   { phase: "initial dispatch", recover: false, flag: "LANGCHAIN_TRACING_V2" },
   { phase: "recovery", recover: true, flag: "LANGSMITH_TRACING" },
-])("denies hostile tracing at model selection during $phase", async ({
-  recover,
-  flag,
-}) => {
-  const input = fixture(ledgerCommand);
-  const model = preparedModel(input);
-  const checkAccess = vi.fn(async () => true);
-  const { graph, execution, createReaders } = setup(input, {
-    checkAccess,
-    model,
-  });
+])(
+  "denies hostile tracing at model selection during $phase",
+  async ({ recover, flag }) => {
+    const input = fixture(ledgerCommand);
+    const model = preparedModel(input);
+    const checkAccess = vi.fn(async () => true);
+    const options = { checkAccess, model };
+    const { graph, execution, createReaders } = setup(input, options);
 
-  if (recover) {
-    execution.interruptAfterCheckpoint(0);
-    expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
-      type: "final",
-      result: { kind: "failure", code: "unavailable" },
+    if (recover) {
+      execution.interruptAfterCheckpoint(0);
+      expect((await collect(graph, input, execution.run())).at(-1)).toEqual({
+        type: "final",
+        result: { kind: "failure", code: "unavailable" },
+      });
+      expect(model.invoke).not.toHaveBeenCalled();
+      expect(execution.records.join("\n")).toContain('"branch:to:select"');
+    }
+
+    // Selection has entered the compiled graph before the environment changes.
+    checkAccess.mockImplementationOnce(async () => {
+      vi.stubEnv(flag, "true");
+      return true;
     });
-    expect(model.invoke).not.toHaveBeenCalled();
-    expect(execution.records.join("\n")).toContain('"branch:to:select"');
-  }
-
-  // Selection has entered the compiled graph before the environment changes.
-  checkAccess.mockImplementationOnce(async () => {
-    vi.stubEnv(flag, "true");
-    return true;
-  });
-  expect(await collect(graph, input, execution.run(recover))).toEqual([
-    { type: "progress", step: "accepted" },
-    { type: "final", result: { kind: "failure", code: "unavailable" } },
-  ]);
-  expect(model.invoke).toHaveBeenCalledTimes(1);
-  expect(model.exchange).toHaveBeenCalledExactlyOnceWith({
-    kind: "ambiguous",
-    code: "runtime_denied",
-  });
-  expect(modelTransport).not.toHaveBeenCalled();
-  expect(createReaders).not.toHaveBeenCalled();
-});
+    expect(await collect(graph, input, execution.run(recover))).toEqual([
+      { type: "progress", step: "accepted" },
+      { type: "final", result: { kind: "failure", code: "unavailable" } },
+    ]);
+    expect(model.invoke).toHaveBeenCalledTimes(1);
+    expect(model.exchange).toHaveBeenCalledExactlyOnceWith({
+      kind: "ambiguous",
+      code: "runtime_denied",
+    });
+    expect(modelTransport).not.toHaveBeenCalled();
+    expect(createReaders).not.toHaveBeenCalled();
+  },
+);
 
 it("recovers an authenticated checkpoint without another model turn", async () => {
   const input = fixture(ledgerCommand);
