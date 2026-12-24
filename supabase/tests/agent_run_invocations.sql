@@ -314,16 +314,25 @@ begin
     and v_resolved ->> 'status' = 'executed' and v_resolved -> 'execution_id' = v_receipt -> 'execution_id'
     and public.execute_agent_action_job(v_company, v_run, v_job_id, v_token, v_action, v_decision) = v_receipt,
     'T68 recovers the original sibling receipt after reclaim');
+
+  -- Lose the recovered lease again to exercise claim after a succeeded run.
+  reset role;
+  update opencharter_private.agent_jobs as j set lease_expires_at = clock_timestamp()
+  where j.company_id = v_company and j.id = v_job_id;
+  set local role service_role;
   perform public.finish_agent_invocation(v_company, v_run, v_next_owner, v_other_fence, 'succeeded',
     p_job_id => v_other_job_id, p_lease_token => v_other_token);
   perform pg_temp.deny_agent_invocation(format('select public.acquire_agent_invocation(%L,%L,%L,%L)',
     v_company, v_run, gen_random_uuid(), v_claims), 'P0002', 'terminal run cannot reopen');
-  perform pg_temp.assert_agent_invocation(
-    public.resolve_agent_action_job(v_company, v_run, v_job_id, v_token) = v_resolved,
-    'T68 can still resolve an existing job on a succeeded run');
-  perform public.finish_agent_job(v_company, v_run, v_job_id, v_token, 'complete');
+  v_job := public.claim_agent_job(v_company);
+  v_token := (v_job ->> 'lease_token')::uuid;
+  perform pg_temp.assert_agent_invocation((v_job ->> 'job_id')::uuid = v_job_id
+    and (v_job ->> 'attempt')::integer = 3
+    and public.resolve_agent_action_job(v_company, v_run, v_job_id, v_token) = v_resolved,
+    'T68 can still recover an existing job on a succeeded run');
   perform pg_temp.deny_agent_invocation(format('select public.acquire_agent_invocation(%L,%L,%L,null,%L,%L)',
-    v_company, v_run, gen_random_uuid(), v_job_id, v_token), 'P0002', 'terminal run cannot dispatch a job graph');
+    v_company, v_run, gen_random_uuid(), v_job_id, v_token), 'P0002', 'terminal run cannot dispatch a leased job graph');
+  perform public.finish_agent_job(v_company, v_run, v_job_id, v_token, 'complete');
 
   v_acquired := public.acquire_agent_invocation(v_company, v_other_run, v_fence, v_claims);
   v_owner := (v_acquired ->> 'invocation_id')::uuid;

@@ -10,7 +10,12 @@ SQL
 
 worker_request() {
   local session=$1 statement=$2
-  sql "$session" -c "begin; set local role service_role; $statement commit;" 3>&-
+  sql "$session" 3>&- <<SQL
+begin;
+set local role service_role;
+$statement
+commit;
+SQL
 }
 
 commit_invocation_race() {
@@ -72,10 +77,13 @@ verified=$(worker_request verify-committed "select $verify_first;" 2>/dev/null) 
 echo 'A separate request verified the committed invocation after the other decision job was denied.'
 
 # Execute through T68 and leave the first job unsettled, simulating a lost reply.
-execute_first="select public.execute_agent_action_job($home, '$run_id', '$first_job', '$first_token',
-  (receipt ->> 'action_id')::uuid, '$first_decision')
-  from public.resolve_agent_action_job($home, '$run_id', '$first_job', '$first_token') as receipt;"
-receipt=$(worker_request execute-and-disconnect "$execute_first" 2>/dev/null) ||
+execute_first() {
+  local session=$1 token=$2
+  worker_request "$session" "select public.execute_agent_action_job($home, '$run_id', '$first_job', '$token',
+    (receipt ->> 'action_id')::uuid, '$first_decision')
+    from public.resolve_agent_action_job($home, '$run_id', '$first_job', '$token') as receipt;"
+}
+receipt=$(execute_first execute-and-disconnect "$first_token" 2>/dev/null) ||
   fail 'The first decision job could not commit its effect.'
 
 # Shorten the slot's deadline independently of the T30 lease. Verification must
@@ -128,7 +136,7 @@ reclaim=$(worker_request reclaim-receipt "$claim" 2>/dev/null) || fail 'Could no
 IFS='|' read -r recovered_run recovered_job recovered_token recovered_decision <<< "$reclaim"
 [[ "$recovered_run" == "$run_id" && "$recovered_job" == "$first_job" && "$recovered_decision" == "$first_decision" &&
   "$recovered_token" =~ $uuid && "$recovered_token" != "$first_token" ]] || fail 'The other job could not reclaim its lease.'
-replayed=$(worker_request replay-receipt "${execute_first//"$first_token"/"$recovered_token"}" 2>/dev/null) ||
+replayed=$(execute_first replay-receipt "$recovered_token" 2>/dev/null) ||
   fail 'The reclaimed job could not replay the committed receipt.'
 [[ -n "$receipt" && "$receipt" == "$replayed" ]] || fail 'The reclaimed job returned a different receipt.'
 
