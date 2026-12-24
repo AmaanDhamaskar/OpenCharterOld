@@ -1,16 +1,23 @@
 import { Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import {
   createAssistantGraph,
   type AssistantReadModel,
 } from "@opencharter/agent";
-import type { AgentWireEvent } from "@opencharter/core";
+import {
+  encodeAgentFrame,
+  projectVaultWireEvidence,
+  type AgentWireEvent,
+} from "@opencharter/core";
 import { loadMasterKey } from "@opencharter/signing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   fixture as assistantFixture,
+  id as assistantId,
+  largeVaultReader,
   ledgerReader,
 } from "../../../../../packages/agent/src/assistant/skills/fixtures.ts";
 import { createAgentInputBoundary } from "../../../../../packages/agent/src/boundary/input.ts";
@@ -25,6 +32,8 @@ import {
   MAX_RECORDS,
 } from "../../../../../packages/agent/src/checkpoints/format.ts";
 import type { CheckpointJournal } from "../../../../../packages/agent/src/checkpoints/saver.ts";
+import { answerVaultQuestion } from "../../../../../packages/agent/src/skills/vault/answer.ts";
+import { createAssistantOutputHistory } from "../assistant-output/index.ts";
 import { invocationDatabase } from "../invocations/fixture.ts";
 import { createAgentInvocationGuard } from "../invocations/index.ts";
 import {
@@ -141,6 +150,9 @@ async function fixture(boundSession = session) {
   const state = {
     revoked: false,
     appendModes: [] as AppendMode[],
+    outputAppendModes: [] as AppendMode[],
+    failManifestAfterDrop: false,
+    failManifest: false,
     appends: [] as Row[],
     manifestReads: 0,
     sentPlaintext: false,
@@ -156,7 +168,11 @@ async function fixture(boundSession = session) {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
     const body = Buffer.concat(chunks).toString("utf8");
-    state.sentPlaintext ||= body.includes("private synthetic checkpoint");
+    state.sentPlaintext ||=
+      body.includes("private synthetic checkpoint") ||
+      body.includes("Fee term") ||
+      body.includes(boundSession.accessToken) ||
+      body.includes(serviceKey);
     const args: Rpc = JSON.parse(body);
     if (
       request.headers.prefer === "tx=commit" &&
@@ -188,6 +204,10 @@ async function fixture(boundSession = session) {
     const after = args.p_after_sequence;
     if (request.url === "/rest/v1/rpc/read_agent_run_manifest") {
       state.manifestReads++;
+      if (state.failManifest) {
+        state.failManifest = false;
+        return reply(response, 503, {});
+      }
       const head = rows.length;
       const through = args.p_through_sequence ?? head;
       const last = Math.min(through, after + args.p_limit);
@@ -226,7 +246,11 @@ async function fixture(boundSession = session) {
     };
     const event = { ...receipt, envelope: args.p_envelope };
     state.appends.push(event);
-    const mode = state.appendModes.shift() ?? "normal";
+    const forcedOutputMode =
+      event.purpose === "tool-result"
+        ? state.outputAppendModes.shift()
+        : undefined;
+    const mode = forcedOutputMode ?? state.appendModes.shift() ?? "normal";
     if (mode === "refuse") return reply(response, 403, {});
     if (mode === "drop-before") return response.destroy();
     const existing = rows.find(
@@ -240,7 +264,10 @@ async function fixture(boundSession = session) {
       return reply(response, 409, {});
     }
     if (!existing) rows.push(event);
-    if (mode === "drop-after") return response.destroy();
+    if (mode === "drop-after") {
+      state.failManifest = state.failManifestAfterDrop;
+      return response.destroy();
+    }
     return reply(response, 200, [receipt]);
   });
   server.listen(0, "127.0.0.1");
@@ -1418,3 +1445,412 @@ it.each(["confirmed", "unconfirmed", "revoked", "changed request"] as const)(
     expect(f.rows).toHaveLength(history.records.length);
   },
 );
+
+async function assistantOutputFixture(partial = false) {
+  const { query, readers, target, decisionCount } = largeVaultReader(partial);
+  const input = assistantFixture({
+    task: "vault_read",
+    question: query,
+    output: "answer",
+  });
+  const { run, runId } = input.request.binding;
+  if (run.kind !== "interactive") {
+    throw new Error("Expected an interactive run");
+  }
+  const boundSession = { run, runId, accessToken: session.accessToken };
+  const f = await fixture(boundSession);
+  const { signal } = f.cancellation;
+  function fresh(
+    registeredRequest = input.request,
+    current = boundSession,
+    journal = f.newJournal(),
+  ) {
+    return createAssistantOutputHistory({
+      journal,
+      guard: f.invocationGuard(),
+      session: current,
+      originalSessionId: sessionId,
+      registeredRequest,
+    });
+  }
+  async function sample() {
+    const answer = await answerVaultQuestion(readers, input.grant, {
+      tool: "read_vault",
+      input: { query },
+    });
+    const vault = projectVaultWireEvidence(answer);
+    if (!vault) throw new Error("Expected fictional citations");
+    const frame = encodeAgentFrame(input.request, 1, {
+      type: "final",
+      result: { kind: "vault_answer", vault },
+    });
+    if (!frame) throw new Error("Expected a bounded fictional frame");
+    expect(frame.byteLength).toBeGreaterThan(36_000);
+    const address = {
+      binding: input.request.binding,
+      digest: createHash("sha256").update(frame).digest("hex"),
+    };
+    return { frame, address };
+  }
+  return {
+    ...f,
+    ...input,
+    boundSession,
+    signal,
+    readers,
+    target,
+    decisionCount,
+    fresh,
+    sample,
+  };
+}
+
+it.each([false, true])(
+  "recovers an encrypted large assistant result when partial is %s",
+  async (partial) => {
+    const f = await assistantOutputFixture(partial);
+    f.state.outputAppendModes.push("drop-after");
+    const invocationState = f.invocation.state;
+    const verifyResult = vi.fn<
+      Parameters<typeof createAssistantGraph>[0]["verifyResult"]
+    >(async (_plan, _grant, event) => {
+      const { result } = event;
+      return (
+        (result.kind === "vault_answer" || result.kind === "incomplete") &&
+        result.vault?.reviewed.length === f.decisionCount
+      );
+    });
+
+    async function stream(restart: boolean) {
+      const history = f.fresh();
+      const graph = createAssistantGraph({
+        bytes: f.bytes,
+        accepted: f.accepted,
+        authority: f.authority,
+        checkAccess: async () => true,
+        createReaders: () => ({ vaultReaders: f.readers }),
+        outputStore: history.outputStore,
+        verifyResult,
+      });
+      if (!graph) throw new Error("Expected the registered graph");
+      const events: AgentWireEvent[] = [];
+      await graph.stream(
+        async (invocation) => {
+          let verified = false;
+          const exclusive: ExclusiveRunInvocation<AgentJournalSession> = (
+            session,
+            signal,
+            work,
+          ) =>
+            history.exclusive(
+              session,
+              signal,
+              async (ownership) => {
+                const state = await work(ownership);
+                if (!restart) {
+                  invocationState.now = () =>
+                    Date.now() + invocationState.durationMs + 1;
+                  throw new Error("Simulated worker loss before settlement");
+                }
+                verified = await invocation.complete(state);
+                return state;
+              },
+              () => (verified ? "succeeded" : "failed"),
+            );
+          const invoker = createInteractiveCheckpointInvoker({
+            journal: f.newJournal(),
+            session: f.boundSession,
+            exclusive,
+            data: invocation.data,
+            inputSchema: invocation.inputSchema,
+            compile: invocation.compile,
+            verifyDecision: async () => {
+              throw new Error("Unexpected decision");
+            },
+          });
+          if (restart) {
+            await invoker.recover(invocation.signal, {
+              completedStateSchema: invocation.completedStateSchema,
+            });
+          } else {
+            await invoker.start(invocation.input, invocation.signal);
+          }
+        },
+        f.signal,
+        (frame) => {
+          const { event } = JSON.parse(new TextDecoder().decode(frame)) as {
+            event: AgentWireEvent;
+          };
+          events.push(event);
+        },
+      );
+      return events.at(-1);
+    }
+
+    await expect(stream(false)).resolves.toEqual({
+      type: "final",
+      result: { kind: "failure", code: "unavailable" },
+    });
+    expect(invocationState.terminal).toBeUndefined();
+    const [output] = f.rows.filter(({ purpose }) => purpose === "tool-result");
+    if (!output) throw new Error("Expected a durable tool result");
+    const checkpoints = await f.bind().read();
+    const last = checkpoints.records.at(-1);
+    if (!last) throw new Error("Expected a committed final checkpoint");
+    expect(JSON.parse(last)).toMatchObject({
+      kind: "checkpoint",
+      checkpoint: {
+        channel_values: {
+          outcome: {
+            frame: {
+              sequence: output.sequence,
+              payloadId: output.payload_id,
+              digest: expect.stringMatching(/^[a-f0-9]{64}$/u),
+            },
+          },
+          verificationFailure: null,
+        },
+      },
+    });
+    expect(checkpoints.records.join("\n")).not.toContain("Fee term");
+    expect(f.state.sentPlaintext).toBe(false);
+
+    await expect(stream(true)).resolves.toMatchObject({
+      type: "final",
+      result: {
+        ...(partial
+          ? { kind: "incomplete", reason: "partial_record" }
+          : { kind: "vault_answer" }),
+        vault: {
+          original: [expect.objectContaining(f.target)],
+          reviewed: Array.from({ length: f.decisionCount }, (_, index) =>
+            expect.objectContaining({
+              ...f.target,
+              decisionId: assistantId(100 + index),
+              quote: "Fee term",
+              reviewedValue: "Fee term",
+            }),
+          ),
+        },
+      },
+    });
+    expect(invocationState.terminal).toBe("succeeded");
+    expect(f.readers.readPage).toHaveBeenCalledTimes(1);
+    expect(verifyResult).toHaveBeenCalledTimes(2);
+    expect(f.rows).toHaveLength(checkpoints.revision);
+    expect(
+      f.state.appends.filter(({ purpose }) => purpose === "tool-result"),
+    ).toEqual([output]);
+  },
+);
+
+it("verifies immutable assistant output bindings after an ambiguous commit", async () => {
+  const f = await assistantOutputFixture();
+  const { address, frame } = await f.sample();
+  const first = f.fresh();
+  await expect(
+    first.outputStore.write(address, frame, f.signal),
+  ).rejects.toMatchObject({ code: "denied" });
+  f.state.outputAppendModes.push("drop-after");
+  f.state.failManifestAfterDrop = true;
+  await expect(
+    first.exclusive(f.boundSession, f.signal, async ({ signal }) =>
+      first.outputStore.write(address, frame, signal),
+    ),
+  ).rejects.toMatchObject({ code: "unavailable" });
+
+  const [committed] = f.rows;
+  const next = f.fresh();
+  const { outputStore } = next;
+  await next.exclusive(f.boundSession, f.signal, async ({ signal }) => {
+    const location = await outputStore.write(address, frame, signal);
+    expect(location).toEqual({ sequence: 1, payloadId: committed.payload_id });
+    expect(await outputStore.read(address, location, signal)).toEqual(
+      Buffer.from(frame),
+    );
+    await expect(
+      outputStore.read(address, { ...location, payloadId: otherId }, signal),
+    ).resolves.toBeUndefined();
+    const wrongDigest = { ...address, digest: "0".repeat(64) };
+    await expect(
+      outputStore.read(wrongDigest, location, signal),
+    ).rejects.toMatchObject({ code: "invalid" });
+    await expect(
+      outputStore.write(wrongDigest, frame, signal),
+    ).rejects.toMatchObject({ code: "invalid" });
+    const differentBinding = { ...address.binding, requestId: otherId };
+    await expect(
+      outputStore.read(
+        { ...address, binding: differentBinding },
+        location,
+        signal,
+      ),
+    ).rejects.toMatchObject({ code: "invalid" });
+    const wrongPurpose = await f.prepare(2, "synthetic output", "output");
+    f.rows.push(row(wrongPurpose));
+    await expect(
+      outputStore.read(
+        address,
+        { sequence: wrongPurpose.sequence, payloadId: wrongPurpose.payloadId },
+        signal,
+      ),
+    ).resolves.toBeUndefined();
+    const cancellation = new AbortController();
+    cancellation.abort();
+    await expect(
+      outputStore.read(address, location, cancellation.signal),
+    ).rejects.toMatchObject({ code: "cancelled" });
+    f.rows[0] = {
+      ...committed,
+      envelope: { ...committed.envelope, tag: "A".repeat(22) },
+    };
+    await expect(
+      outputStore.read(address, location, signal),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    f.rows[0] = committed;
+  });
+
+  const changedRequest = assistantFixture({
+    task: "vault_read",
+    question: "A different fictional question",
+    output: "answer",
+  });
+  const changed = f.fresh(changedRequest.request);
+  const location = {
+    sequence: committed.sequence,
+    payloadId: committed.payload_id,
+  };
+  await changed.exclusive(f.boundSession, f.signal, async ({ signal }) => {
+    await expect(
+      changed.outputStore.read(address, location, signal),
+    ).rejects.toMatchObject({ code: "invalid" });
+    await expect(
+      changed.outputStore.write(address, frame, signal),
+    ).rejects.toMatchObject({ code: "invalid" });
+  });
+  expect(f.state.appends).toEqual([committed]);
+
+  const stale = {
+    ...f.boundSession,
+    accessToken: token({ ...claims, session_id: otherId, exp: 4_000_000_000 }),
+  };
+  expect(() => f.fresh(f.request, stale)).toThrow(
+    "Agent journal access was denied",
+  );
+  const wrongTenant = {
+    ...f.boundSession,
+    run: { ...f.boundSession.run, companyId: otherId },
+  };
+  expect(() => f.fresh(f.request, wrongTenant)).toThrow(
+    "The agent journal request is invalid",
+  );
+
+  await next.exclusive(f.boundSession, f.signal, async ({ signal }) => {
+    f.rows.length = 0;
+    await expect(
+      outputStore.read(address, location, signal),
+    ).resolves.toBeUndefined();
+    f.state.revoked = true;
+    await expect(
+      outputStore.read(address, location, signal),
+    ).rejects.toMatchObject({ code: "denied" });
+  });
+  frame.fill(0);
+});
+
+it("redacts malformed bearer claims at the assistant output boundary", async () => {
+  const f = await assistantOutputFixture();
+  const [header, , signature] = f.boundSession.accessToken.split(".");
+  const payload = Buffer.from("synthetic invalid claims").toString("base64url");
+  const malformed = {
+    ...f.boundSession,
+    accessToken: [header, payload, signature].join("."),
+  };
+
+  expect(() => f.fresh(f.request, malformed)).toThrow(
+    expect.objectContaining({
+      name: "AgentJournalError",
+      code: "denied",
+      message: "Agent journal access was denied.",
+    }),
+  );
+});
+
+it.each(["cancellation", "ownership loss"])(
+  "withholds a committed assistant result after %s at the read handoff",
+  async (interruption) => {
+    const f = await assistantOutputFixture();
+    const { address, frame } = await f.sample();
+    const journal = f.newJournal();
+    const history = f.fresh(f.request, f.boundSession, journal);
+    const { outputStore } = history;
+    const location = await history.exclusive(
+      f.boundSession,
+      f.signal,
+      async ({ signal }) => outputStore.write(address, frame, signal),
+    );
+    frame.fill(0);
+    const [committed] = f.rows;
+    expect(committed).toMatchObject({
+      purpose: "tool-result",
+      payload_id: location.payloadId,
+    });
+
+    const caller = new AbortController();
+    const handoff = vi.fn(() => {
+      if (interruption === "cancellation") caller.abort();
+      else f.invocation.state.revoked = true;
+    });
+    const read = journal.read.bind(journal);
+    vi.spyOn(journal, "read").mockImplementationOnce(async (...args) => {
+      const events = await read(...args);
+      const { plaintext } = events[0];
+      const fill = plaintext.fill.bind(plaintext);
+      // Interrupt after the frame is copied and journal plaintext is cleared.
+      vi.spyOn(plaintext, "fill").mockImplementationOnce(() => {
+        fill(0);
+        handoff();
+        return plaintext;
+      });
+      return events;
+    });
+
+    let readError: unknown;
+    const invocation = history.exclusive(f.boundSession, f.signal, async () => {
+      await outputStore
+        .read(address, location, caller.signal)
+        .catch((error: unknown) => {
+          readError = error;
+        });
+    });
+    if (interruption === "cancellation") {
+      await expect(invocation).resolves.toBeUndefined();
+    } else {
+      await expect(invocation).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+    }
+    expect(handoff).toHaveBeenCalledOnce();
+    expect(readError).toMatchObject({ code: "cancelled" });
+    expect(f.rows).toEqual([committed]);
+    expect(f.state.appends).toEqual([committed]);
+  },
+);
+
+it("refuses assistant output when the verified run history is full", async () => {
+  const f = await assistantOutputFixture();
+  await f.seed(
+    Array.from({ length: 256 }, () => ({
+      purpose: "input" as const,
+      payload: "synthetic input",
+    })),
+  );
+  const { address, frame } = await f.sample();
+  const history = f.fresh();
+  await expect(
+    history.exclusive(f.boundSession, f.signal, async ({ signal }) =>
+      history.outputStore.write(address, frame, signal),
+    ),
+  ).rejects.toMatchObject({ code: "unavailable" });
+  expect(f.rows).toHaveLength(256);
+  expect(f.state.appends).toHaveLength(0);
+  frame.fill(0);
+}, 30_000);
