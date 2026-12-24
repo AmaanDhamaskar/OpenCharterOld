@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T118-assistant-source |
 | Base | milestone/M3 |
 | Depends on | T79, T86, T115 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — The T86 locators include a precise ledger line and UTF-16 range. Existing dashboard links alone cannot identify a posting line. Separate authorization and source display from T43 navigation and browser integration.
+
+- in_progress — Open all four T86 citation types through fresh server authorization. Provide T43 a standalone, accessible source view and verify exact targets and stale access.
