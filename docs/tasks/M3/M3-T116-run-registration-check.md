@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T116-run-registration-check |
 | Base | milestone/M3 |
 | Depends on | T07, T77, T107 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #334 at 3269c4d. Hosted run 51639615929 passed. Independent review assigned. Verify original session, exact grant, run and request within 15 minutes with no registry, invocation or journal writes.
 
 - in_review — APPROVE. Hosted run 51639615929 passed. Round 1 approved. Migration 05155 verifies both IDs under the initiating session and live grant. Registry, invocation and journal write guards passed.
+
+- done — PR #334 squash-merged at 327b555. Round 1 approved. Migration 05155 verifies both IDs under the initiating session and live grant. Registry, invocation and journal write guards passed.
