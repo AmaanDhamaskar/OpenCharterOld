@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -131,3 +131,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Round 12 on PR #276. A confirmation mismatch masks the 513-unit reviewed quote boundary.
 
 - changes_requested — Rewritten task fix 1 assigned at 820e9df. Use an independently valid correction and a matching 512-unit positive control in both outputs. Check adjacent negative fixtures for the same masking without changing production behavior.
+
+- in_review — PR #276 at 0e83f24. Hosted run 51533547337 passed. Independent review assigned. Round 13 checks the paired valid and invalid reviewed quote boundary cases with identical correction values.
