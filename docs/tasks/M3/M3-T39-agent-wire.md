@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -103,3 +103,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at 035098c. Hosted run 51514838448 passed. Independent review queued for the next slot. Round 9 verifies verbatim stored titles with the real T24 producer.
 
 - in_review — PR #276 at 035098c. Independent review assigned for round 9, covering verbatim stored titles in answers and drafts.
+
+- changes_requested — Round 9 on PR #276. T24 titles now pass. The ledger wire still rejects a nonempty nonbreaking-space OCF identifier accepted by Equity and T23. Rewritten task fix 1 queued.
