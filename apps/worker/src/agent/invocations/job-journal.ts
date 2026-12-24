@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { z } from "zod";
 import {
   manifestSchema,
@@ -10,8 +11,15 @@ import {
 
 const cursor = z.int().min(0).max(maxSequence);
 const event = preparedSchema.shape;
+// Match T08's byte encoding while leaving authentication to the adapter.
+const canonicalBase64Url = z
+  .string()
+  .refine(
+    (value) => Buffer.from(value, "base64url").toString("base64url") === value,
+  );
 const envelope = event.envelope.extend({
-  ciphertext: event.envelope.shape.ciphertext.regex(/^[A-Za-z0-9_-]*$/u),
+  ciphertext: event.envelope.shape.ciphertext.pipe(canonicalBase64Url),
+  tag: event.envelope.shape.tag.pipe(canonicalBase64Url),
 });
 
 export const jobJournalOperation = z.discriminatedUnion("operation", [

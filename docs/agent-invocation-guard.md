@@ -69,11 +69,17 @@ continuations, the worker resolves the immutable action through T68 and checks
 it against the claimed decision. Only checkpoint and output appends are allowed
 for those jobs. Sweeps send null action and decision identifiers.
 
-The operation verifies ownership before dispatch and after its reply. A lost
-append reply is ambiguous. T98 must use separate committed manifest and event
-requests to confirm the exact journal event before reporting success or enabling
-terminal settlement. T98 owns envelope authentication and recovery limits.
-A request retained after the job callback settles cannot dispatch. There is no
+The operation verifies ownership before dispatch and after its reply. Append
+inputs and read replies must use the canonical T08 Base64URL envelope encoding.
+T98 owns envelope authentication and recovery limits. A lost append reply is
+ambiguous. T98 must use separate committed manifest and event requests to
+confirm the exact journal event before reporting success or enabling terminal
+settlement.
+
+Await every journal request before returning from the job callback. If the
+callback returns with an outstanding request, the guard cancels local ownership
+and leaves the database slot to expire without releasing or finishing the run.
+A request retained after the callback settles cannot dispatch. There is no
 additional configuration or dependency.
 
 ## Disposable gateway coverage

@@ -785,6 +785,75 @@ it.each(["rollback", "duplicate JSON", "oversized", "foreign", "leaked token"])(
   },
 );
 
+it.each([
+  ["padded ciphertext", { ciphertext: "AA==" }],
+  ["ciphertext with invalid length", { ciphertext: "A" }],
+  ["ciphertext with nonzero padding bits", { ciphertext: "AB" }],
+  ["tag with nonzero padding bits", { tag: "AAAAAAAAAAAAAAAAAAAAAB" }],
+] as const)("rejects a journal envelope with %s", async (_mode, fields) => {
+  const f = await fixture();
+  const worker = f.worker();
+  const malformed = { ...envelope, ...fields };
+  f.journalRpc.mockImplementation((_path, _args, response) => {
+    writeJson(response, [{ ...receipt, envelope: malformed }]);
+    return true;
+  });
+
+  await worker.job({ ...f.claim, ...sweep }, f.signal, async (owner) => {
+    const request = worker.jobJournal(owner);
+    await expect(
+      request(
+        { ...append, args: { ...append.args, p_envelope: malformed } },
+        owner.signal,
+      ),
+    ).rejects.toMatchObject({ message: unavailable });
+    expect(f.journalRpc).not.toHaveBeenCalled();
+
+    await expect(request(read, owner.signal)).rejects.toMatchObject({
+      message: unavailable,
+    });
+  });
+  expect(f.journalRpc.mock.calls.map(([path]) => path)).toEqual([
+    "/rest/v1/rpc/read_agent_job_events",
+  ]);
+});
+
+it("withholds settlement if the callback returns mid-append", async () => {
+  const f = await fixture();
+  const worker = f.worker();
+  const dispatched = deferred();
+  let pending: Promise<unknown> | undefined;
+  f.journalRpc.mockImplementation((path) => {
+    if (path !== "/rest/v1/rpc/append_agent_job_event") return false;
+    dispatched.resolve();
+    return true;
+  });
+
+  await expect(
+    worker.job(
+      { ...f.claim, ...sweep },
+      f.signal,
+      async (owner) => {
+        pending = worker
+          .jobJournal(owner)(append, owner.signal)
+          .catch((error: unknown) => error);
+        await dispatched.promise;
+        return "completed";
+      },
+      () => "succeeded",
+    ),
+  ).rejects.toMatchObject({ message: unavailable });
+
+  await expect(pending).resolves.toMatchObject({ message: unavailable });
+  expect(f.journalRpc).toHaveBeenCalledTimes(1);
+  expect(f.state.calls.map(({ operation }) => operation)).toEqual([
+    "acquire",
+    "verify",
+    "verify",
+  ]);
+  expect(f.state.terminal).toBeUndefined();
+});
+
 it("confirms a lost append reply without retrying the write", async () => {
   const f = await fixture();
   const worker = f.worker();
