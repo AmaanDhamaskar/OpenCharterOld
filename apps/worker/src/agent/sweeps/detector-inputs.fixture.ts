@@ -5,13 +5,6 @@ import {
   sealDocumentPayload,
 } from "@opencharter/signing";
 import { vi } from "vitest";
-import {
-  instrument,
-  rowId,
-  scan,
-  scope,
-  targetBatch,
-} from "../../../../../packages/agent/src/sweeps/integrity/integrity.fixture.ts";
 import { serializeExtractionPayloads } from "../../documents/extraction-payloads.ts";
 import { extractTermProposals } from "../../documents/proposals.ts";
 import { sealTermDecisionPayload } from "../../documents/term-decision-payloads.ts";
@@ -27,18 +20,34 @@ import { createSweepDetectorInputReader } from "./detector-inputs.ts";
 export const id = (suffix: number) =>
   `00000000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
 
-const source = {
-  companyId: scope.companyId,
-  documentId: instrument.document_id,
-  versionId: instrument.document_version_id,
+type Scope = Pick<
+  SweepAdapters["binding"],
+  "companyId" | "userId" | "membershipId" | "membershipUpdatedAt"
+>;
+type Instrument = {
+  document_id: string;
+  document_version_id: string;
 };
+type Facts = {
+  scope: Scope;
+  items: EquitySweepItem[] | ComplianceSweepItem[];
+  ledgerRevision: string | null;
+  targets: SweepPage["targets"];
+};
+
 export const decisionIds = [id(90), id(91)];
 
 export function encryptedReview(
+  { scope, instrument }: { scope: Scope; instrument: Instrument },
   secondLine = "Valuation Cap: USD 5,000,000",
   secondAction: "dismiss" | "confirm" = "dismiss",
   firstLine = "Purchase Amount: USD 9,007,199,254,740,993.0600",
 ) {
+  const source = {
+    companyId: scope.companyId,
+    documentId: instrument.document_id,
+    versionId: instrument.document_version_id,
+  };
   const masterKey = generateCompanyKey();
   const key = generateCompanyKey();
   vi.stubEnv("APP_ENCRYPTION_KEY", masterKey.toString("base64"));
@@ -117,32 +126,7 @@ export function encryptedReview(
 
 type Material = keyof ReturnType<typeof encryptedReview>["receipts"];
 
-export function equityFacts(multiple = false) {
-  const { snapshot } = (multiple ? targetBatch() : scan()).ledger;
-  const items: EquitySweepItem[] = snapshot.objects.map((row, index) => {
-    const evidence = snapshot.postedEvidence[index - 2];
-    return {
-      row: { ...row, source: "native" },
-      transaction: evidence
-        ? {
-            selected: true,
-            consent_linked: false,
-            instrument_status: "current",
-            suppress_instrument_finding: false,
-            instrument: evidence.instrument,
-            review_available: row.id === rowId,
-          }
-        : null,
-    };
-  });
-  return {
-    items,
-    ledgerRevision: snapshot.revision,
-    targets: null as SweepPage["targets"],
-  };
-}
-
-export function complianceFacts() {
+export function complianceFacts(scope: Scope) {
   const occurrence: ComplianceSweepItem = {
     companyId: scope.companyId,
     obligationId: id(40),
@@ -158,6 +142,7 @@ export function complianceFacts() {
     lastReviewedOn: "2026-12-01",
   };
   return {
+    scope,
     items: [occurrence],
     ledgerRevision: null,
     targets: [{ kind: "obligation", id: id(40) }] as SweepPage["targets"],
@@ -165,9 +150,10 @@ export function complianceFacts() {
 }
 
 export function ownedFacts(
-  facts: ReturnType<typeof equityFacts> | ReturnType<typeof complianceFacts>,
+  facts: Facts,
   review?: ReturnType<typeof encryptedReview>,
 ) {
+  const { scope } = facts;
   const controller = new AbortController();
   const equity = facts.ledgerRevision !== null;
   const workspace = equity ? "equity" : "compliance";

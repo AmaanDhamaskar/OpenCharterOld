@@ -7,27 +7,59 @@ import {
   offTargetRowId,
   protectedRowId,
   rowId,
+  scan,
   scope,
   secondRowId,
+  targetBatch,
 } from "../../../../../packages/agent/src/sweeps/integrity/integrity.fixture.ts";
+import type {
+  EquitySweepItem,
+  SweepPage,
+} from "../invocations/sweep-facts-schema.ts";
 import {
   complianceFacts,
   decisionIds,
   encryptedReview,
-  equityFacts,
   id,
   ownedFacts,
 } from "./detector-inputs.fixture.ts";
 import { createSweepDetectorInputReader } from "./detector-inputs.ts";
 
 const unavailable = "AGENT_INVOCATION_UNAVAILABLE";
+const reviewSource = { scope, instrument };
+
+function equityFacts(multiple = false) {
+  const { snapshot } = (multiple ? targetBatch() : scan()).ledger;
+  const items: EquitySweepItem[] = snapshot.objects.map((row, index) => {
+    const evidence = snapshot.postedEvidence[index - 2];
+    return {
+      row: { ...row, source: "native" },
+      transaction: evidence
+        ? {
+            selected: true,
+            consent_linked: false,
+            instrument_status: "current",
+            suppress_instrument_finding: false,
+            instrument: evidence.instrument,
+            review_available: row.id === rowId,
+          }
+        : null,
+    };
+  });
+  return {
+    scope,
+    items,
+    ledgerRevision: snapshot.revision,
+    targets: null as SweepPage["targets"],
+  };
+}
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
 it("authenticates a mismatch and preserves every decision for T95", async () => {
-  const f = ownedFacts(equityFacts(), encryptedReview());
+  const f = ownedFacts(equityFacts(), encryptedReview(reviewSource));
   const input = await f.readCurrent(f.controller.signal);
   expect(input).toMatchObject({
     scope,
@@ -43,7 +75,7 @@ it("authenticates a mismatch and preserves every decision for T95", async () => 
   expect(mismatch?.source.term).toMatchObject({
     field: "amount",
     ledgerValue: { amount: "9007199254740993.05" },
-    reviewedValue: { amount: "9007199254740993.06" },
+    reviewedValue: { amount: "9007199254740993.0600" },
     citations: [{ decisionId: decisionIds[0] }],
   });
   expect(
@@ -89,6 +121,7 @@ it.each([
   "keeps %s from becoming a mismatch",
   async (_label, secondLabel, action, firstLabel) => {
     const review = encryptedReview(
+      reviewSource,
       `${secondLabel}: USD 9,007,199,254,740,993.0700`,
       action,
       `${firstLabel}: USD 9,007,199,254,740,993.0600`,
@@ -169,7 +202,7 @@ it("refuses a review flag for an instrument shared with an unselected row", asyn
   const shared = facts.items[3].transaction!;
   Object.assign(shared, { instrument, selected: false });
   facts.targets = [{ kind: "equity_posting", id: id(50) }];
-  const f = ownedFacts(facts, encryptedReview());
+  const f = ownedFacts(facts, encryptedReview(reviewSource));
   await expect(f.readCurrent(f.controller.signal)).rejects.toThrow(unavailable);
   expect(f.companyKeys.unwrapCompanyKey).not.toHaveBeenCalled();
 });
@@ -177,7 +210,7 @@ it("refuses a review flag for an instrument shared with an unselected row", asyn
 it("distinguishes unavailable current evidence from a missing link across fresh scans", async () => {
   const facts = equityFacts();
   const transaction = facts.items[2].transaction!;
-  const f = ownedFacts(facts, encryptedReview());
+  const f = ownedFacts(facts, encryptedReview(reviewSource));
   expect(
     detectIntegrity(await f.readCurrent(f.controller.signal)).findings.some(
       ({ kind }) => kind === "instrument_term_mismatch",
@@ -223,7 +256,7 @@ it.each([
   "tampered value",
   "substituted decision actor",
 ] as const)("withholds input for %s", async (failure) => {
-  const review = encryptedReview();
+  const review = encryptedReview(reviewSource);
   const f = ownedFacts(equityFacts(), review);
   const { status, text, decisions } = review.receipts;
   const [first, second] = decisions.decisions;
@@ -267,7 +300,7 @@ it.each([
 it.each(["changed revision", "expired authority", "cancellation"] as const)(
   "withholds reviews after %s",
   async (mode) => {
-    const f = ownedFacts(equityFacts(), encryptedReview());
+    const f = ownedFacts(equityFacts(), encryptedReview(reviewSource));
     if (mode === "cancellation") {
       f.state.afterReview = (material) => {
         if (material === "decisions") f.controller.abort("synthetic abort");
@@ -291,7 +324,7 @@ it.each(["changed revision", "expired authority", "cancellation"] as const)(
 );
 
 it("rejects another job or a mismatched microsecond enrollment before review", async () => {
-  const f = ownedFacts(equityFacts(), encryptedReview());
+  const f = ownedFacts(equityFacts(), encryptedReview(reviewSource));
   for (const override of [
     { jobId: id(60) },
     { membershipUpdatedAt: "2026-01-02T01:02:03.123457Z" },
@@ -308,7 +341,7 @@ it("rejects another job or a mismatched microsecond enrollment before review", a
 });
 
 it("uses the exact Compliance targets and explicit civil time settings", async () => {
-  const facts = complianceFacts();
+  const facts = complianceFacts(scope);
   const f = ownedFacts(facts);
   const input = await f.readCurrent(f.controller.signal);
   expect(input).toEqual({
