@@ -748,6 +748,76 @@ it.each(["append", "confirm", "prepare", "read", "recover"] as const)(
   },
 );
 
+it.each([
+  { code: "timeout", cleanup: "read", removal: 1 },
+  { code: "timeout", cleanup: "operation", removal: 2 },
+  { code: "cancelled", cleanup: "read", removal: 1 },
+  { code: "cancelled", cleanup: "operation", removal: 2 },
+])(
+  "clears withheld plaintext on $code during $cleanup cleanup with a live owner",
+  async ({ code, removal }) => {
+    const f = await fixture();
+    const guard = f.worker();
+    f.db.state.durationMs = 5_000;
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    const bytes = Buffer.from("synthetic audit");
+    f.add("input", bytes);
+    const [{ sequence, payload_id: payloadId, purpose }] = f.rows;
+    const caller = new AbortController();
+
+    await guard.job(f.claim, f.signal, async (owner) => {
+      const { history } = createLeasedCheckpointStorage(guard, owner, {
+        ...f.options,
+        timeoutMs: 1_000,
+      });
+      let frame: Buffer | undefined;
+      const subarray = Buffer.prototype.subarray;
+      vi.spyOn(Buffer.prototype, "subarray").mockImplementation(function (
+        this: Buffer,
+        start,
+        end
+      ) {
+        const view = subarray.call(this, start, end);
+        if (
+          start === sequenceBytes &&
+          this.length === sequenceBytes + bytes.length &&
+          view.equals(bytes)
+        ) {
+          frame = this;
+        }
+        return view;
+      });
+
+      let operationSignal: AbortSignal | undefined;
+      f.options.readWrappedCompanyKey.mockImplementationOnce(
+        async (_companyId, signal) => {
+          operationSignal = signal;
+          return f.wrapped;
+        },
+      );
+      // The read removes its plaintext handler before the operation removes
+      // its cancellation handler on the same signal.
+      let removals = 0;
+      const remove = AbortSignal.prototype.removeEventListener;
+      const removeSpy = vi.spyOn(AbortSignal.prototype, "removeEventListener");
+      removeSpy.mockImplementation(function (this: AbortSignal, ...args) {
+        Reflect.apply(remove, this, args);
+        if (this === operationSignal && ++removals === removal) {
+          expect(frame?.subarray(sequenceBytes)).toEqual(bytes);
+          if (code === "timeout") clock.mockReturnValue(1_001);
+          else caller.abort();
+        }
+      });
+
+      await expect(
+        history.read([{ sequence, payloadId, purpose }], caller.signal),
+      ).rejects.toMatchObject({ code });
+      expect(frame).toEqual(Buffer.alloc(sequenceBytes + bytes.length));
+      expect(owner.signal.aborted).toBe(false);
+    });
+  },
+);
+
 it("fails closed when the lease becomes stale during a key lookup", async () => {
   const f = await fixture();
   f.add("checkpoint", "prior checkpoint");

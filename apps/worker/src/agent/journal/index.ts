@@ -225,6 +225,7 @@ export function createJournalOperations<Binding>(
     timeoutMs = deadlineLimitMs,
   }: JournalKeyOptions,
   resolve: (input: Binding, activity: Activity) => Promise<VerifiedBinding>,
+  checkRelease?: () => void,
 ) {
   if (
     !Number.isInteger(timeoutMs) ||
@@ -236,7 +237,10 @@ export function createJournalOperations<Binding>(
 
   async function run<Result>(
     cancellation: AbortSignal,
-    work: (activity: Activity) => Promise<Result>,
+    work: (
+      activity: Activity,
+      discardOnFailure: (discard: () => void) => void,
+    ) => Promise<Result>,
   ): Promise<Result> {
     if (cancellation.aborted) throw new AgentJournalError("cancelled");
     const deadline = performance.now() + timeoutMs;
@@ -247,19 +251,28 @@ export function createJournalOperations<Binding>(
       if (performance.now() >= deadline) timeout.abort();
       signal.throwIfAborted();
     };
+    const checkCancellation = () => {
+      if (timeout.signal.aborted || performance.now() >= deadline) {
+        throw new AgentJournalError("timeout");
+      }
+      if (cancellation.aborted) throw new AgentJournalError("cancelled");
+    };
+
+    let discard: (() => void) | undefined;
     let onAbort: (() => void) | undefined;
+    let result: Result;
     try {
       const interrupted = new Promise<never>((_, reject) => {
         onAbort = () => reject(new AgentJournalError("cancelled"));
         signal.addEventListener("abort", onAbort, { once: true });
       });
-      const pending = work({ signal, check });
-      return await Promise.race([interrupted, pending]);
+      const pending = work({ signal, check }, (clear) => {
+        if (checkRelease) discard = clear;
+      });
+      result = await Promise.race([interrupted, pending]);
     } catch (error) {
-      if (timeout.signal.aborted || performance.now() >= deadline) {
-        throw new AgentJournalError("timeout");
-      }
-      if (cancellation.aborted) throw new AgentJournalError("cancelled");
+      discard?.();
+      checkCancellation();
       if (error instanceof AgentJournalDenied)
         throw new AgentJournalError("denied");
       if (error instanceof AgentJournalError && error.code === "invalid")
@@ -269,6 +282,18 @@ export function createJournalOperations<Binding>(
       clearTimeout(timer);
       if (onAbort) signal.removeEventListener("abort", onAbort);
     }
+
+    if (checkRelease) {
+      try {
+        // Cleanup can cross either deadline before its timer fires.
+        checkCancellation();
+        checkRelease();
+      } catch (error) {
+        discard?.();
+        throw error;
+      }
+    }
+    return result;
   }
 
   async function readAfter(
@@ -632,7 +657,7 @@ export function createJournalOperations<Binding>(
       references: readonly AgentJournalReference[],
       signal: AbortSignal,
     ): Promise<OpenedAgentEvent[]> {
-      return run(signal, async (activity) => {
+      return run(signal, async (activity, discardOnFailure) => {
         const expected = pageSchema.parse(references);
         const first = expected[0].sequence;
         const ids = new Set(expected.map(({ payloadId }) => payloadId));
@@ -648,6 +673,7 @@ export function createJournalOperations<Binding>(
         const clear = () => {
           for (const event of opened) event.plaintext.fill(0);
         };
+        discardOnFailure(clear);
         try {
           activity.signal.addEventListener("abort", clear, { once: true });
           await withKey(session, activity, (key) => {

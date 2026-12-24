@@ -103,43 +103,22 @@ function createLeasedAgentJournal(
         },
       };
     },
+    checkOwnership,
   );
   if (!operations) throw new AgentJournalError("invalid");
-
-  async function finish<Result>(
-    pending: Promise<Result>,
-    discard?: (value: Result) => void,
-  ) {
-    const result = await pending;
-    try {
-      // Cleanup can cross the deadline before the owner's timer can fire.
-      checkOwnership();
-      return result;
-    } catch (error) {
-      discard?.(result);
-      throw error;
-    }
-  }
 
   return {
     check: checkOwnership,
     append: (prepared, signal) =>
-      finish(operations.append(undefined, prepared, bounded(signal))),
+      operations.append(undefined, prepared, bounded(signal)),
     confirm: (prepared, signal) =>
-      finish(operations.confirm(undefined, prepared, bounded(signal))),
+      operations.confirm(undefined, prepared, bounded(signal)),
     prepare: (event, bytes, signal) =>
-      finish(operations.prepare(undefined, event, bytes, bounded(signal))),
+      operations.prepare(undefined, event, bytes, bounded(signal)),
     read: (references, signal) =>
-      finish(
-        operations.read(undefined, references, bounded(signal)),
-        (events) => {
-          for (const { plaintext } of events) plaintext.fill(0);
-        },
-      ),
+      operations.read(undefined, references, bounded(signal)),
     recover: (signal, nextPlaintextBytes) =>
-      finish(
-        operations.recover(undefined, bounded(signal), nextPlaintextBytes),
-      ),
+      operations.recover(undefined, bounded(signal), nextPlaintextBytes),
   };
 }
 
