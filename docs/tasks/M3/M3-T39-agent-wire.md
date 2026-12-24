@@ -109,3 +109,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Rewritten task fix 1 assigned at 035098c. Match Equity and T23 identifiers without trim, including selection, reporting basis and citation. Audit every other ledger text field against the authoritative producer for encoding, whitespace and limits. Include real T23 round trips in answers and drafts and preserve all prior regressions.
 
 - in_review — PR #276 at 6581550. Hosted run 51520165954 passed. Independent review queued for the next slot. Round 10 checks exact OCF identifiers, labels and citations through T23 and T25.
+
+- in_review — PR #276 at 6581550. Independent round 10 review assigned for ledger identifiers, label projection and citations.
