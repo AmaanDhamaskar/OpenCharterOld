@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T55-job-history |
 | Base | milestone/M3 |
 | Depends on | T08, T30, T31, T32, T59, T68, T77, T83, T89, T100 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T100. Serialize 04820 before 04900.
 
 - in_progress — Migration 04900. Bind T08 and T59 event operations to exact leased sweeps and action continuations. Preserve interactive isolation, role denials and T77 fencing. T98 supplies the worker journal.
+
+- in_review — PR #321 at 2b24fc2. Hosted run 51598115474 passed. Independent review assigned. Check job lease and invocation fencing, after-session decisions, sweep authority, exact sequence and T08 and T59 compatibility. T103 covers separate-transaction regressions.
