@@ -84,7 +84,8 @@ export function LedgerEvidence({
                   }}
                   onOpenCitation={onOpenCitation}
                 >
-                  <bdi>{ocfId}</bdi> · Revision {postedRevision}, line {position}
+                  <bdi>{ocfId}</bdi>
+                  {` · Revision ${postedRevision}, line ${position}`}
                 </CitationControl>
                 <p className={styles.detail}>
                   {kind === "answer" ? "Answer source" : "Replay source"} ·{" "}
