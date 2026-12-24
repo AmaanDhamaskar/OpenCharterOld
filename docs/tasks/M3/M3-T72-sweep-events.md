@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T72-sweep-events |
 | Base | milestone/M3 |
 | Depends on | T31 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate event handling from periodic ticks and keep all target metadata tenant-scoped.
 
 - in_progress — Use migration 04750 and the private T83 producer. Preserve T71 lock order, coalesce under a bounded durable reference and account for changes while a tick is pending or running.
+
+- in_review — PR #308 at 215d8b6. Hosted run 51559228784 passed. Independent review assigned. Review trigger eligibility, T71 lock order, coalescing, exclusion of privileged sources and all RLS denials.
