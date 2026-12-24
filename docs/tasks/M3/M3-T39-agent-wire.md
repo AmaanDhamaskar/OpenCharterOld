@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T39-agent-wire |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T23, T24, T25 |
@@ -135,3 +135,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at 0e83f24. Hosted run 51533547337 passed. Independent review assigned. Round 13 checks the paired valid and invalid reviewed quote boundary cases with identical correction values.
 
 - in_review — APPROVE. Hosted run 51533547337 passed. Round 13 approved. Bounded private stream verifies exact requests, grants, receipt and citation shapes. Verified M1 and T24 reviewed terms, 512/513 quote limits, exact OCF totals and independent corrections.
+
+- done — PR #276 squash-merged at d60718e. Round 13 approved. Bounded private stream verifies exact requests, grants, receipt and citation shapes. Verified M1 and T24 reviewed terms, 512/513 quote limits, exact OCF totals and independent corrections.
