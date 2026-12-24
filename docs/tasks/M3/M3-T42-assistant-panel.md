@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T42-assistant-panel |
 | Base | milestone/M3 |
 | Depends on | T39, T79, T86 |
@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #342 at 06801ce. Hosted run 51678064267 passed. Independent review assigned. Round 2 checks T39 character limits and input feedback, exact closure targets and guidance for T43 via T119.
 
 - in_review — APPROVE. Hosted run 51678064267 passed. Round 2 approved. Panel tests cover question limits, cancellation while awaiting EOF, identity changes and exact proposal confirmation. T119 handles T41 denial pairs.
+
+- done — PR #342 squash-merged at 1aed77f. Round 2 approved. Panel tests cover question limits, cancellation while awaiting EOF, identity changes and exact proposal confirmation. T119 handles T41 denial pairs.
