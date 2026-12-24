@@ -15,8 +15,10 @@ elif [[ $# -eq 1 && "$suite" == --invocations ]]; then
   migration=supabase/migrations/20261201004651_agent_run_invocations.sql
 elif [[ $# -eq 1 && "$suite" == --inbox ]]; then
   migration=supabase/migrations/20261201004652_agent_inbox_reads.sql
+elif [[ $# -eq 1 && "$suite" == --sweeps ]]; then
+  migration=supabase/migrations/20261201004750_sweep_events.sql
 else
-  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox]'
+  fail 'Usage: bash scripts/db/agent_run_authority_race.sh [--actions|--jobs|--invocations|--inbox|--sweeps]'
 fi
 [[ -f "$migration" ]] || fail 'The final migration for this race suite is missing.'
 image=public.ecr.aws/supabase/postgres:17.12.0.006
@@ -147,6 +149,9 @@ elif [[ "$suite" == --invocations ]]; then
   exit
 elif [[ "$suite" == --inbox ]]; then
   source scripts/db/agent_inbox_read_cases.sh
+  exit
+elif [[ "$suite" == --sweeps ]]; then
+  source scripts/db/sweep_race_cases.sh
   exit
 fi
 
