@@ -73,3 +73,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #335 at 99c93d2. Hosted run 51662997578 passed. Independent review assigned. Round 5 checks exact IDs for matching titles, literal and escaped OCF values and typed navigation.
 
 - changes_requested — Round 5 on PR #335. Two distinct share classes can have canonically equivalent Unicode IDs. The reporting basis must distinguish them.
+
+- changes_requested — Rewritten task fix 2 assigned at 99c93d2. Use one exact representation for every non-ASCII identifier, such as ordered code points, keeping normal printable ASCII labels and prior fixes. Avoid normalization. Test both classes in the same T79 evidence and the reporting basis with exact locators.
