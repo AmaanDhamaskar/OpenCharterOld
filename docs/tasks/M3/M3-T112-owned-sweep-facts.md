@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #337 at 8d7d2fd. Hosted run 51651346309 passed. Independent review assigned. Check pinned T57 pages, authenticated review receipts, exact grants, T99 enrollment and commit-only gateway probes.
 
 - changes_requested — Round 1 on PR #337. Large T57 pages, impossible targeted selections and exact ledger integer spelling need fixes.
+
+- changes_requested — Fix 1 assigned at 8d7d2fd. Reduce pages on verified size errors, validate possible targets and match exact OCF integer decoding without weakening T56. Test each boundary.
