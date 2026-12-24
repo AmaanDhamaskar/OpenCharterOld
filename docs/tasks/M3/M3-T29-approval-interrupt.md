@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_progress — Bind an exact T66 interrupt to the original T80 proposal, durable decision and T26 execution. Apply T94 dispatch checks after authority waits. Plan for reordered, separately approved edit jobs in T92.
 
 - in_review — PR #318 at af4b874. Hosted run 51591354560 passed. Independent review assigned. Check exact pause identity, T26 and T80 contracts, restart, denied dispatch and approval boundaries.
+
+- in_review — APPROVE. Hosted run 51591354560 passed. Round 1 approved. Verified restart, decision binding and T26 dispatch. Include expiry between decision lookup and execution in T92.
