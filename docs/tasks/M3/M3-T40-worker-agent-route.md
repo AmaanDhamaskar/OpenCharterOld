@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T40-worker-agent-route |
 | Base | milestone/M3 |
 | Depends on | T28, T29, T36, T39, T78, T82, T84, T88, T91, T116 |
@@ -64,3 +64,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #332 at d2a47f4. Hosted run 51643434202 passed. Independent review assigned. Round 2 verifies T116 read-only confirmation and the fresh request ID regression.
 
 - in_review — APPROVE. Hosted run 51643434202 passed. Round 2 approved. Private route disabled by default. T116 rejects unknown request IDs without registering runs. Verified reauthorization and documented 15-minute recovery window.
+
+- done — PR #332 squash-merged at e3108ac. Round 2 approved. Private route disabled by default. T116 rejects unknown request IDs without registering runs. Verified reauthorization and documented 15-minute recovery window.
