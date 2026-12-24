@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T88-worker-assistant-graph |
 | Base | milestone/M3 |
 | Depends on | T17, T22, T27, T28, T36, T60, T78, T81, T82, T93 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T93. Use T93 in T28, including restart of an answer larger than an inline checkpoint.
 
 - in_progress — Executor assigned to bind non-effectful T28 runs to T78. Cover T93 recovery before verified settlement.
+
+- in_review — PR #324 at 5d6696f. Hosted run 51609317212 passed. Independent review assigned. Verify original-session binding, evidence checks before settlement, T93 partial evidence and completed checkpoint recovery.
