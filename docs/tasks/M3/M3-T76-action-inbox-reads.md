@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T76-action-inbox-reads |
 | Base | milestone/M3 |
 | Depends on | T14, T15, T68, T77 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #296. Fix 1 queued. Sample expiry in the receipt query and use snapshot visibility for decisions. Prove commit visibility and an overlapping lookup across connections.
 
 - changes_requested — Fix 1 assigned at 89361e7. Use the receipt snapshot for decision visibility and evaluate expiry in that query. Add the requested separate-session and overlapping coverage via the existing disposable scripts/db harness and hosted job. Clarify the approval and execution distinction. Change only unpublished migration 04652, tests, harness and relevant documentation.
+
+- in_review — PR #296 at d80a93a. Hosted run 51530713095 passed. Independent review assigned. Round 2 verifies receipt snapshots during approval and execution. All six race suites and browser tests passed after an earlier Playwright package installation timeout.
