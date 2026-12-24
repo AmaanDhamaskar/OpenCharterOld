@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T95-finding-coordinates |
 | Base | milestone/M3 |
 | Depends on | T32, T33, T34 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T32 round 1 finding 2 spans two layers. SQL verifies clear ledger shapes and receipt metadata. Authenticated proposal fields and quotes are checked in the trusted detector path before any filing.
+
+- in_progress — Use the real detectors and T32 request format. Recheck each citation and full review manifest from trusted inputs. T89 also verifies the full manifest for read freshness. Internal files only.
