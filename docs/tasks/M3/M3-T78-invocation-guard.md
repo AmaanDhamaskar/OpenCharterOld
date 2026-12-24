@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #299. A slow worker clock could leave dispatch active after database expiry. Fix 1 queued after T85 provides a verified PostgreSQL time sample. T77 currently returns only an absolute expiry.
 
 - changes_requested — Also depends on M3-T85. Fix 1 must consume the timed verification before dispatch and during work. Use independent clocks and delayed replies to prove early cancellation. The same invocation cannot gain time.
+
+- changes_requested — Fix 1 assigned at d49f443. Use T85 verify_agent_invocation_timed before dispatch and on rechecks. Anchor the conservative deadline before each verification, account for fractional time, delays and earlier token expiry, never extend it. Prove safe takeover with independent clocks.
