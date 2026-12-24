@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T94-runtime-tracing-isolation |
 | Base | milestone/M3 |
 | Depends on | T52, T27 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Prerequisite for T28 fix 2. Reproduce the mocked discovery attempt and eliminate it under persistent mid-invocation tracing changes.
 
 - in_progress — Review T28 round 2 and exercise persistent hostile settings through later callback configuration. Keep T52 entry protections intact.
+
+- in_review — PR #311 at 474afcf. Hosted run 51569202832 passed. Independent review assigned. Verify pinned dispatch and callback internals, behavior under persistent flag changes and isolation of unrelated calls before T28 resumes.
