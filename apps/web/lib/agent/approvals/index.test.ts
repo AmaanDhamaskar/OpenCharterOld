@@ -305,8 +305,9 @@ describe("agent approvals", () => {
       "read_agent_action_outcome",
     ]);
     read = { ...read, review_id: other };
-    expect(await reviewAgentApproval(selection))
-      .toEqual({ status: "unavailable" });
+    expect(await reviewAgentApproval(selection)).toEqual({
+      status: "unavailable",
+    });
   });
 
   it.each([
@@ -368,8 +369,7 @@ describe("agent approvals", () => {
       status: "rejected",
       decisionId,
     });
-    expect(await lookup(approve))
-      .toEqual({ status: "unavailable" });
+    expect(await lookup(approve)).toEqual({ status: "unavailable" });
     expect(decisions()).toHaveLength(1);
   });
 
@@ -400,8 +400,7 @@ describe("agent approvals", () => {
 
   it("checks whether an acknowledged decision committed", async () => {
     onDecision = "rollback";
-    expect(await choose(approve))
-      .toEqual({ status: "unavailable" });
+    expect(await choose(approve)).toEqual({ status: "unavailable" });
     expect(await lookup(approve)).toMatchObject({
       status: "pending",
       decisionId: null,

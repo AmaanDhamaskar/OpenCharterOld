@@ -223,13 +223,14 @@ export function decideAgentApproval(
     if (!current || JSON.stringify(current) !== JSON.stringify(snapshot))
       return unavailable;
 
+    const isEdit = command.decision === "edit";
     let reply;
     try {
       reply = decisionReply.parse(
         await admin.rpc("decide_agent_action", {
           ...reference(reviewed),
           p_decision: command.decision,
-          ...(command.decision === "edit" && {
+          ...(isEdit && {
             p_evidence_document_id: command.evidence_document_id,
             p_evidence_document_version_id:
               command.evidence_document_version_id,
@@ -252,7 +253,7 @@ export function decideAgentApproval(
       reply.decision !== command.decision ||
       reply.decided_at < reviewed.reviewed_at ||
       reply.decided_at >= reviewed.expires_at ||
-      (reply.replacement_action_id !== null) !== (command.decision === "edit") ||
+      (reply.replacement_action_id !== null) !== isEdit ||
       reply.replacement_action_id === reviewed.action_id
     ) {
       return unavailable;
@@ -277,7 +278,8 @@ export function recoverAgentApproval(
   cancellation?: AbortSignal,
 ) {
   return bounded(async (signal) => {
-    const { review: reviewed, command, decisionId } = recoveryInput.parse(input);
+    const { review: reviewed, command, decisionId } =
+      recoveryInput.parse(input);
     const admin = await openAdministrator(reviewed.company_id, signal);
     if (!exactReview(admin, reviewed)) return unavailable;
     const row = await readOutcome(admin, reviewed, decisionId);
