@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #297 at 9b0cf51. Hosted run 51531314710 passed. Independent review assigned. The disposable Auth and PostgREST gateway accepted both passes. The reader withheld facts after mid-request scope revocation.
 
 - changes_requested — Round 1 on PR #297. Fixture IDs match due date order, masking ID-only sorting.
+
+- changes_requested — Fix 1 assigned at 9b0cf51. Make ID order disagree with chronology in both full and partial pages. Preserve the tied deadline across the first boundary and its correct ID order.
