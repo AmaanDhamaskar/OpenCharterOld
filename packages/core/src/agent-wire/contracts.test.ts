@@ -620,7 +620,68 @@ describe.each(["answer", "record_summary"] as const)(
       },
     );
 
-    it("enforces T24 quote and excerpt bounds", async () => {
+    it("preserves stored titles and exact T24 citation text", async () => {
+      const request = {
+        version: 1,
+        binding: bind("vault_read"),
+        command: { task: "vault_read", question: "Fee", output },
+      } satisfies AgentWireRequest;
+      const { hit, review } = reviewedPage(6);
+      const title = "\u00A0";
+      const quote = "\u00A0Fee 🦉\u200B ";
+      const reviewedValue = "\u00A0USD 1🦉\u200B ";
+      const source = { ...hit.source, end: quote.length };
+      const excerpt = { ...hit, title, source, snippetStart: 1 };
+      const audited = {
+        ...review,
+        pageText: quote,
+        proposalCount: 1,
+        proposals: [
+          {
+            ...review.proposals[0],
+            value: reviewedValue,
+            source: {
+              page: source.page,
+              start: source.start,
+              end: source.end,
+              quote,
+            },
+          },
+        ],
+        decisions: [{ ...review.decisions[0], reviewedValue }],
+      };
+      const read = await readVault(
+        request,
+        [{ hit: excerpt, review: audited }],
+        [excerpt],
+        "Fee",
+      );
+      const original = { ...source, title, quote };
+      const reviewed = {
+        ...original,
+        field: "amount",
+        decisionId: review.decisions[0].decisionId,
+        action: "confirm",
+        reviewedValue,
+      } as const;
+      expect(read.answer.original).toMatchObject([original]);
+      expect(read.answer.reviewed).toMatchObject([reviewed]);
+
+      const vault = projectRead(output, read);
+      expect(vault).toEqual({ original: [original], reviewed: [reviewed] });
+      await roundTrip(request, vaultEvent(output, vault));
+
+      for (const invalid of [
+        { ...vault, reviewed: [{ ...reviewed, title: " " + title }] },
+        { ...vault, reviewed: [{ ...reviewed, quote: title, end: 1 }] },
+        { original: [{ ...original, quote: title, end: 1 }], reviewed: [] },
+      ]) {
+        expect(projectVaultWireEvidence(invalid)).toBeUndefined();
+        await rejectFrame(request, vaultEvent(output, invalid));
+      }
+    });
+
+    it("enforces T24 title, quote and excerpt bounds", async () => {
       const request = {
         version: 1,
         binding: bind("vault_read"),
@@ -685,15 +746,19 @@ describe.each(["answer", "record_summary"] as const)(
           { ...original, start: start - 1, quote: "x" + original.quote },
         ],
       };
-      const oversizedTitle = "x".repeat(256);
+      const invalidTitles = ["", "x\0", "\uD800", "x".repeat(256)];
+      const invalidValues = [quote + "x", "\u00A0", "USD\0", "\uD800"];
       for (const invalid of [
         oversizedReview,
         oversizedOriginal,
-        { ...vault, reviewed: [{ ...reviewed, reviewedValue: quote + "x" }] },
-        {
-          original: [{ ...original, title: oversizedTitle }],
-          reviewed: [{ ...reviewed, title: oversizedTitle }],
-        },
+        ...invalidValues.map((reviewedValue) => ({
+          ...vault,
+          reviewed: [{ ...reviewed, reviewedValue }],
+        })),
+        ...invalidTitles.map((title) => ({
+          original: [{ ...original, title }],
+          reviewed: [{ ...reviewed, title }],
+        })),
       ]) {
         expect(projectVaultWireEvidence(invalid)).toBeUndefined();
         await rejectFrame(request, vaultEvent(output, invalid));

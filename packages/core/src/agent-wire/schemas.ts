@@ -165,10 +165,9 @@ const reviewCorrection = decideRequestSchema.shape.correction;
 const span = {
   documentId: id,
   versionId: id,
-  title: searchResult.shape.title.refine(
-    (value) => value.trim().length > 0 && !value.includes("\0"),
-    { abort: true },
-  ),
+  title: searchResult.shape.title.refine((value) => !value.includes("\0"), {
+    abort: true,
+  }),
   page: z.int().min(1).max(256),
   quote: utf16Text(2_048),
   start: z.int().min(0, { abort: true }).max(65535, { abort: true }),
