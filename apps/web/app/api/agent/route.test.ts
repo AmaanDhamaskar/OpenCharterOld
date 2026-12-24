@@ -197,6 +197,19 @@ const rpc = vi.fn(async (url: URL, init: RequestInit) => {
     p_actor_id: user,
     p_membership_id: member,
     p_membership_updated_at: at,
+  });
+  if (url.pathname === "/rest/v1/rpc/verify_agent_action_proposal") {
+    expect(args).toMatchObject({
+      p_run_id: run,
+      p_request_id: observed[0].request.binding.requestId,
+      p_action_id: action,
+    });
+    expect(args).not.toHaveProperty("p_workspace_scope");
+    expect(args).not.toHaveProperty("p_task");
+    proposalReads++;
+    return proposal.clone();
+  }
+  expect(args).toMatchObject({
     p_workspace_scope: "compliance",
     p_task: expectedTask,
   });
@@ -211,15 +224,6 @@ const rpc = vi.fn(async (url: URL, init: RequestInit) => {
     creates.push(args);
     afterCreate();
     return Response.json([receipt]);
-  }
-  if (url.pathname === "/rest/v1/rpc/verify_agent_action_proposal") {
-    expect(args).toMatchObject({
-      p_run_id: run,
-      p_request_id: observed[0].request.binding.requestId,
-      p_action_id: action,
-    });
-    proposalReads++;
-    return proposal.clone();
   }
   expect(url.pathname).toBe("/rest/v1/rpc/read_agent_run");
   expect(args.p_run_id).toBe(run);
@@ -259,7 +263,7 @@ beforeEach(() => {
   const current = fixtureIdentity();
   mocks.session.mockImplementation(() => current);
   mocks.obligation.mockImplementation((_input, { bearer }) => {
-    expect(bearer).toBe(current.bearer);
+    expect(bearer).toBe(mocks.session.getMockImplementation()?.().bearer);
     completedEvidence = mocks.obligation.mock.calls.length > 1;
     return obligationRow;
   });
