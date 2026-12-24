@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T111-sweep-target-sets |
 | Base | milestone/M3 |
 | Depends on | T33, T35, T57, T72, T95 |
@@ -50,3 +50,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 1 on PR #331. T95 parses off-target review pages before comparing document and version IDs.
 
 - changes_requested — Fix 1 assigned at 03d79e6. Limit the T95 coordinate helper to matching document and version before reading reviewPages. Guard the entire off-target field in the regression.
+
+- in_review — PR #331 at 2e221af. Hosted run 51637788029 passed. Independent review assigned. Round 2 verifies T95 filters by document and version before reading any off-target pages.
