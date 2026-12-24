@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T31-agent-schedules |
 | Base | milestone/M3 |
 | Depends on | T30, T68, T71, T83, T85 |
@@ -54,3 +54,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #305 at cea2add. Hosted run 51553748252 passed. Independent review assigned. Migration 04700 dispatches up to 32 schedules per tick via the T83 producer. T72 handles relevant events and T73 covers races.
 
 - in_review — APPROVE. Hosted run 51553748252 passed. Round 1 approved. Migration 04700 handles up to 32 eligible schedules per minute, coalesces missed ticks and retries failed enqueue after five minutes. Verify pg_cron activation on deployment.
+
+- done — PR #305 squash-merged at f3bf6f3. Round 1 approved. Migration 04700 handles up to 32 eligible schedules per minute, coalesces missed ticks and retries failed enqueue after five minutes. Verify pg_cron activation on deployment.
