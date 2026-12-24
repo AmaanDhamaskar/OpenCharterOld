@@ -603,7 +603,10 @@ it("routes checkpoint and output writes through record limits", async () => {
     await journal.append(0, "checkpoint");
     await outputJournal.append(1, "output");
   });
-  expect(f.rows.map(({ purpose }) => purpose)).toEqual(["checkpoint", "output"]);
+  expect(f.rows.map(({ purpose }) => purpose)).toEqual([
+    "checkpoint",
+    "output",
+  ]);
 });
 
 it("limits the response body before decoding a leased history page", async () => {
