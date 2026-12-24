@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T44-approval-server |
 | Base | milestone/M3 |
 | Depends on | T14, T15, T39, T76 |
@@ -56,3 +56,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #313 at 9ddd1a6. Hosted run 51599921999 passed. Independent review assigned. Round 2 checks exact T100 historical receipt binding including both grants, original and edited evidence, on all decision paths.
 
 - in_review — APPROVE. Hosted run 51599921999 passed. Round 2 approved. Admin server verifies the full T14 snapshot and exact edited evidence through T100, including rejected, executed and expired replacements.
+
+- done — PR #313 squash-merged at 520f19a. Round 2 approved. Admin server verifies the full T14 snapshot and exact edited evidence through T100, including rejected, executed and expired replacements.
