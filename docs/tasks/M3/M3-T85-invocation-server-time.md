@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T85-invocation-server-time |
 | Base | milestone/M3 |
 | Depends on | T77, T83 |
@@ -41,3 +41,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T78 round 1 found that worker clock lag could let callbacks continue after the database reclaimed ownership. T77 returns an absolute expiry without server time.
+
+- in_progress — Add a timed worker-only T77 verification RPC in migration 04670. Exercise both interactive and job authority and prove that repeated checks cannot extend the expiry.
