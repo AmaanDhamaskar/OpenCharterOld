@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T113-sweep-detector-inputs |
 | Base | milestone/M3 |
 | Depends on | T33, T34, T35, T64, T95, T111, T112 |
@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — T57 supplies encrypted review materials. Their decryption and exact matching warrant review separately from T32 filing.
 
 - todo — Map T57 protected-link eligibility to T111. Exercise distinct missing, unavailable and unsupported links, without disclosing a protected locator.
+
+- in_progress — Build T35 detector inputs using T112’s verified sweep snapshot and review reads under T58. Verify T95 manifests and protected-link handling before opening evidence.
