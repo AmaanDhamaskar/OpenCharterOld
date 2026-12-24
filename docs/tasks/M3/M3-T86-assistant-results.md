@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T86-assistant-results |
 | Base | milestone/M3 |
 | Depends on | T39, T79 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Render all T79 public results and typed citation controls. Include accessible status, inert text, compact layout and exact amounts.
 
 - in_review — PR #335 at 35e4f29. Hosted run 51644293835 passed. Independent review assigned. Verify all eight results, citations, compact layout, inert content, evidence gaps and explicit confirmation.
+
+- changes_requested — Round 1 on PR #335. The read-only pending view does not identify its obligation and pinned evidence version.
