@@ -50,3 +50,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #342 at 2fb8f80. Hosted run 51673348913 passed. Independent review assigned. Round 1 verifies selection, confirmation, T79 cancellation before EOF, context changes, accessibility and retry behavior.
 
 - changes_requested — Round 1 on PR #342. Match T39 question lengths and explain invalid input accessibly. Identify the exact obligation and evidence version in closure confirmation.
+
+- changes_requested — Fix 1 assigned at 2fb8f80. Check each T39 task limit and test supplementary characters, validation errors and duplicate labels. Show the captured IDs and revision. Document how T43 handles a T41 denial before streaming.
