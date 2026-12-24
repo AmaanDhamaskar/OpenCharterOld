@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T96-worker-typecheck-timeout |
 | Base | milestone/M3 |
 | Depends on | T12 |
@@ -45,3 +45,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #315 at f698502. Hosted run 51583405484 passed. Independent review assigned. Verify the case-specific 15 second timeout and unchanged Node and browser resolution assertions.
 
 - in_review — APPROVE. Hosted run 51583405484 passed. Round 1 approved. Only the installed Node export test gets 15 seconds. Browser and private export assertions unchanged.
+
+- done — PR #315 squash-merged at 9913f1e. Round 1 approved. Only the installed Node export test gets 15 seconds. Browser and private export assertions unchanged.
