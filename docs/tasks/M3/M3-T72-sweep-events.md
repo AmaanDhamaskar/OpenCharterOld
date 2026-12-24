@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #308 at 215d8b6. Hosted run 51559228784 passed. Independent review assigned. Review trigger eligibility, T71 lock order, coalescing, exclusion of privileged sources and all RLS denials.
 
 - changes_requested — Round 1 on PR #308. Guest role missing from new RLS tests.
+
+- changes_requested — Fix 1 assigned at 215d8b6. Add a genuinely unaffiliated invited guest and exercise all four operations on both tables. Retain separate outsider and cross-tenant coverage.
