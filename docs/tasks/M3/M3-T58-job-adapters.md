@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T58-job-adapters |
 | Base | milestone/M3 |
 | Depends on | T17, T18, T27, T35, T55, T56, T98, T99, T112 |
@@ -54,3 +54,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Connect T98 storage, T99 sweep accounting and T112 facts under the same T78 owner. Use T108 for decisions and leave final graph verification to T92.
 
 - in_review — PR #340 at 64bc88c. Hosted run 51666384466 passed. Independent review assigned. Round 1 checks encrypted recovery, metering, authority and restricted decision handoff under T78.
+
+- changes_requested — Round 1 on PR #340. Fix 1 queued. Check the decision attempt and exact lease expiry for both job kinds before dispatch and bound stalled callbacks without early release.
