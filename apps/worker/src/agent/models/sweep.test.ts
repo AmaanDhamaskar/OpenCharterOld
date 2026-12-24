@@ -1305,9 +1305,8 @@ it.each([
     }
     return sweepOperations().bind(context);
   });
-  await expect(
-    driver.runSweep(claim, controller.signal, bind),
-  ).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
+  const result = driver.runSweep(claim, controller.signal, bind);
+  await expect(result).rejects.toThrow("AGENT_INVOCATION_UNAVAILABLE");
   expect(provider).not.toHaveBeenCalled();
   expect(f.exchanges).toEqual([]);
   expect(f.rows).toEqual([]);
