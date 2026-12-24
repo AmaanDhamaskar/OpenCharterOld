@@ -16,7 +16,7 @@ import {
   type WrappedCompanyKey,
 } from "@opencharter/signing";
 import { randomUUID } from "node:crypto";
-import type { z } from "zod";
+import { z } from "zod";
 import {
   defineVaultHandler,
   type VaultIdentity,
@@ -35,6 +35,10 @@ import {
   sealTermDecisionPayload,
   TermDecisionPayloadError,
 } from "./term-decision-payloads.ts";
+
+const reviewPayloadSchema = reviewRequestSchema.extend({
+  currentOnly: z.literal(true).optional(),
+});
 
 const rpcFailureStatus = {
   inaccessible: 404,
@@ -148,15 +152,19 @@ export function createTermReviewHandlers(
   }
 
   const review = defineVaultHandler(
-    reviewRequestSchema,
+    reviewPayloadSchema,
     async (request, identity, signal): Promise<VaultResult> => {
       const version = versionArgs(request);
       const result = await getStatus(identity, version, signal);
       if (!result.ok) return { status: rpcFailureStatus[result.error] };
 
       const status = result.data;
-      if (guardCurrentPage && (!status.is_current || status.status !== "ready"))
+      if (
+        (request.currentOnly || guardCurrentPage) &&
+        (!status.is_current || status.status !== "ready")
+      ) {
         return { status: 404 };
+      }
       if (status.page_count !== null && request.page > status.page_count)
         return { status: 404 };
       const source = {
@@ -189,8 +197,21 @@ export function createTermReviewHandlers(
         const records = await readDecisions(identity, version, signal);
         if (!records.ok) return { status: rpcFailureStatus[records.error] };
 
-        // An agent read must still be authorized after the audited RPCs.
+        // Recheck eligibility after the audited reads, before opening any payload.
         if (guardCurrentPage) await guardCurrentPage(request, signal);
+        if (request.currentOnly) {
+          const latest = await getStatus(identity, version, signal);
+          if (!latest.ok) return { status: rpcFailureStatus[latest.error] };
+          if (!latest.data.is_current || latest.data.status !== "ready")
+            return { status: 404 };
+          if (
+            latest.data.page_count !== status.page_count ||
+            latest.data.proposal_count !== status.proposal_count ||
+            latest.data.has_pdf !== status.has_pdf
+          ) {
+            return { status: 503 };
+          }
+        }
         signal.throwIfAborted();
         const { pages, proposals } = openEvidence(
           source,

@@ -23,6 +23,10 @@ import { vaultIdSchema } from "./browse-inputs";
 import { VaultError, vaultJson } from "./index";
 import { getVaultVersion } from "./listing";
 
+const currentReviewRequestSchema = reviewRequestSchema.extend({
+  currentOnly: z.literal(true),
+});
+
 const targetSchema = reviewRequestSchema.omit({ page: true }).extend({
   companyId: vaultIdSchema,
   userId: vaultIdSchema,
@@ -211,14 +215,15 @@ export async function readVaultTermReview(
     }
     const review = await vaultJson(
       "review",
-      request.data,
-      reviewRequestSchema,
+      current ? { ...request.data, currentOnly: true } : request.data,
+      current ? currentReviewRequestSchema : reviewRequestSchema,
       reviewResponseSchema,
       selection.controls,
     );
     if (
       !hasValidReviewState(review) ||
-      !matchesReviewResponse(review, request.data, target.data)
+      !matchesReviewResponse(review, request.data, target.data) ||
+      (current && (!review.isCurrent || review.status !== "ready"))
     ) {
       throw new VaultError("invalid_response");
     }

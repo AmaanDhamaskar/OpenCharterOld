@@ -1,5 +1,7 @@
 import "server-only";
 
+import { isDeepStrictEqual } from "node:util";
+import type { ReviewResponse } from "@opencharter/core";
 import { getVaultVersion } from "../../vault/listing.ts";
 import {
   matchesCurrentVaultTermReviewVersion,
@@ -9,6 +11,10 @@ import { AgentRunError } from "../run/index.ts";
 import type { Run, Vault } from "./contracts.ts";
 
 type Citation = Vault["original"][number];
+type VersionState = Pick<
+  ReviewResponse,
+  "hasPdf" | "pageCount" | "proposalCount" | "proposals" | "decisions"
+>;
 
 export async function readSelectedVersion(
   run: Run,
@@ -39,7 +45,7 @@ export async function verifyVault(
   const pages = new Map<string, Citation[]>();
   for (const citation of vault.original) {
     documents.set(citation.documentId, citation);
-    const key = `${citation.versionId}:${citation.page}`;
+    const key = `${citation.documentId}:${citation.versionId}:${citation.page}`;
     const group = pages.get(key);
     if (group) group.push(citation);
     else pages.set(key, [citation]);
@@ -47,6 +53,7 @@ export async function verifyVault(
   const reviewed = new Map(
     vault.reviewed.map((term) => [term.decisionId, term]),
   );
+  const versions = new Map<string, VersionState>();
   for (const citations of pages.values()) {
     const { documentId, versionId, page, title } = citations[0];
     const result = await readVaultTermReview(
@@ -77,9 +84,17 @@ export async function verifyVault(
       return false;
     }
 
-    for (const decision of review.decisions) {
+    // Each page reports the full review state of its version.
+    const { hasPdf, pageCount, proposalCount, proposals, decisions } = review;
+    const state = { hasPdf, pageCount, proposalCount, proposals, decisions };
+    const versionKey = `${documentId}:${versionId}`;
+    const previous = versions.get(versionKey);
+    if (previous && !isDeepStrictEqual(previous, state)) return false;
+    versions.set(versionKey, state);
+
+    for (const decision of decisions) {
       if (decision.action === "dismiss") continue;
-      const { field, source } = review.proposals[decision.proposalIndex];
+      const { field, source } = proposals[decision.proposalIndex];
       if (
         source.page !== page ||
         !citations.some(

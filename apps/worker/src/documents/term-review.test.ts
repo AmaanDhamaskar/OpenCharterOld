@@ -66,6 +66,60 @@ describe("worker term review", () => {
     ]);
   });
 
+  it("opens a current-only review after checking the head on both sides of the audited reads", async () => {
+    const f = await setup();
+    const response = await f.post("review", {
+      ...reviewRequest,
+      currentOnly: true,
+    });
+    expect(response.status).toBe(200);
+    expect(reviewResponseSchema.parse(await response.json())).toMatchObject({
+      isCurrent: true,
+      pageText: pages[1].text,
+    });
+    expect(f.calls.map(({ procedure }) => procedure)).toEqual([
+      procedures.status,
+      procedures.derivative,
+      procedures.derivative,
+      procedures.decisions,
+      procedures.status,
+    ]);
+  });
+
+  it("denies a current-only review when the head advances before the worker reads it", async () => {
+    const f = await setup();
+    f.access.current = false;
+    await expectFailure(
+      await f.post("review", { ...reviewRequest, currentOnly: true }),
+      404,
+    );
+    expect(f.calls.map(({ procedure }) => procedure)).toEqual([
+      procedures.status,
+    ]);
+  });
+
+  it("denies a head advance during the audited reads before opening any ciphertext", async () => {
+    const f = await setup();
+    // Opening this payload for the requested version would fail authentication.
+    f.envelopes.text = f.seal("text", pages, otherId);
+    f.intercept(({ procedure }) => {
+      if (procedure === procedures.decisions) f.access.current = false;
+      return undefined;
+    });
+
+    await expectFailure(
+      await f.post("review", { ...reviewRequest, currentOnly: true }),
+      404,
+    );
+    expect(f.calls.map(({ procedure }) => procedure)).toEqual([
+      procedures.status,
+      procedures.derivative,
+      procedures.derivative,
+      procedures.decisions,
+      procedures.status,
+    ]);
+  });
+
   it.each(["queued", "unavailable", "failed", "empty"] as const)(
     "reports authorized %s without fetching content",
     async (status) => {
@@ -93,8 +147,13 @@ describe("worker term review", () => {
         proposals: [],
         decisions: [],
       });
+      await expectFailure(
+        await f.post("review", { ...reviewRequest, currentOnly: true }),
+        404,
+      );
       await expectFailure(await f.post("decide", decideRequest), 404);
       expect(f.calls.map(({ procedure }) => procedure)).toEqual([
+        procedures.status,
         procedures.status,
         procedures.status,
       ]);

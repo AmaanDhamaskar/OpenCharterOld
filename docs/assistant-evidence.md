@@ -28,12 +28,17 @@ summaries are replayed for the pinned revision and inclusive cutoff. The
 verifier checks the typed subject, share value, reporting basis and ordered
 posting references. Vault answers, partial excerpts and summaries use the
 existing authenticated audited review adapter and RLS catalog. The verifier
-checks the version is the current extractable head and the title matches
-before opening the page and again after the audited reads. The exact page and
-UTF-16 spans must match, including every confirmation or correction whose
-source is fully contained in a returned excerpt. Compliance answers must match the
-explicit selection and current obligation facts. Financing terms must match
-the offline simulator interpreter and still require explicit confirmation.
+checks the current extractable head and title in the catalog before and after
+the audited reads. The review request requires the worker to confirm the
+version is current and ready before fetching evidence and again immediately
+before decryption. Older workers reject this request. Human reviewers can
+still read authorized historical versions. The exact page and UTF-16 spans
+must match, including every confirmation or correction whose source is fully
+contained in a returned excerpt. Pages of the same version must agree on the
+complete proposal and decision lists and extraction metadata. Compliance
+answers must match the explicit selection and current obligation facts.
+Financing terms must match the offline simulator interpreter and still require
+explicit confirmation.
 
 A pending closure is checked through the original-proposer
 [T114 RPC](agent-actions.md#confirm-a-pending-proposal-for-the-initiating-user).

@@ -506,6 +506,55 @@ it("requires newly recorded Vault corrections inside cited spans", async () => {
   ).resolves.toBe(true);
 });
 
+it("requires the complete Vault review state to agree across cited pages", async () => {
+  const command = {
+    task: "vault_read",
+    question: "Find Fictional",
+    output: "answer",
+  } as const;
+  const accepted = await authorizeAssistantSelection(
+    { workspace: "compliance", command },
+    signal(),
+  );
+  const check = accepted.bindRegistration(
+    registered(command, "compliance"),
+    bearer,
+  );
+  const pageText = "Another fictional page";
+  const second = {
+    ...citation,
+    page: 2,
+    quote: pageText,
+    start: 0,
+    end: pageText.length,
+  };
+  const result = {
+    kind: "vault_answer",
+    vault: { original: [citation, second], reviewed: [] },
+  } as const satisfies { kind: "vault_answer"; vault: Vault };
+  const firstPage = { ...review, pageCount: 2, decisions: [] };
+  const secondPage = { ...firstPage, page: 2, pageText };
+
+  mocks.page.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(secondPage);
+  await expect(check(result, signal())).resolves.toBe(true);
+
+  const correction = {
+    ...decision,
+    action: "correct",
+    reviewedValue: "Fictional corrected party",
+  };
+  mocks.page
+    .mockResolvedValueOnce(firstPage)
+    .mockResolvedValueOnce({ ...secondPage, decisions: [correction] });
+  await expect(check(result, signal())).resolves.toBe(false);
+
+  mocks.page.mockResolvedValueOnce(firstPage).mockResolvedValueOnce({
+    ...secondPage,
+    proposals: [{ ...review.proposals[0], value: "Changed fictional value" }],
+  });
+  await expect(check(result, signal())).resolves.toBe(false);
+});
+
 const lumen = new URL(
   "../../../../../packages/equity/test/fixtures/lumen-labs-ocf/",
   import.meta.url,
