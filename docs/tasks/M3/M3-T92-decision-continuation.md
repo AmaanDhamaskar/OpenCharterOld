@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T27 currently binds interactive sessions. T58 must supply the leased checkpoint path before wiring production continuation.
+
+- todo — Use the real T29 and T26 contracts. Include an approval that expires between the graph decision lookup and execution. Prove no effect and the correct terminal outcome, as requested by T29 review.
