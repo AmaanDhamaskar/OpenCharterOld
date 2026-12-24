@@ -194,19 +194,32 @@ export function createInteractiveCheckpointInvoker<
       });
     },
 
-    recover(signal: AbortSignal) {
+    recover(
+      signal: AbortSignal,
+      options?: { completedStateSchema: z.ZodType<Output> },
+    ) {
+      const completedStateSchema = options?.completedStateSchema;
       return owned(signal, async ({ graph, saver, readState, context }) => {
         const snapshot = await readState();
         const checkpointId: unknown =
           snapshot.config.configurable?.checkpoint_id;
+        if (typeof checkpointId !== "string" || findPause(snapshot)) invalid();
+
         // Tasks with durable pending writes still need checkpoint advancement.
-        if (
-          typeof checkpointId !== "string" ||
-          snapshot.tasks.length === 0 ||
-          findPause(snapshot)
-        ) {
-          invalid();
+        if (snapshot.tasks.length === 0) {
+          if (
+            !completedStateSchema ||
+            run.task === "compliance_close" ||
+            snapshot.next.length !== 0 ||
+            snapshot.metadata?.source !== "loop"
+          ) {
+            invalid();
+          }
+          const completed = completedStateSchema.safeParse(snapshot.values);
+          if (!completed.success) invalid();
+          return completed.data;
         }
+
         await context.verify();
         return saver.recover(graph, checkpointId, context.signal);
       });

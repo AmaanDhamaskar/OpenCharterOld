@@ -13,7 +13,7 @@ type Binding = AgentWireRequest["binding"];
 type Command = AgentWireRequest["command"];
 
 const obligationStatus = z.enum(["open", "completed"]);
-const complianceSelectionSchema = z.discriminatedUnion("kind", [
+export const complianceSelectionSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("list"),
     status: obligationStatus.optional(),
