@@ -1,0 +1,452 @@
+import {
+  agentWireLimits,
+  encodeAgentFrame,
+  encodeAgentRequest,
+  readAgentStream,
+  type AgentWireEvent,
+  type AgentWireRequest,
+} from "@opencharter/core";
+import { once } from "node:events";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createHealthServer } from "../../health.ts";
+import { agentRunPath, type AgentRouteOptions } from "./route.ts";
+import { createAgentRouteSupabase } from "./supabase.ts";
+
+type Worker = NonNullable<AgentRouteOptions["worker"]>;
+const uuid = (suffix: number) =>
+  "e0000000-0000-4000-8000-" + suffix.toString().padStart(12, "0");
+const companyId = uuid(1);
+const userId = uuid(2);
+const membershipId = uuid(3);
+const sessionId = uuid(4);
+const runId = uuid(5);
+const requestId = uuid(6);
+const membershipUpdatedAt = "2026-01-02T03:04:05.123456Z";
+const brokerSecret = "fictional_agent_transport_secret_01";
+const run = {
+  kind: "interactive",
+  companyId,
+  userId,
+  membershipId,
+  membershipUpdatedAt,
+  task: "compliance_obligations",
+  workspace: "compliance",
+} as const;
+const request: AgentWireRequest = {
+  version: 1,
+  binding: { runId, requestId, run },
+  command: { task: "compliance_obligations", question: "What is open?" },
+};
+const closure: AgentWireRequest = {
+  ...request,
+  binding: {
+    ...request.binding,
+    run: { ...run, task: "compliance_close" },
+  },
+  command: {
+    task: "compliance_close",
+    obligationId: uuid(7),
+    obligationRevision: 1,
+    evidence: { document_id: uuid(8), document_version_id: uuid(9) },
+  },
+};
+const accepted = { type: "progress", step: "accepted" } as const;
+const answer = {
+  type: "final",
+  result: { kind: "obligations_answer", obligations: [] },
+} satisfies AgentWireEvent;
+
+function token(session = sessionId, exp = Math.floor(Date.now() / 1000) + 60) {
+  const segment = (value: object) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  return [
+    segment({ alg: "HS256" }),
+    segment({
+      sub: userId,
+      session_id: session,
+      exp,
+      role: "authenticated",
+      is_anonymous: false,
+    }),
+    "fictional",
+  ].join(".");
+}
+
+function frame(
+  registered: AgentWireRequest,
+  sequence: number,
+  event: AgentWireEvent,
+) {
+  const bytes = encodeAgentFrame(registered, sequence, event);
+  if (!bytes) throw new Error("Invalid test frame.");
+  return bytes;
+}
+
+const servers = new Set<Server>();
+afterEach(async () => {
+  await Promise.all(
+    Array.from(servers, (server) =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+    ),
+  );
+  servers.clear();
+});
+
+async function listen(server: Server) {
+  servers.add(server);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+}
+
+async function fixture(overrides: Partial<Worker> = {}, deadlineMs?: number) {
+  const state = {
+    role: "member",
+    company: companyId,
+    membershipVersion: membershipUpdatedAt.replace("Z", "+00:00"),
+    status: "queued",
+    replayedId: runId,
+    calls: [] as { path: string; authorization?: string; args: unknown }[],
+  };
+  const upstream = await listen(
+    createServer(async (incoming, response) => {
+      const url = new URL(incoming.url ?? "/", "http://127.0.0.1");
+      let args: Record<string, unknown> | undefined;
+      const chunks: Buffer[] = [];
+      for await (const chunk of incoming) chunks.push(chunk as Buffer);
+      if (chunks.length) {
+        args = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      }
+      state.calls.push({
+        path: url.pathname,
+        authorization: incoming.headers.authorization,
+        args,
+      });
+      const replay = url.pathname.endsWith("/create_agent_run");
+      const documents: Record<string, unknown> = {
+        "/auth/v1/user": { id: userId, is_anonymous: false },
+        "/rest/v1/memberships": [
+          {
+            company_id: state.company,
+            user_id: userId,
+            id: membershipId,
+            updated_at: state.membershipVersion,
+            role: state.role,
+            workspace_scopes: ["compliance"],
+          },
+        ],
+        "/rest/v1/company_keys": [
+          { company_id: state.company, wrapped_key: { formatVersion: 1 } },
+        ],
+      };
+      const data = documents[url.pathname] ?? [
+        {
+          run_id: replay ? state.replayedId : runId,
+          workspace_scope: "compliance",
+          task: args?.p_task,
+          status: state.status,
+          created_at: "2026-01-02T03:04:05.123456+00:00",
+        },
+      ];
+      response.setHeader("Content-Type", "application/json");
+      response.end(JSON.stringify(data));
+    }),
+  );
+  const supabase = createAgentRouteSupabase({
+    NEXT_PUBLIC_SUPABASE_URL: upstream,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: "fictional-anon",
+    SUPABASE_SERVICE_ROLE_KEY: "fictional-service",
+  });
+  if (!supabase) throw new Error("Test gateway setup failed.");
+  const assistant = vi.fn<Worker["assistant"]>(
+    async ({ registration, write }) => {
+      write(frame(registration.request, 0, accepted));
+      state.status = "succeeded";
+      write(frame(registration.request, 1, answer));
+    },
+  );
+  const propose = vi.fn<Worker["closure"]>();
+  const worker: Worker = {
+    brokerSecret,
+    confirmRegistration: supabase.confirmRegistration,
+    assistant,
+    closure: propose,
+    ...overrides,
+  };
+  const origin = await listen(
+    createHealthServer({}, {}, {}, {}, { worker, deadlineMs }),
+  );
+
+  function send(
+    registered = request,
+    headers: Record<string, string> = {},
+    signal?: AbortSignal,
+    body = Buffer.from(encodeAgentRequest(registered) ?? []).toString("utf8"),
+  ) {
+    return fetch(origin + agentRunPath, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token(),
+        "Content-Type": "application/json",
+        "x-opencharter-worker-secret": brokerSecret,
+        "x-opencharter-agent-session": sessionId,
+        "x-opencharter-agent-mode": "start",
+        ...(registered.command.task === "compliance_obligations" && {
+          "x-opencharter-agent-selection": '{"kind":"list","status":"open"}',
+        }),
+        ...headers,
+      },
+      body,
+      signal,
+    });
+  }
+  return { state, send, assistant, propose, supabase };
+}
+
+async function collect(response: Response, registered = request) {
+  if (!response.body) throw new Error("Missing test stream.");
+  const events: AgentWireEvent[] = [];
+  for await (const event of readAgentStream(response.body, registered))
+    events.push(event);
+  return events;
+}
+
+describe("private agent run route", () => {
+  it("checks exact registration and verifies the final grant", async () => {
+    const { send, state, assistant } = await fixture();
+    const response = await send();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await collect(response)).toEqual([accepted, answer]);
+    expect(assistant).toHaveBeenCalledOnce();
+    expect(state.calls.map(({ path }) => path)).toEqual([
+      "/auth/v1/user",
+      "/rest/v1/memberships",
+      "/rest/v1/rpc/read_agent_run",
+      "/rest/v1/rpc/create_agent_run",
+      "/auth/v1/user",
+      "/rest/v1/memberships",
+      "/rest/v1/rpc/read_agent_run",
+    ]);
+    expect(state.calls[3].args).toEqual({
+      p_company_id: companyId,
+      p_actor_id: userId,
+      p_membership_id: membershipId,
+      p_membership_updated_at: membershipUpdatedAt,
+      p_workspace_scope: "compliance",
+      p_task: "compliance_obligations",
+      p_request_id: requestId,
+    });
+    expect(
+      state.calls.every(
+        ({ authorization }) =>
+          authorization === state.calls[0].authorization &&
+          authorization !== "Bearer fictional-service",
+      ),
+    ).toBe(true);
+
+    const terminalRetry = await send(request, {
+      "x-opencharter-agent-mode": "recover",
+    });
+    expect(terminalRetry.status).toBe(403);
+    expect(await terminalRetry.text()).toBe("");
+    expect(assistant).toHaveBeenCalledOnce();
+  });
+
+  it("rejects invalid brokers, mixed sessions and expired tokens", async () => {
+    const { send, state, assistant } = await fixture();
+    const badBroker = await send(request, {
+      "x-opencharter-worker-secret": "invalid",
+    });
+    expect(badBroker.status).toBe(401);
+    expect(await badBroker.text()).toBe("");
+
+    for (const mixed of [token(uuid(55)), token(sessionId, 1)]) {
+      const response = await send(request, {
+        Authorization: "Bearer " + mixed,
+      });
+      expect(response.status).toBe(403);
+      expect(await response.text()).toBe("");
+    }
+    expect(state.calls).toEqual([]);
+    expect(assistant).not.toHaveBeenCalled();
+  });
+
+  it("rejects mixed tenants, wrong runs and forbidden proposals", async () => {
+    const { send, state, assistant, propose } = await fixture();
+    state.company = uuid(90);
+    expect((await send()).status).toBe(403);
+    state.company = companyId;
+    state.replayedId = uuid(91);
+    expect((await send()).status).toBe(403);
+    state.replayedId = runId;
+    state.role = "counsel";
+    expect((await send(closure)).status).toBe(403);
+    expect(assistant).not.toHaveBeenCalled();
+    expect(propose).not.toHaveBeenCalled();
+  });
+
+  it("scopes the worker-only key lookup to one company", async () => {
+    const { state, supabase } = await fixture();
+    const signal = new AbortController().signal;
+    await expect(
+      supabase.readWrappedCompanyKey(companyId, signal),
+    ).resolves.toEqual({ formatVersion: 1 });
+    expect(state.calls[0]).toMatchObject({
+      path: "/rest/v1/company_keys",
+      authorization: "Bearer fictional-service",
+    });
+    state.company = uuid(80);
+    await expect(
+      supabase.readWrappedCompanyKey(companyId, signal),
+    ).rejects.toThrow();
+  });
+
+  it("isolates health, vault and holder handlers", async () => {
+    const origin = await listen(createHealthServer());
+    const response = await fetch(origin + agentRunPath, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer fictional",
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe("");
+    expect((await fetch(origin + "/health")).status).toBe(200);
+    expect((await fetch(origin + "/vault")).status).toBe(405);
+    expect((await fetch(origin + "/holder")).status).toBe(405);
+  });
+
+  it("rejects oversized bodies, ambiguous selections and approvals", async () => {
+    const { send, state } = await fixture();
+    const oversized = "x".repeat(agentWireLimits.requestBytes + 1);
+    expect((await send(request, {}, undefined, oversized)).status).toBe(413);
+    const selection = {
+      "x-opencharter-agent-selection": '{"kind":"list","kind":"list"}',
+    };
+    expect((await send(request, selection)).status).toBe(400);
+    const effect = JSON.stringify({
+      ...closure,
+      command: { ...closure.command, approved: true },
+    });
+    expect((await send(closure, {}, undefined, effect)).status).toBe(400);
+    expect(state.calls).toEqual([]);
+  });
+
+  it("withholds the answer when the grant changes", async () => {
+    const worker = vi.fn<Worker["assistant"]>();
+    const { send, state } = await fixture({ assistant: worker });
+    worker.mockImplementation(async ({ write, registration }) => {
+      write(frame(registration.request, 0, accepted));
+      write(frame(registration.request, 1, answer));
+      state.membershipVersion = "2026-01-02T03:04:05.123457+00:00";
+      state.status = "succeeded";
+    });
+    await expect(collect(await send())).rejects.toMatchObject({
+      code: "invalid_stream",
+    });
+  });
+
+  it("rejects invalid frames without forwarding data", async () => {
+    for (const invalid of [
+      Buffer.from('{"internal":"private fixture detail"}\n'),
+      Buffer.alloc(agentWireLimits.frameBytes + 2),
+    ]) {
+      const { send } = await fixture({
+        assistant: async ({ write }) => write(invalid),
+      });
+      const response = await send();
+      expect(response.status).toBe(503);
+      expect(await response.text()).toBe("");
+    }
+  });
+
+  it("aborts the producer at the deadline", async () => {
+    const stopped = vi.fn();
+    const started = vi.fn();
+    const { send } = await fixture(
+      {
+        assistant: async ({ registration, write, cancellation }) => {
+          started();
+          write(frame(registration.request, 0, accepted));
+          await once(cancellation, "abort");
+          stopped();
+        },
+      },
+      500,
+    );
+    const response = await send();
+    const reading = collect(response);
+    await expect(reading).rejects.toMatchObject({ code: "invalid_stream" });
+    expect(started).toHaveBeenCalledOnce();
+    expect(stopped).toHaveBeenCalledOnce();
+  });
+
+  it("retries the original pending proposal after disconnect", async () => {
+    const producer = vi.fn<Worker["closure"]>();
+    const { send, state } = await fixture({ closure: producer });
+    const controller = new AbortController();
+    const proposal = {
+      kind: "paused",
+      actionId: uuid(10),
+      effect: "close_obligation",
+      obligationId: uuid(7),
+      obligationRevision: 1,
+      evidence: { document_id: uuid(8), document_version_id: uuid(9) },
+      proposedAt: "2026-01-02T03:04:05.123456Z",
+      expiresAt: "2026-01-03T03:04:05.123456Z",
+      checkpointId: uuid(11),
+    } as const;
+    let paused: typeof proposal | undefined;
+    let acknowledgeStop!: () => void;
+    const stopped = new Promise<void>((resolve) => {
+      acknowledgeStop = resolve;
+    });
+    producer.mockImplementation(async ({ registration, cancellation }) => {
+      expect(registration.request).toEqual(closure);
+      if (!paused) {
+        state.status = "running";
+        paused = proposal;
+        await once(cancellation, "abort");
+        acknowledgeStop();
+      }
+      return paused;
+    });
+
+    const first = await send(closure, {}, controller.signal);
+    const reader = first.body?.getReader();
+    expect((await reader?.read())?.done).toBe(false);
+    controller.abort();
+    await stopped;
+    await reader?.cancel().catch(() => {});
+
+    const retry = await send(closure, {
+      "x-opencharter-agent-mode": "recover",
+    });
+    const events = await collect(retry, closure);
+    expect(events).toEqual([
+      accepted,
+      {
+        type: "final",
+        result: {
+          kind: "pending_action",
+          actionId: proposal.actionId,
+          effect: proposal.effect,
+          obligationId: proposal.obligationId,
+          obligationRevision: proposal.obligationRevision,
+          evidence: proposal.evidence,
+          proposedAt: proposal.proposedAt,
+          expiresAt: proposal.expiresAt,
+        },
+      },
+    ]);
+    expect(producer).toHaveBeenCalledTimes(2);
+  });
+});

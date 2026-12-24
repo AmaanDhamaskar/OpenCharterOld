@@ -35,6 +35,14 @@ if (rpc) {
   }
 }
 
+const agentOptions =
+  process.env.WORKER_AGENT_RUN_ENABLED === "1"
+    ? await import("./agent/http/worker.ts")
+        .then(({ createWorkerAgentOptions }) =>
+          createWorkerAgentOptions(process.env),
+        )
+        .catch(() => ({}))
+    : {};
 const server = createHealthServer(
   createWorkerVaultOptions(companyKeys),
   createWorkerEquityOptions(process.env),
@@ -48,6 +56,7 @@ const server = createHealthServer(
         ? createScenarioSaveHandler(process.env)
         : null,
   },
+  agentOptions,
 );
 const shutdown = new AbortController();
 function stop() {
