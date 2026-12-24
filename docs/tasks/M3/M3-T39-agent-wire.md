@@ -87,3 +87,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #276 at b2262da. Fresh reviewer assigned to resume round 7 after session interruption. CI passed, no verdict recovered.
 
 - changes_requested — Round 7 on PR #276. The stream accepts conflicting decisions for one reviewed term and invisible corrections.
+
+- changes_requested — Rewritten task fix 2 assigned at b2262da. Enforce T24 review identity and action-specific visible corrections with shared validators. Test projection and both sides of the stream for answers and drafts. Preserve all previous evidence and boundary tests.
