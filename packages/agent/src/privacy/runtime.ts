@@ -69,10 +69,10 @@ type Operation = keyof typeof optionsIndex;
 type OperationMethod = (...args: never[]) => unknown;
 type PrivacyScope = { environmentFailed?: true };
 type RetrySettings = { retryPolicy?: RetryPolicy };
-type RetryGraph = Pick<
-  CompiledStateGraph,
-  "getSubgraphs" | "nodes" | "retryPolicy"
->;
+type RetryGraph = RetrySettings & {
+  nodes: Record<string, RetrySettings>;
+  getSubgraphs(): Iterable<[string, RetryGraph]>;
+};
 
 const privateExecution = new AsyncLocalStorage<PrivacyScope>();
 const guardedDispatches = new WeakSet<object>();
