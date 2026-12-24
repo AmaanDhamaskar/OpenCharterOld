@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Validate company, exact grant, account, workspace, active enrollment and current lease against the requested run before access. Bound and paginate reads with explicit completeness and revision checks. Keep noneligible, privileged and sealed records inaccessible, including through counts and errors. Never expose generic table reads or reusable access tokens.
+- [ ] Validate company, exact grant, account, workspace, active enrollment and current lease against the requested run before access. Resolve the exact enrolled actor, grant, schedule version, task and any T72 event targets from the current job for T35 and T37. Bound and paginate reads with explicit completeness and revision checks. Keep noneligible, privileged and sealed records inaccessible, including through counts and errors. Never expose generic table reads or reusable access tokens.
 - [ ] Test both detectors’ data needs, every role, unauthorized workspaces and tenants, inactive enrollment, changes during paging, stale lease, protected sources, malformed requests and missing facts. Verify RLS on any new storage. Use synthetic records.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T37 needs bounded service reads for sweeps with no user bearer.
+
+- todo — T30 returns only a job claim. Verify and load the current enrolled scope before any detector inputs.

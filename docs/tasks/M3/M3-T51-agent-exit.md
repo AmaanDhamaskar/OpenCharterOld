@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T51-agent-exit |
 | Base | milestone/M3 |
-| Depends on | T16, T38, T43, T45, T46, T47, T48, T49, T50, T70, T73, T90 |
+| Depends on | T16, T38, T43, T45, T46, T47, T48, T49, T50, T70, T73, T90, T103 |
 | Requirements | AG-1, AG-2, AG-3, AG-4, AG-5, AG-6, AG-7, AG-8, AG-9, EQ-14, EQ-16 |
 | Security-sensitive | yes |
 
@@ -46,3 +46,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T73. Verify overlapping schedule and event transactions after both producers land.
 
 - todo — Also depends on M3-T90. Confirm the concurrent filing and dismissal evidence.
+
+- todo — Also depends on M3-T103. Require current journal concurrency checks in the exit suite.

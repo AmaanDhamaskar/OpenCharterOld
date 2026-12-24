@@ -16,7 +16,7 @@ Connect the encrypted graph to a background decision job without using an intera
 
 ## Scope
 
-Private apps/worker/src/agent/resume, targeted tests and docs/decision-continuation.md. No new effect path, polling, migration or web route.
+Private apps/worker/src/agent/resume, a narrow T101 operation in the T102 worker transport, targeted tests and docs/decision-continuation.md. No new effect path, polling, migration or web route.
 
 ## May touch
 
@@ -44,3 +44,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Use the real T29 and T26 contracts. Include an approval that expires between the graph decision lookup and execution. Prove no effect and the correct terminal outcome, as requested by T29 review.
 
 - todo — Also depends on M3-T101. Verify the current decision against the authenticated root and exact edit chain. Release intermediate owners and settle only their jobs while another decision needs history.
+
+- todo — Bind T101 to the private job owner. Keep the invocation fence out of graph state.

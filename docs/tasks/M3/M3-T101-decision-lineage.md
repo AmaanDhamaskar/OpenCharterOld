@@ -28,7 +28,7 @@ Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
 
 ## Acceptance criteria
 
-- [ ] Bind the current claimed action and decision to the exact original proposal through the immutable edit links under live T55 invocation and T68 authority. Return only the necessary authorized identities and coordinates for T92 to distinguish the original from an independently reviewed replacement and verify its effect receipt. Check tenant, grants, job and evidence. Never accept an arbitrary parent or authorize execution through this read.
+- [ ] Bind the current claimed action and decision to the exact original proposal through the immutable edit links under live T55 invocation and T68 authority. Return the original run actor, grant version, request and only the necessary authorized action identities and coordinates for T92 to distinguish the original from an independently reviewed replacement and verify its effect receipt. Check tenant, grants, job and evidence. Never accept an arbitrary parent or authorize execution through this read.
 - [ ] Indicate when another pending decision or unresolved continuation on this run still needs history. A worker must be able to release an intermediate invocation and settle that job without ending the run. Cover both claim orders, repeated edits, undecided and expired replacements, rejection, execution, cross-company, every unauthorized role, substituted identity, lost lease or fence, terminal runs and revoked access. Keep session and credential data private.
 - [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
 - [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T68 resolves a single decision. T77 denies new invocations on succeeded runs. T92 needs exact ancestry and remaining work before selecting terminal status.
+
+- todo — T30 claims do not include the original actor or grant. Supply the current verified binding to T92 without a bearer.
