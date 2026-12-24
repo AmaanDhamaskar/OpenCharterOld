@@ -67,3 +67,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #335 at ef0cf54. Hosted run 51659001770 passed. Independent review assigned. Round 4 checks visible identifiers in answers, drafts and citations and preserves exact OCF navigation values.
 
 - changes_requested — Round 4 on PR #335. Duplicate titles and a literal OCF ID matching a fallback can make distinct sources look identical.
+
+- changes_requested — Rewritten task fix 1 assigned at ef0cf54. Give each citation an exact source reference even for identical titles. Distinguish literal OCF identifiers from escaped values, including mixed visible and invisible text. Exercise both modes in browser tests.
