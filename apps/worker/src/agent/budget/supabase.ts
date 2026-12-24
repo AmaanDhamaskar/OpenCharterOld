@@ -2,18 +2,14 @@ import type { ModelSettings, ModelTask } from "@opencharter/agent";
 import { decodeUniqueJson } from "../journal/rpc-json.ts";
 import { claimsSchema, sessionSchema } from "../journal/schema.ts";
 import { createJournalTransport } from "../journal/transport.ts";
-import { createGuardedModelCall } from "./index.ts";
+import { createGuardedModelCall, sharedModelRunHalt } from "./index.ts";
 import {
-  matchesReservation,
-  reservationRows,
+  confirmReservation,
   type BudgetActivity,
   type BudgetDatabase,
   type ReserveArgs,
   type SettleArgs,
 } from "./rpc.ts";
-
-// Retain failed-settlement halts across all bindings for the life of the worker.
-const haltedRuns = new Set<string>();
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const bearerShape = /^[\w-]+\.([\w-]+)\.[\w-]+$/u;
@@ -72,7 +68,6 @@ export function createSupabaseGuardedModelCall({
   if (!transport || !parsed) return undefined;
 
   const { run, runId, accessToken } = parsed;
-  const runKey = run.companyId + "/" + runId;
   const bearer = readClaims(accessToken);
   if (!bearer || bearer.sub !== run.userId || bearer.exp * 1000 <= Date.now())
     return undefined;
@@ -116,17 +111,12 @@ export function createSupabaseGuardedModelCall({
     async confirm(reserve, receipt, state, activity) {
       // The exact reservation replay reads the committed call under T10's
       // locks and rechecks live authority, including that the run is active.
-      const [saved] = reservationRows.parse(
-        await exchange("reserve", reserve, activity),
+      await confirmReservation(
+        exchange("reserve", reserve, activity),
+        reserve,
+        receipt,
+        state,
       );
-      if (
-        saved.created ||
-        saved.state !== state ||
-        saved.reserved_at.micros !== receipt.reserved_at.micros ||
-        !matchesReservation(saved, reserve)
-      ) {
-        throw new Error();
-      }
     },
     checkSession,
   };
@@ -137,11 +127,6 @@ export function createSupabaseGuardedModelCall({
     settings,
     task,
     timeoutMs,
-    runHalt: {
-      isHalted: () => haltedRuns.has(runKey),
-      halt: () => {
-        haltedRuns.add(runKey);
-      },
-    },
+    runHalt: sharedModelRunHalt(run.companyId, runId),
   });
 }

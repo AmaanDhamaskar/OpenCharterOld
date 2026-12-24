@@ -7,6 +7,7 @@ import { decodeUniqueJson } from "../journal/rpc-json.ts";
 import { maxCiphertextChars, type claimsSchema } from "../journal/schema.ts";
 import { readRows, rowOverheadBytes } from "../journal/transport.ts";
 import type { JobJournalOperation } from "./job-journal.ts";
+import type { SweepBudgetOperation } from "./sweep-budget.ts";
 
 const paths = {
   acquire: "/rest/v1/rpc/acquire_agent_invocation",
@@ -16,6 +17,8 @@ const paths = {
   append: "/rest/v1/rpc/append_agent_job_event",
   manifest: "/rest/v1/rpc/read_agent_job_manifest",
   read: "/rest/v1/rpc/read_agent_job_events",
+  reserveSweep: "/rest/v1/rpc/reserve_sweep_model_call",
+  settleSweep: "/rest/v1/rpc/settle_sweep_model_call",
 } as const;
 const jsonType =
   /^application\/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*(?:utf-8|"utf-8"))?$/iu;
@@ -39,15 +42,23 @@ type InvocationCall =
   | { operation: "verify" | "release"; args: OwnerArgs }
   | { operation: "finish"; args: OwnerArgs & { p_status: RunStatus } };
 
+type JobBindingArgs = {
+  p_company_id: string;
+  p_run_id: string;
+  p_job_id: string;
+  p_lease_token: string;
+  p_invocation_id: string;
+  p_fence: string;
+};
+
+type SweepBudgetCall = {
+  operation: SweepBudgetOperation["operation"];
+  args: JobBindingArgs & SweepBudgetOperation["args"];
+};
+
 type JobJournalCall = {
   operation: JobJournalOperation["operation"];
-  args: {
-    p_company_id: string;
-    p_run_id: string;
-    p_job_id: string;
-    p_lease_token: string;
-    p_invocation_id: string;
-    p_fence: string;
+  args: JobBindingArgs & {
     p_action_id: string | null;
     p_decision_id: string | null;
   } & JobJournalOperation["args"];
@@ -121,7 +132,7 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
   const service = credential;
   const send = origin.protocol === "https:" ? requestHttps : requestHttp;
   function post(
-    call: InvocationCall,
+    call: InvocationCall | SweepBudgetCall,
     signal: AbortSignal,
     check: () => void,
   ): Promise<unknown>;
@@ -131,7 +142,7 @@ export function createInvocationTransport(env: NodeJS.ProcessEnv) {
     check: () => void,
   ): ReturnType<typeof readRows>;
   async function post(
-    call: InvocationCall | JobJournalCall,
+    call: InvocationCall | JobJournalCall | SweepBudgetCall,
     signal: AbortSignal,
     check: () => void,
   ) {
