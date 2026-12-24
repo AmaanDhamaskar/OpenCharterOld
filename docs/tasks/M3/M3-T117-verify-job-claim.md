@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T117-verify-job-claim |
 | Base | milestone/M3 |
 | Depends on | T30, T68, T77, T85, T107 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #341 at 4913058. Hosted run 51670770382 passed. Independent review assigned. Round 1 verifies exact committed lease fields to microseconds for both sweep kinds and decision jobs.
 
 - in_review — APPROVE. Hosted run 51670770382 passed. Round 1 approved. Migration 05170 verifies the complete current claim under T77 locks and rejects one-microsecond differences. T58 calls it before acquisition.
+
+- done — PR #341 squash-merged at 8c52544. Round 1 approved. Migration 05170 verifies the complete current claim under T77 locks and rejects one-microsecond differences. T58 calls it before acquisition.
