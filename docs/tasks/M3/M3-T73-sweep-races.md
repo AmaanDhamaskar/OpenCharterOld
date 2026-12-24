@@ -48,3 +48,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #312 at 53fb376. Hosted run 51570216781 passed. Independent review assigned. Check real barriers, exact database postconditions and ACL and RLS denials for the private test fixture.
 
 - changes_requested — Round 1 on PR #312. RLS and SELECT denials can mask unintended table and column grants.
+
+- changes_requested — Fix 1 assigned at 53fb376. Verify effective ACLs separately for every role and exercise mutation RLS independently from SELECT privileges on the isolated fixture.
