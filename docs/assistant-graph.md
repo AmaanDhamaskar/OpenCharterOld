@@ -55,7 +55,7 @@ results and citations up to 36,000 bytes in bounded ASCII checkpoint chunks.
 For larger T39 frames, the worker commits the exact frame to encrypted
 tool-result history and confirms its durable location before the graph saves
 the sequence, payload UUID and SHA-256 digest. Complete and partial frames keep
-their full evidence and coverage status. T66 checkpoint limits still apply.
+their full evidence and coverage status within T66's checkpoint limits.
 
 The output store verifies the live run and exact request binding on every
 operation, including after restart. A write confirms an authenticated journal
@@ -84,8 +84,10 @@ Core, LangGraph Checkpoint, LangSmith and Zod dependencies use MIT. OpenCharter
 uses AGPL-3.0-or-later. Tests use the fictional Lumen fixture, injected readers,
 an in-memory checkpoint journal, an in-memory output store and mocked model
 transport. Tracing tests also change the environment after the compiled graph
-enters selection on initial dispatch and recovery, before the pinned chat
-adapter can dispatch its transport.
+enters selection on initial dispatch and recovery. They check denial at the
+pinned chat boundary and restore the environment before the graph's next
+operation. Production worker settings must stay stable during invocation,
+as described in the T52 runtime contract.
 
 [Private protocol](agent-wire.md) · [Runtime privacy](agent-privacy.md) ·
 [Checkpoint invoker](agent-checkpoints.md) · [Skills](assistant-skills.md) ·

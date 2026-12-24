@@ -1,7 +1,6 @@
 import { FakeChatModel } from "@langchain/core/utils/testing";
 import {
   agentWireLimits,
-  encodeAgentFrame,
   readAgentStream,
   type AgentWireEvent,
 } from "@opencharter/core";
@@ -83,7 +82,10 @@ function mockModel(input: ReturnType<typeof fixture>, value: unknown) {
   return { invoke, transport };
 }
 
-function preparedModel(input: ReturnType<typeof fixture>) {
+function preparedModel(
+  input: ReturnType<typeof fixture>,
+  hostileFlag?: string,
+) {
   const boundary = createAgentInputBoundary(
     input.authority,
     input.request.binding.run,
@@ -134,7 +136,13 @@ function preparedModel(input: ReturnType<typeof fixture>) {
         assistantReadIntentSchemas.read_cap_table,
       );
       if (attempt.kind !== "prepared") throw new Error("Expected an adapter");
-      const reply = await attempt.invoke(signal);
+      // Change the environment after the graph has entered selection and
+      // restore it before LangGraph configures its next operation.
+      const previous = hostileFlag && process.env[hostileFlag];
+      if (hostileFlag) vi.stubEnv(hostileFlag, "true");
+      const reply = await attempt.invoke(signal).finally(() => {
+        if (hostileFlag) vi.stubEnv(hostileFlag, previous);
+      });
       exchange(reply);
       return reply.kind === "complete" && reply.output.ok
         ? { ok: true, value: reply.output.value, parseIntent: turn.parseIntent }
@@ -533,10 +541,8 @@ it.each([
   "denies hostile tracing at model selection during $phase",
   async ({ recover, flag }) => {
     const input = fixture(ledgerCommand);
-    const model = preparedModel(input);
-    const checkAccess = vi.fn(async () => true);
-    const options = { checkAccess, model };
-    const { graph, execution, createReaders } = setup(input, options);
+    const model = preparedModel(input, flag);
+    const { graph, execution, createReaders } = setup(input, { model });
 
     if (recover) {
       execution.interruptAfterCheckpoint(0);
@@ -548,11 +554,6 @@ it.each([
       expect(execution.records.join("\n")).toContain('"branch:to:select"');
     }
 
-    // Selection has entered the compiled graph before the environment changes.
-    checkAccess.mockImplementationOnce(async () => {
-      vi.stubEnv(flag, "true");
-      return true;
-    });
     expect(await collect(graph, input, execution.run(recover))).toEqual([
       { type: "progress", step: "accepted" },
       { type: "final", result: { kind: "failure", code: "unavailable" } },
@@ -675,12 +676,18 @@ it.each([false, true])(
         ),
       ),
     );
-    const frame = encodeAgentFrame(input.request, 1, event);
-    expect(frame?.byteLength).toBeGreaterThan(36_000);
-    expect(frame?.byteLength).toBeLessThanOrEqual(
+    expect(outputStore.frames.size).toBe(1);
+    const [frame] = outputStore.frames.values();
+    expect(frame.byteLength).toBeGreaterThan(36_000);
+    expect(frame.byteLength).toBeLessThanOrEqual(
       agentWireLimits.frameBytes + 1,
     );
-    expect([...outputStore.frames.values()]).toEqual([frame]);
+    expect(JSON.parse(new TextDecoder().decode(frame))).toEqual({
+      version: 1,
+      binding: input.request.binding,
+      sequence: 1,
+      event,
+    });
     expect(outputStore.write).toHaveBeenCalledExactlyOnceWith(
       {
         binding: input.request.binding,
