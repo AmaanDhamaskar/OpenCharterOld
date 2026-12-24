@@ -1,0 +1,42 @@
+# M3-T111 Restrict integrity detection to the exact selected transaction set
+
+| Field | Value |
+| --- | --- |
+| Milestone | M3 |
+| State | todo |
+| Branch | task/M3-T111-sweep-target-sets |
+| Base | milestone/M3 |
+| Depends on | T33, T35, T57, T72, T95 |
+| Requirements | AG-3, AG-4, AG-6, AG-9 |
+| Security-sensitive | yes |
+
+## Goal
+
+Support an event batch that selects zero or more transactions across one complete ledger snapshot. Preserve the existing full scan and single transaction behavior.
+
+## Scope
+
+Internal packages/agent/src/sweeps integrity detection, coordinate and graph tests, docs/sweep-graphs.md. No new public exports, no arithmetic, database or worker changes.
+
+## May touch
+
+Only the paths above, directly related tests and documentation.
+
+## Must not touch
+
+Other tasks, applied migrations, unrelated modules, reviews or the build ledger.
+
+## Acceptance criteria
+
+- [ ] Allow the trusted T57 adapter to pass exactly the selected row IDs. Distinguish an explicit empty set from a full scan. Reject duplicate, unknown, invalid, excessive or conflicting selections. Keep the entire OCF index and shared instrument analysis. Check selection before producing findings and applying the findings limit. No unselected transaction can cause an explanation or filing.
+- [ ] Test real T33, T95 and T35 behavior on synthetic single and multi-posting and document targets with shared instruments, ineligible records, an empty target set, changed selections at recovery and malformed sets. Verify no off-target source lookup or emission and keep current behavior for complete sweeps.
+- [ ] Frozen install, `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. Run isolated database and browser suites for relevant changes.
+- [ ] Document the changed behavior, configuration and licences. No live models, real data, credential output or raw logs.
+
+## Notes for the executor
+
+See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.md) and the [security checklist](../../SECURITY.md#5-security-review-checklist-reviewer). The orchestrator maintains the [ledger](../STATUS.md).
+
+## Log
+
+- todo — T33 only accepts a single target. T57 returns an entire ledger with per-transaction selection flags even for empty or multi-target jobs.

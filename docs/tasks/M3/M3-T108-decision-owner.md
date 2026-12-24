@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T108-decision-owner |
 | Base | milestone/M3 |
-| Depends on | T78, T84, T102, T107 |
+| Depends on | T78, T84, T102, T107, T112 |
 | Requirements | AG-5, AG-6, AG-9 |
 | Security-sensitive | yes |
 
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Keep the new leased decision operations in the guard so T92 can work entirely with verified data.
+
+- todo — Also depends on M3-T112. Serialize T78 invocation transport edits after T112.

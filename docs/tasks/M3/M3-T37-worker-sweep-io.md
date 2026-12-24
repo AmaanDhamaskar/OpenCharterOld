@@ -6,7 +6,7 @@
 | State | todo |
 | Branch | task/M3-T37-worker-sweep-io |
 | Base | milestone/M3 |
-| Depends on | T32, T33, T34, T36, T56, T57, T58, T95 |
+| Depends on | T32, T33, T34, T36, T56, T57, T58, T95, T111, T113 |
 | Requirements | AG-3, AG-4, AG-9, ROLE-4, ROLE-5 |
 | Security-sensitive | yes |
 
@@ -16,7 +16,7 @@ Connect scheduled runs to read-only nonprivileged detection inputs and idempoten
 
 ## Scope
 
-apps/worker/src/agent/sweeps, tests and docs/sweep-worker.md. No database permission expansion or web routes.
+T32 operations and T35 integration in apps/worker/src/agent/sweeps using T112 and T113, tests and docs/sweep-worker.md. No database permission expansion or web routes.
 
 ## May touch
 
@@ -48,3 +48,9 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T58. Reuse interactive safety checks and avoid saving user sessions for background jobs.
 
 - todo — Also depends on M3-T95. Require T95 and fresh audited inputs before T32. Never trust caller-provided citation arrays.
+
+- todo — Also depends on M3-T111. Use T111 explicit transaction selection from the T57 snapshot. Never widen an empty batch to a full scan.
+
+- todo — Also depends on M3-T113. Use T112 verified authority and T113 readCurrent. Retain T32 operations and integrated graph tests.
+
+- todo — T37 owns verified preview, filing and receipts, integrated with both production detectors and job adapters.
