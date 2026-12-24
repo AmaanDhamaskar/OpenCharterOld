@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T81-assistant-skills |
 | Base | milestone/M3 |
 | Depends on | T05, T23, T24, T25, T36, T39 |
@@ -51,3 +51,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Fix 1 assigned at 383d385. Require an independent accepted command and exact trusted reader and selection bindings. Preserve partial coverage with zero excerpts for answers, drafts and history. Test each issue within the internal T81 scope.
 
 - in_review — PR #301 at 485e290. Hosted run 51544932014 passed. Independent review assigned. Round 2 checks independent command selection, exact reader identity and partial vault results with zero hits.
+
+- changes_requested — Round 2 on PR #301. Missing evidence drafts and oversized partial responses obscure gaps. T28 also needs fixed failure metadata for attempted calls.
