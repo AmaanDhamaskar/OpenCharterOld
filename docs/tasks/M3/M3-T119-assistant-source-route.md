@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T119-assistant-source-route |
 | Base | milestone/M3 |
 | Depends on | T41, T42, T118 |
@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — T42 clears completed results without notifying its transport. Allow a minimal reset hook for clearing, cancellation and unmount so T119 also forgets the source reference.
 
 - in_progress — Use a startup cleanup timer for the private handoff so request context cannot retain credentials through a per-request timer. Enforce expiry at lookup regardless of timer delays.
+
+- in_review — PR #347 at b5fd1e0. Hosted run 51686813328 passed. Independent review assigned. Round 1 checks the handoff, fresh authorization, cleared browser references and terminal denials. Two PostgreSQL image downloads failed before CI passed unchanged.
