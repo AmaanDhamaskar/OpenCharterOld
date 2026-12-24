@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T110-sweep-model-preparation |
 | Base | milestone/M3 |
 | Depends on | T02, T05, T22, T35, T56 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — T22 bindModelPreparation explicitly requires interactive authority. A distinct preparation path avoids granting an interactive tool to a sweep.
+
+- in_progress — Executor assigned the scheduled-only T35 preparation path for T99 with fixed options and no model tools.
