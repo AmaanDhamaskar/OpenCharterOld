@@ -1,3 +1,4 @@
+import type { AgentRunRequest } from "@opencharter/core";
 import { z } from "zod";
 import type { explanationKind, SweepNote } from "./state.ts";
 
@@ -39,6 +40,111 @@ const descriptions = {
   readonly [string, string]
 >;
 
+for (const choices of Object.values(descriptions)) Object.freeze(choices);
+
+const instruction =
+  "Choose one supplied summary and repeat the supplied proposed review step verbatim.";
+
+type SweepTask = Extract<AgentRunRequest, { kind: "scheduled" }>["task"];
+const deadlineReview = "Review the deadline with the designated reviewer.";
+const review = {
+  approaching: ["compliance_deadlines", deadlineReview],
+  due_today: ["compliance_deadlines", deadlineReview],
+  overdue: ["compliance_deadlines", deadlineReview],
+  corporate_consent_missing: [
+    "record_integrity",
+    "Ask counsel to verify and link the consent record.",
+  ],
+  instrument_evidence_missing: [
+    "record_integrity",
+    "Locate and verify the exact instrument version.",
+  ],
+  instrument_evidence_unavailable: [
+    "record_integrity",
+    "Verify access to the linked instrument version.",
+  ],
+  signature_evidence_missing: [
+    "record_integrity",
+    "Ask counsel to verify signature evidence for this instrument version.",
+  ],
+  instrument_term_mismatch: [
+    "record_integrity",
+    "Ask counsel to reconcile the reviewed instrument term with the posted transaction.",
+  ],
+} as const satisfies Record<SweepNote["kind"], readonly [SweepTask, string]>;
+
+// T35 generates its stable reservation ID as a lowercase UUIDv8.
+const operationId = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/u);
+
+function dataFields(
+  value: unknown,
+  prototype: object,
+  keys: readonly string[],
+) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Object.getPrototypeOf(value) !== prototype ||
+    Reflect.ownKeys(value).length !== keys.length
+  ) {
+    return undefined;
+  }
+  const fields = Object.getOwnPropertyDescriptors(value);
+  if (
+    keys.every(
+      (key) =>
+        Object.hasOwn(fields, key) && Object.hasOwn(fields[key], "value"),
+    )
+  ) {
+    return fields;
+  }
+}
+
+/** Match the T35 request and return trusted wording with its call ID. */
+export function matchSweepWording(task: SweepTask, request: unknown) {
+  try {
+    const fields = dataFields(request, Object.prototype, [
+      "callId",
+      "instruction",
+      "summaries",
+      "proposedNextStep",
+    ]);
+    if (!fields || fields.instruction.value !== instruction) return undefined;
+
+    const callId = operationId.safeParse(fields.callId.value);
+    const choices = dataFields(fields.summaries.value, Array.prototype, [
+      "0",
+      "1",
+      "length",
+    ]);
+    if (!callId.success || !choices || choices.length.value !== 2) {
+      return undefined;
+    }
+
+    for (const kind of Object.keys(review) as SweepNote["kind"][]) {
+      const [detector, proposedNextStep] = review[kind];
+      const summaries = descriptions[kind];
+      if (
+        detector === task &&
+        fields.proposedNextStep.value === proposedNextStep &&
+        choices[0].value === summaries[0] &&
+        choices[1].value === summaries[1]
+      ) {
+        return {
+          callId: callId.data,
+          instruction,
+          summaries,
+          proposedNextStep,
+        };
+      }
+    }
+  } catch {
+    return undefined;
+  }
+}
+
 export const sweepExplanationSchema = z.strictObject({
   summary: z.string().min(1).max(128),
   proposedNextStep: z.string().min(1).max(128),
@@ -58,8 +164,7 @@ export function explanationRequest(
 ): SweepExplanationRequest {
   return {
     callId,
-    instruction:
-      "Choose one supplied summary and repeat the supplied proposed review step verbatim.",
+    instruction,
     summaries: descriptions[kind],
     proposedNextStep,
   };
