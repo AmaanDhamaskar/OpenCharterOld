@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | changes_requested |
+| State | in_review |
 | Branch | task/M3-T99-sweep-budget |
 | Base | milestone/M3 |
 | Depends on | T18, T22, T56, T57, T62, T78, T98, T102, T110 |
@@ -62,3 +62,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - changes_requested — Round 2 on PR #333. T56 receipts permit fractional JSON that rounds to an exact token or charge count.
 
 - changes_requested — Fix 2 assigned at de28c95. Use T62 exact integer decoding for T56 budget operations. Test raw malformed amounts before dispatch and output without weakening other response boundaries.
+
+- in_review — PR #333 at d688e8e. Hosted run 51645450404 passed. Independent review assigned. Round 3 checks exact-integer T56 receipt decoding before both provider dispatch and output.
