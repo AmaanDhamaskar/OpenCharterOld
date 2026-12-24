@@ -61,3 +61,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - in_review — PR #295 at 7d94d42. Round 1 independent review assigned for encrypted graph pause and resume under exclusive ownership.
 
 - changes_requested — Round 1 on PR #295. Fix 1 queued. An unfinished checkpoint before the first pause cannot resume. Snapshot and validate bounded plain data before the graph sees input.
+
+- changes_requested — Fix 1 assigned at 7d94d42. Recover an authenticated unfinished checkpoint without bypassing a pause or replaying completion. Validate and snapshot bounded schema-checked input before any asynchronous work or graph dispatch. Cover both round 1 findings and preserve T52, T66 and T74 guarantees.
