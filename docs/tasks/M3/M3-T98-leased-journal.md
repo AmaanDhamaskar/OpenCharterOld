@@ -42,3 +42,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Review the T55 encrypted storage boundary independently of graph invocation and metering.
 
 - todo — Also depends on M3-T102. Use the job-bound transport without exposing the T78 fence.
+
+- todo — Provide T58 with confirmed output reads and appends for T35 sweep_recovery under the same T55 journal revision as T66. Keep output events separate from the checkpoint record array. See docs/sweep-graphs.md.

@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Also depends on M3-T99. Use the verified sweep budget guard for explanations only.
 
 - todo — T58 owns verified job orchestration and integration tests. Keep exact T78 ownership across graph recovery, decision checks and settlement.
+
+- todo — Provide T35 outputJournal from T98. Preserve the full journal sequence across checkpoint and output events, verify the complete ordered recovery prefix and enforce the T35 bounds. Test a reclaimed attempt with a lost output response.
