@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T28-assistant-graph |
 | Base | milestone/M3 |
 | Depends on | T05, T22, T23, T24, T25, T27, T52, T81 |
@@ -64,3 +64,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - changes_requested — Fix 2 assigned at 74199be. Integrated T94 at 9171ad4 with the task diff verified unchanged. Apply its guard at skill dispatch and downstream reader and interpreter calls after authorization awaits. Retain hostile flags through initial and recovered operation. Keep every result read and verification under the same live owner until durable completion, then expose the final only after confirmed settlement.
 
 - in_review — PR #306 at cde75ce. Hosted run 51577525196 passed. Independent review assigned. Round 3 checks both prior reviews, persistent tracing denial under T94 and final release after owned verification and confirmed settlement.
+
+- changes_requested — Round 3 on PR #306. Verified a restart gap after final checkpoint commit and before owner settlement.
