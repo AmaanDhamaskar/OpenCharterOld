@@ -46,3 +46,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #338 at e4ee06e. Hosted run 51656321331 passed. Independent review assigned. Verify exact selection, live access and browser evidence including citations, drafts and T114 receipts.
 
 - changes_requested — Round 1 on PR #338. T82 can register under a changed grant. Check Vault eligibility before plaintext access and verify every applicable decision. Exercise dated ledger replay.
+
+- changes_requested — Fix 1 assigned at e4ee06e. Include the T82 pre-create grant check in the web reader scope. Verify the exact original session and grant, current Vault versions and complete T24 decisions. Test nonzero dated Lumen balances and reporting basis.
