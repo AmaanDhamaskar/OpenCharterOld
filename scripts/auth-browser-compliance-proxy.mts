@@ -90,7 +90,9 @@ export async function withComplianceGateway(
     await verify(`http://127.0.0.1:${address.port}`, observed);
     if (unexpectedRequest) throw new Error();
   } finally {
-    const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+    const closed = new Promise<void>((resolve) =>
+      server.close(() => resolve()),
+    );
     server.closeAllConnections();
     await closed;
   }

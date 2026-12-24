@@ -352,6 +352,8 @@ export async function verifyComplianceGateway({
     );
   } catch (error) {
     if (error instanceof CheckFailure) throw error;
-    throw new Error("Could not verify the disposable Compliance gateway.");
+    throw new Error("Could not verify the disposable Compliance gateway.", {
+      cause: error,
+    });
   }
 }
