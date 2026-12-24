@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T32-agent-findings |
 | Base | milestone/M3 |
 | Depends on | T31, T72, T33, T34 |
@@ -44,3 +44,5 @@ See the [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECT
 - todo — Also depends on M3-T72. Separate event handling from periodic ticks and keep all target metadata tenant-scoped.
 
 - todo — T32 owns storage and service writes. T89 owns listing and dismissal. T90 exercises the concurrency cases.
+
+- in_progress — Use T33 and T34 source identities and protect filing with exact T83 job and enrollment authority. Test all roles including invited guests. Leave user operations to T89 and concurrent transactions to T90.
