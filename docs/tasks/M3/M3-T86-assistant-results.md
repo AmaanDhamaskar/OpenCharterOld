@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_progress |
+| State | in_review |
 | Branch | task/M3-T86-assistant-results |
 | Base | milestone/M3 |
 | Depends on | T39, T79 |
@@ -43,3 +43,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - todo — Separate the final result views and citation controls from the T42 panel state, streaming and keyboard interactions.
 
 - in_progress — Render all T79 public results and typed citation controls. Include accessible status, inert text, compact layout and exact amounts.
+
+- in_review — PR #335 at 35e4f29. Hosted run 51644293835 passed. Independent review assigned. Verify all eight results, citations, compact layout, inert content, evidence gaps and explicit confirmation.
