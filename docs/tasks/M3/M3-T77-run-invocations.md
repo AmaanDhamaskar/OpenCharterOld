@@ -49,3 +49,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #293 at 1a49e74. Fresh reviewer assigned to resume round 1 after session interruption. CI passed, no verdict recovered.
 
 - changes_requested — Round 1 on PR #293. A failed or cancelled run can strand a committed sibling receipt. Direct RLS and separate transaction tests are missing.
+
+- changes_requested — Fix 1 assigned at 1a49e74. Guard terminal transitions, prove sibling recovery and exercise RLS under rollback-only grants. Include the separate-connection race in the existing disposable scripts/db harness and hosted job, preserving earlier cases. Migration 04651 is unpublished on the milestone. Do not edit earlier migrations.
