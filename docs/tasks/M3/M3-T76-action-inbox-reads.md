@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | changes_requested |
 | Branch | task/M3-T76-action-inbox-reads |
 | Base | milestone/M3 |
 | Depends on | T14, T15, T68, T77 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_progress — Implement migration 04652 with exact tenant-scoped pending action pagination and independently verifiable decision outcomes. Respect T77 terminal-run eligibility.
 
 - in_review — PR #296 at 89361e7. Hosted run 51520464974 passed. Independent review assigned. Round 1 verifies the approvals inbox and exact reviewed decision outcomes.
+
+- changes_requested — Round 1 on PR #296. Fix 1 queued. Sample expiry in the receipt query and use snapshot visibility for decisions. Prove commit visibility and an overlapping lookup across connections.
