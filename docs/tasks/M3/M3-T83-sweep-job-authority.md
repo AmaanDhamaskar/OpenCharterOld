@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | in_review |
+| State | done |
 | Branch | task/M3-T83-sweep-job-authority |
 | Base | milestone/M3 |
 | Depends on | T30, T68, T71, T77 |
@@ -47,3 +47,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 - in_review — PR #300 at 003b08a. Hosted run 51539551073 passed. Independent review assigned. Migration 04660 adds immutable schedule bindings for dispatch through settlement. All checks passed after an image registry rate limit.
 
 - in_review — APPROVE. Hosted run 51539551073 passed. Round 1 approved. Migration 04660 pins T71 schedule versions on sweep runs. Claims prefer eligible jobs. Pause and reschedule invalidate old jobs, leases and invocations.
+
+- done — PR #300 squash-merged at 1bebec8. Round 1 approved. Migration 04660 pins T71 schedule versions on sweep runs. Claims prefer eligible jobs. Pause and reschedule invalidate old jobs, leases and invocations.
