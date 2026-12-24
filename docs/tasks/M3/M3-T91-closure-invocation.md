@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Milestone | M3 |
-| State | todo |
+| State | in_progress |
 | Branch | task/M3-T91-closure-invocation |
 | Base | milestone/M3 |
 | Depends on | T29, T78, T80, T82 |
@@ -40,3 +40,5 @@ See [product requirements](../../PRODUCT.md), [architecture](../../ARCHITECTURE.
 ## Log
 
 - todo — Split the interactive worker from the T29 graph. Keep T88 limited to reads and drafts.
+
+- in_progress — Executor assigned the initial T29 interactive proposal and encrypted pause under original authority. Confirm release before returning the summary.
